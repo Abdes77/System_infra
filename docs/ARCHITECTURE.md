@@ -3185,7 +3185,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` (feature `records.csv`) | `exportCsv`, `importCsv` |
 | `records` (feature `records.csv`) | `importStart`, `importStatus`, `importCancel` |
 | `records` (feature `records.search`) | `search` (`query`, `typeIds?`, `limit?`; at most 50 rows, each through `getMany`, matches tested again on the visible fields) |
-| `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13) |
+| `records` (feature `records.history`) | `history` (`typeId`, `id`, `cursor?`, `limit?`; the versions of a readable record newest first, each cut to the fields the user may see now, records.md §6.13; a field whose value was erased is `[null, null]` in `changes` and named in the optional `erased`) |
 | `records` (feature `builder`, grant `customize`) | `uniqueStatus` (`typeId`; for each field of the type that the published configuration marks `unique`: `state` `none`/`building`/`active`/`failed`, `duplicates`, `sample` cut to the record ids the caller may read through `store.getMany`) |
 | `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
 | `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |

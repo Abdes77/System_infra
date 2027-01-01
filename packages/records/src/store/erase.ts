@@ -3,7 +3,7 @@
 // deleted one, and the old value is written nowhere on the way.
 //
 // IT ASKS NO PERMISSION. It takes no policy and no user's rights: whoever calls it has asked before
-// whether this record may be emptied. So only the files of tools/checks/erase-importers.json may
+// whether this record may be emptied: `mayErase`, below. So only the files of tools/checks/erase-importers.json may
 // import `@erp/records/erase`, and the index of the package does not export it.
 //
 // What it does not do, so that nobody takes it for done:
@@ -26,6 +26,8 @@
 //   5, and a text more than 20 texts of a field away from its source.
 //
 // `erased` is for the caller: it may name fields that are hidden from the user who asked.
+//
+// `recordsPointingAt` finds the records that hold a person in a relation field, the deleted ones too.
 import {
   type Actor,
   type Json,
@@ -35,12 +37,14 @@ import {
   writeAuditEntry,
 } from '@erp/db';
 import {
+  type AccessBranch,
   type AccessRule,
   type FieldChanges,
   type FieldDef,
   type FieldValue,
   type HistoryCause,
   NotFoundError,
+  type RecordStoreDeps,
   type RecordTypeDef,
   type SchemaView,
   type Values,
@@ -54,10 +58,22 @@ import {
   typedTableOf,
   withDefaults,
 } from '../model/typed-tables.ts';
+import { fieldSql } from '../sql/field-sql.ts';
+import { writeAccessOrNull } from './access.ts';
 import { afterErase } from './after-write.ts';
 import { changedComputed, computeStored, systemRow, txTime } from './computed.ts';
+import { compileCondition, compileRule, type RowCondition, targetConditions } from './condition.ts';
 import { LOCK_RESTARTS_MAX, type LockedRow, lockParents, stateColumns } from './document-locks.ts';
-import { IDENT, indexTableOf, rowColumns, tableOf, UUID } from './get.ts';
+import {
+  IDENT,
+  indexTableOf,
+  ofTenant,
+  readAccessOrNull,
+  rowColumns,
+  type StoreContext,
+  tableOf,
+  UUID,
+} from './get.ts';
 import { writeVersion } from './history.ts';
 import { sameValue } from './merge.ts';
 import { dropSystem, systemWriteSetting } from './system-fields.ts';
@@ -755,4 +771,192 @@ export async function anyValue(
   const held = named.fields.filter((f) => holds(row, keys, f.id, named.emptied[f.id] ?? null));
   const all = new Set([...held.map((f) => f.id), ...named.gone.filter((g) => keys.has(g))]);
   return fieldIds.filter((f) => all.has(f));
+}
+
+// ---------- who may erase a record ----------
+
+/**
+ * A link-rule branch through a `multiReference` field for a deleted row; null when it holds on none.
+ * The same question as `compileBranch` (condition.ts) asks of `record_links`, asked of the value in
+ * the row: a deletion takes the link rows away and leaves the value.
+ */
+function branchByValue(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  branch: AccessBranch,
+): RowCondition | null {
+  const field = type.fields.find((f) => f.id === branch.field);
+  const target = ctx.schema.types.find((t) => t.id === field?.targetTypeId);
+  const asked = target ? targetConditions(ctx, target, branch.action ?? 'read') : null;
+  const own = branch.when === undefined ? null : compileCondition(ctx, type, branch.when);
+  if (!field || !target || asked === null || (branch.when !== undefined && own === null)) {
+    return null;
+  }
+  const value = fieldSql(type, field.id).sql;
+  return (params) => {
+    const reads = [
+      `r.tenant_id = $${params.push(ctx.db.tenantId)}::uuid`,
+      `r.type_id = $${params.push(target.id)}::uuid`,
+      'r.deleted_at is null',
+      ...asked.map((condition) => condition(params)),
+    ];
+    const link = `exists (
+      select 1 from jsonb_array_elements_text(
+               case when jsonb_typeof(${value}) = 'array' then ${value} else '[]' end) as e(id)
+       where case when e.id ~ '${UUID.source}' then e.id::uuid end
+             in (select r.id from ${tableOf(target)} r where ${reads.join(' and ')}))`;
+    return own ? `(${own(params)} and ${link})` : link;
+  };
+}
+
+/** A rule of the policy for a deleted row; null when it holds on every row. */
+function ruleOnDeleted(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  rule: AccessRule,
+): RowCondition | null {
+  const lists = new Set(type.fields.filter((f) => f.type === 'multiReference').map((f) => f.id));
+  const byList = (rule.via ?? []).filter((b) => lists.has(b.field));
+  const rest = rule.via ? { ...rule, via: rule.via.filter((b) => !lists.has(b.field)) } : rule;
+  const compiled = compileRule(ctx, type, rest);
+  if (compiled === null) return () => 'false';
+  const { condition } = compiled;
+  if (condition === null) return null;
+  const parts = [condition, ...byList.flatMap((b) => branchByValue(ctx, type, b) ?? [])];
+  return (params) => `(${parts.map((part) => part(params)).join(' or ')})`;
+}
+
+/**
+ * Whether the caller of `deps` may have the record `id` of `typeId` emptied: they may read it and
+ * update it by the rules of the type, whether it is live or deleted. On a live record it is the
+ * answer of `mayWrite(deps, typeId, id, 'update')`; on a deleted one the same rules are asked of the
+ * values the row still has. `false` for an unknown type, a record that does not exist, one of another
+ * tenant and one the caller may not read: nothing tells these apart.
+ *
+ * It answers the right alone. That a posted document is not emptied, and which fields the caller may
+ * not write, is asked elsewhere. Writes nothing.
+ */
+export async function mayErase(
+  deps: Pick<RecordStoreDeps, 'db' | 'schema' | 'policy' | 'actor' | 'now' | 'actorOrgUnitId'>,
+  typeId: string,
+  id: string,
+): Promise<boolean> {
+  const ctx: StoreContext = { ...deps, now: deps.now ?? (() => new Date()) };
+  const type = ctx.schema.types.find((t) => t.id === typeId);
+  if (!type || !isUuid(id)) return false;
+  const read = readAccessOrNull(ctx, type);
+  const update = writeAccessOrNull(ctx, type, 'update');
+  const rules = ctx.policy.types[type.id] ?? ctx.policy.all;
+  if (!read || !update || !rules) return false;
+  return ctx.db.read(async (tx) => {
+    const found = async (
+      state: 'null' | 'not null',
+      conditions: (params: unknown[]) => string[],
+    ): Promise<boolean> => {
+      const params: unknown[] = [type.id, id];
+      const where = [
+        'r.type_id = $1::uuid',
+        'r.id = $2::uuid',
+        `r.deleted_at is ${state}`,
+        ofTenant(tx, params),
+        ...conditions(params),
+      ];
+      const rows = await tx.query(
+        `select 1 from ${tableOf(type)} r where ${where.join(' and ')}`,
+        params,
+      );
+      return rows.length > 0;
+    };
+    const live = await found('null', (params) => [
+      ...read.conditions(params),
+      ...(update.condition ? [update.condition(params)] : []),
+    ]);
+    if (live) return true;
+    return found('not null', (params) =>
+      [rules.read, rules.update].flatMap((rule) => {
+        const condition = ruleOnDeleted(ctx, type, rule);
+        return condition ? [condition(params)] : [];
+      }),
+    );
+  });
+}
+
+// ---------- who points at a record ----------
+
+/** The most rows one page of `recordsPointingAt` reads. */
+export const POINTING_LIMIT_MAX = 10_000;
+
+export interface PointingInput {
+  /** The type of the records that are looked for. */
+  typeId: string;
+  /** A `reference` or `multiReference` field of it. */
+  viaFieldId: string;
+  /** The records it may point at. */
+  ids: readonly string[];
+  /** The `next` of the page before. */
+  after?: string | null;
+  /** The rows this page reads, 1 to `POINTING_LIMIT_MAX`; not the records it finds. */
+  limit: number;
+}
+
+/**
+ * One page of the records of a type, live and deleted, whose relation field holds one of `ids`, by
+ * the value in the row: a deletion empties `record_links` and leaves the value. `next` is null when
+ * the last row was read; until then a page may find nothing and still have one.
+ *
+ * It walks the table of the type in the order of the ids, by its primary key, which is the one index
+ * that has the deleted rows too. `limit` therefore counts every row of the tenant in that table, also
+ * those of other types, and bounds what a page costs. Each row is read once: `next` only rises. A row
+ * that gets its value, or is made with an id below `next`, while the walk is under way is not in it;
+ * whoever must have those too walks again.
+ *
+ * A value left in `extra` from before the field had a column of its own counts as well. The answer
+ * asks no permission: it is for the caller alone.
+ */
+export async function recordsPointingAt(
+  tx: TenantReadTx,
+  schema: SchemaView,
+  input: PointingInput,
+): Promise<{ ids: string[]; next: string | null }> {
+  const type = schema.types.find((t) => t.id === input?.typeId);
+  if (!type) throw new NotFoundError('unknown record type');
+  const field = type.fields.find((f) => f.id === input.viaFieldId);
+  if (!field || !isUuid(field.id) || !['reference', 'multiReference'].includes(field.type)) {
+    throw new TypeError('pointing: the field is no relation field of the type');
+  }
+  const after = input.after ?? null;
+  if (!Array.isArray(input.ids) || !input.ids.every(isUuid) || (after !== null && !isUuid(after))) {
+    throw new TypeError('pointing: a record id is not a lower-case UUID');
+  }
+  const { limit } = input;
+  if (!Number.isInteger(limit) || limit < 1 || limit > POINTING_LIMIT_MAX) {
+    throw new TypeError(
+      `pointing: the limit is not a whole number from 1 to ${POINTING_LIMIT_MAX}`,
+    );
+  }
+  if (input.ids.length === 0) return { ids: [], next: null };
+  const params: unknown[] = [tx.tenantId, type.id, limit, input.ids];
+  // `?|` finds an id that is the value and one that is in a list.
+  const json = `r.${type.storage === 'table' ? 'extra' : 'data'} -> '${field.id}' ?| $4::text[]`;
+  const own = type.storage === 'table' && field.column ? `r.${quoted(field.column)}` : null;
+  const column =
+    own &&
+    (field.type === 'reference' ? `${own} = any($4::text[]::uuid[])` : `${own} ?| $4::text[]`);
+  const holds = column ? `(coalesce(${column}, false) or coalesce(${json}, false))` : json;
+  const from = after === null ? '' : `and r.id > $${params.push(after)}::uuid`;
+  const [page] = await tx.query<{ read: number; last: string | null; ids: string[] }>(
+    `with page as materialized (
+       select r.id, r.type_id = $2::uuid and ${holds} as hit
+         from ${tableOf(type)} r
+        where r.tenant_id = $1::uuid ${from}
+        order by r.id
+        limit $3::int)
+     select count(*)::int as read,
+            (select p.id::text from page p order by p.id desc limit 1) as last,
+            array(select p.id::text from page p where p.hit order by p.id) as ids
+       from page`,
+    params,
+  );
+  if (!page) return { ids: [], next: null };
+  return { ids: page.ids, next: page.read < limit ? null : page.last };
 }

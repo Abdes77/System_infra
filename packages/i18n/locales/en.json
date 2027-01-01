@@ -1832,6 +1832,7 @@
       },
       "before": "before:",
       "after": "now:",
+      "erased": "This value was erased.",
       "compose": {
         "label": "Write a comment",
         "submit": "Comment",

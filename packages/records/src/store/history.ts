@@ -8,6 +8,8 @@
 //   the type (the filter `readAccessOrNull(...).values` applies to a row);
 // - an update entry with nothing left is left out before paging: it does not count against
 //   `limit`, and no count, cursor or empty page tells that it existed;
+// - a value that was erased (`eraseRecordValues`, §6.18) is no value: the mark that stands in its
+//   place never leaves this file, and `erased` names the field instead;
 // - the staff id of a write never leaves the database, only whether there was one.
 import {
   AUDIT_LOG_SOURCE,
@@ -391,12 +393,35 @@ function causeOf(raw: unknown): HistoryCause | undefined {
   return cause;
 }
 
+/** Whether `v` is what stands in the place of an erased value (`ERASED` of erase.ts). */
+const isMark = (v: unknown): boolean =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.hasOwn(v, '$erased');
+
+/**
+ * Stored `changes` as they may leave the store: a field with the mark of an erased value, on either
+ * side, is `[null, null]` and named in `erased`. Given what the reader may see (`ReadAccess.values`),
+ * it names nothing else. Without a mark the answer holds `changes` itself.
+ */
+export function withoutMarks(changes: FieldChanges): { changes: FieldChanges; erased: string[] } {
+  const erased = Object.entries(changes)
+    .filter(([, change]: [string, unknown]) =>
+      Array.isArray(change) ? change.some(isMark) : isMark(change),
+    )
+    .map(([fieldId]) => fieldId);
+  if (erased.length === 0) return { changes, erased };
+  const empty = erased.map((fieldId) => [fieldId, [null, null]]);
+  return { changes: { ...changes, ...Object.fromEntries(empty) }, erased };
+}
+
 /**
  * A stored version as the reader may see it now, or null when it is an update of which nothing
- * is left: its `changes` pass the same filter as the `values` of a row (permissions.md §3.4).
+ * is left: its `changes` pass the same filter as the `values` of a row (permissions.md §3.4), and
+ * only then are erased values looked for, so `erased` names no field the reader may not see.
  */
 function entryOf(raw: VersionRaw, read: ReadAccess): HistoryEntry | null {
-  const changes = read.values((raw.changes ?? {}) as Values) as unknown as FieldChanges;
+  const { changes, erased } = withoutMarks(
+    read.values((raw.changes ?? {}) as Values) as unknown as FieldChanges,
+  );
   if (raw.action === 'update' && Object.keys(changes).length === 0) return null;
   const staff = raw.staff === true;
   const entry: HistoryEntry = {
@@ -406,6 +431,8 @@ function entryOf(raw: VersionRaw, read: ReadAccess): HistoryEntry | null {
     actor: { userId: raw.actor_user_id, staff, system: raw.actor_user_id === null && !staff },
     changes,
   };
+  // Absent, not an empty list: that would say that a field the reader may not see was erased.
+  if (erased.length > 0) entry.erased = erased;
   const cause = causeOf(raw.cause);
   if (cause) entry.cause = cause;
   return entry;
