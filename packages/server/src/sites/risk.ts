@@ -74,16 +74,26 @@ const WORD = /[\p{L}\p{N}]+/gu;
 const shownForm = (text: string): string =>
   PLAIN.test(text) ? text : text.replace(WHOLE_WORDS, ' ').normalize('NFKC').replace(NOT_SHOWN, '');
 
+/** What a character is folded to: each is worked out once. */
+const foldedLetters = new Map<string, string>();
+function foldLetter(letter: string): string {
+  const known = foldedLetters.get(letter);
+  if (known !== undefined) return known;
+  const bare = letter.normalize('NFKD').replace(MARKS, '');
+  const folded = Array.from(bare, (c) => LOOKS_LIKE.get(c) ?? c).join('');
+  // As many as a writing has; a text of all letters there are must not fill the memory.
+  if (foldedLetters.size >= 10_000) foldedLetters.clear();
+  foldedLetters.set(letter, folded);
+  return folded;
+}
 /** Lower case, without marks, every letter as the Latin one it looks like, `i` as `l`. */
-const foldText = (shown: string): string =>
-  PLAIN.test(shown)
-    ? shown.toLowerCase().replaceAll('i', 'l')
-    : shown
-        .toLowerCase()
-        .normalize('NFKD')
-        .replace(MARKS, '')
-        .replace(OTHER_LETTERS, (c) => LOOKS_LIKE.get(c) ?? c)
-        .replaceAll('i', 'l');
+function foldText(shown: string): string {
+  const lower = shown.toLowerCase();
+  return (PLAIN.test(lower) ? lower : lower.replace(OTHER_LETTERS, foldLetter)).replaceAll(
+    'i',
+    'l',
+  );
+}
 
 const hasLetter = (word: string): boolean => /\p{L}/u.test(word);
 /** The digits of a word that has letters, as the letters they stand for. */
@@ -555,13 +565,21 @@ function brandsIn(words: readonly Word[], hits: readonly Hit[]): Named[] {
 const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from }, (_, i) => from + i);
 
-/** For each word the groups of the entries that cover it. */
-function groupsByWord(words: readonly Word[], hits: readonly Hit[]): Set<Group>[] {
-  const out: Set<Group>[] = words.map(() => new Set());
-  for (const { from, to, groups } of hits) {
-    for (let i = from; i < to; i++) for (const group of groups.keys()) out[i]?.add(group);
+/** Whether an entry of one of the groups covers the word `i`. */
+type Covered = (i: number, ...groups: readonly Group[]) => boolean;
+function coveredBy(words: readonly Word[], hits: readonly Hit[]): Covered {
+  const has = (all: Iterable<ReadonlyMap<Group, string>>, groups: readonly Group[]): boolean => {
+    for (const one of all) if (groups.some((group) => one.has(group))) return true;
+    return false;
+  };
+  // A short text is looked through each time; in a long one every word has a list.
+  if (hits.length <= 16) {
+    return (i, ...groups) =>
+      hits.some((hit) => hit.from <= i && i < hit.to && has([hit.groups], groups));
   }
-  return out;
+  const at: ReadonlyMap<Group, string>[][] = words.map(() => []);
+  for (const { from, to, groups } of hits) for (let i = from; i < to; i++) at[i]?.push(groups);
+  return (i, ...groups) => has(at[i] ?? [], groups);
 }
 
 const LEGAL_FORMS = new Set(
@@ -574,15 +592,13 @@ const LEGAL_FORMS = new Set(
 function brandOfName(name: string): Found[] {
   const words = plainWordsAt(name);
   const hits = hitsIn(words);
-  const groups = groupsByWord(words, hits);
+  const covered = coveredBy(words, hits);
   return brandsIn(words, hits).flatMap(({ brand, from, to }) => {
     const rest = range(0, words.length).filter((i) => i < from || i >= to);
     const only = rest.every(
-      (i) =>
-        LEGAL_FORMS.has((words[i] as Word).word) ||
-        ['service', 'weak', 'small'].some((group) => groups[i]?.has(group as Group)),
+      (i) => LEGAL_FORMS.has((words[i] as Word).word) || covered(i, 'service', 'weak', 'small'),
     );
-    const partner = groups[to]?.has('partner') ?? false;
+    const partner = covered(to, 'partner');
     return only || (!brand.common && !partner)
       ? [{ kind: 'brand' as const, what: brand.name, text: () => cut(shownForm(name)) }]
       : [];
@@ -607,9 +623,7 @@ function brandOfTitle(given: Read, first: boolean): Found[] {
     if (to - from < words.length) parts.push([from, to]);
     from = to;
   }
-  // A title is short, so each word is looked up among all hits.
-  const goes = (i: number, names: readonly Group[]): boolean =>
-    hits.some((hit) => hit.from <= i && i < hit.to && names.some((group) => hit.groups.has(group)));
+  const covered = coveredBy(words, hits);
   for (const [start, end] of parts) {
     for (const { brand, from, to } of named) {
       if (from < start || to > end) continue;
@@ -619,8 +633,8 @@ function brandOfTitle(given: Read, first: boolean): Found[] {
       for (let i = start; i < end && only; i++) {
         if (i >= from && i < to) continue;
         rest++;
-        if (goes(i, ['service', 'self'])) strong = true;
-        else only = goes(i, ['weak', 'small']);
+        if (covered(i, 'service', 'self')) strong = true;
+        else only = covered(i, 'weak', 'small');
       }
       if (!only) continue;
       const alone = first && end - start === words.length && !(brand.common && rest === 0);
@@ -639,13 +653,12 @@ function brandSaid(sentence: Sentence, warns: boolean): Found[] {
   const starts = new Set(hits.filter((hit) => hit.groups.has('self')).map((hit) => hit.to));
   const near = brandsIn(words, hits).filter(({ from }) => starts.has(from) || starts.has(from - 1));
   if (near.length === 0) return [];
-  const groups = groupsByWord(words, hits);
+  const covered = coveredBy(words, hits);
   return near.flatMap(({ brand, from, to }) => {
-    if (!starts.has(from) && !(starts.has(from - 1) && groups[from - 1]?.has('small'))) return [];
-    const next = groups[to];
-    const ends = next === undefined || sentence.clause[to] !== sentence.clause[from];
-    const goes = next !== undefined && (next.has('service') || next.has('weak'));
-    const honest = next?.has('partner') || sentence.question;
+    if (!starts.has(from) && !(starts.has(from - 1) && covered(from - 1, 'small'))) return [];
+    const ends = to >= words.length || sentence.clause[to] !== sentence.clause[from];
+    const goes = covered(to, 'service', 'weak');
+    const honest = covered(to, 'partner') || sentence.question;
     return !honest && (ends || goes || !brand.common)
       ? [{ kind: 'brand' as const, what: brand.name, text: () => sentence.cut(from) }]
       : [];
