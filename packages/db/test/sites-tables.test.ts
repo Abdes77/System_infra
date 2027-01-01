@@ -173,6 +173,21 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
     ['site_entries', 'a person key without answers', { answers: null, person_keys: [HEX] }],
     ['site_entries', 'a landing of 2001 characters', { landing: 'l'.repeat(2001) }],
     ['site_entries', 'an unknown consent', { consent: 'yes' }],
+    ...[
+      'https://www.example.test/offer',
+      '//www.example.test/offer',
+      '/offer?gclid=Click987',
+      '/offer?utm_source=paper&gclid=Click987',
+      '/offer?utm_=paper',
+      '/offer#part',
+      '/of fer',
+      'offer',
+      '',
+    ].map((landing): [string, string, JsonObject] => [
+      'site_entries',
+      `a denied one with the landing "${landing}"`,
+      { consent: 'denied', landing },
+    ]),
     ['site_entries', 'a type without a record', { type_id: newId() }],
     ['site_entries', 'a record without a type', { record_id: newId() }],
     ['site_entries', 'an outcome while it is held', { state: 'held', outcome_id: newId() }],
@@ -308,6 +323,9 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
       ['site_entries', { answers: { i: 'a'.repeat(65_536 - 9) }, person_keys: [HEX, HEX] }],
       ['site_entries', { answers: null, person_keys: [], state: 'done', consent: 'granted' }],
       ['site_entries', { state: 'held', suspect: true, error_code: 'e'.repeat(40) }],
+      ...[null, '/', '/offer', '/a//b/%C3%A5?UTM_Source=&utm_id=1%262'].map(
+        (landing): [string, JsonObject] => ['site_entries', { consent: 'denied', landing }],
+      ),
       ['site_entries', { state: 'failed', consent: 'denied', error_code: 'person_erased' }],
       [
         'site_entries',

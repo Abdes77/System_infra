@@ -26,6 +26,7 @@ import {
   storeEntry,
 } from '../../../src/sites/index.ts';
 import { fakeVisitors } from '../../../src/sites/testing.ts';
+import { cutLanding } from '../../../src/sites/visitor.ts';
 import { inChange, outcome, tracesOf } from '../seams-support.ts';
 import { type MadeSite, makeSite, tenantSql } from '../support.ts';
 
@@ -472,6 +473,128 @@ describe('the guard of the table', () => {
     },
   );
 
+  describe('what a visit left', () => {
+    type Trace = 'granted' | 'cut' | 'empty';
+    const WHOLE = `'https://www.example.test/offer?utm_source=paper&gclid=Click988'`;
+    /** One entry of each state that can hold it, for each trace; `failed` holds none. */
+    const rows: [State, Trace, string][] = [];
+    beforeAll(async () => {
+      const made = (state: State, over: Partial<EntryInput>) =>
+        entryIn(state, { reference: 'r1', landingUrl: LANDING, ...over });
+      for (const state of ['held', 'received', 'done'] as const) {
+        for (const trace of ['granted', 'cut', 'empty'] as const) {
+          const visitorId = newId();
+          await visitors.add(site.siteId, visitorId);
+          const id = await made(state, { visitorId, consent: 'granted' });
+          if (trace !== 'granted') {
+            const who = { siteId: site.siteId, visitorId, all: trace === 'empty' };
+            await visitors.takeBack(getTenantDb(t.tenantId), who);
+          }
+          rows.push([state, trace, id]);
+        }
+      }
+      rows.push(['failed', 'empty', ids.failed]);
+    });
+    /** The same change as an update and as `on conflict do update`, by both unique keys. */
+    const ways = (set: string): string[] => [
+      update(set),
+      ...['id', 'command_id'].map(
+        (key) => `insert into tenant.site_entries select * from tenant.site_entries where id = :id
+          on conflict (tenant_id, ${key}) do update set ${set} returning 1`,
+      ),
+    ];
+
+    it.each(['client', 'admin'] as const)(
+      'refuses to erp_%s another visitor, a consent after a withdrawal and a landing that is not cut',
+      async (role) => {
+        const UNCUT =
+          '23514:new row for relation "site_entries" violates check constraint "site_entries_denied_landing"';
+        const visitor = [`visitor_id = ${ANY}`, `visitor_id = ${ANY}, consent = 'denied'`];
+        const denied = [
+          `landing = ${WHOLE}`,
+          `landing = '//www.example.test/offer'`,
+          `landing = '/offer?gclid=Click987'`,
+          `landing = '/offer?utm_source=paper&gclid=Click987'`,
+          `landing = '/offer?utm_=paper'`,
+          `landing = '/offer#Click987'`,
+          `landing = 'offer'`,
+        ];
+        const never: Record<Trace, string[]> = {
+          granted: visitor,
+          cut: [
+            ...visitor,
+            ...denied,
+            `landing = '/other'`,
+            `landing = '/offer?utm_source=paper&utm_term=more'`,
+            `consent = 'unknown'`,
+            `consent = 'granted'`,
+            `consent = 'unknown', landing = ${WHOLE}`,
+          ],
+          empty: [
+            ...visitor,
+            ...denied,
+            `landing = '/offer'`,
+            `consent = 'unknown'`,
+            `consent = 'granted'`,
+          ],
+        };
+        // What the guard lets through meets the check of the table.
+        const uncut: Record<Trace, string[]> = {
+          // The first one leaves the whole address as it stands.
+          granted: [
+            `consent = 'denied'`,
+            `consent = 'denied', visitor_id = null`,
+            ...denied.map((set) => `consent = 'denied', ${set}`),
+          ],
+          cut: [`landing = ''`],
+          empty: [],
+        };
+        for (const [state, trace, id] of rows) {
+          for (const [sets, answer] of [
+            [never[trace], FIXED],
+            [uncut[trace], UNCUT],
+          ] as const) {
+            for (const statement of sets.flatMap(ways)) {
+              expect(await tried(role, id, statement), `${state}, ${trace}: ${statement}`).toBe(
+                answer,
+              );
+            }
+          }
+          if (trace !== 'granted') continue;
+          // A new row that says denied beside the whole address, in each of these states.
+          const added = `insert into tenant.site_entries
+          select (jsonb_populate_record(e, jsonb_build_object('id', ${ANY}, 'command_id', ${ANY},
+            'consent', 'denied'))).* from tenant.site_entries e where id = :id returning 1`;
+          expect(await tried(role, id, added), state).toBe(UNCUT);
+        }
+      },
+    );
+
+    it.each(['client', 'admin'] as const)(
+      'lets erp_%s cut and empty it, and move on an entry that holds it',
+      async (role) => {
+        const back = [
+          `consent = 'denied', landing = '${CUT}'`,
+          `consent = 'denied', landing = null, visitor_id = null`,
+          ['visitor_id', 'landing', 'consent'].map((c) => `${c} = site_entries.${c}`).join(', '),
+          'landing = null',
+          'visitor_id = null',
+          `told_at = now(), outcome_id = null`,
+        ];
+        for (const [state, trace, id] of rows) {
+          // Cutting an address that was emptied is nothing any function does.
+          for (const set of trace === 'empty' ? back.slice(1) : back) {
+            for (const statement of ways(set)) {
+              expect(await tried(role, id, statement), `${state}, ${trace}: ${statement}`).toBe(
+                'ok',
+              );
+            }
+          }
+        }
+      },
+    );
+  });
+
   it.each(['client', 'admin'] as const)(
     'lets erp_%s move an entry on, empty and delete it',
     async (role) => {
@@ -501,12 +624,22 @@ describe('the guard of the table', () => {
     'no failed row says granted or keeps a visit, for erp_%s',
     async (role) => {
       for (const set of [`consent = 'unknown'`, `visitor_id = ${ANY}`, `landing = '/offer'`]) {
-        expect(await tried(role, ids.failed, update(set)), set).toMatch(/^23514:/);
+        expect(await tried(role, ids.failed, update(set)), set).toBe(FIXED);
       }
-      const granted = `insert into tenant.site_entries
-      select (jsonb_populate_record(e, jsonb_build_object('id', ${ANY}, 'command_id', ${ANY},
-        'consent', 'granted'))).* from tenant.site_entries e where id = :id returning 1`;
-      expect(await tried(role, ids.failed, granted)).toMatch(/^23514:/);
+      // The guard is asked first there. A new row, and one that fails while it holds them, meet the check.
+      const trace = /^23514:.*site_entries_failed_trace/;
+      for (const over of [
+        `'consent', 'granted'`,
+        `'consent', 'unknown'`,
+        `'visitor_id', ${ANY}`,
+        `'landing', '/offer'`,
+      ]) {
+        const made = `insert into tenant.site_entries
+        select (jsonb_populate_record(e, jsonb_build_object('id', ${ANY}, 'command_id', ${ANY},
+          ${over}))).* from tenant.site_entries e where id = :id returning 1`;
+        expect(await tried(role, ids.failed, made), over).toMatch(trace);
+      }
+      expect(await tried(role, ids.received, update(`state = 'failed'`))).toMatch(trace);
     },
   );
 
@@ -583,6 +716,32 @@ describe('a withdrawal of consent', () => {
       expect(await entry(neighbour.entryId)).toEqual(kept);
     },
   );
+
+  it('the table takes every address as it is cut, also a second time', async () => {
+    const host = 'https://www.example.test';
+    const addresses = [
+      host,
+      `${host}//two//slashes/../up?UTM_Source=Paper&utm_x&gclid=Click987#part`,
+      `${host}/å ä/"<b>"/🏠?utm_campaign=å ä&utm_term=a%26b%3Dc%23d&utm_=no`,
+      `${host}/a\\b|c^d;e=f&g?;&=?utm_id=1?2&utm_source=`,
+      // Cut in the middle of a sign, and where the rest is read as the folder above.
+      `/${'a'.repeat(1997)}å`,
+      `/b/å${'a'.repeat(1988)}/..b`,
+      `/b/å${'a'.repeat(1989)}/.b`,
+    ];
+    for (const landingUrl of addresses) {
+      const visitorId = await newVisitor();
+      const { entryId } = await store({ ...granted(visitorId), landingUrl });
+      let landing = (await entry(entryId)).landing as string;
+      for (const _time of [1, 2, 3]) {
+        landing = cutLanding(landing) as string;
+        await back(visitorId, false);
+        expect(await entry(entryId)).toMatchObject({ consent: 'denied', landing });
+      }
+      await back(visitorId, true);
+      expect(await entry(entryId)).toMatchObject(EMPTY);
+    }
+  });
 
   it('during: it waits for the sending that asked first, and clears it', async () => {
     const visitorId = await newVisitor();
@@ -787,6 +946,26 @@ describe('what a stranger wrote', () => {
       ).catch((e: unknown) => e);
       expect(refused).toMatchObject({ code: '23514' });
       expect(inspect(refused, { showHidden: true, depth: 9 })).not.toContain(mark);
+      // A connection lost while the insert waits for another sending of its command: the driver fails
+      // the whole change with its own error, whatever the store threw.
+      const twice = { ...marked, ticket: input().ticket };
+      const lost = await inChange(t, async (tx) => {
+        await storeEntry(tx, input(twice));
+        let pid = 0;
+        const second = inChange(t, async (other) => {
+          const [own] = await other.query<{ pid: number }>('select pg_backend_pid() as pid');
+          pid = own?.pid ?? 0;
+          return storeEntry(other, input(twice));
+        }).catch((e: unknown) => e);
+        await withConn('client', t.target, async (c) => {
+          const waits = `select 1 from pg_stat_activity where pid = $1::int and wait_event_type = 'Lock'`;
+          await vi.waitFor(async () => expect(await c.query(waits, [pid])).toHaveLength(1), 5_000);
+          await c.query('select pg_terminate_backend($1::int)', [pid]);
+        });
+        return second;
+      });
+      expect(lost).toMatchObject({ code: '57P01' });
+      expect(inspect(lost, { showHidden: true, depth: 9 })).not.toContain(mark);
       expect(inspect(logged, { depth: 9 })).not.toContain(mark);
     } finally {
       for (const spy of spies) spy.mockRestore();

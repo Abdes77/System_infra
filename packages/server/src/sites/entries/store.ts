@@ -60,7 +60,8 @@ function uuid(value: unknown, field: string): string {
 
 /**
  * A statement whose failure says its code and the name of what refused it: the error of the driver
- * quotes the row (`Failing row contains …`) and carries the parameters.
+ * quotes the row (`Failing row contains …`) and carries the parameters. They are taken off that error
+ * too: of a connection that is lost the driver fails the whole change with it, not with the one of here.
  */
 async function ask<R extends Row = Row>(
   tx: TenantWriteTx,
@@ -70,7 +71,9 @@ async function ask<R extends Row = Row>(
   try {
     return await tx.query<R>(text, params);
   } catch (error) {
-    const { code, severity, constraint_name } = Object(error) as Record<string, unknown>;
+    const failure = Object(error) as Record<string, unknown>;
+    for (const words of ['parameters', 'args', 'detail']) Reflect.deleteProperty(failure, words);
+    const { code, severity, constraint_name } = failure;
     if (severity === undefined) throw error; // not an answer of the database
     const named = typeof constraint_name === 'string' ? ` (${constraint_name})` : '';
     throw Object.assign(new Error(`site entry: the database refused, ${code}${named}`), { code });
