@@ -309,6 +309,9 @@ const SURFACE: Record<string, Surface> = {
   signin_sessions_end_method: at('CF-10'),
   signin_sessions_sso_required: at('CF-10'),
   signin_handoff_create: at('CF-10'),
+  signin_handoff_from: at('CF-10'),
+  signin_sign_out: at('CF-10'),
+  signin_browser_join: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
   // Closes the open invitations of one address in the named tenant (migration 3744; pg_temp last).

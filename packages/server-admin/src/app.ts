@@ -324,6 +324,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     '/api/*',
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => tooLarge(c.get('requestId')) }),
   );
+  // A procedure is called with `POST` and nothing else (`procedureMethodStage` of the client API).
+  app.use(`${RPC_PREFIX}/*`, async (c, next) =>
+    c.req.method === 'POST' ? next() : adminErrorResponse('NOT_FOUND', c.get('requestId')),
+  );
   // A connection failure of the database before a procedure ran (session, gate) is
   // `SERVICE_UNAVAILABLE` (design part 31, 2.10), the client API's answer; every other error a 500.
   app.onError((error, c) => {

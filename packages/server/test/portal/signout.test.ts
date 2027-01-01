@@ -192,3 +192,20 @@ describe('a sign-out ends its session', () => {
     expect([res.status, res.headers.getSetCookie()]).toEqual([404, []]);
   });
 });
+
+it('SR-7: a procedure of the portal answers POST only (see ../security/F-16-procedure-method.test.ts)', async () => {
+  const t = await portalWith({});
+  const app = portalApp();
+  const me = (method: string) =>
+    app.fetch(
+      new Request(`https://${t.host}/api/rpc/portal/me`, {
+        method,
+        headers: { cookie: cookieOf(t), 'content-type': 'application/json' },
+        ...(method === 'POST' ? { body: '{}' } : {}),
+      }),
+    );
+  expect((await me('POST')).status).toBe(200);
+  for (const method of ['HEAD', 'GET', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']) {
+    expect([method, (await me(method)).status]).toEqual([method, 405]);
+  }
+});

@@ -817,6 +817,18 @@ export interface PlatformApi {
    * from what `apply_policy` ends. `SIGNIN_POLICY_INVALID`.
    */
   signin_sessions_sso_required(input: SigninSsoRequired): Promise<number>;
+  /**
+   * Records which session an unused `self` hand-off was made from, by its token; false when that
+   * session has ended: the hand-off is then handed to nobody.
+   */
+  signin_handoff_from(handoffId: string, token: string): Promise<boolean>;
+  /** Ends that token's session and the others of the same sign-in in that browser; the number ended. */
+  signin_sign_out(token: string): Promise<number>;
+  /**
+   * Joins that token's session, and its sign-in, to the sign-in `browserId` when the same person still
+   * has a session of it; the sign-in it belongs to then, null for no session.
+   */
+  signin_browser_join(token: string, browserId: string): Promise<string | null>;
   /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
   signin_handoff_create(
     userId: string,

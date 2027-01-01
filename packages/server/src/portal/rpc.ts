@@ -140,6 +140,14 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     // Every procedure whose `access` is not `none` has a portal user or a link here, and so an access.
     const acting = link ? await withLinkAccess(context, link) : await withPortalAccess(context);
     if (acting === null) return notFound();
+    // A procedure answers `POST` only, its reads too (`procedureMethodStage` of the member API says why).
+    // Here, and not before the host, because a request refused for its method is charged like any other.
+    if (c.req.method !== 'POST') {
+      return new Response(null, {
+        status: 405,
+        headers: { allow: 'POST', 'x-request-id': requestId },
+      });
+    }
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: PORTAL_RPC_PREFIX,
       context: acting,

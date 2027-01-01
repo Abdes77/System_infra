@@ -3482,8 +3482,11 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 - Sign-in from the browser: `POST /api/auth/email-otp/send-verification-otp` emails a six-digit
   code (the fake inbox `FAKE_INBOX_DIR` when `RESEND_API_KEY` is unset), `POST
   /api/auth/sign-in/email-otp` sets the session cookie of that host; the client's `/login`
-  page does both, and `POST /api/auth/sign-out` ends the session (never refused for a count; a page goes on
-  only after its `200`, `@erp/ui/sign-out`).
+  page does both, and `POST /api/auth/sign-out` ends the sign-in of that browser: the
+  session at `app.<domain>` and every workspace opened from it (`auth.session.browser_id`,
+  `signin_sign_out`, migration `platform/1291`; a later sign-in there joins it by the cookie
+  `erp.browser`, `auth/signin-browser.ts`; never refused for a count; a page goes on only after its
+  `200`, `@erp/ui/sign-out`).
 - Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
   its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
   backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in

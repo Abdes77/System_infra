@@ -55,6 +55,14 @@ export async function noting<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** `noting` for a write of ours on another connection: once it succeeded, the library's answer stays. */
+export async function notingWrite<T>(work: () => Promise<T>): Promise<T> {
+  const result = await noting(work);
+  const call = scope.getStore();
+  if (call) call.changed = true;
+  return result;
+}
+
 /**
  * `db` for the adapters of a sign-in instance: a connection failure outside a transaction is noted
  * in the scope of the call. `counters`: the connection of the rate limits and of the clean-up of
