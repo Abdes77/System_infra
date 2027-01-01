@@ -715,7 +715,8 @@
         "effort": "high"
       },
       "checks": [
-        "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/(from|gone|collector|object|save|outcome)\\.ts$' '^packages/server/test/intake/connected/(changes\\.test|kit)\\.ts$'",
+        "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/(from|gone|collector|object|save|outcome)\\.ts$' '^packages/server/test/intake/connected/(changes\\.test|stops\\.test|kit)\\.ts$'",
+        "node autobuild/steps/timpvw-gate.mjs lines 10 packages/server/test/intake/connected/stops.test.ts",
         "node autobuild/steps/timpvw-gate.mjs report TIMPVWS04a 'Rule 14:' 'Deviations:' 'Skipped:'",
         {
           "cmd": "node autobuild/steps/timpvw-gate.mjs static",

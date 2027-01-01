@@ -16,6 +16,10 @@ The collector can read only what changed since the last complete read of the sam
 
 - `intake/connected/{from,gone}.ts` (new); `collector.ts`, `object.ts`, `save.ts`, `outcome.ts`; `test/intake/connected/changes.test.ts` (new), `kit.ts`
 
+- One assertion of `test/intake/connected/stops.test.ts` (the track session, 1 January 2027, after the first attempt): "CW19: a `since` that was kept goes with the table" asked for no `since` at all, which held only
+  while nothing kept one. It now asks for what its title says: the planted one is gone and what stands is that of the second read. Assert the account **and** a time that is not the planted one. At most 10 lines, no other test of the file. The
+  work of the first attempt is in the working tree and was reported as done but for this: read autobuild/reports/TIMPVWS04a.md, go on from it, do not build it again.
+
 ## Do not change
 
 `connected/lists.ts` and `state.ts` (S05a works in the first at the same time); `RUN_JOBS`, `runAtWork`, the jobs and the procedures: no way to start a run of changes is built here.
