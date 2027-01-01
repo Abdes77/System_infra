@@ -10,7 +10,8 @@
 //
 // `GET /api/health/ready`: answers on every hostname without a session, `200 {"status":"ready"}`
 // or `503 {"status":"not_ready"}`; the holder of `CRON_SECRET` also gets the codes of the
-// verdict (`{"status":…,"codes":[…]}`). One evaluation of the facts (`health/facts.ts`) serves
+// verdict (`{"status":…,"codes":[…]}`), and `"notes":[…]` beside them when there is something to
+// say that is no fault: `jobs-by-cron`, `dispatch-login-left` (docs/RUNBOOK.md, "Readiness"). One evaluation of the facts (`health/facts.ts`) serves
 // the app for 15 s. Never cached by anyone else, never a tenant row, a secret or a variable name.
 import {
   appRegion,
@@ -124,11 +125,11 @@ export function readinessRouteWith(
         now,
       });
       app.get('/api/health/ready', async (c) => {
-        const { ready, codes } = await verdict();
+        const { ready, ...said } = await verdict();
         const status = ready ? 'ready' : 'not_ready';
         const holder = secretMatches(givenSecret((name) => c.req.header(name)));
         c.header('cache-control', 'no-store');
-        return c.json(holder ? { status, codes } : { status }, ready ? 200 : 503);
+        return c.json(holder ? { status, ...said } : { status }, ready ? 200 : 503);
       });
     },
   };
