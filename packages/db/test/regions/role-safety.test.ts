@@ -11,6 +11,7 @@ import { connect, createServer, type Server, type Socket } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { localUrl } from '../../../../tools/db/regions-target.mjs';
 import { UnsafeDbRoleError } from '../../src/contract.ts';
+import { flipToOps, giveBack } from '../../src/ops-reach.ts';
 import {
   CREDENTIAL_TTL_MS,
   PENDING_SHARE_MS,
@@ -18,10 +19,11 @@ import {
   resetRegistryCaches,
   setRegistryClock,
 } from '../../src/registry.ts';
-import { assertSafeDbRole } from '../../src/role-safety.ts';
+import { assertSafeDbRole, tellUnsafeOps } from '../../src/role-safety.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
 import { closeConnections } from '../../src/testing.ts';
 import { psql } from '../dated/scratch.ts';
+import { on } from '../ops-role/support.ts';
 import { recorded, resetRecorded } from './recording.ts';
 import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
 
@@ -85,7 +87,11 @@ function deploy(region: 'eu' | 'na', more: Record<string, string | undefined> = 
 }
 
 /** Stores `url` as the sealed credential of the database `id` for `role`. */
-async function seal(id: string, url: string, role: 'client' | 'admin' = 'client'): Promise<void> {
+async function seal(
+  id: string,
+  url: string,
+  role: 'client' | 'admin' | 'ops' = 'client',
+): Promise<void> {
   const keys = loadSecretKeys(regions.env('eu'));
   await regions.sql(
     'platform',
@@ -954,6 +960,147 @@ describe('a staff process', () => {
       await unseal();
     }
   }, 20_000);
+});
+
+// T12HS15b: a right `erp_admin` still holds where the rights are `erp_ops`'s is one more answer of the
+// same look, so a database of the registry is checked as one the environment names is.
+describe('a database in state B whose erp_admin still holds a right', () => {
+  const ADD = ['bb1', 'bb2'];
+  const planted = (verb: 'grant' | 'revoke') =>
+    regions.sql(
+      'na',
+      `${verb} usage on schema tenant ${verb === 'grant' ? 'to' : 'from'} erp_admin`,
+    );
+  const admin = () => localUrl('admin', regions.naDatabase);
+
+  beforeAll(async () => {
+    await regions.sql('na', `update hosting.settings set value = 'na1' where key = 'database_id'`);
+    await on(owner(regions.naDatabase), (sql) => flipToOps(sql, 'na1'));
+    for (const id of ADD) {
+      await regions.sql(
+        'platform',
+        `insert into platform.databases (id, region, host) values ($1, 'na', 'local')`,
+        [id],
+      );
+    }
+  }, SCRATCH_TIMEOUT_MS);
+  beforeEach(async () => {
+    await seal('na1', admin(), 'admin');
+    deploy('eu');
+  });
+  afterEach(async () => {
+    await planted('revoke');
+    await regions.sql(
+      'platform',
+      `delete from platform.database_credentials where role <> 'client'`,
+    );
+  });
+  afterAll(async () => {
+    await regions.sql('platform', `delete from platform.databases where id = any ($1)`, [ADD]);
+    await on(owner(regions.naDatabase), (sql) => giveBack(sql, 'na1'));
+  }, SCRATCH_TIMEOUT_MS);
+
+  it('is refused and named when only the registry knows it, and passes once the right is gone', async () => {
+    expect(await outcome('admin')).toBe('safe');
+    await planted('grant');
+    lines.length = 0;
+    expect(await outcome('admin')).toBe('tenant-privilege');
+    expect(lines).toContain(unsafeLine('na1', 'tenant-privilege'));
+    // One connection: the question is asked on that of the look.
+    resetRecorded();
+    expect(await outcome('admin')).toBe('tenant-privilege');
+    expect(clientsOf(regions.naDatabase)).toHaveLength(1);
+    await planted('revoke');
+    expect(await outcome('admin')).toBe('safe');
+  });
+
+  it('two that do not answer beside it hide nothing, within the limit of one', async () => {
+    await planted('grant');
+    await seal('bb1', `postgres://erp_admin:x@127.0.0.1:${await port(true)}/x`, 'admin');
+    await seal('bb2', `postgres://erp_admin:x@127.0.0.1:${await port(true, true)}/x`, 'admin');
+    const started = performance.now();
+    expect(await outcome('admin')).toBe('tenant-privilege');
+    expect(performance.now() - started).toBeLessThan(6_000);
+    // Without the right: two lines, and nobody is refused.
+    await planted('revoke');
+    lines.length = 0;
+    expect(await outcome('admin')).toBe('safe');
+    expect(
+      lines.filter((l) => l.startsWith('db.role_')).map((l) => /"id":"(\w+)"/.exec(l)?.[1]),
+    ).toEqual(expect.arrayContaining(['bb1', 'bb2']));
+    expect(lines.join('\n')).not.toContain('tenant-privilege');
+  }, 30_000);
+
+  it('the list never comes: an error, and refused for one the environment names', async () => {
+    await planted('grant');
+    const door = await swallows('databases_list', { kind: 'admin' });
+    deploy('eu', { ADMIN_PLATFORM_DATABASE_URL: door.url });
+    expect(await overTheLimit(door, 'admin', { beside: true })).toBe(
+      'other: NoAnswerError: the database gave no answer within 10 s',
+    );
+    // By the real clock: one that was found does not wait for the list.
+    resetRegistryCaches();
+    vi.stubEnv('ADMIN_TENANT_DATABASE_URL_NA1', admin());
+    expect(await outcome('admin')).toBe('tenant-privilege');
+    door.heal();
+  }, 30_000);
+
+  it('a credential that is never answered for: an error, never a refusal', async () => {
+    await planted('grant');
+    const door = await swallows('database_endpoint', { kind: 'admin' });
+    deploy('eu', { ADMIN_PLATFORM_DATABASE_URL: door.url });
+    expect(await overTheLimit(door, 'admin', { beside: true })).toBe(
+      'other: NoAnswerError: the database gave no answer within 10 s',
+    );
+    door.heal();
+  }, 30_000);
+
+  it('a dedicated one nobody wrote to lately is not opened', async () => {
+    const set = (kind: string, at: string) =>
+      regions.sql(
+        'platform',
+        `update platform.databases set kind = '${kind}', touched_at = ${at} where id = 'na1'`,
+      );
+    await planted('grant');
+    try {
+      await set('dedicated', `now() - interval '6 minutes'`);
+      resetRegistryCaches();
+      resetRecorded();
+      expect(await outcome('admin')).toBe('safe');
+      expect(clientsOf(regions.naDatabase)).toEqual([]);
+      await set('dedicated', 'now()');
+      resetRegistryCaches();
+      expect(await outcome('admin')).toBe('tenant-privilege');
+    } finally {
+      await set('shared', 'null');
+    }
+  });
+
+  it('an unsafe erp_ops of the registry: its line names it, and one more says the kind', async () => {
+    const ops = (database: string) => localUrl('ops', database);
+    await seal('na1', ops(regions.naDatabase), 'ops');
+    vi.stubEnv('OPS_PLATFORM_DATABASE_URL', ops(regions.euDatabase));
+    vi.stubEnv('OPS_TENANT_DATABASE_URL', ops(regions.euDatabase));
+    await tellUnsafeOps();
+    expect(lines.filter((l) => /^db\.(role_unsafe|ops_)/.test(l))).toEqual([]);
+    resetRegistryCaches();
+    await seal('na1', admin(), 'ops');
+    await tellUnsafeOps();
+    expect(lines.filter((l) => /^db\.(role_unsafe|ops_)/.test(l))).toEqual([
+      unsafeLine('na1', 'wrong-role'),
+      'db.ops_unsafe {"kind":"ops","reason":"wrong-role"}',
+    ]);
+    // One that does not answer where the environment leads: its code, never its address.
+    lines.length = 0;
+    const away = await port(false);
+    vi.stubEnv('OPS_TENANT_DATABASE_URL', `postgres://erp_ops:x@127.0.0.1:${away}/x`);
+    await unseal();
+    await regions.sql('platform', `delete from platform.database_credentials where role = 'ops'`);
+    resetRegistryCaches();
+    await tellUnsafeOps();
+    const said = lines.filter((l) => l.startsWith('db.ops_'));
+    expect(said).toEqual(['db.ops_unchecked {"kind":"ops","code":"ECONNREFUSED"}']);
+  });
 });
 
 it('an unfit APP_REGION leaves no named database out, and its value reaches no log line', async () => {

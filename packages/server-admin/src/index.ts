@@ -13,6 +13,7 @@ export {
   HEALTH_TTL_MS,
   lifecycleCronBudgetMs,
   rolloutCronBudgetMs,
+  UNSAFE_TTL_MS,
 } from './app.ts';
 export {
   changesSomething,

@@ -12,12 +12,33 @@ import postgres, { type ISql } from 'postgres';
 import type { UnsafeDbRoleReason } from './contract.ts';
 import { JSON_TYPES } from './json-types.ts';
 import { NoAnswerError } from './no-answer.ts';
+// The two files import each other: each uses the other's names inside its functions only.
+import { HOLDINGS } from './ops-reach.ts';
 
 /** The login role of kind `ops`, and of no other kind (tenancy.md §1.1). */
 const OPS_ROLE = 'erp_ops';
 
+/**
+ * Whether the sessions of `role` (an expression) start without the guard triggers:
+ * `session_replication_role` is set to anything but `origin` for everybody, here or in every database
+ * of the server, or for the role itself. A value the server was started with is no row anywhere; the
+ * role's own connection sees it. Of any other setting nothing is asked here.
+ */
+const replicaMode = (role: string): string => `(
+           exists (select from pg_catalog.pg_db_role_setting s, pg_catalog.unnest(s.setconfig) as c
+                    where (s.setrole = 0 or s.setrole = (select x.oid from pg_catalog.pg_roles x
+                                                          where x.rolname = ${role}))
+                      and (s.setdatabase = 0
+                        or s.setdatabase = (select d.oid from pg_catalog.pg_database d
+                                             where d.datname = pg_catalog.current_database()))
+                      and pg_catalog.lower(c) like 'session\\_replication\\_role=%'
+                      and pg_catalog.lower(c) <> 'session_replication_role=origin')
+           or (session_user = ${role}
+               and pg_catalog.current_setting('session_replication_role') <> 'origin'))`;
+
 // `$1` is the role to check; null checks the connection's own role (`current_user`), and then also
-// that nobody is signed in, or acts, as the role of kind `ops`.
+// that nobody is signed in, or acts, as the role of kind `ops`. `has_state`: the database has a record of
+// its rights that can be asked for; `erp_admin` may always ask, so one that may not is an error there.
 const CHECK = `
   select r.rolsuper as superuser,
          r.rolbypassrls as bypassrls,
@@ -30,8 +51,23 @@ const CHECK = `
                     and (has_table_privilege(r.rolname, c.oid,
                            'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
                       or has_any_column_privilege(r.rolname, c.oid,
-                           'SELECT, INSERT, UPDATE, REFERENCES'))) as platform_privilege
+                           'SELECT, INSERT, UPDATE, REFERENCES'))) as platform_privilege,
+         ${replicaMode('r.rolname')} as replica_mode,
+         exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'staff_reach' and p.proname = 'state' and p.pronargs = 0
+                    and (r.rolname = 'erp_admin'
+                      or (has_schema_privilege(n.oid, 'USAGE') and has_function_privilege(p.oid, 'EXECUTE')))) as has_state
     from pg_roles r where r.rolname = coalesce($1::name, current_user)`;
+
+// What `erp_admin` still holds where the rights are `erp_ops`'s: anything in effect that `pnpm
+// db:ops-reach --check` counts (`HOLDINGS`), or a membership in any role. A default privilege gives
+// nothing by itself. Always of `erp_admin`, whichever role the caller names: it is the role the state
+// is about.
+const adminHolds = (): string => `
+  select exists (select from pg_catalog.pg_auth_members m join pg_catalog.pg_roles r on r.oid = m.member
+                  where r.rolname = 'erp_admin')
+      or exists (select from (${HOLDINGS}) h
+                  where h.admin and not h.kept and h.kind <> 'default') as holds`;
 
 /** The kinds of role the check knows. */
 export type CheckedKind = 'client' | 'admin' | 'ops';
@@ -95,8 +131,13 @@ const MEMBERS = `
 // - one without any option, which nothing needs.
 // `owns_object`: anything at all, in any database of the cluster: a schema, a function, a sequence, a
 // type, a default privilege, a database. PostgreSQL keeps every owner in the shared `pg_shdepend`.
-// `replica_mode`: the role may switch the triggers of a session off (`session_replication_role`), or
-// set that for the whole server; only the migrator may (docs/design/part-30.md 2.19).
+// `replica_mode`: the role's sessions start with the triggers off (`replicaMode`), or it may switch them
+// off (`session_replication_role`) or set that for the whole server; only the migrator may
+// (docs/design/part-30.md 2.19).
+// `table_privilege`: TRUNCATE, REFERENCES or TRIGGER on any table. Row security does not hold for the
+// first two, and a trigger runs in the transactions of others.
+// `system_function`: a function of the server that PUBLIC may not call (one that reads files, say).
+// `parameter_privilege`: a right on any setting of the server.
 // `has_setting`: a setting PostgreSQL gives each of its sessions, in one database or in all.
 // `may_create`: temporary objects or schemas in this database, or objects in one of its schemas; by a
 // grant to PUBLIC as well. PostgreSQL gives TEMP on a new database to PUBLIC, and migration 0095 takes
@@ -121,12 +162,27 @@ const OPS_CHECK = `${MEMBERS}
                   where d.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass and d.deptype = 'o'
                     and r.rolname = $1::pg_catalog.name) as owns_object,
          pg_catalog.has_parameter_privilege($1::pg_catalog.name, 'session_replication_role',
-                                 'SET, ALTER SYSTEM') as replica_mode,
+                                 'SET, ALTER SYSTEM')
+           or ${replicaMode('$1::pg_catalog.name')} as replica_mode,
+         exists (select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+                  where n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+                    and c.relkind in ('r', 'p', 'v', 'm', 'f')
+                    and (pg_catalog.has_table_privilege($1::pg_catalog.name, c.oid,
+                           'TRUNCATE, REFERENCES, TRIGGER')
+                      or pg_catalog.has_any_column_privilege($1::pg_catalog.name, c.oid,
+                           'REFERENCES'))) as table_privilege,
+         exists (select 1 from pg_catalog.pg_proc p
+                  where p.pronamespace = 'pg_catalog'::pg_catalog.regnamespace
+                    and pg_catalog.has_function_privilege($1::pg_catalog.name, p.oid, 'EXECUTE')
+                    and not pg_catalog.has_function_privilege('public', p.oid, 'EXECUTE')) as system_function,
+         exists (select 1 from pg_catalog.pg_parameter_acl a
+                  where pg_catalog.has_parameter_privilege($1::pg_catalog.name, a.parname,
+                          'SET, ALTER SYSTEM')) as parameter_privilege,
          exists (select 1 from pg_catalog.pg_db_role_setting s join pg_catalog.pg_roles r on r.oid = s.setrole
                   where r.rolname = $1::pg_catalog.name) as has_setting,
          pg_catalog.has_database_privilege($1::pg_catalog.name, pg_catalog.current_database(), 'CREATE, TEMP')
            or exists (select 1 from pg_catalog.pg_namespace n
-                       where n.nspname !~ '^pg_(temp|toast)'
+                       where n.nspname !~ '^pg_temp'
                          and pg_catalog.has_schema_privilege($1::pg_catalog.name, n.oid, 'CREATE')) as may_create`;
 
 /**
@@ -149,7 +205,8 @@ export async function roleAdministrators(sql: ISql, role: string): Promise<strin
 
 /**
  * The check of `erp_ops`: plain, no member but who manages it, owner of nothing, no right on a
- * staff-side table, no replica mode, no setting of its own, and nowhere the right to create.
+ * staff-side table, no replica mode, nothing that walks past row security, no setting of its own, and
+ * nowhere the right to create.
  * `wrongRole`: the connection asked about is not `erp_ops`.
  */
 async function opsReason(
@@ -169,8 +226,19 @@ async function opsReason(
   if (row.owns_object) return 'owns-object';
   if (row.platform_privilege) return 'platform-privilege';
   if (row.replica_mode) return 'replica-mode';
+  if (row.table_privilege) return 'table-privilege';
+  if (row.system_function) return 'system-function';
+  if (row.parameter_privilege) return 'parameter-privilege';
   if (row.has_setting) return 'has-setting';
   return row.may_create ? 'may-create' : null;
+}
+
+/** Whether the database is in state B and `erp_admin` holds anything there all the same. */
+async function adminHoldsInB(sql: ISql): Promise<boolean> {
+  const [now] = await sql.unsafe('select s.state from staff_reach.state() s');
+  if (now?.state !== 'B') return false;
+  const [row] = await sql.unsafe(adminHolds());
+  return row?.holds === true;
 }
 
 /** The check of `role` (null: the connection's own role) over `sql`, in the order of ORDER. */
@@ -193,8 +261,9 @@ async function reasonOver(
   if (row.bypassrls) return 'bypassrls';
   if (row.wrong_role) return 'wrong-role';
   if (row.owns_tenant_table) return 'owns-tenant-table';
+  if (kind === 'admin' && row.has_state && (await adminHoldsInB(sql))) return 'tenant-privilege';
   if (kind === 'client' && row.platform_privilege) return 'platform-privilege';
-  return null;
+  return row.replica_mode ? 'replica-mode' : null;
 }
 
 /**

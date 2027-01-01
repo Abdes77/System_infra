@@ -11,8 +11,16 @@
 // and why (T12HS04b), and a sixth takes the staff tasks that requests wait for, about once a second,
 // whatever those two say (T12HS07a). Start it with
 // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
-// database role that could see across tenants or without the queue's connection URL.
-import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
+// database role that could see across tenants, or that still holds a right in a database whose rights
+// `erp_ops` holds, or without the queue's connection URL. An `erp_ops` that is not safe is one line
+// and refuses nothing.
+import {
+  assertSafeDbRole,
+  setDbRole,
+  setTransactionLimitMs,
+  tellUnsafeOps,
+  UnsafeDbRoleError,
+} from '@erp/db';
 import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';
 import {
@@ -46,6 +54,7 @@ try {
   console.error(`staff worker refuses to start: ${reason}`);
   process.exit(1);
 }
+void tellUnsafeOps();
 
 registerStaffJobs();
 const worker = await startWorker({

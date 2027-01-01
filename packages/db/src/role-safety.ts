@@ -10,6 +10,7 @@ import { dbLimits } from './db-limits.ts';
 import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
 import { answerWithin, NoAnswerError } from './no-answer.ts';
 import { isPostgresError } from './pg-error.ts';
+import { opsAddressed } from './reach.ts';
 import { errorFields, isStaffSide, type ListWait, roleCheckIds } from './region-sweep.ts';
 import { appRegionProblem } from './regions.ts';
 import { databaseUrl, listDatabases } from './registry.ts';
@@ -34,10 +35,14 @@ const ORDER: UnsafeDbRoleReason[] = [
   'member-of-role',
   'has-member',
   'owns-tenant-table',
+  'tenant-privilege',
   'owns-table',
   'owns-object',
   'platform-privilege',
   'replica-mode',
+  'table-privilege',
+  'system-function',
+  'parameter-privilege',
   'has-setting',
   'may-create',
 ];
@@ -212,9 +217,12 @@ const distinct = (named: readonly (readonly [string, string])[]): string[] => [
   ...new Set(named.map(([, url]) => url)),
 ];
 
-/** The same reason whichever database is checked first: the most serious one wins. */
+/**
+ * The same reason whichever database is checked first: the most serious one wins. One that `ORDER`
+ * does not name refuses too, after those it names.
+ */
 function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {
-  const reason = ORDER.find((r) => found.has(r));
+  const reason = ORDER.find((r) => found.has(r)) ?? [...found][0];
   if (reason) throw new UnsafeDbRoleError(reason);
 }
 
@@ -313,12 +321,15 @@ async function checkAll(
 /**
  * Rejects with UnsafeDbRoleError when the role of `kind` connects as a superuser, has
  * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
- * `platform` or `staff`; and when a connection of kind `ops` is not signed in and acting as
+ * `platform` or `staff`; for the admin when `erp_admin` still holds a right in the tenant schemas of a
+ * database in state B (`tenant-privilege`); when its sessions start without the guard triggers
+ * (`replica-mode`); and when a connection of kind `ops` is not signed in and acting as
  * `erp_ops`, or one of another kind is either. `ops` is refused as well when it is not a plain role
  * (`plainRoleProblem`), when a role other than the migrator is a member of it with more than the
  * ADMIN option alone of a role that manages roles and is none of the application's, when it owns
  * anything, holds a privilege on a table of `staff`, `auth` or `platform`, may set
- * `session_replication_role`, has a setting of its own, or may create anything (`OPS_CHECK` of
+ * `session_replication_role`, holds what walks past row security (TRUNCATE, REFERENCES or TRIGGER on a
+ * table, a function of the server that PUBLIC may not call, a right on a parameter), has a setting of its own, or may create anything (`OPS_CHECK` of
  * role-check.ts).
  * Checks the platform connection, every tenant connection of the environment and the registry's
  * databases, for the client those its region serves (`checkAll`). `unsafeRoleReason` is the same
@@ -345,6 +356,27 @@ export function assertSafeDbRole(kind: CheckedKind): Promise<void> {
     pending = started;
   }
   return pending;
+}
+
+/**
+ * Tells the operator of a staff process why its `erp_ops` is not safe, in one line of the kind and the
+ * reason, or that it could not be looked at; nothing when it is safe or the environment names no
+ * address of it. It never rejects and refuses nothing: the reach leaves an unsafe `erp_ops` out by
+ * itself (reach.ts).
+ */
+export async function tellUnsafeOps(): Promise<void> {
+  try {
+    if (!opsAddressed()) return;
+    await assertSafeDbRole('ops');
+  } catch (error) {
+    if (error instanceof UnsafeDbRoleError) {
+      console.error(`db.ops_unsafe ${JSON.stringify({ kind: 'ops', reason: error.reason })}`);
+      return;
+    }
+    // Never the message: it may hold an address.
+    const code = errorFields(error).code ?? (error instanceof Error ? error.name : 'error');
+    console.error(`db.ops_unchecked ${JSON.stringify({ kind: 'ops', code })}`);
+  }
 }
 
 /**

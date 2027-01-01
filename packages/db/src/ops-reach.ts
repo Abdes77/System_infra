@@ -833,7 +833,7 @@ export interface LostRights {
 // there). To `erp_ops` never goes (`moves`) the right to create, anything else of `staff_reach`, or a
 // default privilege for every schema, which would reach the platform side. A right on a column is a
 // row only where the role does not hold it on the whole table.
-const HOLDINGS = `
+export const HOLDINGS = `
   with ids as materialized (
     select (select oid from pg_catalog.pg_roles where rolname = 'erp_admin') as admin,
            (select oid from pg_catalog.pg_roles where rolname = 'erp_ops') as ops,

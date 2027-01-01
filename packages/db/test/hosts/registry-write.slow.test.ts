@@ -12,6 +12,7 @@ import { main } from '../../../../tools/db/databases.mjs';
 import type { Env } from '../../src/env.ts';
 import { DATABASE_ROLES, loginProblem, readLogin } from '../../src/hosts/roles.ts';
 import { defaultMigrationsDir, filesDigest, readMigrationFiles } from '../../src/migrate.ts';
+import { flipToOps, giveBack } from '../../src/ops-reach.ts';
 import {
   addDatabase,
   DatabasesError,
@@ -247,6 +248,42 @@ describe('a database is opened only when its stored client and admin credentials
       await expectRefused(
         `the admin credential of ${ID} logs in as a role that is not safe (not erp_admin)`,
       );
+    },
+    CASE_MS,
+  );
+
+  it(
+    'refuses a database whose sessions all start without the guard triggers, and opens it after the reset',
+    async () => {
+      await store('client', urlOf('client'));
+      await store('admin', urlOf('admin'));
+      superuserSql(`alter database ${scratch} set session_replication_role = 'replica'`);
+      try {
+        await expectRefused(
+          `the client credential of ${ID} logs in as a role that is not safe (replica-mode)`,
+        );
+      } finally {
+        superuserSql(`alter database ${scratch} reset session_replication_role`);
+      }
+      expect((await set('--state', 'active')).code).toBe(0);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'refuses the admin credential of a database in state B whose erp_admin still holds a right',
+    async () => {
+      await store('client', urlOf('client'));
+      await store('admin', urlOf('admin'));
+      await flipToOps(sql(), ID);
+      await sql().unsafe('grant usage on schema tenant to erp_admin');
+      try {
+        await expectRefused(
+          `the admin credential of ${ID} logs in as a role that is not safe (tenant-privilege)`,
+        );
+      } finally {
+        await giveBack(sql(), ID);
+      }
     },
     CASE_MS,
   );

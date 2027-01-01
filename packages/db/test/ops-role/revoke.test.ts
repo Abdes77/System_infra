@@ -908,8 +908,8 @@ describe('what a run in state B says of the files that name erp_admin', () => {
           UNREAD,
         ],
         '9711_keyword.sql': [
-          `grant references (position) on tenant.n_d to erp_ops;
-           revoke references (position) on tenant.n_d from erp_admin;`,
+          `grant select (position) on tenant.n_d to erp_ops;
+           revoke select (position) on tenant.n_d from erp_admin;`,
           TAKEN,
         ],
         '9712_all_of_columns.sql': ['revoke all (b) on tenant.n_d from erp_admin;', TAKEN],
