@@ -24,7 +24,7 @@
 // the drain pass reads it: one job cursor of the platform per kind and region,
 // `jobs.serves:<kind>`, which names the databases the worker serves, so the drain pass leaves them
 // alone without asking them.
-import { type DbRole, regionCursor, touchDatabase, withoutTouch } from '@erp/db';
+import { type DbRole, isDbUnavailable, regionCursor, touchDatabase, withoutTouch } from '@erp/db';
 import {
   JobFailure,
   type JobFailureInfo,
@@ -35,7 +35,6 @@ import {
   type Queue,
   type QueueDatabase,
   queueDatabases,
-  refusedConnect,
   type WorkerKind,
   type WorkHandler,
   type WorkQueueName,
@@ -76,6 +75,8 @@ const CLEANUP_EVERY_MS = 60 * 60 * 1000;
 const FAILURE_DAYS = 90;
 /** SQLSTATE invalid_password. */
 const WRONG_PASSWORD = '28P01';
+/** SQLSTATE insufficient_privilege: of `CONNECT` when the database counts as unavailable with it. */
+const NO_PRIVILEGE = '42501';
 /** The least time a closing lane gives a query under way (pg-boss's own least grace). */
 export const MIN_CLOSE_MS = 1_000;
 const MAX_LOG_MESSAGE = 300;
@@ -409,8 +410,12 @@ export interface Lane {
    * count as served, so that a drain pass elsewhere tries it.
    */
   serves(): boolean;
-  /** True while its last heartbeat failed because the database refused the password or the login. */
-  refused(): boolean;
+  /**
+   * True while its database no longer lets the lane work, so that only a credential read again can
+   * help: the last heartbeat was refused (the password, or the login), or none was answered for
+   * `BEAT_LOST_MS`, whatever the silence is (finding TS7C-M4).
+   */
+  lost(): boolean;
   /** Tells the lane its database's `touched_at` as just read; one that differs is activity. */
   touched(touchedAt: number | null): void;
   /**
@@ -451,6 +456,8 @@ export function startLane(
   let beatAt: number | null = null;
   /** Whether the last one failed because the database refused the password or the login. */
   let refused = false;
+  /** When the database last answered one, with an error of its own too. */
+  let heardAt = 0;
   // Activity: when the last was, how many there were, and the jobs that run now.
   let activeAt = 0;
   let stirs = 0;
@@ -521,12 +528,16 @@ export function startLane(
     try {
       await queue.beat({ id, kind, queues, build: as, startedAt });
       beatAt = at;
+      heardAt = at;
       refused = false;
     } catch (error) {
       beatAt = null;
+      const { code, severity } = (error ?? {}) as { code?: unknown; severity?: unknown };
+      const unavailable = isDbUnavailable(error);
       // A fenced database, the old side of a switch-over, refuses the connection itself.
-      refused =
-        (error as { code?: unknown } | null)?.code === WRONG_PASSWORD || refusedConnect(error);
+      refused = code === WRONG_PASSWORD || (code === NO_PRIVILEGE && unavailable);
+      // Only an error of the server has a severity.
+      if (typeof severity === 'string' && !unavailable) heardAt = Date.now();
       throw error;
     }
   };
@@ -751,7 +762,7 @@ export function startLane(
     isOpen: () => open !== null,
     serves: () =>
       open !== null && !closing && beatAt !== null && Date.now() - beatAt < BEAT_LOST_MS,
-    refused: () => open !== null && !closing && refused,
+    lost: () => open !== null && !closing && (refused || Date.now() - heardAt >= BEAT_LOST_MS),
     touched(touchedAt) {
       if (touch !== undefined && touchedAt !== touch) {
         touchSeenAt = now();

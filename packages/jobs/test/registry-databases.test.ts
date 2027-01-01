@@ -862,6 +862,58 @@ describe('a database that hangs, and one that refuses', () => {
   );
 });
 
+describe('a lane whose database does not answer (finding TS7C-M4)', () => {
+  const refusedSocket = { code: 'ECONNREFUSED', syscall: 'connect' };
+  it.each([
+    ['does not answer', refusedSocket, true],
+    // `pg` gives its own connect timeout, and a connection that broke, no code at all.
+    ['does not answer, told without a code', {}, true],
+    ['answers with an error of its own', { code: '42P01', severity: 'ERROR' }, false],
+  ])(
+    'one that %s: closed after 30 s and then opened anew; never one named by the environment',
+    async (_what, fields, anew) => {
+      const silent = new Set<string>();
+      let closes = 0;
+      let release: () => void = () => {};
+      seen.queueOf = async (id) => ({
+        ...idleQueue(),
+        beat: async () => {
+          if (silent.has(id)) throw Object.assign(new Error('no answer'), fields);
+        },
+        close: async () => {
+          closes++;
+          // Its running jobs end first, as `boss.stop` waits for them.
+          if (silent.delete(id)) await new Promise<void>((resolve) => (release = resolve));
+        },
+      });
+      await at.register(Y);
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+      await start({ dispatch: false, serves: false });
+      await until('y is open', () => opened(Y) === 1);
+      silent.add(Y).add('main');
+      // Shorter than `BEAT_LOST_MS`: a database that is back by then keeps its lane.
+      await vi.advanceTimersByTimeAsync(2 * jobs.BEAT_MS);
+      await sleep(REFRESH_MS * 3);
+      expect(closes).toBe(0);
+      await vi.advanceTimersByTimeAsync(2 * jobs.BEAT_MS);
+      await sleep(REFRESH_MS * 5);
+      // Two lanes of one database never run side by side.
+      expect([closes, begun(Y)]).toEqual([anew ? 1 : 0, 1]);
+      if (anew) {
+        release();
+        await until('y is open again', () => opened(Y) === 2);
+      }
+      // The new one is heard: it stays. That of the environment would read the same address again.
+      await vi.advanceTimersByTimeAsync(2 * jobs.BEAT_MS);
+      await sleep(REFRESH_MS * 3);
+      const times = anew ? 1 : 0;
+      expect([opened(Y), closed(Y)]).toEqual([1 + times, times]);
+      expect([opened('main'), closed('main')]).toEqual([1, 0]);
+      silent.clear();
+    },
+  );
+});
+
 describe("the product's intervals, on a fake clock", () => {
   let yFails = false;
 

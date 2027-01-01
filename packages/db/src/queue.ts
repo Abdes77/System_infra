@@ -232,7 +232,6 @@ import { ringVariable } from './seal.ts';
 import { renewedCredential } from './tenant-db.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
-export { refusedConnect } from './connection-failure.ts';
 export { DbEnvError } from './env.ts';
 export { QUEUE_NAMES, WORK_QUEUES } from './queue-rows.ts';
 

@@ -394,9 +394,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     for (const [databaseId, database] of [...wanted]) {
       if (!found.has(databaseId)) {
         void closeLane(databaseId);
-      } else if (lanes.get(databaseId)?.refused() && !fromEnvironment.has(databaseId)) {
-        // The password was changed, or the database moved to its standby: only a new opening reads
-        // the credential of the registry again.
+      } else if (lanes.get(databaseId)?.lost() && !fromEnvironment.has(databaseId)) {
+        // The password was changed, or the database moved to its standby, whose old side refuses the
+        // login or is gone: only a new opening reads the credential of the registry again
+        // (`openQueue`, by the rule of the pools). The new lane opens once this one has closed.
         // A variable cannot change while this process runs, so there it would change nothing.
         void closeLane(databaseId);
         openLane(database);
