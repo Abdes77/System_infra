@@ -28,6 +28,7 @@ import {
   tenantMember,
   writeInvitationCancelled,
 } from '../auth/index.ts';
+import { seatsInForce } from '../billing/index.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
@@ -153,6 +154,7 @@ export async function refuseDirectoryManaged(
   }
 }
 
+/** The number `members.list` shows: the request path's, up to 30 seconds old. */
 const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
 
 /** The user ids of the tenant's current members, read just before a role write (`last_admin`). */
@@ -352,7 +354,8 @@ export const members = {
         after: roleIds,
       });
       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
-      const room = { seats: seatLimitOf(t), perDay: INVITATIONS_PER_DAY };
+      // Read now, as the acceptance reads it: whoever is invited here can also join.
+      const room = { seats: await seatsInForce(t.tenant.id), perDay: INVITATIONS_PER_DAY };
       const full = (reason: 'seats' | 'day', used: number, limit: number) =>
         reason === 'seats'
           ? errors.SEAT_LIMIT({ data: { used, limit } })
