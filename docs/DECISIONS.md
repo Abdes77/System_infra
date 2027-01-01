@@ -19486,3 +19486,12 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S08: a page that comes back from the browser's memory is a new view without a source, and where nobody was asked it asks `where` again: it may have been away for days, in another country.
 - TWS3S08: a page the browser makes ready in advance (`document.prerendering`) asks and tells nothing until it is shown.
 - TWS3S08: a yes by hand that the page may not go by afterwards (the script sees the browser's signal and the server got no header for it, or the clock of the device is wrong by a year) is told as not saved, although the server noted it: nothing is told of the visit, and with the signal the next page takes it back.
+- TWS3S09: a visit belongs to the UTC day it began, a page view to its own day; what is seen or read counts once a visit and page.
+- TWS3S09: one fold a company at a time, by a lock of the transaction: two at once would open two visits for one visitor.
+- TWS3S09: a schedule can name the companies it is for (`among`): folding costs one small read for those without page views, and runs in `bulk`, behind nobody's workflow. Each company is asked in its own context, by the process that queues the jobs; a function that sees all companies was turned down.
+- TWS3S09: the fold never changes a visitor's row; the newest landing address stands at the visit. So it holds its lock with others and never waits for one it blocks.
+- TWS3S09: the schedules with `among` are asked and claimed after all the others of a pass, so no question, however slow, delays another schedule of that pass.
+- TWS3S09: two visits that are there are never joined, also when a late message would stand between them: other rows name a visit by its id. The message goes to the earlier one. A late message before the beginning of a visit moves the beginning, and its count to that day and page.
+- TWS3S09: of the 200 refs of a page, version and day, room is kept for the parts, depths and channels the page can have; only links become `other`. A stranger can invent links, and would otherwise push what honest visitors read out of the sums.
+- TWS3S09: a second arrival in a visit is a source whose click id, or without one whose campaign, this visit has not seen. It counts one more `arrival`; a reload, a way back, a link or a search in between count none.
+- TWS3S09: a run that has more to do goes on as a loop (`again` with `loop`), so that under a lasting flood the runs of a company do not pile up, one more each minute.

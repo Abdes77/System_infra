@@ -11,6 +11,10 @@
 // names B's and C's tenants: A, B and C each hold a version to delete, one to keep, an expired
 // private link and an address without a site, all of the same ids. A's go, B's and C's stay.
 // `produced` is what is left in A.
+//
+// `sites.visits` (step TWS3S09) runs on its queued topic in the same way: A, B and C each have the same
+// visitor with the same page view, of the same ids. A's becomes a visit, B's and C's wait on.
+// `produced` is A's visit.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobCaseIds, JobInputs } from './types.ts';
@@ -107,6 +111,54 @@ async function leftOf(
   return { versions: versions.length, previews: previews.length, names: names.length };
 }
 
+const VISITS = 'job.sites.visits';
+/** The same ids in all three tenants. */
+const seen = { siteId: newId(), versionId: newId(), visitorId: newId(), beaconId: newId() };
+
+/** A website with one page, a visitor and a page view nobody made a visit of yet. */
+async function seedView(tenantId: string): Promise<void> {
+  await inTenant(
+    tenantId,
+    `insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, 'Example Plumbing')`,
+    [tenantId, seen.siteId],
+  );
+  await inTenant(
+    tenantId,
+    `insert into tenant.site_versions (tenant_id, id, site_id, number, origin, doc, sha256)
+     values ($1::uuid, $2::uuid, $3::uuid, 1, 'person',
+             '{"format":1,"pages":[{"key":"home","sections":[]}]}', repeat('a', 64))`,
+    [tenantId, seen.versionId, seen.siteId],
+  );
+  await inTenant(
+    tenantId,
+    `insert into tenant.site_visitors
+       (tenant_id, id, site_id, token_hash, basis, scripted, marketing)
+     values ($1::uuid, $2::uuid, $3::uuid, repeat('b', 64), 'yes', true, true)`,
+    [tenantId, seen.visitorId, seen.siteId],
+  );
+  await inTenant(
+    tenantId,
+    `insert into tenant.site_beacons
+       (tenant_id, id, site_id, visitor_id, version_id, page_key, events)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, 'home', '["view"]')`,
+    [tenantId, seen.beaconId, seen.siteId, seen.visitorId, seen.versionId],
+  );
+}
+
+/** How many visits, sums and waiting page views a tenant has of it. */
+async function viewsOf(tenantId: string): Promise<number[]> {
+  const counts: number[] = [];
+  for (const table of ['site_visits', 'site_days', 'site_beacons']) {
+    const rows = await inTenant(
+      tenantId,
+      `select 1 from tenant.${table} where tenant_id = $1::uuid and site_id = $2::uuid`,
+      [tenantId, seen.siteId],
+    );
+    counts.push(rows.length);
+  }
+  return counts;
+}
+
 export const jobs: JobInputs = {
   'sites.clean': {
     setup: async ({ b, c }: JobCaseIds) => {
@@ -165,6 +217,28 @@ export const jobs: JobInputs = {
         throw new Error(`sites.forget: ${emptied.length} of ${rows.length} outcomes of A emptied`);
       }
       return rows;
+    },
+  },
+  'sites.visits': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedView(b.tenantId);
+      await seedView(c.tenantId);
+    },
+    prepare: ({ a }) => seedView(a.tenantId),
+    events: ({ b, c }) => [
+      { topic: VISITS, payload: {} },
+      { topic: VISITS, payload: { tenantId: b.tenantId } },
+      { topic: VISITS, payload: { tenantId: c.tenantId, siteId: seen.siteId } },
+    ],
+    produced: async ({ a, b, c }) => {
+      const got = [await viewsOf(a.tenantId), await viewsOf(b.tenantId), await viewsOf(c.tenantId)];
+      // A visit and its sums `visit` and `view`; elsewhere the page view waits.
+      if (JSON.stringify(got) !== '[[1,2,0],[0,0,1],[0,0,1]]') {
+        throw new Error(`sites.visits: left ${JSON.stringify(got)}`);
+      }
+      return inTenant(a.tenantId, 'select * from tenant.site_visits where tenant_id = $1::uuid', [
+        a.tenantId,
+      ]);
     },
   },
 };

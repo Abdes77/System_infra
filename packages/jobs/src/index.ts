@@ -58,6 +58,7 @@ export {
   registeredJobs,
   registeredSchedules,
   registerOutboxHandlers,
+  type ScheduleAmong,
   type ScheduleDef,
   scrubMessage,
   subscribersOf,

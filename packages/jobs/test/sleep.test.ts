@@ -274,12 +274,12 @@ beforeAll(async () => {
     await c.query(`insert into platform.plans (key, name) values ('sleeptest', 'sleeptest')`);
     await c.query(
       `insert into platform.features (key) select unnest($1::text[]) on conflict do nothing`,
-      [['core', 'inbox.core', 'schedule.core']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.tracking']],
     );
     await c.query(
       `insert into platform.plan_features (plan_key, feature_key)
        select 'sleeptest', unnest($1::text[])`,
-      [['core', 'inbox.core', 'schedule.core']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.tracking']],
     );
   });
   await at.register(Y, { kind: 'dedicated', through: toY });
@@ -581,6 +581,7 @@ describe("the product's schedules", () => {
   it('sleep-product-schedules: every schedule that may wait runs once after the opening, then nothing reaches the database', async () => {
     (await import('../src/registry.ts')).clearRegistry();
     server.registerServerJobs();
+    await pageView();
     await start({
       queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
       scheduleNames: undefined,
@@ -590,7 +591,8 @@ describe("the product's schedules", () => {
       .filter((s) => s.mayWait)
       .map((s) => s.job.name)
       .sort();
-    expect(waits).toHaveLength(5);
+    // The sixth is `sites.visits` (TWS3S09): what it folds was written to this very database.
+    expect(waits).toHaveLength(6);
     const jobsIn = async (state: string) =>
       (
         await at.inY<{ job: string }>(`select data->>'job' as job from pgboss.job where ${state}`)
@@ -669,6 +671,26 @@ async function futureHold(): Promise<void> {
   );
   await fillTenantIndexOnce(own, { now: () => new Date(Date.now() + 2 * MINUTE) });
   await at.inY('delete from jobs.due');
+}
+
+/**
+ * A page view nobody made a visit of yet: `sites.visits` runs only for a tenant that has one
+ * (`among`). Of a version the site does not have: it is dropped, and the job ran all the same.
+ */
+async function pageView(): Promise<void> {
+  const [siteId, visitorId] = [newId(), newId()];
+  at.psql(
+    `insert into tenant.sites (tenant_id, id, name)
+     values ('${inY.tenantId}', '${siteId}', 'Example Plumbing');
+     insert into tenant.site_visitors
+       (tenant_id, id, site_id, token_hash, basis, scripted, marketing)
+     values ('${inY.tenantId}', '${visitorId}', '${siteId}', repeat('a', 64), 'yes', true, false);
+     insert into tenant.site_beacons
+       (tenant_id, id, site_id, visitor_id, version_id, page_key, events)
+     values ('${inY.tenantId}', '${newId()}', '${siteId}', '${visitorId}', '${newId()}', 'home',
+             '["view"]')`,
+    at.names.y,
+  );
 }
 
 /** The claims of the schedules of every stand-in, and how often one was asked for them. */

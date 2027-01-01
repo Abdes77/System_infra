@@ -5,7 +5,9 @@
 // tenants come from `database_tenants`, so a pass costs what its own database holds; the closed ones
 // of a job that `settles` (`account.ts`) from `settling_tenants`, asked for only then. Two
 // processes never both claim one due row, and the queue's exclusive key (`<job>:<tenant id>#0`)
-// keeps a second job away while an earlier run for that tenant still waits or runs.
+// keeps a second job away while an earlier run for that tenant still waits or runs. A schedule with
+// `among` queues only for the tenants that names, and is asked and claimed after all the others of
+// its pass, which therefore never wait for its question.
 import {
   appRegionProblem,
   type PlatformApi,
@@ -32,7 +34,10 @@ export interface ScheduleOptions {
   scheduleNames?: readonly string[];
   /** Test seam: queue only these tenants (tests share one database). */
   tenantIds?: readonly string[];
-  /** `runSchedules`: told the names it claimed, before anything else can fail; not when none was. */
+  /**
+   * `runSchedules`: told the names it claimed, before anything else can fail; not when none was.
+   * Called once more for the schedules with `among`, which are claimed after the others.
+   */
   onClaimed?: (names: readonly string[]) => void;
 }
 
@@ -236,6 +241,10 @@ const settles = (job: ScheduleDef['job']): boolean =>
  * no tenant, and a schedule it claimed would be lost for the tenants of the region. For the same
  * reason it claims nothing in the queue of a database another region's deployment serves
  * (`servesDatabase`); the closed tenants, too, are asked for by that database alone.
+ *
+ * A schedule with `among` is asked about those tenants before it is claimed, and after the others
+ * were claimed and queued. It queues for those named of the ones it was asked about; one whose
+ * question fails is not claimed in this pass.
  */
 export async function runSchedules(
   queue: Queue,
@@ -257,43 +266,68 @@ export async function runSchedules(
     options.tenantIds ? new Set(options.tenantIds) : null,
     due.some((name) => settles((byName.get(name) as ScheduleDef).job)),
   );
-  const claimed = await queue.claimSchedules(due);
-  if (claimed.length === 0) return counts;
-  options.onClaimed?.(claimed.map((c) => c.name));
-  counts.claimed = claimed.length;
-  for (const row of claimed) {
-    const schedule = byName.get(row.name);
-    if (!schedule) continue;
-    const job = schedule.job;
-    for (const tenant of tenants) {
-      if (!wouldRun(job, tenant)) continue;
-      const tenantId = tenant.id;
-      const data: QueueJobData = { v: 1, job: job.name, tenantId, ref: null, n: 0 };
-      try {
-        const id = await queue.send(job.queue, data);
-        if (id === null) counts.waiting++;
-        else counts.sent++;
-      } catch (error) {
-        logError({ schedule: row.name, tenantId, databaseId: queue.databaseId }, error);
+  const claimed: string[] = [];
+  /** Claims what is still due of `names` and queues its jobs; `only`: for these tenants alone. */
+  const claim = async (
+    names: string[],
+    only: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+  ): Promise<void> => {
+    const rows = names.length === 0 ? [] : await queue.claimSchedules(names);
+    if (rows.length === 0) return;
+    options.onClaimed?.(rows.map((c) => c.name));
+    counts.claimed += rows.length;
+    claimed.push(...rows.map((c) => c.name));
+    for (const row of rows) {
+      const schedule = byName.get(row.name);
+      if (!schedule) continue;
+      const job = schedule.job;
+      const named = only.get(row.name);
+      for (const tenant of tenants) {
+        if (!wouldRun(job, tenant) || (named && !named.has(tenant.id))) continue;
+        const tenantId = tenant.id;
+        const data: QueueJobData = { v: 1, job: job.name, tenantId, ref: null, n: 0 };
+        try {
+          const id = await queue.send(job.queue, data);
+          if (id === null) counts.waiting++;
+          else counts.sent++;
+        } catch (error) {
+          logError({ schedule: row.name, tenantId, databaseId: queue.databaseId }, error);
+        }
       }
     }
+  };
+  const asks = (name: string) => byName.get(name)?.among !== undefined;
+  await claim(due.filter((name) => !asks(name)));
+  const named = new Map<string, ReadonlySet<string>>();
+  for (const name of due.filter(asks)) {
+    const { job, among } = byName.get(name) as ScheduleDef;
+    const ids = tenants.filter((tenant) => wouldRun(job, tenant)).map((tenant) => tenant.id);
+    try {
+      // Nobody to ask about: it is claimed all the same, as a schedule without tenants is.
+      named.set(name, new Set(ids.length > 0 ? await among?.(queue.databaseId, ids) : []));
+    } catch (error) {
+      // Not claimed, so still due: the next pass asks again.
+      logError({ schedule: name, tenantId: null, databaseId: queue.databaseId }, error);
+    }
   }
+  await claim([...named.keys()], named);
+  if (claimed.length === 0) return counts;
   console.log(
-    `schedules.run ${JSON.stringify({ databaseId: queue.databaseId, schedules: claimed.map((c) => c.name), ...counts })}`,
+    `schedules.run ${JSON.stringify({ databaseId: queue.databaseId, schedules: claimed, ...counts })}`,
   );
   return counts;
 }
 
 /**
  * The names of the schedules a sleeping database has to wake for: registered (within `options`),
- * without `mayWait`, and with a job that would run for at least one tenant of `databaseId`.
+ * without `mayWait` and `among`, and with a job that would run for at least one tenant of `databaseId`.
  * For `Queue.nextWork`; a due row of any other schedule leaves the database asleep.
  */
 export async function wakingSchedules(
   databaseId: string,
   options: ScheduleOptions = {},
 ): Promise<string[]> {
-  const waking = inScope(options).filter((s) => !s.mayWait);
+  const waking = inScope(options).filter((s) => !s.mayWait && !s.among);
   if (waking.length === 0) return [];
   const tenants = await tenantsOf(
     databaseId,
