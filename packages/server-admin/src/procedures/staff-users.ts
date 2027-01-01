@@ -36,6 +36,7 @@ import {
   staffEmailTaken,
   writeStaffUserRow,
 } from '../auth/index.ts';
+import { pauseRolloutsOf } from '../fleet/rollouts/control.ts';
 import {
   editorRights,
   lastManagerLeft,
@@ -182,10 +183,17 @@ export async function applyStaffUserChange(
     if (!given?.grants.includes(SUPPORT_SIGNIN)) {
       await endSupportAccess(tx, { staffId: person.staffId });
     }
+    const paused = given?.grants.includes('upgrades.run')
+      ? []
+      : await pauseRolloutsOf(tx, person.staffId);
     return {
       ok: true,
       staffId: person.staffId,
-      detail: { fromRole: person.roleKey, toRole: change.roleKey },
+      detail: {
+        fromRole: person.roleKey,
+        toRole: change.roleKey,
+        ...(paused.length > 0 ? { pausedRollouts: paused } : {}),
+      },
     };
   }
 
@@ -195,6 +203,7 @@ export async function applyStaffUserChange(
     return { ok: true, staffId: person.staffId, detail: { enrolUntil } };
   }
 
+  let paused: string[] = [];
   if (change.disabled) {
     if (await lastManagerLeft(tx, { kind: 'disable', staffId: person.staffId })) {
       return refuse('disabled', 'last_manager');
@@ -202,13 +211,18 @@ export async function applyStaffUserChange(
     await setStaffUserDisabled(tx, person.staffId, `disabled by staff ${editor.staffId}`);
     await endStaffSessions(tx, person.staffId);
     await endSupportAccess(tx, { staffId: person.staffId });
+    paused = await pauseRolloutsOf(tx, person.staffId);
   } else {
     await setStaffUserDisabled(tx, person.staffId, null);
   }
   return {
     ok: true,
     staffId: person.staffId,
-    detail: { role: person.roleKey, disabled: change.disabled },
+    detail: {
+      role: person.roleKey,
+      disabled: change.disabled,
+      ...(paused.length > 0 ? { pausedRollouts: paused } : {}),
+    },
   };
 }
 

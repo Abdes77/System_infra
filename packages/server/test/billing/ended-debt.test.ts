@@ -263,7 +263,7 @@ describe('a subscription that ended with a debt', () => {
 });
 
 describe('when a failure of an ended subscription starts the clock', () => {
-  it('a debt Stripe wrote off keeps it, one that is paid, void, forgiven or never tried does not', async () => {
+  it('a debt Stripe wrote off starts it, one that is paid, void, forgiven or never tried does not', async () => {
     for (const [settle, stays] of [
       [(id: string) => rig.mock.writeOff(id, 'max_payment_attempts'), true],
       [(id: string) => rig.mock.writeOff(id, 'subscription_canceled'), true],

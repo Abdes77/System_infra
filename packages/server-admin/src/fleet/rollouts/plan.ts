@@ -103,6 +103,12 @@ export interface Rollout {
 
 /** Candidates per planning page. */
 export const ROLLOUT_PLAN_PAGE = 50;
+/**
+ * The pause reason when the person the rollout runs for is no longer staff, or may not run upgrades any
+ * more: nothing is written in their name. Whoever resumes it is the person from then on.
+ */
+export const STARTER_GONE = 'starter_gone';
+
 /** Tenants planned or applied at once. */
 export const ROLLOUT_CONCURRENCY = 4;
 

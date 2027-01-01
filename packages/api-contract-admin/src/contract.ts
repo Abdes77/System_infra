@@ -343,9 +343,13 @@ const tenants = {
       }),
     ),
   get: adminProcedure('tenants.read').input(tenantId).output(tenantDetailSchema),
-  /** The plans a new tenant can be given. */
+  /** Every plan by its name; a new tenant can be given those that are not `retired`. */
   plans: adminProcedure('tenants.read').output(
-    z.object({ plans: z.array(z.object({ key: z.string(), name: z.string() })) }),
+    z.object({
+      plans: z.array(
+        z.object({ key: z.string(), name: z.string(), retired: z.literal(true).optional() }),
+      ),
+    }),
   ),
   create: adminProcedure('tenants.write')
     .input(

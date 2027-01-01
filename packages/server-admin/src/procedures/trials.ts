@@ -310,7 +310,8 @@ export const trialsOffersEnd = impl.trials.offers.end.handler(
 const EXTEND_MAX_MS = 365 * 24 * 60 * 60 * 1000;
 
 /**
- * `trials.extend`: sets the end of a card-less trial to `until` (in the future) with the reason.
+ * `trials.extend`: sets the end of a card-less trial to `until` with the reason: no earlier than its present
+ * end (`before_end`) and at most 365 days from now (`too_far`).
  * Only a tenant that is not closed and whose trial is card-less (`trial_ends_at` set, never a row
  * in `auth.subscription` but for one whose first payment never came: `billing_state` rule 3), running
  * or just ended, is accepted (`VALIDATION`, `tenantId`, `no_trial`). The `override_*` columns of

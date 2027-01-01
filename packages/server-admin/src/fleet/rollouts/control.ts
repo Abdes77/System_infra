@@ -9,7 +9,7 @@
 // next wave with targets. Rollback (T11ES02b): `rollbackRollout` undoes applied targets under the
 // rollout's lease, each with the shared `rollbackUpgrade`.
 import { ConfigConflictError } from '@erp/config';
-import { type Actor, authDb, ValidationError } from '@erp/db';
+import { type Actor, authDb, type SqlRunner, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   rollbackUpgrade,
@@ -28,6 +28,7 @@ import {
   RolloutNotFoundError,
   rolloutConflict,
   rolloutOf,
+  STARTER_GONE,
   storedNotices,
   summaryWithNotices,
 } from './plan.ts';
@@ -123,6 +124,22 @@ export async function pauseRollout(
     [rolloutId, given === '' ? STAFF_PAUSE_REASON : given],
     'not_running',
   );
+}
+
+/**
+ * Pauses, on the caller's transaction, every running rollout that still has a customer to upgrade in the name
+ * of `staffId`, who was disabled or lost the right; answers their ids. The tick asks too, before each batch.
+ */
+export async function pauseRolloutsOf(tx: SqlRunner, staffId: string): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    `update platform.rollouts r set state = 'paused', pause_reason = $2::text
+      where r.state = 'running' and coalesce(r.cursor ->> 'actor', r.created_by::text) = lower($1::text)
+        and exists (select 1 from platform.rollout_targets t
+                     where t.rollout_id = r.id and t.state = 'planned')
+      returning r.id::text as id`,
+    [staffId, STARTER_GONE],
+  );
+  return rows.map((r) => r.id).sort();
 }
 
 /**

@@ -2988,6 +2988,7 @@
         "reserved_subdomain": "This subdomain is reserved.",
         "subdomain_taken": "This subdomain is already taken.",
         "invalid_email": "Enter a valid email address.",
+        "plan_retired": "This plan is retired: choose another one.",
         "unknown_plan": "This plan does not exist."
       }
     },
@@ -4849,6 +4850,7 @@
         "stopped": "{{wave}}: the check stopped the waves: {{found}}. Go on, or cancel.",
         "paused": "Paused by staff.",
         "pausedWhy": "Paused by staff: {{reason}}",
+        "starterGone": "Stopped: the person who started it is no longer staff, or may not run upgrades any more. Whoever goes on takes it over.",
         "done": "Every wave is done. Customers who have the version: {{applied}}, failed: {{failed}}.",
         "cancelled": "Cancelled.",
         "cancelledAt": "Cancelled at {{time}}.",

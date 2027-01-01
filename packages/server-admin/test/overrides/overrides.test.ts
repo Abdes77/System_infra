@@ -253,7 +253,8 @@ describe('plan and limits', () => {
       ]);
       await sql('delete from platform.plans where key = $1', [retired]);
     }
-  });
+    // Longer than the wait for the lock, so that a failure still cleans up.
+  }, 15_000);
 
   it('sets and removes a limit', async () => {
     const key = 'projects';

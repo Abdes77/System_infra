@@ -3,6 +3,10 @@
 // lease, for a `running` rollout and for a `paused` or `cancelled` one that still has `applying`
 // targets (the recheck only).
 //
+// Nothing is written in the name of somebody who may not do it any more: before each batch the person the
+// rollout runs for (`cursor.actor`) is looked up, and one who is no longer staff, or has lost
+// `upgrades.run`, pauses it (`STARTER_GONE`) with an alert. Whoever resumes it is that person then.
+//
 // A running rollout, while time is left: first the **recheck** of every `applying` target a cut-off
 // tick or a dead process left; then batches: re-read the rollout (still `running` and held, else
 // stop: a pause or cancel takes effect before the next batch, a batch in flight finishes), mark up
@@ -21,12 +25,13 @@
 // `expectedVersion`, so two writers never both upgrade a tenant.
 import { getPublished, listVersions } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, type SqlRunner } from '@erp/db';
+import { editorRights } from '../../auth/index.ts';
 import { applyUpgrade, type UpgradeOutcome } from '../../config/upgrade.ts';
 import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
 import { raiseAlert } from '../alerts.ts';
 import { mapLimit } from '../health.ts';
 import { dayOf } from '../tick.ts';
-import { ROLLOUT_PAUSED_RULE } from './alert.ts';
+import { pausedCondition, ROLLOUT_PAUSED_RULE } from './alert.ts';
 import { type GateDeps, gateOf } from './gate.ts';
 import {
   type GateReason,
@@ -36,11 +41,12 @@ import {
   type RolloutCursor,
   type RolloutState,
   rolloutOf,
+  STARTER_GONE,
   storedNotices,
   summaryWithNotices,
 } from './plan.ts';
 
-/** The most of an outcome's message a `failed` target keeps. */
+/** The most of an outcome's message a `failed` target keeps; none of an error without a known code. */
 export const ROLLOUT_ERROR_MESSAGE_MAX = 500;
 
 /** Seams of the units (`RolloutTickOptions.deps`); the product passes none. */
@@ -304,7 +310,10 @@ async function applyTarget(
     ctx.holder,
     target.tenantId,
     outcome.code,
-    String(outcome.message ?? '').slice(0, ROLLOUT_ERROR_MESSAGE_MAX),
+    // The words of an error nobody foresaw can hold what the customer wrote, and this row outlives them.
+    outcome.code === 'ERROR'
+      ? null
+      : String(outcome.message ?? '').slice(0, ROLLOUT_ERROR_MESSAGE_MAX),
   ]);
   if (failed.length > 0) report.failed++;
 }
@@ -320,7 +329,7 @@ async function applyBatch(
   ctx: WaveContext,
   report: WaveReport,
 ): Promise<void> {
-  const { rollout, cursor } = current;
+  const { rollout } = current;
   const aim: Aim = {
     rolloutId: rollout.id,
     templateId: rollout.templateId,
@@ -328,7 +337,7 @@ async function applyBatch(
   };
   const actor: Actor = {
     userId: null,
-    staffId: cursor.actor ?? rollout.createdBy,
+    staffId: actorOf(current),
     requestId: `rollout:${rollout.id}`,
   };
   const errors = await mapLimit(targets, ROLLOUT_CONCURRENCY, async (target) => {
@@ -453,16 +462,48 @@ async function endWave(current: Current, ctx: WaveContext, report: WaveReport): 
   ]);
   if (!paused) return 'stop';
   report.gate = reason;
-  await raiseAlert(
-    ROLLOUT_PAUSED_RULE,
-    {
-      key: `rollout_paused:${rollout.id}`,
-      subjectId: rollout.id,
-      params: { rolloutId: rollout.id, reason, wave },
-    },
-    { now: ctx.now },
-  );
+  await raiseAlert(ROLLOUT_PAUSED_RULE, pausedCondition(rollout.id, reason, wave), {
+    now: ctx.now,
+  });
   return 'stop';
+}
+
+/** Whether a customer is still to be upgraded, in whichever wave. */
+const PLANNED_SQL = `
+select 1 from platform.rollout_targets where rollout_id = $1::uuid and state = 'planned' limit 1`;
+
+/** Paused because its person may not go on; only while running and held, and for that person. */
+const STARTER_PAUSE_SQL = `
+update platform.rollouts r set state = 'paused', pause_reason = $4::text
+ where r.id = $1::uuid and r.state = 'running' and r.cursor ->> 'holder' = $2::text
+   and coalesce(r.cursor ->> 'actor', r.created_by::text) is not distinct from $3::text
+returning 1`;
+
+/** The staff id the rollout's upgrades are written in the name of. */
+const actorOf = ({ rollout, cursor }: Current): string | null => cursor.actor ?? rollout.createdBy;
+
+/** Pauses a rollout whose person may not run upgrades (any more); whether it may go on. */
+async function starterMayGoOn(current: Current, ctx: WaveContext): Promise<boolean> {
+  const { rollout } = current;
+  if ((await db().query(PLANNED_SQL, [rollout.id])).length === 0) return true;
+  const staffId = actorOf(current);
+  // Read anew each time, never from the cache of the gate.
+  if (staffId !== null && (await editorRights(db(), staffId))?.includes('upgrades.run'))
+    return true;
+  const paused = await db().query(STARTER_PAUSE_SQL, [
+    rollout.id,
+    ctx.holder,
+    staffId,
+    STARTER_GONE,
+  ]);
+  if (paused.length > 0) {
+    await raiseAlert(
+      ROLLOUT_PAUSED_RULE,
+      pausedCondition(rollout.id, STARTER_GONE, rollout.currentWave ?? 0),
+      { now: ctx.now },
+    );
+  }
+  return false;
 }
 
 // ---- the units ----
@@ -487,6 +528,7 @@ export async function applyRunningRollout(
     // Re-read before each batch: a pause or a cancel takes effect here.
     const current = await readRollout(rolloutId);
     if (current?.rollout.state !== 'running' || current.cursor.holder !== ctx.holder) return;
+    if (!(await starterMayGoOn(current, ctx))) return;
     const claimed = (
       await db().query<Record<string, unknown>>(CLAIM_BATCH_SQL, [
         rolloutId,

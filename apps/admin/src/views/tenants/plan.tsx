@@ -227,7 +227,12 @@ function PlanView({
   const asked = useRef(0);
 
   /** A read that is under way may be older than the change: it is dropped and asked again. */
-  const reread = () => queryClient.invalidateQueries({ queryKey: ['tenants'] });
+  const reread = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['tenants'] }),
+      // A plan that was refused is retired or gone by now: it must not stay on offer.
+      queryClient.invalidateQueries({ queryKey: plansListQuery().queryKey }),
+    ]);
 
   const begin = () => {
     sending.current = true;

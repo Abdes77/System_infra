@@ -3726,6 +3726,10 @@ A rollout pauses by itself when the check after a wave fails. You get the warnin
 On the screen: the alert on `/alerts` links to the waves; the page of the upgrade shows what the check
 found, the failed customers with their reasons, and "Go on" or "Cancel the upgrade".
 
+It also pauses, with the reason `starter_gone`, when the person who started it (or last resumed it) was disabled or may
+not run upgrades any more: nothing is upgraded in their name. The alert says so. Nothing is wrong with the
+customers: look at the waves and choose "Go on", which makes you its person, or cancel it.
+
 **Where to look, by reason** (when several hold, `pauseReason` names the first; the wave's gate
 lists all):
 
