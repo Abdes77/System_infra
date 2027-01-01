@@ -39,6 +39,12 @@ vi.mock('@erp/db/queue', async (importOriginal) =>
     await importOriginal<typeof import('@erp/db/queue')>(),
   ),
 );
+// Every statement with its parameters, for the case of the unfit region.
+vi.mock('postgres', async (importOriginal) =>
+  (await import('../../db/test/regions/recording.ts')).recordPostgres(
+    await importOriginal<{ default: unknown }>(),
+  ),
+);
 const opened = recorded.queues;
 
 let db: TwoRegions;
@@ -229,9 +235,20 @@ describe('the worker', () => {
   });
 
   it('writes none while its region is unfit: the value reaches no cursor, and no pass reads one', async () => {
+    /** The parameters of the statements one pass sends, as text. */
+    const sent = async () => {
+      recorded.asked.length = 0;
+      const { ran } = await drained();
+      return { ran, params: recorded.asked.map((a) => JSON.stringify(a.params)) };
+    };
+    // A fit region's pass asks for the note by its name: the recording hears it.
+    deploy('na');
+    expect((await sent()).params).toContain('["jobs.serves:worker.na"]');
     deploy('na', { APP_REGION: 'postgres://u:secret@h/db' });
     expect(await lanes()).toEqual([]);
-    expect((await drained()).ran).toBe(false);
+    const unfit = await sent();
+    expect(unfit.ran).toBe(false);
+    expect(unfit.params.filter((p) => p.includes('secret'))).toEqual([]);
     const rows = await db.sql(
       'platform',
       `select 1 from platform.job_cursors where name ~ 'secret'`,

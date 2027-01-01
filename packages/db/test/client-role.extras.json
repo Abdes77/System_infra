@@ -308,5 +308,11 @@
   "EXECUTE on platform_api.automation_content",
   "EXECUTE on platform_api.automation_totals_put",
   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
-  "EXECUTE on platform_api.personal_switch"
+  "EXECUTE on platform_api.personal_switch",
+  "EXECUTE on platform_api.region_pending_claim",
+  "EXECUTE on platform_api.region_pending_claim_tenant",
+  "EXECUTE on platform_api.region_pending_done",
+  "EXECUTE on platform_api.region_pending_failed",
+  "EXECUTE on platform_api.region_pending_oldest",
+  "EXECUTE on platform_api.region_reconcile_mark"
 ]

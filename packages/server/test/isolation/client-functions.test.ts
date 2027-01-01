@@ -406,6 +406,16 @@ const SURFACE: Record<string, Surface> = {
   door_count_all: at('CF-8'),
   door_use: at('CF-8'),
   door_clean: at('CF-8'),
+  // CF-8 too: the queue of what a region must be told, track TS7E (migration 3122; pg_temp last):
+  // claimed, settled and read by the job that delivers it. It names tenants by id with a kind and a
+  // region, nothing of theirs. Recommended for narrowing: a caller can settle a change, a `removed`
+  // or a session that ended of any regional tenant before it is delivered.
+  region_pending_claim: at('CF-8', 'recommended'),
+  region_pending_claim_tenant: at('CF-8', 'recommended'),
+  region_pending_done: at('CF-8', 'recommended'),
+  region_pending_failed: at('CF-8', 'recommended'),
+  region_pending_oldest: at('CF-8'),
+  region_reconcile_mark: at('CF-8'),
 };
 
 /**

@@ -51,6 +51,8 @@ import type {
   PublicPlan,
   RecordTypeMoveReport,
   RecordTypeMoveRequests,
+  RegionKind,
+  RegionPending,
   RevenueEntry,
   RevenueWorkspace,
   Row,
@@ -2050,8 +2052,58 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         share: share === true,
       };
     },
+    async region_pending_claim(limit) {
+      const text = `select ${REGION_PENDING} from platform_api.region_pending_claim($1::int)`;
+      return (await rows(text, [limit])).map(regionPendingOf);
+    },
+    async region_pending_claim_tenant(tenantId, kinds) {
+      const text = `select ${REGION_PENDING}
+        from platform_api.region_pending_claim_tenant($1::uuid, ${textArray(2)})`;
+      return (await rows(text, [tenantId, jsonText(kinds)])).map(regionPendingOf);
+    },
+    async region_pending_done(tenantId, kind, region, markedAt, ids) {
+      // Through text: the driver would make a `Date` of a `timestamptz` and cut the microseconds.
+      const r = await first(
+        `select platform_api.region_pending_done(
+           $1::uuid, $2::text, $3::text, $4::text::timestamptz, $5::uuid[]) as done`,
+        [tenantId, kind, region, markedAt, ids && [...ids]],
+      );
+      return r?.done === true;
+    },
+    async region_pending_failed(tenantId, kind, region, code) {
+      await rows(
+        'select platform_api.region_pending_failed($1::uuid, $2::text, $3::text, $4::text)',
+        [tenantId, kind, region, code],
+      );
+    },
+    async region_pending_oldest() {
+      const r = (await first('select * from platform_api.region_pending_oldest()')) as Row;
+      return {
+        changeS: r.change_s as number,
+        roundS: r.round_s as number,
+        untriedChangeS: r.untried_change_s as number,
+        untriedRound: r.untried_round as number,
+      };
+    },
+    async region_reconcile_mark(after, limit, region = null) {
+      const list = await rows(
+        'select id from platform_api.region_reconcile_mark($1::uuid, $2::int, $3::text) as id',
+        [after, limit, region],
+      );
+      return list.map((r) => r.id as string);
+    },
   };
 }
+
+/** A claimed row, its time as text. */
+const REGION_PENDING = 'tenant_id, kind, region, marked_at::text as marked_at, attempts';
+const regionPendingOf = (r: Row): RegionPending => ({
+  tenantId: r.tenant_id as string,
+  kind: r.kind as RegionKind,
+  region: r.region as string,
+  markedAt: r.marked_at as string,
+  attempts: r.attempts as number,
+});
 
 // ---------- sign-in tables (schemas `auth` and `staff`) ----------
 

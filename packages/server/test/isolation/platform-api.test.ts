@@ -203,6 +203,9 @@ describe('the platform functions, as erp_client', () => {
       'billing_notices_claim_region',
       'intake_profiles_by_signature',
       'meter_due',
+      'region_pending_claim',
+      'region_pending_oldest',
+      'region_reconcile_mark',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -485,6 +488,79 @@ describe('the platform functions, as erp_client', () => {
       [`{${signature}}`],
     );
     expect(answer).toEqual({ rows: [], code: null });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `region_pending_claim`, `region_pending_oldest` and `region_reconcile_mark`
+  // (migration 3122), the queue of what a region must be told. No tenant here lies in another region
+  // and no application role may write a mark, so the marks of A and B are planted as the migrator, in
+  // a transaction that is rolled back; erp_client then calls them once as it is. The three functions
+  // that trust a tenant's id answer and change the rows of that tenant alone.
+  it('platform functions region_pending_claim, region_pending_oldest and region_reconcile_mark: in a rolled-back transaction, write only the queue and answer only the named columns; the rows of B stay when A’s are claimed and settled', async () => {
+    const names = ['region_pending_claim', 'region_pending_oldest', 'region_reconcile_mark'];
+    expect(catalog, 'erp_client may execute them').toEqual(expect.arrayContaining(names));
+    for (const name of names) {
+      const args = platformInputs[name]?.args ?? [];
+      expect(args.some((a) => a.swap?.length)).toBe(false);
+      const answer = await callAsClient(
+        name,
+        args,
+        args.map((a) => a.value(w.a.ids)),
+      );
+      expect(answer.code, name).toBeNull();
+      expect(leaksOf(answer.rows, w.b), name).toEqual([]);
+    }
+    const [a, b] = [w.a.ids.tenantId, w.b.ids.tenantId];
+    await rolledBack('migrator', async (c) => {
+      await c.query(
+        `insert into platform.region_marks (tenant_id, region, kind)
+         select t, 'na', k from unnest($1::uuid[]) t, unnest('{removed,tenant}'::text[]) k`,
+        [`{${a},${b}}`],
+      );
+      const age = 'select * from platform_api.region_pending_oldest()';
+      const was = await writesOf(c);
+      expect((await c.query(age)).map((r) => Object.keys(r).sort().join(' '))).toEqual([
+        'change_s round_s untried_change_s untried_round',
+      ]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+
+      const claim = 'select * from platform_api.region_pending_claim_tenant($1::uuid, $2::text[])';
+      const ofA = await c.query(claim, [a, '{removed,tenant}']);
+      expect(ofA.map((r) => [r.tenant_id, r.kind])).toEqual([
+        [a, 'removed'],
+        [a, 'tenant'],
+      ]);
+      const done =
+        'select platform_api.region_pending_done($1::uuid, $2::text, $3::text, $4::timestamptz, null) as done';
+      await c.query(
+        'select platform_api.region_pending_failed($1::uuid, $2::text, $3::text, $4::text)',
+        [a, 'tenant', 'na', 'k1'],
+      );
+      await c.query(done, [a, 'removed', 'na', ofA[0]?.marked_at]);
+      const rows = await c.query('select * from platform_api.region_pending_claim(200)');
+      expect(
+        written(was, await writesOf(c)).filter((t) => !t.startsWith('platform.region_pending ')),
+      ).toEqual(['platform.region_marks delete']);
+      for (const row of rows) {
+        expect(Object.keys(row).sort().join(' ')).toBe('attempts kind marked_at region tenant_id');
+      }
+      // Ids alone, no name, address or host of anybody; B's row as its mark made it.
+      expect(rows.filter((r) => r.tenant_id === b).map((r) => [r.kind, r.attempts])).toEqual([
+        ['removed', 0],
+        ['tenant', 0],
+      ]);
+      expect(leaksOf(rows, w.b, [b])).toEqual([]);
+
+      // No tenant of the shared database is regional unless another file's is: none of the EU's.
+      const marked = await c.query(
+        'select id from platform_api.region_reconcile_mark(null, 1000) as id',
+      );
+      const eu = await c.query(
+        `select id from platform.tenants where region = 'eu' and id = any($1::uuid[])`,
+        [`{${[a, b, ...marked.map((r) => r.id)].join(',')}}`],
+      );
+      expect(eu.map((r) => r.id).sort()).toEqual([a, b].sort());
+    });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 

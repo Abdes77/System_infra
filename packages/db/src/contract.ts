@@ -1399,6 +1399,87 @@ export interface PlatformApi {
    * nothing and says nothing: a caller with more tables than that asks more than once.
    */
   intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+  /**
+   * Claims at most `limit` rows of what regions must be told, for 30 seconds: changes before the
+   * hourly round, rows without a failure before rows that failed, then by kind (`removed` first),
+   * then the one that waits longest. `INVALID_LIMIT` outside 1 to 200. This, `region_pending_oldest`
+   * and `region_reconcile_mark` are the client role's alone.
+   */
+  region_pending_claim(limit: number): Promise<RegionPending[]>;
+  /**
+   * Claims what waits for one tenant of these kinds, also while another holds it or it waits after a
+   * failure, and also when the tenant is deleted. `databases` is the row of the region that serves
+   * the tenant; its `tenantId` is the nil uuid.
+   */
+  region_pending_claim_tenant(
+    tenantId: string,
+    kinds: readonly RegionKind[],
+  ): Promise<RegionPending[]>;
+  /**
+   * Settles a delivery; `markedAt` is the claimed row's, as it was read. True when nothing of it
+   * waits any more; false when it was marked again meanwhile or more of it is to be sent, and the
+   * row is then due at once. `ids`: for `revocations` the session ids that were sent, null when the
+   * body was `removed`; null for every other kind.
+   */
+  region_pending_done(
+    tenantId: string,
+    kind: RegionKind,
+    region: string,
+    markedAt: string,
+    ids: readonly string[] | null,
+  ): Promise<boolean>;
+  /**
+   * Notes a delivery that failed: the row waits 1, 2, 4 … and at most 300 seconds. `code` is one of
+   * `[a-z0-9_]{1,60}`, never the text of an answer; anything else is kept as `unknown`.
+   */
+  region_pending_failed(
+    tenantId: string,
+    kind: RegionKind,
+    region: string,
+    code: string,
+  ): Promise<void>;
+  /** How long the oldest rows wait. */
+  region_pending_oldest(): Promise<RegionPendingAge>;
+  /**
+   * Marks one page of the round: everything a region keeps of the next `limit` regional tenants
+   * after `after` (of one region when given), on the first page (`after` null) also each such
+   * region's databases. Answers the tenants' ids, ascending. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  region_reconcile_mark(
+    after: string | null,
+    limit: number,
+    region?: string | null,
+  ): Promise<string[]>;
+}
+/** What a region is told of, in the order of the queue (migration 3120). */
+export type RegionKind =
+  | 'removed'
+  | 'revocations'
+  | 'databases'
+  | 'tenant'
+  | 'members'
+  | 'sessions';
+/** A claimed row of the queue of a region. */
+export interface RegionPending {
+  /** The nil uuid for `databases`. */
+  tenantId: string;
+  kind: RegionKind;
+  region: string;
+  /** Text, never a `Date`: that has milliseconds, and the row is settled by its microseconds. */
+  markedAt: string;
+  /** The deliveries that failed since the last good one. */
+  attempts: number;
+}
+/** What `region_pending_oldest` answers: whole seconds, 0 when nothing waits, and one count. */
+export interface RegionPendingAge {
+  /** The oldest change. */
+  changeS: number;
+  /** The oldest row of the hourly round. */
+  roundS: number;
+  /** The oldest change no delivery of which failed. */
+  untriedChangeS: number;
+  /** The rows of the round no delivery of which failed. */
+  untriedRound: number;
 }
 
 /** A counter `door_count_all` counts: `max` is a whole number from 0. */

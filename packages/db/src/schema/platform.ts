@@ -1551,7 +1551,7 @@ export const regionSetups = platformSchema.table('region_setups', {
   doneAt: at('done_at'),
 });
 
-/** The last total a region reported of a metric that adds up. */
+/** The last total a region reported of a metric that adds up; each region counts its own. */
 export const regionUsageSeen = platformSchema.table(
   'region_usage_seen',
   {
@@ -1559,8 +1559,9 @@ export const regionUsageSeen = platformSchema.table(
     day: date('day').notNull(),
     metric: text('metric').notNull(),
     value: bigint('value', { mode: 'number' }).notNull(),
+    region: text('region').notNull().default(''),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.day, t.metric] })],
+  (t) => [primaryKey({ columns: [t.tenantId, t.region, t.day, t.metric] })],
 );
 
 const AUTOMATION_KEY = "'^[a-z]+([.][a-z_]+)+$'";

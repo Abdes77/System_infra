@@ -4,6 +4,10 @@
 // that leaves a mark: then a change would not reach the region before the hourly round. A track
 // that makes one of them read something new adds the trigger, or the column to its `when`, in a
 // migration of its own. The last cases take a trigger and a column away and see the test fail.
+// A table read without an alias, or under one that names no column, cannot be followed this way and is
+// an issue of its own. The five tables the other bodies are read from (sessions, people, members,
+// databases, credentials) are checked from the other side: every column of the catalog is compared
+// by a `when` or stands in `NOT_SENT` with its reason.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { markTriggers, type Op, type Run } from './mark-triggers.ts';
 import { type RegionScratch, regionScratch, SCRATCH_TIMEOUT_MS } from './scratch.ts';
@@ -25,6 +29,54 @@ const NO_COLUMN: Record<string, string> = {
   'platform.trial_offers.id': 'the foreign key of tenant_billing refuses it for an offer in use',
 };
 
+/**
+ * Each column of the tables sessions, members and databases are copied from that no `when`
+ * compares, and why its change need not reach a region.
+ */
+const NOT_SENT: Record<string, Record<string, string>> = {
+  'auth.session': {
+    id: 'never changes; a session that ends is noted by it',
+    created_at: 'sent, and never changes',
+    updated_at: 'bookkeeping of the sign-in library, not sent',
+    ip_address: 'shown in the list of sessions, which the platform answers',
+    user_agent: 'shown in the list of sessions, which the platform answers',
+    active_organization_id: 'the tenant of a request comes from its host, never from here',
+    handoff_id: 'names the hand-off the session came from, which only the platform reads',
+  },
+  'auth.user': {
+    id: 'never changes',
+    email_verified: 'asked when a person signs in, which the platform does',
+    image: 'not sent: a region knows people by name and email address',
+    created_at: 'not sent, and never changes',
+    updated_at: 'bookkeeping of the sign-in library, not sent',
+    stripe_customer_id: 'billing is done by the platform',
+  },
+  'auth.member': {
+    id: 'not sent: a member is the pair of tenant and user',
+    role: 'the roles of a tenant lie in its own database',
+    created_at: 'not sent, and never changes',
+  },
+  'platform.databases': {
+    id: 'never changes (the primary key tenants and credentials name)',
+    region: 'never changes (trigger databases_region_fixed, 3111)',
+    note: 'a remark for staff',
+    accepts_new: 'asked when a tenant is placed, which the platform does',
+    max_tenants: 'a limit of the placement, which the platform does',
+    max_bytes: 'a limit of the placement, which the platform does',
+    provider_ref: 'names the database at its provider, for staff',
+    size_bytes: 'measured regularly: must leave no mark',
+    size_measured_at: 'measured regularly: must leave no mark',
+    touched_at: 'written regularly while the database is used: must leave no mark',
+    created_at: 'not sent, and never changes',
+    updated_at: 'bookkeeping, not sent',
+  },
+  'platform.database_credentials': {
+    key_id:
+      'not sent; a credential sealed with another key has another `sealed`, which is compared',
+    updated_at: 'bookkeeping, not sent',
+  },
+};
+
 let db: RegionScratch;
 beforeAll(async () => {
   db = await regionScratch();
@@ -33,8 +85,11 @@ afterAll(async () => {
   await db?.drop();
 }, SCRATCH_TIMEOUT_MS);
 
-/** The tables the functions read, each with the columns they name through its alias. */
-async function reads(sql: Run): Promise<Map<string, Set<string>>> {
+/**
+ * The tables the functions read, each with the columns they name through its alias; `blind`: where a
+ * table is read in a way that hides its columns from this test.
+ */
+async function reads(sql: Run): Promise<{ found: Map<string, Set<string>>; blind: string[] }> {
   const functions = new Map<string, string>();
   for (const f of await sql<{ name: string; src: string }>(
     `select n.nspname || '.' || p.proname as name, p.prosrc as src
@@ -55,6 +110,7 @@ async function reads(sql: Run): Promise<Map<string, Set<string>>> {
   }
 
   const found = new Map<string, Set<string>>();
+  const blind = new Set<string>();
   const seen = new Set<string>();
   const todo = [...READ_FOR_A_REGION];
   for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
@@ -72,19 +128,24 @@ async function reads(sql: Run): Promise<Map<string, Set<string>>> {
       if (!has) continue;
       const named = found.get(full) ?? new Set<string>();
       found.set(full, named);
+      let names = false;
       for (const [, column] of text.matchAll(new RegExp(`\\b${alias}\\.(\\w+)`, 'g'))) {
-        if (has.has(column as string)) named.add(column as string);
+        if (!has.has(column as string)) continue;
+        named.add(column as string);
+        names = true;
       }
+      if (!names) blind.add(`${full}: read in ${name} without an alias that names a column`);
     }
   }
-  return found;
+  return { found, blind: [...blind] };
 }
 
 /** One line per change of a table or column the functions read that would leave no mark. */
 async function unmarked(sql: Run): Promise<string[]> {
   const triggers = await markTriggers(sql);
-  const out: string[] = [];
-  for (const [table, columns] of await reads(sql)) {
+  const { found, blind } = await reads(sql);
+  const out: string[] = [...blind];
+  for (const [table, columns] of found) {
     const own = triggers.filter((t) => t.table === table);
     for (const op of ['insert', 'update', 'delete'] satisfies Op[]) {
       const pair = `${table} ${op}`;
@@ -97,6 +158,32 @@ async function unmarked(sql: Run): Promise<string[]> {
           if (!marks && !NO_COLUMN[`${table}.${column}`]) out.push(`${table}.${column}: no mark`);
         }
       }
+    }
+  }
+  return out.sort();
+}
+
+/** One line per column of the tables of `NOT_SENT` that is neither compared nor explained, or both. */
+async function unclassified(sql: Run): Promise<string[]> {
+  const triggers = (await markTriggers(sql)).filter((t) => t.ops.includes('update'));
+  const columns = await sql<{ table: string; column: string }>(
+    `select n.nspname || '.' || c.relname as "table", a.attname::text as "column"
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      where c.relkind = 'r' and n.nspname || '.' || c.relname = any($1::text[])`,
+    [Object.keys(NOT_SENT)],
+  );
+  const out: string[] = [];
+  for (const [table, reasons] of Object.entries(NOT_SENT)) {
+    const own = columns.filter((c) => c.table === table).map((c) => c.column);
+    const marks = triggers.filter((t) => t.table === table);
+    for (const column of new Set([...own, ...Object.keys(reasons)])) {
+      const name = `${table}.${column}`;
+      const compared = marks.some((t) => t.compares === null || t.compares.includes(column));
+      if (!own.includes(column)) out.push(`${name}: no such column`);
+      else if (compared && reasons[column]) out.push(`${name}: compared, and named as not sent`);
+      else if (!compared && !reasons[column]) out.push(`${name}: not classified`);
     }
   }
   return out.sort();
@@ -115,7 +202,8 @@ async function undone<T>(change: string, then: () => Promise<T>): Promise<T> {
 
 describe('the marking triggers', () => {
   it('cover every table and column the state of a regional tenant is read from', async () => {
-    const found = await reads(db.sql);
+    const { found, blind } = await reads(db.sql);
+    expect(blind).toEqual([]);
     // The reading itself works: these nine are read today.
     expect([...found.keys()]).toEqual(
       expect.arrayContaining([
@@ -168,6 +256,43 @@ describe('the marking triggers', () => {
       'platform.service_credits delete: no marking trigger',
       'platform.service_credits insert: no marking trigger',
       'platform.service_credits update: no marking trigger',
+      'platform.service_credits: read in platform_api.region_test_more without an alias that names a column',
+    ]);
+  });
+
+  it('are missed when a function reads a table in a way that hides its columns', async () => {
+    const issues = (body: string) =>
+      undone(
+        `create or replace function platform_api.auth_subscription_seats(p_tenant_id uuid)
+         returns integer language sql security definer set search_path = pg_catalog, auth, pg_temp
+         as $fn$ ${body} $fn$`,
+        () => unmarked(db.sql),
+      );
+    const hidden = [
+      'auth.subscription: read in platform_api.auth_subscription_seats without an alias that names a column',
+    ];
+    expect(await issues('select seats from auth.subscription where cancel_at is null')).toEqual(
+      hidden,
+    );
+    expect(await issues('select seats from auth.subscription s where cancel_at is null')).toEqual(
+      hidden,
+    );
+  });
+
+  it('compare every column of the sessions, people, members, databases and credentials, or say why not', async () => {
+    expect(await unclassified(db.sql)).toEqual([]);
+    expect(
+      await undone('alter table auth.session add column frozen_at timestamptz', () =>
+        unclassified(db.sql),
+      ),
+    ).toEqual(['auth.session.frozen_at: not classified']);
+    expect(
+      await undone('drop trigger region_mark_member_update on auth.member', () =>
+        unclassified(db.sql),
+      ),
+    ).toEqual([
+      'auth.member.organization_id: not classified',
+      'auth.member.user_id: not classified',
     ]);
   });
 });

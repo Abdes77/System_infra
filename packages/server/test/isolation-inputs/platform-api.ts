@@ -35,6 +35,12 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
     'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
+  region_pending_claim:
+    'what waits to be told to the regions, of every tenant, claimed for 30 seconds (migration 3122): takes no id, answers tenant id, kind, region, a time and a count',
+  region_pending_oldest:
+    'how long the oldest of it waits (migration 3122): takes no argument, answers three numbers of seconds and a count',
+  region_reconcile_mark:
+    'the next regional tenants marked for the hourly round (migration 3122): its id only says where a page starts, answers tenant ids',
 };
 
 /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
@@ -2150,5 +2156,45 @@ export const functions: PlatformInputs = {
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   intake_profiles_by_signature: {
     args: [{ type: 'text[]', value: () => `{${sha256('k1 signature')}}` }],
+  },
+  // The queue of what a region must be told (migration 3122). Three take no id to act on
+  // (ACROSS_TENANTS): each has its own case in platform-api.test.ts.
+  region_pending_claim: { args: [{ type: 'int', value: () => 1 }] },
+  region_pending_oldest: { args: [] },
+  region_reconcile_mark: {
+    args: [
+      { type: 'uuid', value: () => null },
+      { type: 'int', value: () => 1 },
+      { type: 'text', value: () => 'eu' },
+    ],
+  },
+  // The other three trust the tenant id, as `usage_add` does: the job passes the id of the row it
+  // claimed. B's own id claims, settles or puts off B's rows and answers their kind, region, time and
+  // count; B's ids of another kind name no row.
+  region_pending_claim_tenant: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text[]', value: () => '{removed,revocations,databases,tenant,members,sessions}' },
+    ],
+    trusted: ['tenantId'],
+  },
+  region_pending_done: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'tenant' },
+      { type: 'text', value: () => 'na' },
+      { type: 'timestamptz', value: () => later(0) },
+      { type: 'uuid[]', value: () => null },
+    ],
+    trusted: ['tenantId'],
+  },
+  region_pending_failed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'tenant' },
+      { type: 'text', value: () => 'na' },
+      { type: 'text', value: () => 'k1' },
+    ],
+    trusted: ['tenantId'],
   },
 };

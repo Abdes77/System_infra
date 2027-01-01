@@ -508,6 +508,12 @@ function rowChanges(f: Fixture): [name: string, staff: boolean, string | string[
       [],
     ],
     [
+      'the last use of a database',
+      true,
+      `update platform.databases set touched_at = now() where id = '${f.spare}'`,
+      [],
+    ],
+    [
       'a role of a member',
       true,
       `update auth.member set role = 'owner' where organization_id = '${t}'`,
@@ -671,6 +677,86 @@ describe('a regional tenant', () => {
         `update platform.tenants set region = 'ca' where id = '${f.tenant}'`,
       ]),
     ).toEqual(['members na', 'removed na', 'sessions na', 'tenant na']);
+  });
+
+  it('that moves takes its setup along, and has none any more in the EU', async () => {
+    const t = f.tenant;
+    const setups = () => `select s.region || ' ' || (s.setup ->> 'n') as mark
+      from platform.region_setups s where s.tenant_id = '${t}'`;
+    const after = (...regions: string[]) =>
+      leaves(
+        f,
+        [
+          `insert into platform.region_setups (tenant_id, region, setup) values ('${t}', 'na', '{"n":1}')`,
+          ...regions.map((r) => `update platform.tenants set region = '${r}' where id = '${t}'`),
+        ],
+        'erp_migrator',
+        setups,
+      );
+    expect(await after('ap')).toEqual(['ap 1']);
+    // Served by `na` as before: the same setup.
+    expect(await after('ca')).toEqual(['na 1']);
+    expect(await after('ap', 'na')).toEqual(['na 1']);
+    expect(await after('eu')).toEqual([]);
+  });
+
+  it('that moves: a session ended before stays noted for the old region until it is settled there', async () => {
+    const t = f.tenant;
+    const ended = newId();
+    const begin = (id: string) => `insert into auth.session
+         (id, token, user_id, tenant_id, expires_at, updated_at)
+       values ('${id}', '${id}', '${f.user}', '${t}', now(), now())`;
+    const noted = () => `select (r.session_id = '${ended}')::text || ' ' || r.region as mark
+      from platform.region_revocations r where r.tenant_id = '${t}' order by 1`;
+    const done = (region: string, ids: string) =>
+      `select platform_api.region_pending_done('${t}', 'revocations', '${region}', now(), ${ids})`;
+    const move = (region: string) =>
+      `update platform.tenants set region = '${region}' where id = '${t}'`;
+    const before = [begin(ended), `delete from auth.session where id = '${ended}'`];
+    const left = (...then: string[]) => leaves(f, [...before, ...then], 'erp_migrator', noted);
+
+    expect(await left(move('ap'))).toEqual(['true na']);
+    expect(await left(move('ap'), done('na', 'null'))).toEqual([]);
+    expect(await left(move('eu'), done('na', 'null'))).toEqual([]);
+    // Served there still, or again: the body was not `removed`, and nothing is settled by mistake.
+    expect(await left(done('na', 'null'))).toEqual(['true na']);
+    expect(await left(move('ap'), move('na'), done('na', 'null'))).toEqual(['true na']);
+    // The new region settles its own alone, also when it is given the old one's id.
+    const other = newId();
+    expect(
+      await left(
+        move('ap'),
+        begin(other),
+        `delete from auth.session where id = '${other}'`,
+        done('ap', `array['${ended}', '${other}']::uuid[]`),
+      ),
+    ).toEqual(['true na']);
+  });
+
+  it('keeps the region that serves it: `serving_region` is fixed while anything lies in a region', async () => {
+    const inUse = (statements: string[]) =>
+      leaves(f, statements).then(
+        () => 'changed',
+        (error: Error) => error.message,
+      );
+    const serve = (region: string, by: string) =>
+      `update platform.regions set serving_region = '${by}' where id = '${region}'`;
+    const add = `insert into platform.regions (id, serving_region) values ('mx', 'na')`;
+    const database = `insert into platform.databases (id, region) values ('mx1', 'mx')`;
+    const tenant = `update platform.tenants set region = 'mx' where id = '${f.tenant}'`;
+    expect(await inUse([serve('na', 'eu')])).toBe('REGION_IN_USE');
+    expect(await inUse([add, serve('mx', 'mx')])).toBe('changed');
+    expect(await inUse([add, database, serve('mx', 'mx')])).toBe('REGION_IN_USE');
+    expect(await inUse([add, tenant, serve('mx', 'mx')])).toBe('REGION_IN_USE');
+    // The same value, and another column, pass.
+    expect(
+      await inUse([
+        add,
+        database,
+        serve('mx', 'na'),
+        `update platform.regions set open = true where id = 'mx'`,
+      ]),
+    ).toBe('changed');
   });
 
   it('on a policy by its plan or its own overrides is marked when that policy changes', async () => {
