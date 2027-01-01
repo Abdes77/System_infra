@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T05:47:50.833Z",
+   "beat": "2027-01-01T06:02:50.541Z",
    "slots": 27,
-   "read": 1376
+   "read": 1379
   }
  },
  "homes": {
@@ -11555,6 +11555,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: BUNDLE 4 (374) IS IN MAIN: ebd0f9b280, content exactly ec8cbe0f0f, every job green, K1 on the piece 5,101 cases, 0 leaks. WITH IT EVERY REPAIR THAT GOING LIVE WAITED FOR IS IN MAIN (repairs 15, 17, 18, SR-1, SR-6; SR-7 too). WHAT IS LEFT OF THE CONDITIONS IS BY HAND, for the conversation 'Build status and roadmap': the event list of the real Stripe endpoint (HUMAN_TODO 5.3), the test-mode check 9.KR18-1, every staff account's authenticator, the owner's first. DEPLOY: platform migrations 1291 and 2090 FIRST (after T15I's 4175, 1520, 1521, 3816), then client, portal and staff app together. STILL BEFORE THE OWNER'S WEBSITE STANDS ON THE MAIN DOMAIN: SR-8, finished and reviewed, comes with chain E's bundle 5: with it everybody signs in once more. LANE: bundle 23 is next, then bundle 5 (repairs 22, SR-8, DOM-D1)."
+  },
+  {
+   "n": 1379,
+   "at": "2027-01-01T06:02:50.541Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO CHAIN E (1374): THE REVIEWED S06aa COMMIT: fcc87d3c56 on claude/final-build-tof1-f-b (built, independently reviewed, its gate passed whole after the review). (1) TOF1 S07 takes it in before its gate. (2) TOF3 MAY START: whole track, plan on claude/final-build-tof3-f abf9c8081d, S01's database part on fcc87d3c56; what touches trials.ts waits for TOF1S06b (about 11:00 UTC); numbers 4240 to 4259, 6190 to 6199. For both: 4201_offers.sql changed in place, so databases anew; the order of locks is its header; signatures and refusals in autobuild/reports/TOF1S06aa.md. TUI02's head was named in 1376: 4176d09a5d, S13d is in it. BUNDLE 23 is pushed with everything but TUP1 (about 06:20); it holds your ec8cbe0f0f; it goes to the lane right after 374."
   }
  ],
  "parts": {
