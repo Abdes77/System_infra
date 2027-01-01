@@ -45,6 +45,37 @@ Frozen file: `docs/contracts/configuration.md` (this review did not change it). 
 
 **`personal.admin.reset` in `DOORS`** (`packages/server/test/procedures/delegation-doors.test.ts`, added by the orchestrator after the wide run, which was red there; judged by reading, not run by this review): `NOTHING` is right, since the input names a member alone, and the handler deletes that member's rows of `personal_layouts` and writes the mark and the note of `personal_users`, never a role, a unit or a group. Nobody's rights can grow by it: no access decision reads the layout, `config.resolved` answers the role's app with or without it, so what was hidden and shows again is what the member's role gave them all along and could be opened by its address before.
 
+## The second merge of bundle 23
+
+HEAD bc62137dab (ce1d2c72d3 and 7158ad2158, base 523eda7cf8), judged by reading alone: nothing was run, no code
+and no test changed. Verdict: **ship**. One low finding, no fault in the product.
+
+- **Lost, doubled, contradictory: one thing.** C8 (low, open): `autobuild/kpi.json` lines 6 and 12 keep this track's
+  older readings of K1 (5,045 cases; 169 tables, 378 procedures, 85 jobs) and K2 (26,699), while the bundle had
+  measured more on its newer tree (5,185 cases; 172, 394, 87; 28,214). Both say 0 failed; neither measured the
+  joined tree. Repair: measure K1 and K2 again on the joined tree, or until then take the two `detail` lines of
+  7158ad2158. Of every other file both sides touched, the lines each side added are there once; the JSON catalogs
+  and lists have no key twice. The number of restore tables is 72: `personal_layouts` of this track and
+  `intake_setup` of the bundle.
+- **Sign-in.** Signing out now ends the sessions of one person in one browser (`signin_sign_out`, migration 1291:
+  always the same `user_id`). The cookie that names the browser's sign-in is looked up among the sessions of the
+  person who just signed in, so a foreign name joins nothing; a support session joins none. It deletes sessions
+  and no membership, so it neither notes a leaver nor takes a note off.
+- **The 30 days.** `recordJoining` is still called in `afterAddMember` and `afterAcceptInvitation`. The bundle adds no
+  other way to become a member. `restore/access.ts`, `packages/db/src/personal.ts` and
+  `packages/server/src/personal` are as they were before the merge; `restore/outside.ts` only gains two platform
+  tables that a restore keeps.
+- **Rights and tenants.** The three personal tables keep their entries in the table list, the export's exclusions and
+  the grants of the client role. `/api/rpc/*` now takes `POST` alone, which is what the client sends for `personal.*`.
+- **One person's order in the cache of the next: no way to it found.** The bundle changes one comment in
+  `packages/runtime/src` and nothing in `page-data.ts` or `device.ts`; in `api.ts` it exports a function. The shell draws
+  nothing before `me` is there. The runtime's client is made with its owner. The app's client is emptied in the tick
+  in which `me` names somebody else, and a configuration held while nobody was known is dropped before `me` is
+  kept (`readMe`). A sign-out in one workspace now also ends the session in another one's tab: that tab is refused
+  at its next call and forgets what it held (`views/root.tsx`, `forgetSession`). Until that call it still shows
+  the page of the person who signed out, as with every session that ends elsewhere. The new reminder of a
+  cancelled subscription stands inside the part drawn anew for each user.
+
 ## Checked
 
 - The files of C1 to C5 and `shell-personal.test.tsx` together, after the changes: 6 files, 67 passed.
