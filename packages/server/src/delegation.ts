@@ -26,7 +26,10 @@ import {
   coversMovedMember,
   coversPlacedRole,
   grantsOf,
+  type OpenedField,
   type OrgChange,
+  openedBeyond,
+  type RoleDef,
   type RolePlaces,
   type UserAttributes,
   usesRoleVars,
@@ -118,6 +121,24 @@ function ruleOf(loaded: Published): Delegation {
   return delegation;
 }
 
+/** `openedBeyond` for each change of a set of roles, every field once per role. */
+function openedFields(
+  actorRoles: readonly RoleDef[],
+  rolesFor: (ids: readonly string[]) => RoleDef[],
+  sets: readonly (readonly [readonly string[], readonly string[]])[],
+  places: RolePlaces,
+  audience: RoleAudience,
+): OpenedField[] {
+  const found = new Map<string, OpenedField>();
+  for (const [before, after] of sets) {
+    const options = { linked: audience === 'portal' };
+    for (const o of openedBeyond(actorRoles, rolesFor(before), rolesFor(after), places, options)) {
+      found.set(`${o.roleId} ${o.fieldId}`, o);
+    }
+  }
+  return [...found.values()];
+}
+
 /** A set that refuses to be changed: freezing alone leaves a `Set` open to `add` and `delete`. */
 function frozenSet(ids: readonly string[]): ReadonlySet<string> {
   const refuse = () => {
@@ -153,6 +174,8 @@ function delegationIn(loaded: Published): Delegation {
   const hasOpenings = openingsIn(effective);
   const rolesHeldBy = (ids: readonly string[]) =>
     [...new Set(ids)].flatMap((id) => byAudience.members.get(id) ?? []);
+  const rolesOfAudience = (audience: RoleAudience) => (ids: readonly string[]) =>
+    [...new Set(ids)].flatMap((id) => byAudience[audience].get(id) ?? []);
   const applied = (policy: AccessPolicy) => [effectivePolicy(policy, schemaOf())];
   const movable = [...byAudience.members.values()].filter((r) => usesRoleVars(r.rules));
   return Object.freeze<Delegation>({
@@ -189,9 +212,29 @@ function delegationIn(loaded: Published): Delegation {
       };
       const added = after.filter((id) => !before.includes(id) && !covered(id, false));
       const removed = before.filter((id) => !after.includes(id) && !covered(id, true));
-      return [...new Set([...added, ...removed])]
-        .sort()
-        .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
+      const refused = new Set([...added, ...removed]);
+      // What a role that is given opens beside each role that its holder keeps, or may hold besides.
+      const given = after.filter((id) => !before.includes(id) && !refused.has(id));
+      const opened = openedFields(
+        actorRoles,
+        rolesOfAudience(audience),
+        [[before, after], ...given.flatMap((id) => beside.map((b) => [[b], [b, id]] as const))],
+        places.given,
+        audience,
+      ).filter((o) => given.includes(o.roleId));
+      const issues: ValidationIssue[] = [...refused].map((id) => ({
+        path: `roleIds.${id}`,
+        code: 'exceeds_own_rights',
+      }));
+      for (const { roleId, fieldId } of opened) {
+        issues.push({
+          path: `roleIds.${roleId}`,
+          code: 'exceeds_own_rights',
+          message: 'field_opened',
+          ...(fieldId === undefined ? {} : { fieldId }),
+        });
+      }
+      return issues.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     },
     movable: frozenSet(movable.map((r) => r.id)),
     mayMove: (actorRoleIds, heldRoleIds, changes) =>

@@ -10,10 +10,11 @@ import {
   effectiveConfig,
   toSchemaView,
 } from '@erp/config';
-import type { PublishCheckInput, PublishCheckTx } from '@erp/config/server';
+import { type PublishCheckInput, type PublishCheckTx, rolesOf } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
+import { openedBeyond, type RoleDef } from '@erp/permissions';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { galleryOps, readPageFiles } from '../../../../tools/seed/gallery.mjs';
 import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
@@ -46,6 +47,12 @@ async function judged(before: ConfigStack, after: ConfigStack, roleId: string = 
     roleIdsOf: async () => [roleId],
     inTransaction: async (run) => {
       const query = async (sql: string, params: unknown[] = []) => {
+        // Somebody has every two roles together.
+        if (sql.includes('as mapped')) {
+          const all = [before, after].flatMap((side) => effectiveConfig(side).objects);
+          const ids = all.filter((o) => o.kind === 'role').map((o) => o.id);
+          return [{ role_ids: [...new Set(ids)], mapped: true }];
+        }
         if (sql.includes('tenant.user_roles u'))
           return (params[1] as string[]).map((id) => ({ id }));
         // Every record type holds records of others; no field has old values under its id.
@@ -203,6 +210,24 @@ describe('the administrator of a company on the CRM template', () => {
     for (const over of cases) {
       expect(await judged(with_(before), with_(after(over)), reader.id)).not.toEqual([]);
     }
+  });
+
+  it('gives every role of the template beside every other', () => {
+    const live = effectiveConfig(stackOf(objects));
+    const ids = live.objects.filter((o) => o.kind === 'role').map((o) => o.id);
+    const schema = toSchemaView(live);
+    const roles = new Map(rolesOf(live, ids, () => schema, 'any').map((r) => [r.id, r]));
+    const give = (actor: string, held: string, given: string) =>
+      openedBeyond(
+        [...(roles.has(actor) ? [roles.get(actor) as RoleDef] : [])],
+        [roles.get(held) as RoleDef],
+        [roles.get(held) as RoleDef, roles.get(given) as RoleDef],
+        'anywhere',
+      ).length;
+    const pairs = ids.flatMap((held) => ids.map((given) => [held, given] as const));
+    // The template's viewer does not see some fields that the others show, so there is something to judge.
+    expect(pairs.some(([held, given]) => give(newId(), held, given) > 0)).toBe(true);
+    for (const [held, given] of pairs) expect(give(ROLE_IDS.admin, held, given)).toBe(0);
   });
 
   it('changes a role whose rules depend on where its holder is', async () => {

@@ -9,6 +9,8 @@ import {
   coversChangedConditions,
   coversPlacedChange,
   grantsOf,
+  type OpenedField,
+  openedBeyond,
   type RoleDef,
   type TypeRule,
   usesRoleVars,
@@ -34,6 +36,9 @@ import {
 export interface RoleDelegationIssue {
   path: string;
   code: 'exceeds_own_rights';
+  /** Refused for a field that the role opens on records which its holders' other roles give. */
+  message?: 'field_opened';
+  fieldId?: string;
 }
 
 export interface RoleDelegationInput {
@@ -64,6 +69,12 @@ export interface RoleDelegationInput {
    * judged by where its holders may be as well (permissions.md §2.15). Absent: every role is.
    */
   heldByOthers?: readonly string[] | undefined;
+  /**
+   * The sets of roles that somebody other than the publisher has together, as the caller read them:
+   * what a changed role opens is judged beside the others of a set (permissions.md §2.17). Absent:
+   * every two roles are together.
+   */
+  heldTogether?: readonly (readonly string[])[] | undefined;
 }
 
 const effectiveOf = (source: RoleSource): EffectiveConfig =>
@@ -283,6 +294,10 @@ function changedConditions(
  * not hold without a condition (`coversPlacedChange`): as written it is the same rule, and for each of
  * them another one.
  *
+ * A changed role that, with another role of its holders (`heldTogether`), shows a field on records
+ * where the publisher does not see it is refused (`openedBeyond`), with the field in the issue when
+ * the publisher sees it elsewhere.
+ *
  * A body that is a portal role's is covered with `linked` (permissions.md §2.14): a link rule of it
  * is held only by an unconditional rule of the publisher.
  *
@@ -290,7 +305,7 @@ function changedConditions(
  * they hold it as written; hidden is what their roles hide and what the record store hides with it
  * (permissions.md §3.10), by the schema of either side.
  *
- * One issue per refused role, sorted by path.
+ * One issue per refused role, or one per field it opens, sorted by path.
  *
  * A record type the write itself creates (`newTypeIds`) holds no record of anyone else, and without
  * an exception nobody could publish a role on it, their own included: a held role that grants
@@ -325,6 +340,8 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
   const { heldRoleIds } = input;
   /** A changed role that the publisher does not cover. */
   let exceeds: (id: string) => boolean = () => true;
+  /** The fields that changed roles open beyond the publisher's rights on what such sets give. */
+  let opens: (sets: readonly (readonly string[])[]) => OpenedField[] = () => [];
   /** Whether they may change what the write changes beneath the conditions of a role. */
   let mayChange = (target: RoleDef, beneath: ChangedConditions) =>
     coversChangedConditions([], target, beneath).ok;
@@ -362,6 +379,30 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       const now = memberRole(after, schemaAfter, id);
       return !coversPlacedChange(held, was && withoutGone(was, schemaAfter()), now, true);
     };
+    opens = (sets) => {
+      const asRoles = (side: EffectiveConfig, schemaOf: () => SchemaView) => {
+        const known = new Map<string, RoleDef[]>();
+        return (audience: 'members' | 'portal', ids: readonly string[]): RoleDef[] =>
+          ids.flatMap((id) => {
+            if (roleAudienceIn(side, id) !== audience) return [];
+            const roles =
+              known.get(id) ??
+              [expandedRoleDef(side, id, schemaOf) ?? []]
+                .flat()
+                .map((role) => withoutGone(role, schemaAfter()));
+            known.set(id, roles);
+            return roles;
+          });
+      };
+      const [was, now] = [asRoles(before, schemaBefore), asRoles(after, schemaAfter)];
+      return sets.flatMap((ids) =>
+        (['members', 'portal'] as const).flatMap((audience) =>
+          openedBeyond(held, was(audience, ids), now(audience, ids), 'anywhere', {
+            linked: audience === 'portal',
+          }),
+        ),
+      );
+    };
     exceeds = (id) => {
       if (reachesFurther(id)) return true;
       const prior = expandedRoleDef(before, id, schemaBefore);
@@ -390,7 +431,25 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       if (target !== undefined && !mayChange(target, beneath)) refused.add(id);
     }
   }
-  return live
-    .filter((id) => refused.has(id))
-    .map((id) => ({ path: `objects.${id}`, code: 'exceeds_own_rights' as const }));
+  // A field is named once for each role that opens it, and not for one that is refused anyway.
+  const opened = new Map<string, OpenedField>();
+  const pairs = () => live.flatMap((a, i) => live.slice(i + 1).map((b) => [a, b]));
+  const sets = input.heldTogether ?? pairs();
+  for (const o of opens(sets.filter((ids) => ids.some((id) => changed.has(id))))) {
+    if (!refused.has(o.roleId)) opened.set(`${o.roleId} ${o.fieldId}`, o);
+  }
+  const code = 'exceeds_own_rights' as const;
+  return live.flatMap((id): RoleDelegationIssue[] => {
+    const path = `objects.${id}`;
+    if (refused.has(id)) return [{ path, code }];
+    return [...opened.values()]
+      .filter((o) => o.roleId === id)
+      .sort((a, b) => byCodeUnit(a.fieldId ?? '', b.fieldId ?? ''))
+      .map(({ fieldId }) => ({
+        path,
+        code,
+        message: 'field_opened' as const,
+        ...(fieldId === undefined ? {} : { fieldId }),
+      }));
+  });
 }

@@ -2382,6 +2382,8 @@ export interface ValidationIssue {
   /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
    * part-07 2.24): the client shows the configuration's message of that rule. */
   ruleId?: string;
+  /** `field_opened` (the `message` of `exceeds_own_rights`): the field that the role opens. */
+  fieldId?: string;
   /** `inbox_leads_strangers`, `inbox_leads_changed`: who is on the two leads now, as a hash. */
   peopleKey?: string;
 }

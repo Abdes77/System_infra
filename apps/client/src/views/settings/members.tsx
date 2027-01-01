@@ -93,9 +93,19 @@ type Problem = { key: string; values?: ReturnType<typeof memberProblem>['values'
 /** What a refusal says of a choice of roles: under a role, and above all of them. */
 interface RolesRefused {
   roleIds: readonly string[];
+  /** The fields that such a role opens beside the others: their ids, empty for one not to be named. */
+  opened?: ReadonlyMap<string, readonly string[]>;
   above: readonly Problem[];
 }
 const NOT_REFUSED: RolesRefused = { roleIds: [], above: [] };
+
+/** An issue of a refusal, as far as it is read here. */
+interface Refused {
+  path?: string;
+  code?: string;
+  message?: string;
+  fieldId?: string;
+}
 
 /**
  * What the API refused of a choice of roles, null when it refused something else. A role that is not
@@ -103,26 +113,30 @@ const NOT_REFUSED: RolesRefused = { roleIds: [], above: [] };
  */
 function rolesRefused(error: unknown, offered: readonly Role[]): RolesRefused | null {
   if (errorCode(error) !== 'VALIDATION') return null;
-  const issues =
-    (error as { data?: { issues?: { path?: string; code?: string }[] } }).data?.issues ?? [];
+  const issues = (error as { data?: { issues?: Refused[] } }).data?.issues ?? [];
   const roleIds = new Set<string>();
   const above = new Set<string>();
-  for (const { path = '', code } of issues) {
+  const opened = new Map<string, string[]>();
+  for (const { path = '', code, message, fieldId } of issues) {
     if (code === 'last_admin') above.add('lastAdmin');
     if (code === 'out_of_range' && path === 'roleIds') above.add('tooManyRoles');
     if (code === 'portal_role') above.add('portalRole');
     if (code !== 'exceeds_own_rights') continue;
     const id = path.replace(/^roleIds\./, '');
+    if (message === 'field_opened' && offered.some((r) => r.id === id)) {
+      opened.set(id, [...(opened.get(id) ?? []), ...(fieldId ? [fieldId] : [])]);
+    }
     if (offered.some((r) => r.id === id)) roleIds.add(id);
     else above.add('exceeds');
   }
   if (roleIds.size + above.size === 0) return null;
-  return { roleIds: [...roleIds], above: [...above].map((key) => ({ key })) };
+  return { roleIds: [...roleIds], opened, above: [...above].map((key) => ({ key })) };
 }
 
 /** A choice was changed: what was said of that role, and of the whole choice, holds no longer. */
 const afterChoice = (said: RolesRefused, roleId: string): RolesRefused => ({
   roleIds: said.roleIds.filter((id) => id !== roleId),
+  ...(said.opened && { opened: said.opened }),
   above: [],
 });
 
@@ -168,6 +182,7 @@ function RoleChoices({
   value,
   onChange,
   refused,
+  fieldName,
   disabled = false,
   lang,
 }: {
@@ -176,10 +191,19 @@ function RoleChoices({
   value: string[];
   onChange: (next: string[], changed: string) => void;
   refused: RolesRefused;
+  /** The name of a field, for a refusal that is about one. */
+  fieldName: (id: string) => string | undefined;
   disabled?: boolean;
   lang: string;
 }) {
   const { t } = useTranslation('shell');
+  const sayRefused = (opened: readonly string[] | undefined): string => {
+    if (opened === undefined) return t('members.errors.exceedsRole');
+    const names = opened.flatMap((id) => fieldName(id) ?? []);
+    return names.length === 0
+      ? t('members.errors.opensHidden')
+      : t('members.errors.opensField', { field: names.join(', ') });
+  };
   return (
     <>
       {refused.above.map(({ key, values }) => (
@@ -215,7 +239,7 @@ function RoleChoices({
                   data-slot="role-refused"
                   className="text-sm text-destructive"
                 >
-                  {t('members.errors.exceedsRole')}
+                  {sayRefused(refused.opened?.get(role.id))}
                 </p>
               ) : null}
             </div>
@@ -262,6 +286,11 @@ export function MembersPage() {
   const [orgFor, setOrgFor] = useState<Member | null>(null);
 
   const roles: Role[] = config.data?.config.roles ?? [];
+  const fieldName = (id: string): string | undefined => {
+    const types = config.data?.config.recordTypes ?? [];
+    const field = types.flatMap((type) => type.fields).find((f) => f.id === id);
+    return field && (text(field.name, lang) || field.key);
+  };
   const offered = roles.filter(isMemberRole);
 
   const invite = useChange(
@@ -466,6 +495,7 @@ export function MembersPage() {
               setInviteRefused((said) => afterChoice(said, changed));
             }}
             lang={lang}
+            fieldName={fieldName}
           />
         </fieldset>
         <div>
@@ -648,6 +678,7 @@ export function MembersPage() {
               setEditRefused((said) => afterChoice(said, changed));
             }}
             lang={lang}
+            fieldName={fieldName}
           />
           <p role="status" className="text-sm text-muted-foreground empty:hidden">
             {setRoles.isPending ? t('common:saving') : null}

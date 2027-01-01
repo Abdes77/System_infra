@@ -567,6 +567,8 @@
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again.",
         "exceedsRole": "You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too.",
+        "opensField": "You cannot give this role to this person: with their other roles they would see or change the field “{{field}}” where you may not. Hide the field in this role, or ask somebody with wider permissions.",
+        "opensHidden": "You cannot give this role to this person: with their other roles they would see or change a field that is hidden from you. Ask somebody with wider permissions.",
         "lastAdmin": "Nobody would be left who can manage members.",
         "tooManyRoles": "This person would hold more roles than this workspace allows.",
         "portalRole": "A role for customers of the portal cannot be given to a colleague."
@@ -2538,6 +2540,8 @@
         "builder_role_apps": "Your plan no longer includes a home page and an order per role, so the change was not saved.",
         "other": "Your plan no longer includes a part of this change, so it was not saved.",
         "exceeds_own_rights": "You cannot publish this role: it gives, or gave before, more than you hold yourself.",
+        "field_opened": "You cannot publish this role: people who have it with another role would see or change the field “{{field}}” where you may not. Hide the field in this role, or ask somebody with wider permissions.",
+        "hidden_opened": "You cannot publish this role: people who have it with another role would see or change a field that is hidden from you. Ask somebody with wider permissions.",
         "last_admin": "Nobody would be left who can manage members.",
         "feature_off": "This version has other rules by unit, colleague or link for this role than your plan lets you change.",
         "named_rules": "“{{name}}” would change in a way that your plan does not include. It needs the feature “Rules by unit, colleague or link”.",
