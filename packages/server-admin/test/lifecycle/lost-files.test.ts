@@ -858,6 +858,7 @@ describe('a deletion with a reason beside a move of the tenant to another databa
     await sql('delete from platform.tenant_moves where to_database_id = $1', [database]);
     await sql('delete from platform.databases where id = $1', [database]);
   });
+  const OTHER = 'The customer has the paper copies.';
   const openMove = (tenantId: string, state: string) =>
     sql(
       `insert into platform.tenant_moves
@@ -901,6 +902,7 @@ describe('a deletion with a reason beside a move of the tenant to another databa
 
   it.each([
     ['without a reason: nothing is given up for it', undefined, 'failed', 'document_file_missing'],
+    ['with another: written anew, for that one', OTHER, 'done', null],
     ['with the same: goes on with what is written', REASON, 'done', null],
   ] as const)(
     'that keeps it waiting right before its line, taken over %s',
@@ -929,8 +931,13 @@ describe('a deletion with a reason beside a move of the tenant to another databa
       expect((await go(id)).state).toBe(state);
       expect((await operationRow(id))?.error_code).toBe(code);
       if (state === 'failed') return expectWhole(t.tenantId, id, before);
-      expect((await bundled(t.tenantId, id)).size).toBe(1);
-      expect((await bundled(t.tenantId, id, '-pass2')).size).toBe(0);
+      const entries = await bundled(t.tenantId, id);
+      const anew = await bundled(t.tenantId, id, '-pass2');
+      expect(anew.size).toBe(reason === REASON ? 0 : 1);
+      const kept = reason === REASON ? entries : anew;
+      expect(kept.size).toBe(1);
+      expect(JSON.parse(kept.get(`${t.gone}/pdf.missing.json`) as string).reason).toBe(reason);
+      expect((await auditOf(t.tenantId))[0]?.detail.acceptLostFiles).toEqual({ reason, files: 1 });
     },
     60_000,
   );

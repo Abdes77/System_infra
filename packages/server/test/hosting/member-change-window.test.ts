@@ -7,9 +7,10 @@
 //   before: right before its change;   after: right after it, before the row is committed.
 // And the workspace's transaction that ends before the library is done (its time limit, a lost
 // connection): no change stands without its row.
+import { connect, createServer, type Socket } from 'node:net';
 import { type Change, getTenantDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { setHosting } from '../../../db/src/copy/hosting.ts';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import {
@@ -457,6 +458,57 @@ async function loseConnection(): Promise<void> {
   );
   expect(ended).toEqual([{ ended: true }]);
 }
+/**
+ * A way to the workspaces' database for the rest of the case. Once `lose` was called, the next commit
+ * reaches the server and is made, but its answer does not come back: the connection is reset.
+ */
+async function wayThatLosesCommit(): Promise<{ lose(): void; lost(): number }> {
+  const url = new URL(process.env.CLIENT_TENANT_DATABASE_URL as string);
+  const sockets = new Set<Socket>();
+  let armed = false;
+  let lost = 0;
+  const server = createServer((client) => {
+    const upstream = connect(Number(url.port || 5432), url.hostname);
+    let committing = false;
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.setNoDelay(true);
+      socket.on('error', () => {});
+    }
+    client.on('close', () => upstream.destroy());
+    upstream.on('close', () => client.destroy());
+    client.on('data', (data) => {
+      if (armed && data.toString('latin1').includes('commit\0')) {
+        armed = false;
+        committing = true;
+      }
+      upstream.write(data);
+    });
+    upstream.on('data', (data) => {
+      if (!committing) {
+        client.write(data);
+        return;
+      }
+      lost += 1;
+      client.resetAndDestroy();
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  onTestFinished(async () => {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  });
+  const { port } = server.address() as { port: number };
+  url.hostname = '127.0.0.1';
+  url.port = String(port);
+  vi.stubEnv('CLIENT_TENANT_DATABASE_URL', url.toString());
+  return {
+    lose: () => {
+      armed = true;
+    },
+    lost: () => lost,
+  };
+}
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 describe('when the tenant cannot commit after the library has changed', () => {
@@ -633,6 +685,28 @@ describe('when the library takes longer than the transaction of the workspace la
       [userId],
     );
     expect(roles).toEqual([{ role_id: ROLE_IDS.admin }]);
+  });
+
+  it('and nobody knows whether the row after it was committed: it is not written again', async () => {
+    const place = PLACES['a person the directory makes'] as Place;
+    const { change, rows: expected } = await place.prepare();
+    const before = await logged();
+    limited();
+    const way = await wayThatLosesCommit();
+    heldUp((text) => changes('member').test(text));
+    // The first transaction is over by then, so the next commit is that of the one after it.
+    store.seams.ending = async (action) => {
+      if (action === 'member.add') way.lose();
+    };
+    expect(await told(change)).toBe('500');
+    store.seams = {};
+    expect(way.lost()).toBe(1);
+    // Whatever was kept to be written later is written by then.
+    await afterAnswerDone();
+    const want = await expected();
+    expect(added(before, await logged())).toEqual({ rows: want, events: want });
+    expect(reported).toHaveLength(1);
+    expect(hostingRefusal(reported[0])).toBeNull();
   });
 
   describe('and the workspace begins to move meanwhile', () => {
