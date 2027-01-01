@@ -8154,6 +8154,7 @@
         "emailSent": "The email was sent.",
         "emailNobody": "There was nobody to send it to, so no email was sent.",
         "emailNotSent": "The email did not go to every address.",
+        "emailUnconfirmed": "At least one address was left out: it could not be confirmed, and the step does not send to unconfirmed addresses.",
         "http": "The connected system answered with HTTP status {{status}}.",
         "waited": "Waited.",
         "notWaited": "Did not need to wait.",
@@ -11222,6 +11223,9 @@
         "none": "Add at least one address.",
         "full": "An email goes to at most {{max}} addresses.",
         "note": "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of emails.",
+        "unconfirmed": "Also send to unconfirmed addresses",
+        "unconfirmedNote": "An address of a lead is unconfirmed when the sender could not be confirmed, or when a visitor only typed it in the website chat. When this is off, such an address gets nothing and the run says so.",
+        "unconfirmedBefore": "This step was made before this setting, so it also sends to unconfirmed addresses of leads: those whose sender could not be confirmed, or that were only typed in the website chat. Switch it off to leave them out.",
         "subject": "Subject",
         "body": "Text"
       },
