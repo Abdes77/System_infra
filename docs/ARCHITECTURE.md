@@ -3517,6 +3517,11 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   `signin_sign_out`, migration `platform/1291`; a later sign-in there joins it by the cookie
   `erp.browser`, `auth/signin-browser.ts`; never refused for a count; a page goes on only after its
   `200`, `@erp/ui/sign-out`).
+- Cookie names: on https every cookie of ours has the prefix `__Host-` and `Path=/`, which a browser takes
+  from the host itself alone (`middleware/host-cookie.ts`; the library gets it as its cookie prefix). This
+  document names them without it, as a plain-http local stack does (`erp.signin_step`, `erp.browser`,
+  `erp.sso_state`, `erp.sso_saml`, `erp_portal`). `cookieNamesStage`, first in each app, drops a name that
+  only looks like one of them.
 - Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
   its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
   backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in
@@ -5222,10 +5227,10 @@ The files of `packages/server/src/workflows/` and what each owns:
 | `runs.ts` | `startRun` (every way a run starts), `cancelRun`, `retryRun`, the run and step run row types |
 | `advance.ts` | `advanceRun`, the one writer of a run's progress (done, wait, hold, fail), and `queueStepRun` |
 | `principal.ts` | `principalFor` and `principalOf`, the principal of a run, and `publishedConfig` |
-| `steps/` | `registry.ts` (`defineStepRunner`, `runnerOf`), `index.ts` (`StepContext`, `StepOutcome`, the list of runners) and one runner per step type: `approval`, `callConnector`, `condition`, `createRecord`, `email`, `notify`, `updateRecord`, `wait` |
+| `steps/` | `registry.ts` (`defineStepRunner`, `runnerOf`), `index.ts` (`StepContext`, `StepOutcome`, the list of runners) and `tries.ts` (the keys with which a step that a person retried goes on, so that no mail, record or call is made twice) and one runner per step type: `approval`, `callConnector`, `condition`, `createRecord`, `email`, `notify`, `updateRecord`, `wait` |
 | `triggers.ts` | `matchRecordEvent`: which published workflows a record event starts |
 | `schedules.ts`, `clock.ts` | schedule rows and their delayed jobs; the one clock (`clockNow`, `setClock` for tests) |
-| `approvals.ts` | `decideApproval` and the reads of approvals |
+| `approvals.ts` | `decideApproval`, `settleLeft` (somebody who was asked has left) and the reads of approvals |
 | `hooks.ts`, `hook-signature.ts` | incoming endpoints, `receiveHook`, signing and checking of `x-erp-signature` |
 | `limits.ts`, `usage.ts` | the four plan limits and their defaults; the day's usage counts |
 | `plans.ts`, `render.ts`, `env.ts` | formula plans against the current schema, `{{ formula }}` templates, the formula type environment |
@@ -5239,7 +5244,7 @@ The files of `packages/server/src/workflows/` and what each owns:
 
 `defineStepRunner(type, run)` registers the runner of a step type once. A runner gets a `StepContext` (`job`, `run`, `stepRun`, `step`, `body`, `principal`, `evaluate`, `features`, `limits`), works with no transaction open and answers a `StepOutcome`: `done` (with `branch`, `output`, `vars`), `wait`, `hold` (an approval) or `fail` (a `RunErrorCode`). `done`, `hold` and `fail` may carry `inCommit`, work that runs inside the step's own commit after the step run is recorded (a notification, an approval's rows); what it returns joins the output. A thrown error is a transient failure: the job is retried (5 attempts).
 
-The six jobs:
+The seven jobs:
 
 | Job | Queue | Started by | What it does |
 | --- | --- | --- | --- |
@@ -5248,7 +5253,8 @@ The six jobs:
 | `workflows.arm` | `automation` | every `config.published` event (publish, rollback, upgrade) | makes the schedule rows and the first `workflows.fire` of each published schedule workflow |
 | `workflows.fire` | `automation` | `workflows.arm` and itself | one firing: `startRun` with key `sch:<at>`, then queues the next firing |
 | `workflows.escalate` | `automation` | the approval step, for the due time | passes an open approval to `escalateTo` and notifies them |
-| `workflows.cleanup` | `bulk` | a daily schedule per tenant | in slices of at most 1,000 rows deletes step runs and call records after 90 days, finished runs after 400, hook receipts after a day, usage after 25 months and unnamed definitions; a run not over is never touched |
+| `workflows.leave` | `automation` | the change that takes the roles and the open approval tasks of somebody who left (`clearLeftRoles`, `src/auth/left-roles.ts`) | decides each approval by who is left (`settleLeft`): approved when all of them had approved, rejected with `no_approvers` when nobody is left, which the workflow's owner is told (who published the configuration the run started from, else the administrators), else still open |
+| `workflows.cleanup` | `bulk` | a daily schedule per tenant | in slices of at most 1,000 rows deletes step runs and call records after 90 days, finished runs after 400, hook receipts after a day, usage after 25 months and unnamed definitions; a run not over is never touched. It also closes the open approval tasks of people who are no members (`closeLeftTasks`) |
 
 The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and protected):
 
@@ -18297,7 +18303,8 @@ no right of its own, `packages/server/src/procedures/approvals.ts`) and `workflo
 **The secret of an address** is stored sealed with the row of the endpoint (`tenant.workflow_hooks`,
 `sealSecrets` in `packages/server/src/workflows/hooks.ts`) and answered once, by create and rotate. On the client
 it lives only in the answer of that mutation and in the dialog (`SecretDialog.tsx`): never in a query, an address,
-a log or a toast.
+a log or a toast. Both ask for every right of the role the workflow runs as; `list` says in `mayIssue` whether
+the caller has them, and the drawer then offers the two buttons.
 
 **What it costs.** A normal page of the app makes no added request. The editor, the pages and the parser are
 loaded when opened; the first load was 343.33 kB gzip (main 342.12 kB; `docs/KPI_LOG.md`, TUI04S18). The editor

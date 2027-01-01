@@ -8541,6 +8541,7 @@
       "limit_calls": "The workspace's workflows called connected systems as often this month as its plan allows.",
       "limit_records": "The workspace holds as many records as its plan allows, so this step could not add one.",
       "connector_refused": "The connected system or its connection refused the call this step made.",
+      "repeat_refused": "The connected system refused the repeat of a call that it may already have taken. Look there whether the first call arrived. If it did not, start the workflow anew, which does its earlier steps again too: trying this run again meets the same refusal.",
       "ai_declined": "The AI declined to answer this step's instruction.",
       "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
       "ai_unavailable_route": "No AI model is available to the workspace for this step.",
@@ -8730,6 +8731,7 @@
       "title": "Incoming addresses of {{name}}",
       "help": "Another system starts this workflow by a signed call to one of its addresses.",
       "once": "The secret of an address is shown once, right after it is made or replaced. If you reload the page before you have copied it, it is lost.",
+      "notYours": "You cannot make an address or a new secret here. It takes somebody who may do everything that this workflow does, because the secret lets its holder start it, and it is not possible in a preview.",
       "off": "Incoming calls are not switched on for this workspace.",
       "gone": "This workflow is not published, or it is not started by an incoming call.",
       "none": "This workflow has no address yet.",
@@ -8833,6 +8835,7 @@
           "approved": "Approved.",
           "rejected": "Rejected."
         },
+        "nobodyLeft": "Rejected: everybody who was asked has left the workspace.",
         "asked": "People were asked to approve.",
         "recordWritten": "The record was written.",
         "recordLeft": "The record was left as it was.",

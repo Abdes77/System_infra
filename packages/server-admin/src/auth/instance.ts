@@ -40,6 +40,7 @@ import { settlingTwoFactor, widenTwoFactorAfter } from '@erp/server/auth/two-fac
 import { notingAuthDb, surfacingUnavailable } from '@erp/server/auth/unavailable';
 import { adminHost, deployModeTest } from '@erp/server/domain';
 import { signInCodeMessage } from '@erp/server/emails';
+import { hostCookie } from '@erp/server/middleware/host-cookie';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { admin, emailOTP, twoFactor } from 'better-auth/plugins';
@@ -237,8 +238,10 @@ function build(deps: StaffAuthDeps) {
       updateAge: STAFF_SESSION_SECONDS,
     },
     advanced: {
-      cookiePrefix: STAFF_COOKIE_PREFIX,
-      useSecureCookies: secureCookies(),
+      // As the client instance's (`middleware/host-cookie.ts` of @erp/server).
+      cookiePrefix: hostCookie(STAFF_COOKIE_PREFIX, secureCookies()),
+      useSecureCookies: false,
+      defaultCookieAttributes: { secure: secureCookies() },
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
       // The client address, the key of the rate limits: ours (`withClientAddress`), never the

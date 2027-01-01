@@ -66,14 +66,17 @@ function statements(text: string, verb: RegExp, table: string): string[] {
 }
 
 describe('T08ES15 paths: record effects', () => {
-  it('createRecord and updateRecord write through the principal’s store with the step run’s command id', () => {
+  it('createRecord and updateRecord write through the principal’s store with the step run’s command id, or that of its first try', () => {
+    expect(read('workflows/steps/tries.ts')).toMatch(
+      /recordCommand = [^;]*\?\.commandId \?\? ctx\.stepRun\.commandId;/,
+    );
     const create = read('workflows/steps/createRecord.ts');
     expect(create).toMatch(/ctx\.principal\.store\.create\(step\.typeId, \{/);
-    expect(create).toContain('commandId: ctx.stepRun.commandId');
+    expect(create).toContain('commandId: recordCommand(ctx)');
     const update = read('workflows/steps/updateRecord.ts');
     expect(update).toContain('const store = ctx.principal.store;');
     expect(update).toMatch(/store\.update\(target\.typeId, target\.id, \{/);
-    expect(update).toContain('commandId: ctx.stepRun.commandId');
+    expect(update).toContain('commandId: recordCommand(ctx)');
   });
 
   it('no other engine file writes a record: no record table, no other store write, one store built', () => {

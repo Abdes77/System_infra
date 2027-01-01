@@ -154,9 +154,14 @@ function workflows(asked: string): Scanned {
 
 /**
  * What the pages of the runs show, published by the administrator: a button that asks both
- * administrators, one that fails at once, and a workflow an incoming call starts.
+ * administrators, one that fails at once, and a workflow an incoming call starts. That one runs as
+ * `roleId`, the role of the person who looks: nobody is given the secret of an address whose
+ * workflow may do more than they may.
  */
-function running(asked: string[]): Record<'asks' | 'fails' | 'incoming', DraftObject> {
+function running(
+  asked: string[],
+  roleId: string,
+): Record<'asks' | 'fails' | 'incoming', DraftObject> {
   const [approval, breaks, checks] = [newId(), newId(), newId()];
   const asks = workflow(unique('Discount'), {
     trigger: { kind: 'button' },
@@ -182,7 +187,7 @@ function running(asked: string[]): Record<'asks' | 'fails' | 'incoming', DraftOb
   });
   const incoming = workflow(unique('Called'), {
     trigger: { kind: 'webhook', inputs: [{ name: 'title', type: 'text' }] },
-    runAs: { kind: 'role', roleId: ADMIN_ROLE },
+    runAs: { kind: 'role', roleId },
     start: checks,
     steps: [{ id: checks, type: 'condition', when: { formula: 'ISBLANK(input.title)' } }],
   });
@@ -342,7 +347,7 @@ test('the editor and the pages of the runs: every state of the workflows a perso
   const { id } = person;
   const published = ws.then(async (at) => {
     const [asked, admin] = await Promise.all([at.userId('viewer@flows.test'), at.userId(ADMIN)]);
-    const { asks, fails, incoming } = running([admin, id]);
+    const { asks, fails, incoming } = running([admin, id], roleId);
     await at.add([await limitedRole(at, roleId), asks, fails, incoming]);
     await at.publish();
     return { at, asked, asks: asks.id, fails: fails.id, incoming: incoming.id };

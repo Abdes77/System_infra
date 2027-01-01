@@ -10,7 +10,7 @@ import type { JobContext } from '@erp/jobs';
 import type { ExpectType, Step, WorkflowBody } from '@erp/workflow';
 import type { RunErrorCode } from '../codes.ts';
 import type { RunPrincipal } from '../principal.ts';
-import type { RunRow, StepRunRow } from '../runs.ts';
+import type { EarlierTry, RunRow, StepRunRow } from '../runs.ts';
 
 // The registry itself is `./registry.ts`, so a runner file defines its runner there without an
 // import cycle through this file (which imports the runner files).
@@ -32,12 +32,19 @@ export type StepFormulaPurpose = 'condition' | 'value';
 
 /** What a runner gets for one step run. */
 export interface StepContext {
+  /**
+   * The job. Its `signal` ends with the job's time, and on the last attempt with the shorter time the
+   * step job waits for the runner: a runner looks at it right before each effect
+   * (`signal.throwIfAborted()`), so that a step recorded as failed does nothing more.
+   */
   job: JobContext;
   run: RunRow;
   stepRun: StepRunRow;
   step: Step;
   /** The body the run started from (its definition by hash), never the published one. */
   body: WorkflowBody;
+  /** The failed step runs a person's retry goes on from, oldest first (./tries.ts). */
+  earlier: readonly EarlierTry[];
   principal: RunPrincipal;
   /**
    * The value of a formula of this step, planned against the current schema at the step's place
