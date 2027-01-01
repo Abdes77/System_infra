@@ -3,19 +3,19 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5408 cases, 0 failed; tenant tables covered 174 of 174; tenant procedures covered 408 of 408; tenant jobs covered 87 of 87"
+    "detail": "5476 cases, 0 failed; tenant tables covered 174 of 174; tenant procedures covered 414 of 414; tenant jobs covered 90 of 90"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "28214 of 28214 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 19913)"
+    "detail": "28434 of 28434 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 20133)"
   },
   "K3": {
-    "value": 36.2,
+    "value": 33.7,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 36.2 ms, grouped total 560.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 36.2 ms; page 21 p95 36.2 ms; count and money sum by status 560.5 ms; count by month 434.6 ms; pages found by walk1 231)"
+    "detail": "list p95 33.7 ms, grouped total 509.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 33.7 ms; page 21 p95 27.7 ms; count and money sum by status 509.7 ms; count by month 418 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -958,5 +958,14 @@
     "target": "of 50 people at once at the last place of an offer, with and without a card, exactly 1 has it, in 20 of 20 rounds",
     "pass": true,
     "detail": "20 of 20 rounds with exactly one of 50 people at the last place; 10 got it with a card and paid, 10 without; 980 were told that it is gone"
+  },
+  "KIMP5": {
+    "value": {
+      "loadMinutes": 19.26,
+      "previewMinutes": 0.21
+    },
+    "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
+    "pass": true,
+    "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
   }
 }

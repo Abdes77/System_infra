@@ -3,6 +3,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  applyPlan,
   type IntakePlan,
   loadOrder,
   type PlanField,
@@ -1017,7 +1018,7 @@ describe('planSchema', () => {
     }
   });
 
-  it('schema: a map key __proto__ is dropped and pollutes nothing', () => {
+  it('schema: a map key __proto__ is kept like any other and pollutes nothing', () => {
     const plan = goodPlan();
     const map = JSON.parse(
       '{"__proto__":{"optionId":"x"},"constructor":{"optionId":"a"},"toString":{"newOption":"b"}}',
@@ -1026,11 +1027,58 @@ describe('planSchema', () => {
     setTransform(plan, COMPANIES, 5, { kind: 'multiChoice', separator: ';', map, other: 'new' });
     const transform = fieldAt(planSchema.parse(plan), COMPANIES, 5).transform;
     if (transform.kind !== 'multiChoice') throw new Error('not the transform');
-    expect(Object.keys(transform.map)).toEqual(['constructor', 'toString']);
+    expect(Object.keys(transform.map)).toEqual(['__proto__', 'constructor', 'toString']);
+    expect(Object.getOwnPropertyDescriptor(transform.map, '__proto__')?.value).toEqual({
+      optionId: 'x',
+    });
     expect(Object.getPrototypeOf(transform.map)).toBe(Object.prototype);
     expect(transform.map.constructor).toEqual({ optionId: 'a' });
     expect(transform.map.toString).toEqual({ newOption: 'b' });
     expect(({} as Record<string, unknown>).optionId).toBeUndefined();
+  });
+
+  it('schema: the value of a map key __proto__ is judged, and its path names it', () => {
+    for (const value of ['5', 'null', '"x"', '[]', '{"optionId":1}', '{"newOption":""}']) {
+      const plan = goodPlan();
+      const map = JSON.parse(`{"__proto__":${value}}`);
+      setTransform(plan, COMPANIES, 5, { kind: 'multiChoice', separator: ';', map, other: 'new' });
+      const { error } = planSchema.safeParse(plan);
+      expect(error?.issues[0]?.path.slice(5, 7), value).toEqual(['map', '__proto__']);
+    }
+    for (const map of [null, [], 'x', 5, new Map(), undefined]) {
+      const plan = goodPlan();
+      const transform = { kind: 'choice', map, other: 'new' } as unknown as Transform;
+      setTransform(plan, COMPANIES, 5, transform);
+      expect(planSchema.safeParse(plan).success).toBe(false);
+    }
+  });
+
+  it('a choice for the text __proto__ comes from the saved plan to the row', () => {
+    const map = JSON.parse('{"__proto__":{"optionId":"x"},"proto":{"optionId":"y"}}');
+    const plan = planSchema.parse({
+      version: 1,
+      objects: [
+        {
+          source: 's',
+          target: { typeKey: 't' },
+          match: { by: 'link' },
+          fields: [
+            {
+              to: { fieldKey: 'f' },
+              from: { column: 'F' },
+              transform: { kind: 'choice', map, other: 'empty' },
+              onError: 'skip_value',
+            },
+          ],
+        },
+      ],
+    });
+    const back = planSchema.parse(JSON.parse(JSON.stringify(plan)));
+    const values = (text: string) =>
+      applyPlan(back.objects[0] as PlanObject, ['F'], [text]).values.f;
+    expect(values('__proto__')).toEqual({ option: { optionId: 'x' } });
+    expect(values('proto')).toEqual({ option: { optionId: 'y' } });
+    expect(values('constructor')).toBeUndefined();
   });
 
   it('schema: a member __proto__ of a strict object is refused', () => {

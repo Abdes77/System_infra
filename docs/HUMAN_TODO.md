@@ -2212,6 +2212,17 @@ Nothing here is needed to start any app: the import core has no new required var
 - **TIMPS1-3** (once, when the screens and the load exist) **Switch `intake.core` (with `records.csv`) on for tenant number one and import a real file of the company, then undo it.**
 - **TIMPS1-4** (before `intake.core` is switched on for customers) **Say in the privacy text:** rows of an imported file are kept at most 30 days after the last activity on the import; and what the setting `ai.sends` sends to the AI provider (nothing, names, examples, or whole rows).
 
+## Loading imports (track TIMPS)
+
+Nothing here is needed to start any app: no new variable, migration or account (`KIMP4_SEED` is for one test only). `intake.core` stays off, and there is no import screen yet.
+
+- **TIMPS-1** (before the first customer imports) **Tell a customer whose roles see "own records only" that those roles see none of the imported records until they are handed over:** the person who imports owns every one.
+  - Confirm: the customer was told, and knows who imports.
+- **TIMPS-2** (once, when an import can be started by a person; adds to TIMPS1-3) **Switch `intake.core` and `records.csv` on for tenant number one and import a real file of the company.** Compare the report with the file. "Then undo it" (also in TIMPS1-3) waits for undo and its own key: `docs/RUNBOOK.md`, "The key `intake.core`".
+  - Confirm: the report says done, its counts and sums agree with the file.
+- **TIMPS-3** (before `intake.core` is switched on for customers; with TIMPS1-4) **Say in the privacy text** that the rows of an imported file are kept at most 30 days after the last activity on the import, and what the setting `ai.sends` sends to the AI provider.
+  - Confirm: the published text says both.
+
 ## Part 46: the assistant, voice (track TAS3)
 
 Nothing here is needed to start any app; without the two variables a hosted app answers that speech is not available. `assistant.voice` stays off until 12.TAS3-1 to 3 are done, and in no plan until 12.TAS3-4 is.

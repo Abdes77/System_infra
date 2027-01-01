@@ -81,11 +81,14 @@ export const cut = (text: string, length: number): string =>
 /**
  * The key of the table called `name`: the name itself where it fits. One that is too long or loses
  * a character ends in its hash, so that two names never become one key. The key of a key is itself.
+ *
+ * `__proto__` too: the counts of a run are objects by these keys, and both zod and the serializer of
+ * the API leave such a member out without a word, so the rows of that table would be told nowhere.
  */
 function keyOf(name: string): string {
   const clean = cleanText(name);
   if (name === '') throw new ValidationError([{ path: 'name', code: 'invalid_name' }]);
-  if (clean === name && cut(name, NAME_MAX) === name) return name;
+  if (clean === name && cut(name, NAME_MAX) === name && name !== '__proto__') return name;
   // By its UTF-16 units: in UTF-8 every half of a surrogate pair is the same sign.
   const hash = createHash('sha256').update(Buffer.from(name, 'utf16le')).digest('hex');
   const end = ` #${hash.slice(0, 16)}`;

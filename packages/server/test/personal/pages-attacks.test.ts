@@ -287,7 +287,7 @@ describe('somebody else', () => {
       // The other test files share the database: while an older transaction of theirs is open, the
       // feed holds a change back. Without the wait the colleague's own earlier change came late and
       // looked like news, and a change of the owner could be missed by the comparison.
-      const settled = () => horizonPast(w.a.db, CASE_MS / 4);
+      const settled = () => horizonPast(w.a.db);
       await settled();
       const { cursor } = ok<{ cursor: string }>(
         await w.call(colleague, 'changes.since', { cursor: null }),
@@ -318,7 +318,8 @@ describe('somebody else', () => {
       const own = ok<{ subjects: string[] }>(await w.call(owner, 'changes.since', { cursor }));
       expect(own.subjects).toContain('personal');
     },
-    CASE_MS,
+    // Three waits for the horizon, each at most `HORIZON_MS`, beside its own work.
+    CASE_MS * 2,
   );
 });
 

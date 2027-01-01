@@ -6631,6 +6631,14 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 
 **The price of a running offer is archived at Stripe.** Nobody can buy by this offer (`no_price`), the plan itself is sold as before, and the alert `billing_price_differs` names the plan. Activate the price again, give the offer another one, or end it. Its number of uses and its last day can be changed meanwhile. An ended offer is not opened again, and an earlier version not offered again (`trials.offers.reoffer`, the code stands at `id`), while its price cannot be sold.
 
+## The key `intake.core` (imports)
+
+`intake.core` is off and in no plan. It opens the import up to and including the load and its report; the load also needs `records.csv`. There is no screen yet, so an import runs through the API only.
+
+**Undo is not part of it.** No `intake.undo` procedure exists, so nobody can reach an undo; a test (`packages/server/test/intake/undo-key.test.ts`) holds that it never opens under `intake.core`. When undo arrives it has a feature key of its own, off. **Do not switch that key on for anybody** until the step in `autobuild/handoff/TIMPS2/S11-undo-over-a-real-load.md` has run, green and reviewed, with both tracks in `main`.
+
+**Switching imports off.** Without `records.csv` a running load ends `imports_off`; what it wrote stays, and a later import makes the rest.
+
 ## The website of a company that does not pay (track TWS1)
 
 What happens to a company's websites when it does not pay is a setting of staff, `unpaid.website` of the module `sites`. The company neither sees nor changes it.
