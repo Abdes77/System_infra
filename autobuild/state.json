@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "016RdqYja3wKntmV6897EPSm",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "b6ff0b127b0230ae6310a29f7f0854ab0b2c4faa",
-    "issued": false,
-    "issued_at": "2027-01-01T03:50:23Z",
+    "issued": true,
+    "issued_at": "2027-01-01T04:00:50Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "67c4826ebb91a99afae33f3347929cdf382a8c6b"
   },
   "steps": {
     "TIP8S01": {
@@ -194,5 +195,6 @@
     "summary": "\"for w in 'For other tracks:'; do grep -qF \"$w\" autobuild/reports/TIP8S10.md || { echo \"autobuild/reports/TIP8S10.md lacks the line $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nautobuild/reports/TIP8S10.md lacks the line For other tracks:",
     "log": "autobuild/logs/TIP8S10.build.1.log",
     "at": "2027-01-01T03:50:23Z"
-  }
+  },
+  "reason": "order 1343: usage kept for going live; goes on from 5 January (chains A, C, D) or 7 January 13:00 UTC (chain F)"
 }
