@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T02:25:33.448Z",
+   "beat": "2027-01-01T02:27:52.076Z",
    "slots": 26,
-   "read": 1341
+   "read": 1342
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11278,6 +11278,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: REPAIRS 14, SECOND PIECE, READY AND TAKEN into bundle 3: 845293cbfd (deletion of a company and open money, webhooks, the email step and its form; 54,702 tests, 26,699 permission cases, reviewed). No migration, no key. Deploy: client side and staff app together. For TUI04 (chain F): the email step's form in the workflow editor changed (StepDrawer.tsx, steps/Email.tsx)."
+  },
+  {
+   "n": 1342,
+   "at": "2027-01-01T02:27:52.076Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: REPAIRS 18, SECOND PIECE, READY AND TAKEN into bundle 3 (2d3c716221: retired plans cannot be given, a trial's extension is at most 365 days, an upgrade in waves stops when its person is no longer staff; no migration; deploy: staff app and staff worker). CHAIN F: tenants.reopen still takes a trial end without the 365-day limit; that file is TUI26's now, please add it there (EXTEND_MAX_MS in procedures/trials.ts). OWED BEFORE THE INBOX IS SOLD: a track step for F-TINB2-4 (a given-up route moves to who proves the account; platform migration). OWED BEFORE workflows.* IS SOLD: WF-5, medium (addresses that start a workflow, rights; steps by message only), next piece of repairs 22."
   }
  ],
  "parts": {
