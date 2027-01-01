@@ -55,7 +55,7 @@ it(
           execute format('alter policy ticks_read on feed.ticks to erp_client, erp_migrator');
         end $do$;`,
     };
-    const named = { '9499_names.sql': 'grant select on lifecycle.settings to erp_admin;' };
+    const named = { '9499_names.sql': 'revoke update on tenant.records from erp_admin;' };
     const failing = files({ ...named, ...narrow, '9501_fails.sql': 'select * from nowhere;' });
     const failed: string[] = [];
     await expect(
@@ -67,7 +67,7 @@ it(
     const late: string[] = [];
     await expect(
       run(db.env, {
-        extraFiles: files({ '9498_names.sql': 'revoke delete on tenant.records from erp_admin;' }),
+        extraFiles: files({ '9498_names.sql': 'revoke update on tenant.records from erp_admin;' }),
         generated: 'also',
         generatedTenantIds: ['not-a-tenant-id'],
         log: (line) => late.push(line),

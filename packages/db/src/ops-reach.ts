@@ -59,10 +59,13 @@ export interface ReachDifference {
 
 /** `erp_ops` cannot be kept equal, because `erp_admin` itself lacks what every tenant read needs. */
 export class ReachBrokenError extends Error {
-  constructor(schemas: string[]) {
+  constructor(schemas: string[], before: 'pass' | 'files' = 'pass') {
     super(
       `erp_admin has no usage on schema ${schemas.join(', ')} of a database in state A; ` +
-        'its rights are the truth there, so nothing was given to erp_ops',
+        (before === 'pass'
+          ? 'its rights are the truth there, so nothing was given to erp_ops'
+          : 'its rights are the truth there, so no file was applied: give it back first, ' +
+            schemas.map((name) => `grant usage on schema ${name} to erp_admin`).join('; ')),
     );
     this.name = 'ReachBrokenError';
   }
@@ -1456,6 +1459,60 @@ export async function readyInStateB(
   }
 }
 
+/**
+ * Before the first file of a run in a database in state A: `ReachBrokenError` when `erp_admin` lacks
+ * usage on `tenant` or `tenant_fn`. Its rights are no measure then, so nothing would be taken from
+ * `erp_ops` after a file (`followInFile`), and a table the file makes and narrows would keep for
+ * `erp_ops` what the default privileges gave. `lockHolder` as that of `reachPass`.
+ */
+export async function readyInStateA(sql: postgres.Sql, lockHolder?: number): Promise<void> {
+  await sql.begin(async (tx) => {
+    if (lockHolder !== undefined) await requireLock(tx, lockHolder);
+    if ((await readState(tx, false)) !== 'A') return;
+    const lost = (await missingRoles(tx)).includes('erp_admin') ? [] : await lostByAdmin(tx);
+    if (lost.length > 0) throw new ReachBrokenError(lost, 'files');
+  });
+}
+
+/** A right a file names: what a `revoke` or a `grant` of its text is about. */
+export interface NamedRight {
+  /** `relation`: a table or a sequence, whichever the name leads to. */
+  kind: 'relation' | 'schema' | 'function';
+  object: string;
+  /** The verb, with its column as SQL writes it when it is one of a column. */
+  right: string;
+}
+
+const TABLE_RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+const SEQUENCE_RIGHTS = ['USAGE', 'SELECT', 'UPDATE'];
+
+/** Which of `named` `erp_ops` holds in effect, as their places in the list; `ALL` is every verb. */
+export function heldByOps(sql: postgres.Sql, named: readonly NamedRight[]): Promise<Set<number>> {
+  const rights: (Right & { n: number })[] = named.flatMap((one, n) => {
+    const [, verb = '', column] = /^(\w+)( \(.*\))?$/s.exec(one.right) ?? [];
+    const as = (kind: Right['kind'], verbs: string[]) =>
+      verbs
+        .filter((v) => verb === 'ALL' || v === verb)
+        .map((v) => ({
+          n,
+          kind,
+          object: one.object,
+          target: one.object,
+          right: `${v}${column ?? ''}`,
+        }));
+    if (one.kind === 'schema') return as('schema', ['USAGE', 'CREATE']);
+    if (one.kind === 'function') return as('function', ['EXECUTE']);
+    return [...as('table', TABLE_RIGHTS), ...(column ? [] : as('sequence', SEQUENCE_RIGHTS))];
+  });
+  return sql.begin('read only', (tx) =>
+    onCatalogPath(tx, async () => {
+      const there = await lacking(tx, 'erp_ops', rights, true);
+      const lacks = new Set(await lacking(tx, 'erp_ops', rights));
+      return new Set(there.filter((r) => !lacks.has(r)).map((r) => (r as Right & { n: number }).n));
+    }),
+  ) as Promise<Set<number>>;
+}
+
 /** Whether the list of the record holds the reading of the bookkeeping schema `schema`. */
 export async function listHoldsBooks(tx: Tx, schema: string): Promise<boolean> {
   const { list } = await readRecord(tx);
@@ -1540,6 +1597,23 @@ export interface ChangedState {
    */
   administrators: string[];
 }
+
+/** What `rehearseFlip` found: what `flipToOps` would do in a database, without doing it. */
+export interface FlipRehearsal {
+  /** The state the database is in, and stays in. */
+  state: ReachState;
+  /** Why the flip would refuse, or null. */
+  refusal: string | null;
+  /** What `erp_admin` would lose: each right, and each policy that would name `erp_ops` in its place. */
+  goes: { kind: string; object: string; right: string }[];
+  /** What `erp_admin` would keep although it may not, one line each: the flip then refuses. */
+  stays: string[];
+  /** As that of `ChangedState`. */
+  administrators: string[];
+}
+
+/** Ends the transaction of a rehearsal, so that nothing of it stays. */
+class Rehearsed extends Error {}
 
 /** The first of `names`, and how many more there are. */
 const someOf = (names: string[]): string =>
@@ -1634,6 +1708,76 @@ async function reasonNotToFlip(tx: Tx): Promise<string | null> {
 }
 
 /**
+ * Runs `work`, which changes rights. An object that is not the migrator's (another owner made it) ends
+ * it with an error of PostgreSQL that names the object: a refusal like any other.
+ */
+async function asMigrator<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (codeOf(error) !== '42501') throw error;
+    throw new ReachRefusedError(
+      `erp_migrator may not change a right it has to (${(error as Error).message}): nothing was changed`,
+    );
+  }
+}
+
+/** What `flipToOps` does in its transaction; `told` hears what goes before anything is refused. */
+async function flip(
+  tx: Tx,
+  databaseId: string,
+  told?: (found: Pick<FlipRehearsal, 'goes' | 'stays' | 'administrators'>) => void,
+): Promise<{ administrators: string[] }> {
+  const reason = await reasonNotToFlip(tx);
+  if (reason) throw new ReachRefusedError(`${reason}: nothing was changed`);
+  const administrators = await roleAdministrators(tx, 'erp_ops');
+  const before = await holdings(tx);
+  const policies = strayPolicies(before);
+  await lockTables(
+    tx,
+    policies.map((p) => p.table),
+  );
+  await asMigrator(async () => {
+    await takeRights(tx);
+    await takePolicies(tx, policies);
+  });
+  const held = await holdings(tx);
+  const left = strayLines(held);
+  if (told) {
+    const stays = new Set(strayRights(held).map(keyOf));
+    told({
+      goes: [
+        ...strayRights(before)
+          .filter((r) => !stays.has(keyOf(r)))
+          .map(({ kind, object, right }) => ({ kind, object, right })),
+        ...policies.map((p) => ({ kind: 'policy', object: p.table, right: p.name })),
+      ],
+      stays: left,
+      administrators,
+    });
+  }
+  if (left.length > 0) {
+    throw new ReachRefusedError(`${someOf(left)}, which no revoke takes: nothing was changed`);
+  }
+  const [record] = await tx.unsafe(
+    `select 'staff_reach.record'::pg_catalog.regclass::pg_catalog.oid::pg_catalog.text as oid`,
+  );
+  const list = listOf(
+    String(record?.oid),
+    listed(held),
+    held.policies.filter((p) => p.ops),
+  );
+  await tx.unsafe(
+    `update staff_reach.record
+        set state = 'B', since = pg_catalog.now(), database_id = $1,
+            rights = $2::pg_catalog.text::pg_catalog.jsonb,
+            ops_oid = (select oid from pg_catalog.pg_roles where rolname = 'erp_ops')`,
+    [databaseId, JSON.stringify(list)],
+  );
+  return { administrators };
+}
+
+/**
  * State A to state B: `erp_ops` keeps what it holds, which becomes the list of the record, and
  * `erp_admin` loses everything in the tenant schemas but `staff_reach.state()` and, where the
  * database has the platform side as well, the bookkeeping of the migrate runs. Refuses with
@@ -1647,39 +1791,37 @@ export function flipToOps(
   databaseId: string,
   options: ChangeStateOptions = {},
 ): Promise<ChangedState> {
-  return changeState(sql, databaseId, options, 'B', async (tx) => {
-    const reason = await reasonNotToFlip(tx);
-    if (reason) throw new ReachRefusedError(`${reason}: nothing was changed`);
-    const administrators = await roleAdministrators(tx, 'erp_ops');
-    const policies = strayPolicies(await holdings(tx));
-    await lockTables(
-      tx,
-      policies.map((p) => p.table),
-    );
-    await takeRights(tx);
-    await takePolicies(tx, policies);
-    const held = await holdings(tx);
-    const left = strayLines(held);
-    if (left.length > 0) {
-      throw new ReachRefusedError(`${someOf(left)}, which no revoke takes: nothing was changed`);
-    }
-    const [record] = await tx.unsafe(
-      `select 'staff_reach.record'::pg_catalog.regclass::pg_catalog.oid::pg_catalog.text as oid`,
-    );
-    const list = listOf(
-      String(record?.oid),
-      listed(held),
-      held.policies.filter((p) => p.ops),
-    );
-    await tx.unsafe(
-      `update staff_reach.record
-          set state = 'B', since = pg_catalog.now(), database_id = $1,
-              rights = $2::pg_catalog.text::pg_catalog.jsonb,
-              ops_oid = (select oid from pg_catalog.pg_roles where rolname = 'erp_ops')`,
-      [databaseId, JSON.stringify(list)],
-    );
-    return { administrators };
-  });
+  return changeState(sql, databaseId, options, 'B', (tx) => flip(tx, databaseId));
+}
+
+/**
+ * The transaction of `flipToOps`, run as it is and undone: what would go, what would stay although it
+ * may not (a right of PUBLIC, say), and why the flip would refuse. Nothing of it is written; the tables
+ * of the policies are locked for as long as it runs, as by the flip itself.
+ */
+export async function rehearseFlip(
+  sql: postgres.Sql,
+  databaseId: string,
+  options: ChangeStateOptions = {},
+): Promise<FlipRehearsal> {
+  const found: FlipRehearsal = {
+    state: 'A',
+    refusal: null,
+    goes: [],
+    stays: [],
+    administrators: [],
+  };
+  try {
+    const { state } = await changeState(sql, databaseId, options, 'B', async (tx) => {
+      await flip(tx, databaseId, (told) => Object.assign(found, told));
+      throw new Rehearsed();
+    });
+    found.state = state;
+  } catch (error) {
+    if (error instanceof ReachRefusedError) found.refusal = error.message;
+    else if (!(error instanceof Rehearsed)) throw error;
+  }
+  return found;
 }
 
 /**
@@ -1733,7 +1875,7 @@ export function giveBack(
       tx,
       policies.map((p) => p.want.table),
     );
-    await run(tx, statementsOf(asRows(rights, 'lacks'), 'erp_admin'));
+    await asMigrator(() => run(tx, statementsOf(asRows(rights, 'lacks'), 'erp_admin')));
     const known = await knownRoles(
       tx,
       policies.flatMap((p) => p.want.roles),
@@ -1742,7 +1884,7 @@ export function giveBack(
       const statement = now
         ? `alter policy ${now.name} on ${now.table} to ${[...now.roles, 'erp_admin'].join(', ')}`
         : createPolicy(want, [...want.roles.filter((role) => known.has(role)), 'erp_admin']);
-      await tx.unsafe(statement);
+      await asMigrator(() => tx.unsafe(statement));
     }
 
     const lost = await lostByAdmin(tx);

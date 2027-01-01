@@ -108,7 +108,7 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
   const result: OnlineResult = { ran: [], skipped: [] };
   try {
     await withTryLock(sql, `erp:online:${schema}`, async (holder) => {
-      await ensureMetaTables(sql, schema);
+      await ensureMetaTables(sql, schema, holder);
       for (const step of steps) {
         await requireLock(sql, holder);
         await sql.unsafe(`insert into ${table} (id) values ($1) on conflict (id) do nothing`, [

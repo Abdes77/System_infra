@@ -63,10 +63,12 @@ import {
   followInStateB,
   formatReachState,
   hasReachRecord,
+  heldByOps,
   listHoldsBooks,
   lockReach,
   lostRights,
   mayGiveToOps,
+  type NamedRight,
   ownDatabaseId,
   ReachBrokenError,
   ReachRefusedError,
@@ -75,6 +77,7 @@ import {
   reachGate,
   reachPass,
   reachState,
+  readyInStateA,
   readyInStateB,
   stateBProblems,
   unsafeInStateB,
@@ -160,6 +163,8 @@ export interface MigrateResult {
    * right from it (`takesFromAdmin`); absent when none.
    */
   namedAdmin?: { database: string; name: string; takes: boolean }[];
+  /** What is still true of them at the end of the run, one line each (`namedLines`); absent when nothing. */
+  namedLines?: string[];
 }
 
 /** A database in state B whose `erp_ops` is missing or no safe role: the run did its work and fails. */
@@ -544,6 +549,197 @@ export function takesFromAdmin(file: { sql: string }): boolean {
   );
 }
 
+/** The items of a list as SQL writes it; a comma inside brackets separates nothing. */
+const itemsOf = (list: string): string[] =>
+  (list.match(/(?:[^,()]|\([^()]*\))+/g) ?? []).map((item) => item.trim().replace(/\s+/g, ' '));
+
+/** A `revoke` or a `grant` on objects named one by one: its verbs, the kind, the objects, the roles. */
+const rightsStatement =
+  /^(?:revoke|grant)\s+(.+?)\s+on\s+(?:(table|sequence|schema|function|procedure|routine)\s+)?(.+?)\s+(?:from|to)\s+("?\w+"?(?:\s*,\s*"?\w+"?)*)\s*(?:cascade|restrict)?\s*$/is;
+
+/** The rights such a statement is about, when it names `erp_admin`; null when its text does not say. */
+function rightsNamed(statement: string): NamedRight[] | null {
+  const [, verbs = '', word, list = '', roles = ''] = rightsStatement.exec(statement) ?? [];
+  if (!/\berp_admin\b/i.test(roles)) return null;
+  const objects = itemsOf(list);
+  const kind =
+    word === undefined || /^(?:table|sequence)$/i.test(word)
+      ? 'relation'
+      : /^schema$/i.test(word)
+        ? 'schema'
+        : 'function';
+  // Of `all tables in schema x` and of a function without its arguments the objects are not in the text.
+  if (/^all\s/i.test(list) || (kind === 'function' && objects.some((o) => !o.endsWith(')')))) {
+    return null;
+  }
+  const rights = itemsOf(verbs).flatMap((item) => {
+    const [, verb = '', columns] = /^(\w+)(?:\s+privileges)?\s*(?:\((.*)\))?$/is.exec(item) ?? [];
+    return columns === undefined
+      ? [verb.toUpperCase()]
+      : itemsOf(columns).map((column) => `${verb.toUpperCase()} (${column})`);
+  });
+  if (rights.length === 0 || rights.some((right) => !/^\w/.test(right))) return null;
+  return objects.flatMap((object) => rights.map((right) => ({ kind, object, right })));
+}
+
+/** What the text of a file takes from `erp_admin`. */
+export interface TakenByText {
+  /** Each right a `revoke` names and no later `grant` of the file gives that role again. */
+  rights: NamedRight[];
+  /** A `revoke` that may be of `erp_admin`, and whose text does not say of what, or from whom. */
+  unread: boolean;
+}
+
+/**
+ * Reads the `revoke` statements of a file that may be of `erp_admin` (as `takesFromAdmin`). One of the
+ * role that `staff_reach.staff_role()` names takes from the role of the state, so from the right one.
+ */
+export function takenByText(file: { sql: string }): TakenByText {
+  const text = withoutComments(file.sql);
+  let rights: NamedRight[] = [];
+  let unread = false;
+  for (const found of text.matchAll(/\b(?:revoke|grant)\b[^;]*/gi)) {
+    const statement = found[0];
+    const named = rightsNamed(statement);
+    if (/^grant/i.test(statement)) {
+      for (const given of named ?? []) {
+        rights = rights.filter(
+          (r) =>
+            r.kind !== given.kind ||
+            r.object !== given.object ||
+            (r.right !== given.right && given.right !== 'ALL'),
+        );
+      }
+      continue;
+    }
+    if (/^revoke\s+grant\s+option\b/i.test(statement) || /\bstaff_role\s*\(/.test(statement))
+      continue;
+    const roles = plainTargets.exec(statement)?.[1];
+    if (roles !== undefined && !/\berp_admin\b/i.test(roles)) continue;
+    const before = text.slice(0, found.index);
+    const begun = before.slice(before.lastIndexOf(';') + 1);
+    if (named === null || /\balter\s+default\s+privileges\b/i.test(begun)) unread = true;
+    // `ALL` in its verbs, so that a later `grant` of one of them leaves the others.
+    else rights.push(...named.flatMap(everyVerb));
+  }
+  return { rights, unread };
+}
+
+const VERBS = {
+  relation: ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'USAGE'],
+  schema: ['USAGE', 'CREATE'],
+  function: ['EXECUTE'],
+} as const;
+const everyVerb = (one: NamedRight): NamedRight[] =>
+  one.right === 'ALL' ? VERBS[one.kind].map((right) => ({ ...one, right })) : [one];
+
+/** A name as SQL writes it, without quotes, as `<schema>.<name>`. */
+const plainName = (name: string): string => name.replace(/["\s]/g, '').toLowerCase();
+
+/** The functions and policies (`<policy> on <table>`) a file makes or changes. */
+function codeOfFile(file: { sql: string }): Set<string> {
+  const text = withoutComments(file.sql);
+  const name = `(${sqlName}(?:\\s*\\.\\s*${sqlName})?)`;
+  const functions = new RegExp(
+    `\\bcreate\\s+(?:or\\s+replace\\s+)?(?:function|procedure)\\s+${name}\\s*\\(`,
+    'gi',
+  );
+  const policies = new RegExp(
+    `\\b(?:create|alter)\\s+policy\\s+(${sqlName})\\s+on\\s+(?:only\\s+)?${name}`,
+    'gi',
+  );
+  return new Set([
+    ...[...text.matchAll(functions)].map((m) => plainName(m[1] ?? '')),
+    ...[...text.matchAll(policies)].map(
+      (m) => `${plainName(m[1] ?? '')} on ${plainName(m[2] ?? '')}`,
+    ),
+  ]);
+}
+
+/** Whether code that names `erp_admin` knows the other role of the staff side as well. */
+const knowsOps = (code: string): boolean => /\berp_ops\b|\bstaff_role\b/.test(code);
+
+/** The functions and policies in force that name `erp_admin` alone, by name as `codeOfFile` has it. */
+async function codeOfAdminAlone(sql: postgres.Sql): Promise<Map<string, string>> {
+  const rows = await sql.unsafe(
+    `select n.nspname || '.' || p.proname as name, p.prosrc as code
+       from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+      where n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
+        and pg_catalog.strpos(p.prosrc, 'erp_admin') > 0
+     union all
+     select p.polname || ' on ' || n.nspname || '.' || c.relname,
+            pg_catalog.concat_ws(' ', pg_catalog.pg_get_expr(p.polqual, p.polrelid),
+                                 pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid))
+       from pg_catalog.pg_policy p
+            join pg_catalog.pg_class c on c.oid = p.polrelid
+            join pg_catalog.pg_namespace n on n.oid = c.relnamespace`,
+  );
+  return new Map(
+    rows
+      .map((row): [string, string] => [
+        String(row.name).toLowerCase(),
+        withoutComments(String(row.code)),
+      ])
+      .filter(([, code]) => namesAdmin({ sql: code }) && !knowsOps(code)),
+  );
+}
+
+const asksWhoWorks = /\b(?:current_user|session_user|current_role)\b/i;
+
+/**
+ * What is true at the end of a run of each file that names `erp_admin` and was applied to the database
+ * of `sql` in state B; a file of which nothing is left to say gives no line. Said is: `erp_ops` holds
+ * what the file took from `erp_admin`, unless a later file took it from the staff role; the text does
+ * not show what the file takes; code it made is in force and asks about `erp_admin` alone.
+ */
+async function namedLines(
+  sql: postgres.Sql,
+  database: string,
+  files: readonly MigrationFile[],
+): Promise<string[]> {
+  const line = (file: MigrationFile, what: string) =>
+    `migrate: tenant/${file.name} names erp_admin, and ${database} is in state B: ${what}`;
+  const taken = files.map(takenByText);
+  let held: Set<number>;
+  let code: Map<string, string>;
+  try {
+    held = await heldByOps(
+      sql,
+      taken.flatMap((t) => t.rights),
+    );
+    code = await codeOfAdminAlone(sql);
+  } catch (error) {
+    const why = codeSuffix(error);
+    return files.map((file) => line(file, `what of it holds could not be looked at${why}`));
+  }
+  let first = 0;
+  return files.flatMap((file, n) => {
+    const { rights, unread } = taken[n] as TakenByText;
+    const from = first;
+    first += rights.length;
+    const lines: string[] = [];
+    if (rights.some((_, i) => held.has(from + i))) {
+      lines.push(line(file, 'what the file takes from erp_admin was not taken from erp_ops'));
+    } else if (unread) {
+      lines.push(
+        line(
+          file,
+          'its text does not show what it takes from erp_admin; erp_ops may hold it still',
+        ),
+      );
+    }
+    const alone = [...codeOfFile(file)].flatMap((name) => code.get(name) ?? []);
+    if (alone.some((text) => !asksWhoWorks.test(text))) {
+      const nothing = takesFromAdmin(file) ? '' : 'it takes nothing from erp_admin, but ';
+      lines.push(line(file, `${nothing}code of it that asks what erp_admin may do finds no right`));
+    }
+    if (alone.some((text) => asksWhoWorks.test(text))) {
+      lines.push(line(file, 'code of it asks whether erp_admin is at work, and here erp_ops is'));
+    }
+    return lines;
+  });
+}
+
 /** Names the scratch databases of the tests (`<prefix><unix seconds>_<8 hex>`) and a template being built. */
 const SCRATCH_DATABASE = /^erp_(?:[a-z0-9_]+_[0-9]{10}_[0-9a-f]{8}|tpl_[0-9a-f]{16}_new_[0-9]+)$/;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
@@ -662,6 +858,8 @@ async function migrateDatabase(
   const database = databaseName(url);
   const shown = label ?? database;
   const sql = connect(url);
+  /** The files applied here in state B that name `erp_admin`. */
+  const named: MigrationFile[] = [];
   try {
     await planned.begin?.(sql);
     // The lock comes first: a second runner waits here, then finds every file recorded. It waits
@@ -680,6 +878,7 @@ async function migrateDatabase(
         log: reachLines(shown, s).log,
         lockHolder: holder,
       });
+      if (pending) await readyInStateA(sql, holder);
       for (const { files } of groups) {
         for (const file of files) {
           const key = `${file.kind}/${file.name}`;
@@ -709,8 +908,9 @@ async function migrateDatabase(
           result.applied.push({ database, kind: file.kind, name: file.name });
           s.log(`migrate: applied ${key} to ${shown}`);
           if (state === 'B' && file.kind === 'tenant' && namesAdmin(file)) {
-            const named = { database: shown, name: file.name, takes: takesFromAdmin(file) };
-            result.namedAdmin = [...(result.namedAdmin ?? []), named];
+            const one = { database: shown, name: file.name, takes: takesFromAdmin(file) };
+            result.namedAdmin = [...(result.namedAdmin ?? []), one];
+            named.push(file);
           }
         }
       }
@@ -766,6 +966,11 @@ async function migrateDatabase(
       }
     }
   } finally {
+    // After a failure too: the next run does not apply those files again, so it would not name them.
+    if (named.length > 0) {
+      const lines = await namedLines(sql, shown, named);
+      if (lines.length > 0) result.namedLines = [...(result.namedLines ?? []), ...lines];
+    }
     await sql.end({ timeout: 5 });
   }
 }
@@ -990,14 +1195,9 @@ async function tellReachOf(
   }
 }
 
-/** Names each file that names `erp_admin` where `erp_ops` holds the rights, and what that means. */
+/** Tells what is still true of the files that name `erp_admin` where `erp_ops` holds the rights. */
 function tellNamedAdmin(result: MigrateResult, s: Settings): void {
-  for (const { database, name, takes } of result.namedAdmin ?? []) {
-    const line =
-      `migrate: tenant/${name} names erp_admin, and ${database} is in state B: ` +
-      (takes
-        ? 'what the file takes from erp_admin was not taken from erp_ops'
-        : 'it takes nothing from erp_admin, but code of it that asks what erp_admin may do finds no right');
+  for (const line of result.namedLines ?? []) {
     s.log(line);
     if (s.onGitHub) s.log(`::warning::${line}`);
   }

@@ -153,7 +153,14 @@ describe('a pair whose sides differ', () => {
       const lost = 'postgres://erp_migrator:x@127.0.0.1:1/erp';
       const old = { MIGRATOR_PLATFORM_DATABASE_URL: lost, MIGRATOR_TENANT_DATABASE_URL: lost };
       const told = ['env main: not read (ECONNREFUSED)', 'env main standby: A'];
-      expect(await reach(p, ['--state'], old)).toEqual({ code: 1, out: told, err: [] });
+      // The registry is gone with it, and with it the databases that only it knows.
+      const registry =
+        'env registry: not read (the registry of the platform database cannot be read as the migrator (ECONNREFUSED))';
+      expect(await reach(p, ['--state'], old)).toEqual({
+        code: 1,
+        out: [...told, registry],
+        err: [],
+      });
       const checked = await reach(p, ['--check'], old);
       expect(checked).toMatchObject({ code: 1, err: [] });
       expect(checked.out.slice(0, 2)).toEqual(told);
@@ -287,6 +294,227 @@ describe('a disaster switch of a pair whose sides differ', () => {
       const [preflight] = JSON.parse(readFileSync(r.file, 'utf8')).stages;
       expect(preflight.result.main).toMatchObject({ reach: GIVES_BACK });
       expect(preflight.result.main).not.toHaveProperty('openProblems');
+    },
+    CASE_MS,
+  );
+});
+
+describe('--revoke and --give-back over a pair', () => {
+  const pair = usePair();
+  const url = (side: Side) => pair()[side].url('erp', 'migrator');
+  const named = (primary: Side, standby: Side) => ({
+    MIGRATOR_PLATFORM_DATABASE_URL: url(primary),
+    MIGRATOR_TENANT_DATABASE_URL: url(primary),
+    STANDBY_URLS: `main=${url(standby)}`,
+  });
+  const states = async () => {
+    const of = async (side: Side) =>
+      (await pair()[side].query('erp', 'select state from staff_reach.record'))[0]?.state;
+    return [await of('a'), await of('b')];
+  };
+  /** What the hosts left on `side`: `erp_ops` worked there so many minutes ago, and so did `erp_admin`. */
+  const evidence = (side: Side, ops: number, admin?: number) => {
+    const row = (role: string, minutes: number) => `
+      insert into platform.staff_reach_use (database_id, role, first_at, last_at)
+      values ('main', '${role}', now() - interval '9 days', now() - interval '${minutes} minutes')
+      on conflict (database_id, role) do update set last_at = excluded.last_at;`;
+    return pair()[side].query(
+      'erp',
+      `${row('erp_ops', ops)}
+       ${admin === undefined ? `delete from platform.staff_reach_use where role = 'erp_admin';` : row('erp_admin', admin)}
+       insert into platform.job_cursors (name, cursor, updated_at)
+       values ('reach.host.cron', json_build_object('build', 'b1', 'databases', json_build_object(
+                 'main', json_build_object('role', 'ops', 'state', 'A',
+                                           'at', now() - interval '${ops} minutes')))::text, now())
+       on conflict (name) do update set cursor = excluded.cursor, updated_at = now();`,
+    );
+  };
+  /** Waits until `side` holds what its primary wrote: whether `erp_admin` has a row. */
+  const copied = async (side: Side, admin: boolean) => {
+    await expect
+      .poll(
+        async () =>
+          (
+            await pair()[side].query(
+              'erp',
+              `select exists (select from platform.staff_reach_use where role = 'erp_admin') as there`,
+            )
+          )[0]?.there,
+        { timeout: 30_000 },
+      )
+      .toBe(admin);
+  };
+
+  it(
+    'before the pair was ever set up: refused in state A, and a new standby follows a primary in state B',
+    async () => {
+      const p = pair();
+      await evidence('a', 3);
+      const early = await reach(p, ['--revoke', 'main']);
+      expect([early.code, early.out]).toEqual([
+        1,
+        [
+          'env main: refused: neither side of "main" says it is the primary: run pnpm standby:init first',
+        ],
+      ]);
+      expect(await states()).toEqual(['A', 'A']);
+      // What standby:init and its refusal ask for: no evidence, for the primary has lost them already.
+      await bring(p, 'a', 'B');
+      await p.a.query('erp', 'delete from platform.staff_reach_use');
+      const follows = await reach(p, ['--revoke', 'main']);
+      expect(follows.code, follows.out.join('\n')).toBe(0);
+      expect(follows.out.at(-1)).toMatch(/^env main: the standby: state B now/);
+      expect(await states()).toEqual(['B', 'B']);
+      const ready = await init(p);
+      expect(ready.code, ready.text).toBe(0);
+      const back = await reach(p, ['--give-back', 'main']);
+      expect([back.code, back.out]).toEqual([
+        0,
+        [
+          'env main: the primary: state A now: erp_admin has its rights again',
+          'env main: the standby: state A now: erp_admin has its rights again',
+        ],
+      ]);
+      expect(await states()).toEqual(['A', 'A']);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'without STANDBY_URLS, without an answer, with two primaries or from a standby alone: refused, nothing changed',
+    async () => {
+      const p = pair();
+      await evidence('a', 3);
+      const before = await snapshot(p);
+      const refused = async (more: Record<string, string>, reason: string) => {
+        for (const argv of [
+          ['--revoke', 'main'],
+          ['--revoke', 'main', '--dry-run'],
+        ]) {
+          const r = await reach(p, argv, more);
+          expect([r.code, r.out.join('\n')]).toEqual([1, expect.stringContaining(reason)]);
+        }
+        expect(await states()).toEqual(['A', 'A']);
+      };
+      await refused({ STANDBY_URLS: '' }, 'it has a standby (standby.state), and STANDBY_URLS');
+      await refused(
+        { STANDBY_URLS: 'main=postgres://erp_migrator:x@127.0.0.1:1/erp' },
+        'no answer from the address of its standby (ECONNREFUSED)',
+      );
+      await refused(
+        { ...named('b', 'a'), STANDBY_URLS: '' },
+        'this address leads to a standby, not to the primary that serves',
+      );
+      expect(await snapshot(p)).toEqual(before);
+      await p.b.query('erp', `update standby.state set role = 'primary'`);
+      await refused({}, 'both sides of "main" say they are the primary');
+      await p.b.query('erp', `update standby.state set role = 'standby'`);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'both in one command, the standby first; stopped between the two it is run again',
+    async () => {
+      const p = pair();
+      await evidence('a', 3);
+      const dry = await reach(p, ['--revoke', 'main', '--dry-run']);
+      expect(dry.code, dry.out.join('\n')).toBe(0);
+      expect(dry.out.some((l) => l.startsWith('env main: the standby: would go: '))).toBe(true);
+      expect(await states()).toEqual(['A', 'A']);
+      // What a stop between the two leaves.
+      await bring(p, 'b', 'B');
+      const done = await reach(p, ['--revoke', 'main']);
+      expect(done.code, done.out.join('\n')).toBe(0);
+      expect(await states()).toEqual(['B', 'B']);
+      expect((await reach(p, ['--revoke', 'main'])).out).toEqual([
+        'env main: done already: state B',
+      ]);
+      expect((await reach(p, ['--check'])).code).toBe(0);
+      expect((await reach(p, ['--give-back', 'main'])).code).toBe(0);
+      const whole = await reach(p, ['--revoke', 'main']);
+      expect(whole.out.filter((l) => l.includes('state B now')).map((l) => l.slice(0, 23))).toEqual(
+        ['env main: the standby: ', 'env main: the primary: '],
+      );
+      expect(await states()).toEqual(['B', 'B']);
+      expect((await reach(p, ['--give-back', 'main'])).code).toBe(0);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'stopped between the two, and erp_admin worked there since: --revoke refuses, --give-back leads back',
+    async () => {
+      const p = pair();
+      await evidence('a', 3, 3);
+      await bring(p, 'b', 'B');
+      const refused = await reach(p, ['--revoke', 'main']);
+      expect(refused.code).toBe(1);
+      expect(refused.out.join('\n')).toContain('erp_admin worked here 3 minutes ago');
+      expect(await states()).toEqual(['A', 'B']);
+      const back = await reach(p, ['--give-back', 'main']);
+      expect([back.code, back.out]).toEqual([
+        0,
+        [
+          'env main: the primary: done already: state A',
+          'env main: the standby: state A now: erp_admin has its rights again',
+        ],
+      ]);
+      expect(await states()).toEqual(['A', 'A']);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a give-back without the standby gives back the primary, names the standby and exits 1; run again it ends',
+    async () => {
+      const p = pair();
+      const both = async () => {
+        await bring(p, 'a', 'B');
+        await bring(p, 'b', 'B');
+      };
+      await both();
+      const alone = await reach(p, ['--give-back', 'main'], { STANDBY_URLS: '' });
+      expect(alone.code).toBe(1);
+      expect(alone.out.at(-1)).toContain('its standby is still in state B');
+      expect(await states()).toEqual(['A', 'B']);
+      expect((await reach(p, ['--give-back', 'main'])).code).toBe(0);
+      expect(await states()).toEqual(['A', 'A']);
+      await both();
+      const gone = await reach(p, ['--give-back', 'main'], {
+        STANDBY_URLS: 'main=postgres://erp_migrator:x@127.0.0.1:1/erp',
+      });
+      expect(gone.code).toBe(1);
+      expect(gone.out.at(-1)).toContain('its standby did not answer (ECONNREFUSED)');
+      expect(await states()).toEqual(['A', 'B']);
+      expect((await reach(p, ['--give-back', 'main'])).code).toBe(0);
+      expect(await states()).toEqual(['A', 'A']);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'variables that name the sides from before a switch: the evidence of the side that serves decides',
+    async () => {
+      const p = pair();
+      const swapped = named('b', 'a');
+      // The side that serves says erp_admin worked there; the other one, by its own rows, does not.
+      await evidence('a', 3, 3);
+      await copied('b', true);
+      await p.b.query('erp', `delete from platform.staff_reach_use where role = 'erp_admin'`);
+      const wrong = await reach(p, ['--revoke', 'main'], swapped);
+      expect(wrong.code).toBe(1);
+      expect(wrong.out.join('\n')).toContain('erp_admin worked here 3 minutes ago');
+      expect(await states()).toEqual(['A', 'A']);
+      await evidence('a', 3);
+      const right = await reach(p, ['--revoke', 'main'], swapped);
+      expect(right.code, right.out.join('\n')).toBe(0);
+      expect(right.out.filter((l) => l.includes('state B now')).map((l) => l.slice(0, 23))).toEqual(
+        ['env main: the standby: ', 'env main: the primary: '],
+      );
+      expect(await states()).toEqual(['B', 'B']);
+      expect((await reach(p, ['--give-back', 'main'], swapped)).code).toBe(0);
+      expect(await states()).toEqual(['A', 'A']);
     },
     CASE_MS,
   );
