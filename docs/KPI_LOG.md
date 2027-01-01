@@ -3654,3 +3654,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TUI04close | K6 | navigation p95 71.3 ms; shell 343.94 kB gzip | target met; visited p95 71.3 ms, hovered p95 62.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | TUI04close | K1 | 0 leaks (4982 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85) | target met (0 leaks); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k1, 235.2 s of 240 (an earlier run beside other work was stopped at 240 s) |
 | 2026-12-31 | TUI04close | K2 | 100% (26541 of 26541 matrix cases pass, 0 fail) | target met (100 %); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k2, 69.8 s |
+| 2027-01-01 | TS7C merge 2 | KSB1 | lag p95 0 s, max 0 s over 14 sample(s) every 2 s under write load | target met; pnpm rehearse:standby --gate, on the merge of main 20ffb9115 with its repairs |
+| 2027-01-01 | TS7C merge 2 | KSB2 | disaster switch: scripted stages 1.9 s; sign-in ok; known record ok; 0 of 112 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2027-01-01T01:46:45.959Z) | target met; pnpm rehearse:standby --gate |
+| 2027-01-01 | TS7C merge 2 | KSB3 | planned switch back: pause 0.2 s (fence to hosting); 0 of 68 acknowledged writes lost | target met; pnpm rehearse:standby --gate |
