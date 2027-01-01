@@ -437,6 +437,7 @@ describe('the notices of an end', () => {
         ['past the line, waiting', 'delete', 'queued', mark, false],
         ['past the line, failed', 'delete', 'failed', mark, false],
         ['of an older release, by its phase', 'delete', 'running', { phase: 'purge' }, false],
+        ['waiting for its names, by its phase', 'delete', 'running', { phase: 'names' }, false],
         ['of an older release, by its files', 'delete', 'running', { filesRemoved: 3 }, false],
         ['before the line', 'delete', 'running', { phase: 'retain' }, true],
         ['cancelled', 'delete', 'cancelled', mark, true],

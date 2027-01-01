@@ -11256,6 +11256,49 @@ The button is part of the existing block `detail`.
 Deploy: nothing beyond the normal release. To show the two to customers a plan needs `access.explain`
 (`docs/HUMAN_TODO.md`, 11.T12D-1).
 
+## Final build, track TUI26
+
+What happens to a workspace whose customer cancels. How it works: `docs/ARCHITECTURE.md`, "A cancelled workspace ends on its
+last paid day". What staff do: `docs/RUNBOOK.md`, "A workspace whose subscription ended". The owner's words:
+`docs/REQUIREMENTS.md`, section 9.
+
+**What people get.**
+
+- The customer cancels on `/billing`. Before he confirms he reads his last day and what follows. Until that day he keeps everything,
+  the page and the top of the app name the day, and one press takes the cancellation back.
+- After the last paid day nobody works in the workspace. The person responsible for payment still reaches `/billing`; a new plan
+  opens the workspace at once with everything in it.
+- The data is kept at least 90 days, 30 for a trial that never paid. We send it on request.
+- He gets a mail when the end is planned and one when access has ended.
+- Staff see "cancelled", "ended" and "Kept until" with their days, and can give a later end with a reason.
+- Who ended before the release stays open until he was told, and 14 days more.
+
+**KPIs** (`docs/KPI_LOG.md`, rows of TUI26S08; 1 January 2027, code 6d342ecab1, with main 5a021f0f7d):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 leaks, 5604 cases, 0 failed | met |
+| K2 permission matrix | 100 % | 100 %, 28214 of 28214 | met |
+| K4 upgrade without a failed request | 0 failed of at least 5,000; 0 jobs lost or run twice | 0 failed of 5589; 1678 events, 0 lost, 0 twice; migration 6002 applied under load | met |
+| KTUI26-1 nobody who pays is shut | 0 wrong over the table and at least 2,000 generated lives | 0 over the table and 2,400 lives (`packages/db/test/platform/ended-workspace.test.ts`, TUI26S07) | met |
+| KTUI26-2 browser time added to `e2e/nonpayment.spec.ts` | at most 45 s | about 6 s (94.4 s before, about 100 s after; TUI26S07) | met |
+
+**Not built:** the free, very limited version. One place decides what an ended workspace falls to, so it can come later. The customer
+cannot download his data himself.
+
+**Not verified:** nothing of this was tried at the real Stripe; every test uses the stand-in. Whether Stripe takes an end for a
+subscription that is `unpaid` is not known: a refusal opens the alert `billing_end_refused`. The whole run on GitHub of the final
+code and the money and access review of the whole track were still to come when this was written.
+
+**What stays open** (none shuts a customer who pays):
+
+- A last invoice that was voided or forgiven counts as paid. The release list marks such a workspace.
+- A subscription that is not confirmed as over stays open, also when Stripe is silent for long.
+- Who cancelled two subscriptions reads the day of one of them in the audit log.
+
+Deploy: migrations 5990 to 5999, 6002 and 6005 first and in one go, then the servers; the release list before and after. No new
+environment variable. `lifecycle.auto_delete` stays off.
+
 ## Final build, track TIMPS
 
 Built: preview, load and report of an import, on the core of TIMPS1: the procedures `intake.preview.start` and `get`, `intake.load.start`, `intake.report.get` and `skipped`, the jobs `intake.preview` and `intake.load`, and `webhooks.fanout` asking the import mark. A person can import files of many record types with references, see the result before anything is written, and get the skipped rows back. No migration, table, feature key, package or screen. Nothing changes while `intake.core` is off. Undo is not part of it (TIMPS2). Described in `docs/ARCHITECTURE.md`, "Import: preview, load and report (track TIMPS)", and `docs/HOWTO.md`, "Load many records from the server".
