@@ -119,6 +119,11 @@ export interface RequestContext {
    * `permissionsVersion`.
    */
   attributesHash: string;
+  /**
+   * A text for the kinds of record the member's policy is narrowed to, because the tenant's offer
+   * names them (`kindsKeyOf`, ../limits/offer-kinds.ts); absent: all. `me.get` hands it on.
+   */
+  kindsKey?: string | undefined;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
   /** The request buckets that count this request (`limits.status` reads them); default the process's. */

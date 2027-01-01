@@ -899,7 +899,12 @@ describe('each refusal stands at its field, and nothing typed is lost', () => {
       'recordTypes.invalid_key',
       () => groupRefusal('offer-recordTypes'),
     ],
-    ['recordTypes', 'not_yet', 'recordTypes.not_yet', () => groupRefusal('offer-recordTypes')],
+    [
+      'limits.records.count',
+      'card_seats',
+      'card_seats',
+      () => refusalAt(dialog().querySelector('[id="offer-limit-records.count"]') as HTMLElement),
+    ],
   ])('%s: %s', async (path, code, text, shown) => {
     refused = [{ path, code }];
     await draw();
@@ -910,13 +915,13 @@ describe('each refusal stands at its field, and nothing typed is lost', () => {
     expect(title('description').value).toBe('What was typed');
   });
 
-  it.each(['no_export', 'not_yet'])('days: %s, where there is no field of days', async (code) => {
-    refused = [{ path: 'days', code }];
+  it('days: no_export, where there is no field of days', async () => {
+    refused = [{ path: 'days', code: 'no_export' }];
     await draw();
     await openOffer('autumn-fair');
     await click(radio('offer-length', 'none'));
     await save();
-    expect(groupRefusal('offer-length')).toBe(issue(`days.${code}`));
+    expect(groupRefusal('offer-length')).toBe(issue('days.no_export'));
     expect(document.activeElement).toBe(dialog().querySelector('[data-field="offer-length"]'));
     expect(radio('offer-length', 'none').checked).toBe(true);
   });

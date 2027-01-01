@@ -353,11 +353,26 @@ async function contentIssues(
     if (content.nextFamily === family) issues.push({ path: 'nextFamily', code: 'not_allowed' });
     else if (!next) issues.push({ path: 'nextFamily', code: 'unknown_offer' });
   }
-  if (issues.length > 0) return issues;
-  // Nothing enforces these two yet. TOF1S07a removes the first line, TOF1S09a the second.
-  if (content.recordTypes) issues.push({ path: 'recordTypes', code: 'not_yet' });
-  if (content.days === undefined) issues.push({ path: 'days', code: 'not_yet' });
+  issues.push(...(await cardSeatsIssues(tx, planKey, content)));
   return issues;
+}
+
+/**
+ * An offer with a card is sold with the seats it allows, never with more users than the fewest seats its
+ * plan sells: whoever buys that many would be refused at the signup (`offer_seats`). One without a card,
+ * or without a number of users of its own, is free of this.
+ */
+async function cardSeatsIssues(
+  tx: SqlRunner,
+  planKey: string,
+  { cardRequired, limits }: Pick<OfferContent, 'cardRequired' | 'limits'>,
+): Promise<Issue[]> {
+  if (!cardRequired || typeof limits.seats !== 'number') return [];
+  const [plan] = await tx.query<{ seat_min: number }>(
+    'select seat_min from platform.plans where key = $1',
+    [planKey],
+  );
+  return plan && limits.seats > plan.seat_min ? [{ path: 'limits.seats', code: 'card_seats' }] : [];
 }
 
 export const trialsOffersSave = impl.trials.offers.save.handler(
@@ -499,6 +514,10 @@ export const trialsOffersReoffer = impl.trials.offers.reoffer.handler(
         `${OFFER_SELECT} where family = $1::uuid and offered`,
         [version.family],
       );
+      // A version of before this rule may allow more; the rest it gives was looked at when it was made.
+      if (before?.id !== version.id) {
+        refuse(errors, await cardSeatsIssues(tx, version.planKey, version));
+      }
       await offerOnly(tx, version.family, version.id);
       await context.audit.record(tx, {
         target: `trial_offer:${version.id}`,

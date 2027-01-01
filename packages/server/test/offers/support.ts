@@ -11,16 +11,18 @@ export interface OfferOfTest {
   limits?: Record<string, number>;
   featuresOff?: readonly string[];
   planKey?: string;
+  /** Null: without an end. */
+  days?: number | null;
 }
 
-/** Stores an offer without a card, of 14 days; its id. */
+/** Stores an offer without a card, of 14 days where `days` says nothing else; its id. */
 export async function offerOf(offer: OfferOfTest): Promise<string> {
   const id = newId();
   await withConn('migrator', 'platform', (c) =>
     c.query(
       `insert into platform.trial_offers
          (id, scope, code, plan_key, days, card_required, features_off, limits, record_types, created_by)
-       values ($1::uuid, 'campaign', $2, $3, 14, false, $4::text[], $5::jsonb, $6::text[], $7::uuid)`,
+       values ($1::uuid, 'campaign', $2, $3, $8::int, false, $4::text[], $5::jsonb, $6::text[], $7::uuid)`,
       [
         id,
         `offer-${id.slice(-12)}`,
@@ -29,6 +31,7 @@ export async function offerOf(offer: OfferOfTest): Promise<string> {
         JSON.stringify(offer.limits ?? {}),
         offer.kinds ? [...offer.kinds] : null,
         newId(),
+        offer.days === undefined ? 14 : offer.days,
       ],
     ),
   );
