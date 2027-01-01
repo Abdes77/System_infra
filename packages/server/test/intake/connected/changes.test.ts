@@ -366,6 +366,28 @@ describe('a read of changes', () => {
     expect(await idsOf(kit, 'people')).toEqual(['p7', 'p8', 'p9']);
   });
 
+  it('CW25: since: a read of changes that may have missed some (order_unsure): the next one is whole', async () => {
+    const s = await vendorAt(WHOLE);
+    const kit = await peopleOf(s);
+    await whole(s, kit);
+    clockTo(s, '2026-03-10T08:00:00.000Z');
+    says.atEnd = (_, isOfChanges) => (isOfChanges ? [{ code: 'order_unsure', count: 2 }] : []);
+    const second = await changes(s, kit);
+    expect(second.objects.people).toMatchObject({
+      state: 'done',
+      restarts: 0,
+      notices: { order_unsure: 2 },
+    });
+    expect(second.objects.people?.since).toBeUndefined();
+    const from = s.requests.length;
+    const third = await changes(s, kit);
+    expect(firstPages(s, 'people', from).map(({ query }) => query.updated_since)).toEqual([
+      undefined,
+    ]);
+    // A whole read asks for no order, so the one after it is of changes again.
+    expect(third.objects.people).toMatchObject({ rows: 9, since: { account: '4711' } });
+  });
+
   it.each([
     ['pipedrive', pipedriveFake, 'persons'],
     ['pipedrive', pipedriveFake, 'organizations'],

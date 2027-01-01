@@ -19274,6 +19274,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPVWS04a: the ids of small pages of deletions are put together, up to 1,000 a page, so that a new start can remove them all in its one commit (Outlook may name one id a page).
 - TIMPVWS04a: the pages of ids go in `save` whenever the count of an object falls to 0, so that no way to start an object again can forget them, those in `lists.ts` and `guard.ts` included.
 - TIMPVWS04a: `goneOf` also answers null when the ids that are there are not as many as the run counted: a later run of the project writes its pages under the same numbers.
+- TIMPVWS04a (review): after `order_unsure` nothing is kept for the next read either, beside the cases of the brief. Jobber gives it in a read of changes of `jobs` that came out of order: changed jobs may stand behind the page the read stopped at, and with the time of that read kept the next one would never ask for them. A whole read never gives it, so the read after that is of changes again.
 
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 

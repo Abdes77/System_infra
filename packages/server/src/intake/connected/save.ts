@@ -547,8 +547,11 @@ export function savePage(
 
 /** How much earlier than its start the next read asks: two clocks differ, and a vendor may lag. */
 const SINCE_EARLIER_MS = 300_000;
-/** With one of these the next read has to be whole: the mark is none, or people were left out. */
-const NO_SINCE = ['changes_not_kept', 'too_many_folders'];
+/**
+ * With one of these the next read has to be whole: the mark is none, people were left out, or changed
+ * rows may stand behind the place where a read of changes stopped, and are older than its start.
+ */
+const NO_SINCE = ['changes_not_kept', 'too_many_folders', 'order_unsure'];
 
 /**
  * Keeps from where the next read of the object asks: the start of this read of it, not of the run,
