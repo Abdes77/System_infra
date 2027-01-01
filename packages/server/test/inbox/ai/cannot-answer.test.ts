@@ -232,7 +232,7 @@ function writer(): { conversationId: string; from: string } {
   if (!next) throw new Error('raise WRITERS');
   return next;
 }
-const WRITERS = 56;
+const WRITERS = 60;
 
 /** A customer message, staged and stored by the ingest; its conversation. */
 async function inbound(text: string, from = unique('visitor-'), via = channel): Promise<string> {
@@ -440,6 +440,40 @@ describe('the writer gets one safety notice, staff are told why, the message sta
     });
   });
 
+  it.each(['restricted', 'shut'])(
+    'an account that is %s: the model is not asked, the writer hears nothing, a person is told',
+    async (stage) => {
+      const { get } = inboxModelHooks.runtime;
+      inboxModelHooks.runtime = {
+        get: async (id) =>
+          ({ ...(await get(id)), billing: { state: 'active', stage } }) as unknown as TenantState,
+      };
+      const written: unknown[] = [];
+      inboxModelHooks.writeUsage = async (batch) => {
+        written.push(batch);
+      };
+      for (const [hours, mode, outcome] of [
+        ['open', 'normal', 'limit'],
+        ['closed', 'auto_reply', 'silent'],
+      ] as const) {
+        await office(hours, mode);
+        const model = answers('We can come on Monday.');
+        const { conversationId } = writer();
+        await run(conversationId);
+        expect(model.doGenerateCalls).toHaveLength(0);
+        expect(await stateOf(conversationId)).toMatchObject({
+          handled: 0,
+          lease: null,
+          paused: null,
+          outcomes: [outcome],
+          out: [],
+          told: [TOLD('account')],
+        });
+      }
+      expect(written).toEqual([]);
+    },
+  );
+
   it('an earlier failed attempt says nothing yet', async () => {
     await office('open');
     unreachable();
@@ -486,6 +520,7 @@ describe('the writer gets one safety notice, staff are told why, the message sta
     expect(body('limit').title).toBe('A customer is waiting for an answer in Pat');
     expect(body('limit').body).toMatch(/AI limit.*is used up/);
     expect(body('unreachable').body).toMatch(/could not be reached/);
+    expect(body('account').body).toMatch(/read-only or closed/);
     expect(body('opted_out').body).toMatch(/no more automatic messages/);
     expect(body('__proto__').body).toBe(
       "The AI did not answer this customer's message. Please reply yourself.",

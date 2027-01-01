@@ -1,0 +1,11 @@
+// The parameter bar of a report page (QU10.9): each item sets one or two variables of the page, and
+// every block that reads them follows.
+import { paramsSettingsDef } from '@erp/print/report/settings';
+import { defineBlock } from '../../contract.ts';
+import type { ParamsSettings } from './settings.ts';
+
+export const reportParamsBlock = defineBlock<ParamsSettings>({
+  ...paramsSettingsDef,
+  feature: 'reports.pages',
+  component: () => import('./Component.tsx'),
+});

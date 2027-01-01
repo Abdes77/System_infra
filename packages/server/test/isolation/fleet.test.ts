@@ -11,7 +11,7 @@
 //    handle is the only connection a `read` callback has: `TenantDb` has no other method), and the
 //    queue through a recording proxy of the scratch queue. Every statement is a read inside
 //    `db.read`, in a read-only transaction, naming no record table; the queue side is one grouped
-//    `openCounts`. Pass-through spies of `getTenantDb`, `openQueue` and `jobsQueueOf` prove that
+//    `openCounts`. Pass-through spies of `getTenantDb`, `openQueue`, `queueReader` and `jobsQueueOf` prove that
 //    nothing opened a tenant database or a queue around the two seams. No pooled connection of the
 //    admin role keeps a tenant afterwards.
 // 2. A fingerprint (count and md5 of the ordered rows) of every table of schema `tenant`, for A
@@ -86,7 +86,7 @@ import { PLAN } from './world.ts';
 
 /**
  * Every tenant database and job queue opened in this file, by any module: pass-through spies of
- * `getTenantDb`, `openQueue` and the staff process's `jobsQueueOf`. Case 1 and the tick of case 2
+ * `getTenantDb`, `openQueue`, the reader of the queue's figures and the staff process's `jobsQueueOf`. Case 1 and the tick of case 2
  * use them to prove the refresh reaches no tenant database and no queue around its two seams, so
  * the recordings see every statement it sends.
  */
@@ -109,6 +109,20 @@ vi.mock('@erp/db/queue', async (importOriginal) => {
     openQueue(...args: Parameters<typeof real.openQueue>) {
       opened.queues.push(`openQueue:${args[0]?.databaseId ?? 'main'}`);
       return real.openQueue(...args);
+    },
+  };
+});
+vi.mock('@erp/db/queue-figures', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db/queue-figures')>();
+  return {
+    ...real,
+    queueReader(...args: Parameters<typeof real.queueReader>) {
+      opened.queues.push(`queueReader:${args[0]}`);
+      return real.queueReader(...args);
+    },
+    readinessFigures(...args: Parameters<typeof real.readinessFigures>) {
+      opened.queues.push(`readinessFigures:${args[0]}`);
+      return real.readinessFigures(...args);
     },
   };
 });
@@ -584,8 +598,16 @@ describe('the fleet', () => {
     expect(before[`${a.marker}.rt_sample`]).toMatch(/^1:/);
     expect(before[`${a.marker}.config_versions`]).not.toMatch(/^0:/);
 
+    resetOpened();
     await refreshHealthPage([a.id, b.id], { now: NOW });
     expect(await fingerprints()).toEqual(before);
+    // The spies see the product's own way to a queue: by the reader, never as `erp_dispatch`.
+    // (`jobsQueueOf` may be missing here: jobs.ts and health.ts import each other, and the module
+    // that is loaded first holds the other one without its spy.)
+    const databases = [...new Set([a.databaseId, b.databaseId])];
+    expect(opened.queues.filter((q) => !q.startsWith('jobsQueueOf:')).sort()).toEqual(
+      databases.map((d) => `queueReader:${d}`).sort(),
+    );
 
     const rec = recordingTenantDb();
     const calls: QueueCall[] = [];

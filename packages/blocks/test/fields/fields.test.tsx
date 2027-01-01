@@ -97,6 +97,8 @@ describe('FieldValue: display of a stored value', () => {
     [f('email'), 'a@b.co', 'a@b.co'],
     [f('phone'), '+4912345', '+4912345'],
     [f('url'), 'https://x.test/p', 'https://x.test/p'],
+    [f('attachment'), [ROW], '1 file'],
+    [f('attachment'), [ROW, TARGET], '2 files'],
     [f('text'), null, '—'],
   ];
   it.each(cases)('%j shows %j as %s', async (field, value, shown) => {

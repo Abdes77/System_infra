@@ -443,7 +443,7 @@ export async function requestRun(
 ): Promise<{ runId: string }> {
   checkActor(actor);
   const now = (opts.now ?? (() => new Date()))();
-  let tenant: TenantRow | null;
+  let tenant: TenantRow;
   let at: Date;
   let reason: string;
   let previewId: string | null = null;
@@ -460,8 +460,7 @@ export async function requestRun(
     if (preview.finishedAt.getTime() < now.getTime() - PREVIEW_VALID_MS) {
       throw refuse('preview_expired');
     }
-    tenant = await tenantOf(preview.tenantId);
-    if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+    tenant = await requestedTenant(preview.tenantId);
     const confirm = typeof input.confirmSubdomain === 'string' ? input.confirmSubdomain : '';
     if (confirm.trim().toLowerCase() !== tenant.subdomain.toLowerCase()) {
       throw refuse('subdomain_mismatch');
@@ -491,12 +490,8 @@ export async function requestRun(
     const characters = [...reason].length;
     if (characters < 3 || characters > 500) throw refuse('reason_length');
     if (at.getTime() > now.getTime() - MIN_AGE_MS) throw refuse('at_in_future');
-    tenant = await tenantOf(input.tenantId);
-    if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+    tenant = await requestedTenant(input.tenantId);
   }
-  // Its files are in its own region's object store, which this server does not reach: a run would
-  // count every one of them as missing (finding TS7B-F4).
-  if (servedElsewhere(tenant.region)) throw new RestoreError('CONFLICT', OTHER_REGION);
   if (at.getTime() < tenant.createdAt.getTime()) throw refuse('at_too_old');
 
   const source = opts.source ?? restoreSource();
@@ -600,6 +595,18 @@ export async function requestRun(
     throw error;
   }
   return { runId };
+}
+
+/**
+ * The tenant of a request, or its refusal. One another region than the control plane's serves is
+ * refused, as its export and its deletion are (finding TS7B-F4): its files are in that region's
+ * object store, so a preview would count every one of them as missing.
+ */
+async function requestedTenant(tenantId: string): Promise<TenantRow> {
+  const tenant = await tenantOf(tenantId);
+  if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
+  if (servedElsewhere(tenant.region)) throw new RestoreError('CONFLICT', OTHER_REGION);
+  return tenant;
 }
 
 // ---- the phase table ----

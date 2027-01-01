@@ -896,4 +896,22 @@ describe('TUI05-F4 what is shown of the draft', () => {
     expect(longest).toBeLessThanOrEqual(4000);
     expect(await knownFields(check as never, COMPANY, [])).toEqual([]);
   });
+
+  it('takes further types, without one to start from; with none nothing is asked and offered', async () => {
+    let also: string[] = [DEAL];
+    const Listed = () => {
+      const { types, failed } = useShown('', false, also);
+      const names = types?.flatMap((x) => (also.includes(x.id) ? x.fields.map((f) => f.key) : []));
+      return <p data-slot="listed">{failed ? 'failed' : (names?.join(' ') ?? 'waiting')}</p>;
+    };
+    const listed = (host: HTMLElement) => host.querySelector('[data-slot="listed"]')?.textContent;
+    expect(listed((await open(Listed)).host)).toBe('x_deal_open');
+    view?.unmount();
+
+    also = [];
+    const { host, at } = await open(Listed);
+    expect(listed(host)).toBe('');
+    expect(at.asked).not.toContain('config.resolved');
+    expect(at.asked).not.toContain('formulas.check');
+  });
 });

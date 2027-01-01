@@ -232,6 +232,7 @@ export const INBOX_HANDOFF = defineNotificationKind({
 const UNANSWERED_CAUSES = [
   'limit',
   'unreachable',
+  'account',
   'opted_out',
   'other_sender',
   'more',
@@ -246,7 +247,7 @@ const unansweredCause = (subject: unknown): string | undefined => {
 
 /**
  * A customer's message stands unanswered and why (TINB4S06d): the tenant's AI limit (day or month)
- * is used up, the AI could not be reached to the reply job's last attempt, the writer opted out of the
+ * is used up, the AI could not be reached to the reply job's last attempt, the account does not pay, the writer opted out of the
  * AI's answers, or somebody else than the customer wrote into their thread (TINB4S08f). Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
  * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
  * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of

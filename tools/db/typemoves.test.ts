@@ -3,6 +3,7 @@
 // TS10BS25: the command line of `revert`, and the placements in `status`. What `revert` does is tested in
 // packages/records/test/move/revert.test.ts, the live command with it.
 import { describe, expect, it } from 'vitest';
+import { localDbEnv } from '../../packages/db/src/env.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import {
   asMovedTenant,
@@ -14,7 +15,7 @@ import { formatTypemovesStatus, main, parseTypemovesArgs } from './typemoves.mjs
 
 async function run(
   argv: string[],
-  env: Record<string, string | undefined> = process.env,
+  env?: Record<string, string | undefined>,
 ): Promise<{ code: number; out: string[]; err: string[] }> {
   const out: string[] = [];
   const err: string[] = [];
@@ -47,6 +48,26 @@ describe('db:typemoves command line', () => {
     expect(() => parseTypemovesArgs(['toString'])).toThrow(/unknown command "toString"/);
     expect(() => parseTypemovesArgs(['status', '--what'])).toThrow();
     expect(() => parseTypemovesArgs(['status', 'extra'])).toThrow(/unexpected argument "extra"/);
+  });
+
+  it('never repeats a command, an argument or an option that can be a URL', async () => {
+    for (const typed of ['user:hidden@host/db', 'postgres://user:hidden@host/db', 'hidden@host']) {
+      for (const argv of [
+        [typed],
+        ['status', typed],
+        ['status', '--target', typed],
+        ['status', `--${typed}`],
+        ['revert', '--tenant', typed, '--type', t2],
+      ]) {
+        expect(await run(argv, {}), argv.join(' ')).toEqual({
+          code: 1,
+          out: [],
+          err: [
+            'db:typemoves: an argument holds ":" or "@", as a database URL does; usage: pnpm db:typemoves status [--target <t>] | pnpm db:typemoves revert --tenant <uuid> --type <uuid> [--target <t>]',
+          ],
+        });
+      }
+    }
   });
 });
 
@@ -165,6 +186,39 @@ describe('db:typemoves exit codes', () => {
     expect(r.out.some((l) => /^database .+: \d+ generated table\(s\), ledger /.test(l))).toBe(true);
     expect(r.out.some((l) => /^pending \d+$/.test(l))).toBe(true);
     expect(r.out.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
+  });
+
+  // The databases only the registry knows: packages/db/test/generated/registry.slow.test.ts.
+  const closed = 'postgres://erp_migrator:hidden@127.0.0.1:1/erp_nowhere';
+  const quiet = (r: { out: string[]; err: string[] }) =>
+    expect([...r.out, ...r.err].join('\n')).not.toMatch(
+      /postgres(ql)?:|127\.0\.0\.1|hidden|erp_nowhere/,
+    );
+
+  it('says of a database that does not answer an error code at most, and exits 0', async () => {
+    const r = await run(['status'], {
+      ...localDbEnv('test'),
+      MIGRATOR_TENANT_DATABASE_URL_GONE: closed,
+    });
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(
+      'database gone: not read: it could not be read as the migrator (ECONNREFUSED)',
+    );
+    quiet(r);
+  });
+
+  it('exits 1 with a fixed sentence when the platform database does not answer', async () => {
+    const r = await run(['status'], {
+      ...localDbEnv('test'),
+      MIGRATOR_PLATFORM_DATABASE_URL: closed,
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toEqual([]);
+    expect(r.err).toEqual([
+      'db:typemoves: the registry of the platform database cannot be read as the migrator (ECONNREFUSED)',
+    ]);
+    quiet(r);
   });
 });
 

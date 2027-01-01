@@ -372,3 +372,40 @@ describe('the demo world', () => {
     }
   });
 });
+
+describe('the tokens the bot reports', () => {
+  const two = (first: Partial<BotReply>, second: Partial<BotReply>) => {
+    const bot = scriptedBot([
+      { text: 'What is your name?', ...first },
+      { text: 'Thank you.', ...second },
+    ]);
+    return play(demoScenario(), bot, [says(['Sam Doe']), says(['Bye'], 'satisfied')]).run;
+  };
+
+  it('are summed: input, output and, where a turn named them, the cache figures', async () => {
+    const transcript = await two(
+      { tokens: 130, usage: { input: 100, output: 30, cacheRead: 40 } },
+      // No total: input plus output.
+      { usage: { input: 50, output: 5, cacheRead: 10, cacheWrite: 7 } },
+    );
+    expect(botEntries(transcript)[0]?.usage).toStrictEqual({
+      tokens: 130,
+      input: 100,
+      output: 30,
+      cacheRead: 40,
+    });
+    expect(transcript.usage.bot).toStrictEqual({
+      tokens: 185,
+      input: 150,
+      output: 35,
+      cacheRead: 50,
+      cacheWrite: 7,
+    });
+  });
+
+  it('carry no cache figure when no turn named one', async () => {
+    const transcript = await two({ tokens: 60 }, { usage: { input: 9, output: 1 } });
+    expect(transcript.usage.bot).toStrictEqual({ tokens: 70, input: 9, output: 1 });
+    expect(botEntries(transcript)[0]?.usage).toStrictEqual({ tokens: 60, input: 0, output: 0 });
+  });
+});

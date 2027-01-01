@@ -4,7 +4,9 @@
 // `packages/i18n`. A key is `<namespace>:<dotted path>`, for example `print:pageNumber`. A language
 // without a catalog, or a key missing from it, falls back to English; a key English lacks throws.
 // `{name}` and `{{name}}` are replaced by `vars.name` when `vars` has it, and kept otherwise (the
-// renderer fills `{page}` and `{pages}`, `@erp/print/format` fills `{{count}}`).
+// renderer fills `{page}` and `{pages}`, `@erp/print/format` fills `{{count}}`). With a number
+// `vars.count` the text `<key>_<plural form>` (`_one`) is taken when the catalog has it, as the
+// screen's catalog does it.
 import en from './locales/en.json' with { type: 'json' };
 
 type Catalog = { [key: string]: string | Catalog };
@@ -31,9 +33,14 @@ export function printText(
   vars: Record<string, string | number> = {},
 ): string {
   const base = lang.toLowerCase().split('-')[0] ?? 'en';
-  const own = Object.hasOwn(catalogs, lang) ? catalogs[lang] : undefined;
-  const ofBase = Object.hasOwn(catalogs, base) ? catalogs[base] : undefined;
-  const text = lookup(own, key) ?? lookup(ofBase, key) ?? lookup(en, key);
+  const { count } = vars;
+  const textIn = (of: string): string | undefined => {
+    if (!Object.hasOwn(catalogs, of)) return undefined;
+    // The form of the language the text is in, which may not be the one asked for.
+    const form = typeof count === 'number' ? new Intl.PluralRules(of).select(count) : 'other';
+    return lookup(catalogs[of], `${key}_${form}`) ?? lookup(catalogs[of], key);
+  };
+  const text = textIn(lang) ?? textIn(base) ?? textIn('en');
   if (text === undefined) throw new Error(`printText: no text for "${key}"`);
   return text.replace(/\{\{(\w+)\}\}|\{(\w+)\}/g, (whole, double?: string, single?: string) => {
     const name = (double ?? single) as string;

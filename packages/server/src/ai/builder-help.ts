@@ -39,12 +39,14 @@ import {
   changeIssues,
   type DraftOp,
   effectiveConfig,
+  hasNewSteps,
   type LiveObject,
   materialize,
   OBJECT_KINDS,
   type ObjectKind,
   stackIssues,
   TENANT_KEY_PREFIX,
+  withNewSteps,
 } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Grants } from '@erp/permissions';
@@ -469,8 +471,12 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
       } else if (taken) issues.push({ path: `ops.${index}`, code: 'invalid_id' });
       else kept.push(index);
     });
-    const keptOps = kept.map((i) => ops[i] as DraftOp);
-    if (keptOps.length === 0) return { ops: [], summary, issues, doc };
+    const given = kept.map((i) => ops[i] as DraftOp);
+    if (given.length === 0) return { ops: [], summary, issues, doc };
+    // As the store's door does, so that the preview shows a new step with its settings.
+    const keptOps = hasNewSteps(given)
+      ? withNewSteps(given, liveDraft.values(), target.published.objects)
+      : given;
     let after: ConfigDoc;
     try {
       after = applyOps(

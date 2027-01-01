@@ -1,7 +1,7 @@
 // What a screen of the app sends and keeps for the person who opened it (`askFor` of the runtime): a
 // screen that waits for an answer may go on after somebody else signed in in this browser.
 import { type Ask, askedThrough, askFor, type OwnCache, ownCache } from '@erp/runtime';
-import { api, queryClient } from './api';
+import { api, meQuery, queryClient } from './api';
 
 export interface OwnWork {
   /** The app's API: every call goes through `ask`. */
@@ -17,4 +17,13 @@ export function ownWork(): OwnWork {
   const cache = ownCache(queryClient);
   const ask = askFor(cache);
   return { api: askedThrough(api, ask), cache, ask };
+}
+
+/**
+ * Whether the person of this page is still the one the server knows, asked now: somebody else who
+ * signed in in another tab is unknown to this one, and what is sent would be sent in his name.
+ */
+export async function sameUser(work: OwnWork, userId: string): Promise<boolean> {
+  const me = await work.ask(() => queryClient.fetchQuery({ ...meQuery(), staleTime: 0 }));
+  return me.user.id === userId && work.cache.mine();
 }

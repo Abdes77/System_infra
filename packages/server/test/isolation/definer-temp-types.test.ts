@@ -83,6 +83,8 @@ const SQL_TYPE: Record<ArgType, string> = {
   bigint: 'pg_catalog.int8',
   jsonb: 'pg_catalog.jsonb',
   timestamptz: 'pg_catalog.timestamptz',
+  'timestamptz[]': 'pg_catalog.timestamptz[]',
+  float8: 'pg_catalog.float8',
   date: 'pg_catalog.date',
   'uuid[]': 'pg_catalog.uuid[]',
   'text[]': 'pg_catalog.text[]',
@@ -96,6 +98,8 @@ const CATALOG_TYPE: Record<ArgType, string> = {
   bigint: 'bigint',
   jsonb: 'jsonb',
   timestamptz: 'timestamp with time zone',
+  'timestamptz[]': 'timestamp with time zone[]',
+  float8: 'double precision',
   date: 'date',
   'uuid[]': 'uuid[]',
   'text[]': 'text[]',
@@ -129,6 +133,10 @@ const BAD: Record<ArgType, (string | null)[]> = {
   // The table lists of the restore functions of part 38 (tenant_fn.restore_swap).
   'text[]': [null, '{}', '{NULL}', '{records}', '{audit_log}', '{"tenant.records"}'],
   boolean: [null, 'true', 'false'],
+  // The functions of the job queue's figures (migration 3011): the times of a list of tenants, and
+  // a number of seconds.
+  'timestamptz[]': [null, '{}', '{NULL}', '{infinity}', '{-infinity,2026-01-01 00:00:00+00}'],
+  float8: [null, '0', '-1', '1e300', 'Infinity', 'NaN'],
 };
 
 /** Items of `usage_add` that pass its shape test and fail, or pass, each conversion. */
@@ -244,7 +252,7 @@ const encode = (arg: PlatformArg, value: unknown): string | null =>
     ? null
     : arg.type === 'jsonb'
       ? JSON.stringify(value)
-      : (arg.type === 'uuid[]' || arg.type === 'text[]') && Array.isArray(value)
+      : arg.type.endsWith('[]') && Array.isArray(value)
         ? `{${value.join(',')}}`
         : String(value);
 
