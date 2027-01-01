@@ -27,6 +27,12 @@ const INPUTS: Record<(typeof PATHS)[number], unknown> = {
   'ai.converse': { conversationId: null, messageId: newId(), text: 'Hello' },
   'inbox.leads.assessNow': { leadId: newId() },
   'aiBuilder.propose': { description: 'Add a field', focus: 'any', draftRev: 0 },
+  'assistant.send': {
+    conversationId: null,
+    turnId: newId(),
+    text: 'Hello',
+  },
+  'assistant.continue': { turnId: newId() },
 };
 const REFUSED = { code: 'QUOTA_EXCEEDED', data: { key: KEY, used: ALLOWANCE, limit: ALLOWANCE } };
 
@@ -73,6 +79,7 @@ beforeAll(async () => {
       'ai.chat': true,
       'ai.history': true,
       'ai.builder': true,
+      'assistant.core': true,
       'inbox.core': true,
       'inbox.ai.leads': true,
     });

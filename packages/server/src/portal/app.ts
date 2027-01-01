@@ -27,7 +27,7 @@
 import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
-import { type Context, Hono } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
@@ -67,6 +67,7 @@ import {
   PORTAL_SIGNOUT_PATH,
   PORTAL_SIGNOUTS_PER_MINUTE,
   portalLeaveStage,
+  portalSignOutLimit,
 } from './routes/signin.ts';
 import { PORTAL_RPC_PREFIX, portalRpcStage } from './rpc.ts';
 import { PORTAL_START_MIN_MS } from './signin.ts';
@@ -196,13 +197,15 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
   // The sign-out's own limit per address, before anything is read.
   shared.use(
     PORTAL_SIGNOUT_PATH,
-    routeLimiter({
-      route: PORTAL_SIGNOUT_PATH,
-      windowSeconds: 60,
-      max: PORTAL_SIGNOUTS_PER_MINUTE,
-      keyByHost: true,
-      ...(deps.now ? { now: deps.now } : {}),
-    }),
+    portalSignOutLimit(
+      routeLimiter({
+        route: PORTAL_SIGNOUT_PATH,
+        windowSeconds: 60,
+        max: PORTAL_SIGNOUTS_PER_MINUTE,
+        keyByHost: true,
+        ...(deps.now ? { now: deps.now } : {}),
+      }) as unknown as MiddlewareHandler<PortalEnv>,
+    ),
   );
 
   // 2. build check.

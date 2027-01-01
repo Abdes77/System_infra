@@ -3,7 +3,7 @@
 // demoted stays so, whatever runs again (`signup.status` that polls, a repeated webhook); a first
 // provisioning killed at any step still completes, membership and admin role included.
 import { getPublished } from '@erp/config/server';
-import { getTenantDb, platformApi, purgeTenantData } from '@erp/db';
+import { closeTenantToChanges, getTenantDb, platformApi, purgeTenantData } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
@@ -185,6 +185,7 @@ describe('a founder the workspace let go', () => {
     const made = await workspace();
     // Deletion closes the tenant and empties its database before the signup's row goes.
     await sql(`update platform.tenants set status = 'closed' where id = $1::uuid`, [made.tenantId]);
+    await closeTenantToChanges(made.tenantId);
     await purgeTenantData(made.tenantId);
     expect(await getPublished(made.db)).toBeNull();
     expect(await polled(made.session, made.signup.id)).toEqual([WAITING, WAITING]);

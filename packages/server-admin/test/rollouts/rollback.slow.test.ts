@@ -36,6 +36,7 @@ import {
   runRolloutTick,
   startRollout,
 } from '../../src/fleet/rollouts/index.ts';
+import { addRolloutStaff } from './staff.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11e_rbs_${SUFFIX}`;
@@ -93,6 +94,7 @@ async function tenant(): Promise<string> {
 }
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     templateId = (await createTemplate(conn, staff, { key: `t11e_rbs_${SUFFIX}`, name: 'Back' }))
       .id;

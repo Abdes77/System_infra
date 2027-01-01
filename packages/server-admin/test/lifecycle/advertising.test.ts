@@ -381,6 +381,41 @@ describe('a deletion and prepaid advertising money', () => {
     expect(audit?.detail).toMatchObject({ fundsUnsettled: 'advertising_not_settled' });
   }, 60_000);
 
+  it.each([
+    ['came to its line only: it holds', {}, 'queued'],
+    ['closed it and came no further: it goes on', { sealedAt: new Date().toISOString() }, 'done'],
+  ])(
+    'the database takes no write, and an earlier deletion %s',
+    async (_what, known, ends) => {
+      const tenant = await paidTenant(2);
+      const { tenantId } = tenant;
+      await setStatus(tenantId, 'closed');
+      const { id } = await createOperation(tenantId, 'delete', { requestedBy: staffId });
+      const cursor = { phase: 'objects', removalStartedAt: new Date().toISOString(), ...known };
+      await sql(
+        `update platform.tenant_operations
+          set state = 'failed', error_code = 'PostgresError', cursor = $2::text::jsonb
+        where id = $1::uuid`,
+        [id, JSON.stringify(cursor)],
+      );
+      await closeTenantToChanges(tenantId);
+      const w = await deletionOf(tenant, 'staff');
+      expect(await go(w)).toBe(ends);
+      if (ends === 'done') {
+        await expectGone(w);
+        expect((await row(w)).result).toMatchObject({ fundsUnsettled: 'advertising_not_settled' });
+        return;
+      }
+      expect((await row(w)).cursor).toMatchObject({
+        removalStartedAt: null,
+        waiting: { for: 'advertising' },
+      });
+      expect(await statusOf(tenant)).toBe('active');
+      expect(await countsOf(tenantId)).toMatchObject({ ads_funds: 1 });
+    },
+    60_000,
+  );
+
   it('tells staff after 14 days of a refund and 40 days of anything else, and no other alert does', async () => {
     const tenant = await paidTenant(2);
     const w = await deletionOf(tenant, 'automatic');

@@ -84,6 +84,7 @@ import {
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
+import { channelTakenAway } from '../../channel-allowance.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf, optOutWordOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
@@ -192,6 +193,11 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   if (!runtime) return;
   const { features } = runtime;
   if (!settings.enabled) return leftOver(ctx, conversationId, features);
+  // A message is recorded while the billing state takes its channel's feature away, and nothing answers
+  // it: no turn and no confirmation. What a run that was cut off left behind is still seen to.
+  if (await channelTakenAway(ctx.db, runtime, conversationId)) {
+    return repeated ? leftOver(ctx, conversationId, features) : undefined;
+  }
   // The turn runs on this same route, read from this row, not from the runtime reader's 30 s cache.
   const route = routeOf(features);
   // The one answer to an opt-out change, without a model call.

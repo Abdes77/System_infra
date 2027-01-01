@@ -173,7 +173,7 @@ describe('a ticket at a site it was not made for', () => {
       ticketOf(siteB, rule, deps, 5_000, place),
       ticketOf(otherSiteA, rule, deps, 5_000, place),
       [version, madeUp, mac].join('.'),
-      `${good.slice(0, -4)}AAAA`,
+      `${good.slice(0, -4)}${good.endsWith('AAAA') ? 'BBBB' : 'AAAA'}`,
     ]) {
       const answer = await receive(siteA, say('from elsewhere', ticket));
       expect(answer).toMatchObject({ code: 'confirm', body: { message: ['from elsewhere'] } });

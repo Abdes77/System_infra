@@ -432,8 +432,13 @@ describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS
   it('a sign-out that deleted the session stays a success', async () => {
     const session = await signInAs(owner, tenant.host);
     const before = (await sessions(session.userId)).length;
-    // The accounts are read after the session was deleted.
-    const relay = await fence((text) => text.includes('auth_account_by_user'));
+    // The library still looks for the session after ours deleted it: that statement is lost.
+    let deleted = false;
+    const relay = await fence((text) => {
+      if (deleted) return names(text);
+      deleted = text.includes('auth_session_delete');
+      return false;
+    });
     const res = await testApp(quiet).fetch(request('POST auth/sign-out', {}, session.cookie));
     expect(res.status).toBe(200);
     expect(relay.ended()).toBeGreaterThan(0);

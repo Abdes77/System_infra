@@ -85,7 +85,9 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
     const t = () => tenant;
     beforeAll(async () => {
       const ws = await crmWorkspace('standard', extra);
-      await overrideFeatures(ws.tenantId, { 'records.formulas': true, 'access.tags': true });
+      // `access.rules` for the role that follows a link, `access.tags` for the field's tags and the tag rules.
+      const features = { 'records.formulas': true, 'access.rules': true, 'access.tags': true };
+      await overrideFeatures(ws.tenantId, features);
       if (storage === 'storage 2') {
         await toRows(ws.db);
         expect(await storageOf(ws.db)).toBe(2);
@@ -446,6 +448,178 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
       const before = await versions();
       await publish(t().ws.db, staff, input, publishCheck(staff, {}, t().ws.db));
       expect(await versions()).toBe(before + 1);
+    });
+
+    // Repairs 17 of chain E: the link rule asks for an update of the company, and so does the write.
+    it('a formula cannot open the deals another role reads through the companies it may update', async () => {
+      const [region, link, linker, editor] = [newId(), newId(), newId(), newId()];
+      const allow = { allow: true };
+      const regionBody = { typeId: COMPANY, name: en('Zone'), order: 93, type: 'text' };
+      const south = {
+        v: 1,
+        root: { op: 'eq', left: { field: region }, right: { value: 'south' } },
+      };
+      const linkBody = {
+        typeId: DEAL,
+        name: en('Co'),
+        order: 94,
+        type: 'reference',
+        targetTypeId: COMPANY,
+      };
+      await apply(t().owner, [
+        { op: 'add', object: { id: region, kind: 'field', key: 'x_zone', body: regionBody } },
+        { op: 'add', object: { id: link, kind: 'field', key: 'x_zone_co', body: linkBody } },
+        addRole(linker, 'x_linker', {
+          rules: {
+            [COMPANY]: { read: allow, update: { allow: true, when: south } },
+            [DEAL]: { read: { allow: true, via: [{ field: link, action: 'update' }] } },
+          },
+        }),
+        addRole(editor, 'x_editor', {
+          grants: { 'config.edit.data': true, 'config.publish': true },
+          rules: { [COMPANY]: { read: allow, create: allow, update: allow, delete: allow } },
+        }),
+      ]);
+      await published(() => publishAs(t().owner));
+      const member = t().ws.members.sales;
+      const heldBefore = await getUserRoleIds(t().ws.db, member.userId);
+      await setUserRoles(t().ws.db, seedActor, member.userId, [editor]);
+      const computed = { ...regionBody, computed: { formula: '"south"' } };
+      await apply(member, [{ op: 'update', id: region, body: computed }]);
+      await refused(() => publishAs(member), [issue(linker)]);
+      await published(() => publishAs(t().owner));
+      await setUserRoles(t().ws.db, seedActor, member.userId, heldBefore);
+    });
+
+    // Repairs 17 of chain E.
+    it('a role under the id of a removed one that somebody still has needs manageMembers', async () => {
+      const old = newId();
+      const reads = {
+        rules: { [DEAL]: { read: { allow: true } } },
+        tagRules: { secret: 'hidden' },
+      };
+      const member = t().ws.members.sales.userId;
+      const heldBefore = await getUserRoleIds(t().ws.db, member);
+      await apply(t().builder, [addRole(old, 'x_old', reads)]);
+      await published(() => publishAs(t().builder));
+      const withOld = (await listVersions(t().ws.db))[0]?.version as number;
+      await setUserRoles(t().ws.db, seedActor, member, [...heldBefore, old]);
+      await apply(t().builder, [{ op: 'remove', id: old }]);
+      await published(() => publishAs(t().builder));
+
+      const held = { ...issue(old), message: 'role_still_held' };
+      await apply(t().builder, [addRole(old, 'x_old', reads)]);
+      await refused(() => publishAs(t().builder), [held]);
+      await discard();
+      await refused(() => call(t().builder, 'builder.rollback', { toVersion: withOld }), [held]);
+      // Nobody has it any more: the builder may. Who manages members may in any case.
+      await setUserRoles(t().ws.db, seedActor, member, heldBefore);
+      await published(() => call(t().builder, 'builder.rollback', { toVersion: withOld }));
+      await apply(t().builder, [{ op: 'remove', id: old }]);
+      await setUserRoles(t().ws.db, seedActor, member, [...heldBefore, old]);
+      await published(() => publishAs(t().builder));
+      await published(() => call(t().owner, 'builder.rollback', { toVersion: withOld }));
+      await setUserRoles(t().ws.db, seedActor, member, heldBefore);
+    });
+
+    it('a link deletes its records along only by who may delete them all', async () => {
+      const link = newId();
+      const linkBody = {
+        typeId: DEAL,
+        name: en('Along'),
+        order: 92,
+        type: 'reference',
+        targetTypeId: COMPANY,
+      };
+      const op = (onDelete?: string) => ({
+        op: 'add',
+        object: {
+          id: link,
+          kind: 'field',
+          key: 'x_along',
+          body: { ...linkBody, ...(onDelete ? { onDelete } : {}) },
+        },
+      });
+      const along = { ...issue(link), message: 'field_cascades' };
+      await apply(t().builder, [op('cascade')]);
+      await refused(() => publishAs(t().builder), [along]);
+      await discard();
+      await apply(t().builder, [op()]);
+      await published(() => publishAs(t().builder));
+      const change = { op: 'update', id: link, body: { ...linkBody, onDelete: 'cascade' } };
+      await apply(t().builder, [change]);
+      await refused(() => publishAs(t().builder), [along]);
+      // The owner deletes every deal: the same draft is theirs to publish.
+      await published(() => publishAs(t().owner));
+      const withAlong = (await listVersions(t().ws.db))[0]?.version as number;
+      // Left as it is, it is in nobody's way; taking it back is allowed, bringing it back is not.
+      await apply(t().builder, [
+        { op: 'update', id: link, body: { ...linkBody, onDelete: 'cascade', order: 93 } },
+      ]);
+      await published(() => publishAs(t().builder));
+      await apply(t().builder, [{ op: 'update', id: link, body: linkBody }]);
+      await published(() => publishAs(t().builder));
+      await refused(() => call(t().builder, 'builder.rollback', { toVersion: withAlong }), [along]);
+
+      // A record type of their own takes its records along from the start.
+      const lines = newId();
+      const mine = (await draft()).doc.objects.find((o) => o.id === BUILDER)?.body as {
+        rules: object;
+      };
+      await apply(t().builder, [
+        {
+          op: 'add',
+          object: {
+            id: lines,
+            kind: 'record_type',
+            key: 'x_lines',
+            body: { name: en('Line'), pluralName: en('Lines'), storage: 'json' },
+          },
+        },
+        {
+          op: 'add',
+          object: {
+            id: newId(),
+            kind: 'field',
+            key: 'x_of_deal',
+            body: { ...linkBody, typeId: lines, targetTypeId: DEAL, onDelete: 'cascade' },
+          },
+        },
+        {
+          op: 'update',
+          id: BUILDER,
+          body: { ...mine, rules: { ...mine.rules, [lines]: { read: { allow: true } } } },
+        },
+      ]);
+      await published(() => publishAs(t().builder));
+    });
+
+    it('a rollback that leaves nobody who manages members is refused last_admin', async () => {
+      const live = await adminBody();
+      const without = { ...live, grants: { ...(live.grants as object), manageMembers: false } };
+      const sales = t().ws.members.sales.userId;
+      const heldBefore = await getUserRoleIds(t().ws.db, sales);
+      // A version in which only the role MANAGER manages members, while somebody holds that role.
+      await setUserRoles(t().ws.db, seedActor, sales, [MANAGER]);
+      await apply(t().owner, [{ op: 'update', id: ROLE_IDS.admin, body: without }]);
+      await published(() => publishAs(t().owner));
+      const onlyManager = (await listVersions(t().ws.db))[0]?.version as number;
+      const staff = { userId: null, staffId: newId(), requestId: 'publish-delegation-back' };
+      const d = await applyDraftOps(t().ws.db, staff, {
+        expectedRev: (await draft()).rev,
+        ops: [{ op: 'update', id: ROLE_IDS.admin, body: live } as unknown as DraftOp],
+      });
+      await publish(
+        t().ws.db,
+        staff,
+        { baseVersion: d.baseVersion, expectedRev: d.rev },
+        publishCheck(staff, {}, t().ws.db),
+      );
+      await setUserRoles(t().ws.db, seedActor, sales, heldBefore);
+      await refused(
+        () => call(t().owner, 'builder.rollback', { toVersion: onlyManager }),
+        [issue(ROLE_IDS.admin, 'last_admin')],
+      );
     });
 
     it('a publish that removes the last manageMembers role is refused last_admin', async () => {

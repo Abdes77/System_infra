@@ -222,6 +222,15 @@ describe('the filters', () => {
     expect(document.activeElement).toBe(button('Bea'));
   });
 
+  it('say that a found person has no name, and never show the id', async () => {
+    const people = { list: async () => ({ people: [{ id: 'u-nameless', name: '' }] }) };
+    await mount({ api: { ...standIn.api, people } as typeof standIn.api });
+    await chip(t('list.filter.person'));
+    await type(host().querySelector('input[type="search"]') as HTMLInputElement, 'no');
+    expect(button(i18n.t('records:user.unnamed'))).toBeDefined();
+    expect(host().textContent).not.toContain('u-nameless');
+  });
+
   it('are kept after the block is left, and one on a hidden field is dropped', async () => {
     await mount();
     await chip(t('list.filter.me'));

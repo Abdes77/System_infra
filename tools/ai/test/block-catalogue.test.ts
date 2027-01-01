@@ -59,7 +59,8 @@ describe('block catalogue', () => {
       expect(e.settings).toMatchObject({ type: 'object' });
     }
     expect(list.find((e) => e.type === 'list')?.title).toBe('List');
-    // A dotted type finds its nested name.
+    // A dotted type finds its name, flat or nested.
+    expect(list.find((e) => e.type === 'datasource.table')?.title).toBe('Table of outside data');
     expect(list.find((e) => e.type === 'print.button')?.title).toBe('Print button');
     expect(list.find((e) => e.type === 'print.field')?.title).toBe('Field');
     expect(list.find((e) => e.type === 'email.document')?.title).toBe('E-mail');

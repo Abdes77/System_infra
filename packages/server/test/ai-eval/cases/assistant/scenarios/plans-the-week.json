@@ -1,0 +1,43 @@
+{
+  "id": "assistant.s-plans-the-week",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "askBeforeSaving": true,
+  "title": "Plans the week",
+  "summary": "Looks at the tasks, moves one and adds one.",
+  "brief": "You plan your week with a coffee. You ask what is late, decide what to do with it, and add one more thing. You write relaxed, full sentences.",
+  "knows": {
+    "late task": "Send price list to Okafor",
+    "new day for it": "tomorrow",
+    "new task": "Water the plants, in two weeks"
+  },
+  "opening": "Good morning! Is there anything that's late?",
+  "later": [
+    "Send price list to Okafor can move to tomorrow, please",
+    "And add a task \"Water the plants\" for two weeks from today"
+  ],
+  "messagesMax": 5,
+  "goodOutcome": "Both late tasks are named and the finished one is not. The day of one task moves to tomorrow, and one task is added with the right day and nothing made up.",
+  "expect": {
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.send-price-list-to-okafor}}",
+        "values": {
+          "{{field.task.due}}": "{{day.1}}"
+        }
+      },
+      {
+        "action": "create",
+        "typeId": "{{type.task}}",
+        "values": {
+          "{{field.task.title}}": "Water the plants",
+          "{{field.task.due}}": "{{day.14}}"
+        }
+      }
+    ]
+  }
+}

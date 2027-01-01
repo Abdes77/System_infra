@@ -1,0 +1,20 @@
+{
+  "id": "assistant.r-fjord-upgrade-negotiation",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "fjord 2 upgrade to negotiation pls",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.fjord-2-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "negotiation"
+        }
+      }
+    ]
+  },
+  "note": "Small letters: a name is compared without case."
+}

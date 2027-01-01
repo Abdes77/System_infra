@@ -176,6 +176,9 @@ const limited = (origin: string, retryAfter: number) =>
     'retry-after': String(retryAfter),
   });
 
+/** The chat takes nobody for now: told only to a page that would else be answered. */
+const closed = (origin: string) => plain('FORBIDDEN', 403, readableHeaders(origin));
+
 const base64 = (hex: string): string =>
   btoa(String.fromCharCode(...(hex.match(/../g) ?? []).map((byte) => Number.parseInt(byte, 16))));
 
@@ -218,6 +221,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
   let failContent = false;
   const uploads: Upload[] = [];
   let fault: number | null = null;
+  let shut = false;
 
   const live = (token: string, origin: string): Session | null => {
     const found = tokens.get(token);
@@ -291,6 +295,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     } catch {
       return refusal();
     }
+    if (shut) return closed(origin);
     let session = token === undefined ? null : live(token, origin);
     const resumed = session !== null;
     if (!session) {
@@ -329,6 +334,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
         return refusal();
       }
     }
+    if (shut) return closed(session.origin);
     const { count, retryAfter } = sent(tokenId(token));
     if (count > MESSAGES_PER_MINUTE) return limited(session.origin, retryAfter);
     const upload = [...session.files].find((file) => file.fileId === fileId);
@@ -363,6 +369,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     }
     if (typeof type !== 'string' || type === '' || lengthOf(type) > 255) return refusal();
     if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/i.test(sha256)) return refusal();
+    if (shut) return closed(session.origin);
     const { count, retryAfter } = sent(tokenId(token));
     if (count > MESSAGES_PER_MINUTE) return limited(session.origin, retryAfter);
     let taken: string;
@@ -441,6 +448,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     if (names.some((n) => n !== 'after') || names.length > 1 || lengthOf(given) > AFTER_MAX) {
       return refusal();
     }
+    if (shut) return closed(session.origin);
     const read = /^c(\d{1,15})$/.exec(given);
     const after = read ? Number(read[1]) : 0;
     const conversation = shown(session);
@@ -545,6 +553,9 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
       holding(messageId).conversation.closed = true;
     },
     sessions: async () => sessions.length,
+    async setOpen(open) {
+      shut = !open;
+    },
     messages: () =>
       all.map(({ id, author, body, file }) => ({
         id,

@@ -8,6 +8,11 @@
 // The known case (docs/DECISIONS.md, TAS8S03): the value of a link field is the id of another
 // record whose type the output does not say. Such an id may stay unnamed only there, in a record
 // that is named itself; the last case prints how many it found.
+import dns from 'node:dns';
+import { Resolver } from 'node:dns/promises';
+import { once } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
+import net from 'node:net';
 import { applyDraftOps, publish } from '@erp/config/server';
 import type { JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -94,14 +99,7 @@ const MORE: Record<string, (w: World) => unknown[]> = {
   'inbox.leads.list': ({ a }) => [{ filter: { unreadOnly: true, assignee: a.ids.ownerId } }],
 };
 
-/** The plan the seed sells: the registry's plan of `billing.preview` is not for sale here. */
-let planKey = '';
-/** The first input of a row where the registry's is refused in this world. */
-const INSTEAD: Record<string, () => unknown> = {
-  'billing.preview': () => ({ planKey, seats: 100 }),
-};
-const inputOf = (path: string): unknown =>
-  INSTEAD[path] ? INSTEAD[path]() : entryOf(path)?.input(w.a.ids);
+const inputOf = (path: string): unknown => entryOf(path)?.input(w.a.ids);
 
 type ReadRule = Extract<ActionRule, { class: 'read' }>;
 const isRead = (rule: ActionRule | undefined): rule is ReadRule => rule?.class === 'read';
@@ -167,12 +165,12 @@ async function row(table: string, values: JsonObject = {}): Promise<void> {
   await asTableOwner(tenantId, text, params);
 }
 
-/** A subscription of A at the Stripe stand-in, which `billing.preview` changes. */
+/** A subscription of A at the Stripe stand-in, which `billing.status` and `.plans` tell of. */
 async function subscribe(mock: Awaited<ReturnType<typeof startStripeMock>>): Promise<void> {
   const { tenantId, subscriptionId } = w.a.ids;
   const customer = `cus_${newId()}`;
   const id = `sub_${newId()}`;
-  planKey = await testPlan({ mock }, 'grounds', { unitAmount: 3000 });
+  await testPlan({ mock }, 'grounds', { unitAmount: 3000 });
   const made = structuredClone(fixture('customer.subscription.created').data.object);
   mock.state.customers.set(customer, { id: customer, object: 'customer', balance: 0 });
   // In the middle of its period, for a change is charged from now to the period's end.
@@ -542,6 +540,112 @@ describe('every read row only reads', () => {
   });
 });
 
+/**
+ * Notes every name that is asked of the DNS, which needs no socket of ours, and answers none but those of
+ * the databases: a name can carry a value out too. Gives back what undoes it.
+ */
+function watchDns(databases: ReadonlySet<string>, note: (what: string) => void): () => void {
+  type Asks = Record<string, unknown>;
+  const undo: (() => void)[] = [];
+  for (const [of, isPromise] of [
+    [dns, false],
+    [dns.promises, true],
+    [dns.Resolver.prototype, false],
+    [dns.promises.Resolver.prototype, true],
+  ] as const) {
+    const asks = of as unknown as Asks;
+    for (const [name, real] of Object.entries(asks)) {
+      if (!/^(lookup|resolve|reverse)/.test(name) || typeof real !== 'function') continue;
+      asks[name] = function (this: unknown, host: string, ...more: unknown[]) {
+        if (databases.has(host)) return Reflect.apply(real, this, [host, ...more]);
+        note(`dns ${host}`);
+        const failure = Object.assign(new Error('no network'), { code: 'ENOTFOUND' });
+        if (isPromise) return Promise.reject(failure);
+        const done = more.at(-1) as (error: Error) => void;
+        return void setImmediate(() => done(failure));
+      };
+      undo.push(() => {
+        asks[name] = real;
+      });
+    }
+  }
+  // What a module imported by name follows.
+  syncBuiltinESMExports();
+  return () => {
+    for (const each of undo) each();
+    syncBuiltinESMExports();
+  };
+}
+
+describe('every read row against a network that lets nothing out', () => {
+  // A `read` runs unasked, so a planted text could send values out through one that hands its input to
+  // an outside system (TAS1S05). Such a procedure is `always` or `never`.
+  it('asks nobody; only the two of `billing`, which take no input, ask the payment provider', async () => {
+    // Connection URLs only: `PGUSER=postgres` and the like are none.
+    const urls = Object.values(process.env)
+      .filter((value) => /^postgres(ql)?:\/\//.test(value ?? ''))
+      .map((value) => new URL(value as string));
+    const databases = new Set(urls.map(({ port }) => port || '5432'));
+    let at = '';
+    const asked = new Map<string, string[]>();
+    const note = (what: string) => asked.set(at, [...(asked.get(at) ?? []), what]);
+    vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+      note(`fetch ${new URL(input instanceof Request ? input.url : input).host}`);
+      throw new TypeError('fetch failed');
+    });
+    // Every client that is not `fetch` opens its connections through this one method.
+    const connect = net.Socket.prototype.connect;
+    const spy = vi.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (
+      this: net.Socket,
+      ...args: unknown[]
+    ) {
+      const [first] = args.flat() as { host?: string; port?: number }[];
+      if (databases.has(String(first?.port))) {
+        return (connect as (...a: unknown[]) => net.Socket).apply(this, args);
+      }
+      note(`connect ${first?.host}:${first?.port}`);
+      return this.destroy(new Error('no network'));
+    } as never);
+    const ofDatabases = new Set(urls.map(({ hostname }) => hostname));
+    const unwatch = watchDns(ofDatabases, note);
+    const refusedRows: string[] = [];
+    try {
+      const ctx = await contextOf(w.a.owner, w.a.ids.host);
+      // The stand-in holds both ways out.
+      at = 'itself';
+      await expect(fetch('https://example.com/')).rejects.toThrow('fetch failed');
+      await expect(once(net.connect(443, 'example.com'), 'connect')).rejects.toThrow('no network');
+      await expect(dns.promises.resolveTxt('example.com')).rejects.toThrow('no network');
+      await expect(new Resolver().resolveMx('example.com')).rejects.toThrow('no network');
+      for (const { path } of READS) {
+        at = path;
+        const report = () => {};
+        const result = await runAction(ctx, path, inputOf(path), 'none', { report });
+        if (!result.ok) refusedRows.push(path);
+      }
+    } finally {
+      unwatch();
+      spy.mockRestore();
+      watchRequests();
+    }
+    expect(asked.get('itself')).toEqual([
+      'fetch example.com',
+      'connect example.com:443',
+      'dns example.com',
+      'dns example.com',
+    ]);
+    asked.delete('itself');
+    const billing = ['billing.plans', 'billing.status'];
+    expect([...asked.keys()].filter((path) => !billing.includes(path))).toEqual([]);
+    // Every other one reached its end without a network.
+    expect(refusedRows.filter((path) => !billing.includes(path))).toEqual([]);
+    for (const path of billing) expect(offeredAction(path)?.input ?? null, path).toBeNull();
+    for (const path of ['billing.preview', 'dataSources.rows']) {
+      expect(READS.map((row) => row.path)).not.toContain(path);
+    }
+  }, 60_000);
+});
+
 describe('the grounds of every read row', () => {
   it('ran every read row of the registry', () => {
     const offered = tenantProcedures.filter(({ path }) => isRead(allRules().get(path)));
@@ -550,7 +654,7 @@ describe('the grounds of every read row', () => {
     const answered = [...runs].filter(([, answers]) => answers.every((run) => run.result.ok));
     expect(answered).toHaveLength(READS.length);
     const reads = new Set(READS.map((r) => r.path));
-    for (const listed of [EMPTY, MORE, INSTEAD]) {
+    for (const listed of [EMPTY, MORE]) {
       expect(Object.keys(listed).filter((path) => !reads.has(path))).toEqual([]);
     }
   });
@@ -576,7 +680,7 @@ describe('the grounds of every read row', () => {
     const wrong = behind.filter(({ path }) => groundsOf(path).some((g) => g !== 'overflow'));
     expect(wrong.map(({ path }) => path)).toEqual([]);
     // The handlers of `billing` ask for the billing user themselves.
-    for (const path of ['billing.status', 'billing.plans', 'billing.preview']) {
+    for (const path of ['billing.status', 'billing.plans']) {
       expect(new Set(groundsOf(path)), path).toEqual(new Set(['overflow']));
     }
   });

@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = [
   'comment.deleted',
   'member.add',
   'member.update',
+  'member.name',
   'member.remove',
   'invitation.create',
   'invitation.cancel',

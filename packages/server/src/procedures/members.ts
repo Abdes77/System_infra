@@ -1,7 +1,7 @@
 // `members`: the people of a workspace, their invitations and roles. Every procedure needs the
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
-import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
+import { ForbiddenError, type TenantWriteTx, ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { recordChange } from '../auth/changes.ts';
@@ -28,7 +28,7 @@ import {
   tenantMember,
   writeInvitationCancelled,
 } from '../auth/index.ts';
-import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { type Delegation, delegationOf, placesIn, withDelegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   decidedByDirectory,
@@ -204,14 +204,25 @@ async function assignRoles(
             issues:
               portal.length > 0
                 ? portal
-                : delegation.uncovered(actorRoleIds, { before, after: roleIds }),
+                : delegation.uncovered(
+                    actorRoleIds,
+                    { before, after: roleIds },
+                    'members',
+                    await placesIn(
+                      change.tx,
+                      delegation,
+                      { actorId: t.user.id, userId },
+                      { before, after: roleIds },
+                      { lock: true },
+                    ),
+                  ),
           };
         },
         alongside: async (tx, change) => {
           if (options.keepInvitations || change.before.every((id) => change.after.includes(id))) {
             return;
           }
-          for (const open of await uncoveredInvitations(t, delegation, userId, change.after)) {
+          for (const open of await uncoveredInvitations(t, tx, delegation, userId, change.after)) {
             if (!(await moveInvitation(open.id, 'pending', 'canceled', t.auth))) continue;
             cancelled.push(open.id);
             await writeInvitationCancelled(tx, t.actor, open);
@@ -231,12 +242,18 @@ async function assignRoles(
 /** The open invitations `userId` made that name a role somebody holding `roleIds` does not cover. */
 async function uncoveredInvitations(
   t: TenantContext,
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
   delegation: Delegation,
   userId: string,
   roleIds: readonly string[],
 ): Promise<InvitationRow[]> {
   const open = await openInvitationsBy(t.tenant.id, userId, t.auth);
-  return open.filter((i) => delegation.uncovered(roleIds, { before: [], after: i.roleIds }).length);
+  const named = { before: [], after: open.flatMap((i) => i.roleIds) };
+  const places = await placesIn(tx, delegation, { actorId: userId, userId: null }, named);
+  return open.filter(
+    (i) =>
+      delegation.uncovered(roleIds, { before: [], after: i.roleIds }, 'members', places).length,
+  );
 }
 
 /**
@@ -249,7 +266,10 @@ async function clearInvitations(t: TenantContext, userId: string): Promise<void>
   const member = await isMember(t.tenant.id, userId, t.auth);
   const roleIds = member ? await getUserRoleIds(t.db, userId) : [];
   const delegation = await delegationOf(t.tenant.id);
-  for (const open of await uncoveredInvitations(t, delegation, userId, roleIds)) {
+  const uncovered = await t.db.read((tx) =>
+    uncoveredInvitations(t, tx, delegation, userId, roleIds),
+  );
+  for (const open of uncovered) {
     await cancelInvitation(t.tenant.id, t.actor, open, (from, to) =>
       moveInvitation(open.id, from, to, t.auth),
     );
@@ -259,22 +279,43 @@ async function clearInvitations(t: TenantContext, userId: string): Promise<void>
 /**
  * Gives back the roles a refused removal took, unless they hold others by now or the membership the
  * roles were taken from has ended (both under the lock): removed meanwhile, they get nothing, also
- * when an invitation made them a member again.
+ * when an invitation made them a member again. Without roles they could be moved by anybody who
+ * manages members, so a role that the actor does not cover where they are now is not given back.
  */
 async function giveBack(
   t: TenantContext,
   userId: string,
   taken: { before: readonly string[]; memberId: string },
 ) {
-  await setUserRoles(t.db, t.actor, userId, taken.before, {
-    decide: async ({ before }) => {
-      const member = before.length > 0 ? null : await tenantMember(t.tenant.id, userId, t.auth);
-      if (member?.memberId !== taken.memberId) throw new NoMember();
-      return { keepHeld: [], issues: [] };
-    },
-  }).catch((error: unknown) => {
+  const write = (roleIds: readonly string[]) =>
+    withDelegation(t.tenant.id, async (delegation, stillPublished) => {
+      let refused: string[] = [];
+      await setUserRoles(t.db, t.actor, userId, roleIds, {
+        decide: async (change) => {
+          await stillPublished(change);
+          const { before, tx } = change;
+          const member = before.length > 0 ? null : await tenantMember(t.tenant.id, userId, t.auth);
+          if (member?.memberId !== taken.memberId) throw new NoMember();
+          const given = { before: [], after: roleIds };
+          const who = { actorId: t.user.id, userId };
+          const places = await placesIn(tx, delegation, who, given, { lock: true });
+          const held = await change.roleIdsOf(t.user.id);
+          const issues = delegation.uncovered(held, given, 'members', places);
+          refused = issues.map((i) => i.path.replace('roleIds.', ''));
+          return { keepHeld: [], issues };
+        },
+      }).catch((error: unknown) => {
+        if (!(error instanceof ValidationError) || refused.length === 0) throw error;
+      });
+      return refused;
+    });
+  try {
+    const refused = await write(taken.before);
+    const rest = taken.before.filter((id) => !refused.includes(id));
+    if (refused.length > 0 && rest.length > 0) await write(rest);
+  } catch (error) {
     if (!(error instanceof NoMember)) throw error;
-  });
+  }
 }
 
 /**
@@ -347,10 +388,14 @@ export const members = {
       const delegation = await delegationOf(t.tenant.id);
       const roleIds = checkRoles(t, delegation, input.roleIds, errors);
       // The acceptance (`afterAcceptInvitation`) asks again whether the inviter covers them then.
-      const exceeds = delegation.uncovered(await getUserRoleIds(t.db, t.user.id), {
-        before: [],
-        after: roleIds,
-      });
+      const change = { before: [], after: roleIds };
+      const joins = { actorId: t.user.id, userId: null };
+      const exceeds = delegation.uncovered(
+        await getUserRoleIds(t.db, t.user.id),
+        change,
+        'members',
+        await t.db.read((tx) => placesIn(tx, delegation, joins, change)),
+      );
       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
       const room = { seats: seatLimitOf(t), perDay: INVITATIONS_PER_DAY };
       const full = (reason: 'seats' | 'day', used: number, limit: number) =>
