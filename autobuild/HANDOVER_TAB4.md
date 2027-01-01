@@ -13,7 +13,7 @@ Session: session_016RdqYhZxuwMNnxJXuVqv7h (chain F), branch claude/final-build-t
 | 14 steps to TAB4S03d | closed by `ab.mjs` | before the merge |
 | Merge of TAB3 (3a8c164740, holds main 2efc83bb8f) | done, read independently: approved (autobuild/reports/TAB4-merge-TAB3.review.md) | ace4942e0c, ae4cfa7d59 |
 | TAB4M3 | built ahead, reviewed, whole verify exit 0 in 4,958 s, 178,188 tests | cc8b2a6986, 72fd818916, bcf1c8d70f |
-| TAB4S04a | built and reviewed (approved); its last package tests still run while this is written | follows |
+| TAB4S04a | built ahead, reviewed (approved), every command of its gate green but `needs`: 53,520 tests of the packages in nine parts (autobuild/reports/TAB4S04a.md) | c1bfbe6e97 |
 | TAB4S05e | **written, nothing of it was run.** Not on the branch: see below | based on bcf1c8d70f |
 | S04b, S05c, S07b, S07c, S08a, S08b, S09a, S09b | not begun; the briefs are corrected against TAB3's code | |
 
