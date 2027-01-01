@@ -1,7 +1,7 @@
 # TOF3: hand-over
 
 Chain E builds the whole track on `claude/final-build-tof3-e` (taken over from chain F's plan, `abf9c8081d`).
-In the branch: TOF1's joined head (`8f0834ab09`, S09a among it, with main `5a021f0f7d`), TOF2 with S05 and S09 (`7bac8290a7`). Main has moved since (`a068347301`) and is still to be joined.
+In the branch: TOF1's joined head (`8033539902`, S09a and S09ab among it, with main `13f5841fd8`), TOF2 with S10 (`220ef94c2b`, its review still open).
 Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuild/state.json`.
 
 | Step | State | Waits for |
@@ -22,3 +22,5 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 - **What S03b builds beyond its brief:** every later payment page takes the place again before it is made; a page for staff of the places held comes with S02 or S05. The chain session has the rest by message.
 - **Local databases:** `4201`, `4240` and `4242` were changed in place: drop `erp_test`, `erp_multi_*`, `erp_moved_*`, `erp_tpl_*` and run `pnpm db:setup` after a pull.
 - **Release:** S09a, S09ab and S09b of TOF1 go into `main` together, and with them what of TOF3 stands on them. `4240`, `4242`, `4243` and `4244` go out only together with the server of S03b.
+- **The join of 1 January 2027, 17:00 UTC, was tested here:** types, lint and `pnpm check` exit 0; billing, signup, offers, contracts, isolation, `packages/db`, staff pages and staff server: 18,064 passed. Five were red in the long runs for time (`offer-state.test.ts` four times over 5 s, `ended-debt.test.ts` waiting for a test lock); alone both files pass, twice. The repair of `offer-state.test.ts` comes with TOF1S09b.
+- **Numbers of S06:** its brief says `4243`; that is S03b's now, so S06 takes `4245`.
