@@ -6,7 +6,7 @@
 // is missing or does not belong here never takes the websites of all tenants away. This project
 // holds the database addresses of the role `client` with `DATABASE_SECRET_KEYS`, the object store and
 // the keys of the websites; `secrets.json` names every other secret and `foreignDbUrls` the addresses
-// of other roles, and one that is set is a `foreign_key`. tools/dev and the deploy-build check read
+// of other roles, and one that is set is a `foreign_key`, whose name is in the log. tools/dev and the deploy-build check read
 // the same file.
 import {
   appRegionProblem,
@@ -65,6 +65,23 @@ export const foreignSecrets = (env: NodeJS.ProcessEnv = process.env): string[] =
     ...FOREIGN_SECRETS.filter((name) => (env[name] ?? '').trim() !== ''),
     ...foreignDbUrls(env),
   ].sort();
+
+/** The names already told in the log of this process. */
+const toldForeign = new Set<string>();
+
+/**
+ * `foreign_key` once, however many there are: the answer is public, so the names stand in the log, each
+ * once in the life of the process.
+ */
+function foreignKeyProblem(): string[] {
+  const names = foreignSecrets();
+  for (const name of names) {
+    if (toldForeign.has(name)) continue;
+    toldForeign.add(name);
+    console.error(`site app: ${name} does not belong here`);
+  }
+  return names.length === 0 ? [] : ['foreign_key'];
+}
 
 /** What makes every address of this process answer 503. */
 function settingsProblems(): string[] {
@@ -248,7 +265,7 @@ export function siteEntry(
     const problems = [
       ...settingsProblems(),
       ...(appRegionProblem() === null && databaseKeysMissing() ? ['database_keys_missing'] : []),
-      ...foreignSecrets().map((name) => `foreign_key:${name}`),
+      ...foreignKeyProblem(),
       ...((await answers()) ? [] : ['database']),
     ];
     const ok = problems.length === 0;

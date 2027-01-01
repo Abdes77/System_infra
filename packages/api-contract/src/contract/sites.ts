@@ -10,9 +10,10 @@
 // `site_stopped`, `site_waits_for_staff`, `site_check_missing` (nobody looks at suspicious websites
 // yet, so nothing goes online), `site_version_live`, `site_no_previous`, `site_no_version`.
 //
-// `get`, `pause` and `withdraw` are lock-exempt: they only show or end something. `approve`, `back`
-// and `resume` put something online and `previewLink` makes an address that outlives the session: the
-// four are `FORBIDDEN` in a support session and in a preview.
+// `get`, `pause`, `withdraw` and `endPreviewLinks` are lock-exempt: they only show or end something.
+// `approve`, `back` and `resume` put something online, `previewLink` makes an address that outlives the
+// session and `feedback` is a person's word: the five are `FORBIDDEN` in a support session and in a
+// preview.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -108,11 +109,16 @@ export const sites = {
     .output(siteSchema),
   /**
    * A private link to a version, for seven days. It works by itself, so the address is in this
-   * answer and nowhere else.
+   * answer and nowhere else. The version is looked at once more before. `VALIDATION` path
+   * `versionId`, code `too_many`, while 20 links of the site run.
    */
   previewLink: procedure({ ...manage, effect: 'change' })
     .input(versionInput)
     .output(z.object({ url: z.string(), expiresAt: z.string() })),
+  /** Ends every private link to a version at once; `ended` says how many. Without one nothing is written. */
+  endPreviewLinks: procedure({ ...manage, lockExempt: true, effect: 'change' })
+    .input(versionInput)
+    .output(z.object({ ended: z.number().int() })),
   /**
    * A person's yes to exactly the content `sha256` of a version. `go_live` puts it online; `test`
    * only allows showing it in a test. `VALIDATION` path `siteId`, code `rate_limited`, above 30 for
@@ -128,7 +134,7 @@ export const sites = {
     )
     .output(siteSchema),
   /**
-   * Takes the yes to a version back; not for the live one (`site_version_live`: pause instead).
+   * Takes the yes to a version back and ends its private links; not for the live one (`site_version_live`: pause instead).
    * `rate_limited` as for `approve`, counted apart. Without a yes to take back it writes nothing.
    */
   withdraw: procedure({ ...manage, lockExempt: true, effect: 'change' })

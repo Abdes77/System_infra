@@ -5,7 +5,7 @@
 // this file only.
 
 import { FEATURE_KEYS, SITE_LIMIT_DEFAULTS, siteLimitsOf } from '@erp/config';
-import { getTenantDb, platformApi, ValidationError } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, platformApi, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { canonicalSite, checkSite, type SiteDoc } from '@erp/site';
@@ -24,6 +24,7 @@ import {
   pauseSite,
   putSitePicture,
   readSite,
+  releaseSiteSubdomain,
   renameSite,
   resumeSite,
   saveVersion,
@@ -58,10 +59,17 @@ afterAll(async () => {
 
 /** What becomes of the next commits: `before`, they fail; `after`, their answer is lost. */
 const commits = vi.hoisted(() => ({ fail: null as null | 'before' | 'after' }));
+/** Whether the note that a company holds a name fails. */
+const notes = vi.hoisted(() => ({ fail: false }));
 vi.mock('@erp/db', async (importOriginal) => {
   const original = await importOriginal<typeof import('@erp/db')>();
   return {
     ...original,
+    platformApi: (...args: Parameters<typeof original.platformApi>) => {
+      const api = original.platformApi(...args);
+      if (!notes.fail) return api;
+      return { ...api, hostname_hold: () => Promise.reject(new Error('away')) };
+    },
     commitChange: async (...args: Parameters<typeof original.commitChange>) => {
       if (commits.fail === 'before') throw new Error('the change fails');
       const result = await original.commitChange(...args);
@@ -193,6 +201,65 @@ describe('createSite', () => {
     const sites = (await sitesOf(t)).map((s) => s.id);
     expect(sites).toHaveLength(2);
     expect((await addressesOf(t)).map((a) => a.siteId).sort()).toEqual(sites);
+  });
+
+  it('a free address stays with the company that had it, also after its deletion', async () => {
+    const [had, next] = await Promise.all([createTestTenant(), createTestTenant()]);
+    const make = (one: TestTenant) =>
+      createSite(getTenantDb(one.tenantId), person(), { name: 'Example', wanted: 'Gone Co' }, {});
+    try {
+      const first = await make(had);
+      expect(first.address).toBe(`gone-co.${DOMAIN}`);
+      await releaseSiteSubdomain(had.tenantId, first.siteId);
+      expect((await make(next)).address).toBe(`gone-co-2.${DOMAIN}`);
+      // The company itself has it back.
+      expect((await make(had)).address).toBe(first.address);
+      await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [
+        had.tenantId,
+      ]);
+      await purgeTenant(had.tenantId);
+      expect((await make(next)).address).toBe(`gone-co-3.${DOMAIN}`);
+    } finally {
+      for (const one of [had, next]) {
+        await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [
+          one.tenantId,
+        ]);
+        await purgeTenant(one.tenantId);
+      }
+    }
+  });
+
+  it('the address of a site that was not made is free at once', async () => {
+    const wanted = { name: 'Example', wanted: 'Never Shown' };
+    commits.fail = 'before';
+    await expect(createSite(db(), person(), wanted, { 'sites.max': 50 })).rejects.toThrow();
+    commits.fail = null;
+    const { tenantId } = await createTestTenant();
+    try {
+      const made = await createSite(getTenantDb(tenantId), person(), wanted, {});
+      expect(made.address).toBe(`never-shown.${DOMAIN}`);
+    } finally {
+      await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [tenantId]);
+      await purgeTenant(tenantId);
+    }
+  });
+
+  it('a site is made also when its address cannot be noted: the job does it', async () => {
+    notes.fail = true;
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const made = await createSite(
+        db(),
+        person(),
+        { name: 'Example', wanted: 'Unnoted' },
+        { 'sites.max': 50 },
+      );
+      expect(made.address).toBe(`unnoted.${DOMAIN}`);
+      expect(said).toHaveBeenCalledWith('sites: a free address was not noted', 'Error');
+    } finally {
+      notes.fail = false;
+      said.mockRestore();
+    }
   });
 
   it('ten at once make three, and the fourth is refused; a raised limit makes more', async () => {
@@ -470,6 +537,72 @@ describe('saveVersion', () => {
     said.mockRestore();
     setRiskCheck(() => []);
     expect((await save(t, siteId, 'next')).number).toBe(2);
+  });
+});
+
+describe('without a look at suspicious websites', () => {
+  it('nothing is saved: site_check_missing', async () => {
+    const siteId = await emptySite(t);
+    setRiskCheck(null);
+    await expect(save(t, siteId, 1)).rejects.toEqual(code('site_check_missing'));
+    expect((await listVersions(db(), siteId)).versions).toEqual([]);
+    expect(await tracesOf(t, siteId)).toEqual({ audit: [], events: [] });
+    passEveryLook();
+    expect((await save(t, siteId, 1)).number).toBe(1);
+  });
+});
+
+describe('staff in a support session', () => {
+  it('are no author of a member: the rows name nobody, the audit row names the staff member', async () => {
+    const siteId = await emptySite(t);
+    const member = person();
+    const support = { ...member, staffId: newId(), requestId: `s-${newId()}` };
+    const { versionId, sha256 } = await saveVersion(
+      db(),
+      support,
+      { siteId, doc: docOf(1), origin: 'person', basedOn: null },
+      [],
+    );
+    const yes = { siteId, versionId, sha256, purpose: 'test', expectedRev: 1 } as const;
+    await approveVersion(db(), member, yes);
+    await expect(
+      giveFeedback(db(), support, { siteId, versionId, text: 'Shorter' }),
+    ).rejects.toEqual(code('site_not_a_person'));
+    await withdrawApproval(db(), support, { siteId, versionId });
+    await renameSite(db(), support, { siteId, name: 'Example Two' });
+
+    const authors = await rowsOf(
+      t,
+      `select 'version' as what, created_by::text as who from tenant.site_versions
+        where tenant_id = $1::uuid and site_id = $2::uuid
+       union all
+       select decision, user_id::text from tenant.site_approvals
+        where tenant_id = $1::uuid and site_id = $2::uuid
+       union all
+       select 'site', updated_by::text from tenant.sites where tenant_id = $1::uuid and id = $2::uuid
+       order by 1`,
+      [t.tenantId, siteId],
+    );
+    expect(authors).toEqual([
+      { what: 'site', who: null },
+      { what: 'version', who: null },
+      { what: 'withdrawn', who: null },
+      { what: 'yes', who: member.userId },
+    ]);
+    const audit = await rowsOf(
+      t,
+      `select action, actor_user_id::text as member, actor_staff_id::text as staff
+         from ${AUDIT_LOG_SOURCE} a
+        where tenant_id = $1::uuid and object_id = $2 order by id`,
+      [t.tenantId, siteId],
+    );
+    const both = { member: member.userId, staff: support.staffId };
+    expect(audit).toEqual([
+      { action: 'site.version.save', ...both },
+      { action: 'site.approve', member: member.userId, staff: null },
+      { action: 'site.withdraw', ...both },
+      { action: 'site.rename', ...both },
+    ]);
   });
 });
 

@@ -58,6 +58,7 @@ export const procedures: ProcedureInputs = {
       await claimSiteSubdomain(t.tenantId, t.siteId, t.subdomain);
     },
   },
+  'sites.endPreviewLinks': { input: version, swap: swapVersion },
   'sites.approve': {
     input: (t) => ({
       ...version(t),

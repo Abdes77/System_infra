@@ -225,29 +225,38 @@ describe('what is answered before the websites', () => {
     });
   });
 
-  it('a secret that does not belong here is named, without its value; pages are served', async () => {
+  it('a secret that does not belong here is told once, and its name in the log only; pages are served', async () => {
     const value = 'made-up-value-0123456789';
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     const names = [...FOREIGN_SECRETS].sort();
     await withEnv(Object.fromEntries(names.map((name) => [name, value])), async () => {
       const answer = await entry()(get());
       expect(answer.status).toBe(503);
       const text = await answer.text();
-      expect(JSON.parse(text).problems).toEqual(names.map((name) => `foreign_key:${name}`));
-      expect(text).not.toContain(value);
+      expect(JSON.parse(text).problems).toEqual(['foreign_key']);
+      for (const name of names) expect(text).not.toContain(name);
+      // Each name once in the life of the process, whatever asks for its health again.
+      await entry()(get());
+      const lines = said.mock.calls.map(([line]) => line);
+      expect(lines).toEqual(names.map((name) => `site app: ${name} does not belong here`));
+      expect(text + lines.join()).not.toContain(value);
       expect(await (await entry()(get('/'))).text()).toBe('a page');
     });
     // An address of the migrator is one too; which others are: packages/db/test/env-urls.test.ts.
     const strong = URLS.find((name) => name.startsWith('MIGRATOR_')) ?? '';
     await withEnv({ [strong]: value }, async () => {
-      expect(await problemsOf(await entry()(get()))).toEqual([`foreign_key:${strong}`]);
+      expect(await problemsOf(await entry()(get()))).toEqual(['foreign_key']);
     });
+    expect(said).toHaveBeenLastCalledWith(`site app: ${strong} does not belong here`);
+    said.mockRestore();
     expect(foreignSecrets({ STRIPE_SECRET_KEY: ' ', AUTH_SECRET: '' })).toEqual([]);
     expect(foreignSecrets(Object.fromEntries(SITE_SECRETS.map((name) => [name, value])))).toEqual(
       [],
     );
   });
 
-  it("the owner's addresses a database gives its project by itself are named, each alone", async () => {
+  it("the owner's addresses a database gives its project by itself are found, each alone", async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
     for (const name of [
       'DATABASE_URL',
       'DATABASE_URL_UNPOOLED',
@@ -260,10 +269,13 @@ describe('what is answered before the websites', () => {
     ]) {
       await withEnv({ [name]: 'postgres://owner:made-up@db.example.test/main' }, async () => {
         const text = await (await entry()(get())).text();
-        expect(JSON.parse(text).problems, name).toEqual([`foreign_key:${name}`]);
-        expect(text).not.toMatch(/made-up|db\.example/);
+        expect(JSON.parse(text).problems, name).toEqual(['foreign_key']);
+        expect(text).not.toContain(name);
+        expect(foreignSecrets()).toEqual([name]);
       });
     }
+    expect(said.mock.calls.join()).not.toMatch(/made-up|db\.example/);
+    said.mockRestore();
     // Names of the same kind that open nothing.
     expect(
       foreignSecrets({ PGHOST: 'x', PGUSER: 'x', POSTGRES_USER: 'x', POSTGRES_DATABASE: 'x' }),
@@ -895,10 +907,10 @@ describe('the start of the entry', () => {
         expect(status).toBe(503);
         expect(JSON.parse(body.toString()).problems).toEqual([
           'sites_domain_missing',
-          'foreign_key:STRIPE_SECRET_KEY',
+          'foreign_key',
           'database',
         ]);
-        expect(body.toString()).not.toMatch(/sk_test|127\.0\.0\.1/);
+        expect(body.toString()).not.toMatch(/sk_test|STRIPE|127\.0\.0\.1/);
         expect((await askPort(port, 'a.example.test', '/')).status).toBe(503);
       } finally {
         child.kill('SIGKILL');

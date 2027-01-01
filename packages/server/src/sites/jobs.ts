@@ -100,19 +100,27 @@ async function removePreviews(tx: TenantWriteTx, now: string, most: number): Pro
   return gone.length;
 }
 
-/** The sites that are not there though they have a free address, of a stopped `createSite`. */
+/**
+ * The sites that are not there though they have a free address, of a stopped `createSite`. Only when the
+ * same statement finds the company itself: its first configuration, which provisioning writes last
+ * (`provisionState`) and nothing ever deletes. Of a database that is empty or lacks one of the two tables
+ * nothing is known, and no address is given back: without the table the read fails, and with it the run.
+ */
 async function sitesNotMade(ctx: JobContext, now: number): Promise<string[]> {
   const claimed = (await platformApi().site_domain_list(ctx.tenantId)).filter(
     (d) => d.kind === 'subdomain' && new Date(d.requestedAt).getTime() < now - ADDRESS_WAIT_MS,
   );
   if (claimed.length === 0) return [];
-  const rows = await ctx.db.read((tx) =>
-    tx.query<{ id: string }>(
-      'select id::text as id from tenant.sites where tenant_id = $1::uuid and id = any($2::uuid[])',
+  const [found] = await ctx.db.read((tx) =>
+    tx.query<{ provisioned: boolean; sites: string[] }>(
+      `select exists (select from tenant.config_versions c where c.tenant_id = $1::uuid) as provisioned,
+              array(select s.id::text from tenant.sites s
+                     where s.tenant_id = $1::uuid and s.id = any($2::uuid[])) as sites`,
       [tx.tenantId, claimed.map((d) => d.siteId)],
     ),
   );
-  const made = new Set(rows.map((row) => row.id));
+  if (!found?.provisioned) return [];
+  const made = new Set(found.sites);
   return claimed.map((d) => d.siteId).filter((id) => !made.has(id));
 }
 

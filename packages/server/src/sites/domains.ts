@@ -8,7 +8,7 @@
 //
 // Every rule on a name that changes hands (`../domain-proof.ts`) is that module's too: a website's
 // name that another workspace held before, as any kind of name, needs the proof, and a website's
-// name counts as held for the other kinds.
+// name counts as held for the other kinds. A free name is held in the same table.
 //
 // The job `domain-recheck` gets the websites' path from `siteDomainRules` (`../cron.ts`): the same
 // clock rules as for the other names, for every tenant that has one, with or without
@@ -35,6 +35,7 @@ import {
   runDomainRules,
 } from '../custom-domains.ts';
 import { appDomain, tenantDomain } from '../domain.ts';
+import { holdName, hostnameHash } from '../domain-proof.ts';
 import { portalDomain } from '../portal/domain.ts';
 import { dropSiteHost, sitesDomain, sitesDomainProblem } from './host.ts';
 import { SITES_DOMAINS_FEATURE } from './serve.ts';
@@ -157,6 +158,22 @@ function* candidates(label: string): Generator<string> {
   for (let i = 0; i < 8; i += 1) yield ended(FALLBACK_LABEL, randomEnding());
 }
 
+/**
+ * Notes that the tenant has the free address of a site that was made: from now on no other tenant is
+ * given it, also after this one is deleted (`../domain-proof.ts`, as a name of the tenant's own). When
+ * that fails the site stands all the same, and the job `domain-notes` notes it within the hour.
+ */
+export async function holdSiteSubdomain(tenantId: string, hostname: string): Promise<void> {
+  try {
+    await holdName(tenantId, hostname);
+  } catch (error) {
+    console.error(
+      'sites: a free address was not noted',
+      error instanceof Error ? error.name : 'unknown',
+    );
+  }
+}
+
 /** The site's free address, or null. */
 async function freeAddressOf(tenantId: string, siteId: string): Promise<string | null> {
   const site = siteId.toLowerCase();
@@ -167,7 +184,8 @@ async function freeAddressOf(tenantId: string, siteId: string): Promise<string |
 /**
  * Gives the site its free address `<label>.<SITES_DOMAIN>`, active at once, and returns the
  * hostname: the one it has already, else the first free one of `candidates`. Reserved names and
- * look-alikes (`isReservedSubdomain`) are skipped. The caller has checked that the site is the
+ * look-alikes (`isReservedSubdomain`) are skipped, and so is a name another tenant had before, one
+ * deleted since included: unlike a name of its own, it has nothing to prove a free one by. The caller has checked that the site is the
  * tenant's. Throws `SiteDomainMissingError` without a fit `SITES_DOMAIN` (`sitesDomainProblem`): in
  * production a domain of the workspaces or the portals set there would give their names away.
  */
@@ -185,6 +203,7 @@ export async function claimSiteSubdomain(
   for (const label of candidates(labelOf(wanted))) {
     if (isReservedSubdomain(label)) continue;
     const hostname = `${label}.${domain}`;
+    if (await api.hostname_held_by_other(tenantId, hostnameHash(hostname))) continue;
     try {
       await api.site_domain_request(tenantId, siteId, hostname, 'subdomain');
       dropSiteHost(hostname);

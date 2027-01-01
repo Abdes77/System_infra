@@ -308,6 +308,52 @@ describe('what is kept', () => {
     expect(asked).toHaveLength(3);
   });
 
+  it('many who ask for one name at once wait for one answer; another name has its own', async () => {
+    const { resolver, asked } = counted();
+    const nobody = free('nobody-at-once');
+    const many = (name: string) =>
+      Promise.all(Array.from({ length: 30 }, () => resolver.get(name)));
+    const [found, none, other] = await Promise.all([many(names.free), many(nobody), many(names.b)]);
+    expect(new Set(found.map((h) => h?.site.siteId))).toEqual(new Set([site.a]));
+    expect(new Set(none)).toEqual(new Set([null]));
+    expect(new Set(other.map((h) => h?.site.siteId))).toEqual(new Set([site.b]));
+    expect(asked.sort()).toEqual([names.free, nobody, names.b].sort());
+  });
+
+  it('who asks after a drop, or long after the question, waits for no answer from before', async () => {
+    const answers: ((row: SiteHostRow | null) => void)[] = [];
+    const { resolver, asked, clock } = counted(
+      () =>
+        new Promise((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const first = resolver.get(names.own);
+    dropSiteHost(names.own);
+    const second = resolver.get(names.own);
+    const third = resolver.get(names.own);
+    expect(asked).toHaveLength(2);
+    // The end of the first leaves the second the one to wait for.
+    answers[0]?.(null);
+    await first;
+    const fourth = resolver.get(names.own);
+    expect(asked).toHaveLength(2);
+    clock.now += NO_SITE_TTL_MS;
+    const late = resolver.get(names.own);
+    expect(asked).toHaveLength(3);
+    for (const answer of answers) answer(null);
+    expect(await Promise.all([second, third, fourth, late])).toEqual([null, null, null, null]);
+  });
+
+  it('an error fails all who waited for it', async () => {
+    const { resolver, asked } = counted(() => Promise.reject(new Error('no database')));
+    const all = await Promise.allSettled([1, 2, 3].map(() => resolver.get(names.free)));
+    expect(all.map((one) => one.status)).toEqual(Array(3).fill('rejected'));
+    expect(asked).toHaveLength(1);
+    await expect(resolver.get(names.free)).rejects.toThrow('no database');
+    expect(asked).toHaveLength(2);
+  });
+
   it('an error throws and is not kept', async () => {
     let down = true;
     const { resolver } = counted((hostname) =>

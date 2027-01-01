@@ -506,6 +506,8 @@ describe('the free address', () => {
 
   it('is never given in production under a domain of the app, the workspaces or the portals', async () => {
     vi.stubEnv('APP_ENV', 'production');
+    // Names are held by a hash, whose key has no default in production.
+    vi.stubEnv('HOSTNAME_HASH_KEY', 'made-up-key-of-this-test-0123456789');
     vi.stubEnv('APP_DOMAIN', `app-${run}.example`);
     vi.stubEnv('TENANT_DOMAIN', `tenants-${run}.example`);
     vi.stubEnv('PORTAL_DOMAIN', `portals.${run}.example`);

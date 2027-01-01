@@ -7,7 +7,7 @@
 // sign-in library, billing or the member procedures.
 import { platformApi, type SiteHostRow } from '@erp/db';
 import { appDomain, domainOf, isHostname, refusalApplies, tenantDomain } from '../domain.ts';
-import { ttlCache } from '../middleware/cache.ts';
+import { onceAtATime, ttlCache } from '../middleware/cache.ts';
 import { portalDomain } from '../portal/domain.ts';
 
 /** How long a found name is kept in one process. */
@@ -96,6 +96,7 @@ export function dropSiteHost(hostname: string): void {
  * name is none is kept for 5 s and for `NO_SITE_MAX` names, so random ones fill no memory. What is no
  * hostname costs no database call. Names under the app's own domains are asked too (a local
  * stack has the sites under `localhost`); no workspace or portal name is a row of `site_domains`.
+ * Who asks for a name while it is read waits for that answer, unless a drop came in between.
  * `read` defaults to `platformApi().site_host`.
  */
 export function siteHostResolver(
@@ -106,6 +107,9 @@ export function siteHostResolver(
   const noSites = () => ttlCache<true>(NO_SITE_TTL_MS, now, NO_SITE_MAX);
   let cache = ttlCache<SiteHost>(SITE_HOST_TTL_MS, now);
   let none = noSites();
+  // Joined for no longer than either answer is kept.
+  const names = () => onceAtATime<SiteHost | null>(NO_SITE_TTL_MS, now);
+  let once = names();
   let seen = drops;
   return {
     async get(hostname) {
@@ -114,30 +118,33 @@ export function siteHostResolver(
       if (drops !== seen) {
         cache = ttlCache<SiteHost>(SITE_HOST_TTL_MS, now);
         none = noSites();
+        once = names();
         seen = drops;
       }
       const cached = cache.get(name);
       if (cached) return cached;
       if (none.get(name)) return null;
-      const before = drops;
-      const asked = now();
-      const row = await read(name);
-      if (row === null) {
-        // As below: from the question, and not when a drop overtook the read.
-        if (drops === before) none.set(name, true, NO_SITE_TTL_MS - (now() - asked));
-        return null;
-      }
-      const host: SiteHost = {
-        site: { tenantId: row.tenantId, siteId: row.siteId, host: name },
-        kind: row.kind,
-        mainHost: row.mainHostname,
-        freeHost: row.freeHostname,
-        tenantStatus: row.tenantStatus,
-      };
-      // Not when a drop overtook the read: the row may be the one the removal deleted. The time runs
-      // from the question, not from the answer: with the network's 60 s nothing is left over.
-      if (drops === before) cache.set(name, host, SITE_HOST_TTL_MS - (now() - asked));
-      return host;
+      return once(name, async () => {
+        const before = drops;
+        const asked = now();
+        const row = await read(name);
+        if (row === null) {
+          // As below: from the question, and not when a drop overtook the read.
+          if (drops === before) none.set(name, true, NO_SITE_TTL_MS - (now() - asked));
+          return null;
+        }
+        const host: SiteHost = {
+          site: { tenantId: row.tenantId, siteId: row.siteId, host: name },
+          kind: row.kind,
+          mainHost: row.mainHostname,
+          freeHost: row.freeHostname,
+          tenantStatus: row.tenantStatus,
+        };
+        // Not when a drop overtook the read: the row may be the one the removal deleted. The time runs
+        // from the question, not from the answer: with the network's 60 s nothing is left over.
+        if (drops === before) cache.set(name, host, SITE_HOST_TTL_MS - (now() - asked));
+        return host;
+      });
     },
   };
 }

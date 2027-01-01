@@ -1937,7 +1937,7 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   answers `fresh`, and the old entries are wiped and deleted at the next start. Nothing readable
   was in them (only names, sizes, times and versions).
 - `AUTH_SECRET` is also the key of the note of names that customers had connected
-  (`platform.hostname_holds`) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
+  (`platform.hostname_holds`, free website addresses too) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
   value of `AUTH_SECRET` into `HOSTNAME_HASH_KEY` of the client project of every
   region, the same value in each, and leave it there. Without it
   the domains of customers who left are forgotten; those connected now, closed workspaces included,
@@ -5415,7 +5415,7 @@ again. The alert `deletion_subscription`: "A deletion waits for Stripe" in "Dele
 
 **This whole part goes once the release is over**, with its two queries.
 
-The migrations are 5990 to 5999, 6002 and 6005. They run **before** the servers and **in one go**: one `pnpm db:migrate` with all of them in the
+The migrations are 5990 to 5999, 6002, 6005 and 6009. They run **before** the servers and **in one go**: one `pnpm db:migrate` with all of them in the
 folder. Between 5999 and 6002 no job may run that sends mail, since 6002 would bring forward a day that was told in between. When the
 migration stops between the two, switch the cron of the client project off ("Cron off" in the part on backups says what that is) until it has gone through. The new servers
 follow within the hour: an old one claims the new kinds of mail and cannot send them, and after three tries nobody is told.
@@ -6898,7 +6898,7 @@ Ask `https://<any website address>/api/health`. `200` with `"ok":true` is health
 | `sites_domain_invalid` | it is no hostname, or, in production, not a domain apart from the app's, the workspaces' and the portals' | correct it |
 | `app_region_invalid` | `APP_REGION` is no region with a deployment of its own | `eu`, empty or `na` |
 | `database_keys_missing` | a deployment of another region than `eu` without `DATABASE_SECRET_KEYS`, or with keys that cannot be read | set the same keys as the client project of that region |
-| `foreign_key:<NAME>` | a secret or a database address that must not be in this project | remove the variable, then change the secret where it belongs, for this project could read it |
+| `foreign_key` | one or more secrets or database addresses that must not be in this project. The answer is public, so the names are in the log of the project only, one line each, once after a process starts: `site app: <NAME> does not belong here` | remove each variable, then change the secret where it belongs, for this project could read it |
 | `database` | the database gives no answer, or the role is unsafe | look in the log for `unsafe database role (<reason>)`: `superuser`, `bypassrls`, `owns-tenant-table` or `platform-privilege` means the address is not the one of `erp_client` (pages are served again at most about a minute after the role is right); else look at the database's own status at the hosting provider |
 
 Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY` is missing or shorter than 32 characters, so every public form refuses; pages are served) and `assets.missing` (the script or a font is not in the build: build again).

@@ -246,6 +246,21 @@ describe('the style', () => {
     expect(headersOf(again)['cache-control']).toBe(YEAR);
   });
 
+  it('many who ask for one at once read its design once, be it there or not', async () => {
+    const app = appWith();
+    const made = await onlineSite(doc, { t: site.t });
+    await get(app, '/nothing', made.host);
+    const statuses = async (versionId: string) => {
+      const before = counted.db;
+      const all = await Promise.all(
+        Array.from({ length: 20 }, () => get(app, styleOf(doc, versionId), made.host)),
+      );
+      return [new Set(all.map((a) => a.status)), counted.db - before];
+    };
+    expect(await statuses(made.versionId)).toEqual([new Set([200]), 1]);
+    expect(await statuses(newId())).toEqual([new Set([404]), 1]);
+  });
+
   it('of a version that is not there asks the database once in 5 s; a draft is there with its yes', async () => {
     const { clock, now } = stillClock();
     const app = createSiteApp({

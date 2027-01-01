@@ -65,10 +65,12 @@ export {
 export { pickVersion, setVersionPicker, type VersionPicker } from './pick.ts';
 export {
   assertPreviewable,
+  endPreviews,
   makePreview,
   openPreview,
   PREVIEW_PATH,
   PREVIEW_TTL_MS,
+  PREVIEWS_PER_SITE,
   previewUrl,
 } from './preview.ts';
 export { registerSites, siteSeamKeys } from './register.ts';

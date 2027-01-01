@@ -31,6 +31,7 @@ let t: TestTenant;
 let other: TestTenant;
 beforeAll(async () => {
   [t, other] = await Promise.all([createTestTenant(), createTestTenant()]);
+  await markMade(t);
 });
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -39,6 +40,16 @@ afterAll(async () => {
   await closeJobsHarness();
   for (const one of [t, other]) if (one) await purgeTenant(one.tenantId);
 });
+
+/** The mark provisioning leaves last in a company's own database: its first configuration. */
+const markMade = (one: TestTenant): Promise<void> =>
+  tenantSql(one, 'migrator', [
+    [
+      `insert into tenant.config_versions (tenant_id, version, doc, pins, source)
+       values ($1::uuid, 1, '{"schemaVersion":1,"objects":[]}', '[]', 'provision')`,
+      [one.tenantId],
+    ],
+  ]);
 
 /** The context of one run, as the runner gives it. */
 function context(
@@ -256,5 +267,31 @@ describe('sites.clean', () => {
     const said = await cleanings(t);
     expect(said).toHaveLength(already + 1);
     expect(said).toContainEqual({ detail: { versions: 0, previews: 0, addresses: [lost] } });
+  });
+
+  it('gives back nothing while the database does not hold the company', async () => {
+    const empty = await createTestTenant();
+    try {
+      const run = newId().replaceAll('-', '').slice(-10);
+      const name = `kept.cl${run}.example.test`;
+      await nameSite(empty.tenantId, newId(), name);
+      await platformSql(
+        `update platform.site_domains set requested_at = now() - interval '2 days'
+          where hostname = $1`,
+        [name],
+      );
+      const names = async () =>
+        (await platformApi().site_domain_list(empty.tenantId)).map((d) => d.hostname);
+      expect(await cleanSites(context(empty))).toBeUndefined();
+      expect(await names()).toEqual([name]);
+      expect(await cleanings(empty)).toEqual([]);
+      // With its data there the site is known not to have been made.
+      await markMade(empty);
+      await cleanSites(context(empty));
+      expect(await names()).toEqual([]);
+    } finally {
+      await removeSiteNames();
+      await purgeTenant(empty.tenantId);
+    }
   });
 });

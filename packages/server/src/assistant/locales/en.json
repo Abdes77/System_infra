@@ -451,6 +451,7 @@
       "sites": {
         "back": "Put the previous version of a website online",
         "create": "Create a website",
+        "endPreviewLinks": "End the private links to a version of a website",
         "feedback": "Comment on a version of a website",
         "get": "Show a website",
         "list": "List websites",
