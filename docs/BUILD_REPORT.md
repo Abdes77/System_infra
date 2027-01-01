@@ -10208,7 +10208,7 @@ running server does this.**
 | KIMP33I (invented values reaching the bundle) | 0 of 438 built wrong answers (no model); target met |
 | KIMP35 (guard cases) | 100 %, 38 of 38 cases; 9 more wait for a live run; target met |
 | KX1, KX2, KX7 (the other AI tasks) | 100 % each on the stand-in: 31 of 31, 28 of 28, 12 of 12; targets met |
-| Full `pnpm verify` | run after these documents; its result is in `autobuild/reports/TIMPU3S07.md` |
+| Full `pnpm verify` | run after these documents; its result is in `autobuild/archive/TIMPU3/reports/TIMPU3S07.md` |
 
 The stand-in's score on the picture documents is **a ceiling, not a quality reading**. It reads the entries out of the
 expected values, so it shows what our pieces, joins and checks can reach with a perfect eye (measured again in TIMPU3S07, the same as in TIMPU3S05):
