@@ -1197,6 +1197,27 @@ describe('what is dropped', () => {
     expect(JSON.stringify(result)).not.toContain('Invented');
   });
 
+  it('a text no answer can carry is an issue of its rows, or the item is dropped: never another option', () => {
+    const cells = { Level: ['Hot', '__proto__', '__proto__', 'Hot'] };
+    const pick = into('Level', 'level', {
+      transform: 'choice',
+      values: [{ value: '__proto__', option: 'o_low' }],
+    });
+    const made = madeOf([pick], { cells, hints: {} });
+    const map = { Hot: { optionId: 'o_hot' } };
+    expect(made?.transform).toEqual({ kind: 'choice', map, other: 'error' });
+    dropsAlone(pick, 'too_large', { cells, hints: { allowNewFields: true } });
+    // `proto` is the same word to a map without an entry for this one.
+    dropsAlone(
+      into('Level', 'level', {
+        transform: 'choice',
+        values: [...pick.values, { value: 'proto', option: 'o_hot' }],
+      }),
+      'too_large',
+      { cells: { Level: ['proto', '__proto__', 'Hot', 'Hot'] }, hints: {} },
+    );
+  });
+
   it('drop: an unknown option is passed over, the choice stands', () => {
     const values = [
       { value: 'Cold', option: 'o_none' },

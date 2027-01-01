@@ -875,8 +875,11 @@ function shownValues(
   return meant;
 }
 
-/** Tells whether `applyPlan` gives a text this option by a map without an entry for its spelling. */
-function finderOf(map: Record<string, OptionRef>): (text: string, ref: OptionRef) => boolean {
+/** Gives the option `applyPlan` gives a text by a map without an entry for its spelling, if any. */
+function finderOf(
+  map: Record<string, OptionRef>,
+  other: 'new' | 'error',
+): (text: string) => OptionRef | undefined {
   // Made once: a column may write one value in 100,000 ways.
   const names = ['option'];
   const object: PlanObject = {
@@ -887,20 +890,21 @@ function finderOf(map: Record<string, OptionRef>): (text: string, ref: OptionRef
       {
         to: { fieldKey: 'option' },
         from: { column: 'option' },
-        transform: { kind: 'choice', map, other: 'error' },
+        transform: { kind: 'choice', map, other },
         onError: 'skip_value',
       },
     ],
   };
-  return (text, ref) => {
+  return (text) => {
     const found = applyPlan(object, names, [text]).values.option;
-    return (
-      typeof found === 'object' &&
-      'option' in found &&
-      JSON.stringify(found.option) === JSON.stringify(ref)
-    );
+    return typeof found === 'object' && 'option' in found ? found.option : undefined;
   };
 }
+const isSame = (a: OptionRef, b: OptionRef | undefined): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** The one text no plan keeps as a key of a map (`textIssues` of `plan.ts`). */
+const UNSENT = '__proto__';
 
 /**
  * Yes and no. The words are the profile's; for cells it knows no words of, such as `x`, those the
@@ -976,18 +980,24 @@ function optionMap(
 
   const map = new Map<string, OptionRef>();
   for (const [form, text] of values) {
-    // `planSchema` leaves this key out; `other` answers for the text.
-    if (text === '__proto__') continue;
     const optionId = byLabel.get(form) ?? said.get(form);
     if (optionId !== undefined) map.set(text, { optionId });
     else if (hints.allowNewFields === true) map.set(text, { newOption: text });
   }
+  // An issue of its rows may say that `UNSENT` has no option; another option than it means may not.
+  const meant = map.get(UNSENT);
+  map.delete(UNSENT);
+  if (meant !== undefined) {
+    const other = hints.allowNewFields === true ? 'new' : 'error';
+    const given = finderOf(Object.fromEntries(map), other)(UNSENT);
+    if (given !== undefined && !isSame(meant, given)) return 'too_large';
+  }
   // `applyPlan` finds another spelling by a form that `Won` and `Won!` share. Where these two mean
   // different options the form means neither, and `won` needs an entry of its own.
-  const isFound = finderOf(Object.fromEntries(map));
+  const found = finderOf(Object.fromEntries(map), 'error');
   for (const text of spellings) {
     const ref = map.get(values.get(text.toLowerCase()) ?? '');
-    if (ref === undefined || isFound(text, ref)) continue;
+    if (ref === undefined || isSame(ref, found(text))) continue;
     if (map.size === MAX_MAP) return 'too_large';
     map.set(text, ref);
   }

@@ -341,10 +341,7 @@ type OptionMap = Record<string, OptionRef>;
 const optionKey = (ref: OptionRef) =>
   'optionId' in ref ? `id ${ref.optionId}` : `new ${ref.newOption}`;
 
-/**
- * The option a map's entry names, as a copy; none when it names none. `planSchema` passes over
- * the value of a key `__proto__`, so that one may be anything at all.
- */
+/** The option a map's entry names, as a copy; none when it names none. */
 function optionRef(entry: unknown): OptionRef | null {
   if (typeof entry !== 'object' || entry === null) return null;
   const { optionId, newOption } = entry as { optionId?: unknown; newOption?: unknown };

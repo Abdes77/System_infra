@@ -11,6 +11,7 @@ import {
   type Column,
   columnsOf,
   LIST_SEPARATOR,
+  neutralise,
   REFERENCE_SEPARATOR,
 } from '../procedures/csv-import.ts';
 
@@ -84,8 +85,11 @@ export function cellText(value: Json | undefined, field: FieldDef): string {
   return JSON.stringify(value);
 }
 
-/** The body of an import from the rows `connectorRows` gave for the columns of these fields. */
+/**
+ * The body of an import from the rows `connectorRows` gave for the columns of these fields, written
+ * like the cells of an export: the import takes one quote off a cell that looks like a formula.
+ */
 export const importCells = (
   rows: readonly (readonly Json[])[],
   fields: readonly FieldDef[],
-): string[][] => rows.map((row) => fields.map((field, i) => cellText(row[i], field)));
+): string[][] => rows.map((row) => fields.map((field, i) => neutralise(cellText(row[i], field))));

@@ -481,7 +481,7 @@ const NO_HOME = { objects: [], columns: [], options: [] };
 
 // ---------- the skipped rows ----------
 
-const SIGNS = ['=1+1', '+46', '-5', '@SUM(A1)', '\t=1+1'];
+const SIGNS = ['=1+1', '+46', '-5', '@SUM(A1)', '\t=1+1', '\u200b=1+1', '\uff1d1', "\u200b'=1+1"];
 const reasonOf = (load: Loaded, cursor?: string) =>
   skippedPage(d.db, d.users.me, { ...at(load), cursor }).then(
     ({ rows }) => `${rows} rows`,
@@ -533,7 +533,9 @@ describe('the file of skipped rows', () => {
     expect(lines).toHaveLength(rows);
     expect(rows).toBeGreaterThan(2);
     expect(csv).toMatch(/\r\n$/);
-    for (const cell of [header, ...lines].flat()) expect(cell).not.toMatch(/^[=+\-@\t\r]/);
+    for (const cell of [header, ...lines].flat()) {
+      expect(cell).not.toMatch(/^(?:[\t\r]|[\s\u200b]*[=+\-@\uff1d])/);
+    }
     // The column a file sent again already has is not there twice, and the last one is ours.
     expect(header.map(restore)).toEqual([...columns.slice(0, -1), PROBLEM_COLUMN]);
     for (const line of lines) expect(line.at(-1)).toBe('invalid_money');
