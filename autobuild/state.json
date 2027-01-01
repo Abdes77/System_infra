@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T23:50:22Z",
-  "runner": "016VpDmm1KqkSweCScQZq6uH",
-  "lean": true,
+  "runner": "01LiNex3voqFT7TNqMZyUXDJ",
+  "lean": false,
   "current": null,
   "steps": {
     "TS7CS01": {
@@ -149,7 +149,8 @@
     "TS7CS13",
     "TS7CS14"
   ],
-  "watchdog": "trig_01EEfQaaRtaRF6wYHF98x92V",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T23:50:24Z",
-  "reason": "parked: waiting for TS6B"
+  "reason": "parked: waiting for TS6B",
+  "taken_over_at": "2027-01-01T00:57:01Z"
 }
