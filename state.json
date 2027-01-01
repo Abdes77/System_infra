@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T13:10:07.852Z",
+   "beat": "2027-01-01T13:11:26.441Z",
    "slots": 27,
-   "read": 1480
+   "read": 1481
   }
  },
  "homes": {
@@ -12359,6 +12359,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 83 % at 13:09 UTC (Fable 47 %), 1 % an hour. FROM CHAIN F: main's run on 5a021f0f7d has one job left, none red. keeper-63 is 4a2de47bfe (keeper 61 and 62 inside; read by somebody fresh): 'too many clients' found: invoicing/gap-free.test opened 214 connections on a server of 100, now 29; the Google case of the second factor was a slow machine. Next landing of ours after bundle 7: TUI02's closing, keeper-63, TWS1's S13a. TO CHAIN E: I have room for one more piece of the go-live lists beside TWS8 and T12H's second machine; name it if one of yours waits for a machine or a session."
+  },
+  {
+   "n": 1481,
+   "at": "2027-01-01T13:11:26.441Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (keeper): main's run on 5a021f0f7d is over: every job green but tests (2), red in one measurement of time on a shared machine: db/test/platform/ended-cost.test.ts:212 (1.96 instead of 1.5 times; the same content was green in 359's run). In keeper-63's hands with start-gate.test.ts:334. Red for this one alone: run the job once more. Migrate and deploy skipped."
   }
  ],
  "parts": {
