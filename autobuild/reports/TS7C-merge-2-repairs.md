@@ -56,4 +56,5 @@ Commits: `818a644c29` (M1, M4), `08f4d7ba33` (M5, M2 in `packages/db`), `cdf4e7a
 
 ## Not run
 - The full `pnpm verify` (the order excluded it; the review asked for one), the rest of `packages/db/test`, `packages/server` and `packages/server-admin`, the contract suites, `test:split`, `test:replica`, `accept:run`, browser suites, anything live.
+- By mistake `pnpm accept:run --help` was called; it ignores `--help` and began a full acceptance run with `pnpm verify`. It ran from 02:30 to 02:38 UTC and was stopped in its test stage, without a result: it proves nothing either way. Its processes are gone and no file of the repository changed; rows or scratch databases of the tests it cut off may still stand on the local test cluster. The second `pnpm check` ran beside it.
 - M4 against a server that is really gone: the test makes the heartbeat fail.
