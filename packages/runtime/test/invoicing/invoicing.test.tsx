@@ -16,7 +16,7 @@ import {
   useRecords,
 } from '@erp/blocks';
 import { act, type ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calculationKey, paymentsKey, recordKey, taxCodesKey } from '../../src/data/keys.ts';
 import type { RuntimeApi } from '../../src/index.ts';
 import {
@@ -79,6 +79,10 @@ const SETTINGS: InvoicingSettingsInfo = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ALL = ['core', 'invoicing.core', 'finance.tax'];
 
+// Loaded when a block first needs an invoice, which takes the machine's time and not the test's clock.
+beforeAll(async () => {
+  await import('../../src/data/invoicing.ts');
+});
 let mounted: Mounted | undefined;
 beforeEach(() => vi.useFakeTimers());
 afterEach(async () => {
