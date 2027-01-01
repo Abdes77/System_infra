@@ -260,6 +260,11 @@ async function finishRun(
         if (!(await end('failed', fault.code))) return lost;
         return { ...about, outcome: 'refused', ...fault };
       }
+      // The look asks the store for every file, which takes its time: a move may have begun meanwhile.
+      if (await waitsForMove(platform, databaseId, part, null)) {
+        await write('lease_until = null');
+        return { ...about, outcome: 'waits', for: 'move' };
+      }
     }
     if (!(await write(`cursor = cursor || '{"dropping": true}'`))) return lost;
     let rows: number;

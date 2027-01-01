@@ -4763,7 +4763,7 @@ Audit months that ended more than 13 months ago are archived. The lifecycle tick
 
 | Line after `archive <part>:` (exit 1) | Meaning | What to do |
 | --- | --- | --- |
-| `not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)` | the command has no ops store; the month stays in the database and its run stays `copied` | set the variables above in the daily schedule; the next run drops the month |
+| `not dropped: no ops store here to look for its files in (set OPS_S3_BUCKET)` | the command has no ops store; the month stays in the database and its run stays `copied` | set the variables above in the daily schedule; the next run drops the month. Until then the cleaning (or the abort) of a tenant's move whose rows that run has counted waits too, with `archive_run_open` |
 | `not dropped: its files could not be looked for (<reason>)` | the store did not answer: a wrong key or bucket (`403`, `NoSuchBucket`), or it is away; the run stays `copied` | repair the access; the next run drops the month |
 | `refused archive_file_missing (<file> is not in the ops store)`, or `(no file with the <n> rows of tenant <id> is registered)` | the month is whole in the database, a file of it is not where it should be; the run is `failed` | check first that the bucket is the one the admin app writes to, and find out what removed the file; then `--retry-archive` as in step 4 below |
 | `refused archive_file_size (<file> has <n> bytes in the ops store, <m> are registered)` | the file is not the one that was written | the same |

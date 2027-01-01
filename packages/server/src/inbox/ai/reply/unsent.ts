@@ -24,12 +24,18 @@ export const UNSENT_AFTER_MINUTES = 60;
 /** The same when the meeting `h` starts before that hour is over: staff have to hear of it in time. */
 export const UNSENT_SOON_MINUTES = 10;
 
-/** An SQL condition: the outbound message `m` still waits, and not for so long yet (`h`: the meeting's hold). */
-const mayArrive = (m: string): string => `(${m}.state in ('draft', 'queued', 'sending')
+/**
+ * An SQL condition: the outbound message `m` still waits, and not for so long yet (`h`: the meeting's
+ * hold), or a run took it up to send it a moment ago, however long it had waited. While the workspace
+ * is moved (at most five minutes) nothing of that run is stored: its part may be out, and what the
+ * provider answered is written right after the window, when its job comes back too.
+ */
+const mayArrive = (m: string): string => `((${m}.state in ('draft', 'queued', 'sending')
             and coalesce(${m}.queued_at, ${m}.created_at)
                 > now() - make_interval(mins =>
                     case when h.starts_at <= now() + interval '${UNSENT_AFTER_MINUTES} minutes'
-                         then ${UNSENT_SOON_MINUTES} else ${UNSENT_AFTER_MINUTES} end))`;
+                         then ${UNSENT_SOON_MINUTES} else ${UNSENT_AFTER_MINUTES} end))
+            or (${m}.state = 'sending' and ${m}.updated_at > now() - interval '${UNSENT_SOON_MINUTES} minutes'))`;
 
 /** What one undelivered message told of. */
 export interface UnsentMessage {

@@ -22,6 +22,8 @@ import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB } from '../../src/inbox/ai/reply/job.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
+import { INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from '../../src/inbox/leads/match.ts';
+import { INBOX_MEDIA_FETCH_JOB } from '../../src/inbox/media.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { CLAIM_SECONDS, INBOX_SEND_JOB, sendHooks } from '../../src/inbox/send/job.ts';
@@ -75,6 +77,7 @@ import {
   startPaymentsRig,
   storedPayment,
 } from '../tenant-payments/payments-rig.ts';
+import { leadsWorld, mediaWorld } from './inbox-refused-worlds.ts';
 
 /**
  * Where the database refuses: the `at`-th transaction the watched workspace opens while a run is on
@@ -680,6 +683,9 @@ const KINDS: Kind[] = [
     what: 'an answer of the AI',
     open: () => inboxWorld('reply'),
   },
+  { job: INBOX_LEADS_ASSESS_JOB, what: 'what a lead said', open: () => leadsWorld('assess') },
+  { job: INBOX_LEADS_MERGE_JOB, what: 'two leads of a person', open: () => leadsWorld('merge') },
+  { job: INBOX_MEDIA_FETCH_JOB, what: 'a picture of a customer', open: mediaWorld },
   {
     job: KNOWLEDGE_CRAWL_JOB,
     what: 'the reading of a website',

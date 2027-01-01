@@ -10,6 +10,7 @@ import {
   createArchiveSlice,
   createRetainedExpiry,
 } from '../../../server-admin/src/lifecycle/archive.ts';
+import { archiveLook } from '../../../server-admin/src/lifecycle/archive-look.ts';
 import {
   createDeleteRunner,
   DELETE_MOVE_WAIT_MS,
@@ -24,7 +25,7 @@ import {
   setStatus,
   stubStores,
 } from '../../../server-admin/test/lifecycle/delete-support.ts';
-import { finishArchiveRuns, retryArchiveRun } from '../../src/archive-drop.ts';
+import { finishArchiveRuns, type LookAtArchive, retryArchiveRun } from '../../src/archive-drop.ts';
 import type { MoveState, SqlRunner } from '../../src/contract.ts';
 import { ABORT_POINTS, CLEAN_POINTS } from '../../src/copy/clean.ts';
 import { abortMove, type MoveDeps, type MoveRun, runMove } from '../../src/copy/index.ts';
@@ -148,14 +149,29 @@ async function expectOnce(tenantId: string, ids: string[], where: 'retained' | D
 
 // ---------- runs ----------
 
+/** The tenants a planted run says it has counted: no slice wrote their files. */
+const planted = new Set<string>();
 /** A run as the hourly part makes it, or with what it has counted. */
-const plantRun = (db: Db, state = 'queued', expected: Record<string, number> = {}, name = part) =>
-  multi.platform.psql(
+const plantRun = (db: Db, state = 'queued', expected: Record<string, number> = {}, name = part) => {
+  for (const tenantId of Object.keys(expected)) planted.add(tenantId);
+  return multi.platform.psql(
     `insert into platform.archive_runs
        (database_id, part, period_from, period_to, state, expected)
      values ('${db}', '${name}', to_date(right('${name}', 7), 'YYYY"m"MM'),
              to_date(right('${name}', 7), 'YYYY"m"MM') + interval '1 month', '${state}',
              '${JSON.stringify(expected)}')`,
+  );
+};
+/** The file of a planted count, whose years are over: it is registered, and there is none to look for. */
+const plantOldFile = (tenantId: string, rows: number) =>
+  multi.platform.psql(
+    `insert into platform.retained_archives
+       (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
+        expires_at, removed_at)
+     values ('${newId()}', '${tenantId}', 'audit', 'archive',
+             'retained/${tenantId}/audit/${nameOf(k)}-archive.jsonl.gz',
+             '${monthStart(k).toISOString()}', '${monthStart(k + 1).toISOString()}', ${rows}, 1,
+             repeat('0', 64), now() - interval '2 days', now() - interval '1 day')`,
   );
 const runOf = (db: Db, name = part): Record<string, unknown> =>
   JSON.parse(
@@ -173,7 +189,12 @@ const slice = () =>
     cursorPrefix: 'archive_move',
   });
 const NOTHING = { ran: false, units: 0 };
-const finish = () => finishArchiveRuns({ env: multi.env });
+/** The look for the files of a month in the ops store, but for those of planted counts. */
+const look: LookAtArchive = ({ expected, ...month }, query) => {
+  const copied = Object.entries(expected).filter(([tenantId]) => !planted.has(tenantId));
+  return archiveLook()({ ...month, expected: Object.fromEntries(copied) }, query);
+};
+const finish = (looking = look) => finishArchiveRuns({ env: multi.env, look: looking });
 const waits = (db: Db, name = part) => ({
   databaseId: db,
   part: name,
@@ -326,6 +347,28 @@ describe('a run of the source and one of the target', () => {
       multi.platform.psql(`delete from platform.archive_runs; delete from platform.tenant_moves`);
     }
     expect(attached('main')).toBe(true);
+  }, 15_000);
+
+  it('are not dropped when a move begins to copy while their files are looked for', async () => {
+    const [arriving, stays] = [await tenantIn('b'), await tenantIn('main')];
+    const ids = await plant('main', stays, 2);
+    plantRun('main');
+    expect(await slice()).toMatchObject({ detail: { copied: 1 } });
+    let looks = 0;
+    const beginsMeanwhile: LookAtArchive = async (month, query) => {
+      looks += 1;
+      await planMove(arriving, true, 'copying');
+      return look(month, query);
+    };
+    // The part holds what the run has counted, so nothing but the move itself can hold it back.
+    expect(await finish(beginsMeanwhile)).toEqual([waits('main')]);
+    expect(runOf('main')).toMatchObject({ state: 'copied', cursor: {}, free: true });
+    expect(attached('main')).toBe(true);
+    // The move is over: the next command drops the part.
+    multi.platform.psql('delete from platform.tenant_moves');
+    expect(await finish()).toEqual([dropped('main', 2)]);
+    expect(looks).toBe(1);
+    await expectOnce(stays, ids, 'retained');
   }, 15_000);
 
   it('of the source that drops its part just as the move begins to copy loses no row: the window takes the copied ones away', async () => {
@@ -774,6 +817,7 @@ describe('a cleaning and an abort', () => {
       const id = await planMove(moving);
       await driveTo(id, 'ready');
       plantRun('b', state, { [moving]: 2 });
+      plantOldFile(moving, 2);
       const asked = {
         state: 'ready',
         error: 'archive_run_open',
@@ -786,6 +830,10 @@ describe('a cleaning and an abort', () => {
       if (state === 'running') expect(await slice()).toMatchObject({ detail: { copied: 1 } });
       expect(await finish()).toMatchObject([{ outcome: 'refused', code: 'unexpected_rows' }]);
       expect(await drive(id)).toMatchObject({ state: 'aborted', error: null });
+      // The planted file is none to read.
+      multi.platform.psql(
+        `delete from platform.retained_archives where tenant_id = '${moving}' and removed_at is not null`,
+      );
       await expectOnce(moving, ids, 'main');
     },
     15_000,
@@ -918,7 +966,9 @@ describe('the copy of a run', () => {
     multi.platform.psql(`update platform.tenants set database_id = 'b' where id = '${later}'`);
     // A run that the first move needs, so it goes on beside both.
     plantRun('main', 'running');
-    multi.platform.psql(`update platform.archive_runs set cursor = '{"tenant": "${open}"}'`);
+    multi.platform.psql(
+      `update platform.archive_runs set cursor = '{"tenant": "${open}", "attempt": 1}'`,
+    );
     const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;
     let begun = false;
     const copied = await createArchiveSlice({

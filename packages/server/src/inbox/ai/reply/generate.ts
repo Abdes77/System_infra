@@ -29,6 +29,7 @@ import type { TenantDb } from '@erp/db';
 import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
 import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
+import { waitsForDatabase } from '../../../hosting/waits.ts';
 import {
   LOOK_UP_FACTS,
   lookUpFactsTool,
@@ -662,7 +663,8 @@ export async function decideTurn(
       // The call broke off after the model had named the emergency: a later attempt that cannot
       // reach the model would end in the fixed result, so it is handed over now.
       if (urgent.value) return handOverWithNotice(mode, { promptVersion });
-      if (run.lastAttempt) return unanswered('unreachable', fixed);
+      // A database that only lets the workspace wait is no model that cannot be reached.
+      if (run.lastAttempt && !waitsForDatabase(error)) return unanswered('unreachable', fixed);
     }
     throw error;
   }

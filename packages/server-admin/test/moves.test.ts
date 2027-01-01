@@ -477,7 +477,10 @@ describe('moves.schedule', () => {
     const holder = platformRunner(multi.platform.connect());
     await holder.query('begin');
     await holder.query('select 1 from platform.tenants where id = $1::uuid for update', [tenantId]);
-    const scheduled = only('open_move', 'tenantId', tenantId, { to: abroad });
+    // Not `only`: the case itself changes a move meanwhile, which that helper takes for the call's.
+    const audited = () => sql('select count(*)::int as n from platform.staff_audit');
+    const before = await audited();
+    const scheduled = call('moves.schedule', valid(tenantId, { to: abroad }));
     scheduled.catch(() => {});
     try {
       await pollUntil(async () => {
@@ -492,7 +495,12 @@ describe('moves.schedule', () => {
     } finally {
       await holder.query('commit');
     }
-    await scheduled;
+    const res = await scheduled;
+    expect(res.status, JSON.stringify(res.data)).toBe(422);
+    expect(res.data).toMatchObject({
+      data: { issues: [{ path: 'tenantId', code: 'open_move' }] },
+    });
+    expect(await audited()).toEqual(before);
     expect(await looksInto(tenantId)).toEqual([]);
     const moves = () =>
       sql('select state from platform.tenant_moves where tenant_id = $1::uuid', [tenantId]);

@@ -42,6 +42,7 @@ import { z } from 'zod';
 import { MAX_ATTACHMENT_BYTES } from '../adapters/object-store.ts';
 import type { ConnectorCallResult } from '../connectors/call.ts';
 import { storeSystemAttachment } from '../files/system-file.ts';
+import { waitsForDatabase } from '../hosting/waits.ts';
 import { type ConnectorTransport, connectorTransport } from './channels/connector-transport.ts';
 import {
   AttachmentKind,
@@ -193,8 +194,9 @@ export async function fetchMedia(ctx: JobContext): Promise<JobResult> {
     }
     const room = await hasRoom(got.bytes.byteLength).catch((error: unknown) => {
       // The limits cannot be read: the next attempt asks again. After the last one nobody would
-      // tell the members of the file, so there it counts as one there is no room for.
-      if (!ctx.lastAttempt) throw error;
+      // tell the members of the file, so there it counts as one there is no room for; but not while
+      // the database only lets the workspace wait: that run comes again.
+      if (!ctx.lastAttempt || waitsForDatabase(error)) throw error;
       return false;
     });
     if (!room) {

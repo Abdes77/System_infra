@@ -66,6 +66,7 @@ import { accountOpen, type JobContext, type JobResult, jobFeatures } from '@erp/
 import { NotFoundError } from '@erp/records';
 import { type AiRoute, stepsModelReady } from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
+import { waitsForDatabase } from '../../hosting/waits.ts';
 import {
   NOT_A_FIT_CATEGORIES,
   type NotAFitCategory,
@@ -178,8 +179,10 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
     }
     await assess(ctx, { records, binding, route, words, claim });
   } catch (error) {
-    // The queue's failure is what the caller sees; the request stays open for whoever waits.
-    if (ctx.lastAttempt) await noteFailure(ctx, words, claim, error).catch(() => {});
+    // The queue's failure is what the caller sees; the request stays open for whoever waits. A run that
+    // only has to wait for its database comes again and has not failed.
+    if (ctx.lastAttempt && !waitsForDatabase(error))
+      await noteFailure(ctx, words, claim, error).catch(() => {});
     throw error;
   }
 }

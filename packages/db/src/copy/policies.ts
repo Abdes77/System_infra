@@ -169,8 +169,21 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.inbox_threads': { policy: 'append', since: ['updated_at'] },
   'tenant.inbox_lead_state': { policy: 'append', since: ['updated_at'] },
   'tenant.knowledge_items': { policy: 'append', since: ['updated_at'] },
+  // Every step of a run of the assessment sets it. A mark on a fact nobody proved is set and taken
+  // away without it, by the ingest and a merge: a round reads every lead that has one on either side.
+  'tenant.inbox_lead_assessments': {
+    policy: 'append',
+    since: ['updated_at'],
+    open: "coalesce(unconfirmed -> 'fields', '[]') <> '[]'::jsonb",
+  },
+  // Every write sets it. A suggestion that is taken away, or goes on under a new id when its leads
+  // were merged, leaves its row behind: the check in the window removes that.
+  'tenant.inbox_merge_suggestions': { policy: 'append', since: ['updated_at'] },
+  // Never updated; a decision made anew removes the rows of the one before, which a round misses.
+  'tenant.inbox_identity_confirmations': { policy: 'append', since: ['confirmed_at'] },
   // The calendar sync sets no time: it notes the event of a coming meeting or why it failed, and
-  // forgets the event of a cancelled one.
+  // forgets the event of a cancelled one. Nor does the merge of two leads, which hands the holds of one
+  // to the other: a round misses that.
   'tenant.schedule_holds': {
     policy: 'append',
     since: ['updated_at'],
@@ -183,9 +196,11 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     policy: 'append',
     parent: { table: 'tenant.inbox_messages', column: 'message_id' },
   },
-  // The lead and the opt-out are written by the ingest that sets `last_seen_at`.
+  // The lead and the opt-out are written by the ingest that sets `last_seen_at`; the merge of two leads
+  // gives the people of one to the other without it, which a round misses.
   'tenant.inbox_identities': { policy: 'append', since: ['id', 'last_seen_at'] },
-  // Written by the ingest that writes the identity.
+  // Written by the ingest that writes the identity. What the assessment of a lead finds in the texts, a
+  // merge and the end of either come without it: a round misses those.
   'tenant.inbox_identity_keys': {
     policy: 'append',
     parent: { table: 'tenant.inbox_identities', column: 'identity_id' },
@@ -197,7 +212,7 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     since: ['id', 'last_seen_at', 'last_message_at', 'revoked_at'],
     open: 'cardinality(pending_files) > 0',
   },
-  // Written once; only the repair of a lost message updates a turn.
+  // Written once, an assessment of a lead too; only the repair of a lost message updates a turn.
   'tenant.inbox_ai_turns': { policy: 'append', since: ['id'] },
   // An answer sets `updated_at`; closing a conversation sets only `closed_at`.
   'tenant.ai_conversations': { policy: 'append', since: ['updated_at', 'closed_at'] },
