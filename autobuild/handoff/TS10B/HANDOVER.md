@@ -1,6 +1,51 @@
+# TS10B: paused by board order 1343 (1 January 2027)
+
+**This section is the newest state; where the text below differs, it holds.** Nobody works on the track now: no agent, server, run or check-in is left. It goes on from Tuesday 5 January
+(chains A, C, D) or Thursday 7 January 13:00 UTC (chain F). The session of chain F was `session_016RdqYkwkw53gF2W8oRymQQ`.
+
+- **Branch** `claude/final-build-ts10b-f`. No pull request of it is open. It takes the place of draft pull request 323. Another chain goes on with a copy (COORDINATION section 2) and changes `branch` and
+  the session link of `commit_trailer` in `autobuild/plan.json`; `[skip ci]` comes out of `commit_trailer` before a pull request is opened.
+- **Closed: 36 of 47 steps**, each built and independently reviewed; since the last hand-over TS10BS24, 25, 28, 28c, 28d, 28b, 26, 28e and 27 (the mover). New were 28c, 28d and 28e.
+- **`main` is merged up to 07ecfa14fa** (merges 8, 9 and 10: `autobuild/reports/TS10B.merge8.md`, `.merge9.md`, `.merge10.md`; readings `TS10Bmerge9.review.md` and `TS10Bmerge10.review.md`, both approved).
+  The archive repair and the restore rule (3811 to 3815), which this track gave to `main` first, came back with it.
+- **The run is paused.** Next commands in a new container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, the same with `--target test` and with
+  `--target moved --no-generated`; `node autobuild/ab.mjs takeover`; a check-in of the session's own and `watchdog <id>`; merge `main`; `resume`; `next`. It prints **TS10BS28a** (two alerts for staff).
+- **Order of what is left:** 28a, 29, 30, 31, 32, 32a, 33, 33a, 34, 35, 36. TS10BS34 is the one reading on Fable that is still to come.
+
+**Owed**
+
+- **One full `pnpm verify`** for everything since 330738ae52: TS10BS24 and later with merges 8, 9 and 10 (order 1214). Every gate since ran the suites of the packages its step changed, the isolation suites,
+  typecheck, lint and check. After merge 10 the three checks and `frozen.mjs --reviewed` ran on this head; its suites ran in the worktree of the merge (`TS10B.merge10.md`), before the repairs of TS10BS27's review met it.
+- Not run since the merges: `test:moved`, `test:split`, the browser suites.
+
+**For the steps to come**
+
+- TS10BS31 and TS10BS32: on the minute route several chains of `recordTypeMoves.run` can run side by side for one workspace. They repeat and lose nothing, but the short job of another workspace may wait behind more
+  than one slice. Look at it and measure it (review of TS10BS27). The two briefs say it.
+- TS10BS33a or 36: `pnpm db:typemoves revert --target`: a `MIGRATOR_TENANT_DATABASE_URL_<ID>` left in the shell counts for `revertType`, while the check before it sees only the target's addresses (low).
+- TS10BS34: a few further points for that reading are with the chain session of chain F and in no file, by its word. Ask for them before the brief is used.
+
+**Traps**
+
+- `ab.mjs` issues the next step by itself when a gate passes: `ab.mjs pause <reason>` BEFORE the last gate of a step when something has to be done between two steps.
+- Two checkouts with different migrations disturb each other: the global setup of any test run migrates `erp_moved_tenant`, whatever its own target. Prepare a merge in a worktree with a private PostgreSQL server
+  (`TS10B.merge10.md`, section on databases).
+- `archive.test.ts` in `server-admin/test/lifecycle`: three cases are red in the last hours of a month (UTC). `pnpm db:migrate --target moved` without `--no-generated` ends with 6 failed: tests leave damaged tables there.
+- A builder or reviewer that meets a refused command leaves it out and reports it.
+
+**Numbers taken by the track** still to come to `main`: tenant 3302. Already in `main`: platform 3300 and 3310, tenant 3301 and 3811 to 3815.
+
+**Deploy notes for the landing**
+
+- Tenant migration 3302 before the new servers.
+- While both releases run, an export under way may end `failed` and is asked for again. After going BACK to the release before, its export files with `.r<rule>.` in the name are removed by hand when a workspace is deleted
+  (RUNBOOK, "Export a tenant").
+- From the landing on, a record type past 800,000 records is prepared and copied by itself. It is switched only when staff confirm it: the automatic switch is off by default (3300). TS10BS36 writes the steps
+  for staff; until it is done, nobody confirms a move.
+
 # TS10B: chain F carries it on (31 December 2026)
 
-**This section is the newest state; where the text below differs, it holds.** Session `session_016RdqYkwkw53gF2W8oRymQQ`, branch `claude/final-build-ts10b-f`,
+Session `session_016RdqYkwkw53gF2W8oRymQQ`, branch `claude/final-build-ts10b-f`,
 check-in `trig_01CyTyPbn53QEmLYF3GHHDVP`. `node autobuild/ab.mjs status` says which step is next.
 
 - **Two branches for main go first** (chain session, 31 December), each in a worktree of its own, each with its own draft pull request after its review; TS10B merges main when they are in it:
