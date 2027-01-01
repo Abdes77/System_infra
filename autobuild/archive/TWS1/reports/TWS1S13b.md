@@ -22,7 +22,7 @@ For the chain session:
 - The required independent reviews of isolation, sign-in and permissions were done and say "may merge": TWS1-isolation.review.md, TWS1-merge-14.review.md and TWS1M15.review.md (the last with its patch, which is in). That is not the same as "nothing is owed": the row of TWS1S12 in autobuild/FABLE_OWED.md ("done on Opus at high; Fable owed by COORDINATION section 13 point 1") stands open. That further reading has not been done; the row is the chain session's to close. Its list of files, health.ts among them, is in autobuild/reports/TWS1S12.md.
 - The question of a cancelled company (item 7) is built (`workspace_end` in `sites/serve.ts`); nobody has to add it.
 - `test:e2e`: record `fail`, stopped at 2,400 s in both runs of S13a's gate (14:14 UTC the last), no failed test known; GitHub run 53133594869 green in every job.
-- K4 on one machine, in turns, two readings each (in no record file): main before TWS1 (19a0e5aa2d) p50 21.3 and 25.8 s, with it (5a021f0f7d) 18.7 and 12.9 s, 0 failed in all four. No sign that the track slows an upgrade; not "faster".
+- K4 on one machine, in turns, two readings each (recorded after this step in `../handoff/k4-before-after.txt`): main before TWS1 (19a0e5aa2d) p50 21.3 and 25.8 s, with it (5a021f0f7d) 18.7 and 12.9 s, 0 failed in all four. No sign that the track slows an upgrade; not "faster".
 - KWS7's timing is missed (1.204 times, allowed 1.05); the reading that counts is S11b's.
 - Whoever replaces `platform_api.provision_tenant` starts from the body of 4502 (no later migration replaces it today).
 
