@@ -9,8 +9,8 @@ import { riskFindings, shownPages, siteHosts } from '@erp/server/sites';
 type SiteDoc = Parameters<typeof riskFindings>[0];
 
 /** The longest piece of a text, and the most of all texts and links together, in characters. */
-export const PIECE_MAX = 200;
-export const LOOK_MAX = 100_000;
+const PIECE_MAX = 200;
+const LOOK_MAX = 100_000;
 
 /** `not_flagged`: nothing was found in the version, or it waits no more. `stale`: a newer flag. */
 export class SiteFlagError extends Error {

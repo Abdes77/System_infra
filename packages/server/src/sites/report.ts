@@ -205,11 +205,7 @@ function limitOf(now: () => number): Limit {
 }
 
 /** The form, for whoever pressed the link. */
-export async function showReport(
-  request: Request,
-  site: OpenSite,
-  limit?: Limit,
-): Promise<Response> {
+async function showReport(request: Request, site: OpenSite, limit?: Limit): Promise<Response> {
   const subject = await subjectOf(site, askedOf(request).linked);
   if (subject === null) return notFound();
   return limit?.(request, site) ?? pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
@@ -406,7 +402,7 @@ export async function sendReport(
         ? { kind: 'confirm', typed, ticket, notice }
         : { kind: 'form', typed, notice },
       many ? 429 : 503,
-      headers,
+      many ? { ...headers, 'x-door': notice } : headers,
     );
   };
 
@@ -424,7 +420,10 @@ export async function sendReport(
       if (code === 'too_many') return later(code);
       if (code === 'door_closed') return later('unavailable');
       const notice = code === 'too_large' ? code : 'refused';
-      return pageOf(request, site, subject, { kind: 'form', typed: NOTHING, notice }, { status });
+      // No script reads the header of a page: it is how `measured` knows what was turned away.
+      const headers = { 'x-door': code };
+      const state: ReportState = { kind: 'form', typed: NOTHING, notice };
+      return pageOf(request, site, subject, state, { status, headers });
     }
     const step = sent?.body.step?.[0];
     if (!result.ok && step === 'change') return page({ kind: 'form', typed });

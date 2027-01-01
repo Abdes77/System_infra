@@ -26,7 +26,7 @@ export interface ReportsCursor {
   id: string;
 }
 
-export const encodeReportsCursor = ({ at, id }: ReportsCursor): string =>
+const encodeReportsCursor = ({ at, id }: ReportsCursor): string =>
   Buffer.from(JSON.stringify([at, id]), 'utf8').toString('base64url');
 
 /** The cursor in `text`; null when this list did not write it. */

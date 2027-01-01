@@ -466,6 +466,8 @@ describe('what the door refuses', () => {
     ];
     for (const page of refused) {
       expect([page.status, page.forms.length]).toEqual([403, 1]);
+      // What counts it among the refused (measures.ts): a program sends forms and runs no script.
+      expect(page.headers.get('x-door')).toBe('refused');
       expect(page.text).toContain('skickades inte');
       expect(page.html).not.toContain('Marked words');
     }
@@ -500,6 +502,7 @@ describe('what the door refuses', () => {
     const typed = { ...WORDS, email: 'alva@visitor.example.test' };
     const page = await send(who, undefined, typed);
     expect([page.status, page.headers.get('retry-after')]).toEqual([429, '3600']);
+    expect(page.headers.get('x-door')).toBe('too_many');
     expect(page.text).toContain('Försök igen om en timme.');
     expect(page.forms[0]?.fields).toMatchObject(typed);
     const stored = await reportsOf(site.t.tenantId);

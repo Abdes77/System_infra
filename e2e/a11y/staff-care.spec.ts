@@ -4,7 +4,7 @@
 // roles are proven in `apps/admin/test`. The file stands alone: it seeds what it needs with
 // `unique()` names or rows of its own, compares with those only, and takes them away again.
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { ADMIN, STAFF, signInStaff } from '../admin/helpers';
 import {
   closeCustomer,
@@ -14,6 +14,7 @@ import {
   planned,
   restoreStateOf,
   scanned,
+  scannedOutside,
   startRolloutTicker,
   tabTo,
   typedAs,
@@ -28,19 +29,53 @@ import {
   removeIsolationCheck,
   removeRestores,
   removeRollouts,
+  removeSite,
   seedAlert,
   seedCatalogue,
   seedHealth,
+  seedHeldSite,
   seedPaymentAlert,
   seedRestores,
   seedRunningRestore,
   setFeatureOverride,
+  sitesAreOn,
   tenantIdOf,
+  turnSitesOn,
 } from '../db';
+import { api, siteHost } from '../helpers';
 
 test.use({ viewport: { width: 1600, height: 1000 } });
 
-test('staff look after customers', async ({ page }) => {
+/** The website of the journey. Its rows go in a hook, which runs also when the test ran out of time. */
+let held: { subdomain: string; name: string } | null = null;
+test.afterEach(async () => {
+  const mine = held;
+  held = null;
+  if (!mine) return;
+  await turnSitesOn();
+  await setFeatureOverride(mine.subdomain, 'sites.core', false);
+  await removeSite(mine.subdomain, mine.name, '');
+});
+
+/** A visitor reports the website at `front`, from the link in its footer to the thanks. */
+async function reportSite(visitor: Page, front: string, text: string): Promise<void> {
+  await visitor.goto(front);
+  await visitor.getByRole('link', { name: 'Report this site' }).click();
+  const title = visitor.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText('Report this website');
+  await scannedOutside(visitor, 'site-report');
+  await visitor.getByRole('radio', { name: 'It is a fraud' }).check();
+  await visitor.getByLabel('Describe what you saw').fill(text);
+  await visitor.getByRole('button', { name: 'Continue' }).click();
+  await expect(title).toHaveText('Is this right?');
+  // Pressed at once, the door asks once more; then it is sent.
+  await expect(async () => {
+    await visitor.getByRole('button', { name: 'Send the report' }).click();
+    await expect(title).toHaveText(/^Thank you/, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000, intervals: [1_000] });
+}
+
+test('staff look after customers', async ({ page, browser }) => {
   test.setTimeout(120_000);
   /** What the journey wrote, taken away in the end whether it passed or not. */
   const undo: (() => Promise<void>)[] = [];
@@ -107,6 +142,26 @@ test('staff look after customers', async ({ page }) => {
     // Loads beside the change sets, and has its id as soon as the upgrade in waves is made.
     const ticker = startRolloutTicker();
     undo.push(() => ticker.stop());
+
+    // A visitor reports the customer's website beside the work on change sets; staff read it later.
+    const website = `Workshop ${own.subdomain}`;
+    const words = `They asked for my password at ${own.subdomain}`;
+    held = { subdomain: own.subdomain, name: website };
+    const outside = await browser.newContext();
+    undo.push(() => outside.close());
+    const visitor = await outside.newPage();
+    const reporting = test.step('websites: a visitor reports one', async () => {
+      await setFeatureOverride(own.subdomain, 'sites.core', true);
+      const site = await seedHeldSite(own.subdomain, website);
+      await reportSite(visitor, `http://${siteHost(site.address)}/`, words);
+      return site;
+    });
+    // Handled from the start, and over before the website is taken away.
+    const reported = reporting.then(
+      () => undefined,
+      () => undefined,
+    );
+    undo.push(() => reported);
 
     const change = `Priority of a repair ${own.subdomain.slice(-6)}`;
     await test.step('change set: made in its form', async () => {
@@ -460,6 +515,121 @@ test('staff look after customers', async ({ page }) => {
       await expect(
         removal.getByRole('button', { name: `Put back: ${made.placeId}` }),
       ).toBeVisible();
+    });
+    const site = await reporting;
+    const host = siteHost(site.address);
+    const done = page.locator('[data-slot="told-done"]');
+    const head = page.locator('[data-slot="site-head"]');
+    const row = page.locator(`[data-site="${site.siteId}"]`);
+    const details = `Details of ${site.address}`;
+    const why = 'Looked at by the browser test';
+
+    await test.step('websites: found by its address, and its report read', async () => {
+      await page.getByRole('link', { name: 'Websites', exact: true }).click();
+      await expect(page).toHaveURL(/\/sites(?:\?|$)/);
+      await page.getByLabel('Address', { exact: true }).fill(`http://${site.address}/contact`);
+      await page.getByRole('button', { name: 'Find', exact: true }).click();
+      await expect(page.locator('[data-site]')).toHaveCount(1);
+      await expect(row).toContainText('Online');
+      await expect(row).toContainText('Yes: a version looks suspicious');
+      await page.getByRole('link', { name: 'Reports', exact: true }).click();
+      const report = page.locator('[data-report]').filter({ hasText: words });
+      await expect(report).toContainText('Deceives visitors');
+      await report.getByRole('link', { name: details }).click();
+      await expect(head).toContainText('Online');
+    });
+
+    await test.step('websites: stopped', async () => {
+      expect((await api(host, '/')).status).toBe(200);
+      await page.getByRole('button', { name: 'Stop the website' }).click();
+      const ask = page.getByRole('dialog', { name: 'Stop this website?' });
+      await ask.getByLabel('Reason the company is told').selectOption('fraud');
+      await ask.getByRole('textbox', { name: 'Reason', exact: true }).fill(why);
+      await ask.getByRole('button', { name: 'Stop', exact: true }).click();
+      await expect(done).toContainText('The website is stopped.');
+      await expect(head).toContainText('Stopped by staff');
+    });
+    // Its kept time runs out while the next pages are read: nobody waits for it alone.
+    const gone = expect
+      .poll(async () => (await api(host, '/')).status, {
+        message: 'the stop takes the website off the web',
+        timeout: 25_000,
+        intervals: [250],
+      })
+      .toBe(404);
+    // Handled from the start, and over before the website is taken away.
+    const over404 = gone.catch(() => undefined);
+    undo.push(() => over404);
+
+    await test.step('websites: the held version is read as text and cleared', async () => {
+      const version = page.locator('[data-version]');
+      await version.getByRole('button', { name: 'Look at it' }).click();
+      const drawer = page.getByRole('dialog', { name: 'Version 2', exact: true });
+      await expect(drawer).toContainText(site.says);
+      await expect(drawer.getByText(site.link, { exact: true })).toBeVisible();
+      await expect(drawer.locator('a, img, iframe')).toHaveCount(0);
+      await scanned(page, 'site-look');
+      await drawer.getByRole('button', { name: 'Clear this version' }).click();
+      const ask = page.getByRole('dialog', { name: 'Clear version 2?' });
+      await ask.getByRole('textbox', { name: 'Reason', exact: true }).fill(why);
+      await ask.getByRole('button', { name: 'Clear', exact: true }).click();
+      await expect(drawer).toBeHidden();
+      await expect(done).toContainText('Version 2 was cleared.');
+      await expect(version).toHaveCount(0);
+      await scanned(page, 'site');
+      await picture(page, 'site');
+    });
+
+    await test.step('websites: the reports and the list', async () => {
+      await page.getByRole('link', { name: 'All websites' }).click();
+      await page.getByRole('link', { name: 'Reports', exact: true }).click();
+      await expect(page.locator('[data-report]').filter({ hasText: words })).toBeVisible();
+      await scanned(page, 'sites-reports');
+      await picture(page, 'sites-reports');
+      await page
+        .getByRole('navigation', { name: 'Parts of the websites' })
+        .getByRole('link', { name: 'Websites' })
+        .click();
+      // The worker of the stack has copied the stop and the clearing into the list.
+      await expect(row).toContainText('Stopped by staff');
+      await expect(row.locator('[data-waits]')).toHaveText('No');
+      await scanned(page, 'sites');
+      await picture(page, 'sites');
+    });
+
+    await test.step('websites: gone for the visitor, and the stop ended', async () => {
+      await gone;
+      const answer = await visitor.goto(`http://${host}/`);
+      expect(answer?.status()).toBe(404);
+      await row.getByRole('link', { name: details }).click();
+      await page.getByRole('button', { name: 'End the stop' }).click();
+      const ask = page.getByRole('dialog', { name: 'End the stop of this website?' });
+      await ask.getByRole('textbox', { name: 'Reason', exact: true }).fill(why);
+      await ask.getByRole('button', { name: 'End the stop' }).click();
+      await expect(done).toContainText('The company puts the website online itself.');
+      await expect(head).toContainText('Paused');
+    });
+
+    await test.step('websites: all switched off, and on again', async () => {
+      await page.getByRole('link', { name: 'All websites' }).click();
+      const strip = page.locator('[data-slot="switch-strip"]');
+      for (const [press, sure, says, on] of [
+        [
+          'Switch all websites off',
+          'Switch all off',
+          'ALL websites of ALL companies are off',
+          false,
+        ],
+        ['Switch all websites on', 'Switch all on', 'The switch for all websites is on', true],
+      ] as const) {
+        await strip.getByRole('button', { name: press }).click();
+        const ask = page.getByRole('dialog');
+        await ask.getByRole('textbox', { name: 'Reason', exact: true }).fill(why);
+        await ask.getByRole('button', { name: sure }).click();
+        await expect(ask).toBeHidden();
+        await expect(strip).toContainText(says);
+        expect(await sitesAreOn()).toBe(on);
+      }
     });
   } finally {
     // Each by itself: one that fails is said, keeps none of the others and hides no earlier error.

@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TWS12S11",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "b74f57c55edade8972fa7edf5bde8f1f158a3d33",
-    "issued": true,
-    "issued_at": "2027-01-01T08:39:52Z"
+    "issued": false,
+    "issued_at": "2027-01-01T11:37:15Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS12S01": {
@@ -106,7 +108,7 @@
     },
     "TWS12S11": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TWS12S12": {
       "status": "todo",
@@ -151,5 +153,13 @@
     "TWS12S16"
   ],
   "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
-  "runner_started_at": "2026-12-31T21:56:13Z"
+  "runner_started_at": "2026-12-31T21:56:13Z",
+  "last_failure": {
+    "id": "TWS12S11",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q \"/sites\" e2e/a11y/staff-care.spec.ts || test -f e2e/a11y/staff-sites.spec.ts\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TWS12S11.build.1.log",
+    "at": "2027-01-01T11:37:15Z"
+  }
 }

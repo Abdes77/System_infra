@@ -13,9 +13,9 @@ import type { FleetContext, FleetPart } from '../fleet/tick.ts';
 import { REPORT_EMAIL_DAYS, REPORT_MONTHS } from './reports.ts';
 
 /** The most rows one statement changes. */
-export const SITES_BATCH = 1_000;
+const SITES_BATCH = 1_000;
 /** The numbers of the websites are kept this many hours. */
-export const MEASURE_HOURS = 72;
+const MEASURE_HOURS = 72;
 
 interface Cleaning {
   name: 'emails' | 'reports' | 'measures';

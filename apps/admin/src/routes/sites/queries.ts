@@ -35,7 +35,7 @@ export const sitesQuery = ({ status, flagged, address, tenant }: SiteFilters) =>
   });
 
 /** Another staff member may turn the switch: it is read again this often. */
-export const SWITCH_REFRESH_MS = 60_000;
+const SWITCH_REFRESH_MS = 60_000;
 
 export const switchQuery = () =>
   queryOptions({

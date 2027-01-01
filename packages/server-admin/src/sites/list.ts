@@ -6,7 +6,7 @@ import { authDb } from '@erp/db';
 import { MICRO_TIME, microTimeExists } from '../keyset.ts';
 
 /** How many websites a page holds. */
-export const SITES_PAGE = 50;
+const SITES_PAGE = 50;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
