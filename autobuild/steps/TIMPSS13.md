@@ -2,17 +2,17 @@
 
 ## Outcome
 
-The server half of the track is ready to merge: one whole verify on the final tree with `main` in it, the documents complete with undo, and a message the chain session can act on.
+The server half of the track is ready to merge: one whole verify on the final tree with `main` in it, the documents complete but for undo, and a message the chain session can act on.
 
 > **The session merges `main` into the branch and makes the clone whole (`git fetch --unshallow origin`) before this step.** A shallow clone or a missing merge is `STATUS: BLOCKED`, not yours to repair.
 
 ## Read
 
-- autobuild/steps/_common.md; autobuild/SPEC.md, "Requirements" and "Two pull requests"; reports/TIMPSS13a.md, TIMPSS11.md, TIMPSS12a.md; autobuild/CHAIN.md, "ready"; autobuild/CHAIN_C.md difference 9
+- autobuild/steps/_common.md; autobuild/SPEC.md, "Requirements" and "Two pull requests"; reports/TIMPSS13a.md, TIMPSS12a.md, TIMPS-after-S12a.md; autobuild/CHAIN.md, "ready"; autobuild/CHAIN_C.md difference 9
 
 ## Owns
 
-- The documents of S13a (what undo adds); autobuild/reports/TIMPSS13.md. No code.
+- The documents of S13a; autobuild/reports/TIMPSS13.md. No code.
 
 ## Do not change
 
@@ -20,10 +20,12 @@ The server half of the track is ready to merge: one whole verify on the final tr
 
 ## Interfaces
 
-- **One** full `pnpm verify` on the final tree. It covers S10b to S11 and is the closing run too: no second local one follows. If `main` moves afterwards, CHAIN_C difference 9 says what runs. Its seconds against the 1,000 s of the rule stand in DECISIONS (difference 8). Then the whole browser suite.
+- **One** full `pnpm verify` on the final tree. It covers S10b to S13a and is the closing run too: no second local one follows. If `main` moves afterwards, CHAIN_C difference 9 says what runs. Its seconds against the 1,000 s of the rule stand in DECISIONS (difference 8). Then the whole browser suite.
 - `Ready:` the message for the chain session: branch and head, steps, KPIs, `Deploy:` (`nothing`), `Deleted files:` (must be none), **that this is part A and what part B still brings** (`autobuild/specs/TIMPSB/`: the page `/settings/data-imports`; until then an import runs only through the API and the key `intake.core` stays off),
   what goes on the board (`Screens owed:` of S13a; the tracks that may start), `Not verified:`.
-- Requirements Q40.130 to Q40.145, one line each: where it is proved.
+- Requirements Q40.130 to Q40.145, one line each: where it is proved. Q40.143 and KIMP6 (undo over a real load) are NOT met here: they went to TIMPS2's closing, with the condition of `autobuild/handoff/TIMPS2/S11-undo-over-a-real-load.md`. `Ready:` says so.
+- `packages/server/test/intake/zz-review.test.ts`: if it is still there, `Ready:` names it (a scratch file of a reviewer, four tests that print; a safety check refused its deletion, so it waits for a person).
+- The whole run may be GitHub's (board orders 1031, 1214): the session says which, and how the gate's record is then replaced.
 
 ## Done when
 

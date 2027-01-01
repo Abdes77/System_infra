@@ -69,7 +69,7 @@ const M = 'packages/permissions/test/matrix';
 const GROUPS = [
   ['TIMPSS02', 'TIMPSS03', 'TIMPSS07a', 'TIMPSS06', 'TIMPSS07', 'TIMPSS04', 'TIMPSS05'],
   ['TIMPSS08b', 'TIMPSS08a', 'TIMPSS09', 'TIMPSS08', 'TIMPSS09b'],
-  ['TIMPSS10b', 'TIMPSS10', 'TIMPSS12a', 'TIMPSS13a', 'TIMPSS11', 'TIMPSS13'],
+  ['TIMPSS10b', 'TIMPSS10', 'TIMPSS12a', 'TIMPSS13a', 'TIMPSS13'],
 ];
 /** A path that ends in `/` is the folder with all that is in it. */
 const OWNS = {
@@ -118,7 +118,6 @@ const OWNS = {
     '.env.example', `${M}/part-40-load-ready/`, `${T}/intake/review-load.test.ts`,
   ],
   TIMPSS13a: ['tools/test/count-baseline.json'],
-  TIMPSS11: [`${T}/intake/load-undo-path.test.ts`],
   TIMPSS13: [],
 };
 const covers = (own, file) => (own.endsWith('/') ? file.startsWith(own) : file === own);

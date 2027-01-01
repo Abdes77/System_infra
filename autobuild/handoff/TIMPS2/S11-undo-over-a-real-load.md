@@ -1,6 +1,8 @@
 # TIMPSS11 · The whole path, with undo
 
-> **Needs TIMPS2 in `main` and merged into this branch.** Until then the chain session pauses the run before this step. If `node autobuild/steps/timps-gate.mjs undo` fails, change nothing and report `STATUS: BLOCKED`.
+> **For TIMPS2's closing** (chain session of chain E, 1 January 2027): TIMPS lands without this step, because TIMPS2 is not in `main` this week. It runs once both are there. The names `TIMPSS…`, `timps-gate.mjs` and the reports are in `autobuild/archive/TIMPS/` after TIMPS has landed.
+>
+> **THE CONDITION.** Undo stays off for everybody until this step has run, green and reviewed, with both tracks in `main`. Today (d209f03bab) undo has no key of its own: `intake.undo.start` and `intake.undo.kept` name `intake.core`, and with it undo would open wherever imports are on. So TIMPS2 gives them a feature key of their own before it lands (proposal: `intake.undo`, off; the description of `intake.core` in `packages/config/src/features.ts` loses the word "undo"). The test "undo has a key of its own" of TIMPS is red otherwise. The key goes on only after this step.
 
 ## Outcome
 

@@ -25,7 +25,7 @@
     "Q40.140": "Report: sums agree; source money beside money read back; skipped rows corrected and sent again become records once",
     "Q40.141": "Notices intake.finished and intake.failed, once a run",
     "Q40.142": "Isolation and permissions: K1 rows, attack cases 2, 4 to 7, 13, 14, 16 to 18, the K2 matrix for preview and load",
-    "Q40.143": "The whole path from a file through proposal, preview, load, report and undo; the workspace as before, no workflow ran",
+    "Q40.143": "The whole path from a file through proposal, preview, load and report; no workflow ran (S10b). Undo over it is TIMPS2's closing: autobuild/handoff/TIMPS2",
     "Q40.144": "Documents: architecture, how-to, decisions, the owner's list, the build report",
     "Q40.145": "What has no home is named with its counts in preview and report, and load.start refuses until the person confirms"
   },
@@ -42,7 +42,7 @@
       "name": "Rights: isolation and permissions",
       "target": "0 leaks, matrix 100 %, every attack case refused",
       "how": "pnpm kpi:k1 --gate; pnpm kpi:k2 --gate",
-      "step": "TIMPSS11"
+      "step": "TIMPSS12a"
     },
     {
       "id": "KIMP4",
@@ -59,13 +59,6 @@
       "step": "TIMPSS13a"
     },
     {
-      "id": "KIMP6",
-      "name": "Undo over a real load",
-      "target": "the workspace as before",
-      "how": "pnpm test packages/server/test/intake/load-undo-path.test.ts packages/server/test/intake/load-path.test.ts",
-      "step": "TIMPSS11"
-    },
-    {
       "id": "KIMP7",
       "name": "Effort",
       "target": "at most 3 decisions from file to finished preview",
@@ -76,8 +69,8 @@
       "id": "KIMP17",
       "name": "Silence over a real load",
       "target": "0 workflow runs, 0 webhook deliveries",
-      "how": "pnpm test packages/server/test/intake/load-undo-path.test.ts packages/server/test/intake/load-path.test.ts",
-      "step": "TIMPSS11"
+      "how": "pnpm test packages/server/test/intake/load-path.test.ts",
+      "step": "TIMPSS13a"
     },
     {
       "id": "K3",
@@ -102,7 +95,7 @@
     },
     {
       "id": "M4",
-      "title": "With undo (needs TIMPS2 in main)"
+      "title": "Acceptance, without undo"
     }
   ],
   "steps": [
@@ -2245,157 +2238,15 @@
       "skip_verify": true
     },
     {
-      "id": "TIMPSS11",
-      "title": "The whole path, with undo",
-      "milestone": "M4",
-      "kind": "harden",
-      "model": "opus",
-      "effort": "high",
-      "why": "NEEDS TIMPS2 IN MAIN. Two tracks meet at the ledger for the first time, and the two are attacked together here (the former S12); opus at high, reviewed at high by an agent that saw neither.",
-      "depends_on": [
-        "TIMPSS13a"
-      ],
-      "covers": [
-        "Q40.142",
-        "Q40.143"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs undo",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "pnpm test packages/server/test/intake",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm kpi:k2 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs report TIMPSS11 \"Ledger compared:\" \"KIMP6:\" \"Attacks:\" \"K1:\" \"K2:\" \"Tenants:\"",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs owns TIMPSS11",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/timps-gate.mjs measured TIMPSS11 KIMP4",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        ".github",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "autobuild/steps",
-        "autobuild/UI_DEFERRED.md",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/suites.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/contract-frozen.json",
-        "packages/db/online",
-        "packages/db/migrations/platform",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/src/procedures/files.ts",
-        "packages/server/src/procedures/csv.ts",
-        "packages/server/src/procedures/csv-import.ts",
-        "packages/server/src/jobs/file-jobs.ts",
-        "packages/server/src/jobs/records-import.ts",
-        "packages/server/src/jobs/records-import-sweep.ts",
-        "packages/server/src/imports",
-        "packages/server/src/files/detect.ts",
-        "packages/server/src/adapters/object-store.ts",
-        "packages/server/src/adapters/scan.ts",
-        "packages/records",
-        "packages/intake",
-        "packages/intake-files",
-        "packages/db/src/queue.ts",
-        "packages/jobs",
-        ".dependency-cruiser.cjs",
-        "pnpm-lock.yaml",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "packages/server/package.json",
-        "packages/api-contract/package.json",
-        "packages/server/test/isolation/intake-cases/support.ts",
-        "packages/server/test/isolation/intake-cases/every-procedure.ts",
-        "packages/server/test/isolation/intake-cases/projects.ts",
-        "packages/server/test/isolation/intake-cases/uploads.ts",
-        "packages/server/test/isolation/intake-cases/collect.ts",
-        "packages/server/test/isolation/intake-cases/mark.ts",
-        "packages/server/test/isolation/intake-cases/settle.ts",
-        "packages/server/test/isolation/intake-cases/staging.ts",
-        "packages/server/test/isolation/intake-cases/plan.ts",
-        "packages/server/test/isolation/intake-cases/answers.ts",
-        "packages/permissions/test/matrix/part-40.test.ts",
-        "packages/permissions/test/matrix/part-40-oracle.ts",
-        "packages/server/test/intake/settle.test.ts",
-        "packages/server/test/intake/whole-path.test.ts",
-        "packages/server/test/isolation/intake-cases/preview.ts",
-        "packages/server/test/isolation/intake-cases/load.ts",
-        "packages/server/test/isolation/intake-cases/report.ts",
-        "packages/permissions/test/matrix/part-40-load.test.ts",
-        "packages/permissions/test/matrix/part-40-load-oracle.ts"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TIMPSS13",
       "title": "Acceptance of the server half",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "NEEDS TIMPS2 IN MAIN, and main merged by the session. One whole run and the message to the chain session; sonnet at medium, the claims reviewed on opus at high.",
+      "why": "Main merged by the session. Undo (S11) went to TIMPS2's closing (chain session, 1 January 2027). One whole run and the message to the chain session; sonnet at medium, the claims reviewed on opus at high.",
       "depends_on": [
-        "TIMPSS11"
+        "TIMPSS13a"
       ],
       "covers": [
         "Q40.130",
@@ -2411,7 +2262,6 @@
         "Q40.140",
         "Q40.141",
         "Q40.142",
-        "Q40.143",
         "Q40.144",
         "Q40.145"
       ],
