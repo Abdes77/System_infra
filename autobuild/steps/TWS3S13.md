@@ -21,6 +21,8 @@ An admin of a company with `sites.tracking` opens *Website visitors* in the menu
 
 ## Interfaces
 
+From the steps before: from TWS12: write the ONE text for the refusal `rate_limited` of the websites, true for a wait of a minute and for one of an hour ("You did this too often. Please wait a little and try again."), among the reasons of Q45.317. Look whether main has texts for some `site_*` codes by now; those stay as they are.
+
 1. **The entry**: key `website-visitors`, place `menu`, group `admin`, icon `globe`, route `/websites/visitors`, feature `sites.tracking`, right `customize`.
 2. **What it shows**, from one call of `siteVisitors.figures`: a choice of website (hidden with one) and of the last 7, 28 or 90 days; one sentence with whom the figures leave out (`answers`); the totals; **one table by page and version**. With `tooFew` the totals and a sentence why there is no more. Nothing opens further: what more is wanted comes with TWS13.
 3. **Forget a visitor**: a drawer that says what will happen, a choice of record type and record, a question before it is done, and the answer with the number; 0 says that no visit belongs to this person.

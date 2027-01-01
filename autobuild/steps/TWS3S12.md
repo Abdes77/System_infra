@@ -20,6 +20,8 @@ An admin reads in one call how a website is used, in figures that tell nothing a
 
 ## Interfaces
 
+From the steps before: from TWS12 (in main since 1 January 2027; the orchestrator merges main before this step): the staff pages have a list of figures for each website, `addSiteMeasures` (packages/server/src/sites/measures.ts), whose `visits` this track fills: sums only, no person, for the whole list of a page of websites in one question and not one for each. Look up its contract there, register it in the place TWS12 names, and measure it with 10,000 websites.
+
 `{ feature: 'sites.tracking', scope: 'tenant', grant: 'customize' }`; none is `publicApi`, none `lockExempt`.
 
 | Procedure | Input → output | `effect` | assistant |

@@ -17,6 +17,8 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: a company with status `closed` runs neither the fold nor the cleaning, so a page view waiting at that moment outlives the promised 25 hours until the company is deleted (review of the merge of main). Close it in the smallest way that keeps the promise (for instance the cleaning also for closed companies, or their waiting page views deleted when they close), with a case.
+
 From the steps before: load (review of S07): each arrival whose referrer is not one of our sites costs one look at the platform database, because unknown names are not kept. Weigh whether a stranger can slow the platform with it (3,000 a minute a site, and across many sites), and whether only names below SITES_DOMAIN and the own domains of this very site need the question at all.
 
 From the steps before: to repair here unless it was repaired since: "only statistics" sent from a page whose version may no longer be shown gets 400, although for somebody who had allowed advertising it is a withdrawal, and a withdrawal works from every page (Q45.304, Q45.309; review of S06). The visitor keeps statistics, advertising goes, and the version is not asked; a case that failed before.
