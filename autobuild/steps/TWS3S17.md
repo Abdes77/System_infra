@@ -17,6 +17,8 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: from S14: A1 or B3 also tries the field `signal`: can it ever turn a refusal, or an answer nobody gave by hand, into tracking? And repair: on the page `/_s/c` a yes of somebody whose signal only scripts see is taken back by the next page, for that form has no `signal` field. Where scripts run on that page, let the script add it; without scripts nothing sees the signal and nothing takes the yes back.
+
 From the steps before: a company with status `closed` runs neither the fold nor the cleaning, so a page view waiting at that moment outlives the promised 25 hours until the company is deleted (review of the merge of main). Close it in the smallest way that keeps the promise (for instance the cleaning also for closed companies, or their waiting page views deleted when they close), with a case.
 
 From the steps before: load (review of S07): each arrival whose referrer is not one of our sites costs one look at the platform database, because unknown names are not kept. Weigh whether a stranger can slow the platform with it (3,000 a minute a site, and across many sites), and whether only names below SITES_DOMAIN and the own domains of this very site need the question at all.

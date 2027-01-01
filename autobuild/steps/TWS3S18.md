@@ -15,6 +15,8 @@ On the branch with the current `main` every suite and every measurement that dec
 
 ## Interfaces
 
+From the steps before: the browser suite stands at about 2,397 of 2,400 s by the count of S14, before the newer tests of main: a local run that is stopped by the time alone, with nothing failed, is written down as missed on time and proven by the three browser parts of GitHub on the same head (order 1186). No limit is raised, no test shortened.
+
 1. The orchestrator has merged the current `main` before this step. The builder looks whether everything is ready (`pnpm install --frozen-lockfile`, `pnpm db:migrate`, `pnpm contract:record` changes nothing, `node tools/checks/kpi-log.mjs KWS11`, and `… KWS12` only if tools/kpi/sites/kws12.mjs is there), runs the short checks of "Done when", writes the report with a table of what will run, `STATUS: DONE`, and ends. **It starts none of the long suites.**
 2. The orchestrator then runs the commands under "After the review" (this step has no review; the line goes into its own report). GitHub's three browser jobs, or a local `pnpm test:e2e`, prove the browser suite; the orchestrator writes `Browser suite: exit 0, code <hash>, …` with the run, or `Browser suite: missed on time, GitHub run <n> green, code <hash>`.
 3. **KWS12** runs again only if packages/server/src/sites/visits, packages/jobs/src or its own files changed since the review of S16, new files among them; the command under "After the review" decides it, and without that commit it runs. If S16 was given up, tools/kpi/sites/kws12.mjs is not in the branch: nothing is run or asked for, this step can still be green, and the report has the line `KWS12: missing, S16 was given up` with the reason. The report says which of the three it was.

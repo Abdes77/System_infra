@@ -17,6 +17,8 @@ One command makes 5,000 visits of every kind, attacks the moments where consent 
 
 ## Interfaces
 
+From the steps before: from S14: add visits whose signal only scripts see (the field `signal` of `POST /_s/c`), and a planted fault in which that field turns a refusal into a yes. Import `giveAnswer` and `readMessage` by their files.
+
 1. Option `--part consent`, the default and the only part now; S21 adds `origins`. The reading and the target say which parts ran.
 2. The visits run against the real app of the websites and the real script (its built file in a page of a DOM), with and without script, from the lists of laws.ts, unknown and malformed countries, own domains and customers' proxies, a wrong clock, answers of each kind, changed answers, forged headers, cookies and tickets, two sites and two companies with the very same site id. The random numbers have a seed that is printed.
 3. **Orders**: two pages with one jar of cookies, answers that overtake each other, repeat, get lost or arrive an hour late; refuse, Back, accept and accept, reply lost, Back, refuse with one form; a no while messages wait; a visitor who was not asked and moves to a country that asks: no message before `where` answered. a yes from before the signal and one given by hand after it. The end is always the person's last answer.

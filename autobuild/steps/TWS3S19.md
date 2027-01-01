@@ -15,6 +15,8 @@ Those who build on this track, run it or decide about it find what they need, tr
 
 ## Interfaces
 
+From the steps before: one line in e2e/README.md on e2e/site-visits.spec.ts: workspace `gallery`, the proxy that writes down what leaves the browser, the header `x-test-country` (S14).
+
 From the steps before: docs/RUNBOOK.md gets a section (review of the merge of main): a restore of a WHOLE database, unlike that of one company, brings back visitors who withdrew since that moment and loses later refusals; say how to find them (`site_consents` of the newer state, exported before the restore) and what to run after it.
 
 From the steps before: docs/HOWTO.md, "Add a schedule", does not know `among` yet; its rule stands at `defineSchedule` (S09).

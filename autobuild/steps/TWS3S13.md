@@ -14,6 +14,7 @@ An admin of a company with `sites.tracking` opens *Website visitors* in the menu
 
 ## Owns
 
+- e2e/site-visits.spec.ts and e2e/db.ts (from S14: the part on the admin page could not be tested before this screen exists)
 - apps/client/src/views/websites/ visitors.tsx and its parts, reason.ts (new), apps/client/src/screens/websites.visitors.tsx (new)
 - packages/server/src/procedures/site-visitors.ts (the shell entry only), packages/server/test/shell/entries.test.ts
 - packages/i18n: namespace `sites` in init.ts and locales/en.json, what `pnpm i18n:test-language` writes
@@ -32,6 +33,7 @@ From the steps before: from TWS12: write the ONE text for the refusal `rate_limi
 
 ## Done when
 
+- In `pnpm test:e2e e2e/site-visits.spec.ts` the page *Website visitors* shows the visits of that test, passes axe, and *Forget a visitor* works for a lead with an outcome made by a helper in the database. The workspace of the test is `gallery`. Add as few seconds as you can: the whole browser suite stands at about 2,397 of its 2,400 s.
 - `pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n` passes: each state, one call for each choice, a refusal in words, `forget` with its question and its outcome, a role without the right.
 - `pnpm test:a11y` passes with this page in its list, or, if the suite's time does not take it, the page's own axe case runs in S14's browser test and the report says so. No limit is raised.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass. Two pictures of the page (wide and 390 px) lie in .tmp/ and the report names them.
