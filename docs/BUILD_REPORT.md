@@ -11107,13 +11107,13 @@ new variable.
 A first reading of K6 navigation (p95 180.4 ms, f5172ef4ba) does not count: other checks ran on the machine beside it.
 On the quiet machine, on c4d9233538: p95 97 ms, and 88.2 ms in this step's own run.
 
-**Open, low** (`autobuild/reports/TUI02S13c.md`, for TUI02S16): an amount that can be read two ways counts as finished
+**Open, low** (`autobuild/archive/TUI02A/reports/TUI02S13c.md`, for TUI02S16): an amount that can be read two ways counts as finished
 after a change of language makes it readable one way; the question before a tag is taken off a field does not name
 calculated fields that read it.
 
 **Not verified:** no real screen reader was used; nothing was deployed.
 
-**Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
+**Independent review:** TUI02S13c, reviewed on Fable (`autobuild/archive/TUI02A/reports/TUI02S13c.review.md`): no screen and no
 procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
 and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
 `TUI02mergea2562ec47.review.md` in the same folder), and the join with bundle 23 as well
@@ -11132,7 +11132,7 @@ load is 327.82 kB (three builds).
 with the condition editor, and an unfinished condition is not saved and holds publishing; a refused publish is said
 at the role. The workflow editor keeps its formula field.
 
-**Pictures** (each state at 1440 and 390 px): `autobuild/reports/TUI02-screens/`.
+**Pictures** (each state at 1440 and 390 px): `autobuild/archive/TUI02A/reports/TUI02-screens/`.
 
 **Screens that are code, and why** (rule 17):
 
