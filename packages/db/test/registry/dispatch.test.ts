@@ -718,6 +718,48 @@ describe('opening a queue', () => {
     expect(lines('db.credential_refetch')).toHaveLength(2);
   });
 
+  it(
+    'dispatch-moved: a database that moved to its standby is found by the refusal, and by the silence, of the old side',
+    async () => {
+      // The merge of TS6BS14d and TS7CS09a: the same rule as for the pools of the other roles.
+      const fenced = await createScratch('erp_ts6a_dispmoved_');
+      try {
+        superuserSql(
+          `revoke connect on database "${fenced}" from public, erp_client, erp_admin, erp_dispatch`,
+        );
+        const M = id('m');
+        const old = new URL(urlOf('dispatch', 'fenced'));
+        old.pathname = `/${fenced}`;
+        secrets.add(old.toString());
+        const silent = new URL(urlOf('dispatch', 'silent'));
+        silent.host = '127.0.0.1:1';
+        secrets.add(silent.toString());
+        await register(M, { url: old.toString() });
+        for (const [from, reason, next, code] of [
+          [old, 'fenced', 'moved1', '42501'],
+          [silent, 'unreachable', 'moved2', 'ECONNREFUSED'],
+        ] as const) {
+          resetRegistryCaches();
+          await seal(M, from.toString());
+          const line = `db.credential_refetch ${JSON.stringify({ databaseId: M, role: 'dispatch', reason })}`;
+          // Nothing moved yet: the refusal of the database is told.
+          expect((await rejection(openQueue({ databaseId: M, env }))).code).toBe(code);
+          expect(lines('db.credential_refetch').at(-1)).toBe(line);
+          await seal(M, urlOf('dispatch', next));
+          // A side that does not answer is asked about again after 5 seconds at the earliest.
+          now += 5_000;
+          expect(await databaseUrl(M, 'dispatch', env)).toBe(from.toString());
+          await open({ databaseId: M });
+          expect(lines('db.credential_refetch').at(-1)).toBe(line);
+          expect(await sessions(next)).not.toEqual([]);
+        }
+      } finally {
+        dropScratch(fenced);
+      }
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
   it('dispatch-rotated-scoped: the queue opened by the second try carries the tenant scope', async () => {
     const W = id('ws');
     await register(W, { url: urlOf('dispatch', 'olds', secret()) });

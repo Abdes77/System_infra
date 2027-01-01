@@ -395,7 +395,8 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       if (!found.has(databaseId)) {
         void closeLane(databaseId);
       } else if (lanes.get(databaseId)?.refused() && !fromEnvironment.has(databaseId)) {
-        // The password was changed: only a new opening reads the credential of the registry again.
+        // The password was changed, or the database moved to its standby: only a new opening reads
+        // the credential of the registry again.
         // A variable cannot change while this process runs, so there it would change nothing.
         void closeLane(databaseId);
         openLane(database);

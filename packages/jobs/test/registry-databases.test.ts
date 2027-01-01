@@ -825,34 +825,41 @@ describe('a database that hangs, and one that refuses', () => {
     }
   });
 
-  it('a lane whose database refuses the password is opened anew, one named by the environment is not', async () => {
-    const refused = new Set<string>();
-    let closes = 0;
-    seen.queueOf = async (id) => ({
-      ...idleQueue(),
-      beat: async () => {
-        if (refused.has(id)) throw Object.assign(new Error('refused'), { code: '28P01' });
-      },
-      close: async () => {
-        // The new opening reads the credential again.
-        refused.delete(id);
-        closes++;
-      },
-    });
-    await at.register(Y);
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    await start({ dispatch: false, serves: false });
-    await until('y is open', () => opened(Y) === 1);
-    refused.add(Y).add('main');
-    await sleep(REFRESH_MS * 3);
-    expect(closes).toBe(0);
-    await vi.advanceTimersByTimeAsync(jobs.BEAT_MS);
-    await until('y is open again', () => opened(Y) === 2);
-    await vi.advanceTimersByTimeAsync(jobs.BEAT_MS);
-    await sleep(REFRESH_MS * 3);
-    expect([opened(Y), closed(Y), opened('main'), closed('main')]).toEqual([2, 1, 1, 0]);
-    refused.clear();
-  });
+  it.each([
+    ['refuses the password', { code: '28P01' }],
+    // The fenced old side of a switch-over (TS7C): the refusal of `CONNECT`, never a missing privilege.
+    ['refuses the login', { code: '42501', severity: 'FATAL' }],
+  ])(
+    'a lane whose database %s is opened anew, one named by the environment is not',
+    async (_what, fields) => {
+      const refused = new Set<string>();
+      let closes = 0;
+      seen.queueOf = async (id) => ({
+        ...idleQueue(),
+        beat: async () => {
+          if (refused.has(id)) throw Object.assign(new Error('refused'), fields);
+        },
+        close: async () => {
+          // The new opening reads the credential again.
+          refused.delete(id);
+          closes++;
+        },
+      });
+      await at.register(Y);
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await start({ dispatch: false, serves: false });
+      await until('y is open', () => opened(Y) === 1);
+      refused.add(Y).add('main');
+      await sleep(REFRESH_MS * 3);
+      expect(closes).toBe(0);
+      await vi.advanceTimersByTimeAsync(jobs.BEAT_MS);
+      await until('y is open again', () => opened(Y) === 2);
+      await vi.advanceTimersByTimeAsync(jobs.BEAT_MS);
+      await sleep(REFRESH_MS * 3);
+      expect([opened(Y), closed(Y), opened('main'), closed('main')]).toEqual([2, 1, 1, 0]);
+      refused.clear();
+    },
+  );
 });
 
 describe("the product's intervals, on a fake clock", () => {

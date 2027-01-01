@@ -229,8 +229,10 @@ import {
   warnLockedCredentials,
 } from './registry.ts';
 import { ringVariable } from './seal.ts';
+import { renewedCredential } from './tenant-db.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
+export { refusedConnect } from './connection-failure.ts';
 export { DbEnvError } from './env.ts';
 export { QUEUE_NAMES, WORK_QUEUES } from './queue-rows.ts';
 
@@ -1315,13 +1317,14 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       throw scrubUrlError(error, url);
     }
   };
-  const boss = await start(await dispatchUrl(databaseId, env)).catch(async (error: unknown) => {
-    // A rotated password of a sealed credential: it is dropped and read once more (as tenant-db.ts
-    // does for the pools of the other roles). Not for a password the platform refused.
-    if ((error as { code?: unknown } | null)?.code !== '28P01') throw error;
+  const url = await dispatchUrl(databaseId, env);
+  const boss = await start(url).catch(async (error: unknown) => {
+    // The database of a sealed credential refused it (a rotated password, the fenced old side of a
+    // switch-over) or does not answer: it is read once more, by the rule of the pools of the other
+    // roles (tenant-db.ts). Not for a password the platform refused.
     if (environmentUrl(databaseId, 'dispatch', env) !== undefined) throw error;
-    forgetCredential(databaseId, 'dispatch', env);
-    console.warn(`db.credential_refetch ${JSON.stringify({ databaseId, role: 'dispatch' })}`);
+    const { again } = await renewedCredential(error, url, 'begin', databaseId, 'dispatch', env);
+    if (!again) throw error;
     return start(await dispatchUrl(databaseId, env));
   });
   const db = boss.getDb();

@@ -35,6 +35,7 @@ import {
   type Queue,
   type QueueDatabase,
   queueDatabases,
+  refusedConnect,
   type WorkerKind,
   type WorkHandler,
   type WorkQueueName,
@@ -408,7 +409,7 @@ export interface Lane {
    * count as served, so that a drain pass elsewhere tries it.
    */
   serves(): boolean;
-  /** True while its last heartbeat failed because the database refused the password. */
+  /** True while its last heartbeat failed because the database refused the password or the login. */
   refused(): boolean;
   /** Tells the lane its database's `touched_at` as just read; one that differs is activity. */
   touched(touchedAt: number | null): void;
@@ -448,7 +449,7 @@ export function startLane(
   let closed: Promise<void> | null = null;
   /** When the last heartbeat that landed was sent; null after one that failed. */
   let beatAt: number | null = null;
-  /** Whether the last one failed because the database refused the password. */
+  /** Whether the last one failed because the database refused the password or the login. */
   let refused = false;
   // Activity: when the last was, how many there were, and the jobs that run now.
   let activeAt = 0;
@@ -523,7 +524,9 @@ export function startLane(
       refused = false;
     } catch (error) {
       beatAt = null;
-      refused = (error as { code?: unknown } | null)?.code === WRONG_PASSWORD;
+      // A fenced database, the old side of a switch-over, refuses the connection itself.
+      refused =
+        (error as { code?: unknown } | null)?.code === WRONG_PASSWORD || refusedConnect(error);
       throw error;
     }
   };
