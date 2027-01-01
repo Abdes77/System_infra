@@ -1,13 +1,15 @@
 // The plans of `/billing` as radio cards (TUI08, QU08.9, board 28): name, description in the
-// user's language, price per seat as the server sends it, seat range. A plan without a price, a
-// plan in another currency than the subscription and a present plan that the server does not list (it
-// was retired) cannot be chosen and say why. No amount is worked out here.
+// user's language, price per seat as the server sends it, seat range. The workspace's own plan says
+// when its price is kept from before (TOF2S09). A plan without a price, a plan in another currency
+// than the subscription and a present plan that the server does not list (it was retired) cannot be
+// chosen and say why. The one amount worked out here is a total of `ToPayLines`.
 import { formatMoney } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { cn } from '@erp/ui';
 import type { api } from '../../api';
 
 export type Plans = Awaited<ReturnType<typeof api.billing.plans>>;
+export type ToPay = NonNullable<Awaited<ReturnType<typeof api.billing.status>>['toPay']>;
 type Plan = Plans['plans'][number];
 
 /** The name of a plan; its key when it is not in the public list. */
@@ -93,9 +95,11 @@ function Card({
             </span>
           ) : (
             <span className="text-muted-foreground">
-              {t(plan ? 'change.noPrice' : 'change.notAnew')}
+              {/* Of the own plan no price can also mean that it cannot be read now. */}
+              {t(!plan ? 'change.notAnew' : current ? 'change.priceUnread' : 'change.noPrice')}
             </span>
           )}
+          {price && plan?.held ? <span data-slot="plan-held">{t('change.held')}</span> : null}
           {price && !open ? (
             <span className="text-muted-foreground">{t('change.otherCurrency')}</span>
           ) : null}
@@ -109,6 +113,45 @@ function Card({
         </span>
       </span>
     </label>
+  );
+}
+
+/**
+ * What paying would cost, beside the button that pays, for a company without a subscription: the
+ * price per seat, the total for the seats in the field and what the signup says about tax and the
+ * seller. All of it is `toPay` of `billing.status`; for another number of seats the total follows by
+ * `unitAmount`, and the payment page has the last word. Without a number in the field there is no
+ * total.
+ */
+export function ToPayLines({ id, toPay, seats }: { id: string; toPay: ToPay; seats: number }) {
+  const { t, i18n } = useTranslation('billing');
+  const { unitAmount, currency, interval, tax, seller } = toPay;
+  const money = (amount: number) =>
+    formatMoney({ amount, currency: currency.toUpperCase() }, i18n.language);
+  const total = seats === toPay.seats ? toPay.total : unitAmount * seats;
+  const countable = Number.isInteger(seats) && seats >= 1 && Number.isSafeInteger(total);
+  return (
+    <div id={id} data-slot="billing-to-pay" className="flex flex-col gap-1 break-words text-sm">
+      <p className="m-0">
+        {t(interval === 'year' ? 'change.perYear' : 'change.perMonth', {
+          price: money(unitAmount),
+        })}
+      </p>
+      {countable ? (
+        <p className="m-0 font-medium" data-slot="billing-to-pay-total">
+          {t(interval === 'year' ? 'signup.totalYear' : 'signup.totalMonth', {
+            count: seats,
+            price: money(total),
+          })}
+        </p>
+      ) : null}
+      {tax !== 'inclusive' ? (
+        <p className="m-0 text-muted-foreground">{t('signup.taxAdded')}</p>
+      ) : null}
+      {seller ? (
+        <p className="m-0 text-muted-foreground">{t('signup.seller', { seller })}</p>
+      ) : null}
+    </div>
   );
 }
 
