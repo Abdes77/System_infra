@@ -150,7 +150,8 @@ describe('a sign-out ends its session', () => {
 
   it('whoever used the portal a moment ago gets out behind an address that is used up', async () => {
     const t = await portalWith({}, 2);
-    const app = portalApp();
+    // A clock that stands: when the minute turned in between, the address would have its count back.
+    const app = portalApp({ now: clock().now });
     const behind = { 'x-forwarded-for': '203.0.113.9' };
     vi.stubEnv('TRUSTED_PROXY_HOPS', '1');
     const madeUp = () =>
