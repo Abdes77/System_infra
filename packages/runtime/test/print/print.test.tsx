@@ -4,7 +4,6 @@
 // without `print` is skipped without an error.
 
 import {
-  type BlockRegistry,
   createRegistry,
   type PrintContext,
   type PrintNode,
@@ -100,49 +99,34 @@ function flat(n: PrintNode): PrintNode[] {
 }
 
 describe('printTree', () => {
-  it('prints the detail block with labels and formatted values, only for visible fields', async () => {
-    const fields = flat(await printTree(page, walk, ctx)).filter((n) => n.kind === 'field');
+  it('prints the detail block with labels and formatted values, only for visible fields', () => {
+    const fields = flat(printTree(page, walk, ctx)).filter((n) => n.kind === 'field');
     expect(fields).toEqual([
       { kind: 'field', label: 'Title', value: 'Item 7' },
       { kind: 'field', label: 'Quantity', value: '7' },
       { kind: 'field', label: 'Price', value: '€70.00' },
       { kind: 'field', label: 'Status', value: 'Open' },
     ]);
-    expect(JSON.stringify(await printTree(page, walk, ctx))).not.toContain('TOP-SECRET-VALUE');
+    expect(JSON.stringify(printTree(page, walk, ctx))).not.toContain('TOP-SECRET-VALUE');
   });
 
-  it('skips a block without print, and keeps the blocks around it, without an error', async () => {
-    const tree = await printTree(page, walk, ctx);
+  it('skips a block without print, and keeps the blocks around it, without an error', () => {
+    const tree = printTree(page, walk, ctx);
     const texts = flat(tree).filter((n) => n.kind === 'text');
     expect(texts.map((n) => (n.kind === 'text' ? n.text : ''))).toEqual(['Intro', 'Main']);
     expect(registry.get('figure')?.print).toBeUndefined();
-    expect(registry.get('figure')?.lazyPrint).toBeUndefined();
   });
 
-  it('leaves out a block whose feature the tenant lacks and an unknown block', async () => {
+  it('leaves out a block whose feature the tenant lacks and an unknown block', () => {
     const unknown = { ...chart, type: 'nothing_here' };
-    expect(flat(await printTree(unknown, walk, ctx))).toHaveLength(1);
-    expect(flat(await printTree(page, { ...walk, features: [] }, ctx))).toHaveLength(1);
-  });
-
-  it('rejects when the code of a print does not come: no page that silently lacks a block', async () => {
-    const lost = async () => {
-      throw new Error('Failed to fetch dynamically imported module');
-    };
-    const without: BlockRegistry = {
-      ...registry,
-      get: (type) => {
-        const def = registry.get(type);
-        return def?.lazyPrint ? { ...def, lazyPrint: lost } : def;
-      },
-    };
-    await expect(printTree(page, { ...walk, registry: without }, ctx)).rejects.toThrow(/fetch/);
+    expect(flat(printTree(unknown, walk, ctx))).toHaveLength(1);
+    expect(flat(printTree(page, { ...walk, features: [] }, ctx))).toHaveLength(1);
   });
 });
 
 describe('the PDF', () => {
   it('contains the record and its visible field labels, and no hidden value', async () => {
-    const blob = await renderPdf(await printTree(page, walk, ctx), 'Item page');
+    const blob = await renderPdf(printTree(page, walk, ctx), 'Item page');
     const bytes = Buffer.from(await blob.arrayBuffer());
     expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
     const text = pdfText(bytes);
@@ -222,7 +206,7 @@ describe('loadPrintContext', () => {
     }
     expect(ctx.list?.({ typeId: ITEM })).toEqual([]);
 
-    const tree = await printTree(
+    const tree = printTree(
       calendar,
       { registry, features: e.features, scope: calendarScope, recordTypes: e.recordTypes },
       ctx,

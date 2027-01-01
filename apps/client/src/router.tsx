@@ -43,6 +43,7 @@ import { Home } from './views/home';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
+import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import { orgDeps } from './views/settings/org-deps';
 import {
   loadOrganisationPage,
@@ -52,7 +53,7 @@ import {
 import { registry, TenantShell } from './views/shell';
 import { askedOf } from './views/signup/asked';
 
-// The settings pages for members, the groups, the domain, navigation and devices are their own chunks: the start
+// The settings pages for members, the groups, the domain and navigation are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
 // The groups page checks the feature and `manageMembers` itself. Each chunk also holds its data
 // loader (`loadData`), which the route's loader runs through `load` (TNAV2S04).
@@ -73,16 +74,10 @@ const LazyGroups = pageChunk(
   (m) => m.GroupsPage,
 );
 
-const DevicePage = pageChunk(
-  () => import('./views/settings/device'),
-  (m) => m.DevicePage,
-);
-
 const MembersPending = chunkPending('shell', 'members.loading');
 const GroupsPending = chunkPending('shell', 'userGroups.loading');
 const DomainPending = chunkPending('shell', 'domain.loading');
 const NavigationSettingsPending = chunkPending('shell', 'navigation.loading');
-const DevicePending = chunkPending('device', 'loading');
 const EmailPending = chunkPending('email', 'loading');
 
 /**
@@ -310,9 +305,9 @@ const domainRoute = createRoute({
 const deviceRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/settings/device',
-  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  // Fresh data before the page shows, for the user the page lets in; every visit waits (QNAV2.1).
   gcTime: 0,
-  loader: () => DevicePage.load(),
+  loader: () => loadDevicePage(),
   pendingComponent: DevicePending,
   component: () => (isAppHost() ? <NotFound /> : <DevicePage />),
 });

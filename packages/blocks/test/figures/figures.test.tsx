@@ -11,7 +11,7 @@ import {
   registerStandardBlocks,
 } from '../../src';
 import { chartBlock } from '../../src/blocks/chart/definition.ts';
-import { chartData } from '../../src/blocks/chart/rows.ts';
+import { chartData } from '../../src/blocks/chart/query.ts';
 import { figureBlock } from '../../src/blocks/figure/definition.ts';
 import { formatNumber } from '../../src/fields/format.ts';
 import { i18n, type Mounted, mount } from '../contract/helpers.tsx';

@@ -171,14 +171,15 @@ const ctx: PrintContext = {
 };
 
 describe('the print output of the MVP blocks', () => {
-  it('has the declared shape for detail', async () => {
+  it('has the declared shape for detail', () => {
     const settings = detailSettings.parse({
       typeId: TYPE,
       recordId: { value: record.id },
       sections: [{ title: { en: 'Main' }, fields: [TITLE, QTY, PRICE, STATUS, 'createdAt'] }],
     });
-    const detail = await registry.get('detail')?.lazyPrint?.();
-    const node = detail?.print({ id: 'b1', settings, emit: () => undefined }, ctx);
+    const node = registry
+      .get('detail')
+      ?.print?.({ id: 'b1', settings, emit: () => undefined }, ctx);
     expect(node?.kind).toBe('stack');
     expect(JSON.stringify(node)).toContain('Item 3');
     expect(problems(node)).toEqual([]);

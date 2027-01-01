@@ -189,7 +189,7 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
 /** The PDF of the open page. */
 export async function makePagePdf(env: PrintEnv): Promise<Blob> {
   const ctx = await loadPrintContext(env);
-  const tree = await printTree(
+  const tree = printTree(
     env.page.root,
     {
       registry: env.registry,

@@ -7,7 +7,7 @@ import type { Expr, ExprNode, Operand } from '@erp/records/expr';
 import { FIELD_TYPES } from '@erp/records/model';
 import { formatDate, formatMoney, formatNumber } from '../../../fields/format.ts';
 import type { AskPart, TotalsGroupState } from '../../../hooks.ts';
-import { chartData, drawnRows, type Series } from '../../chart/rows.ts';
+import { chartData, drawnRows, type Series } from '../../chart/query.ts';
 import { bindScope, fieldOf, type ListField } from '../../list/query.ts';
 
 export type ChartPart = Extract<AskPart, { kind: 'chart' }>;

@@ -6,12 +6,11 @@
 import { useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import { Alert, AlertDescription, Button } from '@erp/ui';
-import { type QueryClient, queryOptions, useMutation, useQuery } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, meQuery, queryClient } from '../../api';
 import { resumeDeviceCopy, stopDeviceCopy } from '../../device';
-import type { PageMe } from '../../page-chunk';
-import { loadFresh } from '../../page-data';
+import { cachedMe, loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 
 type Mode = 'device' | 'memory';
@@ -26,10 +25,17 @@ const CHOICES: readonly { mode: Mode; label: string; help: string }[] = [
 const settingsQuery = () =>
   queryOptions({ queryKey: KEY, queryFn: () => api.device.settingsGet() });
 
-/** The setting, fresh, before the page shows, for the user the page lets in (`page-chunk.tsx`). */
-export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
-  if (!(me.features.includes('device.copy') && me.grants.customize === true)) return;
-  await loadFresh(KEY, () => client.prefetchQuery(settingsQuery()));
+/** The route's loader: the setting, fresh, before the page shows, for the user the page lets in. */
+export async function loadDevicePage(): Promise<void> {
+  const me = cachedMe();
+  if (!me || !(me.features.includes('device.copy') && me.grants.customize === true)) return;
+  await loadFresh(KEY, () => queryClient.prefetchQuery(settingsQuery()));
+}
+
+/** The page's loading text, as the route's pending view. */
+export function DevicePending() {
+  const { t } = useTranslation('device');
+  return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
 }
 
 export function DevicePage() {

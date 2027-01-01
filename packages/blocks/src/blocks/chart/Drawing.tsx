@@ -16,7 +16,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { ChartRow, Series } from './rows.ts';
+import type { ChartRow, Series } from './query.ts';
 
 const COLORS = [
   'var(--chart-1)',

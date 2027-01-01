@@ -124,9 +124,8 @@ describe('loadPrintContext: company names', () => {
     const ctx = await loadPrintContext(e);
     expect(context).toHaveBeenCalledTimes(1);
     const block = registry.get('detail');
-    const code = await block?.lazyPrint?.();
-    const node = code?.print(
-      { id: detail.id, settings: block?.settings.parse(detail.settings), slots: {} } as never,
+    const node = block?.print?.(
+      { id: detail.id, settings: block.settings.parse(detail.settings), slots: {} } as never,
       ctx,
     );
     expect(JSON.stringify(node)).toContain('Northwind BV');

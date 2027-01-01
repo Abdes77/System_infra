@@ -448,7 +448,7 @@ describe('limits', () => {
 });
 
 describe('the MVP detail block', () => {
-  it('builds its live print output without error', async () => {
+  it('builds its live print output without error', () => {
     const registry = createRegistry();
     registerStandardBlocks(registry);
     const record = { ...row(3), values: { ...row(3).values, [SECRET]: 'TOP-SECRET-VALUE' } };
@@ -460,8 +460,7 @@ describe('the MVP detail block', () => {
       label: () => undefined,
       t: (key) => ({ 'field.empty': '—', 'list.system.createdAt': 'Created' })[key] ?? key,
     };
-    const detail = await registry.get('detail')?.lazyPrint?.();
-    const node = detail?.print(
+    const node = registry.get('detail')?.print?.(
       {
         id: 'b1',
         settings: detailSettings.parse({

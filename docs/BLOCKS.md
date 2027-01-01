@@ -47,9 +47,7 @@ no literal text), so a new block passes it before anything else.
 - `slots`: `'children'` when the component renders `children` (`text`, `figure`: there is no
   separate layout block, so a page of several blocks has a `text` root). A block whose slot
   names come from its settings (`tabs`: one slot per tab id) lists none and reads `slots`.
-- `print`: optional; `text` has one. A block without it is left out of a printed page. A print that
-  takes more than its settings is `lazyPrint: () => import('./print.ts')` (`detail`, `calendar`): the
-  definition is part of the first load.
+- `print`: optional; `text` has one. A block without it is left out of a printed page.
 - `shown(settings, view)`: optional; `module_panels` has one. False means this person has nothing to
   see here: nothing is drawn, no placeholder either, and the block's own code is not loaded. Its limits:
   - it is asked with the migrated settings and `{ features, recordTypes }` of the person, nothing else;

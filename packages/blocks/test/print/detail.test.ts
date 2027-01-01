@@ -22,11 +22,11 @@ const props = (settings: unknown) => ({
   settings: detailSettings.parse(settings),
   emit: () => undefined,
 });
-const detail = await registry.get('detail')?.lazyPrint?.();
+const detail = registry.get('detail');
 
 describe('detail print', () => {
   it('prints section titles, labels and values by field type', () => {
-    const node = detail?.print(
+    const node = detail?.print?.(
       props({
         typeId: TYPE,
         recordId: { value: record.id },
@@ -48,7 +48,7 @@ describe('detail print', () => {
   });
 
   it('leaves out a field the user does not see, and its value', () => {
-    const node = detail?.print(
+    const node = detail?.print?.(
       props({
         typeId: TYPE,
         recordId: { value: record.id },
@@ -63,7 +63,7 @@ describe('detail print', () => {
   });
 
   it('prints nothing when the record was not loaded', () => {
-    const node = detail?.print(
+    const node = detail?.print?.(
       props({ typeId: TYPE, recordId: { value: row(9).id }, sections: [{ fields: [TITLE] }] }),
       ctx,
     );
@@ -75,11 +75,10 @@ describe('print in the standard blocks', () => {
   it('is defined by detail and text, and left out by blocks without a print layout', () => {
     const withPrint = registry
       .list()
-      .filter((b) => b.print ?? b.lazyPrint)
+      .filter((b) => b.print)
       .map((b) => b.type)
       .sort();
     expect(withPrint).toEqual(['calendar', 'detail', 'text']);
     expect(registry.get('list')?.print).toBeUndefined();
-    expect(registry.get('list')?.lazyPrint).toBeUndefined();
   });
 });

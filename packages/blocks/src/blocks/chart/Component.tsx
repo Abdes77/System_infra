@@ -16,8 +16,14 @@ import { fieldOf, type ListField } from '../list/query.ts';
 import { chartWithView } from '../view.ts';
 import { ChartDrawing } from './Drawing.tsx';
 import { useGroupNames } from './names.ts';
-import { chartQuery, type GroupedSettings, isGrouped } from './query.ts';
-import { chartData, drawnRows, type Series } from './rows.ts';
+import {
+  chartData,
+  chartQuery,
+  drawnRows,
+  type GroupedSettings,
+  isGrouped,
+  type Series,
+} from './query.ts';
 import type { ChartSettings } from './settings.ts';
 
 /** The chart with its saved view, when it names one: the view's filter, grouping and first measure. */

@@ -112,27 +112,6 @@ describe('what is asked', () => {
   });
 });
 
-describe('lazyPrint of a definition', () => {
-  it('is optional, a function when present, and never beside print', () => {
-    const def = {
-      type: 'lazy',
-      version: 1,
-      feature: 'core' as const,
-      settings: z.object({}),
-      migrate: () => ({}),
-      component: async () => ({ default: () => null }),
-    };
-    const print = () => ({ kind: 'stack' as const, children: [] });
-    const lazyPrint = async () => ({ print });
-    expect(defineBlock(def).lazyPrint).toBeUndefined();
-    expect(defineBlock({ ...def, lazyPrint }).lazyPrint).toBe(lazyPrint);
-    expect(() => defineBlock({ ...def, lazyPrint: 'print' as never })).toThrow(
-      BlockDefinitionError,
-    );
-    expect(() => defineBlock({ ...def, print, lazyPrint })).toThrow(BlockDefinitionError);
-  });
-});
-
 describe('lazyData of a definition', () => {
   const settings = z.object({});
   const def = {

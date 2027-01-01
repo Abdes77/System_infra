@@ -14,8 +14,7 @@ import {
   createRegistry,
   registerStandardBlocks,
 } from '../../src';
-import { calendarBlock } from '../../src/blocks/calendar/definition.ts';
-import { calendarPrint } from '../../src/blocks/calendar/print.ts';
+import { calendarBlock, calendarPrint } from '../../src/blocks/calendar/definition.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import {
   AT,

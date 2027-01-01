@@ -9,13 +9,10 @@ import {
   type Values,
   type ValuesPatch,
 } from '@erp/records/model';
-import type { EventPayload } from '../../contract.ts';
+import type { DataNeed, EventPayload } from '../../contract.ts';
 import { sameValue } from '../../fields/format.ts';
 import { fieldOf, type ListField } from '../list/query.ts';
-import { resolveRecordId } from './needs.ts';
 import { type FormDefault, type RecordOperand, type Section, UUID } from './settings.ts';
-
-export { recordNeeds, resolveRecordId } from './needs.ts';
 
 export interface SectionView {
   title?: Record<string, string>;
@@ -41,6 +38,20 @@ export function resolveSections(
     if (fields.length > 0) out.push({ ...(s.title ? { title: s.title } : {}), fields });
   }
   return out;
+}
+
+/** The record id the operand names in the page scope; `null` when it has no usable value. */
+export function resolveRecordId(operand: RecordOperand | undefined, scope: Scope): string | null {
+  if (!operand) return null;
+  let value: ScopeValue | undefined;
+  if ('value' in operand) value = operand.value;
+  else {
+    const name = operand.var;
+    if (name === 'user.id') value = scope.user.id;
+    else if (name.startsWith('page.')) value = scope.page?.[name.slice(5)];
+    else if (name.startsWith('vars.')) value = scope.vars?.[name.slice(5)];
+  }
+  return typeof value === 'string' && UUID.test(value) ? value : null;
 }
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -147,6 +158,17 @@ export function resolveDefaults(
     if (value !== undefined) out[field.id] = value;
   }
   return out;
+}
+
+/** The record a form (in edit mode) or a detail view reads before the user acts. */
+export function recordNeeds(
+  typeId: string,
+  operand: RecordOperand | undefined,
+  scope: Scope,
+  wanted = true,
+): DataNeed[] {
+  const id = wanted ? resolveRecordId(operand, scope) : null;
+  return id ? [{ source: 'records', kind: 'record', typeId, id }] : [];
 }
 
 /** The payload of `saved` and `edit`: the record's id and version and its plain values by field. */
