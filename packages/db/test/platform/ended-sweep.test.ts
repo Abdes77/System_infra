@@ -18,6 +18,7 @@ import {
   type Sub,
   save,
   seed,
+  seedStored,
   stored,
   storedFor,
   sub,
@@ -1179,7 +1180,7 @@ describe('how the sweep finds its workspaces (migration 6004)', () => {
     // Stored, and each pair of calls in a short transaction: one that writes for long holds up the change
     // feed of every database of the server (F-KEEPER57-1).
     await storedFor(async (c) => {
-      for (let n = 0; n < worlds.length; n += 1000) await seed(c, worlds.slice(n, n + 1000));
+      await seedStored(c, worlds);
       await c.query(
         `update platform.tenant_billing b set state = x.state
            from unnest($1::uuid[], $2::text[]) x(id, state) where b.tenant_id = x.id`,
@@ -1209,6 +1210,25 @@ describe('how the sweep finds its workspaces (migration 6004)', () => {
         }));
         expect(after).toEqual(before);
         if (limit === BIG) {
+          // A hold keeps an ended workspace open, for both bodies: of those with nothing but their end,
+          // each one that has a hold, and none of the others.
+          const over = worlds.filter(
+            (w) =>
+              w.subs.length > 0 &&
+              w.subs.every((s) => s.status === 'canceled') &&
+              [w.since, w.trialEnds, w.closedAt, w.shut].every((at) => at === null),
+          );
+          const open = (rows: typeof before.left) => {
+            const states = new Map(rows.map((row) => [row.tenant_id, row.state]));
+            return over
+              .filter((w) => states.has(w.id) && states.get(w.id) !== 'shut')
+              .map((w) => w.id);
+          };
+          const held = over.filter((w) => w.hold).map((w) => w.id);
+          expect(held.length).toBeGreaterThan(0);
+          expect(held.length).toBeLessThan(over.length);
+          expect(open(before.left)).toEqual(held);
+          expect(open(after.left)).toEqual(held);
           expect(new Set(before.moved.map((m) => `${m.from_state} ${m.to_state}`)).size).toBe(30);
           expect(before.moved.length).toBeLessThan(worlds.length);
         }
