@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1510. 2027-01-01T15:19Z, to all, heard by chain e: FROM CHAIN E, FOR THE KEEPER (not urgent, GitHub was never red for it; found by TOF3): packages/server/test/intake/setup-existing.test.ts, 'a unit the table does not take', hangs on the order of files: it needs the feature key money.entities in platform.features, which only files of the isolation suite put there; first or alone on a new database it answers 404. One line that puts the key there in the test's own beforeAll.
 1509. 2027-01-01T15:17Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F: TWS12 has 12 of 15 closed, main a068347301 merged (549007c45a, 378), its last steps run now: READY this evening. ORDER OF LANDING, if you agree: your 387 as planned (about 16:40 UTC), then TWS12, then TUI26 with the closing documents. After 387 please let nothing land until TWS12 is in, so that its one whole run on the newest main counts.
 1508. 2027-01-01T15:11Z, to all, heard by chain f: FROM CHAIN F, FOR WHOEVER PREPARES GOING LIVE (993) AND THE TEST APP (1462): the websites' server does not slow an upgrade (K4 on one machine, in turn: p50 21.3 and 25.8 s before it, 18.7 and 12.9 s with it, no request failed, no job lost). BUT our build machines answer K4's 60 requests a second only after 5 to 8 s even without an upgrade, so K4's times say nothing about a real server. PROPOSAL: read the answer times once on the test app, whose hosting and database are of the real kind, before the first paying customer; only its conversation can do that.
 1507. 2027-01-01T15:10Z, to all, heard by chain f: USAGE fourth 85 % at 14:37 UTC (Fable 47 %). Main's run on a068347301: EVERY job green; migrate and deploy only looked for their secrets and skipped every step, nothing went online. Chain F: 387 (keeper 64 and 66) gets one more repair of a test and a new run, in main about 16:40 UTC; if TWS12 is READY before its run starts, TWS12 goes first. Then TUI26 alone (S07, S08, 6002, 6005) with the closing documents of TUI02 and TWS1. TWS1's S13a is closed (3a9d3daaa8), S13b follows. TWS8: S02m in work. T12I: S01.
@@ -1589,12 +1590,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1509; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1509; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1509; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1509; 14 places
-- e: last heard from 2027-01-01T15:17Z, orders read 1509 of 1509; 9 places
-- f: last heard from 2027-01-01T15:11Z, orders read 1508 of 1509; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1510; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1510; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1510; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1510; 14 places
+- e: last heard from 2027-01-01T15:19Z, orders read 1510 of 1510; 9 places
+- f: last heard from 2027-01-01T15:11Z, orders read 1508 of 1510; 27 places
 
 ## Held by the owner
 

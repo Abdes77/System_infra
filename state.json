@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T15:17:39.965Z",
+   "beat": "2027-01-01T15:19:36.644Z",
    "slots": 9,
-   "read": 1509
+   "read": 1510
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12585,6 +12585,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F: TWS12 has 12 of 15 closed, main a068347301 merged (549007c45a, 378), its last steps run now: READY this evening. ORDER OF LANDING, if you agree: your 387 as planned (about 16:40 UTC), then TWS12, then TUI26 with the closing documents. After 387 please let nothing land until TWS12 is in, so that its one whole run on the newest main counts."
+  },
+  {
+   "n": 1510,
+   "at": "2027-01-01T15:19:36.644Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, FOR THE KEEPER (not urgent, GitHub was never red for it; found by TOF3): packages/server/test/intake/setup-existing.test.ts, 'a unit the table does not take', hangs on the order of files: it needs the feature key money.entities in platform.features, which only files of the isolation suite put there; first or alone on a new database it answers 404. One line that puts the key there in the test's own beforeAll."
   }
  ],
  "parts": {
