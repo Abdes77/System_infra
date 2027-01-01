@@ -220,6 +220,18 @@ describe('records.exportCsv', () => {
     for (const name of names) expect(name).not.toMatch(/^[=+\-@]/);
   });
 
+  it('CSV: cells that look like formulas behind a blank are harmless and import as they were', async () => {
+    const given = ['B \uff1d1+1', ...['\u200b=1+1', '\uff0b1', "\u200b'=1+1", "'\u200b=1+1"]];
+    for (const name of given) await create(ws.members.admin, { [NAME]: name, [STAGE]: 'lead' });
+    const { table } = await exportCsv(ws.members.admin);
+    const names = table.slice(1).map((r) => r[1] as string);
+    for (const name of names)
+      expect(name).not.toMatch(/^[\s\u200b]*[=+\-@\uff1d\uff0b\uff0d\uff20]/);
+    for (const name of given) expect(names.map(restore)).toContain(name);
+    expect(names).toContain("\u200b'=1+1");
+    expect(names).toContain("\u200b''=1+1");
+  });
+
   it('is not found for an unknown type, and off without the feature', async () => {
     const unknown = await answer<Failure>(
       as(ws.members.admin).call('records.exportCsv', { typeId: newId() }),

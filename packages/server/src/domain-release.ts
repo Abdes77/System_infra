@@ -15,7 +15,7 @@
 //
 // Nothing is written to the workspace's own database: it is empty and closed by now. The work is the
 // deployment's (`perDeployment`): the sweep visits active workspaces only, and these are closed.
-import { appRegion, type LeavingHostname, platformApi } from '@erp/db';
+import { appRegion, type LeavingHostname, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type HostingProject, HostingUnavailableError, removeDomain } from './adapters/hosting.ts';
 import { scrubError } from './adapters/scrub.ts';
@@ -101,7 +101,13 @@ async function releaseName(
   } catch (error) {
     // Looked at now: the next run begins with another name. Its clocks mean nothing any more.
     // What is told is the error itself, also when the row is gone by now.
-    await looked(tenantId, hostname, false).catch(() => {});
+    await looked(tenantId, hostname, false).catch((left) => {
+      if (left instanceof PlatformApiError && left.code === 'DOMAIN_NOT_FOUND') return;
+      console.error(
+        'domains: a name that stays could not be marked as looked at',
+        scrubError(left),
+      );
+    });
     throw error;
   }
 }

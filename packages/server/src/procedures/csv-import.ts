@@ -70,19 +70,27 @@ export type ImportMode = 'create' | 'upsert';
 
 // ---------- format ----------
 
-// A cell that a spreadsheet would run as a formula starts with `=`, `+`, `-` or `@` (or with a tab or
-// a carriage return in front of one). The cell is the spreadsheet's, not ours: one that splits a line
+// A cell looks like a formula when its first sign behind blanks of any kind is `=`, `+`, `-` or `@` or
+// one of their full-width forms. The cell is the spreadsheet's, not ours: one that splits a line
 // at `;` (its default in most of Europe) or at a tab finds our cell in the middle of a line, where the
 // quotes around it are ordinary characters. A `;`, a tab or a line break inside our text then begins
 // a cell of its own, whose opening quotes it takes off. So a formula sign counts at the start of the
-// text and after each of these.
+// text and after each of these. A tab or a carriage return at the start counts whatever follows it.
 //
-// The export puts a `'` in front of such a sign and the import takes it away again. A sign that has
-// apostrophes in front of it already gets one more, so nothing a person wrote is lost: `restore`
-// undoes `neutralise` for every text. `(?<!')` and the order of the tests keep both linear.
-const FORMULA_START = /(?<!')(?='*[=+\-@])(?<=^|[;\t\r\n]"*)|^(?='*[\t\r])/g;
+// The export puts a `'` directly in front of such a sign, behind the blanks, and the import takes it
+// away again. A sign that has apostrophes in front of it already gets one more, so nothing a person
+// wrote is lost: `restore` undoes `neutralise` for every text. Directly in front, because a file
+// written before blanks counted then reads as it did, but for a text that itself has apostrophes
+// between its blanks and the sign or before a full-width sign: a new file writes another text that
+// way, and nothing in the file tells the two apart. `(?<!')` and the order of the tests keep both linear.
+const SIGN = '[=+\\-@\\uff1d\\uff0b\\uff0d\\uff20]';
+/** All of Unicode's white space (`\s` has every one but U+0085), and the signs without a width. */
+const BLANK = '[\\s\\u0085\\u200b-\\u200d\\u2060]';
+/** Where a cell of the spreadsheet's begins, with its blanks. */
+const CELL_START = `(?:^|[;\\t\\r\\n]"*)${BLANK}*`;
+const FORMULA_START = new RegExp(`(?<!')(?='*${SIGN})(?<=${CELL_START})|^(?='*[\\t\\r])`, 'g');
 /** The apostrophe `neutralise` put in front of a formula sign. */
-const NEUTRALISED = /(?<!')'(?='*[=+\-@])(?<=(?:^|[;\t\r\n]"*)')|^'(?='*[\t\r])/g;
+const NEUTRALISED = new RegExp(`(?<!')'(?='*${SIGN})(?<=${CELL_START}')|^'(?='*[\\t\\r])`, 'g');
 
 /** Text for a cell in which no spreadsheet finds a formula (CSV injection). */
 export function neutralise(text: string): string {

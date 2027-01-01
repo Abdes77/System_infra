@@ -304,7 +304,7 @@ by cause, no limit raised blindly.
 
 ### Added 23:42 UTC, 24 December: from TWS1's steps S06 and S07 (for the briefs of TWS4, TWS6, TWS11, TWS12)
 
-Details: branch claude/final-build-tws1, autobuild/reports/TWS1S06.md, TWS1S07.md and their .review.md, "For the
+Details: branch claude/final-build-tws1, autobuild/archive/TWS1/reports/TWS1S06.md, TWS1S07.md and their .review.md, "For the
 chain session".
 
 - TWS4, TWS11, to add a picture to a site: `putSitePicture` with NO transaction open, then the change with

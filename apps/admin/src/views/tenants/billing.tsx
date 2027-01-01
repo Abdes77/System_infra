@@ -130,7 +130,14 @@ function BillingView({ data, canWrite }: { data: Overrides; canWrite: boolean })
       {isCardTrial(billing) ? (
         <p className="m-0 text-sm" data-slot="billing-card-charge">
           {billing.subscription
-            ? t('billingTab.cardNotCharged', { date: when(billing.subscription.at) })
+            ? t(
+                billing.subscription.closing
+                  ? 'billingTab.cardClosing'
+                  : 'billingTab.cardNotCharged',
+                {
+                  date: when(billing.subscription.at),
+                },
+              )
             : t('billingTab.cardCharged', { date: when(billing.trialEndsAt) })}
         </p>
       ) : null}

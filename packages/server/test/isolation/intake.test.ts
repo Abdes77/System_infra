@@ -13,6 +13,13 @@
 //   plan.ts              3, a plan that names something hidden
 //   answers.ts           15, who has an account here
 //
+// Those of the preview, the load and the report (track TIMPS, TIMPSS02) are titled `TIMPS case <n>: …`
+// and were written before their code too:
+//
+//   preview.ts           7 and 13, what may be read no more; 16 at the start of a preview
+//   load.ts              2, 4, 5, 6, 17 and 18; 16 at the start of a load
+//   report.ts            14, the file of skipped rows
+//
 // Every test makes the owner's own valid call (or the import's own quiet write) first, since a
 // procedure that does not work refuses a colleague just as well.
 import './faults.ts';
@@ -27,9 +34,12 @@ import { useLocalStore } from '../files/support.ts';
 import { cases as answers } from './intake-cases/answers.ts';
 import { cases as collect } from './intake-cases/collect.ts';
 import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
+import { cases as load } from './intake-cases/load.ts';
 import { cases as mark } from './intake-cases/mark.ts';
 import { cases as plan } from './intake-cases/plan.ts';
+import { cases as preview } from './intake-cases/preview.ts';
 import { cases as projects } from './intake-cases/projects.ts';
+import { cases as report } from './intake-cases/report.ts';
 import { cases as settle } from './intake-cases/settle.ts';
 import { cases as staging } from './intake-cases/staging.ts';
 import {
@@ -92,6 +102,9 @@ const CASES: Record<string, Cases> = {
   staging,
   plan,
   answers,
+  preview,
+  load,
+  report,
 };
 
 let world: IntakeWorld;

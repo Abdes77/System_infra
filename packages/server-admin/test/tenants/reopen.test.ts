@@ -106,7 +106,7 @@ const reasonOf = (res: { status: number; data: unknown }) => {
   return (res.data as { data: { reason: string } }).data.reason;
 };
 /** Resolves once `n` connections wait for a lock that `c` holds, one behind the other counted too. */
-const blocked = (c: SqlRunner, n = 1) =>
+const blocked = (c: SqlRunner, n = 1, forRow = false) =>
   vi.waitFor(
     async () => {
       const waiting = await c.query(
@@ -114,10 +114,28 @@ const blocked = (c: SqlRunner, n = 1) =>
            select a.pid from pg_stat_activity a where pg_backend_pid() = any(pg_blocking_pids(a.pid))
            union
            select a.pid from pg_stat_activity a join w on w.pid = any(pg_blocking_pids(a.pid)))
-         select pid from w`,
+         select w.pid, exists (select 1 from pg_locks l where l.pid = w.pid and not l.granted
+                                    and l.locktype in ('transactionid', 'tuple')) as for_row from w`,
       );
       expect(waiting.length).toBeGreaterThanOrEqual(n);
+      // One of them for a row: who only writes the same table waits for the table.
+      if (forRow) expect(waiting.some((w) => w.for_row === true)).toBe(true);
     },
+    { timeout: 10_000, interval: 20 },
+  );
+/**
+ * Waits until another session holds the tenant's row. `blocked` counts every session that waits, also one of a
+ * test file that runs beside this one and writes the same table; this is about this tenant alone.
+ */
+const rowHeld = (tenantId: string) =>
+  vi.waitFor(
+    async () =>
+      expect(
+        await sql(
+          'select 1 as one from platform.tenants where id = $1::uuid for update skip locked',
+          [tenantId],
+        ),
+      ).toEqual([]),
     { timeout: 10_000, interval: 20 },
   );
 const close = async (tenantId: string) =>
@@ -778,6 +796,7 @@ describe('tenants.reopen and the deletion', () => {
       await c.query('begin');
       try {
         let opening: ReturnType<typeof reopen> | undefined;
+        let waits = false;
         const running = runDeletion(op.id, 'retain', async () => {
           // Holds the opening where it ends the deletion: of all it has written nothing is seen yet.
           await c.query('select 1 from platform.tenant_operations where id = $1::uuid for update', [
@@ -785,7 +804,10 @@ describe('tenants.reopen and the deletion', () => {
           ]);
           opening = reopen(t.tenantId);
           await blocked(c);
+          waits = true;
         });
+        // Seen in there first: after the commit below nobody waits any more.
+        await vi.waitFor(() => expect(waits).toBe(true), { timeout: 10_000, interval: 20 });
         // The opening waits for this one, the deletion behind it.
         await blocked(c, 2);
         await c.query('commit');
@@ -809,9 +831,10 @@ describe('tenants.reopen and the deletion', () => {
         // Holds the opening at its last statement, the row of the log: the tenant still reads as closed.
         await c.query('lock table platform.staff_audit in share mode');
         const opening = reopen(t.tenantId);
+        await rowHeld(t.tenantId);
         await blocked(c);
         const deleting = del(t);
-        await blocked(c, 2);
+        await blocked(c, 2, true);
         await c.query('commit');
         return { opening: await opening, deleting: await deleting };
       } finally {

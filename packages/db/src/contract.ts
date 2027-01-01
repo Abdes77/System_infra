@@ -1198,7 +1198,7 @@ export interface PlatformApi {
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
    * Notes the call `call` to the hosting about the tenant's name for `seconds`, again: from now on
-   * (migration 6006); until it ends or runs out no other tenant gets the name (`HOSTNAME_TAKEN`). False
+   * (migration 6007); until it ends or runs out no other tenant gets the name (`HOSTNAME_TAKEN`). False
    * when the name is another tenant's or there is no such tenant. `INVALID_LEASE`.
    */
   hosting_call_begin(

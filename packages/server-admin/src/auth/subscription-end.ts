@@ -4,6 +4,7 @@
 // one place that decides who is gone and since when; nothing is counted here and Stripe is not asked.
 import type { KeptData, SubscriptionEnd } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner, type WorkspaceEnd } from '@erp/db';
+import { takingBackOwed } from '../lifecycle/closing.ts';
 import { NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
 import { autoDeleteOnSql, phaseBegunSql, switchedOffSql } from '../lifecycle/operations.ts';
 
@@ -11,7 +12,7 @@ const iso = (time: Date | null): string | null => time?.toISOString() ?? null;
 
 /**
  * What the columns of `workspace_end` say of the subscription; undefined when it goes on or there never was
- * one, and when a debt decides and nobody asked for an end. `ended` only when no debt decides: with the last
+ * one, and when a debt decides and nobody asked for an end (`endOf` adds that one when it is over). `ended` only when no debt decides: with the last
  * paid day, or with null when none is known. While it is false `at` is the planned last day, and null when
  * every subscription is over but a debt decides.
  */
@@ -31,7 +32,8 @@ export function subscriptionOf(end: WorkspaceEnd): SubscriptionEnd | undefined {
 /**
  * How long the data of a closed or ended workspace is kept, and the deletion that waits. Undefined while a deletion
  * that runs has removed some of it, on whatever day: it may wait for hours in its last phases. The mark of its line
- * alone removed nothing, and after one that failed the next has a day again.
+ * alone removed nothing. After one that failed with some of it removed `until` is null, for the data is not kept
+ * whole any more; the day of the next one (`pending`) stands all the same.
  */
 async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData | undefined> {
   // Not one its switch holds, and not one that waits for refunds or money: its next look is no day of a
@@ -41,11 +43,15 @@ async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData | u
     pending: Date | null;
     auto_delete: boolean;
     begun: boolean;
+    failed: boolean;
   }>(
     `select ${autoDeleteOnSql('$1::uuid')} as auto_delete,
             exists (select 1 from platform.tenant_operations o
                      where o.tenant_id = $1::uuid and o.kind = 'delete' and o.state = 'running'
                        and (o.cursor->>'filesRemoved' is not null or ${phaseBegunSql('o')})) as begun,
+            exists (select 1 from platform.tenant_operations o
+                     where o.tenant_id = $1::uuid and o.kind = 'delete' and o.state = 'failed'
+                       and (o.cursor->>'filesRemoved' is not null or ${phaseBegunSql('o')})) as failed,
             (select case when o.requested_by is not null then o.not_before
                          when o.notice_sent_at is not null or d.day >= now() + d.lead
                          then greatest(d.day, o.notice_sent_at + d.lead) end
@@ -60,10 +66,28 @@ async function keptOf(tenantId: string, end: WorkspaceEnd): Promise<KeptData | u
   if (row?.begun) return undefined;
   return {
     days: end.keepDays,
-    until: iso(end.keepUntil),
+    until: row?.failed ? null : iso(end.keepUntil),
     pending: iso(row?.pending ?? null),
     autoDelete: row?.auto_delete === true,
   };
+}
+
+/**
+ * `subscriptionOf` with what the columns do not say: that it is over where a debt decides and nobody asked for its
+ * end, so that staff know that a new plan is needed; and of one that is set to end whether that may be the end of a
+ * closing which is not taken back yet (../lifecycle/closing.ts).
+ */
+async function standingOf(
+  { id, status }: { id: string; status: string },
+  end: WorkspaceEnd,
+): Promise<SubscriptionEnd | undefined> {
+  const said = subscriptionOf(end);
+  if (!said) {
+    const over = end.wouldEndAt === null && (await subscriptionsOver(authDb('admin'), id));
+    return over ? { ended: false, at: null, cancelled: false } : undefined;
+  }
+  if (said.ended || said.at === null || status !== 'active') return said;
+  return { ...said, closing: await takingBackOwed(id) };
 }
 
 /** Both parts of the billing answer of `tenants.get` and `overrides.get`; a part that says nothing is absent. */
@@ -72,7 +96,7 @@ export async function endOf(tenant: {
   status: string;
 }): Promise<{ subscription?: SubscriptionEnd; keep?: KeptData }> {
   const end = await platformApi('admin').workspace_end(tenant.id);
-  const subscription = subscriptionOf(end);
+  const subscription = await standingOf(tenant, end);
   const keep =
     tenant.status === 'closed' || subscription?.ended ? await keptOf(tenant.id, end) : undefined;
   return { ...(subscription ? { subscription } : {}), ...(keep ? { keep } : {}) };

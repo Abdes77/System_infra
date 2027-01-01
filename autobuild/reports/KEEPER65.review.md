@@ -2,7 +2,7 @@
 
 An independent reading agent that had not seen the work read the change and looked for orders of events that break it; it ran nothing. This file is the keeper's summary of its report. This repository is public: findings are named by area and severity only.
 
-Contract file changed: `docs/contracts/tenancy.md` (two new rows, `hosting_call_begin` and `hosting_call_end`, migration 6006).
+Contract file changed: `docs/contracts/tenancy.md` (two new rows, `hosting_call_begin` and `hosting_call_end`, migration 6007).
 
 ## Findings and what became of them
 
@@ -20,9 +20,11 @@ Contract file changed: `docs/contracts/tenancy.md` (two new rows, `hosting_call_
 
 A second agent, which knew neither the work nor the first report, read the repaired state: ship, nothing above low. Three statements were corrected after it (an adding without an answer, free addresses, the row above). Left, low: a run that cannot make its note tells the workspace a second time at the next run, as with other errors before; the paths of a note that cannot be renewed have no test in the job or the removal by a person.
 
+A third agent read what was added after that (the log of `domain-release`, the two tables in `schema/platform.ts`, `ended-cost.test.ts`, `setup-existing.test.ts`): one medium finding, a feature granted too late in a test, and four low ones on a divisor and on texts. All are repaired.
+
 ## Changed tests
 
-None was weakened.
+None was weakened. `ended-cost.test.ts` is new ground in its part `release` (F-KEEPER66-2 in `autobuild/FINDINGS.md`).
 
 ## Not checked by the reviewers
 

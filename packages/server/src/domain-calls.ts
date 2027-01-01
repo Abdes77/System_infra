@@ -1,5 +1,5 @@
 // Calls to the hosting that change who serves a customer's name (keeper's repairs 65). Each is noted in
-// the platform database before it is made (`platform_api.hosting_call_begin`, migration 6006), and the
+// the platform database before it is made (`platform_api.hosting_call_begin`, migration 6007), and the
 // note is taken back once the hosting answered. While it stands no other workspace gets the name, so a
 // call made for one workspace does not meet a name that is another's by then. Without an answer to a
 // removal the note stands until it runs out: what was asked may still be carried out. That time is a

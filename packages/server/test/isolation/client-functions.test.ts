@@ -429,7 +429,7 @@ const SURFACE: Record<string, Surface> = {
   // ... and the lease of such a name and its end under it (migration 6003), for the same job.
   hostname_release_begin: at('CF-8'),
   hostname_release_end: at('CF-8'),
-  // ... and the calls to the hosting about a name that are under way (migration 6006).
+  // ... and the calls to the hosting about a name that are under way (migration 6007).
   hosting_call_begin: at('CF-8'),
   hosting_call_end: at('CF-8'),
   // ... and which names are connected (migration 6001): by region, for the job alone.

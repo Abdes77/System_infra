@@ -262,7 +262,7 @@ export const ODD_NAMES = ['__proto__', 'constructor', 'toString', 'Nope', ' ', '
 const oneOf = (random: Random, good: readonly string[], broken: readonly string[]): string =>
   random.pick(random.chance(0.15) ? broken : good);
 
-/** An option map; `__proto__` as an own key, whose value `planSchema` does not look at. */
+/** An option map; `__proto__` as an own key, as `JSON.parse` makes it. */
 function optionMap(random: Random): Record<string, OptionRef> {
   const entries: string[] = [];
   const keys = ['partner', 'vip', 'open', 'closed', 'C', 'C#', 'constructor', '\u00c5ngstr\u00f6m'];
@@ -272,7 +272,7 @@ function optionMap(random: Random): Record<string, OptionRef> {
     entries.push(`${JSON.stringify(key)}:${JSON.stringify(ref)}`);
   }
   if (random.chance(0.1)) {
-    const value = random.pick(['{"optionId":"p"}', '5', 'null', '"x"', '[]', '{"optionId":1}']);
+    const value = random.pick(['{"optionId":"p"}', '{"newOption":"P"}']);
     entries.push(`"__proto__":${value}`, '"proto":{"optionId":"q"}');
   }
   return JSON.parse(`{${entries.join(',')}}`) as Record<string, OptionRef>;

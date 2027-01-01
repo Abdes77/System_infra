@@ -2805,7 +2805,7 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 
 A notice is a reminder mail the sweep claims once per tenant and key (track T06B). To add a kind:
 
-1. In `billing_notices_claim`, written by a new additive migration of your own number block that re-creates the function (never edit `0644`): give the kind a key (`<kind>:<UTC day or state>`), the condition that makes it due, and add the kind to the check of `billing_notices` (`BILLING_NOTICE_KINDS`). Past notices of the new kind must be inserted as sent in the same migration, or every tenant is mailed at once.
+1. In `platform.billing_notices_take`, the one body behind `billing_notices_claim` and `billing_notices_claim_region`, re-created by a new additive migration of your own number block from its newest body (`6002_late_end.sql` today; look for a later one, and never edit an older file): give the kind a key (`<kind>:<UTC day or state>`), the condition that makes it due, and add the kind to the check of `billing_notices` (`BILLING_NOTICE_KINDS`). A notice whose day has passed must not go out: insert the past ones as sent in the same migration, or every tenant is mailed at once. Only a kind that has to reach everybody it concerns, as `ending` of a workspace that ended before its release, leaves that out. Teach the mail job when the notice still holds: `KEY_OF` and `noticeHolds` of `packages/server/src/jobs/billing-notice.ts`.
 2. Add the mail kind in `packages/server/src/emails/billing-notice.tsx` (subject, preview, heading, intro and action) and its texts under `billingMail` of `packages/server/src/emails/locales/en.json` (the name is camelCase because `tools/checks/literal-text.mjs` reads email keys as `[\w.]+`). Read them with `emailText('billingMail.<kind>.subject', lang, values)`; never write text in the component.
 3. Add the cases to `packages/server/test/billing/advance-notices.test.ts` (the key and kind claimed once, not due when the state has moved on, the mail text for each part, one mail per recipient on a repeat) and to the slow file for repeats; `packages/db/test/platform/billing-notices.test.ts` holds the claim function's cases. The K1 case `tenant job billing.notice` of `packages/server/test/isolation/jobs.test.ts` must still pass.
 4. Run KB3 (`pnpm kpi:billing --gate`): the new kind must show 0 claimed twice, 0 mailed twice and 0 unsent.
@@ -3560,6 +3560,48 @@ A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (
    case for every new table and function.
 8. **Review**: it changes sign-in, so it ships only after an independent review by someone who did not see the
    work (`CLAUDE.md`).
+
+## Add an address to sites
+
+An address of ours under `/_s/` on every website (a sending, a file, a look-up). Design: `docs/ARCHITECTURE.md`, "Websites (track TWS1)". An address that takes what a stranger sends also follows "Add a public endpoint to sites" below (the door).
+
+1. **The route** is a `SiteRoute` (`sites/serve.ts`), written in `packages/server/src/sites/` and exported from its `index.ts`:
+
+```ts
+export const cancelRoute: SiteRoute = {
+  method: 'POST',                    // `GET` answers `HEAD` too
+  path: '/_s/cancel',                // always below `/_s/`
+  needs: 'live',                     // 'open': also a new or paused site (a private preview)
+  feature: 'schedule.core',          // the part's own key; without it the address is a 404. null: none
+  limit: { windowSeconds: 60, max: 30 }, // for one client address at one host, in one process
+  goesOn: true,                      // only for a sending that only ends something or gives it back
+  async handle(request, site, params) {
+    // `site` is the one of the host: tenant and site come from nowhere else. Data only through
+    // `getTenantDb(site.tenantId)`, writes through `commitChange`.
+    return Response.json({ done: true });
+  },
+};
+```
+
+2. **One line** in `apps/site/server/routes/index.ts`, in the order of the path: `export const routes: readonly SiteRoute[] = [...BASE_SITE_ROUTES, cancelRoute];`. That is the only way into the app.
+
+**Why it cannot go round the order.** `createSiteApp` wraps every route in `aroundSite`: host, switch, region, feature `sites.core`, company, billing stage, status and version as for a page, then your `feature`, then the mode, then `limit`. The finished app's type has no `get`, `post` or `use`; every other `/_s/` address is a 404; a path outside `/_s/` or given twice is a `TypeError`. Do not register anything on the app by hand.
+
+**Caching.** An answer without its own `Cache-Control` leaves as `no-store`, which is right for every sending and for anything about a person. The network may keep only a `GET` answer that is the same for everybody who asks that address, whatever their headers and cookies: use `keptAnswer` with `KEPT_HEADERS` (`sites/headers.ts`). The network keeps by the whole address, so refuse other writings of it (`fileRoute` in `sites/routes.ts` does) or answer `no-store`. A kept answer is still shown after a switch-off: until this process notices (20 s at most) and the network's 60 s are over, and 10 minutes more while we answer errors.
+
+**What the site takes** (`siteMode(site)`):
+
+- `open`: everything.
+- `presentation` (the company is behind with its payment): nothing refuses for you. A route that takes something new which the company could not serve (an order, a booking) answers `403` with the body `{ "code": "site_presentation_only" }` and `Cache-Control: no-store` itself.
+- `pages` (kept online after access is shut): `aroundSite` refuses every `POST` with that same answer. Set `goesOn: true` only on a sending that only ends or gives back (a withdrawal, a visitor's cancelling). Draw no form there.
+
+**Data in a page.** A part that shows the company's data names a loader in `PartDef.data` (`packages/site`). Register it with `registerSiteLoader(key, { live, load(site, section, language) })`, where `section` is `SiteSection` of `@erp/site`, by one line in `registerSites()` (`sites/register.ts`). `site` may be new or paused (a preview). Return only what everybody may see: the page goes to every visitor. `live: true` means the page is never kept, else it is kept 60 s. A loader that fails or takes over 3 s leaves the page without its value, and that page is not kept. The value is read by the part with a schema.
+
+**An outside source** for a part's pages (a script, a frame target) is one line in `PART_SOURCES` (`sites/headers.ts`): one fixed source for a part key. A document or a company never adds one.
+
+**Consent and erasure.** Every change that writes a visitor's id, landing address or consent passes them through `visitorNow(tx, siteId, trace)` first, in its own transaction. A table that keeps them adds `onConsentBack(key, clear)`; a table that keeps something of a person adds `onSitePersonErased(key, erase)`; both in `register.ts`. What a visit led to is written with `recordSiteOutcome` only.
+
+3. **Tests to extend.** `packages/server/test/sites/order.test.ts` (your route in `ROUTES`, without `real`, so it is asked with every "off"; the list is kept by hand, nothing adds your line for you); `packages/server/test/isolation/sites.test.ts` (two companies alike, each sees only its own); `packages/server/test/sites/register.test.ts` (your seam key among those every process must have). A route added to `BASE_SITE_ROUTES` instead also has to be named in `routes.test.ts`, `search.test.ts` (is it for search engines?) and `attacks.test.ts`. A new secret needs its line in `sites/secrets.json`.
 
 ## Add a public endpoint to sites
 
@@ -5516,3 +5558,19 @@ facts: async (_read, version) => ({ price: 2900, currency: 'EUR', trialDays: 14 
 - Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/experiment-rules`,
   `node tools/kpi/experiment-rules.mjs --only KTB6 --gate`, `node tools/kpi/experiments.mjs --only KTB7 --gate`.
 - A condition never stands outside `packages/experiment-rules`: a rule that is missing is added there with its tests.
+
+## Load many records from the server
+
+There is one way to write many records of several types with references: an intake project with a plan. Do not write a second loader. `records.import` (T06C) stays the way for one CSV of one type.
+
+1. **A project** of the person whose rights are to hold: `createProject` (`packages/server/src/intake/store.ts`).
+2. **The rows.** A file the server holds goes in with `addSource` (`intake/uploads.ts`), then `startCollect` reads it; a connected source stages pages with `stagePage` (`intake/stage.ts`). "Add a source of an import" says how.
+3. **The plan** of what goes where: `startPropose` for the rules' proposal, or `savePlan` with a whole plan, checked against that person's rights.
+4. **Preview:** `startPreview(t, projectId, planVersion)` (`intake/preview-read.ts`), then wait for the run and read it with `readPreview`.
+5. **Load:** `startLoad(t, { projectId, previewRunId, confirm })` (`intake/load-start.ts`). `confirm` must name the tables that change records, and the columns and tables that stay behind; a refusal (`confirm_updates`, `confirm_columns`) says which are missing. `confirm.leaveOut` must be true when the plan or the file needs a type, field or option the workspace lacks, else `configuration_needed`. The workspace needs `records.csv` too, else `imports_off`.
+
+`t` is the `TenantContext` of that person's request: `startLoad` refuses a support session, and no function here loads without a person. Never write the ledger, the links or an import of the intake yourself.
+
+What the caller gets for free: a preview before anything is written; the person's rights on every batch; the record quota; each row written once through stops and retries; references by the source's ids, also of a table to itself; re-import of the same file as `unchanged`; nothing set off (workflows, notifications, webhooks, integrations, AI) unless the project's `setsOff` names it; a report with sums, the skipped rows as CSV and a notice; cancel, restore and clean-up. There is no undo yet.
+
+`webhooks.fanout` is a second example of "Ask whether an import made a record" above.

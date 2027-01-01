@@ -910,7 +910,7 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => later(0) },
     ],
   },
-  // The calls to the hosting about a name that are under way (migration 6006): as `hostname_hold`, the
+  // The calls to the hosting about a name that are under way (migration 6007): as `hostname_hold`, the
   // note trusts the caller with the tenant id. B's name with A's id is refused and nothing is noted.
   hosting_call_begin: {
     args: [

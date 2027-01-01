@@ -66,3 +66,35 @@ Read only: nothing was run. Verdict: one point must be fixed before landing. The
 - fdfe273a72 was merged meanwhile (6be1d716a3): besides documents it brings one number in
   `autobuild/steps/tui02-checks.mjs`. TUI26's plan, spec, review, state and kpi files were kept, rightly.
   That merge commit also rewords the comment in both copies of `ci.yml`.
+
+
+# Third reading: the merge 76bd87f353 (chain E's bundle 6, 5ce7e44a1a)
+
+Read by commit, parents 7b9de80783 and 5ce7e44a1a, base b5cbac3672. Nothing was run.
+
+**Verdict: nothing must be fixed before landing.**
+
+Findings of the second reading: both closed in 7b9de80783 (`ci-workflow.test.ts` expects 40, `docs/HOWTO.md` says 40 minutes).
+
+## The join
+- 22 files were changed by both sides. No line of either side is lost except one pair in `autobuild/steps/tui02-checks.mjs`, where the two readings of the same commit (327.82 and 327.83 kB) became one. No conflict marker is left.
+- Files changed by one side only equal that side.
+- Catalogs, by key: 112 keys of our side and 138 of theirs in each language; no clash, loss or duplicate.
+- All frozen hashes match their files; `tenancy.md` has its CONTRACT line of the merge.
+
+## Who may give, take or publish a role
+- Bundle 6 changes no rule: nothing of it is in `packages/permissions`, `packages/config/src`, `packages/server/src/delegation.ts`, `procedures/` or `auth/`. Those files equal our side, so members, invitations, joining, directory sign-in, portal users, publish and rollback ask the same rule as at the second reading.
+- Its changes here are two texts (`exceeds`, `exceedsRole`), a link and a refresh of "Check access" in `members.tsx`, and the version a rollback expects.
+- A rollback of a stale version is answered before the texts of refusals; any other refusal still goes through `refusedRoles` with the names of fields. `exceeds_own_rights`, `field_opened` with and without a field, and `role_still_held` each have a text and a screen.
+
+## Functions and migrations
+- `offer_get` (4200) and `hostnames_leaving` (2091) are both in `contract.ts`, `platform-api.ts`, the client role's list, the isolation inputs and both isolation tests. Each is a new function and replaces none; neither needs the other, so both orders work, on an empty database and on one that is past 5997.
+
+## Findings
+1. **Should** (`packages/server-admin/src/auth/subscription-end.ts:58-71`; shown by `apps/admin/src/views/tenants/overview.tsx:268-271` and `billing-facts.tsx:77-89`): a workspace that staff delete before its last day, and whose deletion holds in the phase `names`, is shown as "Kept until <a day to come>" in the overview, the billing tab and the delete dialog, while its data is gone. The window existed before for the length of the last phases; with 2091 it lasts until the hosting has given the names up, which can be hours or longer. Only the words are wrong: reopening is refused and its sentence is right. Repair: `endOf` leaves `keep` out once the removal has begun (`removalBegun`), with one test in the phase `names`.
+2. **Note** (`packages/i18n/locales/en.json`, `builder.roles.refused.exceeds_own_rights`): a publish can now be refused because of where the holders of a role are, and this text does not say so, while the members' texts do since bundle 6. Repair: the same half sentence there.
+3. **Note** (`docs/DECISIONS.md:22401`): it says that `MEASURED` has 327.82; after the merge it has 327.83.
+
+## The phase `names` beside the end of a workspace
+- `removalBegunSql`, `removalSealedSql`, `reopen.ts` and `pastLine` name it. 4534 and 5991 do not, but also read `filesRemoved`, which is set before the phase; no effect, as known.
+- The days of a deletion and the alert about a stuck one look at `queued` deletions only, and this one stays `running`; it has an alert of its own after 6 hours.
