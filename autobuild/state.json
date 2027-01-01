@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:58:22Z",
   "runner": "01LiNex2zXJDG5PA9eM2weve",
   "lean": true,
-  "current": {
-    "id": "TBLK4S06b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "25ae05c2875fe7ed3c97cc802c78522f26f1aa31",
-    "issued": false,
-    "issued_at": "2027-01-01T13:18:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TBLK4S01": {
       "status": "done",
@@ -62,8 +53,12 @@
       "review": "applied"
     },
     "TBLK4S06b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T13:50:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TBLK4S04": {
       "status": "todo",

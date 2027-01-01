@@ -32,8 +32,8 @@ export interface ShippedPages {
   onMain: (file: string) => MainVersion;
   /** The catalog in English: namespace, then the texts. */
   texts: Readonly<Record<string, unknown>>;
-  /** The languages the catalog has. */
-  locales: readonly string[];
+  /** The catalog in every language it has, by language. */
+  locales: Readonly<Record<string, ShippedPages['texts']>>;
   blocks: BlockRegistry;
   catalogue: readonly CatalogueEntry[];
 }
@@ -104,8 +104,8 @@ function each(
       each(inner, place ? `${place}.${name}` : name, name, visit);
 }
 
-/** The English text of a key of the catalog. */
-function english(texts: ShippedPages['texts'], namespace: string, path: string) {
+/** The text of a key in the catalog of one language. */
+function textAt(texts: ShippedPages['texts'], namespace: string, path: string) {
   let at: unknown = texts[namespace];
   for (const part of path.split('.'))
     at = isObject(at) && Object.hasOwn(at, part) ? at[part] : null;
@@ -119,7 +119,7 @@ function withTexts(value: unknown, texts: ShippedPages['texts']): unknown {
   const key = Object.keys(value).length === 1 ? textIn(value.key) : undefined;
   const [, namespace, path] = TEXT_KEY.exec(key ?? '') ?? [];
   // A missing text is a fault of its own: a stand-in keeps it from being said twice.
-  if (namespace && path) return { en: english(texts, namespace, path)?.slice(0, TEXT_MAX) || '?' };
+  if (namespace && path) return { en: textAt(texts, namespace, path)?.slice(0, TEXT_MAX) || '?' };
   return Object.fromEntries(
     Object.entries(value).map(([name, inner]) => [name, withTexts(inner, texts)]),
   );
@@ -137,7 +137,7 @@ function textFaults(file: unknown, input: ShippedPages, say: Say): void {
         say(place, `"${key}" is no text key; write it as "<namespace>:<path>"`);
         return;
       }
-      const en = english(input.texts, namespace, path);
+      const en = textAt(input.texts, namespace, path);
       if (!en) say(place, `"${key}" has no English text; add it to packages/i18n/locales/en.json`);
       else if ([...en].length > TEXT_MAX)
         say(place, `the text of "${key}" is over ${TEXT_MAX} characters; shorten it in en.json`);
@@ -146,6 +146,16 @@ function textFaults(file: unknown, input: ShippedPages, say: Say): void {
           place,
           `the text of "${key}" has a {{…}} that no page fills in; use a text without one`,
         );
+      // The page is checked again in the language on screen: one text too long, and it never opens.
+      for (const [language, texts] of Object.entries(input.locales)) {
+        const own = language === 'en' ? undefined : textAt(texts, namespace, path);
+        if (own !== undefined && (own === '' || [...own].length > TEXT_MAX))
+          say(
+            place,
+            `the text of "${key}" in ${language}.json is empty or over ${TEXT_MAX} characters; ` +
+              'correct it there, or shorten the English where that file is generated',
+          );
+      }
       return;
     }
     const map =
@@ -158,7 +168,7 @@ function textFaults(file: unknown, input: ShippedPages, say: Say): void {
       ) &&
       ('en' in value ||
         WORDS.includes(member) ||
-        members.every((name) => input.locales.includes(name)));
+        members.every((name) => Object.hasOwn(input.locales, name)));
     if (map)
       say(
         place,
@@ -181,7 +191,7 @@ function foreignIds(file: unknown, own: ReadonlySet<string>, say: Say): void {
   };
   each(file, '', '', (value, place) => {
     // Where an action opens a page, the rule of actions speaks.
-    if (/\.on\.\w+\.pageId$/.test(place)) return;
+    if (/\.on\.\w+(\.then)*\.pageId$/.test(place)) return;
     if (typeof value === 'string') look(value, place);
     else if (isObject(value)) for (const name of Object.keys(value)) look(name, place);
   });
@@ -287,17 +297,25 @@ function blockFaults({ node, place }: Node, input: ShippedPages, say: Say): void
   const settings = withTexts(node.settings, input.texts);
   const at = `${place}.settings`;
   let parsed: unknown;
+  // As `migrateNode` of @erp/blocks does: what is older is brought up to date, then checked too.
+  let current: { settings: unknown } | undefined = { settings };
   if (version < def.version) {
     try {
-      parsed = def.migrate(settings, version);
+      current = { settings: def.migrate(structuredClone(settings), version) };
     } catch {
-      say(at, `the block ${type} cannot read settings of version ${version}; write them as today`);
+      current = undefined;
+      say(
+        at,
+        `the block ${type} cannot read settings of version ${version}; write those of version ` +
+          `${def.version} and "v": ${def.version}`,
+      );
     }
-  } else {
-    const result = def.settings.safeParse(settings);
+  }
+  if (current) {
+    const result = def.settings.safeParse(current.settings);
     if (result.success) {
       parsed = result.data;
-      for (const path of dropped(settings, parsed, at))
+      for (const path of dropped(current.settings, parsed, at))
         say(path, `the block ${type} has no such setting and drops it; take it out or rename it`);
     } else {
       for (const issue of result.error.issues.slice(0, 3))
@@ -328,19 +346,37 @@ function blockFaults({ node, place }: Node, input: ShippedPages, say: Say): void
       say(`${place}.slots.${slot}`, `the block ${type} draws no such slot; move its blocks`);
 }
 
+/** The actions of a block, each with its place; also the one that follows another (`then`). */
+function actionsOf({ node, place }: Node): { action: Obj; at: string }[] {
+  const from = (action: unknown, at: string): { action: Obj; at: string }[] =>
+    isObject(action) ? [{ action, at }, ...from(action.then, `${at}.then`)] : [];
+  return Object.entries(isObject(node.on) ? node.on : {}).flatMap(([event, action]) =>
+    from(action, `${place}.on.${event}`),
+  );
+}
+
 /** An action opens only a drawer or dialog of the file, and no action names what a tenant has. */
-function actionFaults({ node, place }: Node, pages: ReadonlySet<unknown>, say: Say): void {
-  for (const [event, action] of Object.entries(isObject(node.on) ? node.on : {})) {
-    if (!isObject(action)) continue;
-    const at = `${place}.on.${event}`;
+function actionFaults(block: Node, pages: ReadonlyMap<unknown, Obj>, say: Say): void {
+  for (const { action, at } of actionsOf(block)) {
     if (action.do === 'openPage')
       say(at, '"openPage" does not reach a page of a file; use "openDrawer" or "openModal"');
-    else if ((action.do === 'openDrawer' || action.do === 'openModal') && !pages.has(action.pageId))
-      say(
-        `${at}.pageId`,
-        `${action.pageId} is no page of this file; add the drawer or dialog to "pages"`,
-      );
-    else if (['createRecord', 'updateRecord', 'runWorkflow'].includes(textIn(action.do) ?? ''))
+    else if (action.do === 'openDrawer' || action.do === 'openModal') {
+      const opened = pages.get(action.pageId);
+      if (!opened) {
+        say(
+          `${at}.pageId`,
+          `${action.pageId} is no page of this file; add the drawer or dialog to "pages"`,
+        );
+        continue;
+      }
+      const params = listOf(opened.params).map((x) => (isObject(x) ? x.name : undefined));
+      for (const name of Object.keys(isObject(action.params) ? action.params : {}))
+        if (!params.includes(name))
+          say(
+            `${at}.params.${name}`,
+            `the page it opens declares no "${name}"; add it to the "params" of that page`,
+          );
+    } else if (['createRecord', 'updateRecord', 'runWorkflow'].includes(textIn(action.do) ?? ''))
       say(
         at,
         `"${action.do}" names a record type or workflow of one tenant; run an operation of a ` +
@@ -394,7 +430,14 @@ function formatFaults(page: Obj, place: string, input: ShippedPages, say: Say): 
     found = true;
   }
   for (const { node, place: at } of blocksOf(body.root, `${place}.root`, () => {})) {
-    const { children: _children, slots: _slots, ...alone } = node;
+    // Without the blocks below it, but with the lists that hold them: those may be wrong themselves.
+    const emptied = (list: unknown) => (Array.isArray(list) ? [] : list);
+    const alone = { ...node };
+    if ('children' in node) alone.children = emptied(node.children);
+    if (isObject(node.slots))
+      alone.slots = Object.fromEntries(
+        Object.entries(node.slots).map(([slot, list]) => [slot, emptied(list)]),
+      );
     const code = refused({ ...body, root: alone });
     if (code && code !== head) {
       say(at, wrong(code));
@@ -561,11 +604,11 @@ export function pageFaults(input: ShippedPages): Found {
 
     textFaults(file, input, say);
     foreignIds(file, own, say);
-    const pageIds = new Set(pages.map((page) => page.id));
+    const byId = new Map(pages.map((page) => [page.id, page] as const));
     for (const block of blocks) {
       blockFaults(block, input, say);
       nameFaults(block, input, say);
-      actionFaults(block, pageIds, say);
+      actionFaults(block, byId, say);
     }
     for (const [i, page] of pages.entries()) {
       varFaults(page, `pages[${i}]`, say);
@@ -575,7 +618,7 @@ export function pageFaults(input: ShippedPages): Found {
     if (faults.length > before) continue;
     try {
       pagesOf(file, name, (namespace, textPath) => {
-        const en = english(input.texts, namespace, textPath);
+        const en = textAt(input.texts, namespace, textPath);
         return en === undefined ? undefined : { en };
       });
     } catch (error) {

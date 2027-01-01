@@ -24,7 +24,12 @@ const fixtures = join(import.meta.dirname, 'fixtures/pages');
 const readJson = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 
 const en = readJson(join(root, 'packages/i18n/locales/en.json'));
-const locales = readdirSync(join(root, 'packages/i18n/locales')).map((f) => f.replace('.json', ''));
+const locales: ShippedPages['locales'] = Object.fromEntries(
+  readdirSync(join(root, 'packages/i18n/locales')).map((f) => [
+    f.replace('.json', ''),
+    readJson(join(root, 'packages/i18n/locales', f)),
+  ]),
+);
 const catalogue = catalogueJson as unknown as CatalogueEntry[];
 
 const standard = () => {
@@ -86,10 +91,15 @@ const words = () => readJson(join(fixtures, 'made_up.en.json'));
 /** Blocks the standard set does not have yet, which name views and operations (design 4.8). */
 function withNaming(): BlockRegistry {
   const blocks = standard();
-  // Takes any settings, as they are: the package has no schema library of its own.
+  // Takes any settings but `refused`, as they are: the package has no schema library of its own.
   const made = {
     version: 2,
-    settings: { safeParse: (data: unknown) => ({ success: true, data }) },
+    settings: {
+      safeParse: (data: Loose) =>
+        data.refused
+          ? { success: false, error: { issues: [{ path: ['refused'], message: 'made up' }] } }
+          : { success: true, data },
+    },
     migrate: (settings: Loose) => {
       if (settings.broken) throw new Error('broken');
       return settings;
@@ -122,6 +132,7 @@ interface Made {
   ids?: string[] | string;
   onMain?: ShippedPages['onMain'];
   texts?: Loose;
+  locales?: ShippedPages['locales'];
 }
 
 /** The faults of the made-up file, changed by `made`. */
@@ -140,7 +151,7 @@ function run(file: Loose, made: Omit<Made, 'file'>) {
     ids: typeof ids === 'string' ? ids : JSON.stringify(ids),
     onMain: made.onMain ?? (() => ({ state: 'absent' })),
     texts: made.texts ?? words(),
-    locales,
+    locales: made.locales ?? locales,
     blocks: withNaming(),
     catalogue: [...catalogue, ...retired],
   });
@@ -329,6 +340,17 @@ describe('the made-up file', () => {
     expect(check({ texts }).faults).toEqual([]);
   });
 
+  it('with a text that another language has too long or empty: the page would not open there', () => {
+    for (const text of ['x'.repeat(201), '']) {
+      const more = { en: words(), de: { made_up: { open: text } } };
+      expect(check({ locales: more }).faults).toEqual([
+        says(`${BUTTON}.settings.label`, '"made_up:open" in de.json is empty or over 200'),
+      ]);
+    }
+    const fits = { en: words(), de: { made_up: { open: 'x'.repeat(200) } } };
+    expect(check({ locales: fits }).faults).toEqual([]);
+  });
+
   it('with a map of languages written out', () => {
     for (const map of [{ en: 'Open' }, { de: 'Auf' }, { en: 'Open', 'ar-XB': 'x' }])
       expect(wrong(({ button }) => (button.settings.label = map))).toContainEqual(
@@ -343,6 +365,10 @@ describe('the made-up file', () => {
     expect(wrong(({ words }) => Object.assign(words, { visibleWhen: {} }))).toEqual([
       says(WORDS, 'invalid_condition'),
     ]);
+    for (const lists of [{ children: {} }, { children: [], slots: {} }])
+      expect(wrong(({ words }) => Object.assign(words, lists))).toEqual([
+        says(WORDS, 'invalid_shape'),
+      ]);
     expect(wrong(({ page }) => delete page.vars)).toEqual([says('pages[0]', 'invalid_shape')]);
     expect(wrong(({ page }) => page.root.children.push(null))).toContainEqual(
       says('pages[0].root.children[3]', 'no block'),
@@ -356,6 +382,10 @@ describe('the made-up file', () => {
     expect(wrong(({ words }) => (words.v = 2))).toEqual([says(`${WORDS}.v`, 'version 1 only')]);
     expect(naming({ broken: true }, { v: 1 })).toEqual([
       says(`${WORDS}.settings`, 'cannot read settings of version 1'),
+    ]);
+    // Brought up to date without an error, and still nothing the block accepts.
+    expect(naming({ refused: true }, { v: 1 })).toEqual([
+      says(`${WORDS}.settings.refused`, 'refuses this (made up)'),
     ]);
   });
 
@@ -439,6 +469,32 @@ describe('the made-up file', () => {
     expect(open({ do: 'runWorkflow', workflowId: STRANGE })).toContainEqual(
       says(`${BUTTON}.on.click`, 'of one tenant'),
     );
+  });
+
+  it('with such an action after an operation (design 4.4, `then`)', () => {
+    const after = (then: Loose) =>
+      wrong(({ button }) => {
+        button.on.click = { do: 'runOperation', operation: 'made.save', then };
+      });
+    // The page format does not know this action yet and says so; that is not asked here.
+    const strange = after({ do: 'openDrawer', pageId: STRANGE });
+    expect(strange).toContainEqual(
+      says(`${BUTTON}.on.click.then.pageId`, 'is no page of this file'),
+    );
+    expect(strange).not.toContainEqual(expect.stringContaining('an id of a tenant'));
+    expect(after({ do: 'openPage', pageId: good().pages[1].id })).toContainEqual(
+      says(`${BUTTON}.on.click.then`, '"openPage" does not reach'),
+    );
+  });
+
+  it('with an action that gives a drawer what the drawer does not declare', () => {
+    const give = (name: string) =>
+      wrong(({ button, side }) => {
+        side.params = [{ name: 'module', type: 'text' }];
+        button.on.click.params = { [name]: { value: 'shell' } };
+      });
+    expect(give('module')).toEqual([]);
+    expect(give('modul')).toEqual([says(`${BUTTON}.on.click.params.modul`, 'declares no "modul"')]);
   });
 
   it("with an id of a tenant or a template, also as a member's name or inside a text", () => {
