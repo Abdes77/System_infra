@@ -358,6 +358,26 @@ describe('the states of the field', () => {
     expect(text()).not.toContain(tx('plansPage.prices.failed'));
   });
 
+  it('read again when staff come back to the tab: a new price is there, one that is gone is unread', async () => {
+    stored = [];
+    await draw();
+    await openNew();
+    await choosePlan('small');
+    await click(radio('p-own'));
+    const back = async () => {
+      await act(async () => window.dispatchEvent(new Event('visibilitychange')));
+      await settle();
+    };
+    prices.small = pricesOf('small', [USED, OWN, ready('p-new', 600)]);
+    await back();
+    expect(radios().map((r) => r.value)).toEqual(['', 'p-used', 'p-own', 'p-new']);
+    expect(chosen()).toBe('p-own');
+    prices.small = pricesOf('small', [USED]);
+    await back();
+    expect(chosen()).toBeUndefined();
+    expect(pays()).toBe(p('unread'));
+  });
+
   it('no payment key, or no finished price: why there is no choice', async () => {
     stored = [];
     prices.small = pricesOf('small', [USED, OWN], { mode: null });
@@ -609,6 +629,24 @@ describe('somebody else saved meanwhile', () => {
     ]);
     expect(again.values).toMatchObject({ planKey: 'large', priceId: '' });
   });
+
+  it.each(['draft', 'active'] as const)(
+    'a plan I chose keeps the price I read beside it when they chose the same plan with a price (%s)',
+    async (status) => {
+      stored = [offer({ id: 'd1', family: 'd1', code: 'winter-fair', status: 'draft' })];
+      await draw();
+      await openOffer('winter-fair');
+      await choosePlan('large');
+      expect(pays()).toBe(p('paysPlan', { price: words('€40.00 (EUR)') }));
+      newer({ status, planKey: 'large', ...at(LARGE_OWN) });
+      await saveDraft();
+      expect(chosen()).toBe('');
+      expect(pays()).toBe(p('paysPlan', { price: words('€40.00 (EUR)') }));
+      expect(text()).toContain(tx('pageParts.newest', { value: words('€30.00 (EUR)') }));
+      await (status === 'draft' ? saveDraft() : save());
+      expect(lastSaved()).toMatchObject({ planKey: 'large', priceId: null, expectedVersion: 'v2' });
+    },
+  );
 
   it('their plan comes with their price: one I chose was of the plan before, and that is said', async () => {
     stored = [DRAFT];

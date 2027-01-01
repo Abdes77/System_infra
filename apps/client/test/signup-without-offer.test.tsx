@@ -300,11 +300,19 @@ describe('/signup without the offer', () => {
     expect(accessProblems(host)).toEqual([]);
   });
 
-  it('what another user kept in this tab is not read', async () => {
+  it('what another user kept in this tab is not read, and the offer was refused to them', async () => {
     keep({ offer: 'spring-offer', plan: 'secret', seats: 9 }, 'u-b');
     await open(WITHOUT);
-    expect(stub.terms.mock.calls).toEqual([[{ seats: 1, withoutOffer: true }]]);
+    expect(stub.terms).toHaveBeenLastCalledWith({ seats: 1 });
     expect(text()).not.toContain('secret');
+    expect(alerts()).toEqual([]);
+    expect(replace.mock.calls).toEqual([['/signup']]);
+  });
+
+  it('a tab that kept nothing goes by the address alone', async () => {
+    await open(WITHOUT);
+    expect(stub.terms.mock.calls).toEqual([[{ seats: 1, withoutOffer: true }]]);
+    expect(alerts()).toEqual([tx('offerGone')]);
   });
 
   it('right to left, every text from the catalog', async () => {
@@ -349,11 +357,21 @@ describe('the choice in the address', () => {
 });
 
 describe('an offer whose own price cannot be charged', () => {
-  it.each([14, null])('without a card, %s days: said, and it cannot be confirmed', async (days) => {
-    const none = { ...answer({ seats: 1 }), offer: { ...OFFER, days }, price: null, total: null };
-    stub.terms.mockResolvedValue({ ...none, unsold: true });
+  it.each([
+    [false, 14],
+    [false, null],
+    [true, 14],
+  ])('card %s, %s days: said, and it cannot be confirmed', async (cardRequired, days) => {
+    const offer = { ...OFFER, days, cardRequired };
+    stub.terms.mockResolvedValue({
+      ...answer({ seats: 1 }),
+      ...{ offer, price: null, total: null, unsold: true },
+      after: { kind: cardRequired ? 'charged' : 'read_only' },
+    });
     await open('/signup?offer=spring-offer');
     expect(terms()).toContain(tx('offerUnsold'));
+    // The plan itself may well be sold: nothing is said against it.
+    expect(terms()).not.toContain(tx('planUnpayable'));
     // Nothing is promised of what cannot begin.
     expect(terms()).not.toContain(tx('noPriceNow'));
     expect(terms()).not.toContain(tx('unpaidLater'));

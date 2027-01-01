@@ -7450,7 +7450,7 @@
         "noKey": "No payment key is set on this server, so no price can be chosen here.",
         "noLines": "This plan has no finished price to choose from.",
         "otherMode": "Belongs to the other mode: not sold on this server",
-        "nobody": "Nobody can take the offer at this price, and a company on its trial cannot pay. Choose another price, or make this one active at Stripe again.",
+        "nobody": "Nobody can take the offer at this price, and a company on its trial cannot pay. Choose another price; one that is archived can also be made active at Stripe again.",
         "toPlan": "See and make prices on the plan's page (opens in a new tab)"
       },
       "held_zero": "{{count}} places held by open payment pages",

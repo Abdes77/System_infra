@@ -13,11 +13,12 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 | S04a, the database (`4240`) | **done**, reviewed | goes out only after `4202` |
 | S04b, the signup | **done**, reviewed with a second look | |
 | S04c, staff's save with a price | **done**, reviewed | |
-| S05 to S08 | S05 is next | S02, S04b; the whole of TOF1 and TOF2 |
+| S05 | **done**, reviewed (`autobuild/reports/TOF3S05.review.md`) | |
+| S06 to S08 | S06 is next | the whole of TOF1 and TOF2 |
 | S09 to S11 | wait | the second part of TUI26 (S04b) and TOF1's `5998`; the numbers 6190 to 6199 are given |
 | S12 | waits | all |
 
-- **Owed:** one whole run over S01, S03a and S04a on GitHub, through the one draft pull request of this branch (order 1031). `running.test.ts` once more when `5998` is in the branch.
+- **Owed:** one whole green run over S01 to S05 on GitHub, through the one draft pull request of this branch (order 1031). `running.test.ts` once more when `5998` is in the branch.
 - **What S03b builds beyond its brief:** every later payment page takes the place again before it is made; a page for staff of the places held comes with S02 or S05. The chain session has the rest by message.
 - **Local databases:** `4201`, `4240` and `4242` were changed in place: drop `erp_test`, `erp_multi_*`, `erp_moved_*`, `erp_tpl_*` and run `pnpm db:setup` after a pull.
 - **Release:** S09a, S09ab and S09b of TOF1 go into `main` together, and with them what of TOF3 stands on them. `4240`, `4242`, `4243` and `4244` go out only together with the server of S03b.

@@ -23,6 +23,7 @@ import {
   forgetAsked,
   issuesOf,
   keepAsked,
+  keptByAnother,
   type NextStep,
   nextStepOf,
   readAsked,
@@ -267,7 +268,7 @@ export function SignupPage({
 
   /**
    * The form for `user`, or for nobody yet, instead of the one before: of theirs nothing stays, the
-   * address does.
+   * address does. Not an offer that was refused: that was to the one before, and the next one may have it.
    */
   const handOver = useCallback(
     (user: Account | undefined) => {
@@ -275,7 +276,12 @@ export function SignupPage({
       setEmail(user?.email ?? null);
       question.current += 1;
       forgetAsked();
-      fill(address.current);
+      const { withoutOffer: refused, ...others } = address.current;
+      if (refused) {
+        address.current = others;
+        router.history.replace(signupHref(others, false));
+      }
+      fill(others);
       setName('');
       setSubdomain('');
       setSubdomainEdited(false);
@@ -283,7 +289,7 @@ export function SignupPage({
       setChanged(false);
       resetTerms();
     },
-    [fill, resetTerms],
+    [fill, resetTerms, router],
   );
 
   /**
@@ -293,7 +299,9 @@ export function SignupPage({
   const enter = useCallback(
     (user: Account | null | undefined) => {
       if (!user) return setStep('unreachable');
-      if (owner.current === undefined) {
+      if (owner.current === undefined && keptByAnother(user.id)) {
+        handOver(user);
+      } else if (owner.current === undefined) {
         owner.current = user.id;
         setEmail(user.email);
         if (!named) fill(askedOf({ ...readAsked(user.id), ...address.current }));

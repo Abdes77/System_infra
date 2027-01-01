@@ -269,7 +269,7 @@ export const choiceOf = (field: keyof OfferValues): keyof typeof UNDER | undefin
 
 /**
  * The values of the form after `stale` (what was typed stays, the rest is the newest), the fields
- * typed until now,and whether a typed one had to go. A choice and the fields under it stay
+ * typed until now, and whether a typed one had to go. A choice and the fields under it stay
  * together: where the newest has the other answer, all of them stay as they were typed, so that nothing
  * typed is hidden and then not sent. An offer that is published by now has its fixed fields as they
  * were published: no save could change them. A price is one of its plan, so it goes with the plan that
@@ -291,9 +291,10 @@ export function afterStale(
   const fixed: readonly (keyof OfferValues)[] = isPublished(newest) ? FIXED : [];
   const all = [...new Set([...before, ...changedFields(typed, opened)])];
   const otherPlan = typed.planKey !== next.planKey;
-  const planStays = all.includes('planKey') && !fixed.includes('planKey');
+  const planStays = all.includes('planKey') && !(otherPlan && fixed.includes('planKey'));
   const withPlan = new Set(all);
-  if (otherPlan && planStays) withPlan.add('priceId');
+  // Also where they chose the same plan: the plan's price was read beside it, and theirs is said there.
+  if (planStays) withPlan.add('priceId');
   else if (otherPlan) withPlan.delete('priceId');
   const mine = [...withPlan].filter((field) => !fixed.includes(field));
   const together = (Object.keys(UNDER) as (keyof typeof UNDER)[])

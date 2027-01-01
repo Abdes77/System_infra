@@ -64,6 +64,18 @@ export function signupHref(asked: Asked, cancelled: boolean): string {
 
 const ASKED_KEY = 'signup.asked';
 
+/** Whether what is kept in this tab is another user's than `user`. Nothing kept says nothing. */
+export function keptByAnother(user: string): boolean {
+  try {
+    const kept = JSON.parse(window.sessionStorage.getItem(ASKED_KEY) ?? 'null') as {
+      user?: unknown;
+    } | null;
+    return kept !== null && kept.user !== user;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * What `user` kept in this tab; empty when there is nothing or the storage cannot be used. The
  * copy of another user, or of nobody known, is dropped (as in `views/billing/kept.ts`).

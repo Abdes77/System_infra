@@ -21,10 +21,10 @@ Red first: apps/admin/test/offer-price.test.tsx: 48 failed, no field "Price". ap
 ## Rules
 
 - **What is read is what is sent.** With another plan the choice goes back to the plan's price and says so. The choices are the answer for the plan in the form; a late one for the plan before is not drawn. An untouched price goes back as it was, also when the prices cannot be read.
-- **After `stale`** a price goes with the plan that stays: my plan never gets their price, and their plan comes with theirs.
+- **After `stale`** a price goes with the plan that stays: a plan I chose keeps the price I read beside it, also when they chose the same plan with a price (theirs is said at the field), and their plan comes with theirs.
 - **A price that is archived, different or gone at Stripe, or of the other mode,** says so at its choice, in the form of the offer that has it, and in the list for a running offer. One question for each plan that has such an offer; the list does not wait for it.
 - **Places:** counted by the conditions of `platform.offer_places_left` and compared with it in a test; without a limit zero; numbers only.
-- **Without the offer:** the address holds only `withoutOffer`; the plan and the seats come from the copy the tab kept for that user. A plan that only the offer opened: said, and no way on.
+- **Without the offer:** the address holds only `withoutOffer`; the plan and the seats come from the copy the tab kept for that user. A plan that only the offer opened: said, and no way on. The refusal is of one person: when another one signs in on the page, the choice goes from the form and the address.
 - **An offer that is `unsold`** cannot be confirmed, with a card or without. A plan without a price still can, where no card is needed.
 
 ## Deviations
@@ -48,8 +48,10 @@ Red first: apps/admin/test/offer-price.test.tsx: 48 failed, no field "Price". ap
 
 Runs on the final code: `apps/admin/test` 2,083 passed; `apps/client/test/signup*`, `packages/server-admin/test/trials` and `test/plans`, `packages/i18n`, `packages/api-contract`, `packages/api-contract-admin`, `tools/kpi` and six files of `packages/server` 3,218 passed; typecheck, lint, check and `frozen.mjs` exit 0.
 
+After the review (`TOF3S05.review.md`), joined with TOF1S09ab: the tests of the signup pages, of `/trials`, of the catalogs and of the two staff procedures 745 passed; `tsc` of both apps, `pnpm check` and `frozen.mjs` exit 0; the browser test 16.9 s, twice. Red before the review's repairs: 6 cases.
+
 Browser time: 18.3 s
-Floor: 66
+Floor: 75
 
 Deploy: no migration. The servers before the pages, or together: a page of staff on an older server shows no count of offers and no places, and a signup page on an older server sends `withoutOffer` to one that has it since S04b. The limits of `TOF3S04c` stay: no offer gets a price before its server runs everywhere.
 
