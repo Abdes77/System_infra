@@ -88,6 +88,9 @@ const ENTRY_FUNCTIONS = [
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
   'configuredDatabaseIds',
+  // TUP1S11 (TUP5-F6): one fixed update of the one row of `personal_users` of the given user, for the
+  // tenant of the given transaction, which takes the note `gone_since` off; opens nothing.
+  'countLeavingAnew',
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
   // with node:crypto, the additional data); they reach no database.
   'credentialAad',

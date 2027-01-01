@@ -15,7 +15,7 @@
 // step cookie, enrolment and notices live in ./signin-hooks.ts and ./signin-step.ts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
-import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
+import { authDb, countLeavingAnew, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
@@ -157,6 +157,22 @@ interface VerificationReader {
 }
 
 const appDomain = (): string => domainOf('localhost');
+
+/**
+ * Records a membership the library has written. In the same transaction the person's own things are
+ * no longer counted as those of somebody who left, so their 30 days begin anew when they leave again,
+ * also when no run of the sweep meets them before (../personal/sweep.ts). Every way in that goes
+ * through the library comes here; a restore writes memberships itself and does the same.
+ */
+function recordJoining(
+  member: { id: string; organizationId: string; userId: string },
+  actor: RequestActor,
+): Promise<void> {
+  const { id, organizationId, userId } = member;
+  return recordChange(organizationId, actor, 'member.add', id, { userId }, (tx) =>
+    countLeavingAnew(tx, userId),
+  );
+}
 
 /** The environments that run only on a developer's machine or in CI, never hosted. */
 export const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
@@ -860,13 +876,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             });
           },
           async afterAddMember({ member, user }) {
-            await recordChange(
-              member.organizationId,
-              await currentActor(user.id),
-              'member.add',
-              member.id,
-              { userId: member.userId },
-            );
+            await recordJoining(member, await currentActor(user.id));
           },
           async afterUpdateMemberRole({ member, user }) {
             await recordChange(
@@ -972,9 +982,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               invitation.id,
               { email: invitation.email },
             );
-            await recordChange(member.organizationId, actor, 'member.add', member.id, {
-              userId: member.userId,
-            });
+            await recordJoining(member, actor);
             // The invitation named tenant roles: the new member gets them, and the library's
             // own role of the member goes back to a name it knows. Only while this membership
             // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get

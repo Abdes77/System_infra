@@ -2,7 +2,7 @@
   "version": 1,
   "hash": "sha256",
   "files": {
-    "docs/contracts/configuration.md": "1b44ebd54682618bd9701e5ac57737dff4e349c05a44affaac1c08a2511c3863",
+    "docs/contracts/configuration.md": "ba6c4d44cfd685f3e81b8042cbffd172756f360e713f24f23961ee6348e0f596",
     "docs/contracts/permissions.md": "eb01fda63e010789206c7907f451afe50755f513b3a817928e30dd3ba0a528d9",
     "docs/contracts/records.md": "325c319b08ab359315ff8e22a06720262a7fd526c96a9647c3756a88f814eb22",
     "docs/contracts/tenancy.md": "a7f1e53c29fb51d52f20e00c0a23d349fa3514178260d1f9d6dbe0cf0b15742e",
