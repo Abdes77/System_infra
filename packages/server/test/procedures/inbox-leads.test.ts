@@ -713,7 +713,23 @@ describe('inbox.leads.suggestions.list', () => {
 });
 
 describe('who may decide on a pair', () => {
-  it('both leads are readable, else NOT_FOUND, and both may be updated, else FORBIDDEN', async () => {
+  /** Every way to decide on a pair, each refused with `want`. */
+  const decisions = (id: string, keepId: string, mergeId: string) =>
+    [
+      ['inbox.leads.suggestions.accept', { id, keepId }],
+      ['inbox.leads.suggestions.dismiss', { id }],
+      ['inbox.leads.merge', { keepId, mergeId }],
+      ['inbox.leads.merge', { keepId: mergeId, mergeId: keepId }],
+    ] as const;
+  const none = async (
+    as: Member,
+    want: 'NOT_FOUND' | 'FORBIDDEN',
+    of: [string, string, string],
+  ) => {
+    for (const [path, input] of decisions(...of)) await refused(path, input, want, as);
+  };
+
+  it('both leads are readable, else NOT_FOUND', async () => {
     const [x, y, mail] = [await onTest(), await onTest(), await byEmail()];
     const pair = await suggest(x, y);
     const mixed = await suggest(x, mail);
@@ -722,20 +738,6 @@ describe('who may decide on a pair', () => {
       (await receive(otherChannel, testMessage(), o)).leadId,
     ] as const;
     const foreign = await suggest(...inOther, 'shared_channel_key', o);
-    const decisions = (id: string, keepId: string, mergeId: string) =>
-      [
-        ['inbox.leads.suggestions.accept', { id, keepId }],
-        ['inbox.leads.suggestions.dismiss', { id }],
-        ['inbox.leads.merge', { keepId, mergeId }],
-        ['inbox.leads.merge', { keepId: mergeId, mergeId: keepId }],
-      ] as const;
-    const none = async (
-      as: Member,
-      want: 'NOT_FOUND' | 'FORBIDDEN',
-      of: [string, string, string],
-    ) => {
-      for (const [path, input] of decisions(...of)) await refused(path, input, want, as);
-    };
     await none(ws.mover, 'NOT_FOUND', [mixed, x, mail]);
     await none(ws.members.limited, 'NOT_FOUND', [pair, x, y]);
     const theirs = await footprint(other);
@@ -743,7 +745,11 @@ describe('who may decide on a pair', () => {
     await refused('inbox.leads.merge', { keepId: x, mergeId: inOther[0] }, 'NOT_FOUND');
     await refused('inbox.leads.suggestions.dismiss', { id: 'no id' }, 'NOT_FOUND');
     expect(await footprint(other)).toEqual(theirs);
+  });
 
+  it('both may be updated, else FORBIDDEN', async () => {
+    const [x, y] = [await onTest(), await onTest()];
+    const pair = await suggest(x, y);
     await none(ws.members.viewer, 'FORBIDDEN', [pair, x, y]);
     // The right on one of the two is not enough, whichever it is.
     const { sales } = ws.members;
