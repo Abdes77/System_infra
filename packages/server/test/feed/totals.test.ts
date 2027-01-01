@@ -9,9 +9,10 @@
 // The memory is this file's own (`setTotalsMemoryForTests`, which isolates the file): its clock
 // is moved by the test, never slept on, and it counts the computations per tenant from the key,
 // whose first part is the tenant id. Only this file's own tenants are asserted on. The cases that
-// wait for a poll to see a write (`settle`, `pollUntil` at most 10 s) name their own limit of 15 s.
+// wait for a poll to see a write (`settle`) name their own limit: a write is seen once the other files'
+// open transactions have ended (`HORIZON_MS`).
 import { commitVersion } from '@erp/config/server';
-import { pollUntil } from '@erp/db/testing';
+import { HORIZON_CASE_MS, HORIZON_MS, pollUntil } from '@erp/db/testing';
 import { createTotalsMemory, type TotalsMemory, type TotalsResult } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { accessFor, setTotalsMemoryForTests } from '../../src/context.ts';
@@ -27,8 +28,8 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 
-const WAIT_MS = 10_000;
-const CASE_MS = 15_000;
+/** A case waits at most twice. */
+const CASE_MS = HORIZON_MS + HORIZON_CASE_MS;
 const actor = { userId: null, staffId: null, requestId: 'feed-totals-test' };
 const COUNT = { typeId: DEAL, measures: [{ fn: 'count' }] };
 
@@ -151,7 +152,7 @@ async function writeElsewhere(ws: Workspace, m: Member): Promise<void> {
 }
 
 /**
- * Waits (at most `WAIT_MS`) until a poll of `changes.since` refreshed the feed's heads past the
+ * Waits (at most `HORIZON_MS`) until a poll of `changes.since` refreshed the feed's heads past the
  * tenant's last write: the head the totals memory compares with is then that write's tick.
  */
 async function settle(ws: Workspace): Promise<void> {
@@ -169,7 +170,7 @@ async function settle(ws: Workspace): Promise<void> {
     cursor = res.data.cursor as string;
     const head = feedHeads.headOf(ws.tenantId);
     return tick === null || (head !== null && head >= tick);
-  }, WAIT_MS);
+  }, HORIZON_MS);
 }
 
 describe('records.totals on a tenant with changes.feed', () => {

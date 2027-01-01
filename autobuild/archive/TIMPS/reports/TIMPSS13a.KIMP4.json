@@ -1,0 +1,16 @@
+{
+ "id": "TIMPSS13a",
+ "what": "KIMP4",
+ "head": "9adaaa844206eef9e894bcccff3b17b977935653",
+ "files": {},
+ "mark": "4a6d85fbee886eb9bc395d289223ffac3086855a224c2c533b06f15d72a8a59f",
+ "startedAt": 1798799933714,
+ "seconds": 279,
+ "exit": 0,
+ "tenants": {
+  "before": 152,
+  "after": 3
+ },
+ "log": ".tmp/timps-TIMPSS13a-KIMP4.log",
+ "changedDuring": []
+}

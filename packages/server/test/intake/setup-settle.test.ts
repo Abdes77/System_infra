@@ -920,6 +920,24 @@ describe('generated set-ups', () => {
       other: 'new',
     });
   });
+
+  it('fits: an option whose id or label no answer can carry leaves the plan one that holds', () => {
+    const live = DOC.objects as unknown as LiveObject[];
+    const options = [
+      { key: '__proto__', label: 'New', order: 0 },
+      { key: '13', label: 'Won', order: 1, outcome: 'won' as const },
+    ];
+    const wish: WishField = {
+      ...{ key: 'x_step', owner: { typeId: ID.site }, label: 'Phase', type: 'text' },
+      ...{ role: 'stage', options },
+    };
+    const wishes: Wishes = { language: 'en', types: [], fields: [wish], options: [] };
+    const items = proposeSetup(wishes, live, { types: {} }, newId);
+    const plan = sites(fills('Step', newField('x_step', 'Phase')));
+    const { transform } = placeOf(settledOf(plan, { items, wishes }, live));
+    if (transform?.kind !== 'choice') throw new Error('no choice');
+    expect(Object.keys(transform.map).sort()).toEqual(['13', 'New', 'Won']);
+  });
 });
 
 describe('the keys of the plan', () => {

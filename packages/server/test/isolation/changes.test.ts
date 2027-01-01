@@ -37,7 +37,7 @@ import './faults.ts';
 import { type Change, commitChange, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
-  HORIZON_CASE_MS as CASE_MS,
+  HORIZON_CASE_MS,
   HORIZON_MS,
   pollUntil,
   tenantDatabases,
@@ -92,6 +92,8 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
 );
 
 const WAIT_MS = 10_000;
+/** A case waits for the horizon twice at most. */
+const CASE_MS = HORIZON_MS + HORIZON_CASE_MS;
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const seedActor = { userId: null, staffId: null, requestId: 'k1-changes-seed' };
 /** A role of both tenants (the same id): reads and creates deals, reads only the deals it owns. */

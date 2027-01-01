@@ -1,0 +1,25 @@
+{
+ "id": "TIMPSS13a",
+ "what": "KIMP5",
+ "head": "9adaaa844206eef9e894bcccff3b17b977935653",
+ "files": {},
+ "mark": "4a6d85fbee886eb9bc395d289223ffac3086855a224c2c533b06f15d72a8a59f",
+ "startedAt": 1798800212665,
+ "seconds": 1260,
+ "exit": 0,
+ "tenants": {
+  "before": 152,
+  "after": 3
+ },
+ "log": ".tmp/timps-TIMPSS13a-KIMP5.log",
+ "changedDuring": [],
+ "reading": {
+  "value": {
+   "loadMinutes": 19.26,
+   "previewMinutes": 0.21
+  },
+  "target": "100000 records of three types with references and money: load <= 60 min, preview <= 10 min; the second preview of 250000 staged rows without a transaction over 5 s",
+  "pass": true,
+  "detail": "100000 records (5000 written twice for their own reference): load 19.26 min (1155.8 s, 86.5 records a second), preview 0.21 min (12.6 s); of the load prepare 52.1 s, import 897.5 s, settle 202.7 s, verify 3.1 s, of all that 373.3 s waiting in the queue; 0 runs of jobs failed; 250000 staged rows: first preview 33.7 s, second 41.7 s, no transaction over 2500 ms, 0 runs failed; 4 CPUs (Intel(R) Xeon(R) Processor @ 2.10GHz), PostgreSQL fsync off, synchronous_commit off"
+ }
+}
