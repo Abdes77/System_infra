@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T14:00:36.521Z",
+   "beat": "2027-01-01T14:35:32.016Z",
    "slots": 10,
-   "read": 1491
+   "read": 1501
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -271,12 +271,6 @@
    "branch": "claude/final-build-timps2-f",
    "from": "d"
   },
-  "TIMPS": {
-   "chain": "e",
-   "at": "2026-12-31T21:34:49.527Z",
-   "branch": "claude/final-build-timps-e",
-   "from": "d"
-  },
   "TIMPU": {
    "chain": "e",
    "at": "2026-12-31T21:34:46.819Z",
@@ -508,14 +502,6 @@
    "chain": "f",
    "deploy": "platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60",
    "at": "2027-01-01T11:43:51.972Z"
-  },
-  {
-   "pr": 385,
-   "what": "Chain E's bundle 7: TIMPS (loading an import, key off), repaired chance tests, keeper-61",
-   "branch": "claude/friendly-knuth-ssi1kl",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2027-01-01T12:29:24.721Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",

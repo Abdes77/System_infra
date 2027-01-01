@@ -1530,7 +1530,6 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
 2. Pull request 346, TUI26, chain f. Deploy: platform 5999 before the servers; lifecycle.auto_delete stays off
 3. Pull request 359, TWS1, chain f. Deploy: platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60
-4. Pull request 385, Chain E's bundle 7: TIMPS (loading an import, key off), repaired chance tests, keeper-61, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -1556,7 +1555,6 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TBLK2: chain f, since 2026-12-31T13:16Z
 - TBLK3: chain e, since 2026-12-31T21:12Z
 - TBLK4: chain e, since 2026-12-31T21:12Z
-- TIMPS: chain e, since 2026-12-31T21:34Z
 - TIMPS2: chain f, since 2026-12-31T13:12Z
 - TIMPSC: chain e, since 2026-12-31T21:34Z
 - TIMPU: chain e, since 2026-12-31T21:34Z
@@ -1586,7 +1584,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1501; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1501; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1501; 14 places
-- e: last heard from 2027-01-01T14:00Z, orders read 1491 of 1501; 10 places
+- e: last heard from 2027-01-01T14:35Z, orders read 1501 of 1501; 10 places
 - f: last heard from 2027-01-01T14:22Z, orders read 1501 of 1501; 27 places
 
 ## Held by the owner
