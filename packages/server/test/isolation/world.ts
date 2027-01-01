@@ -3236,6 +3236,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.tenant_operations x where x.tenant_id = $1::uuid',
     ],
+    // Staff code alone writes it; the making of a signup or a workspace asks it for a name (6011).
+    'platform.deletion_certificates': [
+      'x::text',
+      'platform.deletion_certificates x where x.tenant_id = $1::uuid',
+    ],
     'platform.payment_accounts': [
       'x::text',
       'platform.payment_accounts x where x.tenant_id = $1::uuid',
