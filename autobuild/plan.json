@@ -715,7 +715,6 @@
         "effort": "high"
       },
       "checks": [
-        "node autobuild/steps/timpvw-gate.mjs green C TIMPVWS04a",
         "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/(from|gone|collector|object|save|outcome)\\.ts$' '^packages/server/test/intake/connected/(changes\\.test|kit)\\.ts$'",
         "node autobuild/steps/timpvw-gate.mjs report TIMPVWS04a 'Rule 14:' 'Deviations:' 'Skipped:'",
         {
@@ -818,6 +817,7 @@
         "effort": "high"
       },
       "checks": [
+        "node autobuild/steps/timpvw-gate.mjs green C TIMPVWS05a",
         "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/lists\\.ts$' '^packages/server/test/intake/connected/(lists|read|stops)\\.test\\.ts$'",
         "node autobuild/steps/timpvw-gate.mjs lines 10 packages/server/test/intake/connected/read.test.ts packages/server/test/intake/connected/stops.test.ts",
         "node autobuild/steps/timpvw-gate.mjs report TIMPVWS05a 'Rule 14:' 'Deviations:' 'Skipped:'",
@@ -932,7 +932,6 @@
         "effort": "high"
       },
       "checks": [
-        "node autobuild/steps/timpvw-gate.mjs green D TIMPVWS05b",
         "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/' '^packages/server/src/procedures/intake/sources\\.ts$' '^packages/server/src/intake/template-profiles\\.ts$' '^packages/server/test/intake/connected/' '^packages/server/test/isolation/(intake\\.test|intake-cases/(connected|connected-job))\\.ts$'",
         "node autobuild/steps/timpvw-gate.mjs lines 3 packages/server/test/isolation/intake.test.ts",
         "node autobuild/steps/timpvw-gate.mjs report TIMPVWS05b 'Rule 14:' 'Deviations:' 'Skipped:' 'Plan changes needed:' 'KIMP20:' 'KIMP22:'",
@@ -1154,7 +1153,7 @@
         "effort": "high"
       },
       "checks": [
-        "node autobuild/steps/timpvw-gate.mjs green E TIMPVWS07",
+        "node autobuild/steps/timpvw-gate.mjs green D TIMPVWS07",
         "node autobuild/steps/timpvw-gate.mjs paths '^packages/server/src/intake/connected/' '^packages/server/src/(procedures/intake/(sources|collect)|intake/template-profiles|intake/propose|jobs/intake-collect|jobs/intake-propose)\\.ts$' '^packages/api-contract/src/contract/intake/sources\\.ts$' '^packages/server/test/intake/connected/' '^packages/server/test/isolation/(intake\\.test|intake-cases/(connected|connected-job|every-procedure))\\.ts$' '^packages/server/test/isolation-inputs/intake\\.ts$' '^autobuild/(FABLE_OWED|FINDINGS)\\.md$' '^docs/THREAT_MODEL\\.md$'",
         "node autobuild/steps/timpvw-gate.mjs owed",
         "node autobuild/steps/timpvw-gate.mjs lines 60 packages/server/test/isolation-inputs/intake.ts packages/server/test/isolation/intake.test.ts packages/server/test/isolation/intake-cases/every-procedure.ts",

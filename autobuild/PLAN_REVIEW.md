@@ -20,9 +20,8 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
    | --- | --- | --- |
    | A | S01 (its run stands: de801fec1, exit 0) | - |
    | B | S02, S03, S05 and the merge of main 44b7b2e62c | S05c |
-   | C | S05c, S04 | S04a |
-   | D | S04a, S05a | S05b |
-   | E | S05b, S05d (a connected address book brings no less than the file) | S07 |
+   | C | S05c, S04, S04a | S05a |
+   | D | S05a, S05b, S05d (a connected address book brings no less than the file) | S07 |
    | F | S07 | you, by `G green F`, before the pause |
    | M | the merge of `main` after the pause | S06 |
    | G | S06, S06a, S06b, S06c | S08 (documents only, so the same run stands at the end; `G green G` once more after its commit) |
@@ -58,3 +57,7 @@ Round 2, the last, brought ten more: the rows counted before a page is written, 
 - **Left out, order 984 point 1** (live connections to eight platforms paused by the owner): the step "names in the place of ids" (only Pipedrive has pipelines) and the halves of S05d for Pipedrive and Jobber.
   Their briefs are kept: `autobuild/steps/PAUSED-names-for-ids.md`, `autobuild/steps/PAUSED-further-addresses-pipedrive-jobber.md`; S08 names both in `docs/HUMAN_TODO.md` as work before the pause ends.
   The other steps are the general path: Pipedrive and the rest stand in them as stand-ins that show what a source can do (lists, users, files, restarts), every key off.
+- **Whole runs after every third step** (the owner, board order 1263; 1214 b: steps of one track that stand on each other may share a run, each with its own review and checks). It replaces the rule in
+  duty 2 that two steps of a group change no common code file, and the old groups C, D and E. Every group still has its green whole run before the next group begins, and a red in it belongs to all its steps.
+- **The first whole run of C**, on 08b0633ad7 (S05c, S04, the merge of main 2efc83bb8f), 1 January 2027: **exit 1**, 175,970 passed, 1 failed: `packages/server/test/billing/webhooks.test.ts`, "a read at
+  Stripe that fails". Not of this track; finding TIMPVW-F1 has its cause. The log is kept as `/tmp/timpvw-C-verify.red1.log`. C stays open until a whole run on S04a's reviewed commit ends with exit 0.
