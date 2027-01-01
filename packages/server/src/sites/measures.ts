@@ -15,7 +15,7 @@ import { platformApi, type SiteMeasure, type SiteMeasureKind } from '@erp/db';
 import { hostnameOf } from '../middleware/host.ts';
 import { keptSiteHost, type SiteRef } from './host.ts';
 
-/** An answer that took longer than this is slow. */
+/** An answer to a GET or HEAD that took longer than this is slow. */
 export const SLOW_MS = 1_000;
 /** The time between two writes of one process. */
 export const MEASURES_EVERY_MS = 30_000;
@@ -33,6 +33,15 @@ const HOUR_MS = 3_600_000;
 
 /** The refusals of the door that speak of a robot, by the header `x-door`. */
 const ROBOT = new Set(['refused', 'too_many', 'proof_needed']);
+/** What the function takes; one row it refuses would take the whole write of every website with it. */
+const KINDS: ReadonlySet<string> = new Set<SiteMeasureKind>([
+  'requests',
+  'errors',
+  'slow',
+  'refused',
+  'failed_entries',
+]);
+const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 /** A count for the hour it is added in. */
 export type SiteCount = Omit<SiteMeasure, 'hour'>;
@@ -115,10 +124,12 @@ export function siteMeasures(deps: MeasuresDeps = {}): SiteMeasures {
     add(counts) {
       const hour = new Date(Math.floor(now() / HOUR_MS) * HOUR_MS).toISOString();
       for (const { tenantId, siteId, kind, count } of counts) {
-        if (!Number.isSafeInteger(count) || count < 1) continue;
+        if (!Number.isSafeInteger(count) || count < 1 || !KINDS.has(kind)) continue;
         const site = `${tenantId}/${siteId}`;
         let rows = kept.get(site);
         if (rows === undefined) {
+          // Looked at once for a website, not for every request.
+          if (!ID.test(String(tenantId)) || !ID.test(String(siteId))) continue;
           if (kept.size >= MEASURES_SITES) {
             noRoom += count;
             continue;
@@ -162,10 +173,11 @@ export const addSiteMeasures = (counts: readonly SiteCount[]): void =>
   processSiteMeasures().add(counts);
 
 /** What one answer counts as. */
-function kindsOf(answer: Response | null, ms: number): SiteMeasureKind[] {
+function kindsOf(request: Request, answer: Response | null, ms: number): SiteMeasureKind[] {
   const kinds: SiteMeasureKind[] = ['requests'];
   if (answer === null || answer.status >= 500) kinds.push('errors');
-  if (ms > SLOW_MS) kinds.push('slow');
+  // A page alone: how long a sending takes is up to its sender, who may send the body slowly.
+  if (ms > SLOW_MS && (request.method === 'GET' || request.method === 'HEAD')) kinds.push('slow');
   if (ROBOT.has(answer?.headers.get('x-door') ?? '')) kinds.push('refused');
   return kinds;
 }
@@ -192,7 +204,9 @@ export function measured(
       const site = siteOf(hostnameOf(request));
       if (site === null) return;
       const { tenantId, siteId } = site;
-      measures.add(kindsOf(answer, ms).map((kind) => ({ tenantId, siteId, kind, count: 1 })));
+      measures.add(
+        kindsOf(request, answer, ms).map((kind) => ({ tenantId, siteId, kind, count: 1 })),
+      );
     } catch {
       // Counting is nobody's reason to lose an answer.
     }

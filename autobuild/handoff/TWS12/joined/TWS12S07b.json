@@ -71,5 +71,26 @@
    "packages/server/test/sites/measures.test.ts": "100644 blob a4357c0656af7d9580ddf96587571c82a796ce88",
    "tools/contract-frozen.json": "100644 blob bfff7571a5fba2a88f8045016613f3bbe0f429a6"
   }
+ },
+ "review": {
+  "commit": "0be565838bfc16157583fe6b0b86c9d92798ff51",
+  "from": "9ac08457f35aef1de2bceb8e28b38629740f444b",
+  "onto": "e72672b8e84e5ce805cb575faf1a22c478dd06fb",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b 0be565838bfc16157583fe6b0b86c9d92798ff51, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on e72672b8e84e5ce805cb575faf1a22c478dd06fb",
+  "commits": [
+   "e1d9e4a224d87164afd11451e5ec9d7311fc286b",
+   "0be565838bfc16157583fe6b0b86c9d92798ff51"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "docs/ARCHITECTURE.md": "100644 blob 0a91bb2cd2f01eaaecfdc99467696832086efba4",
+   "docs/DECISIONS.md": "100644 blob ceafc7f78676b625ed83b856783e1a1c478d3269",
+   "packages/api-contract-admin/src/sites.ts": "100644 blob e7b59f501b711f6302763432ef10ffb8a8bdd89b",
+   "packages/server/src/sites/measures.ts": "100644 blob e7a2f6ef705e0ed8f1fa370a2d9c99a55f3a40d0",
+   "packages/server/test/sites/measures.test.ts": "100644 blob 14c5102483bc0e0f85a3fa54e22e1ed5a7175a45"
+  }
  }
 }

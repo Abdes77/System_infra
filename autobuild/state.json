@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": {
-    "id": "TWS12S07b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "738c21cdb9138b3a072087f39a2777a0a7152e40",
-    "issued": false,
-    "issued_at": "2027-01-01T07:32:52Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -75,12 +66,16 @@
       "review": "applied"
     },
     "TWS12S07b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "rescued": true,
       "flaky_checks": [
         "test -f packages/db/test/site-measures.test.ts && test -f packages/server/test/sites/measures.test.ts && bash autobuild/handoff/TWS12/side.sh packages/server-admin/test/sites packages/server-admin/test/coverage.test.ts packages/api-contract-admin/test packages/server-admin/test/fleet packages/db/test/site-measures.test.ts packages/db/test/security packages/db/test/contract packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/sites/measures.test.ts packages/server/test/sites/app.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete packages/server-admin/test/gate/gate.test.ts packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/revenue/daily.test.ts packages/server-admin/test/experiments/tick.test.ts packages/server-admin/test/automations/part.test.ts packages/server-admin/test/playbooks/work.test.ts packages/server/test/sites/store.test.ts packages/server/test/email/union.test.ts packages/server/test/isolation/jobs.test.ts"
-      ]
+      ],
+      "done_at": "2027-01-01T07:47:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS12S08": {
       "status": "todo",
@@ -145,13 +140,5 @@
     "TWS12S16"
   ],
   "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
-  "runner_started_at": "2026-12-31T21:56:13Z",
-  "last_failure": {
-    "id": "TWS12S07b",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS12S07b.md) says:\nThe step is built and reviewed on the second machine (claude/final-build-tws12-b, 9ac08457f and 0be565838), but the plan protects packages/server/src/sites/host.ts, a file of TWS1, and the step needs one small seam there: `keptSiteHost(hostname)`, which reads the website of a name that is kept already, without asking the database. Without it the numbers of a website would cost one statement more for every made-up host name. The plan has to name this seam or the step has to do without it.",
-    "log": null,
-    "at": "2027-01-01T07:32:35Z"
-  }
+  "runner_started_at": "2026-12-31T21:56:13Z"
 }

@@ -1,5 +1,7 @@
 STATUS: DONE
 
+Package tests: owed, with TWS12S10
+
 Joined: built on the second machine, claude/final-build-tws12-b 9ac08457f35aef1de2bceb8e28b38629740f444b (with the commits below it: 1cb6375d3bf2dd891cecb8ea9a03d642b8869b15, 9c90216242fc406b01209007e7fcab09477494d7), session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on fa3152c6690eb8a597250473e5a2fef81f865986; changed on both sides and put together by Git: packages/server-admin/test/sites/support.ts
 
 # TWS12S07b · The reports for staff, watching all websites, and the seam for making one
@@ -10,6 +12,8 @@ Built on the second machine, on cdcee900.
 
 `bash autobuild/handoff/TWS12/side.sh` with `packages/db/test/` `site-reports` `site-measures` `site-states` `door-marks` `security` `contract`, `packages/server/test/` `isolation/` (`client-functions`, `platform-api`, `definer-temp-types`, `jobs`, `sites`, `sites-door`) `sites` `procedures/sites` `email/union`, `packages/server-admin/test/` `restore/outside` `export-delete` `sites` `fleet` `coverage` `gate/gate` `overrides/no-record-data` `tenant-access` `staff-roles/matrix` `lifecycle` `revenue/daily` `experiments/tick` `automations/part` `playbooks/work`, `packages/api-contract-admin/test`, `tools/kpi/test/` `site-report-page` `sites` `kws9`
 → 140 of 141 files, 5824 of 5825 tests, typecheck, lint and check exit 0. The one: `packages/db/test/site-states.test.ts`, "waits for a tenant that is being deleted", at its 5 s. It looked for the waiting writer in `pg_stat_activity`, where the role may not see another's query, so it always waited its full 200 rounds (3.6 s alone). It now asks `pg_locks` for who waits for this very connection: 41 ms, same assertions, 12 of 12 passed.
+
+After the independent review (`TWS12S07b.review.md`, two repairs in `measures.ts`): the step's list in four runs, 5241 tests passed, then on the final code the touched files 190 passed, typecheck, lint and check exit 0. `slow` is now counted for GET and HEAD alone.
 
 1. **Reports for staff** (`packages/server-admin/test/sites/reports.test.ts`): pages of 50 while new reports come in, none skipped or twice; state, tenant and website; each right alone; hostile text comes back as text; `close` twice and by two at once (the first note stays, `already_done`). No word of a report in an alert, a mail, an audit row, a console line or the company's log.
 2. **The alarm `sites_reported`**: at three senders and not at eight reports of two; at 24 hours and not one second later; it ends when a report is worked off and when the website is stopped.
