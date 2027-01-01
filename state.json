@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T16:10:55.947Z",
+   "beat": "2027-01-01T16:42:37.049Z",
    "slots": 27,
-   "read": 1525
+   "read": 1527
   }
  },
  "homes": {
@@ -201,12 +201,6 @@
    "at": "2026-12-23T02:19:58.255Z",
    "session": "session_01Mqro98d2EH9iyXKNyumGS3"
   },
-  "TWS1": {
-   "chain": "f",
-   "at": "2026-12-31T13:12:18.345Z",
-   "branch": "claude/final-build-tws1-f",
-   "from": "d"
-  },
   "TWS11": {
    "chain": "f",
    "at": "2026-12-31T13:12:21.811Z",
@@ -293,12 +287,6 @@
    "chain": "e",
    "at": "2026-12-31T21:34:52.269Z",
    "branch": "claude/final-build-timpsc-e",
-   "from": "d"
-  },
-  "TUI26": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:46.372Z",
-   "branch": "claude/final-build-tui26-f",
    "from": "d"
   },
   "TIMPVW": {
@@ -486,14 +474,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 389,
-   "track": "TUI26",
-   "branch": "claude/final-build-tui26-f",
-   "chain": "f",
-   "deploy": "platform 6002 and 6005 before the servers; at the release 5990-5999, 6002 and 6005 online in one go, no job that sends mail in between; lifecycle.auto_delete stays off",
-   "at": "2027-01-01T16:04:53.724Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
@@ -12705,6 +12685,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account (chain E) 72 percent of the week at 16:34 UTC, Fable 72; about 2 an hour with seven sessions. TWS12 (12 of 15), TWS3 (8 of 19), TOF1 (S09b reviewed once, in its gate), TOF2 (S10, the last step, in its gate; whole verify green), TOF3 (S05), T12H (S08d). TOF1 to TOF3 land in one. CONDITION for their landing, for 'Build status and roadmap': the feature billing.offers is given to nobody before that release is complete on every server."
+  },
+  {
+   "n": 1527,
+   "at": "2027-01-01T16:42:37.049Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "TUI26 (389) AND TWS1's CLOSING (388) ARE IN MAIN: 13f5841fd8, content exactly 3483ea314a, run 53163040373 green in every job. Of the go-live lists chain F has now TUI02's first part, TUI26 and TWS1 in main. DEPLOY: platform 6002 and 6005 before the servers; on a database that has 5999 without 6002 first read order 1523; 5990 to 5999, 6002 and 6005 in one go otherwise; no new variable; lifecycle.auto_delete stays off. THE LANE IS TWS12's NOW: chain F lands nothing before it. Main's run: I watch it."
   }
  ],
  "parts": {
