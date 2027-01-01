@@ -1,0 +1,294 @@
+diff --git a/autobuild/reports/TOF1S04.md b/autobuild/reports/TOF1S04.md
+new file mode 100644
+index 0000000000..94187eb824
+--- /dev/null
++++ b/autobuild/reports/TOF1S04.md
+@@ -0,0 +1,45 @@
++STATUS: DONE
++Built ahead of the turn, on the unreviewed draft of TOF1S02; not committed.
++
++Browser time: 15.3 s
++Floor: unchanged, +1 test
++
++The time is Playwright's own time of the test run alone, the slowest of three runs (15.3, 10.4, 13.3 s). The machine was shared: tests of another agent ran during at least part of this work, so the figures are measured beside other load.
++
++## Done when
++
++| Item | Command | Result |
++| --- | --- | --- |
++| Alone on a fresh database, three times in a row | `pnpm test:e2e e2e/signup-trial.spec.ts` | 1 passed, three times |
++| Before and after the two named files, which are unchanged | `pnpm test:e2e e2e/plan-and-settings.spec.ts e2e/signup-trial.spec.ts e2e/signup.spec.ts e2e/zz-trial-order.spec.ts` | 7 passed |
++| Red without the terms (by hand) | `TermsView` taken out of `terms-section.tsx` | failed: expected "Total for 2 seats: €20.00 per month", received "What you get and what it costs"; taken back, `cmp` equal |
++| Red when the stand-in gets a customer (by hand) | a `POST /v1/customers` added before the last part | failed: `customers` expected 0, received 1; taken back, `cmp` equal |
++| e2e gate | `node tools/checks/e2e-gate.mjs` | e2e-gate ok |
++| The stand-in's tests | `pnpm test tools/stripe-mock/` | 10 files, 203 tests passed |
++| Typecheck, lint, check | `node tools/verify.mjs --only typecheck`, `lint`, `check` | each `verify: ok` |
++
++Playwright runs files in name order (plan-and-settings, signup-trial, signup). To have the walk also after `signup.spec.ts`, a temporary copy of the new file (`e2e/zz-trial-order.spec.ts`) was part of that run and deleted after it.
++
++Not run: the whole `pnpm verify` (not part of this step), the whole browser suite, and `pnpm test packages/server/test/billing/ packages/server/test/signup/` (the long command of the plan, left to the gate; no server code changed, and another agent uses the shared test database). The plan's three-file browser command was run as part of the four-file run above.
++
++## What was built
++
++- `e2e/signup-trial.spec.ts`: one test along the brief's walk. The offer's values are read from `START_OFFERS[0]`; the plan is its own and is retired with its offer in `finally`.
++- `tools/stripe-mock/server.mjs`: `GET /mock/counts` with its header line; no existing route changed.
++- `tools/stripe-mock/test/counts.test.ts`: its case.
++- `docs/DECISIONS.md`: two lines.
++
++## Seen on the way
++
++- The walk found no fault in the page of TOF1S02.
++- The server log holds `limit.over` lines with key `db.concurrent`. They appear for the workspaces of `plan-and-settings.spec.ts` and `signup.spec.ts` too, so they do not come from this walk; no test failed on them.
++
++Deviations: none from the brief's walk. The counts are compared after `/billing`, and the terms are read with 2 seats (`docs/DECISIONS.md`).
++
++Existing code: no search was needed; nothing generic was written. The test uses the helpers of `e2e/`.
++
++Skipped: none; only the stand-in was used.
++
++## Closing block
++
++For S05: one browser test more (`e2e/signup-trial.spec.ts`), `minPassed` of `test:e2e` not touched. `GET /mock/counts` of the stand-in answers `{ customers, sessions, subscriptions, invoices }`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 6cd7df67cf..f692059ed9 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19266,3 +19266,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TOF1S02 (31 December 2026): `signup-offer-link.test.tsx` and `signup-accounts.test.tsx` answer `signup.terms`, the first also expects `seen`; `e2e/pictures/tui08.shots.ts` answers `signup.terms` for its pictures.
+ - TOF1S02 (31 December 2026): the step after `start` where the offer is gone shows the price without the offer when one was read; a change of the plan (a button, not typing) is asked about at once.
+ - TOF1S02 (31 December 2026): before `start` the form says "Free for N days" and "the workspace turns read-only", after it the step of the code keeps "N days free" and "your workspace becomes read-only", and the offer field is read-only while `start` runs: `e2e/plan-and-settings.spec.ts` waits for those two sentences and then fills "Code", which the form's "Offer code" matches too. Where a card is needed and no price is known, the page does not describe the payment page.
++- TOF1S04 (1 January 2027): the browser walk of the card-less trial sells a public plan of its own that copies `standard`'s limits, seat bounds and features, carries `START_OFFERS[0]` as its plan offer, and is retired at the end; it asks for 2 seats, so that the total differs from the price per seat.
++- TOF1S04 (1 January 2027): the counts of `GET /mock/counts` are compared at the end, after `/billing`, not only after the workspace opened; "own domain left out" is read as the entry "Your own domain" in a list as long as the offer's `featuresOff`.
+diff --git a/e2e/signup-trial.spec.ts b/e2e/signup-trial.spec.ts
+new file mode 100644
+index 0000000000..7be803c60b
+--- /dev/null
++++ b/e2e/signup-trial.spec.ts
+@@ -0,0 +1,148 @@
++// A trial without a card, as a first customer goes through it: the terms before the button, the
++// mailed code, the workspace, the days left on `/billing`, and nothing at the payment service. The
++// offer is the seed's start offer (tools/seed/start-values.mjs), on a public plan of the test's own:
++// an offer on `standard` would change what other files meet, which sign up there and pay.
++import { randomUUID } from 'node:crypto';
++import { expect, test } from '@playwright/test';
++import { literal, psql } from '../tools/db/lib.mjs';
++import { START_OFFERS } from '../tools/seed/start-values.mjs';
++import { call, expectToday, tenantHost, unique } from './helpers';
++import { expectSeen, part } from './plan-pages';
++import { emailedCode, messagesTo } from './ui';
++
++const APP = 'app.localhost:3000';
++const MOCK = 'http://127.0.0.1:12111';
++const db = { db: 'erp_e2e' };
++const offer = START_OFFERS[0] as (typeof START_OFFERS)[number];
++
++/** A public plan as `standard` is, with its features, and on it the start offer field by field. */
++function makePlan(plan: string): void {
++  const { scope, code, days, cardRequired, featuresOff, limits } = offer;
++  psql(
++    `insert into platform.plans (key, name, limits, status, public, sort, seat_min, seat_max)
++       select ${literal(plan)}, ${literal(plan)}, limits, 'active', true, 99, seat_min, seat_max
++         from platform.plans where key = 'standard';
++     insert into platform.plan_features (plan_key, feature_key)
++       select ${literal(plan)}, feature_key from platform.plan_features where plan_key = 'standard';
++     insert into platform.trial_offers
++         (id, scope, code, plan_key, days, card_required, features_off, limits, created_by)
++       values (${literal(randomUUID())}, ${literal(scope)},
++               ${code === null ? 'null' : literal(code)}, ${literal(plan)}, ${Number(days)},
++               ${cardRequired ? 'true' : 'false'},
++               string_to_array(${literal(featuresOff.join(','))}, ','),
++               ${literal(JSON.stringify(limits))}::jsonb, ${literal(randomUUID())});`,
++    db,
++  );
++}
++
++/** Nobody can take the offer or choose the plan any more. */
++function endPlan(plan: string): void {
++  psql(
++    `update platform.trial_offers set status = 'ended' where plan_key = ${literal(plan)};
++     update platform.plans set status = 'retired', public = false where key = ${literal(plan)};`,
++    db,
++  );
++}
++
++/** What the stand-in holds of customers, Checkout sessions, subscriptions and invoices. */
++async function paymentCounts(): Promise<Record<string, number>> {
++  const res = await fetch(`${MOCK}/mock/counts`);
++  expect(res.status).toBe(200);
++  return (await res.json()) as Record<string, number>;
++}
++
++test('a trial without a card starts with its terms and nothing at the payment service', async ({
++  page,
++}) => {
++  test.setTimeout(60_000);
++  // The walk is the one of a card-less trial: the seed's offer has to be one.
++  expect(offer.cardRequired).toBe(false);
++  const plan = unique('zz');
++  const email = `${unique('trial')}@signup.test`;
++  const company = unique('Trial');
++  const subdomain = unique('zz');
++  const host = tenantHost(subdomain);
++  const paymentPages: string[] = [];
++  page.context().on('request', (request) => {
++    if (new URL(request.url()).port === new URL(MOCK).port) paymentPages.push(request.url());
++  });
++  let counts: Record<string, number> = {};
++
++  try {
++    await part(page, 'set-up, sign-in and workspace form', async () => {
++      makePlan(plan);
++      const price = await fetch(`${MOCK}/mock/prices`, {
++        method: 'POST',
++        headers: { 'content-type': 'application/json' },
++        body: JSON.stringify({ lookup_key: plan, unit_amount: 1000 }),
++      });
++      expect(price.status).toBe(200);
++      await page.goto(`http://${APP}/signup?plan=${plan}`);
++      await page.getByLabel('Email').fill(email);
++      await page.getByRole('button', { name: 'Send code' }).click();
++      await page.getByLabel('Code').fill(await emailedCode(email, 0));
++      await page.getByRole('button', { name: 'Continue', exact: true }).click();
++      await page.getByLabel('Workspace name').fill(company);
++      await page.getByLabel('Subdomain').fill(subdomain);
++      await page.getByLabel('Seats').fill('2');
++    });
++
++    await part(page, 'the terms, then the button', async () => {
++      const terms = page.locator('[data-slot="signup-terms"]');
++      await expectSeen(terms.getByRole('heading', { name: 'What you get and what it costs' }));
++      await expect(terms).toContainText('Total for 2 seats: €20.00 per month');
++      await expect(terms).toContainText(`Plan: ${plan}`);
++      await expect(terms).toContainText(new RegExp(`Free for ${offer.days} days?\\.`));
++      await expect(terms).toContainText('No card is needed.');
++      await expect(terms).toContainText('Not included:');
++      await expect(terms.getByRole('listitem')).toHaveCount(offer.featuresOff.length);
++      await expect(terms.getByRole('listitem').filter({ hasText: 'Your own domain' })).toHaveCount(
++        1,
++      );
++      await expect(terms).toContainText(new RegExp(`At most ${offer.limits.seats} users?\\.`));
++      await expect(terms).toContainText(
++        new RegExp(`At most ${offer.limits['records.count']} records?\\.`),
++      );
++      await expect(terms).toContainText('€10.00 per seat and month');
++      await expect(terms).toContainText('Tax is added where it applies.');
++      await expect(terms).toContainText('the workspace turns read-only');
++      counts = await paymentCounts();
++    });
++
++    await part(page, 'the code and the workspace', async () => {
++      const before = messagesTo(email).length;
++      await page.getByRole('button', { name: 'Continue', exact: true }).click();
++      await expectSeen(page.getByRole('button', { name: 'Start the trial' }));
++      await page.getByLabel('Code').fill(await emailedCode(email, before));
++      await page.getByRole('button', { name: 'Start the trial' }).click();
++      await expectToday(page, host, company, 30_000);
++    });
++
++    await part(page, 'billing in the trial', async () => {
++      await page.goto(`http://${host}/billing`);
++      await expect(page.locator('[data-slot="billing-state"]')).toContainText('free trial');
++      await expect(page.locator('[data-slot="trial"]')).toContainText(
++        new RegExp(`\\b${offer.days} days? left`),
++      );
++    });
++
++    await part(page, 'nothing at the payment service', async () => {
++      expect(await paymentCounts()).toEqual(counts);
++      expect(paymentPages).toEqual([]);
++      const me = await call(page, host, 'me.get');
++      const workspace = literal(me.data.tenant.id);
++      // One row of the workspace, and it names no customer.
++      expect(
++        psql(
++          `select count(*), count(stripe_customer_id) from auth.organization where id = ${workspace}`,
++          db,
++        ),
++      ).toBe('1|0');
++      expect(
++        psql(`select count(*) from auth.subscription where reference_id = ${workspace}`, db),
++      ).toBe('0');
++    });
++  } finally {
++    endPlan(plan);
++  }
++});
+diff --git a/tools/stripe-mock/server.mjs b/tools/stripe-mock/server.mjs
+index 436eb4a630..17a770cda5 100644
+--- a/tools/stripe-mock/server.mjs
++++ b/tools/stripe-mock/server.mjs
+@@ -18,6 +18,8 @@
+ //   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
+ //        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
+ //   POST /v1/billing_portal/sessions
++//   GET  /mock/counts   how many customers, Checkout sessions, subscriptions and invoices it
++//          holds: `{ customers, sessions, subscriptions, invoices }`.
+ // Subscription changes (T06BS05; the calls of packages/server/src/billing/stripe.ts):
+ //   POST   /v1/subscriptions/:id   items[0][id|price|quantity], proration_behavior, proration_date:
+ //          changes the item's price and quantity and sends customer.subscription.updated with
+@@ -2666,6 +2668,15 @@ export async function startStripeMock(options = {}) {
+       }));
+       return json(res, 200, sent);
+     }
++    if (req.method === 'GET' && path === '/mock/counts') {
++      const { customers, sessions, subscriptions, invoices } = state;
++      return json(res, 200, {
++        customers: customers.size,
++        sessions: sessions.size,
++        subscriptions: subscriptions.size,
++        invoices: invoices.size,
++      });
++    }
+     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
+     return html(res, 404, page('Not found', '<h1>Not found</h1>'));
+   }
+diff --git a/tools/stripe-mock/test/counts.test.ts b/tools/stripe-mock/test/counts.test.ts
+new file mode 100644
+index 0000000000..a59ee9489a
+--- /dev/null
++++ b/tools/stripe-mock/test/counts.test.ts
+@@ -0,0 +1,44 @@
++// The stand-in's own `GET /mock/counts`: how many objects it holds that a payment would make, so a
++// browser test can see that a way without payment made none.
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { createStripeClient } from '../../../packages/server/src/billing/index.ts';
++import { startStripeMock } from '../server.mjs';
++
++type Mock = Awaited<ReturnType<typeof startStripeMock>>;
++
++let mock: Mock;
++
++beforeAll(async () => {
++  mock = await startStripeMock({ port: 0, deliver: async () => ({ status: 200 }) });
++});
++afterAll(async () => {
++  await mock.close();
++});
++
++const counts = async () => (await fetch(`${mock.url}/mock/counts`)).json();
++
++describe('GET /mock/counts', () => {
++  it('counts customers, Checkout sessions, subscriptions and invoices', async () => {
++    const stripe = createStripeClient({ mockUrl: mock.url });
++    expect(await counts()).toEqual({ customers: 0, sessions: 0, subscriptions: 0, invoices: 0 });
++
++    await stripe.customers.create({ email: 'owner@example.test' });
++    expect(await counts()).toEqual({ customers: 1, sessions: 0, subscriptions: 0, invoices: 0 });
++
++    const price = (await stripe.prices.list({ lookup_keys: ['standard'], limit: 1 })).data[0];
++    const session = await stripe.checkout.sessions.create({
++      mode: 'subscription',
++      line_items: [{ price: price?.id, quantity: 1 }],
++      success_url: 'https://app.erp.test/done',
++    });
++    expect(await counts()).toEqual({ customers: 1, sessions: 1, subscriptions: 0, invoices: 0 });
++
++    await mock.pay(session.id);
++    expect(await counts()).toEqual({
++      customers: mock.state.customers.size,
++      sessions: 1,
++      subscriptions: 1,
++      invoices: mock.state.invoices.size,
++    });
++  });
++});
