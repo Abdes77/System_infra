@@ -2,17 +2,20 @@
 // the values the form was opened with, never one that was answered or read since: when someone else
 // saved or ended the offer in between (`stale`) nothing is overwritten, what was typed stays, every
 // other field gets the newest value, and a typed field that they changed too shows theirs. An offer
-// that was not changed is not sent, unless the save fills in limits that it lacks.
+// that was not changed is not sent, unless the save fills in limits that it lacks. A new offer is
+// kept as a draft or published, which asks first; of a published one a save with other content makes
+// a version, which the drawer says before it, and an earlier version can be offered again.
 import type { TrialOffer, TrialOfferSaveInput } from '@erp/api-contract-admin';
 import { FEATURES } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
-import { Button, Checkbox, Input } from '@erp/ui';
+import { Button, Checkbox, Input, Textarea } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { api, errorCode, issuesOf } from '../../api';
+import { api, errorCode, issuesOf, meQuery } from '../../api';
 import { sameSession } from '../../staff-session';
 import {
   ChoiceRow,
+  ConfirmDialog,
   changedFields,
   conflictReason,
   Field,
@@ -21,7 +24,6 @@ import {
   type IssueText,
   issueKeys,
   issueText,
-  mergeNewest,
   ProblemText,
   REFUSALS,
 } from '../../views/page-parts';
@@ -29,16 +31,32 @@ import { useSameStaff } from '../../views/same-staff';
 import { KNOWN_LIMIT_KEYS, limitHelp, limitName } from '../plans/limit-names';
 import { plansListQuery } from '../plans/queries';
 import {
+  Choices,
+  EarlierVersions,
+  Group,
+  nextOffers,
+  RecordKinds,
+  useOfferName,
+  useWho,
+} from './offer-fields';
+import {
+  afterStale,
+  choiceOf,
+  fieldsUnder,
+  isPublished,
+  languagesOf,
   limitField,
+  makesVersion,
   missingGuards,
   type OfferValues,
   offersQuery,
   openedWith,
   readValues,
   SCOPES,
-  sameOffer,
   storeOffer,
+  WORDS,
 } from './queries';
+import { familyOf, rowsOf } from './versions';
 
 const NS = 'trialsPage';
 const NO_ISSUES: IssueText = { fields: {}, problem: null };
@@ -62,9 +80,12 @@ export function OfferForm({
   offer: TrialOffer | null;
   canWrite: boolean;
   onClose: () => void;
-  onSaved: (who: string) => void;
+  /** What is to be said of the change that was made. */
+  onSaved: (said: string) => void;
 }) {
-  const { t } = useTranslation('admin');
+  const { t, i18n } = useTranslation('admin');
+  const whoIs = useWho();
+  const nameOf = useOfferName();
   const queryClient = useQueryClient();
   const [from, setFrom] = useState(() => openedWith(offer));
   const [values, setValues] = useState(from.values);
@@ -73,30 +94,55 @@ export function OfferForm({
   const [theirs, setTheirs] = useState<Name[]>([]);
   /** The fields typed before a `stale`: a second one must not replace them either. */
   const [mine, setMine] = useState<Name[]>([]);
-  /** The last save was `stale` and the newest values were read after it. */
-  const [newestHere, setNewestHere] = useState(false);
+  /**
+   * The last save was `stale` and the newest values were read after it; `published`: by then the draft
+   * was published, and a field that is fixed since took its value in place of what was typed.
+   */
+  const [newestHere, setNewestHere] = useState<'changed' | 'published' | null>(null);
   // Without the plans no offer can be made: a list that failed is asked for again at each opening.
   const plans = useQuery({ ...plansListQuery(), enabled: open, refetchOnMount: false });
   /** A moment that was typed in part: the field's value is then empty, which would clear it. */
   const until = useRef<HTMLInputElement>(null);
-  const planName = (key: string): string =>
-    plans.data?.plans.find((plan) => plan.key === key)?.name || key;
+  const planList = plans.data?.plans ?? [];
+  const planName = (key: string): string => planList.find((plan) => plan.key === key)?.name || key;
+  // Every offer, for the earlier versions of this one and for what can follow it.
+  // Read at each opening: with a filter on, the table behind the drawer reads another list.
+  const offers = useQuery({ ...offersQuery({}), enabled: open, refetchOnMount: 'always' });
+  const rows = rowsOf(offers.data?.offers ?? []);
+  const ownRow = rows.find((own) => from.offer && familyOf(own.offer) === familyOf(from.offer));
+  const nameOfNext = (family: string): string => {
+    const next = rows.find((other) => familyOf(other.offer) === family);
+    return next ? nameOf(next.offer, planList) : t('trialsPage.unknownOffer');
+  };
+  /** The question before an offer is published; its promise holds the drawer back. */
+  const [asked, setAsked] = useState<Asked | null>(null);
+  /** The earlier version that is to be offered again; kept while its question fades out. */
+  const [again, setAgain] = useState<{ version: TrialOffer; open: boolean } | null>(null);
 
   /** A save got no answer: it may be stored all the same, so an untouched form is sent again. */
   const unsure = useRef(false);
+  /** The first save of a new offer: what was sent, and the ids of what was there before it. */
+  const first = useRef<{ sent: TrialOfferSaveInput; ids: Set<string> } | null>(null);
   const sameStaff = useSameStaff(open);
 
   const save = useMutation({
     mutationFn: async (input: TrialOfferSaveInput) => {
       await sameStaff();
-      return api.trials.offers.save(input);
+      if (input.id !== undefined) return api.trials.offers.save(input);
+      if (!unsure.current) {
+        const there = offers.data?.offers.map((o) => o.id);
+        first.current = there ? { sent: input, ids: new Set(there) } : null;
+      }
+      const made = unsure.current ? await madeBefore(input) : undefined;
+      return api.trials.offers.save(
+        made ? { ...input, id: made.id, expectedVersion: made.version } : input,
+      );
     },
     onMutate: sameSession,
-    onSuccess: (saved, _input, isMine) => {
+    onSuccess: (saved, input, isMine) => {
       if (isMine()) storeOffer(queryClient, saved);
-      onSaved(
-        saved.code ?? saved.email ?? t('trialsPage.everyone', { plan: planName(saved.planKey) }),
-      );
+      const said = { draft: 'savedDraft', active: 'published', ended: 'saved', as: 'saved' };
+      onSaved(t(`trialsPage.${said[input.status ?? 'as']}`, { who: whoIs(saved, planList) }));
     },
     onError: async (error, input) => {
       const reason = conflictReason(error);
@@ -115,41 +161,75 @@ export function OfferForm({
         .fetchQuery({ ...offersQuery({}), staleTime: 0 })
         .catch(() => null);
       // By the offer and not by the version: someone else's change may have made a new one.
-      const newest = answer?.offers.find(
-        (o) => o.id === input.id || (offer !== null && sameOffer(o, offer)),
-      );
+      const newest = rowsOf(answer?.offers ?? []).find(({ versions }) =>
+        versions.some((version) => version.id === input.id),
+      )?.offer;
       if (!newest) return;
       storeOffer(queryClient, newest);
       const next = openedWith(newest);
-      setValues((typed) => mergeNewest(typed, from.values, next.values, mine));
-      setMine((last) => [...last, ...changedFields(values, from.values)]);
+      // Nothing is typed while a save runs: these are the values that were sent.
+      const merged = afterStale(values, from.values, newest, mine);
+      setValues(merged.values);
+      setMine(merged.mine);
       setTheirs((last) => [...last, ...changedFields(next.values, from.values)]);
       setFrom(next);
       unsure.current = false;
-      setNewestHere(true);
+      setNewestHere(merged.fixed ? 'published' : 'changed');
     },
   });
 
-  const submit = (): Promise<unknown> | undefined => {
-    setNewestHere(false);
-    const read = readValues(values, from);
-    const codes: Record<string, string> = 'codes' in read ? read.codes : {};
+  /**
+   * The new offer the first save stored without an answer that came back: this person's own, for whom
+   * and for what that save named, and not there before. It is changed then, and no second one is made.
+   * Anybody else's is left alone: the save is sent as it is, and the server refuses it where it must.
+   * When the list cannot be read the save fails as well, and can be tried again.
+   */
+  async function madeBefore(input: TrialOfferSaveInput): Promise<TrialOffer | undefined> {
+    if (!first.current) return undefined;
+    const { sent, ids } = first.current;
+    const [now, me] = await Promise.all([
+      queryClient.fetchQuery({ ...offersQuery({}), staleTime: 0 }),
+      queryClient.fetchQuery(meQuery()),
+    ]);
+    return now.offers.find(
+      (o) =>
+        !ids.has(o.id) &&
+        o.createdBy === me.staffId &&
+        isFor(o, sent) &&
+        // A published one is fixed: for somebody or something else this is another offer.
+        (o.status === 'draft' || (o.status === 'active' && isFor(o, input))),
+    );
+  }
+
+  /** A refusal is shown by `onError`; the promise only says when it is over. */
+  const send = (input: TrialOfferSaveInput) => save.mutateAsync(input).then(noop, noop);
+  /** `status`: kept as a draft or published; absent for an offer that is published already. */
+  const submit = (status?: 'draft' | 'active'): Promise<unknown> | undefined => {
+    setNewestHere(null);
+    const { input, codes } = readValues(values, from);
     if (until.current?.validity?.badInput) codes.validUntil = 'invalid_date';
-    if ('codes' in read || Object.keys(codes).length > 0) {
+    if (Object.keys(codes).length > 0) {
       const fields = Object.entries(codes).map(([f, code]) => [f, issueKeys(NS, code, f)]);
       setIssues({ fields: Object.fromEntries(fields), problem: ['pageParts.issue.check'] });
       return undefined;
     }
     // `mine`: typed before a `stale`; also where it equalled the newest it is still what is wanted.
     const same = mine.length === 0 && changedFields(values, from.values).length === 0;
-    // An old offer without the guards is still sent untouched: the save fills them in.
-    if (offer && same && !unsure.current && missingGuards(values.limits).length === 0) {
+    // An old offer without the guards is still sent untouched: the save fills them in. Publishing
+    // is a change by itself.
+    const whole = !unsure.current && missingGuards(values.limits).length === 0;
+    if (offer && same && whole && status !== 'active') {
       setIssues({ fields: {}, problem: issueKeys(NS, 'nothing') });
       return undefined;
     }
     setIssues(NO_ISSUES);
-    // A refusal is shown by `onError`; the promise only says when it is over.
-    return save.mutateAsync(read.input).then(noop, noop);
+    if (status === undefined) return send(input);
+    if (status === 'draft') return send({ ...input, status });
+    return new Promise<void>((done) => setAsked({ input: { ...input, status }, done }));
+  };
+  const answered = () => {
+    setAsked(null);
+    asked?.done();
   };
 
   const set = <K extends Name>(field: K, value: OfferValues[K]) =>
@@ -160,25 +240,33 @@ export function OfferForm({
   };
   /** The newest saved value of a field that both have changed, in words. */
   const newestOf = (field: Name): string | undefined => {
-    if (!theirs.includes(field)) return undefined;
+    if (![field, ...fieldsUnder(field)].some((one) => theirs.includes(one))) return undefined;
+    // Theirs is the other answer of the choice above it: that one says so, with what stands under it.
+    const choice = choiceOf(field);
+    if (choice && values[choice] !== from.values[choice]) return undefined;
     if (JSON.stringify(values[field]) === JSON.stringify(from.values[field])) return undefined;
-    const value = from.values[field];
-    const shown =
-      typeof value === 'boolean'
-        ? t(value ? 'trialsPage.cardNeeded' : 'trialsPage.noCard')
-        : Array.isArray(value)
-          ? value.join(', ')
-          : typeof value === 'object'
-            ? Object.entries(value)
-                .map(([key, amount]) => `${limitName(t, key)}: ${amount}`)
-                .join(', ')
-            : field === 'planKey'
-              ? planName(value)
-              : value.replace('T', ' ');
-    return t('pageParts.newest', { value: shown || t('pageParts.nothing') });
+    return t('pageParts.newest', { value: inWords(field) || t('pageParts.nothing') });
+  };
+  const inWords = (field: Name): string => {
+    const value = from.values[field] ?? '';
+    if (typeof value === 'boolean') {
+      const answer = t(`trialsPage.${ANSWERS[field]?.[value ? 0 : 1]}`);
+      const below = field === 'noEnd' ? 'days' : field === 'allKinds' ? 'recordTypes' : null;
+      return value || !below ? answer : `${answer}: ${inWords(below)}`;
+    }
+    if (Array.isArray(value)) return value.join(', ');
+    if (typeof value === 'object') {
+      return Object.entries(value)
+        .map(([key, amount]) => `${limitName(t, key)}: ${amount}`)
+        .join(', ');
+    }
+    if (field === 'scope') return t(`trialsPage.scopeValue.${value}`);
+    if (field === 'planKey') return planName(value);
+    if (field === 'nextFamily') return value ? nameOfNext(value) : t('trialsPage.noNext');
+    return field === 'validUntil' ? value.replace('T', ' ') : value;
   };
   const row = (
-    field: Exclude<Name, 'scope' | 'cardRequired' | 'featuresOff' | 'limits'>,
+    field: Name,
     label: string,
     help: string | undefined,
     required: boolean,
@@ -195,9 +283,9 @@ export function OfferForm({
     </Field>
   );
   const text = (
-    field: 'code' | 'email' | 'days' | 'maxUses',
+    field: 'code' | 'email' | 'days' | 'perPerson' | 'maxUses',
     help: string,
-    { numeric = false, required = false } = {},
+    { numeric = false, required = false, disabled = false } = {},
   ) =>
     row(field, t(`trialsPage.field.${field}`), help, required, (control) => (
       <Input
@@ -206,174 +294,383 @@ export function OfferForm({
         autoComplete="off"
         autoCapitalize="none"
         inputMode={numeric ? 'numeric' : undefined}
+        disabled={disabled}
         value={values[field]}
         onChange={(event) => set(field, event.target.value)}
       />
     ));
 
   // Only an active plan can be chosen; the chosen one stays, also while the list is not there.
-  const offered = (plans.data?.plans ?? []).filter(
+  const offered = planList.filter(
     (plan) => plan.status === 'active' || plan.key === values.planKey,
   );
   const gone = values.planKey !== '' && !offered.some((plan) => plan.key === values.planKey);
-  const ended = from.status === 'ended';
+  // The same for the offer that follows.
+  const following = nextOffers(rows, from.offer);
+  const goneNext =
+    values.nextFamily !== '' && !following.some((next) => familyOf(next) === values.nextFamily);
+  const fixed = isPublished(from.offer);
   const readOnly = !canWrite
     ? t('trialsPage.readOnly')
-    : ended
+    : from.offer?.status === 'ended'
       ? t('trialsPage.endedReadOnly')
       : undefined;
+  const dirty = changedFields(values, from.values).length > 0;
+  const length = values.noEnd ? 'none' : 'days';
 
   return (
-    <FormDrawer
-      open={open}
-      title={t(
-        offer === null
-          ? 'trialsPage.create'
-          : readOnly
-            ? 'trialsPage.viewTitle'
-            : 'trialsPage.changeTitle',
-      )}
-      dirty={changedFields(values, from.values).length > 0}
-      busy={save.isPending}
-      readOnly={readOnly}
-      onSubmit={submit}
-      onClose={onClose}
-      problem={
-        issues.problem ? (
-          <>
-            <ProblemText issue={issues} />
-            {newestHere && !readOnly ? (
-              <>
-                <p className="m-0">{t('pageParts.newestHere')}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="text-foreground"
-                  onClick={() => {
-                    setValues(from.values);
-                    setMine([]);
-                    setTheirs([]);
+    <>
+      <FormDrawer
+        open={open}
+        title={t(
+          offer === null
+            ? 'trialsPage.create'
+            : readOnly
+              ? 'trialsPage.viewTitle'
+              : 'trialsPage.changeTitle',
+        )}
+        dirty={dirty}
+        busy={save.isPending}
+        readOnly={readOnly}
+        submit={fixed ? undefined : t('trialsPage.saveDraft')}
+        second={
+          fixed ? undefined : { label: t('trialsPage.publish'), onSubmit: () => submit('active') }
+        }
+        note={!readOnly && makesVersion(values, from) ? t('trialsPage.newVersion') : ''}
+        onSubmit={() => submit(fixed ? undefined : 'draft')}
+        onClose={onClose}
+        problem={
+          issues.problem ? (
+            <>
+              <ProblemText issue={issues} />
+              {newestHere && !readOnly ? (
+                <>
+                  {newestHere === 'published' ? (
+                    <p className="m-0">{t('trialsPage.publishedMeanwhile')}</p>
+                  ) : null}
+                  <p className="m-0">{t('pageParts.newestHere')}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="text-foreground"
+                    onClick={() => {
+                      setValues(from.values);
+                      setMine([]);
+                      setTheirs([]);
+                      setIssues(NO_ISSUES);
+                    }}
+                  >
+                    {t('pageParts.takeNewest')}
+                  </Button>
+                </>
+              ) : null}
+            </>
+          ) : null
+        }
+      >
+        <fieldset className="flex min-w-0 flex-col gap-1" disabled={fixed}>
+          <legend className="mb-1.5 text-sm leading-none font-semibold">
+            {t('trialsPage.scope')}
+          </legend>
+          {SCOPES.map((scope) => (
+            <ChoiceRow
+              key={scope}
+              control={
+                <input
+                  type="radio"
+                  name="offer-scope"
+                  value={scope}
+                  className="size-4 accent-primary"
+                  checked={values.scope === scope}
+                  onChange={() => {
+                    set('scope', scope);
                     setIssues(NO_ISSUES);
                   }}
-                >
-                  {t('pageParts.takeNewest')}
-                </Button>
-              </>
-            ) : null}
-          </>
-        ) : null
-      }
-    >
-      <fieldset className="flex min-w-0 flex-col gap-1" disabled={offer !== null}>
-        <legend className="mb-1.5 text-sm leading-none font-semibold">
-          {t('trialsPage.scope')}
-        </legend>
-        {SCOPES.map((scope) => (
-          <ChoiceRow
-            key={scope}
-            control={
-              <input
-                type="radio"
-                name="offer-scope"
-                value={scope}
-                className="size-4 accent-primary"
-                checked={values.scope === scope}
-                onChange={() => {
-                  set('scope', scope);
-                  setIssues(NO_ISSUES);
-                }}
-              />
-            }
-          >
-            {t(`trialsPage.scopeValue.${scope}`)}
-          </ChoiceRow>
-        ))}
-        {offer ? (
-          <p className="m-0 text-[13px] text-muted-foreground">{t('trialsPage.scopeFixed')}</p>
-        ) : null}
-      </fieldset>
-      {values.scope === 'campaign'
-        ? text('code', t('trialsPage.codeHelp'), { required: true })
-        : null}
-      {values.scope === 'prospect'
-        ? text('email', t('trialsPage.emailHelp'), { required: true })
-        : null}
-      {row(
-        'planKey',
-        t('trialsPage.plan'),
-        plans.isError ? t('trialsPage.plansFailed') : undefined,
-        true,
-        (control) => (
-          <select
-            {...control}
-            className={SELECT}
-            value={values.planKey}
-            onChange={(event) => set('planKey', event.target.value)}
-          >
-            <option value="">{t('trialsPage.choosePlan')}</option>
-            {gone ? <option value={values.planKey}>{values.planKey}</option> : null}
-            {offered.map((plan) => (
-              <option key={plan.key} value={plan.key}>
-                {plan.name || plan.key}
-              </option>
-            ))}
-          </select>
-        ),
-      )}
-      {text('days', t('trialsPage.daysHelp'), { numeric: true, required: true })}
-      <div className="flex flex-col gap-1">
-        <ChoiceRow
-          control={
-            <Checkbox
-              id="offer-cardRequired"
-              aria-labelledby="offer-cardRequired-label"
-              aria-describedby={newestOf('cardRequired') ? 'offer-cardRequired-help' : undefined}
-              checked={values.cardRequired}
-              onCheckedChange={(checked) => set('cardRequired', checked === true)}
-            />
-          }
+                />
+              }
+            >
+              {t(`trialsPage.scopeValue.${scope}`)}
+            </ChoiceRow>
+          ))}
+          {fixed ? (
+            <p className="m-0 text-[13px] text-muted-foreground">{t('trialsPage.scopeFixed')}</p>
+          ) : null}
+        </fieldset>
+        {values.scope === 'campaign'
+          ? text('code', t(fixed ? 'trialsPage.codeFixed' : 'trialsPage.codeHelp'), {
+              required: !fixed,
+              disabled: fixed,
+            })
+          : null}
+        {values.scope === 'prospect'
+          ? text('email', t(fixed ? 'trialsPage.emailFixed' : 'trialsPage.emailHelp'), {
+              required: !fixed,
+              disabled: fixed,
+            })
+          : null}
+        {row(
+          'planKey',
+          t('trialsPage.plan'),
+          fixed
+            ? t('trialsPage.planFixed')
+            : plans.isError
+              ? t('trialsPage.plansFailed')
+              : undefined,
+          !fixed,
+          (control) => (
+            <select
+              {...control}
+              disabled={fixed}
+              className={SELECT}
+              value={values.planKey}
+              onChange={(event) => set('planKey', event.target.value)}
+            >
+              <option value="">{t('trialsPage.choosePlan')}</option>
+              {gone ? <option value={values.planKey}>{values.planKey}</option> : null}
+              {offered.map((plan) => (
+                <option key={plan.key} value={plan.key}>
+                  {plan.name || plan.key}
+                </option>
+              ))}
+            </select>
+          ),
+        )}
+        <Group
+          id="offer-length"
+          label={t('trialsPage.length')}
+          help={newestOf('noEnd')}
+          error={values.noEnd ? errorOf('days') : undefined}
         >
-          <span id="offer-cardRequired-label">{t('trialsPage.cardRequired')}</span>
-        </ChoiceRow>
-        {newestOf('cardRequired') ? (
-          <p id="offer-cardRequired-help" className="m-0 text-[13px] text-muted-foreground">
-            {newestOf('cardRequired')}
+          <Choices
+            name="offer-length"
+            value={length}
+            options={[
+              { value: 'days', label: t('trialsPage.endsAfter') },
+              { value: 'none', label: t('trialsPage.noEndShort') },
+            ]}
+            onChange={(value) => set('noEnd', value === 'none')}
+          />
+        </Group>
+        {values.noEnd
+          ? text('perPerson', t('trialsPage.perPersonHelp'), { numeric: true, required: true })
+          : text('days', t('trialsPage.daysHelp'), { numeric: true, required: true })}
+        {values.noEnd ? null : (
+          <div className="flex flex-col gap-1">
+            <ChoiceRow
+              control={
+                <Checkbox
+                  id="offer-cardRequired"
+                  aria-labelledby="offer-cardRequired-label"
+                  aria-describedby={
+                    newestOf('cardRequired') ? 'offer-cardRequired-help' : undefined
+                  }
+                  checked={values.cardRequired}
+                  onCheckedChange={(checked) => set('cardRequired', checked === true)}
+                />
+              }
+            >
+              <span id="offer-cardRequired-label">{t('trialsPage.cardRequired')}</span>
+            </ChoiceRow>
+            {newestOf('cardRequired') ? (
+              <p id="offer-cardRequired-help" className="m-0 text-[13px] text-muted-foreground">
+                {newestOf('cardRequired')}
+              </p>
+            ) : null}
+          </div>
+        )}
+        <FeaturesOff
+          value={values.featuresOff}
+          newest={newestOf('featuresOff')}
+          error={errorOf('featuresOff')}
+          onChange={(next) => set('featuresOff', next)}
+        />
+        <TrialLimits
+          value={values.limits}
+          newest={newestOf('limits')}
+          errorOf={(key) => errorOf(limitField(key))}
+          saves={!readOnly}
+          onChange={(next) => set('limits', next)}
+        />
+        <RecordKinds
+          all={values.allKinds}
+          keys={values.recordTypes}
+          typed={values.newKind}
+          newest={newestOf('allKinds') ?? newestOf('recordTypes')}
+          error={errorOf('recordTypes')}
+          onChange={(change) => setValues((last) => ({ ...last, ...change }))}
+        />
+        {values.noEnd
+          ? null
+          : row(
+              'nextFamily',
+              t('trialsPage.field.nextFamily'),
+              t(offers.isError ? 'trialsPage.offersFailed' : 'trialsPage.nextHelp'),
+              false,
+              (control) => (
+                <select
+                  {...control}
+                  className={SELECT}
+                  value={values.nextFamily}
+                  onChange={(event) => set('nextFamily', event.target.value)}
+                >
+                  <option value="">{t('trialsPage.noNext')}</option>
+                  {goneNext ? (
+                    <option value={values.nextFamily}>{nameOfNext(values.nextFamily)}</option>
+                  ) : null}
+                  {following.map((next) => (
+                    <option key={familyOf(next)} value={familyOf(next)}>
+                      {nameOf(next, planList)}
+                    </option>
+                  ))}
+                </select>
+              ),
+            )}
+        {WORDS.flatMap((field) =>
+          languagesOf(values).map((tag) => {
+            const name = `${field}_${tag}` as const;
+            const Control = field === 'title' ? Input : Textarea;
+            const language = languageName(i18n.language, tag);
+            return (
+              <div key={name}>
+                {row(
+                  name,
+                  t(`trialsPage.field.${field}`, { language }),
+                  t(`trialsPage.${field}Help`),
+                  false,
+                  (control) => (
+                    <Control
+                      {...control}
+                      lang={tag}
+                      autoComplete="off"
+                      value={values[name] ?? ''}
+                      onChange={(event: { target: { value: string } }) =>
+                        set(name, event.target.value)
+                      }
+                    />
+                  ),
+                )}
+              </div>
+            );
+          }),
+        )}
+        {text('maxUses', t('trialsPage.maxUsesHelp'), { numeric: true })}
+        {row(
+          'validUntil',
+          t('trialsPage.field.validUntil'),
+          t('trialsPage.validUntilHelp', {
+            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          }),
+          false,
+          (control) => (
+            <Input
+              {...control}
+              ref={until}
+              type="datetime-local"
+              value={values.validUntil}
+              onChange={(event) => set('validUntil', event.target.value)}
+            />
+          ),
+        )}
+        {ownRow ? (
+          <EarlierVersions
+            row={ownRow}
+            nameOfNext={nameOfNext}
+            blocked={dirty}
+            onReoffer={readOnly ? undefined : (version) => setAgain({ version, open: true })}
+          />
+        ) : offer && offers.isError ? (
+          <p data-slot="versions-failed" className="m-0 text-[13px] text-muted-foreground">
+            {t('trialsPage.versionsFailed')}
           </p>
         ) : null}
-      </div>
-      <FeaturesOff
-        value={values.featuresOff}
-        newest={newestOf('featuresOff')}
-        error={errorOf('featuresOff')}
-        onChange={(next) => set('featuresOff', next)}
+      </FormDrawer>
+      <ConfirmDialog
+        open={asked !== null}
+        title={t('trialsPage.publishTitle')}
+        text={t('trialsPage.publishText')}
+        confirm={t('trialsPage.publish')}
+        busy={save.isPending}
+        onConfirm={() => (asked ? send(asked.input).then(answered) : Promise.resolve())}
+        onClose={answered}
       />
-      <TrialLimits
-        value={values.limits}
-        newest={newestOf('limits')}
-        errorOf={(key) => errorOf(limitField(key))}
-        saves={!readOnly}
-        onChange={(next) => set('limits', next)}
-      />
-      {text('maxUses', t('trialsPage.maxUsesHelp'), { numeric: true })}
-      {row(
-        'validUntil',
-        t('trialsPage.field.validUntil'),
-        t('trialsPage.validUntilHelp', {
-          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }),
-        false,
-        (control) => (
-          <Input
-            {...control}
-            ref={until}
-            type="datetime-local"
-            value={values.validUntil}
-            onChange={(event) => set('validUntil', event.target.value)}
-          />
-        ),
-      )}
-    </FormDrawer>
+      {again ? (
+        <ReofferQuestion
+          key={again.version.id}
+          open={again.open}
+          version={again.version}
+          onClose={() => setAgain((last) => (last ? { ...last, open: false } : null))}
+          onDone={(saved) => {
+            setAgain((last) => (last ? { ...last, open: false } : null));
+            onSaved(t('trialsPage.reoffered', { who: whoIs(saved, planList) }));
+          }}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** What is saved once the question is answered, and the end of the promise the drawer waits for. */
+type Asked = { input: TrialOfferSaveInput; done: () => void };
+
+/** The words for both answers of a field that is a choice of two: when it holds, and when not. */
+const ANSWERS: Partial<Record<Name, [string, string]>> = {
+  noEnd: ['noEndShort', 'endsAfter'],
+  cardRequired: ['cardNeeded', 'noCard'],
+  allKinds: ['allKinds', 'someKinds'],
+};
+
+/** The name of a language; its tag when the browser refuses it (the server takes more tags). */
+function languageName(language: string, tag: string): string {
+  try {
+    return new Intl.DisplayNames([language], { type: 'language' }).of(tag) ?? tag;
+  } catch {
+    return tag;
+  }
+}
+
+/** The question before an earlier version is offered again. */
+function ReofferQuestion({
+  open,
+  version,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  version: TrialOffer;
+  onClose: () => void;
+  onDone: (saved: TrialOffer) => void;
+}) {
+  const { t, i18n } = useTranslation('admin');
+  const queryClient = useQueryClient();
+  const sameStaff = useSameStaff(open);
+  const reoffer = useMutation({
+    mutationFn: async () => {
+      await sameStaff();
+      return api.trials.offers.reoffer({ id: version.id });
+    },
+    onMutate: sameSession,
+    onSuccess: (saved, _input, isMine) => {
+      if (isMine()) storeOffer(queryClient, saved);
+      onDone(saved);
+    },
+  });
+  const problem = reoffer.isError ? issueText(NS, reoffer.error, []).problem : null;
+  const date = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+  }).format(new Date(version.createdAt));
+  return (
+    <ConfirmDialog
+      open={open}
+      title={t('trialsPage.reofferTitle')}
+      text={t('trialsPage.reofferText', { date })}
+      confirm={t('trialsPage.reoffer')}
+      busy={reoffer.isPending}
+      problem={problem ? t(problem) : undefined}
+      onConfirm={() => reoffer.mutateAsync().then(noop, noop)}
+      onClose={onClose}
+    />
   );
 }
 
@@ -393,29 +690,8 @@ function FeaturesOff({
   const unknown = value.filter((key) => !TRIAL_FEATURES.some((f) => f.key === key));
   const offered = [...unknown.map((key) => ({ key, description: '' })), ...TRIAL_FEATURES];
   const on = new Set(value);
-  const id = 'offer-featuresOff';
-  const told = [newest && `${id}-help`, error && `${id}-error`].filter(Boolean).join(' ');
   return (
-    <fieldset
-      data-field={id}
-      data-invalid={error ? true : undefined}
-      tabIndex={error ? -1 : undefined}
-      aria-describedby={told || undefined}
-      className="flex min-w-0 flex-col gap-1"
-    >
-      <legend className="mb-1.5 text-sm leading-none font-semibold">
-        {t('trialsPage.featuresOff')}
-      </legend>
-      {newest ? (
-        <p id={`${id}-help`} className="m-0 break-words text-[13px] text-muted-foreground">
-          {newest}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="m-0 text-[13px] text-destructive">
-          {error}
-        </p>
-      ) : null}
+    <Group id="offer-featuresOff" label={t('trialsPage.featuresOff')} help={newest} error={error}>
       <div className="max-h-60 overflow-y-auto rounded-md border px-3 py-1">
         {offered.map((feature) => (
           <ChoiceRow
@@ -438,7 +714,7 @@ function FeaturesOff({
           </ChoiceRow>
         ))}
       </div>
-    </fieldset>
+    </Group>
   );
 }
 
@@ -560,21 +836,35 @@ function TrialLimits({
   );
 }
 
+/** Whether a stored offer is for whom and for what the input names; codes and addresses are stored in lower case. */
+function isFor(offer: TrialOffer, input: TrialOfferSaveInput): boolean {
+  const stored = (text: string | null | undefined) => text?.trim().toLowerCase() ?? '';
+  return (
+    offer.scope === input.scope &&
+    offer.planKey === input.planKey &&
+    stored(offer.code) === stored(input.code) &&
+    stored(offer.email) === stored(input.email)
+  );
+}
+
 /** The fields the form draws for these values: a refusal of anything else is said at its top. */
 function drawn(input: TrialOfferSaveInput): string[] {
   return [
     ...(input.scope === 'campaign' ? ['code'] : []),
     ...(input.scope === 'prospect' ? ['email'] : []),
+    ...(input.days === null ? ['perPerson'] : ['nextFamily']),
     'planKey',
     'days',
     'featuresOff',
+    'recordTypes',
     'maxUses',
     'validUntil',
     ...Object.keys(input.limits ?? {}).map(limitField),
+    ...WORDS.flatMap((field) => Object.keys(input[field] ?? {}).map((tag) => `${field}_${tag}`)),
   ];
 }
 
-/** The error with `limits.<key>` as the path of that limit's field. */
+/** The error with `limits.<key>` as the path of that limit's field, and `title.<tag>` likewise. */
 function fieldPaths(error: unknown): unknown {
   const issues = issuesOf(error);
   if (issues.length === 0) return error;
@@ -585,7 +875,7 @@ function fieldPaths(error: unknown): unknown {
       issues: issues.map((issue) =>
         issue.path.startsWith('limits.')
           ? { ...issue, path: limitField(issue.path.slice('limits.'.length)) }
-          : issue,
+          : { ...issue, path: issue.path.replace(/^(title|description)\./, '$1_') },
       ),
     },
   };

@@ -1,7 +1,8 @@
 // The start values of the trial (tools/seed/start-values.mjs) walked from a signup without a card
 // into the workspace: how many users fit, what an open invitation counts, and what limit of records
 // the workspace has. The offer goes on a plan of this file's own, never on `standard` of the shared
-// database, where other files sign up.
+// database, where other files sign up. And the draft beside it, on a plan and with a code of this file's
+// own: nobody gets it, whatever they name.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,7 +13,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadDbEnv } from '../../../../packages/db/src/env.ts';
 import { connect } from '../../../../packages/db/src/migrate.ts';
 import { seedStaffRoles } from '../../../../tools/seed/platform.mjs';
-import { START_OFFERS, seedStartOffers } from '../../../../tools/seed/start-values.mjs';
+import {
+  START_OFFERS,
+  START_PLANS,
+  seedStartOffers,
+  seedStartPlans,
+} from '../../../../tools/seed/start-values.mjs';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { limitsMode } from '../../src/limits/mode.ts';
@@ -42,6 +48,8 @@ afterAll(async () => {
 
 const TIMEOUT = 120_000;
 const PLAN = `trial_s_${Math.random().toString(36).slice(2, 8)}`;
+const DRAFT_PLAN = `${PLAN}_d`;
+const DRAFT_CODE = `draft-${PLAN.slice(-6)}`;
 
 let rig: SignupRig;
 
@@ -75,8 +83,14 @@ beforeAll(async () => {
         `insert into staff."user" (id, name, email, role_key) values ($1, 'Seed', $2, 'owner')`,
         [staffId, `${unique('startowner')}@seed.test`],
       );
-      const offers = START_OFFERS.map((offer) => ({ ...offer, planKey: PLAN }));
-      expect(await seedStartOffers(tx, offers, newId)).toEqual(['added']);
+      const plans = START_PLANS.map((plan) => ({ ...plan, key: DRAFT_PLAN }));
+      expect(await seedStartPlans(tx, plans)).toEqual(['added']);
+      const offers = START_OFFERS.map((offer) =>
+        offer.scope === 'plan'
+          ? { ...offer, planKey: PLAN }
+          : { ...offer, planKey: DRAFT_PLAN, code: DRAFT_CODE },
+      );
+      expect(await seedStartOffers(tx, offers, newId)).toEqual(['added', 'added']);
       await tx.unsafe('delete from staff."user" where id = $1', [staffId]);
     });
   } finally {
@@ -97,8 +111,8 @@ afterAll(async () => {
 
 const freshAddress = clientAddresses('others');
 
-/** Signs up on this file's plan without a card and answers the founder on their new workspace. */
-async function foundWorkspace() {
+/** A new visitor, signed in on the signup's host, and their calls. */
+async function visitor() {
   const email = `${unique('startvalues')}@example.test`;
   await findOrCreateUser(email);
   const ip = freshAddress();
@@ -119,7 +133,12 @@ async function foundWorkspace() {
     const text = await res.text();
     return { status: res.status, data: text ? JSON.parse(text).json : undefined };
   };
+  return { email, call };
+}
 
+/** Signs up on this file's plan without a card and answers the founder on their new workspace. */
+async function foundWorkspace() {
+  const { email, call } = await visitor();
   const since = Date.now();
   const subdomain = unique('s');
   const started = await call('signup.start', {
@@ -181,6 +200,51 @@ describe('the start values of the trial', () => {
         c.query('select 1 from platform.tenant_overrides where tenant_id = $1::uuid', [tenantId]),
       );
       expect(overrides).toHaveLength(0);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('the draft of the start values', () => {
+  it(
+    'is given to nobody: not by its code, its plan or its id',
+    async () => {
+      const [draft] = await withConn('migrator', 'platform', (c) =>
+        c.query('select id::text, status from platform.trial_offers where code = $1', [DRAFT_CODE]),
+      );
+      expect(draft?.status).toBe('draft');
+      const { email, call } = await visitor();
+      const input = { workspaceName: 'Draft Ltd', seats: 2 };
+      // Its plan is not public, and a draft opens it to nobody.
+      for (const offer of [{}, { offer: DRAFT_CODE }]) {
+        const asked = { planKey: DRAFT_PLAN, ...offer };
+        for (const refused of [
+          await call('signup.terms', asked),
+          await call('signup.start', { ...input, subdomain: unique('s'), ...asked }),
+        ]) {
+          expect(refused.status).toBe(422);
+          expect(refused.data.data.issues).toEqual([{ path: 'planKey', code: 'unknown' }]);
+        }
+      }
+      // On another plan its code is no code: what applies is the plan's own trial.
+      const started = await call('signup.start', {
+        ...input,
+        subdomain: unique('s'),
+        planKey: PLAN,
+        offer: DRAFT_CODE,
+      });
+      expect(started.status, JSON.stringify(started.data)).toBe(200);
+      expect(started.data).toMatchObject({ trial: { days: 14 } });
+
+      const api = platformApi();
+      const id = draft?.id as string;
+      expect(await api.trial_offer_resolve(DRAFT_PLAN, DRAFT_CODE, email)).toBeNull();
+      expect(await api.plan_by_offer(DRAFT_PLAN, DRAFT_CODE, email)).toBeNull();
+      expect(await api.offer_get(id)).toBeNull();
+      const { signupId } = started.data as { signupId: string };
+      await expect(api.signup_set_offer(signupId, id)).rejects.toMatchObject({
+        code: 'OFFER_NOT_VALID',
+      });
     },
     TIMEOUT,
   );

@@ -1,13 +1,13 @@
 # TOF3: hand-over
 
 Chain E builds the whole track on `claude/final-build-tof3-e` (taken over from chain F's plan, `abf9c8081d`).
-In the branch: TOF1's joined head (`aa184cb60e`, with main `954aa3f539`), TOF2 (`433c27913c`).
+In the branch: TOF1 up to S08 (`f1674db9ea`, with main `19a0e5aa2d`), TOF2 (`433c27913c`).
 Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuild/state.json`.
 
 | Step | State | Waits for |
 | --- | --- | --- |
 | S01 | **done**, reviewed (`autobuild/reports/TOF3S01.md`) | |
-| S02 | waits | TOF1S08 (the page of offers with versions) |
+| S02 | next (TOF1S08 is in the branch) | |
 | S03a, the database (`4242`) | **done**, reviewed | goes out only together with S03b |
 | S03b, the server and KOF5 | being built on `cfbb567d4c` (`4243`, `4244`: as many unpaid places as one person and one address may hold; `billing/places.ts`), local branch `tof3-s03b-local` | the commit "TOF1S09a: review" before it is joined |
 | S04a, the database (`4240`) | **done**, reviewed | goes out only after `4202` |

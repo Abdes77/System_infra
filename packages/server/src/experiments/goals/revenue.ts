@@ -75,8 +75,10 @@ function within(time: string, seenAt: string, afterHours: number): boolean {
  * is missing.
  *
  * Known limit: a unit that is a company counts 0 from the day the company is deleted, also what it
- * paid before, because its rows lose its id. A closed company is deleted by itself after 30 days, so
- * within the days of a goal such as `revenue_60d` (with a trial, 74 days). A person keeps what its
+ * paid before, because its rows lose its id. Where the automatic deletion is on, a company that was closed
+ * or whose subscription ended is deleted 90 days after its last paid day or its closing, and a trial that
+ * never paid 30 days after its closing (`platform_api.workspace_end`): after the days of a goal such as
+ * `revenue_60d`, but staff can delete a closed one sooner. A person keeps what its
  * deleted companies paid. So a kind with a goal of revenue or `paid` takes persons as units; one with
  * companies as units must know that the companies that left read as if they never paid.
  */

@@ -403,3 +403,10 @@ Fable stood above 70 % of the account's week (board orders 1420 and 1455), so th
 | --- | --- | --- | --- |
 | TOF3 | TOF3S04b (review) | money and sign-up: an offer is shown, stored and paid at its own price, and never without the offer; `withoutOffer`; no payment page after a refused trial of such an offer. `autobuild/reports/TOF3S04b.review.md` | git log --oneline --grep '^TOF3S04b' |
 | TOF3 | TOF3S04c (review) | money, a write by staff: which price an offer may name, the question to the payment service before the transaction, opening an offer again. `autobuild/reports/TOF3S04c.review.md` | git log --oneline --grep '^TOF3S04c' |
+
+## Track TOF1: offers, second half
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
+| TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |

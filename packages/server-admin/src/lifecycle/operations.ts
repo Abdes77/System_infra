@@ -70,6 +70,18 @@ export class LifecycleError extends Error {
   }
 }
 
+/**
+ * What a runner's `cleanup` throws when something nobody else would ever do is still to be done: the tick keeps
+ * the lease, so the cleanup is owed and comes again until it went through. Any other failure of it is reported
+ * and not tried again. `cause`: what failed.
+ */
+export class CleanupOwedError extends Error {
+  constructor(cause: unknown) {
+    super('a cleanup is still owed', { cause });
+    this.name = 'CleanupOwedError';
+  }
+}
+
 /** Kinds whose `running` operation staff may cancel (design 4.6: an export; a deletion is not). */
 export const CANCELLABLE_WHILE_RUNNING: ReadonlySet<OperationKind> = new Set(['export']);
 
@@ -158,7 +170,10 @@ export function claimedOf(row: OperationRow): ClaimedOperation {
   };
 }
 
-/** The closing of a tenant a deletion is made for: its `closed_at` (ISO UTC) and who asked. */
+/**
+ * The closing of a tenant a deletion is made for, and who asked: since when it is gone (ISO UTC, `GONE_AT_SQL`),
+ * which of a closed tenant is its `closed_at`.
+ */
 export interface DeletionClosing {
   at: string | null;
   by: string | null;
@@ -192,8 +207,8 @@ export async function closingToDelete(
   if (!tenant) return null;
   if (tenant.status !== 'closed') throw new LifecycleError('not_closed');
   const [row] = await tx.query<{ at: string | null }>(
-    `select to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at
-       from platform.tenants where id = $1::uuid`,
+    `select to_char(${GONE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at
+       from platform.tenants t where t.id = $1::uuid`,
     [tenantId],
   );
   return { at: row?.at ?? null, by };
@@ -325,7 +340,7 @@ export const AUTO_DELETE_FEATURE: FeatureKey = 'lifecycle.auto_delete';
  * `lifecycle.setRetention` or because the tenant is kept longer than it was made for: no hold.
  */
 export const EXTENDED = 'extended';
-/** The cancel code of an operation whose tenant is no longer (or again) closed: no hold. */
+/** The cancel code of an operation whose tenant is no longer (or again) gone: no hold. */
 export const NOT_CLOSED = 'not_closed';
 /** The code of a deletion whose tenant's key was switched off, also the mark `progress.paused`. */
 export const SWITCHED_OFF = 'switched_off';
@@ -337,7 +352,7 @@ export const NOT_DUE = 'not_due';
  */
 export const POSTED_DOCUMENTS = 'posted_documents';
 
-// The days a tenant's data is kept are counted by `platform_api.workspace_end` (5990, its body 5996) and
+// The days a tenant's data is kept are counted by `platform_api.workspace_end` (5990, its body 5999) and
 // nowhere else: 90, 30 for a trial that never paid, more where somebody chose more. It raises for a tenant
 // without a row, so both parts are null, and false, where the join found none. It reads several tables for
 // each tenant: ask what is cheap first, in a `case` (`whenAutoDeletedSql`), for the planner may turn an
@@ -351,6 +366,15 @@ export const DELETE_AT_SQL = `(case when t.id is not null
  */
 export const GONE_SQL = `(case when t.id is not null
   then (select e.gone_at is not null from platform_api.workspace_end(t.id) e) else false end)`;
+/**
+ * Since when tenant row `t` is gone, in SQL: what a deletion compares in place of `closed_at`, which one that
+ * is only shut has not. Of a closed one it is its `closed_at`. Null while it is not gone, without a row, and
+ * for a closed one without a date, which counts from nothing yet.
+ */
+export const GONE_AT_SQL = `(case when t.id is null or (t.status = 'closed' and t.closed_at is null) then null
+  else (select e.gone_at from platform_api.workspace_end(t.id) e) end)`;
+/** Whether tenant row `t` is closed or gone, in SQL, never null: a closed one is not computed. */
+export const CLOSED_OR_GONE_SQL = `(case when t.status = 'closed' then true else ${GONE_SQL} end)`;
 
 /**
  * Whether the tenant (an SQL expression of its id) has the key by an override of its own. A plan that
@@ -363,12 +387,13 @@ export const autoDeleteOnSql = (tenantId: string): string =>
               and ov.features -> '${AUTO_DELETE_FEATURE}' = 'true'::jsonb)`;
 
 /**
- * `condition` on `DELETE_AT_SQL` for tenant row `t`, asked only of a closed one with the key of its own:
- * the days of no other are computed.
+ * `condition` on `DELETE_AT_SQL` for tenant row `t`, asked only of one with the key of its own: the days of no
+ * other are computed. Never true of one that is not gone (its `DELETE_AT_SQL` is null), nor of a closed one
+ * without a date.
  */
 export const whenAutoDeletedSql = (condition: string): string =>
-  `(case when t.status = 'closed' and t.closed_at is not null and ${autoDeleteOnSql('t.id')}
-         then ${condition} else false end)`;
+  `(case when not ${autoDeleteOnSql('t.id')} or (t.status = 'closed' and t.closed_at is null) then false
+         else coalesce(${condition}, false) end)`;
 
 /**
  * The SQL condition, never null, that the key of the tenant of operation `alias` is off, or was
@@ -409,6 +434,15 @@ export const switchedOffSql = (alias: string): string =>
   `(${pausedDeletionSql(alias)} or ${keyLostSql(alias)})`;
 
 /**
+ * The phases of a deletion in which nothing of the tenant was removed for good yet: in `objects` as long as its
+ * cursor has no `filesRemoved`. In every other one, also one this release does not know, the removal has begun.
+ */
+export const PHASES_BEFORE_REMOVAL: readonly string[] = ['check', 'retain', 'documents', 'objects'];
+/** Whether the phase of deletion `alias` says that its removal has begun, in SQL; null without a phase. */
+export const phaseBegunSql = (alias: string): string =>
+  `${alias}.cursor->>'phase' not in (${PHASES_BEFORE_REMOVAL.map((phase) => `'${phase}'`).join(', ')})`;
+
+/**
  * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that is or went
  * past the line (`beginRemoval` of `delete.ts`): it carries the mark, or, one of a release before the
  * mark, its phase or its count of files says that the removal began.
@@ -416,7 +450,7 @@ export const switchedOffSql = (alias: string): string =>
 export const removalBegunSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
     and (${alias}.cursor->>'removalStartedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'names', 'platform')
+         or ${phaseBegunSql(alias)}
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
 /**
@@ -429,7 +463,7 @@ export const removalBegunSql = (alias: string): string =>
 export const removalSealedSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
     and (${alias}.cursor->>'sealedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'names', 'platform')
+         or ${phaseBegunSql(alias)}
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
 /** The time of the platform database, whatever this process believes. */
@@ -490,7 +524,8 @@ export interface LifecycleRunner {
   run(operation: ClaimedOperation, ctx: SliceContext): Promise<SliceAnswer>;
   /**
    * Removes what an operation that ended without its runner finishing it left behind (an
-   * upload, a partial file, a branch). Idempotent; may be called more than once.
+   * upload, a partial file, a branch). Idempotent; may be called more than once. One that throws
+   * `CleanupOwedError` is called again until it does not.
    */
   cleanup(operation: Operation): Promise<void>;
 }

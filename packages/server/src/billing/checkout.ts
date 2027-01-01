@@ -11,9 +11,11 @@ import { type PlatformApi, platformApi, type Signup } from '@erp/db';
 import type Stripe from 'stripe';
 import {
   type CheckoutRefused,
+  isClosedWorkspace,
   openCheckoutOnce,
   openSignupCheckoutOnce,
   signupPayment,
+  WorkspaceClosedError,
 } from './open-checkout.ts';
 import { chargedPrice, type PriceChoice, priceFor, salePrice, storedPrice } from './prices.ts';
 import { assertSignupSale, judgeSale, openedAsOwn } from './sale.ts';
@@ -267,16 +269,18 @@ const refuseCheckout = (refusal: TenantCheckoutRefusal): never => {
  * one, else to `email`. A workspace has at most one session that can be paid: asked again for the
  * same plan and seats it gets the same one, for others the one before is expired, and after a
  * payment whose event is not here yet it is refused with `payment_processing`
- * (`openCheckoutOnce` in ./open-checkout.ts). Throws `TenantCheckoutError` on the first refusal.
+ * (`openCheckoutOnce` in ./open-checkout.ts). Throws `TenantCheckoutError` on the first refusal, and
+ * `WorkspaceClosedError` before all of them, or as soon as it is so, for a workspace that is closed.
  */
 export async function createTenantCheckout(
   input: TenantCheckoutInput,
   deps: BillingDeps = {},
 ): Promise<{ id: string; url: string }> {
+  const api = deps.platform ?? platformApi();
+  if (await isClosedWorkspace(input.tenantId, api)) throw new WorkspaceClosedError();
   if ((await subscriptionSeats(input.tenantId, deps.db)) !== null) {
     return refuseCheckout({ kind: 'validation', path: 'subscription', code: 'has_subscription' });
   }
-  const api = deps.platform ?? platformApi();
   const judged = await judgeSale(api, {
     planKey: input.planKey,
     seats: input.seats,
