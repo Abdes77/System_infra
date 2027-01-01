@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TUI09S17",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "c055d6531f3ced54f4e21440953ca89d12ec0bfd",
-    "issued": true,
-    "issued_at": "2026-12-31T15:58:43Z"
+    "issued": false,
+    "issued_at": "2027-01-01T01:27:33Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI09S01": {
@@ -182,7 +184,7 @@
     },
     "TUI09S17": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TUI09S18": {
       "status": "todo",
@@ -243,5 +245,13 @@
   ],
   "watchdog": "trig_01ExjwLXPeUyxHXLxMhWodtS",
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "taken_over_at": "2026-12-31T13:18:57Z"
+  "taken_over_at": "2026-12-31T13:18:57Z",
+  "last_failure": {
+    "id": "TUI09S17",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/kpi.json, tools/accept/suites.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit c1bb78b0541a1a39dca06abb07ae583e4e5828f6 (git show c1bb78b0541a1a39dca06abb07ae583e4e5828f6:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2027-01-01T01:27:33Z"
+  }
 }
