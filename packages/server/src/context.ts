@@ -33,7 +33,7 @@ import {
 } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { feedHeads } from './feed/heads.ts';
-import { offerKinds } from './limits/offer-kinds.ts';
+import { kindsKeyOf, offerKinds } from './limits/offer-kinds.ts';
 import { noGrants, type RequestContext, type StoreDeps } from './middleware/context.ts';
 
 /** The request header that asks for the answer to come from the open draft (§8). */
@@ -223,6 +223,8 @@ export interface MemberAccess {
   grants: Grants;
   /** `attributesHash` of the attributes the policy was built with; `''` when none were read. */
   attributesHash: string;
+  /** `kindsKeyOf` the kinds of record `policy` is narrowed to; absent: it is narrowed to none. */
+  kindsKey?: string;
 }
 
 /**
@@ -256,6 +258,7 @@ export async function accessFor(
     ...(options.roles ? { roles: options.roles } : {}),
     ...(options.attributes ? { attributes: options.attributes } : {}),
   };
+  const kindsKey = kindsKeyOf(base.recordTypes);
   let access: Access;
   let configVersion = 0;
   let grants: Grants = noGrants();
@@ -315,6 +318,7 @@ export async function accessFor(
     configVersion,
     grants,
     attributesHash: attributesHash(access.attributes),
+    ...(kindsKey === undefined ? {} : { kindsKey }),
   };
 }
 

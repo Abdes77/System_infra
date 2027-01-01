@@ -3952,7 +3952,7 @@
       "limitValue": "Value",
       "setLimit": "Set limit",
       "failed": "The plan and its limits could not be loaded.",
-      "delay": "A change reaches the workspace within 30 seconds.",
+      "delay": "A change reaches the workspace within 30 seconds. During a trial or a free offer, the limits and the switched-off features of the offer win over the plan and an override.",
       "plansFailed": "The plans could not be loaded.",
       "saved": "Saved.",
       "readOnly": "Your role may see the plan, the features and the limits, and not change them.",
@@ -7531,6 +7531,7 @@
         "code_taken": "Another offer has this code already.",
         "plan_offer_exists": "This plan already has an active offer. End that one first.",
         "not_active": "Nothing was changed: this version can no longer be offered, because the offer has ended.",
+        "card_seats": "An offer with a card cannot allow more users than the fewest seats its plan sells.",
         "invalid_language": "The app does not know this language.",
         "invalid_id": "Nothing was saved: this is no price of the plan.",
         "unknown_price": "Nothing was saved: this price no longer exists.",
@@ -7543,8 +7544,7 @@
         "not_answered": "Nothing was saved: Stripe did not answer, so the price could not be checked. Try again.",
         "days": {
           "out_of_range": "Type 1 to 90 days.",
-          "no_export": "The plan has no export, or this offer switches it off. An offer without an end needs it.",
-          "not_yet": "Offers without an end cannot be saved yet."
+          "no_export": "The plan has no export, or this offer switches it off. An offer without an end needs it."
         },
         "perPerson": {
           "out_of_range": "Type 1 to 1,000."
@@ -7554,8 +7554,7 @@
           "not_added": "Add the kind you typed, or clear the field.",
           "too_many": "At most 50 kinds.",
           "duplicate": "One kind is in the list twice.",
-          "invalid_key": "One of these is no key: a key has only lowercase letters, digits and _, and begins with a letter.",
-          "not_yet": "Offers with chosen kinds of record cannot be saved yet."
+          "invalid_key": "One of these is no key: a key has only lowercase letters, digits and _, and begins with a letter."
         },
         "nextFamily": {
           "unknown_offer": "This offer has ended or is not published: choose another one.",

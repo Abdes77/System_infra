@@ -13,8 +13,7 @@
 // Only a quota that is enforced is asked; one that is observed was counted by `load.start`.
 import { platformApi, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
-import { limitsMode } from '../limits/mode.ts';
-import { quotaLimit, RECORDS_COUNT } from '../limits/quota.ts';
+import { amountsHold, quotaLimit, RECORDS_COUNT } from '../limits/quota.ts';
 import { tenantAllowance } from '../middleware/allowance.ts';
 import { countRecords, defaultSchemaOf } from '../usage-sweep.ts';
 
@@ -77,7 +76,7 @@ export async function roomFor(
 ): Promise<Room> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   const limits = runtime ? (await tenantAllowance(tenantId, runtime)).limits : {};
-  const limit = limitsMode(limits) === 'enforce' ? quotaLimit(limits, RECORDS_COUNT.key) : null;
+  const limit = amountsHold(limits) ? quotaLimit(limits, RECORDS_COUNT.key) : null;
   if (limit === null) return { isFull: false, isEnough: true, imports: null };
   const [imports, toCome] = await db.read(async (tx) => [
     await importsSeen(tx),

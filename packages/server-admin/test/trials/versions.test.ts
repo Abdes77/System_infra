@@ -209,7 +209,8 @@ describe('a save of a published offer', () => {
       { days: 15 },
       { cardRequired: true },
       { featuresOff: ['ai.chat'] },
-      { limits: { ...offer.limits, seats: 2 } },
+      // With a card, as many as the plan sells at least.
+      { limits: { ...offer.limits, seats: 1 } },
       { nextFamily: next.family },
       { perPerson: 2 },
       { title: { en: 'Title' } },
@@ -429,7 +430,7 @@ describe('what a save refuses', () => {
     expect(await refused(ended, { status: 'draft' })).toEqual(issue('status', 'immutable'));
   });
 
-  it('kinds that are no keys, twice, none or more than 50; and for now every kind: not_yet', async () => {
+  it('kinds that are no keys, twice, none or more than 50; up to 50 are saved, published and read', async () => {
     const fifty = Array.from({ length: 50 }, (_, n) => `kind_${n}`);
     const draft = await newOffer({ status: 'draft' });
     const offer = await newOffer();
@@ -439,25 +440,24 @@ describe('what a save refuses', () => {
         [['note', 'Bad Key'], 'invalid_key'],
         [['note', 'task', 'note'], 'duplicate'],
         [[...fifty, 'one_more'], 'too_many'],
-        [fifty, 'not_yet'],
-        [['note'], 'not_yet'],
       ] as const) {
         expect(await refused(row, { recordTypes })).toEqual(issue('recordTypes', code));
       }
       expect(await save(edit(row, { recordTypes: null }))).toEqual(row);
     }
-    const made = await call(
-      'trials.offers.save',
-      campaign(draft.planKey, { recordTypes: ['note'] }),
-    );
-    expect(issuesOf(made)).toEqual(issue('recordTypes', 'not_yet'));
-    // A draft that has them in the database is not published.
-    await sql(`update platform.trial_offers set record_types = '{note}' where id = $1::uuid`, [
-      draft.id,
-    ]);
-    const [stored] = (await versionsOf(draft)) as [TrialOffer];
-    expect(stored.recordTypes).toEqual(['note']);
-    expect(await refused(stored, { status: 'active' })).toEqual(issue('recordTypes', 'not_yet'));
+    const made = await newOffer({ recordTypes: ['task', 'note'] });
+    expect(made.recordTypes).toEqual(['note', 'task']);
+    expect(await versionsOf(made)).toEqual([made]);
+    const most = await save(edit(offer, { recordTypes: fifty }));
+    expect(most).toMatchObject({ family: offer.id, offered: true });
+    expect(new Set(most.recordTypes)).toEqual(new Set(fifty));
+    // The same kinds in another order are the same offer.
+    expect(await save(edit(made, { recordTypes: ['note', 'task'] }))).toEqual(made);
+    const kept = await save(edit(draft, { recordTypes: ['note'] }));
+    expect(kept).toMatchObject({ id: draft.id, status: 'draft', recordTypes: ['note'] });
+    expect(await save(edit(kept, { status: 'active' }))).toMatchObject({
+      ...{ id: draft.id, status: 'active', recordTypes: ['note'] },
+    });
   });
 
   it('an offer that follows: no id, its own, one that is not there, a draft, and one that has ended', async () => {
@@ -499,7 +499,7 @@ describe('what a save refuses', () => {
     expect(await save(edit(offer, longest))).toMatchObject(longest);
   });
 
-  it('no end: with a card, without an export in the plan or in the offer, and for now always: not_yet', async () => {
+  it('no end: with a card, and without an export in the plan or in the offer; else it is saved, published and read', async () => {
     const offer = await save(campaign(await newPlan(['records.csv'])));
     const without = await newOffer();
     const draft = await save(campaign(offer.planKey, { status: 'draft' }));
@@ -509,17 +509,92 @@ describe('what a save refuses', () => {
       expect(await refused(row, card)).toEqual(issue('days', 'required'));
       const off = { ...none, featuresOff: ['ai.chat', 'records.csv'] };
       expect(await refused(row, off)).toEqual(issue('days', 'no_export'));
-      expect(await refused(row, none)).toEqual(issue('days', 'not_yet'));
     }
     expect(await refused(without, none)).toEqual(issue('days', 'no_export'));
     for (const days of [0, 91]) {
       expect(await refused(offer, { days })).toEqual(issue('days', 'out_of_range'));
     }
-    // A draft that has none in the database: the answer leaves the days out, and it is not published.
-    await sql('update platform.trial_offers set days = null where id = $1::uuid', [draft.id]);
-    const [stored] = (await versionsOf(draft)) as [TrialOffer];
-    expect(stored).not.toHaveProperty('days');
-    expect(await refused(stored, { ...none, status: 'active' })).toEqual(issue('days', 'not_yet'));
+    // The answer leaves the days out. A published offer gets a version, the draft stays one until it is published.
+    const second = await save(edit(offer, none));
+    expect(second).toMatchObject({ family: offer.id, offered: true, status: 'active' });
+    expect(second).not.toHaveProperty('days');
+    const kept = await save(edit(draft, { ...none, recordTypes: ['note'], perPerson: 2 }));
+    expect(kept).toMatchObject({ id: draft.id, status: 'draft', recordTypes: ['note'] });
+    const published = await save(edit(kept, { ...none, status: 'active' }));
+    expect(published).toEqual({
+      ...kept,
+      ...{ status: 'active', version: published.version, perPerson: 2 },
+    });
+    expect(published).not.toHaveProperty('days');
+    expect(await versionsOf(published)).toEqual([published]);
+  });
+
+  it('a card with more users than the fewest seats of the plan: new, as a draft, published, as a version and offered again', async () => {
+    const planKey = await newPlan();
+    await sql('update platform.plans set seat_min = 3 where key = $1', [planKey]);
+    const many = { cardRequired: true, limits: { seats: 4 } };
+    const answer = issue('limits.seats', 'card_seats');
+    for (const status of ['draft', 'active']) {
+      const made = await call('trials.offers.save', campaign(planKey, { ...many, status }));
+      expect(issuesOf(made), status).toEqual(answer);
+    }
+    const offer = await save(campaign(planKey, { cardRequired: true, limits: { seats: 3 } }));
+    expect(await refused(offer, { limits: { ...offer.limits, seats: 4 } })).toEqual(answer);
+    // Without a number of users, and without a card, it is no question.
+    await save(campaign(planKey, { cardRequired: true }));
+    const free = await save(campaign(planKey, { limits: { seats: 40 } }));
+    expect(await refused(free, { cardRequired: true })).toEqual(answer);
+
+    // What is stored from before the rule: a draft is not published, a version not offered again.
+    const draft = await save(
+      campaign(planKey, { cardRequired: true, limits: { seats: 3 }, status: 'draft' }),
+    );
+    const second = await save(edit(offer, { days: 30 }));
+    await sql('update platform.plans set seat_min = 1 where key = $1', [planKey]);
+    expect(await refused(draft, { status: 'active' })).toEqual(answer);
+    const again = await call('trials.offers.reoffer', { id: offer.id });
+    expect(issuesOf(again)).toEqual(answer);
+    expect((await versionsOf(offer)).map((v) => v.offered)).toEqual([false, true]);
+    // What is published stays as it is: its dates and its end can still be changed.
+    const kept = await save(edit(second, { maxUses: 5 }));
+    expect(kept).toMatchObject({ id: second.id, maxUses: 5 });
+    // Once it has ended it is given again only as an offer of now.
+    const ended = await save(edit(kept, { status: 'ended' }));
+    expect(await refused(ended, { status: 'active' })).toEqual(answer);
+    expect(await save(edit(ended, { maxUses: 6 }))).toMatchObject({ status: 'ended', maxUses: 6 });
+    await sql('update platform.plans set seat_min = 3 where key = $1', [planKey]);
+    // And only by the version that new visitors get: another one says nothing of what that gives.
+    const { expectedVersion: _, ...older } = edit(offer, { status: 'active' });
+    const before = await rowsOf(offer);
+    expectConflict(await call('trials.offers.save', older), 'stale');
+    expect(await rowsOf(offer)).toEqual(before);
+    const back = await call('trials.offers.list', { planKey });
+    const now = (back.data as { offers: TrialOffer[] }).offers.find((o) => o.id === second.id);
+    expect(await save(edit(now as TrialOffer, { status: 'active' }))).toMatchObject({
+      id: second.id,
+      status: 'active',
+    });
+  });
+
+  it('a version without an end is offered again only while its plan has the export', async () => {
+    const planKey = await newPlan(['core', 'records.csv']);
+    const first = await save(campaign(planKey, { days: null }));
+    const second = await save(edit(first, { days: 10 }));
+    await sql(
+      `delete from platform.plan_features where plan_key = $1 and feature_key = 'records.csv'`,
+      [planKey],
+    );
+    const again = () => call('trials.offers.reoffer', { id: first.id });
+    expect(issuesOf(await again())).toEqual(issue('days', 'no_export'));
+    expect((await versionsOf(first)).map((v) => [v.id, v.offered])).toEqual([
+      [first.id, false],
+      [second.id, true],
+    ]);
+    await sql(
+      `insert into platform.plan_features (plan_key, feature_key) values ($1, 'records.csv')`,
+      [planKey],
+    );
+    expect((await again()).status).toBe(200);
   });
 });
 

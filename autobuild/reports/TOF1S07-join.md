@@ -89,3 +89,25 @@ Taken in after TOF1S08b (TUI26's first part; TWS1, the websites). One file of co
 ## TOF1S09a (16fe832ac9)
 
 Joined after that. Git found no conflict in code; `typecheck` found one place where the two sides meet: S09a asks whoever works out what a company may use for the seats it bought (`AllowanceOf`), and main's websites gave two values. `siteAllowance` hands the seats on; the workspace's own question (`procedures/sites.ts`) is about features alone and gives none. In `docs/HUMAN_TODO.md` two items had the number 7.TOF1-2: S09a's is 7.TOF1-3.
+
+**Runs on the joined head `8f0834ab09`:** `typecheck`, `lint` and `check` 0. The tests of the database, the contract, the jobs, the signup, the offers, limits, billing, menu, sign-in, request path, websites, staff trials and lifecycle, and the seed: 344 files, 7,588 passed, 1 failed. `apps/` and `packages/runtime/`: 413 files, 10,842 passed. The browser suites `offers`, `signup-trial` and `signup`: 6 passed.
+
+The one that failed is "each reminder, the trial reminders, restricted and shut are mailed once …" of `packages/server/test/billing/advance-notices.test.ts`, at its limit of 5 s, each time it ran on this machine. It sweeps seven times over every company of the test database, which holds 4,936 here. `billing_state` for all of them takes 0.28 to 0.53 s with the body of 5990 and the same with that of 5998, so the change is not what it waits for. Nothing was changed for it; GitHub's run on a new database decides.
+
+## Main a068347301 (TIMPS, the load of an import)
+
+Git found conflicts in `docs/DECISIONS.md` alone, both sides' own lines. Three places met in meaning; an independent look at the first two asked for the third and for a test with a real offer:
+
+- **`intake/load-start.ts`** asked the quota of records without the count of the moment. The check `quota-count` of TOF1S07b found it; it passes `liveRecordsOf` now.
+- **`intake/room.ts`**, which asks again for each batch, looked only at `limits.enforce`. It asks `amountsHold` now, so the amounts of an offer hold for a load as for every other way a record is made. The slices of the import job asked that way already.
+- **`intake/preview-read.ts`** showed the last measure beside a limit that the start judges by the records there are. It shows those now, by the function the page of the limits has (`recordsNow`, moved to `limits/record-room.ts`).
+
+The kinds of an offer hold for a load without a change: its rights come from `accessFor` (`recipientAccess`), and `intake/known.ts`, which builds a store, only reads; it is on the list of `store-callers.test.ts`.
+
+Tests of TIMPS that changed: `load-start.test.ts` and `load-procedures.test.ts` name the measured number of records, and a limit of at most 5,000 is counted and not measured (part 42, 4.4), so their limit is above that and the numbers beside it moved with it (both files as TOF3 has them, 230d8b9d35). Added: a small limit at the start of a load and in the preview, an offer's own at a batch, and a load of a company whose offer names kinds, which change before its job comes.
+
+Left as it is: the setup of an import can offer a new record type to a company whose offer names kinds; the load then refuses it. Only an offer with kinds on a plan with the builder meets it.
+
+**GitHub's run 1818 on `454c72f036`** (before this merge and TOF1S09ab): every job green but two. `static`: the review of S09a did not name the frozen file it was recorded for; it does now. `tests (8)`: `ended-cost.test.ts`, the first sweep, 2.14 where 1.5 is allowed. It is not this track's: main's own run was red on it too (1.96, board order 1481), and migration 6004 of keeper 66 repairs the sweep; it comes with pull request 387. The reminder case that runs out of its 5 s on this machine passed there.
+
+**GitHub's run 1825 on `43c7dcbcd3`** (S06aa to S09ab, main a068347301): every job green but `tests (5)`, which had one red file, 551 passed. `signup/start-values.test.ts` (TOF1S08b) made a plan with features that a new test database has only when another file made them first; the order of that run had none before it. The seed itself writes every feature before its plans, so only the test was wrong: it makes them itself now. Tried with a feature no database has: the same error without the new lines, green with them. `ended-cost.test.ts` passed there. The line "every job green" comes with the run of TOF1S09c (agreed with the chain session).

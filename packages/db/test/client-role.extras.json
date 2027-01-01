@@ -359,6 +359,8 @@
   "EXECUTE on platform_api.hostname_held_by_other",
   "EXECUTE on platform_api.hostnames_leaving",
   "EXECUTE on platform_api.hostnames_connected",
+  "EXECUTE on platform_api.hostname_release_begin",
+  "EXECUTE on platform_api.hostname_release_end",
   "EXECUTE on platform_api.site_domain_list",
   "EXECUTE on platform_api.site_domain_request",
   "EXECUTE on platform_api.site_domain_activate",

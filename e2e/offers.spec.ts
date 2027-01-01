@@ -5,8 +5,7 @@
 // The offers are the test's own, on a plan of its own that is never public: a code opens it. What the
 // staff page does one by one is in `admin/plans-offers.spec.ts`, the walk of a trial with every step in
 // `signup-trial.spec.ts`; so the second offer and the change go through the staff API here. Each part
-// prints its seconds, because the file has a budget of 25. The visitor's page shows the title from
-// TOF1S09a on; the step that joins both reads it here too.
+// prints its seconds, because the file has a budget of 25.
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
 import { ADMIN, signInStaff } from './admin/helpers';
@@ -122,6 +121,7 @@ test('two offers stand side by side, and a changed one keeps its word', async ({
     const first = await visitor(campaign, founder);
     await part(first, 'the first link: 7 days, no card; the mailed code is asked for', async () => {
       const terms = termsOn(first);
+      await expect(terms).toContainText(title);
       await expect(terms).toContainText('Free for 7 days.');
       await expect(terms).toContainText('No card is needed.');
       await goOn(first, company, subdomain);
@@ -153,6 +153,7 @@ test('two offers stand side by side, and a changed one keeps its word', async ({
         expect(changed.status, JSON.stringify(changed.data)).toBe(200);
         expect(changed.data.title).toEqual({ en: title });
         const next = await visitor(campaign);
+        await expect(termsOn(next)).toContainText(title);
         await expect(termsOn(next)).toContainText('Free for 10 days.');
       },
     );

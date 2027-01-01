@@ -14,14 +14,13 @@ import {
   AI_TOKENS_MONTH,
   amountsHold,
   definedQuotas,
-  EXACT_RECORDS_MAX,
   quotaLimit,
   RECORDS_COUNT,
   usageNow,
   usedOf,
 } from '../limits/quota.ts';
 import { rateKey, rateStore } from '../limits/rate.ts';
-import { liveRecordsOf } from '../limits/record-count.ts';
+import { recordsNow } from '../limits/record-room.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
@@ -39,21 +38,6 @@ registerShellEntries({
   right: 'manageMembers',
   order: 25,
 });
-
-/**
- * The records the page shows: where a small limit holds, those of the moment, as it is judged
- * (`quotaRefusal`); a workspace with more than its limit, and every other, sees the last measure.
- */
-async function recordsNow(
-  tenantId: string,
-  limits: Readonly<Record<string, number>>,
-  measured: number,
-): Promise<number> {
-  const limit = quotaLimit(limits, RECORDS_COUNT.key);
-  if (limit === null || limit > EXACT_RECORDS_MAX || !amountsHold(limits)) return measured;
-  const now = await liveRecordsOf(tenantId)(limit + 1);
-  return now <= limit ? now : Math.max(now, measured);
-}
 
 export const limits = {
   status: impl.limits.status.handler(async ({ context }) => {

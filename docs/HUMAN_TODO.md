@@ -598,8 +598,7 @@ itself.
 7.TOF1-2 (staff, in the admin app, only when you want a free version; nothing happens by itself)
    **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
    tasks, no AI and no mail to outside addresses. It can be published once the release with "offers
-   without an end" is live; until then the page answers "Offers without an end cannot be saved yet."
-   and "Offers with chosen kinds of record cannot be saved yet."
+   without an end" is live; until then the page refuses an offer without a number of days.
    1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
       what you like, and press "Publish". Its link can then be copied from its row.
    2. So that a company can go on with it after the trial: open the trial of the plan Standard. Under
@@ -621,7 +620,9 @@ itself.
    - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
      `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
      the offer allows users. Where the offer allows more users than `seat_max`, only a new version
-     helps: no number of seats is enough for it.
+     helps: no number of seats is enough for it. An offer that is left as it is can still be ended, and
+     its last day and number of uses changed; any change of what it gives, and offering an earlier
+     version like it again, asks for at most `seat_min` users.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)

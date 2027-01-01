@@ -71,6 +71,11 @@ beforeAll(async () => {
        select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,
       [PLAN],
     );
+    // The seed writes every feature before its plans; a database that only tests use may lack some.
+    await c.query(
+      `insert into platform.features (key) select unnest($1::text[]) on conflict do nothing`,
+      [START_PLANS.flatMap((plan) => plan.features)],
+    );
   });
   // The seed needs a staff owner. One is made for the length of this transaction only, so no other
   // test finds one more owner.

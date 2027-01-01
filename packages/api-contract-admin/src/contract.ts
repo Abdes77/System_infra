@@ -1880,10 +1880,7 @@ export const trialOfferSaveInputSchema = z.object({
   code: z.string().nullable().optional(),
   planKey: z.string(),
   email: z.string().nullable().optional(),
-  /**
-   * Null: no end, only without a card and on a plan whose records can be exported (`no_export`).
-   * Refused (`not_yet`) until TOF1S09ab.
-   */
+  /** Null: no end, only without a card and on a plan whose records can be exported (`no_export`). */
   days: z.number().int().nullable(),
   cardRequired: z.boolean(),
   /** Omitted: `TRIAL_DEFAULTS` (@erp/config) for a new offer, unchanged for an edit. */
@@ -1891,7 +1888,8 @@ export const trialOfferSaveInputSchema = z.object({
   /**
    * Omitted: the defaults for a new offer, unchanged for an edit. Given: all limits of the offer,
    * but a guard of `TRIAL_DEFAULTS.limits` that is absent, here or in the edited offer, is stored
-   * with its default.
+   * with its default. With a card `seats` may not be above the fewest seats the plan sells
+   * (`limits.seats`, `card_seats`; `trials.offers.reoffer` asks the same).
    */
   limits: z.record(z.string(), z.number().int()).optional(),
   maxUses: z.number().int().nullable().optional(),
@@ -1900,7 +1898,7 @@ export const trialOfferSaveInputSchema = z.object({
   status: trialOfferStatusSchema.optional(),
   /**
    * The next five omitted: none, all kinds and one workspace for a new offer, unchanged for an edit.
-   * At most 50 kinds, each once; refused (`not_yet`) until TOF1S09ab.
+   * At most 50 kinds, each once.
    */
   recordTypes: z.array(z.string()).nullable().optional(),
   /** The `family` of another offer that is published and not ended. */

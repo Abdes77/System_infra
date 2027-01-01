@@ -47,6 +47,9 @@ const STORES: Record<string, Why[]> = {
   'access-explain.ts': [{ reads: 'judge: asks `allows`, `get` and the like about a member' }],
   'context.ts': [{ narrowed: 'recordTypes: await offerKinds(tenantId)' }],
   'inbox/records.ts': [{ narrowed: 'await withinOffer(tenantId, systemPolicy(), schema)' }],
+  'intake/known.ts': [
+    { reads: 'what a settled row holds, inside the settling: its database has no write' },
+  ],
   'invoicing/post.ts': [
     { reads: '`placeReaderOf`: where a product is supplied' },
     {
