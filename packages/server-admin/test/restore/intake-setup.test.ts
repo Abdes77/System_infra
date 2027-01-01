@@ -1,5 +1,5 @@
 // The set-up of an import (`tenant.intake_setup`) after a tenant restore (TIMPCS08;
-// docs/design/part-40-settings.md section 3 and P12; autobuild/steps/DIFFERENCES.md D2, D3). Its row goes back
+// docs/design/part-40-settings.md section 3 and P12; autobuild/archive/TIMPC/steps/DIFFERENCES.md D2, D3). Its row goes back
 // together with the project, its plan and the configuration, each under a number that was never used. Three
 // workspaces, restored to a moment before the proposal, to one between publishing and settling and to one
 // after settling; all three had gone on since. Then their person goes on from what stands there: nothing

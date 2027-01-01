@@ -1,4 +1,6 @@
-# TIMPC: where it stands (1 January 2027, 02:15 UTC, chain F)
+# TIMPC: closed (1 January 2027, chain F)
+
+All 13 steps are done; the run stands in this folder. What follows was the hand-over before the closing.
 
 - Built on `claude/final-build-timpc-f`, draft pull request 338, which takes the place of 290. Never merged by us; chain F's chain session merges.
 - 12 of 13 steps are closed (S01 to S08). Open: S09 (acceptance, documents), then the closing (`autobuild/CHAIN.md`, step 6).

@@ -10588,7 +10588,7 @@ Not verified:
 - Any screen: there is none.
 - Columns of persons in a platform's data hold ids too and are not held back as unnamed options (TIMPCS07b's review).
 
-Findings of the independent review (`autobuild/reports/TIMPC.fable-review.md`, 3 low) and of TIMPCS08:
+Findings of the independent review (`autobuild/archive/TIMPC/reports/TIMPC.fable-review.md`, 3 low) and of TIMPCS08:
 
 | Finding | State |
 | --- | --- |

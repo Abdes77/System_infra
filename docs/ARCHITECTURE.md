@@ -17889,4 +17889,4 @@ Restored to before the proposal there is no set-up, and the way begins anew. Bet
 - TIMPS reads `leaveOut` of a load run: what the set-up leaves out is not loaded.
 - TIMPVW fills `tenant.intake_source_info`, which this track reads and only its tests write.
 - TIMPCW writes what is answered as `no_setting_yet` (address, language, fiscal year).
-- The screens (`autobuild/reports/TIMPCS09.md`). The whole way of a client without them is proven by KIMP44 (`packages/server/test/intake/setup.test.ts`, `setup-back.test.ts`).
+- The screens (`autobuild/archive/TIMPC/reports/TIMPCS09.md`). The whole way of a client without them is proven by KIMP44 (`packages/server/test/intake/setup.test.ts`, `setup-back.test.ts`).
