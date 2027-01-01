@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": {
-    "id": "TWS12S14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e414c07c9d4f5ec2173384709437eb9632080187",
-    "issued": false,
-    "issued_at": "2027-01-01T13:45:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -127,8 +118,12 @@
       "review": "applied"
     },
     "TWS12S14": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T15:14:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS12S14b": {
       "status": "todo",
@@ -161,5 +156,6 @@
     "TWS12S16"
   ],
   "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
-  "runner_started_at": "2026-12-31T21:56:13Z"
+  "runner_started_at": "2026-12-31T21:56:13Z",
+  "reason": "the merge of main with TWS1 comes next"
 }

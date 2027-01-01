@@ -11,7 +11,9 @@
 // The limit on requests is counted here and not by the route, after the first asking: counted before
 // it, the 61st request of a minute would be a 429 at a new or paused site and the 404 where none is.
 // Who has used it up is refused without asking, for each asking reads the whole document; so is who
-// got the plain 404 as often, with that same 404.
+// got the plain 404 as often, with that same 404. Nothing is counted before the database answered, so
+// an address asks one time after the other: what it sends at once waits here, and not in the line for
+// the few connections that all websites of the process share.
 //
 // Nothing of the sender is kept: the address is asked of the door's counters alone. An error that
 // goes to the reports names neither the text nor the e-mail.
@@ -202,6 +204,8 @@ interface Limit {
   answers(request: Request, site: OpenSite): Response | null;
   /** Counts a request where it does not, which gets the plain 404. */
   missed(request: Request, site: OpenSite): Response;
+  /** Runs `work` when all the address asked for before is done, however that ended. */
+  inTurn<T>(request: Request, site: OpenSite, work: () => Promise<T>): Promise<T>;
 }
 
 function limitOf(now: () => number): Limit {
@@ -213,6 +217,8 @@ function limitOf(now: () => number): Limit {
     `${addressKey(clientIp(request) ?? 'none')}|${site.host}`;
   const unless = (hit: { allowed: boolean; retryAfterSeconds: number }): Response | null =>
     hit.allowed ? null : plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
+  /** The last that asks for each address and host; its entry goes with it. */
+  const asking = new Map<string, Promise<unknown>>();
   return {
     before(request, site) {
       const key = keyOf(request, site);
@@ -223,17 +229,47 @@ function limitOf(now: () => number): Limit {
       missed.hit(keyOf(request, site));
       return notFound();
     },
+    async inTurn(request, site, work) {
+      const key = keyOf(request, site);
+      const before = asking.get(key);
+      const mine = before === undefined ? work() : before.then(work, work);
+      asking.set(key, mine);
+      try {
+        return await mine;
+      } finally {
+        if (asking.get(key) === mine) asking.delete(key);
+      }
+    },
   };
+}
+
+/**
+ * What `read` finds at the site, or what the address gets instead: its number of this minute is used
+ * up, or the site does not answer (`read` gave null).
+ */
+async function admitted<T>(
+  request: Request,
+  site: OpenSite,
+  limit: Limit | undefined,
+  read: () => Promise<T | null>,
+): Promise<{ found: T } | { refused: Response }> {
+  const ask = async () => {
+    const known = limit?.before(request, site);
+    if (known) return { refused: known };
+    const found = await read();
+    if (found === null) return { refused: limit?.missed(request, site) ?? notFound() };
+    const over = limit?.answers(request, site);
+    return over ? { refused: over } : { found };
+  };
+  return limit ? limit.inTurn(request, site, ask) : ask();
 }
 
 /** The form, for whoever pressed the link. */
 async function showReport(request: Request, site: OpenSite, limit?: Limit): Promise<Response> {
-  const known = limit?.before(request, site);
-  if (known) return known;
-  const subject = await subjectOf(site, askedOf(request).linked);
-  if (subject === null) return limit?.missed(request, site) ?? notFound();
-  const over = limit?.answers(request, site);
-  return over ?? pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
+  const { linked } = askedOf(request);
+  const asked = await admitted(request, site, limit, () => subjectOf(site, linked));
+  if ('refused' in asked) return asked.refused;
+  return pageOf(request, site, asked.found, { kind: 'form', typed: NOTHING });
 }
 
 /**
@@ -389,19 +425,15 @@ export async function sendReport(
   if (rule === undefined) throw new TypeError('sendReport: the rule "report" has no line');
   const json = wantsJson(request);
   const { linked } = askedOf(request);
-  const known = limit?.before(request, site);
-  if (known) return known;
   // Before the door reads or counts anything. A database that is away now is asked again below,
   // where the answer keeps the words.
-  let early: Subject | null | undefined;
-  try {
-    early = await subjectOf(site, linked);
-  } catch (error) {
-    if (!isAway(error)) throw error;
-  }
-  if (early === null) return limit?.missed(request, site) ?? notFound();
-  const over = limit?.answers(request, site);
-  if (over) return over;
+  const asked = await admitted(request, site, limit, () =>
+    subjectOf(site, linked).catch((error: unknown) => {
+      if (isAway(error)) return undefined;
+      throw error;
+    }),
+  );
+  if ('refused' in asked) return asked.refused;
   const opened = await open(request, site, rule, deps);
   const { result, sent } = opened;
   const place = placeOf(opened);

@@ -450,6 +450,8 @@ describe('stopping', () => {
     const staff = await open({ [STOP]: STOPPED() });
     const asked = await ask('sites.act.stop.button');
     expect(asked.textContent).toContain(tx('sites.act.stop.text'));
+    // A stop is of one website: what keeps the company from making the next one is said here.
+    expect(asked.textContent).toContain('switch off the feature sites.core');
     const select = field(asked, tx('sites.act.stop.code')) as HTMLSelectElement;
     expect(select.options).toHaveLength(8);
     await reason();

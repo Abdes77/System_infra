@@ -2278,7 +2278,9 @@ Residual risks, accepted:
   Staff clear it, and the same finding of that version is not asked about again. **Its next version is**: what was
   cleared holds for one version, since the same words may mean something else in another. Ordinary words and first
   names that look like a brand (`Teemu`, `vinter`, `traders`) stand in `notBrands` of the lists; two to
-  four digits with one letter from a to e are a house number and no brand in digits, so `53B Bank` is not taken for SEB.
+  four digits with one letter from a to e are a house number and no brand in digits, unless a word that goes with
+  a brand stands beside them: `53B Bank`, `Logga in 53B` and `53b.login.…` are taken for SEB, `53B AB`, `Bistro 53B`
+  and the host `53b.…` alone are not.
 - **The slowest document found takes 200 to 280 ms**, not 100: 200 opening brackets before the longest text keep the
   parser of Markdown busy (`packages/config`), which the check of the document asks as well. Nothing ends a look by
   time. A website has 120 looks an hour, so a company can use a minute or two of one processor in an hour, and holds
@@ -2288,7 +2290,7 @@ Residual risks, accepted:
   processor, in runs of five seconds with a second between them.
 - **The stop is of one website, not of a company**: it can make another one with the same words and take the address
   there, which goes online when the look finds nothing. Staff who mean the company switch off `sites.core` for it
-  (gone within 20 seconds and the network's minute) or close it.
+  (gone within 20 seconds and the network's minute) or close it; the console says so in the question before a stop.
 - **Up to a day** passes between a changed list and the nightly look: in that time `back` and `resume` bring back a
   version that only the new list knows. A flagged website that is online stays online until staff stop it. The same
   day passes when a website that is online already gets a further domain whose name looks like a brand's.
@@ -2309,7 +2311,7 @@ Anybody can write to the staff of the platform from the footer of any website, w
 | a report is made to belong to another website | the site comes from the host alone; the ticket is signed for it; its version and page are looked up in that site; the function refuses a tenant and a site that are not one another's |
 | the table is filled | the door (10 an hour for an address, in all 5 times that over all sites) and a cap of 200 stored reports an hour for a site, above which nobody is told "sent" |
 | one person seems to be many | `new_sender` is true once in 24 hours for an address, counted from its first report and not by the date, and for a whole /56 of IPv6 |
-| one address makes the company's database read the whole document for every request | who has used up the 60 requests of a minute, or got the plain 404 as often, is answered without asking it (`staff-attacks.test.ts`, "a flood of one address") |
+| one address makes the company's database read the whole document for every request | who has used up the 60 requests of a minute, or got the plain 404 as often, is answered without asking it; what one address sends at once asks one after the other (`staff-attacks.test.ts`, "a flood of one address", "300 times at once") |
 | asking which websites or versions exist | a paused, new, stopped or unknown website and a version without an open private link answer the same plain 404, byte for byte, to the page and to the sending |
 | telling a new or paused website from none by a flood or a body that never ends | the limit on requests is counted only where the site answers, and a sending is asked which site answers before the door reads its body: the plain 404 comes as fast and as often as for an unknown host |
 | the token of a private link gets out | the link to the report names the version; pages behind a private link send no `Referer`; the token is in no answer, address, row or log line |
@@ -2330,7 +2332,12 @@ Staff and the numbers (step S07b, `packages/server-admin/test/sites/reports.test
 
 What remains: who has many addresses can use up the 200 of a website for an hour, and honest reports are refused
 meanwhile (they are told so). A website behind a private link that ran out cannot be reported from that link. An
-address that reported and whose report then failed to be stored counts as known for the rest of that day.
+address that reported and whose report then failed to be stored counts as known for the rest of that day. The 60
+requests of a minute are counted for an address at a host in each process: people behind one address share them, and
+one among them can use them up for the rest of the minute. Many addresses each get theirs: what they ask of the
+database at once stands in the one line for the connections of the process (`setDbLimits` in `apps/site`, three for
+all websites), so the pages of other companies that the network does not keep are late too, or answer 503. That is
+so for every address of a website that asks the database; the hosting network's own protection is the answer to it.
 
 ## The staff side of websites, attacked (track TWS12, step S14)
 

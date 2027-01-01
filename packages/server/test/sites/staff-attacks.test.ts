@@ -205,47 +205,48 @@ describe('3. a stopped website does not come back', () => {
     });
   }, 120_000);
 
-  it('by no procedure of the company, for its admin and for support staff in a session', async () => {
-    const at = { tenantId: ws.tenantId, target: 'tenant' as const };
-    const { siteId, first, second } = await liveSite(at);
-    const host = await nameSite(ws.tenantId, siteId, `stopped-${newId().slice(-12)}.${SITES}`);
-    await stop(at, siteId);
-    const before = await stateOf(at, siteId);
-    const { rev } = await readSite(db(at), siteId);
-    const versions = [first, second].map(({ versionId, sha256 }) => ({ versionId, sha256 }));
-    const inputs: Record<string, object[]> = {
-      'sites.approve': versions.flatMap((version) =>
-        (['go_live', 'test'] as const).map((purpose) => ({
-          ...{ siteId, ...version, purpose, expectedRev: rev },
-        })),
-      ),
-      'sites.back': [{ siteId, expectedRev: rev }],
-      'sites.previewLink': versions.map(({ versionId }) => ({ siteId, versionId })),
-    };
-    const app = testApp();
-    const who = {
-      admin: ws.members.admin.session,
-      support: await supportSession(app, ws.members.admin.userId, ws),
-    };
-    // Every procedure about websites there is, so that a new one is tried here too.
-    const all = procedurePaths(contract).filter((path) =>
-      /^(?:sites|siteDomains|siteImages)\./.test(path),
-    );
-    expect(all).toContain('sites.resume');
-    for (const [name, session] of Object.entries(who)) {
+  it.each(['admin', 'support staff in a session'])(
+    'by no procedure of the company, for %s',
+    async (name) => {
+      const at = { tenantId: ws.tenantId, target: 'tenant' as const };
+      const { siteId, first, second } = await liveSite(at);
+      const host = await nameSite(ws.tenantId, siteId, `stopped-${newId().slice(-12)}.${SITES}`);
+      await stop(at, siteId);
+      const before = await stateOf(at, siteId);
+      const { rev } = await readSite(db(at), siteId);
+      const versions = [first, second].map(({ versionId, sha256 }) => ({ versionId, sha256 }));
+      const inputs: Record<string, object[]> = {
+        'sites.approve': versions.flatMap((version) =>
+          (['go_live', 'test'] as const).map((purpose) => ({
+            ...{ siteId, ...version, purpose, expectedRev: rev },
+          })),
+        ),
+        'sites.back': [{ siteId, expectedRev: rev }],
+        'sites.previewLink': versions.map(({ versionId }) => ({ siteId, versionId })),
+      };
+      const app = testApp();
+      const session =
+        name === 'admin'
+          ? ws.members.admin.session
+          : await supportSession(app, ws.members.admin.userId, ws);
+      // Every procedure about websites there is, so that a new one is tried here too.
+      const all = procedurePaths(contract).filter((path) =>
+        /^(?:sites|siteDomains|siteImages)\./.test(path),
+      );
+      expect(all).toContain('sites.resume');
       for (const procedure of all) {
         for (const input of inputs[procedure] ?? [{ siteId, expectedRev: rev, name: 'Another' }]) {
           const res = await app.as(session, ws.host).call(procedure, input);
           if (inputs[procedure] || /resume|pause/.test(procedure)) {
-            expect(res.status, `${name} ${procedure}`).not.toBe(200);
+            expect(res.status, procedure).not.toBe(200);
           }
-          expect(await stateOf(at, siteId), `${name} ${procedure}`).toEqual(before);
+          expect(await stateOf(at, siteId), procedure).toEqual(before);
         }
       }
-    }
-    expect(await gateSays(host)).toBe('stopped');
-    expect(await online(at, siteId)).toBeNull();
-  });
+      expect(await gateSays(host)).toBe('stopped');
+      expect(await online(at, siteId)).toBeNull();
+    },
+  );
 
   it('by no statement of the app’s role, whatever column it names', async () => {
     const { siteId, first } = await liveSite(t);
@@ -321,7 +322,7 @@ describe('3. a stopped website does not come back', () => {
   });
 
   // The stop is of one website. A company that makes another one with the same words is taken off the
-  // web as a whole by its feature: docs/THREAT_MODEL.md says so to staff.
+  // web as a whole by its feature: the question before a stop says so to staff.
   it('a second website with the same words at the same address is off once the company loses `sites.core`', async () => {
     const one = await company();
     const doc = docOf('of a swindler');
@@ -412,15 +413,55 @@ describe('5. a report as a way in', () => {
   }
 
   // Failed before: each of the refused 240 read the whole document, up to 400,000 bytes.
-  it('a flood of one address costs the company’s database no more than its 60 of a minute', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(Date.now());
-    expect(await flood('/_s/report', 300)).toEqual({ 200: 60, 404: 0, 429: 240, reads: 59 });
-    const nothing = await flood(`/_s/report?version=${newId()}`, 300);
-    expect(nothing).toEqual({ 200: 0, 404: 300, 429: 0, reads: 59 });
-    const sent = await flood('/_s/report', 300, { method: 'POST', body: 'x' });
-    expect(sent[429]).toBe(240);
-    expect(sent.reads).toBeLessThanOrEqual(3 * 60);
+  describe('a flood of one address costs the company’s database no more than its 60 of a minute', () => {
+    beforeEach(() => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    });
+    it('by the page', async () => {
+      expect(await flood('/_s/report', 300)).toEqual({ 200: 60, 404: 0, 429: 240, reads: 59 });
+    });
+    it('by a version that nobody may see', async () => {
+      const nothing = await flood(`/_s/report?version=${newId()}`, 300);
+      expect(nothing).toEqual({ 200: 0, 404: 300, 429: 0, reads: 59 });
+    });
+    it('by sending', async () => {
+      const sent = await flood('/_s/report', 300, { method: 'POST', body: 'x' });
+      expect(sent[429]).toBe(240);
+      expect(sent.reads).toBeLessThanOrEqual(3 * 60);
+    });
   });
+
+  // Failed before: nothing was counted until the database had answered, so all 300 asked it.
+  it.each([
+    ['the page', '/_s/report', {}],
+    ['a version that nobody may see', `/_s/report?version=${newId()}`, {}],
+    ['sending', '/_s/report', { method: 'POST', body: 'x' }],
+  ] as const)(
+    'nor does one that asks 300 times at once (%s), and it waits behind itself alone',
+    async (_what, path, init) => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+      const app = siteApp();
+      expect((await ask(app, `https://${site.host}/_s/report`)).status).toBe(200);
+      const headers = { 'x-forwarded-for': newIp(), origin: `https://${site.host}` };
+      steps.reads = 0;
+      const burst = Array.from({ length: 300 }, () =>
+        ask(app, `https://${site.host}${path}`, { ...init, headers }),
+      );
+      // Somebody else who comes after all of them has the page while most of them still wait.
+      let ended = 0;
+      for (const one of burst) void one.then(() => (ended += 1));
+      const next = { headers: { 'x-forwarded-for': newIp() } };
+      expect((await ask(app, `https://${site.host}/_s/report`, next)).status).toBe(200);
+      expect(ended).toBeLessThan(60);
+      const answers = await Promise.all(burst);
+      const statuses = new Set(answers.map(({ status }) => status));
+      const nothing = path.includes('version');
+      expect(statuses.has(404)).toBe(nothing);
+      expect(statuses.has(429)).toBe(!nothing);
+      // Less the one of the other visitor; a sending that got in is asked again behind the door.
+      expect(steps.reads - 1).toBeLessThanOrEqual('method' in init ? 3 * 60 : 60);
+    },
+  );
 
   it('who was told 404 too often is told nothing else: the same bytes, and the site answers the next address', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now());
@@ -518,6 +559,42 @@ describe('6. the look', () => {
       'studio-53b.example',
     ]) {
       expect(codes(named('Example'), [host]), host).toEqual([]);
+    }
+  });
+  // Failed before: a house number was never read as letters, whatever stood beside it.
+  it('a brand written as a house number is one beside a word that goes with it, and only there', () => {
+    const doc = named('Example');
+    const [home] = doc.pages as [SiteDoc['pages'][number]];
+    const titled = (text: string): SiteDoc => ({
+      ...doc,
+      pages: [{ ...home, title: { en: text } }],
+    });
+    const described = (text: string): SiteDoc => ({
+      ...doc,
+      pages: [{ ...home, description: { en: text } }],
+    });
+    for (const name of [
+      '53B Bank',
+      '5 3 B Bank',
+      'Logga in 53B',
+      '53b.bank',
+      '7311A Kundservice',
+    ]) {
+      expect(codes(named(name)), name).toEqual(['brand']);
+      expect(codes(titled(name)), name).toEqual(['brand']);
+    }
+    expect(codes(titled('53B | Logga in'))).toEqual(['brand']);
+    expect(codes(described('Welcome to 53B Bank.'))).toEqual(['brand']);
+    for (const host of ['53b.secure-login.example', '53b-login.example', 'bank.53b.example']) {
+      expect(codes(doc, [host]), host).toEqual(['lookalike']);
+    }
+    for (const text of ['53B', 'Bistro 53B', 'Välkommen till 53B', 'Kungsgatan 53B | Kontakt']) {
+      expect(codes(named(text)), text).toEqual([]);
+      expect(codes(titled(text)), text).toEqual([]);
+    }
+    expect(codes(described('We are 53B, a bistro. Find us at Kungsgatan 53B.'))).toEqual([]);
+    for (const host of ['53b.example', 'bistro-53b.example', 'cafe-53b-online.example']) {
+      expect(codes(doc, [host]), host).toEqual([]);
     }
   });
   it('and every way to write the brand beside it still is', () => {
