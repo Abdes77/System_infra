@@ -86,15 +86,20 @@ function waitingOf(tx: TenantReadTx, siteId: string): Promise<WaitingRow[]> {
 
 type SumRow = { kind: Kind; currency: string | null; n: string; minor: string | null };
 
+/**
+ * The sums. Each amount may be as large as a safe integer, and the contract refuses an answer with a
+ * larger one: without the limit two absurd orders would keep staff from seeing the website at all.
+ */
 const sumsOf = (tx: TenantReadTx, siteId: string): Promise<SumRow[]> =>
   tx.query<SumRow>(
-    `select o.kind, o.currency, count(*)::text as n, sum(o.amount_minor)::text as minor
+    `select o.kind, o.currency, count(*)::text as n,
+            least(sum(o.amount_minor), $4::bigint)::text as minor
        from tenant.site_outcomes o
       where o.tenant_id = $1::uuid and o.site_id = $2::uuid and o.state = 'counted'
         and o.at > now() - make_interval(days => $3::int)
       group by o.kind, o.currency
       order by o.kind, o.currency`,
-    [tx.tenantId, siteId, SUM_DAYS],
+    [tx.tenantId, siteId, SUM_DAYS, String(Number.MAX_SAFE_INTEGER)],
   );
 
 const outcomesOf = (rows: readonly SumRow[]): StaffSiteDetail['sums']['outcomes'] =>

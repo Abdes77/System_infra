@@ -252,6 +252,22 @@ describe('one website', () => {
       visits: null,
     });
   });
+
+  it('a sum too large for a number is told as the largest one: the website can still be seen', async () => {
+    const siteId = await liveSite(a);
+    const most = Number.MAX_SAFE_INTEGER;
+    for (const currency of ['SEK', 'SEK', 'EUR']) {
+      await outcome(a, siteId, { kind: 'sale', money: [most, currency] });
+    }
+    expect((await get(a, siteId)).sums.outcomes[2]).toEqual({
+      kind: 'sale',
+      count: 3,
+      money: [
+        { currency: 'EUR', amountMinor: most },
+        { currency: 'SEK', amountMinor: most },
+      ],
+    });
+  });
 });
 
 describe('what staff never see', () => {

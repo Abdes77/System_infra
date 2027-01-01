@@ -14,7 +14,7 @@
 // Not loaded by `index.ts`, which loads nothing of the sign-in: only by `../jobs/index.ts`.
 import { commitChange, type Json, platformApi } from '@erp/db';
 import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
-import { sendEmail } from '../adapters/email.ts';
+import { EmailSendError, sendEmail } from '../adapters/email.ts';
 import { tenantOrigin } from '../domain.ts';
 import { cleanName } from '../email/sender.ts';
 import { platformNoticeMessage } from '../emails/index.ts';
@@ -116,6 +116,14 @@ async function workspaceLink(tenantId: string): Promise<string> {
   }
 }
 
+/**
+ * Whether the provider says that it sent another mail with this key. The key is the event and the
+ * person, so that was the same notice, with the name the website or the workspace had at an earlier
+ * run: this person has been told.
+ */
+const toldBefore = (error: unknown): boolean =>
+  error instanceof EmailSendError && error.keyConflict === 'other_payload';
+
 /** One service mail to each admin; every one is tried before a failure is thrown. */
 async function tellByMail(
   ctx: JobContext,
@@ -150,7 +158,7 @@ async function tellByMail(
         idempotencyKey: `site-notice:${eventId}:${userId}`,
       });
     } catch (error) {
-      failures.push(error);
+      if (!toldBefore(error)) failures.push(error);
     }
   }
   if (failures.length > 0) {

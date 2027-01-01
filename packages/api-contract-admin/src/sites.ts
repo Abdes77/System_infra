@@ -81,7 +81,10 @@ const waitingVersionSchema = z.object({
 const outcomeSumSchema = z.object({
   kind: z.enum(['lead', 'booking', 'sale']),
   count,
-  /** The amounts of these outcomes in minor units, by currency; empty when none has one. */
+  /**
+   * The amounts of these outcomes in minor units, by currency; empty when none has one. A sum over
+   * `Number.MAX_SAFE_INTEGER` is told as that number.
+   */
   money: z.array(z.object({ currency: z.string(), amountMinor: count })),
 });
 

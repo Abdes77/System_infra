@@ -21,7 +21,7 @@ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { renderMany } from '../../src/notifications/render.ts';
-import { changeSite, readSite, stopSite } from '../../src/sites/index.ts';
+import { changeSite, readSite, renameSite, stopSite } from '../../src/sites/index.ts';
 import { SITE_TELL_JOB, tellOfSite } from '../../src/sites/tell-job.ts';
 import { adminTenant, type BillingTenant } from '../billing/advance-support.ts';
 import { grantFeatures } from '../inbox/support.ts';
@@ -337,6 +337,42 @@ describe('a run that comes again', () => {
       expect(key).toBe(`site-notice:${event.id}:${t.userIds[t.emails.indexOf(to)]}`);
     }
     expect(await noticesOf(t, siteId)).toHaveLength(2);
+  });
+
+  it('the website got another name between two runs: who has the mail is done, the other one gets it', async () => {
+    const siteId = await emptySite(t);
+    const [bad, good] = adminsOf(t) as [string, string];
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+    // As the provider: one mail for each key, and 409 for the key with another content.
+    const sent = new Map<string, { to: string; body: string }>();
+    const conflicts: string[] = [];
+    let down = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = String(init.body);
+        const to = String((JSON.parse(body) as { to: string | string[] }).to);
+        const key = String(new Headers(init.headers).get('idempotency-key'));
+        const had = sent.get(key);
+        const say = (status: number, json: object) =>
+          new Response(JSON.stringify(json), { status });
+        if (had && had.body !== body) {
+          conflicts.push(to);
+          return say(409, { name: 'invalid_idempotent_request' });
+        }
+        if (to === bad && down) return say(503, { message: 'no' });
+        sent.set(key, { to, body });
+        return say(200, { id: newId() });
+      }),
+    );
+    await stop(t, siteId);
+    const [event] = (await eventsOf(t, siteId)) as [Event];
+    await expect(again(t, event)).rejects.toThrow('sites.tell: 1 of 2 emails failed');
+    await renameSite(adminDb(t), staff(), { siteId, name: 'Another Name' });
+    down = false;
+    expect(await settle(t)).toEqual(['done']);
+    expect(conflicts).toEqual([good]);
+    expect([...sent.values()].map((mail) => mail.to).sort()).toEqual([bad, good]);
   });
 });
 
