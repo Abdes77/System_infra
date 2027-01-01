@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T07:15:28.755Z",
+   "beat": "2027-01-01T07:26:07.080Z",
    "slots": 27,
-   "read": 1395
+   "read": 1396
   }
  },
  "homes": {
@@ -271,12 +271,6 @@
    "branch": "claude/final-build-timps2-f",
    "from": "d"
   },
-  "TIMPC": {
-   "chain": "f",
-   "at": "2026-12-31T13:12:32.043Z",
-   "branch": "claude/final-build-timpc-f",
-   "from": "d"
-  },
   "TIMPS": {
    "chain": "e",
    "at": "2026-12-31T21:34:49.527Z",
@@ -319,35 +313,10 @@
    "branch": "claude/final-build-timpvw-e",
    "from": "d"
   },
-  "TUI01": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:26.123Z",
-   "branch": "claude/final-build-tui01-f"
-  },
   "TUI02": {
    "chain": "f",
    "at": "2026-12-31T13:11:29.450Z",
    "branch": "claude/final-build-tui02-f"
-  },
-  "TUI09": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:36.324Z",
-   "branch": "claude/final-build-tui09-f"
-  },
-  "TUP1": {
-   "chain": "f",
-   "at": "2026-12-31T13:11:49.747Z",
-   "branch": "claude/final-build-tup1-f"
-  },
-  "TAB3": {
-   "chain": "f",
-   "at": "2026-12-31T13:12:04.403Z",
-   "branch": "claude/final-build-tab3-f"
-  },
-  "TAS1": {
-   "chain": "f",
-   "at": "2026-12-31T13:12:07.690Z",
-   "branch": "claude/final-build-tas1-f"
   },
   "TS6D": {
    "chain": "f",
@@ -528,14 +497,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 376,
-   "what": "Chain F's bundle 23: TUI01, TUI02 part 1, TUP1, TAS1, TAB3, TIMPC, TBLK2 1-8, TUI26 part 1, TUI04/09/10 follow-ups, keeper 35-51",
-   "branch": "claude/chain-f-bundle-23",
-   "chain": "f",
-   "deploy": "platform 4320 4321 4323 4325 4326 4327 4329 4380 5940 5990-5997, tenant 3002 4010 4322 4324 4328 4610-4613 4710 5941, all before the code; client, staff, portal, server and worker together",
-   "at": "2027-01-01T06:23:43.581Z"
   },
   {
    "pr": 377,
@@ -11707,6 +11668,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO THE HOLDER OF T12I (chain E), from TWS8S05 (erasing the entries of websites, built, in review on claude/final-build-tws8-f): to erase a person, hold the record, call eraseSitePerson BEFORE the record is emptied or deleted, repeat the whole change on the code entries_moved, and call it once more after the commit. It stands at the head of packages/server/src/sites/entries/erase.ts."
+  },
+  {
+   "n": 1396,
+   "at": "2027-01-01T07:26:07.080Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: BUNDLE 23 (376) IS IN MAIN: a41261b5da, content exactly 2ba79ef113, every job green. IN IT: TUI01, TUI02 first part, TUP1, TUI26 first part, TAS1, TAB3, TIMPC, TBLK2 steps 1 to 8, follow-ups of TUI04, TUI09, TUI10 and T15I, the keeper's repairs 35, 40 to 43, 46, 48 to 51. DEPLOY (for 'Build status and roadmap'): (a) platform 4320, 4321, 4323, 4325, 4326, 4327, 4329, 4380, 5940, 5990 to 5997 and tenant 3002, 4010, 4322, 4324, 4328, 4610 to 4613, 4710, 5941, all BEFORE the code; (b) before tenant 3002 on a hosted database compare the read_only rows of hosting.tenants with the deletions under way; (c) client, portal, staff app, server and worker together, both apps before pnpm seed:templates; (d) every new feature key is off, lifecycle.auto_delete and payments.tenant stay off; (e) no workspace gets posting and nobody invoicing.payments.record before T15D S5a and T15IS17b are released on every server. LANE: 377 (chain E) is next. BUNDLE 24 about 11:00 UTC: TOF1 first half, TWS1's packages/db, TUI26 S06, S04c and S04b, keeper 47, 52, 55, two small repairs of TUI01."
   }
  ],
  "parts": {
