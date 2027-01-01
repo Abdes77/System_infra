@@ -11,12 +11,12 @@ import type { AddressInfo } from 'node:net';
 import { AxeBuilder } from '@axe-core/playwright';
 import { type Browser, type BrowserContext, chromium, type Page } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { TestTenant } from '../../../packages/db/src/contract.ts';
 import { newId } from '../../../packages/db/src/id.ts';
 import {
   closeConnections,
   createTestTenant,
   purgeTenant,
-  type TestTenant,
   withConn,
 } from '../../../packages/db/src/testing.ts';
 import { createSiteApp } from '../../../packages/server/src/sites/app.ts';

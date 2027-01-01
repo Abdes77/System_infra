@@ -4,15 +4,9 @@
 // and where nothing of it may stand. The door and the counters are the real ones, on a clock the
 // test moves. Tenants of this file only.
 import { randomInt } from 'node:crypto';
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import {
-  closeConnections,
-  createTestTenant,
-  purgeTenant,
-  type TestTenant,
-  withConn,
-} from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { EXAMPLE_SITES } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSiteApp } from '../../src/sites/app.ts';
@@ -465,7 +459,7 @@ describe('what the door refuses', () => {
       { _version: newId() },
       { _page: 'nothing' },
       { _section: 'form' },
-    ]) {
+    ] as Record<string, string>[]) {
       isPlain404(await who.press(form, { ...WORDS, ...place }));
     }
     // A ticket for it, which anybody can ask for.

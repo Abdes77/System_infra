@@ -1,6 +1,4 @@
-STATUS: IN PROGRESS (the proof runs, the independent review is not made)
-
-Package tests: owed, with this step's own number on the board (order 1214)
+STATUS: DONE
 
 # TWS12S07a · "Report this site": the public way in
 
@@ -8,7 +6,8 @@ Built on the second machine, on 4d94fcfd.
 
 ## Done when
 
-The last proof is still running; its numbers come here.
+`bash autobuild/handoff/TWS12/side.sh` with `packages/db/test/` `site-reports` `site-states` `door-marks` `security` `contract`, `packages/server/test/` `isolation/` (`client-functions`, `platform-api`, `definer-temp-types`, `jobs`, `sites`) `sites` `procedures/sites` `email/union`, `packages/site/test`, `packages/i18n/test`, `packages/server-admin/test/` `restore/outside` `export-delete` `sites` `fleet` `coverage` `gate/gate` `overrides/no-record-data` `tenant-access` `staff-roles/matrix` `lifecycle`, `packages/api-contract-admin/test`, `tools/kpi/test/` `site-report-page` `sites` `kws9`
+→ `Test Files 174 passed (174)`, `Tests 6998 passed (6998)`, lint exit 0, check exit 0, typecheck exit 1: one type was imported from the wrong entry in a test helper. Only imports and types of three test files changed after that; then typecheck exit 0 and the files they touch passed again: `Test Files 8 passed (8)`, `Tests 213 passed (213)`.
 
 1. **The link** stands in the footer of every page of the three examples in each of their languages (Swedish, English, Arabic); in a language without a catalog it is English and says so; behind a private link it names the version and nothing of the token (`packages/server/test/sites/report.test.ts`, "the link").
 2. **From the page to the thanks without script**, through the real site app, the real door and the real counters: form, question, thanks; the stored row is compared whole. Pressed twice: one report and the same answer. Pressed within two seconds: asked once more, and the page says that nothing was sent. "Change" leads back to the filled form.
