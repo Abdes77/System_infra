@@ -27,7 +27,7 @@ export function TermsView({
   id: string;
   terms: Terms;
   /** What `signup.start` answered. */
-  trial?: { days: number; card: boolean };
+  trial?: { days: number | null; card: boolean };
 }) {
   const { t, i18n } = useTranslation('billing');
   const { plan, offer, price, seats, total, seller } = terms;
@@ -39,10 +39,16 @@ export function TermsView({
   const free = trial !== undefined || offer !== null;
   const days = trial ? trial.days : (offer?.days ?? null);
   const card = trial ? trial.card : (offer?.cardRequired ?? true);
-  // What follows depends on the card: where the answer has another rule, the answer counts.
-  const after =
-    trial && trial.card !== offer?.cardRequired
-      ? { kind: trial.card ? 'charged' : 'read_only', title: undefined }
+  // No end and no card: nothing is charged and nothing follows, so a price is that of a later choice.
+  const endless = free && days === null && !card;
+  // What follows depends on the card and on the end: where the answer has another rule, it counts.
+  const otherRule =
+    trial !== undefined &&
+    (trial.card !== offer?.cardRequired || (trial.days === null) !== (offer.days === null));
+  const after = endless
+    ? null
+    : otherRule
+      ? { kind: card ? 'charged' : 'read_only', title: undefined }
       : terms.after;
   const leftOut = [
     ...new Set(
@@ -51,6 +57,12 @@ export function TermsView({
   ];
   const money = (amount: number, currency: string) =>
     formatMoney({ amount, currency: currency.toUpperCase() }, i18n.language);
+  const perSeat =
+    price &&
+    t(price.interval === 'year' ? 'change.perYear' : 'change.perMonth', {
+      price: money(price.amount, price.currency),
+    });
+  const next = after?.kind === 'next_offer' ? inLanguage(after.title) : '';
   const description = inLanguage(plan.description);
   const title = inLanguage(offer?.title);
   const text = inLanguage(offer?.description);
@@ -99,12 +111,8 @@ export function TermsView({
       {offer?.kinds ? <p>{t('signup.limitKinds')}</p> : null}
       {price ? (
         <div data-slot="signup-terms-price">
-          <p>
-            {t(price.interval === 'year' ? 'change.perYear' : 'change.perMonth', {
-              price: money(price.amount, price.currency),
-            })}
-          </p>
-          {total !== null ? (
+          <p>{endless ? t('signup.priceLater', { price: perSeat }) : perSeat}</p>
+          {total !== null && !endless ? (
             <p className="font-medium" data-slot="signup-terms-total">
               {t(price.interval === 'year' ? 'signup.totalYear' : 'signup.totalMonth', {
                 count: seats,
@@ -116,7 +124,7 @@ export function TermsView({
             <p className="text-muted-foreground">{t('signup.taxAdded')}</p>
           ) : null}
         </div>
-      ) : terms.priceUnknown ? (
+      ) : endless ? null : terms.priceUnknown ? (
         <p>{t('signup.priceUnknown')}</p>
       ) : card ? (
         <p className="text-destructive">{t('signup.planUnpayable')}</p>
@@ -127,19 +135,21 @@ export function TermsView({
       {after && !(price === null && card) ? (
         <div className="text-muted-foreground">
           <p>
-            {t(
-              after.kind === 'read_only'
-                ? trial
-                  ? 'signup.termsUnpaid'
-                  : 'signup.unpaidLater'
-                : after.kind !== 'charged'
-                  ? 'signup.termsAfterOther'
-                  : days === null
-                    ? 'signup.termsCharged'
-                    : 'signup.termsCard',
-            )}
+            {next
+              ? t('signup.nextOffer', { title: next })
+              : t(
+                  after.kind === 'read_only'
+                    ? trial
+                      ? 'signup.termsUnpaid'
+                      : 'signup.unpaidLater'
+                    : after.kind !== 'charged'
+                      ? 'signup.termsAfterOther'
+                      : days === null
+                        ? 'signup.termsCharged'
+                        : 'signup.termsCard',
+                )}
           </p>
-          {after.title ? <p>{inLanguage(after.title)}</p> : null}
+          {after.title && !next ? <p>{inLanguage(after.title)}</p> : null}
         </div>
       ) : null}
       {seller ? <p className="text-muted-foreground">{t('signup.seller', { seller })}</p> : null}

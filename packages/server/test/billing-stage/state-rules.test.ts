@@ -36,9 +36,18 @@ describe('applyTrial', () => {
 
   it('keeps everything for a trial without an offer and in every other state', () => {
     expect(applyTrial(base, trial({ trialFeaturesOff: null, trialLimits: null }))).toEqual(base);
+    // As `billing_state` answers them there: with no value of an offer.
     for (const state of ['active', 'past_due', 'restricted', 'shut', 'closed'] as const) {
-      expect(applyTrial(base, trial({ state }))).toEqual(base);
+      const none = { state, trialFeaturesOff: null, trialLimits: null };
+      expect(applyTrial(base, trial(none))).toEqual(base);
     }
+  });
+
+  it('applies an offer without an end, whose state is `active`, as that of a trial', () => {
+    expect(applyTrial(base, trial({ state: 'active' }))).toEqual(applyTrial(base, trial()));
+    // A limit without a feature is an offer as well.
+    const limit = { state: 'active', trialFeaturesOff: null, trialLimits: { seats: 2 } } as const;
+    expect(applyTrial(base, limit)).toEqual({ ...base, limits: { ...base.limits, seats: 2 } });
   });
 
   it('takes stored limits that are no map for a fault, never for no limits: the guards hold', () => {

@@ -114,8 +114,8 @@ interface Terms {
   override?: number;
   /** The seats bought, on a subscription that is paid or in its trial (`card`). */
   bought?: number;
-  /** A running trial: without a card, or with one (`card`, with `bought`). */
-  trial?: { seats: OfferSeats; card?: boolean };
+  /** An offer: a running trial without a card or with one (`card`, with `bought`), or without an end. */
+  trial?: { seats: OfferSeats; card?: boolean; noEnd?: boolean };
 }
 
 interface Company {
@@ -170,15 +170,15 @@ async function company(terms: Terms): Promise<Company> {
     await sql(
       `insert into platform.trial_offers (id, scope, plan_key, days, card_required, created_by,
          features_off, limits)
-       values ($1::uuid, 'plan', $2, 14, $3, $1::uuid, '{}', $4::text::jsonb)`,
-      [offer, plan, trial.card === true, limitsOf(trial.seats)],
+       values ($1::uuid, 'plan', $2, $5::int, $3, $1::uuid, '{}', $4::text::jsonb)`,
+      [offer, plan, trial.card === true, limitsOf(trial.seats), trial.noEnd ? null : 14],
     );
     await sql(
       `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id, updated_at)
        values ($1::uuid, case when $3 then null else now() + interval '10 days' end, $2::uuid, now())
        on conflict (tenant_id) do update
          set trial_ends_at = excluded.trial_ends_at, trial_offer_id = excluded.trial_offer_id`,
-      [tenantId, offer, trial.card === true],
+      [tenantId, offer, trial.card === true || trial.noEnd === true],
     );
   }
   const db = getTenantDb(tenantId);
@@ -302,6 +302,7 @@ describe('the number of users in a running trial', () => {
     ['more users than the plan', { plan: 2, trial: { seats: 3 } }, 3],
     ['a card and fewer seats bought', { bought: 2, trial: { seats: 3, card: true } }, 3],
     ['fewer users than the plan', { plan: 3, trial: { seats: 2 } }, 2],
+    ['an offer without an end', { plan: 5, trial: { seats: 3, noEnd: true } }, 3],
     ['an offer that says no number', { plan: 2, trial: { seats: 'none' } }, 2],
   ])(
     '%s: inviting and joining hold one number',
