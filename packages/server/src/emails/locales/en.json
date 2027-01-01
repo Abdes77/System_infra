@@ -162,7 +162,7 @@
     "preview": "{{hostname}} is no longer connected",
     "heading": "A custom domain was disconnected",
     "intro": "The DNS check of {{hostname}} failed for 48 hours, so the domain was disconnected and everyone signed in on it was signed out.",
-    "action": "To use this domain again, add it in the workspace settings and create the DNS record it shows."
+    "action": "To use this domain again, add it in the workspace settings and create the DNS record it shows. Otherwise, delete its old DNS record at your DNS provider."
   },
   "portalDomainNotice": {
     "note": "You get this email because you manage the members of this workspace. The portal address is the custom address of your workspace's customer portal."
@@ -186,7 +186,7 @@
     "preview": "The portal address {{hostname}} is no longer connected",
     "heading": "A portal address was disconnected",
     "intro": "The DNS check of the portal address {{hostname}} failed for 48 hours, so the portal address was disconnected and every portal user signed in on it was signed out.",
-    "action": "Your portal users can still sign in on the portal's default address. To use this portal address again, connect it to the portal again and create the DNS record again."
+    "action": "Your portal users can still sign in on the portal's default address. To use this portal address again, connect it to the portal again and create the DNS record again. Otherwise, delete its old DNS record at your DNS provider."
   },
   "serviceCredit": {
     "description": "Service credit {{month}}"

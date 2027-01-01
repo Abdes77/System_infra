@@ -291,7 +291,9 @@ describe('SERVICE_UNAVAILABLE for a connection failure before the procedure', ()
 
 describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS11a)', () => {
   const relays: FencingRelay[] = [];
-  const names = (text: string) => text.includes('platform_api.auth_');
+  // The adapters' functions, and our own of the sign-out.
+  const names = (text: string) =>
+    text.includes('platform_api.auth_') || text.includes('platform_api.signin_sign_out');
   let owner: string;
 
   beforeAll(() => {
@@ -436,7 +438,7 @@ describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS
     let deleted = false;
     const relay = await fence((text) => {
       if (deleted) return names(text);
-      deleted = text.includes('auth_session_delete');
+      deleted = text.includes('signin_sign_out');
       return false;
     });
     const res = await testApp(quiet).fetch(request('POST auth/sign-out', {}, session.cookie));

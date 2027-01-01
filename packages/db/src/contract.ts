@@ -992,6 +992,18 @@ export interface PlatformApi {
    * from what `apply_policy` ends. `SIGNIN_POLICY_INVALID`.
    */
   signin_sessions_sso_required(input: SigninSsoRequired): Promise<number>;
+  /**
+   * Records which session an unused `self` hand-off was made from, by its token; false when that
+   * session has ended: the hand-off is then handed to nobody.
+   */
+  signin_handoff_from(handoffId: string, token: string): Promise<boolean>;
+  /** Ends that token's session and the others of the same sign-in in that browser; the number ended. */
+  signin_sign_out(token: string): Promise<number>;
+  /**
+   * Joins that token's session, and its sign-in, to the sign-in `browserId` when the same person still
+   * has a session of it; the sign-in it belongs to then, null for no session.
+   */
+  signin_browser_join(token: string, browserId: string): Promise<string | null>;
   /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
   signin_handoff_create(
     userId: string,
@@ -1122,6 +1134,14 @@ export interface PlatformApi {
   portal_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
   /** As `domain_due`, for the tenant's portal names. */
   portal_domain_due(tenantId: string): Promise<DueDomain[]>;
+  /**
+   * Notes in `platform.hostname_holds` that the tenant holds the name of the hash (a keyed hash the
+   * database cannot make; packages/server/src/domain-proof.ts). False for an unknown tenant. `asOf`:
+   * when the caller saw it (left out: now); what another tenant noted later stands.
+   */
+  hostname_hold(tenantId: string, nameHash: string, asOf?: Date): Promise<boolean>;
+  /** Whether another tenant held that name last, one deleted since included; never says who. */
+  hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch

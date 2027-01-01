@@ -3118,6 +3118,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
     'platform.api_key_hours': ['x::text', 'platform.api_key_hours x where x.tenant_id = $1::uuid'],
+    'platform.hostname_holds': [
+      'x::text',
+      'platform.hostname_holds x where x.tenant_id = $1::uuid',
+    ],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',

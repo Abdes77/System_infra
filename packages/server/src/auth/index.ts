@@ -48,12 +48,14 @@ export {
   HANDOFF_SECONDS,
   type HandoffRefusal,
   type HandoffSession,
+  handoffFrom,
   handoffPolicy,
   handoffPolicyFor,
   handoffRefusal,
   invitedHere,
   isHookRefusal,
   organizationHost,
+  sessionCookies,
   sessionProof,
   supportSessionEnd,
   verifiedEmail,
@@ -213,6 +215,7 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
       tenantId?: string | null;
       supportStaffId?: string | null;
       host?: string | null;
+      browserId?: string | null;
     };
   const supportStaffId = session.supportStaffId ?? null;
   const now = new Date();
@@ -243,6 +246,7 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
     remember: signin.remember,
     pending: signin.pending,
     host: session.host ?? null,
+    browserId: session.browserId ?? null,
   };
 }
 
@@ -348,3 +352,5 @@ export async function addOrganizationMember(
     await recordChange(tenantId, by, 'invitation.cancel', id, { email, reason: 'joined' });
   }
 }
+
+export { browserLink } from './signin-browser.ts';
