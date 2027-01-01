@@ -6,8 +6,10 @@
 // names. Readers read both tables: the audit log through `AUDIT_LOG_SOURCE` (every row of v2 and
 // the rows of the old table without a twin in v2), the outbox by id, v2 first, then the old table.
 // Every helper acts for `tx.tenantId` only, and row-level security keeps it to that tenant too.
+import type { AuditRowText } from './audit-chain.ts';
 import type { Json, Row, SqlRunner } from './contract.ts';
 import type { DatedPartStatus } from './dated-parts.ts';
+import { isPostgresError } from './pg-error.ts';
 import { transactionDatabaseKey } from './tenant-db.ts';
 
 export type AuditTable = 'tenant.audit_log' | 'tenant.audit_log_v2';
@@ -272,6 +274,153 @@ export async function auditPartRows(tx: LogTx, options: AuditPartRowsOptions): P
   const params: unknown[] = [tx.tenantId, lowerId, upperId, limit];
   if (afterId !== undefined) params.push(uuidOf(afterId, 'auditPartRows: afterId'));
   return tx.query(PART_ROWS(afterId !== undefined), params);
+}
+
+// ---------- the audit rows as texts (T12IS01, for the chain of design part-12-t12i section 2) ----------
+
+/** The most rows, ids or lines one call of the readers below takes. */
+export const AUDIT_ROWS_TEXT_MAX = 5_000;
+
+/**
+ * The columns of `AuditRowText` of the audit row `a`, each the text PostgreSQL makes of it: the
+ * time in UTC with six digits (`to_char` has no era and nothing for the two infinities, so those
+ * are written out, or two different times would be one text), and `detail` with a missing value as
+ * the JSON value null. No text depends on a setting of the session.
+ */
+const AUDIT_ROW_TEXT = (a: string) => `${a}.id::text as id,
+  case when isfinite(${a}.at)
+       then to_char(${a}.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')
+         || case when ${a}.at < timestamptz '0001-01-01 00:00:00+00' then ' BC' else '' end
+       else ${a}.at::text end as at,
+  ${a}.actor_user_id::text as actor_user_id, ${a}.actor_staff_id::text as actor_staff_id,
+  ${a}.action as action, ${a}.object_kind as object_kind, ${a}.object_id as object_id,
+  ${a}.request_id as request_id, coalesce(${a}.detail, 'null'::jsonb)::text as detail`;
+
+function auditRowTextOf(row: Row): AuditRowText {
+  return {
+    id: row.id as string,
+    at: row.at as string,
+    actorUserId: row.actor_user_id as string | null,
+    actorStaffId: row.actor_staff_id as string | null,
+    action: row.action as string,
+    objectKind: row.object_kind as string,
+    objectId: row.object_id as string,
+    requestId: row.request_id as string | null,
+    detail: row.detail as string,
+  };
+}
+
+/**
+ * The first `$2` rows of both audit tables that meet `where`, in id order, a row that is in both
+ * once (the v2 twin, as `AUDIT_LOG_SOURCE`). Each table gives at most its own first `$2` rows by
+ * its key: the first rows of both together are always among them, and so is the twin of each. A
+ * twin test inside the old table's read would walk over every copied row of it at each page.
+ */
+const auditRowsText = (where: (alias: string) => string) => {
+  const from = (table: AuditTable, rank: number) =>
+    `(select ${rank} as rank, ${columns(AUDIT_COLUMNS, 't')} from ${table} t
+      where t.tenant_id = $1::uuid and ${where('t')} order by t.id limit $2::int)`;
+  return `select ${AUDIT_ROW_TEXT('r')}
+    from (select distinct on (b.id) b.*
+            from (${from('tenant.audit_log_v2', 0)} union all ${from('tenant.audit_log', 1)}) b
+           order by b.id, b.rank limit $2::int) r
+   order by r.id`;
+};
+
+/** The page of `auditRowsAfter`. */
+export interface AuditRowsAfterOptions {
+  /** Only rows after this id; null begins at the first row, whatever its id is. */
+  afterId: string | null;
+  /** Only rows before this id (excluded), such as `uuid7Floor` of a time. */
+  untilId?: string;
+  /** At most this many rows, 1 to 5,000. */
+  limit: number;
+}
+
+/**
+ * One page of the audit log of the transaction's tenant as texts, from both tables in id order.
+ * Read by the key of each table, in either state of the log switch and while it runs.
+ */
+export async function auditRowsAfter(
+  tx: LogTx,
+  options: AuditRowsAfterOptions,
+): Promise<AuditRowText[]> {
+  const { afterId, untilId, limit } = options;
+  if (!Number.isInteger(limit) || limit < 1 || limit > AUDIT_ROWS_TEXT_MAX) {
+    throw new RangeError(
+      `auditRowsAfter: limit must be a whole number from 1 to ${AUDIT_ROWS_TEXT_MAX}`,
+    );
+  }
+  const params: unknown[] = [tx.tenantId, limit];
+  const bounds: string[] = [];
+  if (afterId !== null) {
+    params.push(uuidOf(afterId, 'auditRowsAfter: afterId'));
+    bounds.push(`.id > $${params.length}::uuid`);
+  }
+  if (untilId !== undefined) {
+    params.push(uuidOf(untilId, 'auditRowsAfter: untilId'));
+    bounds.push(`.id < $${params.length}::uuid`);
+  }
+  const where = (alias: string) => bounds.map((b) => `${alias}${b}`).join(' and ') || 'true';
+  return (await tx.query(auditRowsText(where), params)).map(auditRowTextOf);
+}
+
+const AUDIT_ROWS_BY_IDS = auditRowsText(
+  (alias) =>
+    `${alias}.id = any (array(select value::uuid from jsonb_array_elements_text($3::jsonb)))`,
+);
+
+/**
+ * The audit rows with the given ids (at most 5,000) of the transaction's tenant as texts, from
+ * both tables in id order, each once; an id that is in neither table has no row in the answer.
+ */
+export async function auditRowsByIds(tx: LogTx, ids: readonly string[]): Promise<AuditRowText[]> {
+  atMost(ids, 'auditRowsByIds', 'ids');
+  for (const id of ids) uuidOf(id, 'auditRowsByIds: an audit id');
+  if (ids.length === 0) return [];
+  const rows = await tx.query(AUDIT_ROWS_BY_IDS, [tx.tenantId, ids.length, JSON.stringify(ids)]);
+  return rows.map(auditRowTextOf);
+}
+
+function atMost(list: readonly string[], who: string, what: string): void {
+  if (!Array.isArray(list)) throw new TypeError(`${who}: give a list of ${what}`);
+  if (list.length > AUDIT_ROWS_TEXT_MAX) {
+    throw new RangeError(`${who}: at most ${AUDIT_ROWS_TEXT_MAX} ${what}`);
+  }
+}
+
+const AUDIT_LINES = `select ${AUDIT_ROW_TEXT('r')},
+    r.tenant_id is not distinct from $1::uuid and r.id is not null and r.at is not null
+      and r.action is not null and r.object_kind is not null and r.object_id is not null as whole
+  from jsonb_array_elements_text($2::jsonb) with ordinality l(line, n)
+ cross join lateral jsonb_populate_record(null::tenant.audit_log_v2, l.line::jsonb) r
+ order by l.n`;
+
+/**
+ * Lines of an archive file (`to_jsonb(row)`, at most 5,000) as the texts of the same rows in the
+ * tables, in the order given: PostgreSQL reads the time and the detail of each line again. A line
+ * that is no audit row, or one of another tenant, is refused; the error names no value of it, and
+ * the transaction may be over after it.
+ */
+export async function auditLineText(tx: LogTx, lines: readonly string[]): Promise<AuditRowText[]> {
+  atMost(lines, 'auditLineText', 'lines');
+  for (const line of lines) {
+    if (typeof line !== 'string') throw new TypeError('auditLineText: a line must be a text');
+  }
+  if (lines.length === 0) return [];
+  let rows: Row[];
+  try {
+    rows = await tx.query(AUDIT_LINES, [tx.tenantId, JSON.stringify(lines)]);
+  } catch (error) {
+    // Class 22, "data exception": the server's own message quotes the line.
+    if (!isPostgresError(error) || !error.code.startsWith('22')) throw error;
+    throw new TypeError(`auditLineText: a line is no audit row (${error.code})`);
+  }
+  const bad = rows.findIndex((row) => row.whole !== true);
+  if (bad !== -1) {
+    throw new TypeError(`auditLineText: line ${bad + 1} is no audit row of this tenant`);
+  }
+  return rows.map(auditRowTextOf);
 }
 
 /** What `updateOutboxRow` sets; at least one. */
