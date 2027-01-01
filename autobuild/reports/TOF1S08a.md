@@ -42,6 +42,10 @@ The review (`TOF1S08a.review.md`) asked for changes. Repaired, each with a test 
 | `pnpm test apps/admin/ packages/i18n/` | exit 0, 2,043 tests |
 | after the second look: `pnpm test apps/admin/test/trials` | exit 0, 124 tests |
 
+**Found by the gate:** a refusal that came after the question "Publish this offer?" left the focus on "Publish" and not at the refused field, in a test one time in four and in a browser each time. `onCloseAutoFocus` of the shared dialogs now leaves the focus where it went on to (`views/page-parts.tsx`, with a test in `page-parts.test.tsx`). Seen in a browser with and without the repair.
+
+The gate for this step and TOF1S08b is in `TOF1S08b.md`.
+
 Whole run: owed until TOF1S08b
 
 NOT FROM BLOCKS: /trials: it exists as a hand-coded staff page over all companies; this step adds fields and a section, no page.

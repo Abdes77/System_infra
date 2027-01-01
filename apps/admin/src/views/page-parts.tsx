@@ -316,10 +316,12 @@ function useReturnFocus() {
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
       // While it closed the focus went on, to a field that was refused after the question, say: that
-      // is the place to be, and not the button the question was asked from.
+      // is the place to be, and not the button the question was asked from. A title or a dialog itself
+      // is no such place: only `focusElsewhere` puts the focus there, for want of a better one.
       const at = document.activeElement;
       const closed = event.target instanceof Node ? event.target : null;
-      if (at !== null && at !== document.body && !closed?.contains(at)) return;
+      const stopgap = at === null || at === document.body || at.matches('h1, [role="dialog"]');
+      if (!stopgap && !closed?.contains(at)) return;
       const back = opener.current;
       if (back && canFocus(back)) {
         back.focus();
