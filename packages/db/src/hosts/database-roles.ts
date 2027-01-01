@@ -17,6 +17,8 @@ export interface DatabaseRole {
   bypassRls: boolean;
   /** Every role it is a member of. */
   memberOf: readonly string[];
+  /** Roles it may be a member of as well. None of them is granted here, and none is missed. */
+  mayJoin?: readonly string[];
   /** False when a database may do without it. */
   required: boolean;
 }
@@ -34,6 +36,9 @@ export const DATABASE_ROLES: readonly DatabaseRole[] = [
     credential: 'migrator',
     connection: 'direct',
     ownsDatabase: true,
+    // `pnpm db:setup`, or the operator on a hosted database, grants it for the moves of tenants: a copy
+    // slows down when the source is busy (docs/design/part-30.md 2.19). It gives no right to a row.
+    mayJoin: ['pg_read_all_stats'],
   },
   { ...APP_ROLE, name: 'erp_client', credential: 'client', connection: 'pooled' },
   { ...APP_ROLE, name: 'erp_admin', credential: 'admin', connection: 'pooled' },

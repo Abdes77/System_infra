@@ -383,7 +383,8 @@ describe.each(HOSTS)('a database created on the host %s', { timeout: CASE_MS }, 
           login: true,
           bypass: role.bypassRls,
           powerful: false,
-          member_of: [...role.memberOf],
+          // The roles of this server, which pnpm db:setup made.
+          member_of: [...role.memberOf, ...(role.mayJoin ?? [])],
           owns: role.ownsDatabase,
           makes: role.ownsDatabase,
         });

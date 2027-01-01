@@ -28,6 +28,8 @@ let own: SqlRunner;
 
 beforeAll(async () => {
   db = await dbs.createMigrated();
+  // `db:logs switch` begins nothing while a database that is in use has no address; no tenant lives there.
+  db.env.MIGRATOR_TENANT_DATABASE_URL_OTHER = db.env.MIGRATOR_TENANT_DATABASE_URL as string;
   own = platformRunner(db.connect());
   await own.query(`insert into platform.plans (key, name) values ('moves', 'Moves')`);
   await own.query(

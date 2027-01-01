@@ -126,6 +126,11 @@ const sentAt = async (id: string): Promise<Date | null> => {
 
 beforeAll(async () => {
   db = await dbs.createMigrated();
+  // `db:logs switch` begins nothing while a database that is in use has no address. Of the rows that this
+  // file adds, none has rows of a tenant: each one is this database once more.
+  for (const id of ['OTHER', 'NA1', 'CA1']) {
+    db.env[`MIGRATOR_TENANT_DATABASE_URL_${id}`] = db.env.MIGRATOR_TENANT_DATABASE_URL as string;
+  }
   await as('migrator', async (c) => {
     await c.query(`insert into platform.plans (key, name) values ('moves', 'Moves')`);
     await c.query(

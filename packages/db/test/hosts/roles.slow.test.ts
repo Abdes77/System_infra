@@ -199,7 +199,7 @@ describe('ensureDatabaseRoles', { timeout: 60_000 }, () => {
       expect(role, name).toBeDefined();
       if (!role) continue;
       expect(await attributes(name), name).toEqual(expected(role));
-      expect(await groupsOf(name), name).toEqual([...role.memberOf]);
+      expect(await groupsOf(name), name).toEqual([...role.memberOf, ...(role.mayJoin ?? [])]);
     }
   });
 
@@ -350,6 +350,28 @@ describe('ensureDatabaseRoles', { timeout: 60_000 }, () => {
     expect(await run()).toMatchObject({ code: 'role_member', role: s.cli.name });
     expect(await stateOf(s)).toEqual(before);
     expect(before.owner).toBe(OWNER);
+  });
+
+  it('takes a migrator that may read the statistics, as a move needs it, and grants that to nobody', async () => {
+    const s = await scene();
+    const given = passwords(s.roles);
+    const run = () => refusal(ensureDatabaseRoles(s.owner, { ...s, password: from(given) }), given);
+    await superuser.unsafe(
+      `create role "${s.mig.name}" login in role pg_read_all_stats, pg_monitor`,
+    );
+    expect(await run()).toMatchObject({ code: 'role_member', role: s.mig.name });
+    await superuser.unsafe(`revoke pg_monitor from "${s.mig.name}"`);
+    await superuser.unsafe(`create role "${s.cli.name}" login in role pg_read_all_stats`);
+    expect(await run()).toMatchObject({ code: 'role_member', role: s.cli.name });
+    await superuser.unsafe(`revoke pg_read_all_stats from "${s.cli.name}"`);
+    const made = await ensureDatabaseRoles(superuser, {
+      database: s.database,
+      roles: [s.mig, s.cli],
+      password: from(given),
+    });
+    expect(made.passwordSet).toEqual([s.mig.name, s.cli.name]);
+    expect(await groupsOf(s.mig.name)).toEqual(['pg_read_all_stats']);
+    expect(await groupsOf(s.cli.name)).toEqual([]);
   });
 
   it('the optional backup role: not permitted for this owner, made by a superuser', async () => {

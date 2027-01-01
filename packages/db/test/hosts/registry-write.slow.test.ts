@@ -682,6 +682,7 @@ describe('what the gate asks a stored credential', () => {
     it('reports a login role that is a member of a group with BYPASSRLS', async () => {
       expect(await problemOf(name)).toBe('member');
       expect(await problemOf(name, { memberOf: [`${name}_group`] })).toBeNull();
+      expect(await problemOf(name, { mayJoin: [`${name}_group`] })).toBeNull();
       expect(await problemOf(name, { bypassRls: true })).toBe('attribute');
       expect(await problemOf(`${name}_maker`)).toBe('attribute');
     });

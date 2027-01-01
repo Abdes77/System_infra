@@ -135,6 +135,10 @@ async function lookAgain(
   }
 }
 
+/** Whether a role of this line may be a member of `group`. */
+const mayBeIn = (line: Pick<DatabaseRole, 'memberOf' | 'mayJoin'>, group: string): boolean =>
+  line.memberOf.includes(group) || line.mayJoin?.includes(group) === true;
+
 /** Whether the role exists; throws when it exists and differs from its line. Repairs nothing. */
 async function checkExisting(tx: TransactionSql, role: DatabaseRole): Promise<boolean> {
   const [row] = await tx.unsafe(
@@ -152,7 +156,7 @@ async function checkExisting(tx: TransactionSql, role: DatabaseRole): Promise<bo
       where r.rolname = $1`,
     [role.name],
   );
-  if (groups.some((g) => !role.memberOf.includes(String(g.name)))) {
+  if (groups.some((g) => !mayBeIn(role, String(g.name)))) {
     throw new DatabaseRolesError('role_member', role.name);
   }
   return true;
@@ -193,12 +197,12 @@ export async function readLogin(sql: Sql): Promise<LoginFacts> {
  */
 export function loginProblem(
   login: LoginFacts,
-  line: Pick<DatabaseRole, 'bypassRls' | 'memberOf'>,
+  line: Pick<DatabaseRole, 'bypassRls' | 'memberOf' | 'mayJoin'>,
 ): 'attribute' | 'member' | null {
   const { superuser, createRole, createDb, replication } = login;
   if (superuser || createRole || createDb || replication) return 'attribute';
   if (login.bypassRls !== line.bypassRls) return 'attribute';
-  return login.memberOf.some((group) => !line.memberOf.includes(group)) ? 'member' : null;
+  return login.memberOf.some((group) => !mayBeIn(line, group)) ? 'member' : null;
 }
 
 async function createRole(tx: TransactionSql, { role, ident }: Planned, password: string) {

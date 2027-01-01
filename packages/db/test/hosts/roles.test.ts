@@ -67,6 +67,9 @@ describe('DATABASE_ROLES', () => {
     expect(names((r) => !r.required)).toEqual(['erp_backup']);
     expect(names((r) => r.memberOf.length > 0)).toEqual(['erp_backup']);
     expect(role('erp_backup').memberOf).toEqual(['pg_read_all_data']);
+    // The throttle of a move; every other role, and every other membership of this one, is refused.
+    expect(names((r) => r.mayJoin !== undefined)).toEqual(['erp_migrator']);
+    expect(role('erp_migrator').mayJoin).toEqual(['pg_read_all_stats']);
     expect(names((r) => r.connection === 'pooled')).toEqual(['erp_client', 'erp_admin']);
   });
 
