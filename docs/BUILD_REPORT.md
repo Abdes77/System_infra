@@ -10596,6 +10596,11 @@ no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
 **Suites.** `pnpm test:e2e`: 286 passed, 0 failed, run in three parts, not whole in one go. `pnpm test:a11y`: 80
 passed. full verify: exit 0 in 5,144 s, 176,038 passed, 0 failed.
 
+**At the closing**, on the merge of main `07ecfa14fa`: tests of the touched packages 12,871 passed; `pnpm test:a11y` 85
+passed in 452 s (inside KU9b's 475 s); K6 71.8 ms, shell 348.97 kB of 350 (main's other tracks brought most of the
+growth); the calendar on a phone 1 passed. The whole verify and the whole `test:e2e` of the merge are the run of
+bundle 23 on GitHub.
+
 **Room the browser suites have left.** `test:a11y`: 500.5 s of its 566 s. `test:e2e`: 2,431 s in three parts,
 each of which builds and starts its servers anew, where one run has 2,400 s; main's last whole run took 2,235.8 s for
 275 tests. A whole run of the 286 on the build machine was not made: count on little room or none.
