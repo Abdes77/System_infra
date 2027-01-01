@@ -5,12 +5,13 @@
 // people lookup (`usePeople`, `useNames`); with `org.unitsList` and the feature `org.units` the
 // unit lookup of `org-units.ts`; with `comments` in its client and the feature
 // `records.comments` also a record's timeline (`timeline.ts`); with `records.history` in its client
-// and that feature the history of a record (`history.ts`); with `print.*` the printing of
-// `print.ts`; with `formulas.plans` and `records.computed` the plans and computed values of
-// `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the meetings
-// (`inbox.ts`, `meetings.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the
-// view's ordinary query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device`
-// boot (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
+// and that feature the history of a record (`history.ts`); with `print.*` the printing, made files
+// and e-mail previews of `print.ts`; with `formulas.plans` and `records.computed` the plans and
+// computed values of `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the
+// meetings (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
+// (`files.ts`). A read that names a view (`viewId`) is expanded by `views.ts` to the view's ordinary
+// query first (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
+// (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is
 // handed every new `me` answer (design 2.9: the feature gone, a support session, new versions).
 // With the feature `changes.feed` and `changes` in its client the runtime follows the change feed
 // (`feed.ts`, docs/design/part-06.md 2.7, 4.1) instead of re-reading every query every 30 s.
@@ -31,6 +32,7 @@ import {
   type MoneyState,
   type PageScope,
   type PeopleLookup,
+  type PeopleNamesState,
   type PeopleState,
   type RecordOpener,
   type RecordState,
@@ -123,6 +125,7 @@ import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { historyOptions, historyState } from './history.ts';
 import { createInboxAccess } from './inbox.ts';
+import type { InvoicingApi, TaxCodesApi } from './invoicing.ts';
 import {
   historyKey,
   labelsKey,
@@ -137,6 +140,7 @@ import {
   totalsKey,
   typeKey,
 } from './keys.ts';
+import { later } from './live/later.ts';
 import { createMeetingsAccess } from './meetings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
@@ -151,8 +155,14 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { ORG_UNITS_FEATURE, type OrgUnitsApi, useOrgUnits } from './org-units.ts';
-import { askFor } from './own.ts';
-import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
+import { type Ask, askFor } from './own.ts';
+import {
+  createEmailTemplatesRuntime,
+  createOutputsRuntime,
+  createPrintRuntime,
+  type PrintApi,
+  PrintLanguage,
+} from './print.ts';
 import {
   CURRENCIES_FEATURE,
   labelsOptions,
@@ -192,7 +202,9 @@ type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 type OptionalRecords = JobImport | 'history';
 
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+export type RuntimeApi = {
+  /** Who is signed in; what members say of themselves (`me.setName`) is the app's own business. */
+  me: Pick<ContractRouterClient<TenantContract>['me'], 'get'>;
   records: Omit<RecordsClient, OptionalRecords> & Partial<Pick<RecordsClient, OptionalRecords>>;
   /**
    * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
@@ -251,6 +263,12 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
     rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
   };
   /**
+   * Invoices (`invoicing.*`); with the feature `invoicing.core` the runtime offers `invoicing`, a
+   * client without it offers none. The tax codes (`finance.tax.codes.list`) also need `finance.tax`.
+   */
+  invoicing?: InvoicingApi;
+  finance?: { tax: { codes: TaxCodesApi } };
+  /**
    * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
    * runtime offers `dataSources`, a client without it offers none.
    */
@@ -274,14 +292,28 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   schedule?: Pick<ScheduleClient, 'slots' | 'book' | 'cancel'> & {
     bookings: Pick<ScheduleClient['bookings'], 'upcoming'>;
   };
-  /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
+  /**
+   * The files a record holds (`files.*`); with the feature `files.attachments` the runtime offers
+   * `recordFiles`, and the inbox the files of a message. A client without it offers neither.
+   */
   files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
   /**
    * Sharing a screen (`screens.share`); with the features `assistant.screens` and
    * `assistant.share` the runtime offers `ShareScreen`, a client without it offers none.
    */
   screens?: Pick<ContractRouterClient<TenantContract>['screens'], 'share'>;
+  /**
+   * Calls a procedure by its path (`members.remove`), for what modules name (design part 60, 4.3).
+   * The app gives it (`module-call.ts`): it sends only what the app's own catalogue names and
+   * rejects every other path with `NOT_FOUND`. A bare oRPC client answers any property, so
+   * `api.call` proves nothing: ask `Object.hasOwn(api, 'call')`.
+   */
+  call?(procedure: string, input: unknown): Promise<unknown>;
 };
+
+/** The code behind `recordFiles`, loaded when the first field with a file is drawn. */
+const recordFilesLayer = later(() => import('./files.ts'));
+const invoicingLayer = later(() => import('./invoicing.ts'));
 
 /** The feature key of the change feed. */
 const FEED_FEATURE = 'changes.feed';
@@ -344,6 +376,8 @@ export interface RuntimeDataProviderProps {
    * one listed here; without them every data source is `data_source_unavailable`.
    */
   dataSources?: readonly ResolvedDataSource[];
+  /** The builder's preview as oneself (`BlockRuntime.building`). */
+  building?: boolean;
   /**
    * Offline use of this device (docs/design/part-21.md 2.13, 2.14), for a device whose user turned
    * it on. Without it nothing is read from the device and no change waits in a queue.
@@ -407,14 +441,16 @@ function toAskError(error: unknown): RuntimeDataError {
   return failure;
 }
 
-/** Runs one call of the chat; it rejects with the block's error. */
-async function askCall<T>(call: () => Promise<T>): Promise<T> {
-  try {
-    return await call();
-  } catch (error) {
-    throw toAskError(error);
-  }
-}
+/** `ask` for the calls of the chat: they reject with the block's error. */
+const chatAsk =
+  (ask: Ask): Ask =>
+  async (call) => {
+    try {
+      return await ask(call);
+    } catch (error) {
+      throw toAskError(error);
+    }
+  };
 
 type AiApi = Required<NonNullable<RuntimeApi['ai']>>;
 type HistoryApi = Pick<
@@ -441,33 +477,33 @@ function hasActionsApi(ai: RuntimeApi['ai']): ai is ActionsApi {
 /** The members of the chat's runner on the user's stored conversations. */
 function historyMembers(
   ai: HistoryApi,
+  ask: Ask,
 ): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
   return {
-    converse: (input) =>
-      askCall(async () => {
-        const { conversationId, title, message } = await ai.converse(input);
-        return {
-          conversationId,
-          title,
-          seq: message.seq,
-          createdAt: message.createdAt,
-          stopped: message.stopped,
-          parts: message.parts,
-          answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
-        };
-      }),
-    list: (cursor) => askCall(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
-    get: (id) => askCall(() => ai.conversationGet({ id })),
-    remove: (id) =>
-      askCall(async () => {
-        await ai.conversationRemove({ id });
-      }),
+    converse: async (input) => {
+      const { conversationId, title, message } = await ask(() => ai.converse(input));
+      return {
+        conversationId,
+        title,
+        seq: message.seq,
+        createdAt: message.createdAt,
+        stopped: message.stopped,
+        parts: message.parts,
+        answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
+      };
+    },
+    list: (cursor) => ask(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => ask(() => ai.conversationGet({ id })),
+    remove: async (id) => {
+      await ask(() => ai.conversationRemove({ id }));
+    },
   };
 }
 
 /** The members of the chat's runner on the changes an answer proposed. */
 function actionMembers(
   ai: ActionsApi,
+  ask: Ask,
   client: QueryClient,
   cache: OwnCache,
   tenantId: string,
@@ -475,7 +511,7 @@ function actionMembers(
   return {
     confirm: async (proposalId) => {
       try {
-        const outcome = await askCall(() => ai.actionConfirm({ proposalId }));
+        const outcome = await ask(() => ai.actionConfirm({ proposalId }));
         // A started workflow names no type: its changes arrive as any other person's.
         if (outcome.typeId !== undefined) rereadType(client, cache, tenantId, outcome.typeId);
         return outcome;
@@ -484,10 +520,9 @@ function actionMembers(
         throw error;
       }
     },
-    dismiss: (proposalId) =>
-      askCall(async () => {
-        await ai.actionDismiss({ proposalId });
-      }),
+    dismiss: async (proposalId) => {
+      await ask(() => ai.actionDismiss({ proposalId }));
+    },
   };
 }
 
@@ -700,7 +735,9 @@ function useRecordsImpl(
         nextPage(client, listKey(tenantId, asked), fetchNextPage);
       }
     },
-    refetch: () => void refetch(),
+    refetch: async () => {
+      await refetch();
+    },
   };
 }
 
@@ -741,7 +778,13 @@ function useTotalsImpl(
     enabled: read.error === null,
   });
   if (read.error) {
-    return { status: 'error', groups: [], truncated: false, error: read.error, refetch: noop };
+    return {
+      status: 'error',
+      groups: [],
+      truncated: false,
+      error: read.error,
+      refetch: async () => {},
+    };
   }
   const shown = shownOf(q, client, totalsKey(tenantId, asked), view);
   const data = shown.withheld ? undefined : q.data;
@@ -754,7 +797,9 @@ function useTotalsImpl(
     ...(data?.computedAt !== undefined ? { computedAt: data.computedAt } : {}),
     ...(data?.advice ? { advice: data.advice } : {}),
     error: shown.error,
-    refetch: () => void q.refetch(),
+    refetch: async () => {
+      await q.refetch();
+    },
   };
 }
 
@@ -867,7 +912,7 @@ function usePeopleImpl(query: string): PeopleState {
   return { status: mapStatus(q.status), people: q.data ?? [] };
 }
 
-function useNamesImpl(ids: readonly string[]): Record<string, string> {
+function useNamesStateImpl(ids: readonly string[]): PeopleNamesState {
   const { list, tenantId, cache } = usePeopleList();
   const client = useQueryClient();
   // The remembered names have no observer: this hook is told when a refusal took them.
@@ -916,10 +961,18 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
   }
   // The same object while the names are the same, so that a block's effects do not run again.
   const signature = JSON.stringify(names);
-  return useMemo(() => JSON.parse(signature) as Record<string, string>, [signature]);
+  const same = useMemo(() => JSON.parse(signature) as Record<string, string>, [signature]);
+  // The names of an earlier answer (`placeholderData`) are not yet the answer for these ids.
+  const waits = missing.length > 0 && (q.isPlaceholderData || q.isPending);
+  const status = missing.length === 0 ? 'success' : waits ? 'pending' : mapStatus(q.status);
+  return { status, names: same };
 }
 
-const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
+const peopleLookup: PeopleLookup = {
+  usePeople: usePeopleImpl,
+  useNames: (ids) => useNamesStateImpl(ids).names,
+  useNamesState: useNamesStateImpl,
+};
 
 // ---------- org units ----------
 
@@ -1386,6 +1439,7 @@ export function RuntimeDataProvider({
   views,
   recordTypes,
   dataSources,
+  building = false,
   offline: given,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
@@ -1426,6 +1480,7 @@ export function RuntimeDataProvider({
         views={views}
         recordTypes={recordTypes}
         dataSources={dataSources}
+        building={building}
         offline={offline}
       >
         {children}
@@ -1444,6 +1499,7 @@ function MeGate({
   views,
   recordTypes,
   dataSources,
+  building,
   offline,
 }: {
   api: RuntimeApi;
@@ -1455,6 +1511,7 @@ function MeGate({
   views: readonly ResolvedView[] | undefined;
   recordTypes: readonly ResolvedRecordType[] | undefined;
   dataSources: readonly ResolvedDataSource[] | undefined;
+  building: boolean;
   offline: OfflineRuntime | undefined;
 }) {
   const client = useQueryClient();
@@ -1551,8 +1608,9 @@ function MeGate({
   // Imports that run on the server are followed here, so they outlive the dialog.
   const hasCsv = features?.includes('records.csv') ?? false;
   const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
+  /** What a press asks for: for this user, and for nobody after them. */
+  const ask = useMemo(() => askFor(cache), [cache]);
   const csv = useMemo<CsvTransfer | undefined>(() => {
-    const ask = askFor(cache);
     /** The call for the user who asks, with its refusal in the runtime's words. */
     const own = <T,>(call: () => Promise<T>): Promise<T> =>
       ask(call).catch((error: unknown) => {
@@ -1577,7 +1635,7 @@ function MeGate({
           ...(jobs ? { jobs } : {}),
         }
       : undefined;
-  }, [hasCsv, api, client, cache, tenantId, jobs]);
+  }, [hasCsv, api, client, cache, ask, tenantId, jobs]);
   // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
   // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
   // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`. Deciding a
@@ -1593,53 +1651,69 @@ function MeGate({
     hasHistory && (features?.includes('ai.actions') ?? false) && hasActionsApi(api.ai);
   const asker = useMemo<AskRunner | undefined>(() => {
     const ai = api.ai;
-    const ask = ai?.ask;
-    if (!hasChat || !ask) return undefined;
+    const question = ai?.ask;
+    if (!hasChat || !question) return undefined;
+    const own = chatAsk(ask);
     const runner: AskRunner = {
-      ask: (messages) =>
-        askCall(async () => {
-          const result = await ask({ messages: [...messages] });
-          return { answer: result.answer, stopped: result.stopped };
-        }),
+      ask: async (messages) => {
+        const { answer, stopped } = await own(() => question({ messages: [...messages] }));
+        return { answer, stopped };
+      },
     };
-    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai));
+    if (hasHistory && hasHistoryApi(ai)) Object.assign(runner, historyMembers(ai, own));
     if (hasActions && hasActionsApi(ai) && tenantId !== undefined) {
-      Object.assign(runner, actionMembers(ai, client, cache, tenantId));
+      Object.assign(runner, actionMembers(ai, own, client, cache, tenantId));
     }
     return runner;
-  }, [hasChat, hasHistory, hasActions, api, client, cache, tenantId]);
-  // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
-  // preview also needs `print.emails`.
-  // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
+  }, [hasChat, hasHistory, hasActions, api, ask, client, cache, tenantId]);
+  // A made file is followed and downloaded by a tenant that can make one: with `print.templates`
+  // or with `reports.export`. E-mail previews need `print.emails` alone, print templates
+  // `print.templates` alone; each also needs its part of `print.*` in the client.
+  // The memos hang on `api`, not on `api.print`: an oRPC client answers each property read with a
   // new proxy, which would make a new member (and runtime) on every render.
-  const hasPrint =
-    (features?.includes('print.templates') ?? false) && api.print?.templates !== undefined;
-  const hasEmail =
-    hasPrint &&
-    (features?.includes('print.emails') ?? false) &&
-    api.print?.emailPreview !== undefined;
+  const withTemplates = features?.includes('print.templates') ?? false;
+  const withExport = features?.includes('reports.export') ?? false;
+  const hasOutputs = (withTemplates || withExport) && api.print?.outputGet !== undefined;
+  const hasEmails =
+    (features?.includes('print.emails') ?? false) && api.print?.emailPreview !== undefined;
+  const hasPrint = withTemplates && api.print?.templates !== undefined;
+  const outputs = useMemo(
+    () =>
+      hasOutputs && api.print
+        ? createOutputsRuntime(api.print, { useTenantId: useTenantIdImpl, mine: cache.mine })
+        : undefined,
+    [hasOutputs, api, cache],
+  );
+  const emails = useMemo(
+    () =>
+      hasEmails && api.print
+        ? createEmailTemplatesRuntime(api.print, { useTenantId: useTenantIdImpl, mine: cache.mine })
+        : undefined,
+    [hasEmails, api, cache],
+  );
   // Exports exist for a tenant with `reports.export` whose client has `reports.export`; they
   // send the language `PrintLanguage` keeps (the memo hangs on `api` for the reason above).
-  const hasReports =
-    (features?.includes('reports.export') ?? false) && api.reports?.export !== undefined;
+  const hasReports = withExport && api.reports?.export !== undefined;
   const printLang = useRef<string | null>(null);
   const reporter = useMemo(
     () =>
       hasReports && api.reports
-        ? createReportsRuntime(api.reports, { language: () => printLang.current })
+        ? createReportsRuntime(api.reports, { language: () => printLang.current, ask })
         : undefined,
-    [hasReports, api],
+    [hasReports, api, ask],
   );
   const printer = useMemo(
     () =>
-      hasPrint && api.print
+      hasPrint && api.print && outputs
         ? createPrintRuntime(api.print, {
             useTenantId: useTenantIdImpl,
             language: () => printLang.current,
-            withEmail: hasEmail,
+            mine: cache.mine,
+            outputs,
+            emails,
           })
         : undefined,
-    [hasPrint, hasEmail, api],
+    [hasPrint, outputs, emails, api, cache],
   );
   // The people lookup exists when the client can call `people.list` (feature `core`).
   const hasPeopleList = api.people?.list !== undefined;
@@ -1719,6 +1793,49 @@ function MeGate({
         : undefined,
     [api, client, tenantId, userId, features, mayCustomize],
   );
+  // Invoices exist for a tenant with `invoicing.core` whose client has `invoicing.*` (the memo
+  // hangs on `api` for the reason above).
+  const hasInvoicing =
+    (features?.includes('invoicing.core') ?? false) && api.invoicing?.documents !== undefined;
+  const hasTaxCodes =
+    (features?.includes('finance.tax') ?? false) && api.finance?.tax?.codes !== undefined;
+  const invoicing = useMemo<BlockRuntime['invoicing'] | undefined>(() => {
+    const own = api.invoicing;
+    if (!hasInvoicing || !own || !tenantId) return;
+    // Whose a change is is asked right before its send (`askFor` in `invoicing.ts`), after a load
+    // as well: one that waited while somebody else signed in ends `UNAUTHENTICATED`, unsent.
+    const { hook, call } = invoicingLayer(
+      (module) =>
+        module.createInvoicingRuntime({
+          invoicing: own,
+          taxCodes: hasTaxCodes ? api.finance?.tax.codes : undefined,
+          client,
+          cache,
+          tenantId,
+          retry: writeRetryOf(cache),
+        }),
+      () => true,
+    );
+    return {
+      useCalculation: hook('useCalculation'),
+      usePayments: hook('usePayments'),
+      useTaxCodes: hook('useTaxCodes'),
+      useSettings: hook('useSettings'),
+      post: call('post'),
+      credit: call('credit'),
+      recordPayment: call('recordPayment'),
+      voidPayment: call('voidPayment'),
+    };
+  }, [hasInvoicing, hasTaxCodes, api, client, cache, tenantId]);
+  // The files of a record exist for a tenant with `files.attachments` whose client has `files`.
+  const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
+    if (!features?.includes('files.attachments') || !api.files) return;
+    const { hook, call } = recordFilesLayer(
+      (module) => module.createRecordFiles(api, tenantId, userId, ask),
+      cache.mine,
+    );
+    return { useFiles: hook('useFiles'), open: call('open') };
+  }, [api, cache, ask, tenantId, userId, features]);
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1732,13 +1849,18 @@ function MeGate({
             ...(timeline ? { timeline } : {}),
             ...(hasRecordHistory ? { useRecordHistory: useRecordHistoryImpl } : {}),
             ...(printer ? { print: printer } : {}),
+            ...(outputs ? { outputs } : {}),
+            ...(emails ? { emails } : {}),
+            ...(recordFiles && { recordFiles }),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             hasMoneyRates: features.includes(CURRENCIES_FEATURE),
+            ...(invoicing ? { invoicing } : {}),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
+            ...(building ? { building } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1788,12 +1910,17 @@ function MeGate({
       timeline,
       hasRecordHistory,
       printer,
+      outputs,
+      emails,
+      recordFiles,
       formulasAccess,
       reporter,
       hasMoney,
+      invoicing,
       dataSourcesAccess,
       inbox,
       meetings,
+      building,
     ],
   );
 

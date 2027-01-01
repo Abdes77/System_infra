@@ -12,6 +12,12 @@ import type { DefinerInputs } from './types.ts';
 /** The tenant and run of the restore functions' calls: no row of either exists anywhere. */
 const NOBODY = newTenantId();
 const RUN = newId();
+/** The tenant of the deletion functions, without a row in any table; closed first, as they ask for that. */
+const CLOSED = newTenantId();
+const first = {
+  sql: 'select tenant_fn.close_tenant_writes($1::pg_catalog.uuid)',
+  params: [CLOSED],
+};
 
 const signupCreate = functions.signup_create;
 if (!signupCreate) throw new Error('platform-api.ts has no entry for signup_create');
@@ -37,15 +43,40 @@ export const definers: DefinerInputs = {
     ],
   },
   'platform_api.revenue_workspaces_of': { args: [{ type: 'uuid[]', value: (t) => [t.ownerId] }] },
+  // The staff's functions of price lines, erp_admin only (migration 4220): a new line of the world's
+  // plan; the others name no line and are refused (PRICE_NOT_FOUND). Every session is rolled back.
+  'platform_api.plan_price_add': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => 'us' },
+      { type: 'boolean', value: () => false },
+      { type: 'text', value: () => 'EUR' },
+      { type: 'bigint', value: () => 900 },
+      { type: 'text', value: () => 'month' },
+      { type: 'text', value: () => 'exclusive' },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  'platform_api.plan_price_ready': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'price_k1' },
+    ],
+  },
+  'platform_api.plan_price_use': { args: [{ type: 'uuid', value: () => newId() }] },
+  'platform_api.plan_price_stop': { args: [{ type: 'uuid', value: () => newId() }] },
+  'platform_api.plan_price_hold_started': { args: [{ type: 'uuid', value: () => newId() }] },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
-  'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+  'tenant_fn.purge_tenant': { first, args: [{ type: 'uuid', value: () => CLOSED }] },
   // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant
   // database: the order reads only the catalog; the batch names a tenant with no row anywhere, a
   // real table and a limit of 1, so nothing is deleted.
   'tenant_fn.purge_order': { args: [] },
   'tenant_fn.purge_tenant_batch': {
+    first,
     args: [
-      { type: 'uuid', value: () => newTenantId() },
+      { type: 'uuid', value: () => CLOSED },
       { type: 'text', value: () => 'records' },
       { type: 'int', value: () => 1 },
     ],
@@ -147,4 +178,38 @@ export const definers: DefinerInputs = {
   // tenant_fn.close_tenant_writes of migration 1136 (chain F, repairs 22), erp_admin only, in every tenant
   // database: a tenant with no row anywhere; every session of the case is rolled back.
   'tenant_fn.close_tenant_writes': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+  // The figures of the job queue (track TS6B, migration 3011), in every tenant database: the first
+  // erp_client only, the others erp_admin only. They read; the one write names a failure that
+  // exists nowhere.
+  'jobs.readiness_figures': { args: [] },
+  'jobs.staff_queue_figures': { args: [] },
+  'jobs.staff_workers': {
+    args: [
+      { type: 'float8', value: () => 60 },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  'jobs.staff_open_failures': {
+    args: [
+      { type: 'uuid[]', value: () => [NOBODY] },
+      { type: 'timestamptz[]', value: () => ['2026-01-01T00:00:00Z'] },
+    ],
+  },
+  'jobs.staff_failures': {
+    args: [
+      { type: 'text', value: () => 'open' },
+      { type: 'uuid', value: () => NOBODY },
+      { type: 'timestamptz', value: () => null },
+      { type: 'uuid', value: () => null },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  'jobs.staff_failure': { args: [{ type: 'uuid', value: () => newId() }] },
+  'jobs.staff_failure_resolve': {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => 'discarded' },
+      { type: 'uuid', value: () => NOBODY },
+    ],
+  },
 };

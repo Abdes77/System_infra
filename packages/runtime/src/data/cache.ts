@@ -18,10 +18,19 @@ import {
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import { errorCodeOf, isInvalidCursor, isOutsideFailure } from './errors.ts';
-import { computedPrefix, IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
+import {
+  calculationPrefix,
+  computedPrefix,
+  IMPORT_JOBS_KEY,
+  ME_KEY,
+  sameSubject,
+  typeKey,
+} from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
+/** How long the tax codes of a company and day are fresh: a pack changes rarely. */
+export const TAX_CODES_STALE_MS = 300_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */
@@ -31,8 +40,11 @@ type QueryDefaults = NonNullable<ReturnType<QueryClient['getDefaultOptions']>['q
 type IntervalOption = QueryDefaults['refetchInterval'];
 type FocusOption = QueryDefaults['refetchOnWindowFocus'];
 
-/** Clients whose defaults ask `feedPolling` before polling or re-reading on focus. */
-const gated = new WeakSet<QueryClient>();
+/**
+ * Clients whose defaults ask `feedPolling` before polling or re-reading on focus; `false` for one that
+ * asks on no clock (`RuntimeQueryClientOptions.poll`).
+ */
+const gated = new WeakMap<QueryClient, false | undefined>();
 /** Clients of a tenant whose change feed runs: no 30-second polling, no re-read on focus. */
 const feedOn = new WeakSet<QueryClient>();
 
@@ -53,11 +65,12 @@ const fromStoredTotals = (query: Query): boolean =>
  * Puts the polling switch into `client`'s defaults: its `refetchInterval` and
  * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs, except that
  * a total from stored totals is then asked every `POLL_MS`, until an answer is not from them.
+ * `pollEvery` has the last word on every period: none with `poll: false`, none while offline.
  * Queries mounted from then on get the switch, so the provider calls it before anything is mounted.
  */
-export function gateFeedPolling(client: QueryClient): void {
+export function gateFeedPolling(client: QueryClient, poll?: false): void {
   if (gated.has(client)) return;
-  gated.add(client);
+  gated.set(client, poll);
   const defaults = client.getDefaultOptions();
   const queries: QueryDefaults = defaults.queries ?? {};
   const interval: IntervalOption = queries.refetchInterval;
@@ -67,8 +80,12 @@ export function gateFeedPolling(client: QueryClient): void {
     queries: {
       ...queries,
       refetchInterval: (query) => {
-        if (feedOn.has(client)) return fromStoredTotals(query) ? POLL_MS : false;
-        return typeof interval === 'function' ? interval(query) : interval;
+        const every = feedOn.has(client)
+          ? fromStoredTotals(query) && POLL_MS
+          : typeof interval === 'function'
+            ? interval(query)
+            : interval;
+        return every && pollEvery(client, every);
       },
       refetchOnWindowFocus: (query) => {
         if (feedOn.has(client)) return false;
@@ -107,19 +124,25 @@ export interface RuntimeQueryClientOptions {
   feed?: boolean;
   /** Whose client it is, for a client that is read into before `me` is in it. */
   owner?: Me;
+  /**
+   * `false`: nothing is asked again on a clock, neither by the defaults nor by the reads that bring
+   * a period of their own (`pollEvery`). Reads on focus and after a refusal stay.
+   */
+  poll?: false;
 }
 
 /**
- * A client for the runtime: polls every 30 seconds and refetches on focus, only while a query has
- * observers; neither while the change feed runs (`feed`, or `setFeedPolling` later).
+ * A client for the runtime: polls every 30 seconds (unless `poll` is `false`) and refetches on
+ * focus, only while a query has observers; neither while the change feed runs (`feed`, or
+ * `setFeedPolling` later).
  */
 export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}): QueryClient {
   const client = new QueryClient({
     defaultOptions: {
       queries: {
+        // Not in a hidden window: `refetchIntervalInBackground` is off by itself.
         refetchInterval: POLL_MS,
         refetchOnWindowFocus: true,
-        refetchIntervalInBackground: false,
         staleTime: 0,
         retry: false,
       },
@@ -129,7 +152,7 @@ export function createRuntimeQueryClient(options: RuntimeQueryClientOptions = {}
       mutations: { retry: false, networkMode: 'always' },
     },
   });
-  gateFeedPolling(client);
+  gateFeedPolling(client, options.poll);
   followOwner(client, options);
   followRefusals(client);
   if (options.feed) feedOn.add(client);
@@ -154,15 +177,18 @@ export const hasEnded = (offline: OfflineRuntime): boolean => ended.has(offline)
 export const offlineOf = (client: QueryClient): OfflineRuntime | undefined =>
   served.get(client)?.offline;
 
-/** The poll period `interval`, or no polling while `client` has offline use and no connection. */
+/**
+ * The poll period `interval`, or no polling: for a client made with `poll: false`, and while `client`
+ * has offline use and no connection.
+ */
 export const pollEvery = (client: QueryClient, interval: number): number | false =>
-  offlineOf(client)?.connection.state() === 'offline' ? false : interval;
+  gated.get(client) ?? (offlineOf(client)?.connection.state() === 'offline' ? false : interval);
 
 /**
  * Gives `client` offline use (design 2.14), or takes it away (`undefined`): its queries run
  * whatever the browser says of the network, so that their query functions can answer from this
- * device; they do not poll while the connection is `offline`, and they are read again when it
- * returns. Safe to call on every render. Call `gateFeedPolling` before it.
+ * device; they do not poll while the connection is `offline` (`gateFeedPolling`, which must have
+ * been called before), and they are read again when it returns. Safe to call on every render.
  */
 export function serveOffline(client: QueryClient, offline: OfflineRuntime | undefined): void {
   const held = served.get(client);
@@ -180,7 +206,6 @@ export function serveOffline(client: QueryClient, offline: OfflineRuntime | unde
   }
   if (!offline) return;
   const before = client.getDefaultOptions();
-  const interval: IntervalOption = before.queries?.refetchInterval;
   client.setDefaultOptions({
     ...before,
     queries: {
@@ -188,10 +213,6 @@ export function serveOffline(client: QueryClient, offline: OfflineRuntime | unde
       networkMode: 'always',
       // TanStack Query turns this off by itself for `networkMode: 'always'`.
       refetchOnReconnect: before.queries?.refetchOnReconnect ?? true,
-      refetchInterval: (query) => {
-        if (offlineOf(client)?.connection.state() === 'offline') return false;
-        return typeof interval === 'function' ? interval(query) : interval;
-      },
     },
   });
   const stop = client.getQueryCache().subscribe((event) => {
@@ -283,7 +304,7 @@ const REFUSALS = new Set([
   'TENANT_LOCKED',
 ]);
 /** True when `error` says that the user may not have what was asked. */
-const refuses = (error: unknown): boolean =>
+export const refuses = (error: unknown): boolean =>
   REFUSALS.has(errorCodeOf(error) ?? '') && !isInvalidCursor(error) && !isOutsideFailure(error);
 
 /** The query of `key` in `client`'s cache. */
@@ -563,12 +584,15 @@ export function isFresh(client: QueryClient, tenantId: string, typeId: string): 
 
 /**
  * After a write settled on the type: its totals are asked fresh, its rows are read again, and so
- * are the computed values of every type, because a formula may read records of another one.
+ * are the computed values of every type, because a formula may read records of another one, and the
+ * figures of invoices.
  */
 export function readAfterWrite(client: QueryClient, tenantId: string, typeId: string): void {
   markFresh(client, tenantId, typeId);
   void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
   void client.invalidateQueries({ queryKey: computedPrefix(tenantId) });
+  // The figures of an invoice on screen are made of records.
+  void client.invalidateQueries({ queryKey: calculationPrefix(tenantId) });
 }
 
 const live = new Set<QueryClient>();
@@ -790,6 +814,11 @@ export type OwnCache = RecordCache & {
  * `client` for the user it has now. Once it is another user's (or the session ended), this finds
  * nothing in it and puts nothing into it: an answer, a rollback or a server's row that comes late is
  * the earlier user's.
+ *
+ * Call it once it is known whose the client is: its `me` was read, or it was made with an `owner`. Work
+ * begun before that belongs to nobody yet and becomes the first owner's, so a page must begin none for
+ * a person before its `me` is there. The apps draw no page before it (shell-before-me.test.tsx of
+ * the client); the runtime's own provider takes this cache at its start and relies on that.
  */
 export function ownCache(client: QueryClient): OwnCache {
   const tenure = tenureOf(client);

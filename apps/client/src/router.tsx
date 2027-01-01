@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/ai-replies`, `/settings/channels`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/knowledge`, `/settings/legal-entities`, `/settings/modules`, `/settings/modules/<module>`, `/settings/personal`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/usage`, `/settings/voice`, `/shared/<id>`) and `/billing` (a chunk of its own; the only page a locked workspace opens, and open to every member). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/outputs`, `/settings`, `/settings/ai-replies`, `/settings/channels`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/knowledge`, `/settings/legal-entities`, `/settings/modules`, `/settings/modules/<module>`, `/settings/personal`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/usage`, `/settings/voice`, `/shared/<id>`, `/my/<id>`) and `/billing` (a chunk of its own; the only page a locked workspace opens, and open to every member). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
@@ -50,7 +50,7 @@ import {
   OrganisationPending,
   OrganisationRoute,
 } from './views/settings/org-pages';
-import { registry, TenantShell } from './views/shell';
+import { loadBlocks, registry, TenantShell } from './views/shell';
 import { askedOf } from './views/signup/asked';
 
 // The settings pages for members, the groups, the domain and navigation are their own chunks: the start
@@ -151,8 +151,8 @@ const authRoute = createRoute({
         if (location.pathname !== '/billing') throw redirect({ to: '/billing' });
         return;
       }
-      // The configuration is needed by every page of a workspace.
-      await read(configQuery());
+      // The configuration and the blocks are needed by every page of a workspace.
+      await Promise.all([read(configQuery()), loadBlocks()]);
     }
   },
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),

@@ -9,12 +9,13 @@
 // position), and starts anew when the methods changed. What was found counts at once; "none" is
 // said only by a look that reached every workspace. Until then, and when the client does not answer,
 // the rule throws, and the engine then opens nothing and resolves nothing.
-import { getTenantDb, platformApi, tenantDatabaseIds } from '@erp/db';
+import { getTenantDb, platformApi } from '@erp/db';
 import { answersWithin } from '@erp/jobs';
 import { hasUnmetRule } from '@erp/server/auth';
 import { type AlertRule, defineAlertRule } from './alerts.ts';
 import { askClientMethods } from './client-methods.ts';
 import { readCursor, updateCursor } from './cursors.ts';
+import { servedDatabaseIds } from './databases.ts';
 
 const CODE = 'signin_rule_unmet';
 /** How long one evaluation reads workspaces, after the client answered. */
@@ -69,7 +70,8 @@ const readsUnmet = (tenantId: string, deployed: readonly string[]): Promise<bool
 
 export function signinRuleUnmetRule(seams: SigninRuleSeams = {}): AlertRule {
   const deployedNow = seams.deployed ?? (() => askClientMethods());
-  const databases = seams.databases ?? (() => tenantDatabaseIds({ role: 'admin' }));
+  // Every database in use: one without a usable credential is not left out, its workspaces are unread.
+  const databases = seams.databases ?? (() => servedDatabaseIds());
   const tenants =
     seams.tenants ??
     ((id, after, limit) => platformApi('admin').database_tenants(id, after, limit));

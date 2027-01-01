@@ -99,6 +99,12 @@ export interface BlockProps<S> {
   settings: S;
   /** Fires one of the block's declared events; the runtime runs the action bound to it. */
   emit(event: string, payload?: EventPayload): void;
+  /**
+   * Whether an action is bound to this event of the node. A control whose event leads nowhere is
+   * not drawn: the action may have gone with a page the person does not get, and the control would
+   * tell of it. Absent (the builder's canvas) means yes: ask with `leads?.(event) !== false`.
+   */
+  leads?(event: string): boolean;
   /** The rendered child blocks, for a block with `slots: 'children'`. */
   children?: ReactNode;
   /** The rendered blocks of each named slot, for a block with named slots. */
@@ -138,6 +144,12 @@ export interface PrintContext {
    * none. Left out when the names could not be loaded: a `legalEntity` value then prints its id.
    */
   entity?(id: string): string | undefined;
+  /**
+   * The name of a member: '' when they have none, `undefined` when nobody here has this id. Left
+   * out for who gets no list of the members (a customer in the portal): a `user` value then prints
+   * as an empty one, as on the screen.
+   */
+  person?(id: string): string | undefined;
   /** A text of the `records` catalog. */
   t(key: string): string;
 }
@@ -168,14 +180,22 @@ export interface BlockDefinition<S> {
    * caller has them, are the record types the user sees (a block that types a range by its
    * field needs them); a block that needs them declares nothing without them. `views`, when the
    * caller has them, are the views the user is given: a block that names a view (`viewId`) reads
-   * what that view says, and declares nothing without it.
+   * what that view says, and declares nothing without it. `env` is given by the prefetch of a page
+   * only: the time zone the block's hooks will read in, which the bounds of a date-time range need.
    */
   data?(
     settings: S,
     scope: Scope,
     recordTypes?: readonly ResolvedRecordType[],
     views?: readonly ResolvedView[],
+    env?: { timeZone: string },
   ): DataNeed[];
+  /**
+   * `data` in a module of its own, for a block whose needs take code that a definition, which is
+   * part of the first load, may not bring: `lazyData: () => import('./query.ts')`. Read by the
+   * prefetch of a page, which loads the module and waits for its reads as for those of `data`.
+   */
+  lazyData?(): Promise<{ data: NonNullable<BlockDefinition<S>['data']> }>;
   /**
    * The names of the reads the block begins with that are no records (`data` declares those), as the
    * runtime offers them (`packages/runtime/src/data/ahead.ts`): started when its page is about to
@@ -273,7 +293,7 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
       throw new BlockDefinitionError(type, `${fn} must be a function`);
     }
   }
-  for (const fn of ['data', 'ahead', 'print', 'shown'] as const) {
+  for (const fn of ['data', 'lazyData', 'ahead', 'print', 'shown'] as const) {
     if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
       throw new BlockDefinitionError(type, `${fn} must be a function when present`);
     }

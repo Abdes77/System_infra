@@ -24,9 +24,13 @@ const NAMES = [
  * column. A new table gets one line; none of them has a right without a reason in its migration.
  */
 const EXPERIMENT_TABLE_RIGHTS: Readonly<Record<string, readonly string[]>> = {
+  experiment_applies: [],
   experiment_events: [],
   experiment_index: [],
+  experiment_kinds: [],
+  experiment_limit_history: [],
   experiment_switches: [],
+  experiment_touches: [],
   experiment_totals: [],
   experiment_units: [],
   experiments: [],
@@ -253,6 +257,7 @@ describe('experiments_open', () => {
       limits_rev: 4,
       waived: ['max_share'],
       rev: 7,
+      return_wanted: 'floor',
     });
     const closed = [await createTest(DRAFT), await createTest(ENDED)];
 
@@ -281,6 +286,7 @@ describe('experiments_open', () => {
       limitsRev: 4,
       waived: ['max_share'],
       rev: 7,
+      returnWanted: 'floor',
     });
     expect(byId(running)).toMatchObject({
       state: 'running',
@@ -289,6 +295,7 @@ describe('experiments_open', () => {
       winner: null,
       limitsRev: null,
       waived: [],
+      returnWanted: null,
     });
     expect(byId(waits).state).toBe('waits');
   });
@@ -299,7 +306,7 @@ describe('experiments_open', () => {
     const row = rows.find((r) => r.id === id) ?? {};
     expect(Object.keys(row).join(' ')).toBe(
       'id kind subject state delivery watched_by versions stages goals winner intake_until ' +
-        'watched_until limits_rev waived rev',
+        'watched_until limits_rev waived rev return_wanted',
     );
   });
 });

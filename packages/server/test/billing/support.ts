@@ -40,6 +40,8 @@ export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 // `advertising.text` (ad texts, part 41) is granted by override.
 // `finance.periods` (period locks, part 15) likewise.
 // `intake.documents` (tables out of documents, TIMPU2) is granted by override.
+// `invoicing.core` (invoices, part 15) is granted by override.
+// `blocks.general` (the general blocks, part 60) likewise.
 export const PLAN_FEATURES = FEATURE_KEYS.filter(
   (k) =>
     k !== 'admin.core' &&
@@ -108,8 +110,10 @@ export const PLAN_FEATURES = FEATURE_KEYS.filter(
     !k.startsWith('advertising.') &&
     k !== 'finance.tax' &&
     k !== 'finance.periods' &&
+    k !== 'invoicing.core' &&
     !k.startsWith('automations.') &&
-    !k.startsWith('personal.'),
+    !k.startsWith('personal.') &&
+    k !== 'blocks.general',
 );
 
 /** Plan `standard` with the tenant feature keys it has (never `admin.core` or `staff`), as provisioning expects it. */

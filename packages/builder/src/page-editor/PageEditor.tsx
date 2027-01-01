@@ -1,17 +1,21 @@
 // The page editor (S060): the page list, the tree of the selected page's blocks with add, move,
 // nest, duplicate and remove, the settings and events of the selected block, and the page's own
 // title, parameters, variables and role limits. Every edit becomes a `DraftOp` through the store.
-import { type AnyBlockDefinition, settingsJsonSchema } from '@erp/blocks';
+import { type AnyBlockDefinition, blockAudiences, settingsJsonSchema } from '@erp/blocks';
 import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
+import { TypeScopeProvider } from '../forms/context.tsx';
 import { emptySettings } from '../forms/index.ts';
 import { lazySection } from '../lazy-section.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
+import { PortalNote, portalRolesIn, rolePickerRoles } from '../portal-notes.tsx';
+import { offeredIn, previewsDocument, templateTypeOf } from '../print/registry.ts';
+import { PORTAL_FEATURE } from '../roles-editor/portal-model.ts';
 import { limitsOf } from '../source.ts';
+import { NewPage } from '../starters/index.ts';
 import { AddBlock } from './AddBlock.tsx';
 import { BlockPanel } from './BlockPanel.tsx';
 import { BlockTreeView } from './BlockTreeView.tsx';
@@ -19,6 +23,7 @@ import { draftModes, lookupsOf, useSame } from './lookups.ts';
 import { metaValid, PageMeta } from './PageMeta.tsx';
 import { canonical, raiseNode } from './raise.ts';
 import {
+  allChildren,
   countNodes,
   depthOf,
   duplicateBlock,
@@ -40,6 +45,10 @@ import {
 // switches to it; a tenant without the feature never loads it. When it cannot be loaded the page
 // says so in its place, and switching to it again asks anew.
 const PuckEditor = lazySection(() => import('../puck/PuckEditor.tsx').then((m) => m.PuckEditor));
+// The preview of a template's document, a chunk of its own with the parts that draw it.
+const DocumentPreviewPanel = lazySection(() =>
+  import('../print/DocumentPreviewPanel.tsx').then((m) => m.default),
+);
 
 /** The feature that switches on the visual (drag-and-drop) mode of the page editor. */
 export const VISUAL_FEATURE = 'editor.visual';
@@ -72,9 +81,11 @@ export function PageEditor() {
       [store.objects, store.state, features, viewsNote],
     ),
   );
-  const roles = useMemo(
-    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
-    [store.objects],
+  const roles = useMemo(() => rolePickerRoles(store.objects), [store.objects]);
+  // The draft's portal roles; none without the feature, and then nothing is counted.
+  const portalRoles = useMemo(
+    () => (features.includes(PORTAL_FEATURE) ? portalRolesIn(store.objects) : []),
+    [store.objects, features],
   );
   const pages = useMemo(
     () =>
@@ -83,9 +94,10 @@ export function PageEditor() {
       ),
     [store.pages, i18n.language],
   );
+  const rootType = page?.body.root.type;
   const defs = useMemo(
-    () => registry.list().filter((d) => features.includes(d.feature)),
-    [registry, features],
+    () => registry.list().filter((d) => features.includes(d.feature) && offeredIn(d, rootType)),
+    [registry, features, rootType],
   );
   const defOf = (type: string) => registry.get(type);
 
@@ -214,10 +226,21 @@ export function PageEditor() {
   const target = selected && selectedSlots.length > 0 ? selected : root;
   const nameOf = (n: BlockNode) => t(`pages.block.${n.type}`, { defaultValue: n.type });
 
+  // On a page that names a portal role, the blocks the portal does not draw.
+  const portalPage = portalRoles.some((r) => body?.roles?.includes(r.id));
+  const forMembersOnly = (n: BlockNode) => {
+    const def = defOf(n.type);
+    return def !== undefined && !blockAudiences(def).includes('portal');
+  };
+  const countMembersOnly = (n: BlockNode): number =>
+    allChildren(n).reduce((sum, c) => sum + countMembersOnly(c), forMembersOnly(n) ? 1 : 0);
+  const unseen = portalPage && root ? countMembersOnly(root) : 0;
+
   return (
     <div data-slot="page-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <nav aria-label={t('pages.list')} data-slot="page-list" className="flex flex-col gap-1">
         <h2 className="m-0 text-base font-medium">{t('pages.list')}</h2>
+        <NewPage />
         {pages.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('pages.none')}</p>
         ) : (
@@ -245,9 +268,13 @@ export function PageEditor() {
         <p className="text-sm text-muted-foreground">{t('pages.choose')}</p>
       ) : (
         <div data-slot="page-work" className="flex min-w-0 flex-col gap-4">
-          <h2 className="m-0 text-lg font-semibold">
+          {/* "New page" moves the focus here once it has made one. */}
+          <h2 data-slot="page-heading" tabIndex={-1} className="m-0 text-lg font-semibold">
             {text(body.title, i18n.language) || t('pages.untitled')}
           </h2>
+          {portalRoles.length > 0 ? (
+            <PortalNote>{unseen > 0 ? t('portal.blocks', { count: unseen }) : ''}</PortalNote>
+          ) : null}
           {notice ? (
             <p role="alert" className="text-sm text-destructive">
               {notice}
@@ -287,56 +314,75 @@ export function PageEditor() {
               <PuckEditor />
             </Suspense>
           ) : (
-            <>
-              <section aria-label={t('pages.blocks')} className="flex flex-col gap-3">
-                <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
-                <AddBlock
-                  defs={defs}
-                  type={newBlockType}
-                  onType={setNewBlockType}
-                  target={{
-                    id: target.id,
-                    name: target.id === root.id ? t('pages.root') : nameOf(target),
-                    slots: slotNames(target, defOf(target.type)),
-                  }}
-                  wraps={slotNames(target, defOf(target.type)).length === 0}
-                  blocked={
-                    slotNames(target, defOf(target.type)).length === 0 && !registry.get('text')
-                  }
-                  onAdd={add}
-                />
-                <BlockTreeView
-                  root={root}
-                  selectedId={selected.id}
-                  onSelect={setSelectedId}
-                  defOf={defOf}
-                  onMove={(id, delta) => change((r) => moveBlock(r, id, delta))}
-                  onMoveOut={(id) => change((r) => unnestBlock(r, id))}
-                  onMoveInto={(id, place) => change((r) => nestBlock(r, id, place))}
-                  onDuplicate={(id) => {
-                    let copy: string | undefined;
-                    change((r) => {
-                      const done = duplicateBlock(r, id, newId);
-                      copy = done?.id;
-                      return done?.root;
-                    }, {});
-                    if (copy) setSelectedId(copy);
-                  }}
-                  onRemove={remove}
-                />
-              </section>
+            // The document stands under the editor, and beside it from 1280 px.
+            <div className="flex min-w-0 flex-col gap-4 xl:flex-row xl:items-start">
+              <div className="flex min-w-0 flex-1 flex-col gap-4">
+                <section aria-label={t('pages.blocks')} className="flex flex-col gap-3">
+                  <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
+                  <AddBlock
+                    defs={defs}
+                    type={newBlockType}
+                    onType={setNewBlockType}
+                    target={{
+                      id: target.id,
+                      name: target.id === root.id ? t('pages.root') : nameOf(target),
+                      slots: slotNames(target, defOf(target.type)),
+                    }}
+                    wraps={slotNames(target, defOf(target.type)).length === 0}
+                    blocked={
+                      slotNames(target, defOf(target.type)).length === 0 && !registry.get('text')
+                    }
+                    onAdd={add}
+                  />
+                  <BlockTreeView
+                    root={root}
+                    selectedId={selected.id}
+                    onSelect={setSelectedId}
+                    defOf={defOf}
+                    onMove={(id, delta) => change((r) => moveBlock(r, id, delta))}
+                    onMoveOut={(id) => change((r) => unnestBlock(r, id))}
+                    onMoveInto={(id, place) => change((r) => nestBlock(r, id, place))}
+                    onDuplicate={(id) => {
+                      let copy: string | undefined;
+                      change((r) => {
+                        const done = duplicateBlock(r, id, newId);
+                        copy = done?.id;
+                        return done?.root;
+                      }, {});
+                      if (copy) setSelectedId(copy);
+                    }}
+                    onRemove={remove}
+                  />
+                </section>
 
-              <BlockPanel
-                node={selected}
-                def={defOf(selected.type)}
-                lookups={lookups}
-                onSettings={(value, valid) => setSettings(selected, value, valid)}
-                onAction={(event, action) => setAction(selected, event, action)}
-                roles={roles}
-                maxRoles={limits.rolesPerItem}
-                onRoles={(list) => setNodeRoles(selected, list)}
-              />
-            </>
+                {/* An inner block of a template picks its fields from the root's record type. */}
+                <TypeScopeProvider value={templateTypeOf(root)}>
+                  <BlockPanel
+                    node={selected}
+                    def={defOf(selected.type)}
+                    lookups={lookups}
+                    page={body}
+                    onSettings={(value, valid) => setSettings(selected, value, valid)}
+                    onAction={(event, action) => setAction(selected, event, action)}
+                    roles={roles}
+                    maxRoles={limits.rolesPerItem}
+                    onRoles={(list) => setNodeRoles(selected, list)}
+                    portalNote={
+                      portalRoles.length === 0
+                        ? undefined
+                        : portalPage && forMembersOnly(selected)
+                          ? t('portal.block')
+                          : ''
+                    }
+                  />
+                </TypeScopeProvider>
+              </div>
+              {previewsDocument(root.type, features) ? (
+                <Suspense fallback={null}>
+                  <DocumentPreviewPanel key={page.id} />
+                </Suspense>
+              ) : null}
+            </div>
           )}
 
           <details data-slot="page-settings" className="rounded-md border p-3">

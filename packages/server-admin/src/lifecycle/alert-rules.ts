@@ -31,11 +31,15 @@
 //   deletion_undone   critical, tenant    3600 s  a deleted tenant stands in the platform database
 //                                                 again (it was put back from a backup); it is
 //                                                 found on the list in the ops store (`deleted.ts`)
+//   restore_source_refused critical, tenant 300 s  a restore of the last 7 days whose stored reference
+//                                                 named a copy that is not its own: nothing it named
+//                                                 was read or deleted
+// and `billing_closed_charged` and `billing_end_left` of `closing.ts`, described there.
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
-// record and no tenant row is read. A database that cannot be read throws, so the rule writes and
-// resolves nothing; a database without an admin connection is left out.
+// record and no tenant row is read. A database that cannot be read is named in the log and its open
+// alerts stay as they are, while the others are judged; so is one without an admin connection.
 import {
   authDb,
   type DatedPartsWarning,
@@ -51,14 +55,18 @@ import {
   defineAlertRule,
   fitsParamKind,
 } from '../fleet/alerts.ts';
+import { askEach, servedDatabaseIds } from '../fleet/databases.ts';
 import { blockedSql, DELETE_AT_SQL, dueSql, heldSql, POSTED_DOCUMENTS } from './auto.ts';
+import { BILLING_CLOSED_CHARGED_RULE, BILLING_END_LEFT_RULE } from './closing.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { returnedTenants } from './deleted.ts';
 import {
   AUTO_DELETE_FEATURE,
   autoDeleteOnSql,
   removalBegunSql,
+  servedByStaffSql,
   switchedOffSql,
+  whenAutoDeletedSql,
 } from './operations.ts';
 import { opsStore } from './ops-store.ts';
 
@@ -99,6 +107,7 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'documents_incomplete',
   'purge_refused',
   'rows_left',
+  'not_closed_for_deletion',
   'deletion_running',
   'no_primary_key',
   'too_many_attempts',
@@ -107,6 +116,7 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'closed',
   'source_unavailable',
   'source_failed',
+  'source_refused',
   'snapshot_invalid_override',
   'snapshot_host_refused',
   'snapshot_no_database',
@@ -176,7 +186,8 @@ export const ARCHIVE_REFUSED_RULE: AlertRule = defineAlertRule({
     const rows = await authDb('admin').query<{ database_id: string; month: string }>(
       `select distinct database_id, to_char(period_from at time zone 'UTC', 'YYYY-MM') as month
          from platform.archive_runs
-        where state = 'failed' and error_code = 'unexpected_rows'
+        where state = 'failed'
+          and error_code in ('unexpected_rows', 'archive_file_missing', 'archive_file_size')
           and ($1::text[] is null or database_id = any($1::text[]))
         order by database_id, month`,
       [only],
@@ -191,15 +202,23 @@ export const ARCHIVE_REFUSED_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The databases the parts rules read: the restriction, else `platform.databases`. */
+/** The databases the parts rules read: the restriction, else those in use. */
 async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
-  const ids =
-    ctx.databaseIds ??
-    (
-      await authDb('admin').query<{ id: string }>('select id from platform.databases order by id')
-    ).map((r) => r.id);
-  const configured = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
-  return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
+  const ids = ctx.databaseIds ?? (await servedDatabaseIds());
+  return ids.filter((id) => fitsParamKind('databaseId', id));
+}
+
+/**
+ * Whether a database has an admin connection. Their list fails as a whole for one credential that
+ * does not open; then every database counts as having one, and each is asked.
+ */
+async function adminConnections(): Promise<(databaseId: string) => boolean> {
+  try {
+    const ids = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
+    return (databaseId) => ids.has(databaseId.toLowerCase());
+  } catch {
+    return () => true;
+  }
 }
 
 /** The warnings `code` of every database's report at `ctx.now`, of the registered parents. */
@@ -208,18 +227,27 @@ async function partsWarnings(
   code: DatedPartsWarning['code'],
 ): Promise<{ databaseId: string; table: string; warning: DatedPartsWarning }[]> {
   const out: { databaseId: string; table: string; warning: DatedPartsWarning }[] = [];
-  for (const databaseId of await partsDatabasesOf(ctx)) {
-    const report = datedPartsReport(await datedPartsStatus(databaseId), ctx.now);
-    for (const warning of report.warnings) {
-      if (warning.code !== code) continue;
-      const table = warning.table.replace(/^tenant\./, '');
-      if (!DATED_TABLES.includes(table)) {
-        console.error(`fleet: ${code}.unknown_table left out`);
-        continue;
+  const connected = await adminConnections();
+  await askEach(
+    ctx,
+    code === 'overflow' ? 'default_rows' : 'partitions_short',
+    await partsDatabasesOf(ctx),
+    async (databaseId) => {
+      if (!connected(databaseId)) {
+        throw Object.assign(new Error('no admin connection'), { code: 'no_admin_connection' });
       }
-      out.push({ databaseId, table, warning });
-    }
-  }
+      const report = datedPartsReport(await datedPartsStatus(databaseId), ctx.now);
+      for (const warning of report.warnings) {
+        if (warning.code !== code) continue;
+        const table = warning.table.replace(/^tenant\./, '');
+        if (!DATED_TABLES.includes(table)) {
+          console.error(`fleet: ${code}.unknown_table left out`);
+          continue;
+        }
+        out.push({ databaseId, table, warning });
+      }
+    },
+  );
   return out;
 }
 
@@ -279,7 +307,6 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
               to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenant_operations o
          left join platform.tenants t on t.id = o.tenant_id
-         left join platform.tenant_retention r on r.tenant_id = o.tenant_id
         where o.kind = 'delete' and o.state = 'queued' and o.requested_by is null
           and not ${switchedOffSql('o')}
           and not coalesce(o.progress ? 'waitingFor', false)
@@ -308,15 +335,16 @@ export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
     // Without a usable address, or with a deletion whose notice still did not go out on the first
     // day it could have run. Only what this holds back: not a tenant whose deletion staff cancelled, nor
     // one with a deletion that is under way, that staff asked for or whose notice went out.
+    // Nor one another region than the control plane's serves: it gets no automatic deletion at all
+    // (`servedElsewhere`, finding TS7B-F4), whoever could be told.
     const rows = await authDb('admin').query<{ tenant_id: string; day: string }>(
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where t.status = 'closed' and t.closed_at is not null
-          and ${DELETE_AT_SQL} <= $1::timestamptz
+          and ${servedByStaffSql('t')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
-          and ${autoDeleteOnSql('t.id')}
+          and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
           and (not ${canBeToldSql('t.id')}
                or exists (
                 select 1 from platform.tenant_operations o
@@ -355,7 +383,6 @@ export const DELETION_WITHHELD_RULE: AlertRule = defineAlertRule({
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where t.status = 'closed' and t.closed_at is not null
           and ($1::uuid[] is null or t.id = any($1::uuid[]))
           and ${autoDeleteOnSql('t.id')}
@@ -519,6 +546,34 @@ export const DELETION_UNDONE_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** `restore_source_refused`: a run that ended counts this many days. */
+export const RESTORE_REFUSED_DAYS = 7;
+
+export const RESTORE_SOURCE_REFUSED_RULE: AlertRule = defineAlertRule({
+  code: 'restore_source_refused',
+  severity: 'critical',
+  subjectKind: 'tenant',
+  everySeconds: 300,
+  params: { tenantId: 'uuid', runId: 'uuid' },
+  async evaluate(ctx) {
+    const since = new Date(ctx.now.getTime() - RESTORE_REFUSED_DAYS * DAY_MS);
+    const rows = await authDb('admin').query<{ id: string; tenant_id: string }>(
+      `select r.id::text as id, r.tenant_id::text as tenant_id
+         from platform.tenant_restore_runs r
+        where (r.error_code = 'source_refused' or r.report ->> 'sourceRefused' = 'true')
+          and (r.finished_at is null or r.finished_at >= $1::timestamptz)
+          and ($2::uuid[] is null or r.tenant_id = any($2::uuid[]))
+        order by r.id`,
+      [since.toISOString(), restriction(ctx.tenantIds)],
+    );
+    return rows.map((row) => ({
+      key: `restore_source_refused:${row.id}`,
+      subjectId: row.tenant_id,
+      params: { tenantId: row.tenant_id, runId: row.id },
+    }));
+  },
+});
+
 /** The rules of the data lifecycle, in the order the part evaluates them. */
 export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   LIFECYCLE_FAILED_RULE,
@@ -532,4 +587,7 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_ADVERTISING_RULE,
   DELETION_STUCK_RULE,
   DELETION_UNDONE_RULE,
+  RESTORE_SOURCE_REFUSED_RULE,
+  BILLING_CLOSED_CHARGED_RULE,
+  BILLING_END_LEFT_RULE,
 ]);

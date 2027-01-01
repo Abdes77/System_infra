@@ -19,6 +19,12 @@
 // tenant, and from the origin the session started on. Every refusal is the one code
 // `inbox_widget_refused`; a limit is `inbox_widget_limited` (`limits.ts`).
 //
+// The features are those the billing state leaves (`tenantAllowance`), as in the app's own API: a
+// chat is begun by a stranger, so while one of its features is taken away no session starts or
+// resumes, no message or file is taken and nothing is listed. That is `inbox_widget_closed`, told only
+// after the origin and the key (or the token and its session) were found good; the visitor reads that
+// the chat is closed and never why. A feature the tenant does not have at all stays the one refusal.
+//
 // A visitor's message is staged with `stageInbound` like every channel's; its sender is the
 // session's visitor id with the name, email and phone the visitor gave in the start form (the first
 // message confirms them, and `resolveLead` makes the email and phone the lead's keys then), never
@@ -42,18 +48,22 @@
 // `completeUpload` (size, hash and first bytes, then `scanning` with `files.scan` queued in one
 // change, or `failed` with the bytes removed) only for a file of the session's `pending_files`, and
 // stages the message with the file as a `storage` attachment, which `inbox.media.fetch` attaches.
-// An upload start counts as a message for the per-session limit.
+// An upload start counts as a message for the per-session limit, and is refused like anything else
+// when the workspace has no room for the file under its storage limit (`visitorRoom`, TINB4S08g).
 import { randomBytes } from 'node:crypto';
 import { type Actor, commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type ObjectStore, objectStore } from '../../adapters/object-store.ts';
 import { checkUploadStart, completeUpload } from '../../files/complete.ts';
+import { tenantAllowance } from '../../middleware/allowance.ts';
 import { UPLOAD_LINK_SECONDS } from '../../procedures/files.ts';
+import { defaultUsageWriter, UsageCounters, writeUsage } from '../../usage.ts';
 import type { InboundAttachment, NormalizedInbound } from '../channels/contract.ts';
 import { type ChannelRow, readChannel } from '../channels/store.ts';
 import { InboxBindingError, inboxRecords } from '../records.ts';
 import { checkSignature, DUMMY_SIGNING_SECRET, openInboxBox } from '../refusal.ts';
 import { stageInbound } from '../stage.ts';
+import { visitorLimits, visitorRoom, type WorkspaceRow } from '../storage.ts';
 import {
   isWidgetKey,
   readWidgetSettings,
@@ -63,6 +73,7 @@ import {
   widgetSigningSecret,
 } from './connection.ts';
 import {
+  WIDGET_CLOSED,
   WIDGET_LIMITED,
   WIDGET_LIST_LIMIT,
   WIDGET_REFUSED,
@@ -147,6 +158,7 @@ export interface WidgetServiceOptions {
 }
 
 const REFUSED = { ok: false, code: WIDGET_REFUSED } as const;
+const CLOSED = { ok: false, code: WIDGET_CLOSED } as const;
 const limited = (retryAfter: number | null): WidgetOutcome<never> => ({
   ok: false,
   code: WIDGET_LIMITED,
@@ -162,6 +174,10 @@ interface FoundChannel {
   db: TenantDb;
   channel: ChannelRow;
   settings: WidgetChannelSettings;
+  /** The tenant's runtime row, for the limits of an upload. */
+  runtime: WorkspaceRow;
+  /** The billing state takes one of the widget's features away: the chat takes nobody for now. */
+  closed: boolean;
 }
 
 type SessionRow = {
@@ -218,15 +234,23 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
   const clock = options.now ?? (() => new Date());
   const storeOf = options.store ?? objectStore;
 
-  /** The widget channel `channelId` of `tenantId`, when both may take visitors; else null. */
+  /**
+   * The widget channel `channelId` of `tenantId`, when both may take visitors; else null. `closed`
+   * when only the billing state keeps them from it.
+   */
   async function loadChannel(tenantId: string, channelId: string): Promise<FoundChannel | null> {
     const runtime = await platformApi().tenant_runtime(tenantId);
     if (runtime?.status !== 'active') return null;
     if (!WIDGET_FEATURES.every((key) => runtime.features.includes(key))) return null;
     const db = getTenantDb(tenantId);
-    const channel = await readChannel(db, channelId);
+    const [channel, { features }] = await Promise.all([
+      readChannel(db, channelId),
+      tenantAllowance(tenantId, runtime),
+    ]);
     if (channel?.kind !== 'widget' || channel.status !== 'active') return null;
-    return { tenantId, db, channel, settings: readWidgetSettings(channel.settings) };
+    const closed = !WIDGET_FEATURES.every((key) => features.includes(key));
+    const settings = readWidgetSettings(channel.settings);
+    return { tenantId, db, channel, settings, runtime, closed };
   }
 
   /** The channel's signing secret, opening exactly one box (the dummy one when none is known). */
@@ -409,6 +433,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     const target: FoundChannel = found;
     const origin = normalizeOrigin(input.origin);
     if (origin === null || !isOriginAllowed(origin, target.settings.allowedOrigins)) return REFUSED;
+    if (target.closed) return CLOSED;
     const expiresAt = new Date(now.getTime() + WIDGET_TOKEN_TTL_SECONDS * 1000);
     const greeting = widgetGreeting(target.settings);
 
@@ -569,13 +594,17 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     const sha256 = upload.sha256.toLowerCase();
     const sessionId = auth.session.id;
     const fileId = newId();
+    const limits = await visitorLimits(auth.tenantId, auth.runtime);
+    const usage = new UsageCounters();
     try {
       await commitChange(auth.db, {
         actor: actorOf('inbox.widget.upload'),
         action: 'inbox.widget.upload.start',
         object: { kind: 'file', id: fileId },
         authorize: async () => {},
-        validate: async () => {},
+        validate: async (tx) => {
+          if (!(await visitorRoom(tx, limits, upload.size, usage))) throw new Unchanged();
+        },
         apply: async (tx) => {
           // The live session holds at most `WIDGET_MAX_PENDING_FILES` started uploads.
           const held = await tx.query(
@@ -610,6 +639,8 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
       if (error instanceof Unchanged) return REFUSED;
       throw error;
     }
+    // What the limits only observed; a failed write is logged and refuses nothing.
+    await writeUsage(defaultUsageWriter, auth.tenantId, usage);
     const signed = await store.signUpload({
       tenantId: auth.tenantId,
       fileId,
@@ -630,6 +661,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     const auth = await authed(input.token, input.origin, now);
     const body = WidgetMessageBody.safeParse(definedOf({ text: input.text, fileId: input.fileId }));
     if (auth === null || !body.success) return REFUSED;
+    if (auth.closed) return CLOSED;
     return sendMessage(auth, body.data, now);
   }
 
@@ -640,6 +672,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     const auth = await authed(input.token, input.origin, now);
     const body = WidgetPostRequest.safeParse(input.body);
     if (auth === null || !body.success) return REFUSED;
+    if (auth.closed) return CLOSED;
     if ('uploadStart' in body.data) return startUpload(auth, body.data.uploadStart, now);
     return sendMessage(auth, body.data, now);
   }
@@ -737,6 +770,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     const auth = await authed(input.token, input.origin, now);
     const query = WidgetListQuery.safeParse(definedOf({ after: input.after }));
     if (auth === null || !query.success) return REFUSED;
+    if (auth.closed) return CLOSED;
     const after = decodeCursor(query.data.after);
     const unchangedCursor = after === null ? '' : encodeCursor(after);
     const conversationId = await conversationOf(auth);

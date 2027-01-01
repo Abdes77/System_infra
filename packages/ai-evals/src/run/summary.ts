@@ -9,6 +9,7 @@
 // as a running total.
 import type { FailureClass } from '../errors.ts';
 import type { Criterion, CriterionId } from '../grade/types.ts';
+import { own } from '../own.ts';
 import { addUsage, NO_USAGE, type Usage } from '../simulate/transcript.ts';
 import { type ErrorRow, type ResultRow, rowKey } from './rows.ts';
 
@@ -128,7 +129,7 @@ export function aggregateScenarios(
     const overall = mean(list.map((row) => row.grade.overall).filter(present));
     const scores: Record<CriterionId, number | null> = Object.fromEntries(
       rubric.criteria.map((criterion) => {
-        const value = mean(list.map((row) => row.grade.scores[criterion.id]).filter(present));
+        const value = mean(list.map((row) => own(row.grade.scores, criterion.id)).filter(present));
         return [criterion.id, value === null ? null : round(value)];
       }),
     );
@@ -164,13 +165,13 @@ function group(
   scenarios: readonly ScenarioAggregate[],
   key: (scenario: ScenarioAggregate) => string,
 ): Record<string, GroupSummary> {
-  const groups: Record<string, ScenarioAggregate[]> = {};
+  const groups = new Map<string, ScenarioAggregate[]>();
   for (const scenario of scenarios) {
     const name = key(scenario);
-    groups[name] = [...(groups[name] ?? []), scenario];
+    groups.set(name, [...(groups.get(name) ?? []), scenario]);
   }
   return Object.fromEntries(
-    Object.entries(groups).map(([name, list]) => {
+    [...groups].map(([name, list]) => {
       const value = mean(list.map((scenario) => scenario.overall).filter(present));
       return [
         name,
@@ -243,7 +244,9 @@ export function summarizeRun(input: SummarizeInput): {
     overall: overallMean === null ? null : { mean: round(overallMean), halfWidth },
     criteria: Object.fromEntries(
       rubric.criteria.map((criterion) => {
-        const values = scenarios.map((scenario) => scenario.scores[criterion.id]).filter(present);
+        const values = scenarios
+          .map((scenario) => own(scenario.scores, criterion.id))
+          .filter(present);
         const value = mean(values);
         return [
           criterion.id,

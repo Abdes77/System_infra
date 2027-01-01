@@ -14,7 +14,7 @@ import type { Overrides } from '@erp/api-contract-admin';
 import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { daysLeft, lockAtOf } from '@erp/server';
 import { storableText } from '../audit.ts';
-import { subscriptionEnd } from '../auth/subscription-end.ts';
+import { endOf } from '../auth/subscription-end.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { type AdminContext, impl } from './base.ts';
 import { LIMIT_KEY } from './limit-key.ts';
@@ -91,6 +91,7 @@ export async function effectiveDays(
 export async function readOverrides(tenantId: string, now = new Date()): Promise<Overrides | null> {
   const db = authDb('admin');
   const [row] = await db.query<{
+    status: string;
     plan_key: string;
     plan_name: string;
     plan_limits: unknown;
@@ -107,7 +108,7 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
     override_at: Date | null;
     setting_preset: string | null;
   }>(
-    `select t.plan_key, p.name as plan_name, p.limits as plan_limits, o.features, o.limits,
+    `select t.status, t.plan_key, p.name as plan_name, p.limits as plan_limits, o.features, o.limits,
             o.grace_days, o.grace_until, o.shut_days, o.shut_until, b.past_due_since,
             o.billing_policy, o.override_reason, o.override_by::text as override_by,
             o.override_at, o.setting_preset
@@ -165,7 +166,7 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
     }));
 
   const stage = await platformApi('admin').billing_state(tenantId);
-  const subscription = await subscriptionEnd(tenantId);
+  const end = await endOf({ id: tenantId, status: row.status });
   const { graceDays, shutDays } = await effectiveDays(stage.policyKey, {
     graceDays: row.grace_days,
     shutDays: row.shut_days,
@@ -208,7 +209,7 @@ export async function readOverrides(tenantId: string, now = new Date()): Promise
       shutAt: iso(stage.shutAt),
       billingState: stage.state,
       trialEndsAt: iso(stage.trialEndsAt),
-      ...(subscription ? { subscription } : {}),
+      ...end,
       policy: row.billing_policy,
       effectivePolicy: stage.policyKey,
       override: row.override_at
@@ -257,11 +258,17 @@ export const overridesGet = impl.overrides.get.handler(async ({ input, errors })
 export const overridesSetPlan = impl.overrides.setPlan.handler(
   async ({ input, context, errors }) => {
     checkId(errors, input.tenantId);
-    const [plan] = await authDb('admin').query('select 1 from platform.plans where key = $1', [
-      input.planKey,
-    ]);
-    if (!plan) invalid(errors, 'planKey', 'unknown_plan');
     return changing(context, errors, input.tenantId, async (tx) => {
+      // The plan's row stays as it is until the commit: `plans.save` retires a plan that no workspace is on, so
+      // either it waits and counts this one, or this waits and finds the plan retired.
+      const [plan] = await tx.query<{ status: string; own: boolean }>(
+        `select p.status, exists (select 1 from platform.tenants t
+                                   where t.id = $2::uuid and t.plan_key = p.key) as own
+           from platform.plans p where p.key = $1 for share of p`,
+        [input.planKey, input.tenantId],
+      );
+      if (!plan) invalid(errors, 'planKey', 'unknown_plan');
+      else if (plan.status !== 'active' && !plan.own) invalid(errors, 'planKey', 'plan_retired');
       await tx.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
         input.tenantId,
         input.planKey,
@@ -371,7 +378,9 @@ export const overridesSetGrace = impl.overrides.setGrace.handler(
  * staff id and the time are stored with the change (`override_reason`, `override_by`,
  * `override_at`); an omitted reason is stored as null.
  * Both dates are cleared when the overdue payment is settled, and a date that passed before the
- * next one began does not count for it (migration 5985); the rest stays.
+ * next one began does not count for it (migration 5985); the rest stays. For a workspace whose
+ * subscription ended the later of the two is a later end of its access, never an earlier one: it is
+ * open at least until its last paid day (5990), and a date to come stays when a debt is settled.
  */
 export const overridesSetStage = impl.overrides.setStage.handler(
   async ({ input, context, errors }) => {

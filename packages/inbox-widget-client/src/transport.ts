@@ -28,6 +28,8 @@ export type Outcome<T> =
   | { kind: 'ok'; value: T }
   | { kind: 'limited'; retryAfterMs: number }
   | { kind: 'refused' }
+  /** The company's chat takes nobody for now; the only refusal a page on another site can read. */
+  | { kind: 'closed' }
   | { kind: 'server'; status: number }
   | { kind: 'unreachable' }
   | { kind: 'aborted' };
@@ -188,13 +190,17 @@ export function createTransport(options: TransportOptions): Transport {
     }
     if (status === 401) return { kind: 'refused' };
     const broken: Outcome<T> = { kind: 'server', status };
-    if (status !== 200) return broken;
+    if (status !== 200 && status !== 403) return broken;
     let body: unknown;
     try {
       body = await response.json();
     } catch (error) {
       // Not JSON is the server's fault; anything else is a connection lost under way.
       return error instanceof SyntaxError ? broken : { kind: 'unreachable' };
+    }
+    // By its body: a 403 of anything between the page and the API says nothing of the chat.
+    if (status === 403) {
+      return record(record(body)?.json)?.code === 'FORBIDDEN' ? { kind: 'closed' } : broken;
     }
     const value = read(body);
     return value === null ? broken : { kind: 'ok', value };

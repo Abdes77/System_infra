@@ -1,13 +1,14 @@
 // Tests of `pnpm bundle:report`'s parser check (docs/design/part-07.md 2.12, part 8 2.24): a file
 // of the shell that holds the formula parser (Chevrotain's error class names) makes the report say
 // `parserInShell`, and the command exits 1 on it; a lazy chunk with the parser is fine. The same for
-// the descriptions of the feature keys (`featureTextsInShell`) and for the code reader
-// (`readerInShell`).
+// the descriptions of the feature keys (`featureTextsInShell`), for the code reader
+// (`readerInShell`) and for the definitions of the standard blocks (`blocksInShell`).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FEATURES } from '../../../packages/config/src/features.ts';
 import {
+  BLOCKS_MARKER,
   buildReport,
   COMPONENT_MARKER,
   featureTexts,
@@ -136,5 +137,34 @@ describe('the descriptions of the feature keys in the client shell', () => {
     expect(report.featureTextsInShell).toBe(false);
     expect(report.featureTextFiles).toEqual([]);
     expect(table(report)).toContain('The descriptions of the feature keys are not in the shell.');
+  });
+});
+
+describe('the definitions of the standard blocks in the client shell', () => {
+  it('the marker is what the settings of the block tabs name', () => {
+    const source = readFileSync('packages/blocks/src/blocks/tabs/settings.ts', 'utf8');
+    expect(source).toContain(`'records:${BLOCKS_MARKER}'`);
+  });
+
+  it.each([
+    ['the entry', 'assets/index.js'],
+    ['a static import', 'assets/vendor.js'],
+  ])('the definitions in %s are in the shell', (_what, file) => {
+    const report = reportOf({ ...plain, [file]: `var a="records:${BLOCKS_MARKER}"` });
+    expect(report.blocksInShell).toBe(true);
+    expect(report.blockFiles).toEqual([file]);
+    expect(table(report)).toContain(
+      `The definitions of the standard blocks are in the shell: ${file}`,
+    );
+  });
+
+  it('the definitions in a lazy chunk only are not in the shell', () => {
+    const report = reportOf({
+      ...plain,
+      'assets/builder.js': `var a="records:${BLOCKS_MARKER}"`,
+    });
+    expect(report.blocksInShell).toBe(false);
+    expect(report.blockFiles).toEqual([]);
+    expect(table(report)).toContain('The definitions of the standard blocks are not in the shell.');
   });
 });

@@ -32,6 +32,7 @@ const WORDS: Readonly<Record<string, string>> = {
   source_unavailable:
     'The copy of the database cannot be made here. Check RESTORE_SOURCE and its keys.',
   source_failed: `The copy of the database cannot be reached any more (Neon keeps it for 24 hours). ${NOTHING} ${PREVIEW}`,
+  source_refused: `The run names a copy of the database that is not its own, so nothing was read from it and nothing of it was deleted. ${NOTHING} Do not start again: somebody may have changed the row of this run. Tell a developer first; docs/RUNBOOK.md, "A restore that names a copy that is not its own".`,
   run_busy: 'Another worker has the run. Look again in two minutes.',
   not_cancellable:
     'The restore has replaced the rows already or has ended. Resume it; undo it with a new restore.',

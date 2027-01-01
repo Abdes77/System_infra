@@ -33,6 +33,8 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.manage',
   'experiments.limits',
   'advertising.money',
+  'databases.read',
+  'databases.manage',
   'intake.profiles',
   'payments.refunds',
   'automations.read',

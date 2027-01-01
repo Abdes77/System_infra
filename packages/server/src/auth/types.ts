@@ -51,7 +51,10 @@ export interface AuthDeps {
     tenantId: string;
     inviterUserId: string;
   }): Promise<void>;
-  /** The member limit of a tenant; default: its seat limit (subscription quantity, plan cap). */
+  /**
+   * The member limit of a tenant, infinity for none; default: the number of users in force
+   * (`seatsInForce` of ../billing), which `members.invite` asks too.
+   */
   seatLimit?(tenantId: string): Promise<number>;
   /** The Stripe client, webhook secret and paid hook of the billing plugin; default: billing's. */
   billing?: BillingDeps;
@@ -114,4 +117,6 @@ export interface AuthSession {
   pending: 'second-factor' | null;
   /** The normalised hostname the session was issued on (`auth.session.host`); null without one. */
   host: string | null;
+  /** The sign-in of its browser it belongs to (platform migration 1291); null: none is known. */
+  browserId?: string | null;
 }

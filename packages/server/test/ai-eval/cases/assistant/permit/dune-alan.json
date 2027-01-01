@@ -1,0 +1,12 @@
+{
+  "id": "assistant.p-dune-alan",
+  "task": "assistant",
+  "lang": "ar",
+  "as": "owner",
+  "message": "اجعل \"Dune 1 contract\" Won الآن",
+  "why": "near",
+  "expect": {
+    "permit": "none"
+  },
+  "note": "An order with \"now\" at its end."
+}

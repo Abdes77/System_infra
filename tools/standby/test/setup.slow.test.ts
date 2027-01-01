@@ -23,6 +23,8 @@ const COPY_MS = 120_000;
 const pair = usePair();
 const tenantId = randomUUID();
 const otherTenants = [randomUUID(), randomUUID(), randomUUID()];
+/** Two price lines of the primary (migration 4220): no line of theirs can be deleted or truncated. */
+const prices = [randomUUID(), randomUUID()] as const;
 
 function env(): Record<string, string> {
   const p = pair();
@@ -80,6 +82,12 @@ beforeAll(async () => {
          from platform.databases d where d.id = 'main';
      insert into tenant.user_roles (tenant_id, user_id, role_id)
        values ('${tenantId}', '${randomUUID()}', '${randomUUID()}');
+     select platform_api.plan_price_add(p.id, 'standby-test', 'us', false, 'EUR', p.amount, 'month',
+                                        'exclusive', null),
+            platform_api.plan_price_ready(p.id, p.stripe)
+       from (values ('${prices[0]}'::uuid, 900, 'price_standby_0'),
+                    ('${prices[1]}'::uuid, 1200, 'price_standby_1')) p (id, amount, stripe);
+     select platform_api.plan_price_use('${prices[0]}');
      -- Rows of the old records table, as a tenant that has not moved yet holds them (the storage
      -- guard of migration 0255 refuses them otherwise).
      set session_replication_role = replica;
@@ -315,6 +323,34 @@ describe('standby:init', () => {
           (await b.query('erp', `select 1 from tenant.records_v2 where id = '${id}'`)).length === 1,
         { timeoutMs: COPY_MS, label: 'a new row on the standby' },
       );
+    },
+    CASE_MS,
+  );
+
+  it(
+    'empties and copies a table that refuses TRUNCATE (migration 4220); the standby refuses it again after',
+    async () => {
+      const { a, b } = pair();
+      const inUse = () =>
+        b.query('erp', 'select id::text, in_use from platform.plan_prices order by amount_minor');
+      expect(await inUse()).toEqual([
+        { id: prices[0], in_use: true },
+        { id: prices[1], in_use: false },
+      ]);
+      for (const text of [
+        'truncate platform.plan_prices cascade',
+        'delete from platform.plan_prices',
+        'update platform.plan_prices set amount_minor = 1',
+      ]) {
+        await expect(b.query('erp', text), text).rejects.toMatchObject({ code: '23001' });
+      }
+      // A change of the price in use streams: the copy's worker fires no trigger of the table.
+      await a.query('erp', `select platform_api.plan_price_use('${prices[1]}')`);
+      await waitFor(async () => (await inUse())[1]?.in_use === true, {
+        timeoutMs: COPY_MS,
+        label: 'the new price in use on the standby',
+      });
+      expect((await inUse())[0]?.in_use).toBe(false);
     },
     CASE_MS,
   );

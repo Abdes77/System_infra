@@ -2,7 +2,7 @@
 // track T13D). With display on, the model may show a record, a small table or a chart. Each call
 // is checked against what the caller may read before it becomes a part, and a part keeps only
 // references: the block reads every value again with the viewer's rights. A proposal of the answer
-// (track T13B) is stored as a reference too; `showParts` of `./proposals.ts` makes its part.
+// (track T13B) is stored as a reference too; `showParts` of `./shown.ts` makes its part.
 //
 // The checks take only the caller's resolved configuration, policy and store:
 // - the type is readable: `read.allow` of the caller's policy for it, and the type is in the
@@ -26,7 +26,7 @@ export type StoredPart =
   | Exclude<AnswerPart, { kind: 'proposal' }>
   | { kind: 'proposal'; proposalId: string };
 /** A part chosen by a display tool: a record, a table or a chart. */
-export type ComponentPart = Exclude<AnswerPart, { kind: 'text' | 'proposal' }>;
+export type ComponentPart = Exclude<AnswerPart, { kind: 'text' | 'proposal' | 'page' }>;
 /** What the display checks read of the caller's context; unit tests pass a small fake. */
 export type DisplayContext = Pick<TenantContext, 'config' | 'policy' | 'store'>;
 

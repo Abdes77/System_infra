@@ -140,7 +140,7 @@ export function ChangePlan({
   });
   const change = useMutation({
     networkMode: 'always',
-    mutationFn: (request: Terms & { prorationDate: number; dueNow: Preview['dueNow'] }) =>
+    mutationFn: (request: Terms & Pick<Preview, 'prorationDate' | 'dueNow' | 'price'>) =>
       work.api.billing.change(request),
     // Also when the user has left the page: what is kept of the workspace is old now.
     onSuccess: (answer) => {
@@ -333,8 +333,9 @@ export function ChangePlan({
     sent.current = terms;
     try {
       // The amount the customer agreed to, as the server sent it: nothing else is charged.
-      const { prorationDate, dueNow } = shown.preview;
-      await change.mutateAsync({ ...terms, prorationDate, dueNow });
+      // What was shown goes back and is compared: nothing is changed at another price or amount.
+      const { prorationDate, dueNow, price } = shown.preview;
+      await change.mutateAsync({ ...terms, prorationDate, dueNow, ...(price ? { price } : {}) });
     } catch (error) {
       if (!alive.current) return;
       const { key } = billingProblem(error);

@@ -24,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { problemOf } from '@erp/ui/problem';
 import { useState } from 'react';
 import type { PageMe } from '../../page-chunk';
 import { NotFound } from '../not-found';
@@ -68,27 +69,17 @@ const refreshOrg = (deps: OrgDeps, runtime: ReturnType<OrgDeps['useQueryClient']
     runtime === deps.queryClient ? undefined : runtime.invalidateQueries({ queryKey: ['org'] }),
   ]);
 
-const REFUSALS = new Set([
-  'key_taken',
-  'invalid_key',
-  'invalid_name',
-  'archived_group',
-  'out_of_range',
-]);
-
-/** The key (under `shell:userGroups.errors`) for what the API refused with. */
-function problemOf(error: unknown): string {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (code === 'NOT_FOUND') return 'NOT_FOUND';
-  if (code === 'CONFLICT') return 'CONFLICT';
-  if (code === 'VALIDATION') {
-    const issues = ((error as { data?: unknown } | null)?.data as { issues?: { code?: string }[] })
-      ?.issues;
-    const issue = issues?.find((i) => REFUSALS.has(i.code ?? ''))?.code;
-    if (issue) return issue;
-  }
-  return 'generic';
-}
+/** The keys (under `shell:userGroups.errors`) for what the API refused with. */
+export const GROUP_PROBLEMS = {
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  'VALIDATION:key_taken': 'key_taken',
+  'VALIDATION:invalid_key': 'invalid_key',
+  'VALIDATION:invalid_name': 'invalid_name',
+  'VALIDATION:archived_group': 'archived_group',
+  'VALIDATION:out_of_range': 'out_of_range',
+  'VALIDATION:exceeds_own_rights': 'exceeds_own_rights',
+} as const;
 
 type Edit = { mode: 'create' } | { mode: 'edit'; group: Group } | { mode: 'members'; group: Group };
 
@@ -125,7 +116,7 @@ function GroupDialog({
     onSettled: () => refreshOrg(deps, client),
     onSuccess: onSaved,
     onError: (error) => {
-      const key = problemOf(error);
+      const { key } = problemOf(error, GROUP_PROBLEMS);
       if (key === 'CONFLICT') onConflict();
       else setProblem(key);
     },
@@ -224,7 +215,7 @@ function MembersDialog({
     mutationFn: () => api.org.groupMembersSet({ groupId: group.id, userIds: chosen }),
     onSettled: () => refreshOrg(deps, client),
     onSuccess: onSaved,
-    onError: (error) => setProblem(problemOf(error)),
+    onError: (error) => setProblem(problemOf(error, GROUP_PROBLEMS).key),
   });
   const name = text(group.name as LocalizedText, lang);
 

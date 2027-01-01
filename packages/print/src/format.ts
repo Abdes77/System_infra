@@ -22,6 +22,11 @@ export interface FormatOptions {
   label?(typeId: string, id: string): string | undefined;
   /** Name of a person. */
   person?(userId: string): string | undefined;
+  /**
+   * Catalog text of a person `person` has no name for; without it such a value prints as empty. The
+   * id of a person is never printed.
+   */
+  unknownPerson?: string;
   /** Name of a company (`legalEntity`); without it a company value is its id. */
   entity?(id: string): string | undefined;
   /** Catalog text of a company `entity` does not know; without it such a value is its id. */
@@ -151,10 +156,8 @@ export function formatValue(field: FormatField, value: unknown, opts: FormatOpti
       const id = String(value);
       return (field.targetTypeId && opts.label?.(field.targetTypeId, id)) || id;
     }
-    case 'user': {
-      const id = String(value);
-      return opts.person?.(id) || id;
-    }
+    case 'user':
+      return opts.person?.(String(value)) || (opts.unknownPerson ?? opts.empty);
     case 'legalEntity': {
       // As `entityText` of the screen's formatter.
       const id = String(value);

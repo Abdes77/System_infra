@@ -34,6 +34,7 @@ export {
   proposeDraftOps,
 } from './ai/builder-help.ts';
 export { countDailyKey } from './ai-limit.ts';
+export { type ActingAsRole, actingAsRoles } from './api-keys/acting.ts';
 export { type AppDeps, createApp } from './app.ts';
 export { AUTOMATION_DEFINITIONS, baseSha256, contentSha256 } from './automations/index.ts';
 export { AUTOMATIONS_RESULTS_JOB } from './automations/results-job.ts';
@@ -46,13 +47,31 @@ export {
   stageOf,
 } from './billing/grace.ts';
 export {
+  type BillingMode,
+  billingMode,
   type CancelOutcome,
+  ClosingRefused,
   cancelSubscription,
+  chargedPrice,
+  checkLine,
+  compareWithLine,
   createStripeClient,
   customerOfTenant,
+  type EndedForClosing,
   EVENT_STRIPE_MS,
+  endForClosing,
+  expireOpenCheckout,
+  fromStripe,
+  type GoesOn,
+  goOnAfterOpening,
   idOf as stripeIdOf,
+  type LineCheck,
   PLAN_KEY,
+  type PriceChoice,
+  planOfPrice,
+  priceFor,
+  priceObjectOf,
+  priceView,
   putChargeRefunds,
   putDisputeRevenue,
   putInvoiceRevenue,
@@ -61,8 +80,14 @@ export {
   type RevenueDeps,
   type RevenueResult,
   revenueOfEvent,
+  type ShownPrice,
+  StripeCurrencyError,
+  salePrice,
+  shownPrice,
+  storedPrice,
   stripeClient,
   subscriptionOfInvoice,
+  toStripe,
   usesStripeMock,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
@@ -189,8 +214,10 @@ export {
   workflowLimitsOf,
 } from './workflows/limits.ts';
 export {
+  conditionFields,
   conditionIssues,
   entryIds,
+  fieldsOf as exprFieldsOf,
   hiddenFor,
   hiddenNameIssues,
   hiddenNames,
@@ -198,6 +225,7 @@ export {
   readsEveryRecord,
   roleDefOf,
   roleDiffers,
+  rolePersonReads,
   type TriggerReadIssue,
   type TriggerWriteIssue,
   triggerReadIssues,

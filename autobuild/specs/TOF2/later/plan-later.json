@@ -1,0 +1,824 @@
+{
+ "version": 1,
+ "project": "erp-final-tof2-later",
+ "branch": "claude/final-build-tof2-f",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus",
+  "fable"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYmGiSjSknDHa4QihG6",
+ "requirements": {
+  "Q42.201": "No statement changes the amount, currency, interval, tax, mode or plan of a price, nor deletes it, whoever runs it",
+  "Q42.202": "Never two prices in use for one plan, seller, mode, currency and interval, with 20 changes at once",
+  "Q42.203": "Putting a price in use works inside a transaction it is given and is undone with it",
+  "Q42.204": "Making a price, stopped after each part and run again, or run twice at once, gives one line and one Stripe price",
+  "Q42.205": "A price whose amount at Stripe differs from the line cannot be used, and this is said",
+  "Q42.206": "A signup stores the price it was shown and is charged that one, also after a trial without a card",
+  "Q42.207": "A company sees and is charged the price it holds; without a subscription it sees what it would pay",
+  "Q42.208": "A subscription on a price without lookup key gets the right plan, with events twice and late",
+  "Q42.209": "A payment at another price than the signup's is not taken for the signup's",
+  "Q42.210": "Prices of test mode are neither shown nor sold in live mode, and the other way round",
+  "Q42.211": "While no line of a plan was ever in use it is sold as before, drafts or not; once one was in use, lines alone decide, and none in use is not sold",
+  "Q42.212": "Staff see, make, take over, use and stop prices, at 360 px and by keyboard; support only sees; each change is in the log",
+  "Q42.213": "O1 to O8 of part 43 each have a test with the number in its name"
+ },
+ "kpis": [
+  {
+   "id": "KOF3",
+   "name": "200 signups while the price changes 20 times: Checkouts with the amount that was shown",
+   "target": "200 of 200",
+   "how": "node tools/kpi/plans.mjs --only KOF3 --gate",
+   "step": "TOF2S06"
+  },
+  {
+   "id": "KTOF2-3",
+   "name": "Browser time of the two new files together",
+   "target": "at most 40 s",
+   "how": "the line Browser time of the report, from pnpm test:e2e e2e/plan-prices.spec.ts e2e/admin/plan-prices.spec.ts",
+   "step": "TOF2S10"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M3",
+   "title": "Signup, events and the company's page follow the lines (after TUI26's first part and TOF1S01), then acceptance; checked against the merged code before it starts"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TOF2S06",
+   "title": "The signup keeps the price it was shown",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Money: the amount on the payment page has to be the one the person read, over two weeks and every change in between.",
+   "depends_on": [],
+   "covers": [
+    "Q42.206"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/server/test/signup/price.test.ts && test -s packages/server/test/billing/checkout-price.test.ts && test -s tools/kpi/plans.mjs && test -s tools/kpi/test/plans.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '\\bO4\\b' packages/server/test/signup/price.test.ts || { echo 'packages/server/test/signup/price.test.ts names no O4'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF2S06.md; for l in '^KOF3: ' '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF2S06: ' docs/DECISIONS.md || { echo 'a document lacks its part'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/stripe-mock/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 2/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 3/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 4/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 1/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 2/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/i18n/ packages/ui/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF3 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/kpi-log.mjs KOF3",
+     "timeout_s": 30
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/SPEC.md",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi/lib.mjs",
+    "tools/kpi/k1.mjs",
+    "tools/kpi/k2.mjs",
+    "tools/kpi/k3.mjs",
+    "tools/kpi/k4.mjs",
+    "tools/kpi/k5.mjs",
+    "tools/kpi/k6.mjs",
+    "tools/kpi/k7.mjs",
+    "tools/kpi/billing.mjs",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "packages/server-admin/src",
+    "packages/api-contract-admin",
+    "apps/admin",
+    "apps/portal",
+    "apps/worker",
+    "apps/workspace",
+    "packages/api-contract/src/contract/billing.ts",
+    "apps/client/src/views/billing",
+    "e2e",
+    "packages/server/src/procedures/billing.ts",
+    "packages/server/src/procedures/shell.ts",
+    "packages/server/src/billing/open-checkout.ts",
+    "packages/server/src/billing/change.ts",
+    "packages/server/src/billing/events.ts",
+    "packages/server/src/billing/sale.ts",
+    "packages/server/src/billing/plugin.ts",
+    "tools/stripe-mock/server.mjs"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF2S07",
+   "title": "The plan follows the price line, and a purchase is compared with the stored price",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Money and rights: events come twice and late, and a wrong match gives a plan at another plan's price or leaves a payer without a workspace.",
+   "depends_on": [],
+   "covers": [
+    "Q42.208",
+    "Q42.209"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/server/test/billing/plan-by-line.test.ts && test -s packages/server/test/billing/purchase-by-line.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '\\bO5\\b' packages/server/test/billing/plan-by-line.test.ts || { echo 'packages/server/test/billing/plan-by-line.test.ts names no O5'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF2S07.md; for l in '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF2S07: ' docs/DECISIONS.md || { echo 'a document lacks its part'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/stripe-mock/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 2/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 3/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 4/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 1/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 2/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/SPEC.md",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "packages/server-admin/src",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "apps",
+    "e2e",
+    "packages/server/src/procedures",
+    "packages/server/src/billing/open-checkout.ts",
+    "packages/server/src/billing/checkout.ts",
+    "packages/server/src/billing/sale-price.ts",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF2S08",
+   "title": "The API tells a company the price it holds",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Every amount the API answers has to be the one the next press charges, and a slow payment service may not slow the page every workspace asks for.",
+   "depends_on": [
+    "TOF2S06",
+    "TOF2S07"
+   ],
+   "covers": [
+    "Q42.207"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s packages/server/test/billing/held-price.test.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '\\bO7\\b' packages/server/test/billing/held-price.test.ts || { echo 'packages/server/test/billing/held-price.test.ts names no O7'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '\\bO8\\b' packages/server/test/billing/held-price.test.ts || { echo 'packages/server/test/billing/held-price.test.ts names no O8'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF2S08.md; for l in '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -qE '^- TOF2S08: ' docs/DECISIONS.md || { echo 'a document lacks its part'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 2/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 3/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 4/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 1/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 2/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/i18n/ packages/ui/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/SPEC.md",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi",
+    "packages/db/migrations/platform",
+    "packages/db/src",
+    "packages/server-admin/src",
+    "packages/api-contract-admin",
+    "apps",
+    "e2e",
+    "packages/server/src/billing/checkout.ts",
+    "packages/server/src/billing/open-checkout.ts",
+    "packages/server/src/billing/change.ts",
+    "packages/server/src/billing/events.ts",
+    "packages/server/src/billing/sale-price.ts",
+    "packages/server/src/billing/plugin.ts",
+    "packages/server/src/procedures/signup.ts",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF2S09",
+   "title": "/billing shows the price a company keeps, and the whole way in a browser",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Lines on a page that exists and one browser journey over finished procedures; the review checks that the journey proves the rule at the stand-in.",
+   "depends_on": [
+    "TOF2S08"
+   ],
+   "covers": [
+    "Q42.207"
+   ],
+   "checks": [
+    {
+     "cmd": "test -s apps/client/test/billing-price.test.tsx && test -s e2e/plan-prices.spec.ts",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF2S09.md; for l in '^NOT FROM BLOCKS: ' '^Floor: ' '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF2S09.md; s=$(grep -oE '^Browser time: [0-9]+(\\.[0-9]+)? s' $f | grep -oE '[0-9]+(\\.[0-9]+)?' | head -1); [ -n \"$s\" ] || { echo \"$f lacks the line Browser time: <seconds> s\"; exit 1; }; awk -v s=$s 'BEGIN { exit !(s <= 30) }' || { echo \"browser time $s s is over 30 s\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/i18n/ packages/ui/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/plan-prices.spec.ts e2e/plan-and-settings.spec.ts e2e/nonpayment.spec.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/a11y/client.spec.ts",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/SPEC.md",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi",
+    "packages/db",
+    "packages/server/src",
+    "packages/server-admin/src",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "apps/admin",
+    "tools/stripe-mock"
+   ],
+   "skip_verify": true
+  },
+  {
+   "id": "TOF2S10",
+   "title": "Acceptance, documents and measurements of prices with versions",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Readings, documents and a search for what was missed; the Fable review of this step reads the whole diff as the one required review of money.",
+   "depends_on": [
+    "TOF2S06",
+    "TOF2S07",
+    "TOF2S08",
+    "TOF2S09"
+   ],
+   "covers": [
+    "Q42.201",
+    "Q42.202",
+    "Q42.203",
+    "Q42.204",
+    "Q42.205",
+    "Q42.206",
+    "Q42.207",
+    "Q42.208",
+    "Q42.209",
+    "Q42.210",
+    "Q42.211",
+    "Q42.212",
+    "Q42.213"
+   ],
+   "checks": [
+    {
+     "cmd": "f=autobuild/reports/TOF2S10.md; for l in '^Verify: exit 0 in [0-9][0-9.,]* s' '^K4: exit 0' '^K5: exit 0' '^K6: exit 0' '^KPIs: ' '^Browser suite: GitHub.s run on the pull request' '^Floor: unchanged' '^Deleted files: ' '^For the chain session: ' '^Deploy: ' '^Not verified: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "while read -r o f; do grep -qE \"\\b$o\\b\" \"$f\" || { echo \"$f names no $o\"; exit 1; }; done <<'L'\nO1 packages/db/test/platform/plan-prices.test.ts\nO2 packages/db/test/platform/plan-prices.test.ts\nO3 packages/server/test/billing/prices.test.ts\nO4 packages/server/test/signup/price.test.ts\nO5 packages/server/test/billing/plan-by-line.test.ts\nO6 packages/server-admin/test/prices/make-price.test.ts\nO7 packages/server/test/billing/held-price.test.ts\nO8 packages/server/test/billing/held-price.test.ts\nL",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "grep -q '^### Prices as lines (track TOF2)' docs/ARCHITECTURE.md && grep -q '^## Change the price of a plan (track TOF2)' docs/RUNBOOK.md && grep -qE '^## Final build, track TOF2$' docs/BUILD_REPORT.md && grep -q 'plan_prices_in_use' docs/THREAT_MODEL.md && grep -qE '^- TOF2S10: ' docs/DECISIONS.md && grep -q 'Take over this price' docs/HUMAN_TODO.md || { echo 'a document lacks its part'; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "f=autobuild/reports/TOF2S10.md; s=$(grep -oE '^Browser time: [0-9]+(\\.[0-9]+)? s' $f | grep -oE '[0-9]+(\\.[0-9]+)?' | head -1); [ -n \"$s\" ] || { echo \"$f lacks the line Browser time: <seconds> s\"; exit 1; }; awk -v s=$s 'BEGIN { exit !(s <= 40) }' || { echo \"browser time $s s is over 40 s\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "if { grep -rnE 'Vanyre Group' packages/*/src apps/*/src --include=*.ts --include=*.tsx | grep -iE 'billing|signup|plan|price'; grep -rnE 'Vanyre Group' packages/*/locales $(find packages/*/src -type d -name locales) --include=*.json; } | grep .; then echo 'a seller is named in code or texts'; exit 1; fi",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo \"the chain session fetches the history first: git fetch --unshallow origin\"; exit 1; }",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node tools/checks/frozen.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/checks/findings.mjs --report",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/ packages/api-contract/ packages/api-contract-admin/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 2/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 3/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 4/4",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 1/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/ --shard 2/2",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/i18n/ packages/ui/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/stripe-mock/",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/plan-prices.spec.ts e2e/admin/plan-prices.spec.ts",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/plans.mjs --only KOF3 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "protect": [
+    "CLAUDE.md",
+    ".github",
+    "docs/REQUIREMENTS.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/plan",
+    "docs/design",
+    "docs/contracts",
+    "autobuild/archive",
+    "autobuild/specs",
+    "autobuild/kit",
+    "autobuild/designs",
+    "autobuild/CHAIN.md",
+    "autobuild/COORDINATION.md",
+    "autobuild/tracks.json",
+    "autobuild/SPEC.md",
+    "packages/blocks/test/contract",
+    "packages/config/test/contract",
+    "packages/db/test/contract",
+    "packages/permissions/test/contract",
+    "packages/records/test/contract",
+    "packages/server/test/contract",
+    "packages/server-admin/test/contract",
+    "tools/contract-frozen.json",
+    "tools/contract-baseline.json",
+    "tools/e2e-gate-allow.json",
+    "tools/checks",
+    "tools/verify.mjs",
+    "tools/verify-run.mjs",
+    "tools/accept/run.mjs",
+    "tools/accept/suites.json",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "packages/config/src/features.ts",
+    "packages/permissions/src",
+    "packages/db/migrations/tenant",
+    "packages/db/online",
+    "templates",
+    "tools/seed",
+    "tools/kpi"
+   ],
+   "skip_verify": true
+  }
+ ]
+}

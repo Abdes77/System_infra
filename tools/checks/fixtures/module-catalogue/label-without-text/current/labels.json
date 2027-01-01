@@ -1,0 +1,8 @@
+{
+  "members:views.seats": "Seats",
+  "members:columns.used": "Used",
+  "members:operations.remove": "Remove",
+  "members:done.removed": "Removed.",
+  "tenants:operations.suspend": "Suspend",
+  "tenants:done.suspended": "Suspended."
+}

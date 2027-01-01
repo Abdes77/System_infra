@@ -11,7 +11,7 @@
 //      downloaded through `lifecycle.exportLink` and the local route, gone after 7 days;
 //   B  closed, with BULK audit rows: deleted by staff; the request answers `deleted: false` and
 //      several ticks (shortened to SHORT_TICK_MS meanwhile) finish it, with its certificate;
-//   C  closed 23 days ago: deleted by itself at day 30, after exactly one notice;
+//   C  closed 83 days ago: deleted by itself at day 90, after exactly one notice;
 // and the audit month that ended 13 months ago is copied by the ticks; the owner's
 // `finishArchiveRuns` waits while the deletion of C is open and drops the month after it.
 // Afterwards nothing is left that should be gone, and the retained files and certificates are there.
@@ -48,6 +48,7 @@ import {
   tenantTables,
 } from '../../../db/test/lifecycle/support.ts';
 import { type FleetTickSummary, runFleetTick, startFleetTicks } from '../../src/fleet/tick.ts';
+import { archiveLook } from '../../src/lifecycle/archive-look.ts';
 import { EXPORT_BRANCH_PREFIX } from '../../src/lifecycle/branch.ts';
 import { EXPORT_ENTRY_ROWS } from '../../src/lifecycle/export.ts';
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
@@ -65,6 +66,8 @@ import {
   registered,
   retainedLines,
   setAutoDelete,
+  settlePlantedCharge,
+  settlePlantedRefund,
   stubStores,
   unique,
   useFakeInbox,
@@ -84,10 +87,14 @@ useFakeInbox();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-/** Audit rows of tenant B: many more pages than INLINE_MS leaves time for. */
-const BULK = 100_000;
-/** The most a tick gets while B is deleted, so its deletion takes several ticks. */
-const SHORT_TICK_MS = 3_200;
+/** Audit rows of tenant B: many more pages than one tick of SHORT_TICK_MS leaves time for. */
+const BULK = 250_000;
+/**
+ * The most a tick gets while B is deleted, so its deletion takes several ticks. Three quarters of it
+ * are the slice's, which settles advertising money only with 3.5 s (`open-funds.ts`). INLINE_MS is
+ * less than that, so the request itself never gets past the money.
+ */
+const SHORT_TICK_MS = 6_000;
 const SECRET = unique('t11f-stack-secret-');
 const PROJECT = 't11f-stack-project';
 /** The staff worker's timer here (the product's is LIFECYCLE_WORKER_EVERY_MS, 30 s). */
@@ -273,7 +280,7 @@ describe.each([
     a = await newTenant('sta', 'active');
     b = await newTenant('stb');
     c = await newTenant('stc');
-    cClosedAt = new Date(Date.now() - 23 * DAY);
+    cClosedAt = new Date(Date.now() - 83 * DAY);
     cEmail = `${unique('t11f-stack-')}@example.test`;
     const billingUser = await findOrCreateUser(cEmail);
     await sql('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
@@ -295,6 +302,11 @@ describe.each([
       await plantEveryTable('tenant', t.tenantId);
       await plantObject(t.tenantId);
       await plantAuditAt(t.tenantId, inOldMonth, rows);
+    }
+    // An open refund would hold their deletions (refunds.test.ts shows that one waits).
+    for (const t of [b, c]) {
+      await settlePlantedCharge(t.tenantId);
+      await settlePlantedRefund(t.tenantId);
     }
     await plantAuditAt(b.tenantId, new Date(now.getTime() - 2 * HOUR), BULK);
     for (const t of [a, b, c]) {
@@ -428,15 +440,15 @@ describe.each([
     const [op] = await automatic();
     expect(op?.state).toBe('queued');
     const wait = (op?.not_before.getTime() ?? 0) - cClosedAt.getTime();
-    expect(wait).toBeGreaterThanOrEqual(30 * DAY);
-    expect(wait).toBeLessThan(30 * DAY + HOUR);
+    expect(wait).toBeGreaterThanOrEqual(90 * DAY);
+    expect(wait).toBeLessThan(90 * DAY + HOUR);
 
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual([
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual([
       { databaseId: 'main', part, outcome: 'waits', for: 'deletion' },
     ]);
 
     for (const days of [1, 3, 6]) {
-      await moveTo(new Date(cClosedAt.getTime() + (23 + days) * DAY));
+      await moveTo(new Date(cClosedAt.getTime() + (83 + days) * DAY));
       const mails = await readFakeInboxSince(cEmail, since);
       expect(mails, `notices ${days} days later`).toHaveLength(1);
       expect(JSON.stringify(mails[0])).toContain(op?.not_before.toISOString().slice(0, 10));
@@ -498,7 +510,7 @@ describe.each([
       ).map((x) => x.part);
     await until(`the copy of ${due.join(', ')}`, async () => (await copied()).length >= due.length);
     expect(await copied()).toEqual(due);
-    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual(
+    expect(await finishArchiveRuns({ env: db.env, now: clock(), look: archiveLook() })).toEqual(
       due.map((x) => ({
         databaseId: 'main',
         part: x,

@@ -2,7 +2,7 @@
 // used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
 // not-found page. Data comes only from `api.members.*`; every change is shown at once and put
 // back when the API refuses it.
-import { isMemberRole } from '@erp/config';
+import { isMemberRole, isPortalRole } from '@erp/config';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import {
@@ -25,10 +25,11 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { problemOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { type FormEvent, lazy, Suspense, useState } from 'react';
-import { api, configQuery, errorCode, meQuery, queryClient } from '../../api';
+import { api, configQuery, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
@@ -54,26 +55,29 @@ export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
   await loadFresh(KEY, () => client.prefetchQuery(membersQuery()));
 }
 
-/** The translation key (under `shell:members.errors`) for what the API refused with. */
-function problemOf(error: unknown): { key: string; values?: Record<string, unknown> } {
-  const code = errorCode(error);
-  const data = (error as { data?: unknown } | null)?.data as
-    | { used?: number; limit?: number; issues?: { code?: string }[] }
-    | undefined;
-  if (code === 'SEAT_LIMIT') {
-    return { key: 'seatLimit', values: { used: data?.used ?? 0, limit: data?.limit ?? 0 } };
-  }
-  if (code === 'NOT_FOUND') return { key: 'notFound' };
-  if (code === 'FORBIDDEN') return { key: 'forbidden' };
-  if (code === 'VALIDATION') {
-    const issue = data?.issues?.[0]?.code ?? '';
-    if (issue.includes('already_invited')) return { key: 'alreadyInvited' };
-    if (issue.includes('already_a_member')) return { key: 'alreadyMember' };
-    if (issue.includes('invalid_email')) return { key: 'invalidEmail' };
-    if (issue === 'unknown_role') return { key: 'unknownRole' };
-    if (issue === 'self') return { key: 'self' };
-  }
-  return { key: 'generic' };
+/**
+ * The keys (under `shell:members.errors`) for what the API refused with. The long codes are those
+ * of the sign-in library, which an invitation is refused with.
+ */
+export const MEMBER_PROBLEMS = {
+  SEAT_LIMIT: 'seatLimit',
+  NOT_FOUND: 'notFound',
+  FORBIDDEN: 'forbidden',
+  'VALIDATION:already_invited': 'alreadyInvited',
+  'VALIDATION:user_is_already_invited_to_this_organization': 'alreadyInvited',
+  'VALIDATION:already_a_member': 'alreadyMember',
+  'VALIDATION:user_is_already_a_member_of_this_organization': 'alreadyMember',
+  'VALIDATION:invalid_email': 'invalidEmail',
+  'VALIDATION:unknown_role': 'unknownRole',
+  'VALIDATION:portal_role': 'portalRole',
+  'VALIDATION:self': 'self',
+  'VALIDATION:exceeds_own_rights': 'exceeds',
+} as const;
+
+/** The text of a refused change; the seats read 0 when the answer does not name them. */
+export function memberProblem(error: unknown) {
+  const { key, values } = problemOf(error, MEMBER_PROBLEMS);
+  return { key, values: { used: values?.used ?? 0, limit: values?.limit ?? 0 } };
 }
 
 type Notice = { kind: 'error'; error: unknown } | { kind: 'done'; email: string } | null;
@@ -231,7 +235,7 @@ export function MembersPage() {
     invite.mutate({ email: email.trim(), roleIds: inviteRoles });
   }
 
-  const problem = notice?.kind === 'error' ? problemOf(notice.error) : null;
+  const problem = notice?.kind === 'error' ? memberProblem(notice.error) : null;
 
   return (
     <section className="flex max-w-4xl flex-col gap-6" aria-labelledby="members-title">
@@ -262,9 +266,7 @@ export function MembersPage() {
 
       {problem ? (
         <Alert variant="destructive">
-          <AlertDescription>
-            {t(`members.errors.${problem.key}`, problem.values ?? {})}
-          </AlertDescription>
+          <AlertDescription>{t(`members.errors.${problem.key}`, problem.values)}</AlertDescription>
         </Alert>
       ) : null}
       {notice?.kind === 'done' ? (
@@ -355,7 +357,12 @@ export function MembersPage() {
                           onClick={() => {
                             setNotice(null);
                             setEditing(m);
-                            setEditRoles(m.roleIds);
+                            // An old row may hold a portal role: the next save drops it.
+                            setEditRoles(
+                              m.roleIds.filter(
+                                (id) => !roles.some((r) => r.id === id && isPortalRole(r)),
+                              ),
+                            );
                           }}
                         >
                           {t('members.changeRoles')}
@@ -496,6 +503,11 @@ export function MembersPage() {
             </DialogTitle>
             <DialogDescription>
               {t('members.removeText', { name: removing?.name || removing?.email })}
+              {me.data.features.includes('portal.links') ? (
+                <span className="block">
+                  {t('members.removeLinks', { name: removing?.name || removing?.email })}
+                </span>
+              ) : null}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

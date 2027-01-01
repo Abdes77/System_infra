@@ -42,6 +42,7 @@ const TARGET_TYPES: Record<TargetField['type'], true> = {
   multiReference: true,
   attachment: true,
   orgUnit: true,
+  legalEntity: true,
 };
 
 const isTargetType = (type: string): type is TargetField['type'] =>
@@ -156,7 +157,8 @@ export function targetsOf(folder: string): TargetType[] {
         key: field.key,
         labels: labels.get(field.id) ?? [],
         type,
-        required: field.required === true,
+        // What the store fills in by itself, no import has to bring.
+        required: field.required === true && field.defaultValue === undefined,
         writable: field.computed === undefined && field.autoNumber === undefined,
         indexed: field.indexed === true,
         ...(fieldOptions && { options: fieldOptions }),

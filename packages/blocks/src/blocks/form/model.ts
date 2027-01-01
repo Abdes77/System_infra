@@ -243,3 +243,21 @@ export function differing(draft: Draft, current: Values): string[] {
     .filter(([id, value]) => !sameValue(value, current[id]))
     .map(([id]) => id);
 }
+
+/** Label fields whose stored value reads as a name; an id, a key or a day does not. */
+const NAMING = new Set(['text', 'longText', 'email', 'phone', 'url', 'number', 'autonumber']);
+
+/**
+ * The name of a loaded record from its own values: its label field, when the user sees it and its
+ * stored value reads as a name. Undefined otherwise.
+ */
+export function nameInRow(
+  type: Pick<ResolvedRecordType, 'fields' | 'labelFieldId'>,
+  row: Pick<RecordRow, 'values'>,
+): string | undefined {
+  const field = type.fields.find((f) => f.id === type.labelFieldId);
+  const value = field && NAMING.has(field.type) ? row.values[field.id] : undefined;
+  return typeof value === 'number' || (typeof value === 'string' && value)
+    ? String(value)
+    : undefined;
+}

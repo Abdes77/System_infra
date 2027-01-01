@@ -121,7 +121,82 @@ const blocked = (c: SqlRunner, n = 1) =>
     { timeout: 10_000, interval: 20 },
   );
 const close = async (tenantId: string) =>
-  expect((await call('tenants.close', { tenantId })).status).toBe(200);
+  expect(await call('tenants.close', { tenantId })).toMatchObject({ status: 200 });
+
+describe('tenants.reopen of a workspace whose subscription ended', () => {
+  const floorOf = async (tenantId: string) =>
+    (
+      await sql<{ floor: string | null; closed: string | null }>(
+        `select o.gone_floor::text as floor, t.closed_at::text as closed from platform.tenants t
+           left join platform.tenant_overrides o on o.tenant_id = t.id where t.id = $1::uuid`,
+        [tenantId],
+      )
+    )[0];
+  const closedAt = (tenantId: string, time: string) =>
+    sql(`update platform.tenants set status = 'closed', closed_at = ${time} where id = $1::uuid`, [
+      tenantId,
+    ]);
+
+  it('is open and still shut, and says so; one that is used again does not', async () => {
+    const t = await workspace();
+    await sql(
+      `insert into auth.subscription (id, plan, reference_id, status, period_end, ended_at)
+       values (gen_random_uuid(), 'standard', $1::uuid, 'canceled', now() - interval '9 days',
+               now() - interval '9 days')`,
+      [t.tenantId],
+    );
+    await close(t.tenantId);
+    const res = await reopen(t.tenantId);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toMatchObject({ status: 'active', shut: true });
+    expect((await call('overrides.get', { tenantId: t.tenantId })).data).toMatchObject({
+      billing: { billingState: 'shut', stage: 'shut' },
+    });
+
+    // It bought again before it was opened again.
+    await close(t.tenantId);
+    await addSubscription(t.tenantId, 'active');
+    const paid = await reopen(t.tenantId);
+    expect(paid.status, JSON.stringify(paid.data)).toBe(200);
+    expect(paid.data).not.toHaveProperty('shut');
+  });
+
+  it('does not say so of one that is shut for a debt', async () => {
+    const t = await workspace();
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, past_due_since) values ($1::uuid, now() - interval '80 days')
+       on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+      [t.tenantId],
+    );
+    await close(t.tenantId);
+    const res = await reopen(t.tenantId);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).not.toHaveProperty('shut');
+    expect(await rowOf(t.tenantId)).toMatchObject({ state: 'shut' });
+  });
+
+  it('keeps the old closing as the floor of its days: to the microsecond, never lower, never to come', async () => {
+    const t = await workspace();
+    await closedAt(t.tenantId, `'2026-05-04 10:11:12.345678+00'`);
+    const { closed } = (await floorOf(t.tenantId)) ?? {};
+    expect((await reopen(t.tenantId)).status).toBe(200);
+    expect(await floorOf(t.tenantId)).toEqual({ floor: closed, closed: null });
+
+    await closedAt(t.tenantId, `'2026-01-02 03:04:05+00'`);
+    expect((await reopen(t.tenantId)).status).toBe(200);
+    expect((await floorOf(t.tenantId))?.floor).toBe(closed);
+
+    await closedAt(t.tenantId, `null`);
+    expect((await reopen(t.tenantId)).status).toBe(200);
+    expect((await floorOf(t.tenantId))?.floor).toBe(closed);
+
+    await closedAt(t.tenantId, `date_trunc('milliseconds', now()) + interval '30 days'`);
+    expect((await reopen(t.tenantId)).status).toBe(200);
+    const floor = Date.parse((await floorOf(t.tenantId))?.floor as string);
+    expect(floor).toBeGreaterThan(Date.now() - DAY);
+    expect(floor).toBeLessThan(Date.now() + DAY);
+  });
+});
 
 describe('tenants.reopen of an ended trial', () => {
   it('opens it until the new end: for its member with the old session, in the list and in the log', async () => {
@@ -178,6 +253,8 @@ describe('tenants.reopen of an ended trial', () => {
       [{}, 'required'],
       [{ until: future(-1) }, 'not_future'],
       [{ until: 'soon' }, 'invalid_date'],
+      [{ until: new Date(Date.now() + 365 * 86_400_000 + 60_000).toISOString() }, 'too_far'],
+      [{ until: '9999-12-31T00:00:00.000Z' }, 'too_far'],
     ] as const) {
       expect(issuesOf(await reopen(t.tenantId, over))).toEqual([{ path: 'until', code }]);
     }
@@ -468,13 +545,18 @@ describe('tenants.reopen opens only what the person saw', () => {
 });
 
 describe('tenants.reopen and the deletion', () => {
-  /** A Stripe that knows no subscription (that counts as cancelled) and runs `during` when asked. */
+  /** A Stripe that knows every customer and no subscription (cancelled, so) and runs `during` when asked. */
   let stripe: Server;
   let during: () => Promise<void> = async () => {};
   let files: string;
   beforeAll(async () => {
-    stripe = createServer((_req, res) => {
+    stripe = createServer((req, res) => {
       void during().then(() => {
+        if (req.url?.startsWith('/v1/customers/')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ id: 'cus_known', object: 'customer' }));
+          return;
+        }
         res.writeHead(404, { 'content-type': 'application/json' });
         const error = { type: 'invalid_request_error', code: 'resource_missing', message: 'none' };
         res.end(JSON.stringify({ error }));
@@ -555,10 +637,10 @@ describe('tenants.reopen and the deletion', () => {
     // Off for everybody else: staff switch it on for one account.
     await setAutoDelete(t.tenantId);
     await close(t.tenantId);
-    const retention = { tenantId: t.tenantId, closedKeepDays: 40, reason: 'x' };
+    const retention = { tenantId: t.tenantId, closedKeepDays: 100, reason: 'x' };
     expect((await call('lifecycle.setRetention', retention)).status).toBe(200);
     const sent: string[] = [];
-    await hourly(t.tenantId, 34, sent);
+    await hourly(t.tenantId, 94, sent);
     expect(sent).toHaveLength(1);
     const [waiting] = await deletions(t.tenantId);
     expect(waiting).toMatchObject({ state: 'queued', noticed: true });
@@ -572,12 +654,12 @@ describe('tenants.reopen and the deletion', () => {
     expect(JSON.parse(audit?.detail as string).endedDeletion).toBe(waiting?.id);
     // The days staff set stay for the next closing.
     const kept = (await call('lifecycle.retention', { tenantId: t.tenantId })).data;
-    expect(kept).toMatchObject({ closedKeepDays: 40, pending: null });
+    expect(kept).toMatchObject({ closedKeepDays: 100, pending: null });
 
     await close(t.tenantId);
-    await hourly(t.tenantId, 32, sent);
+    await hourly(t.tenantId, 92, sent);
     expect(await deletions(t.tenantId)).toHaveLength(1);
-    await hourly(t.tenantId, 34, sent);
+    await hourly(t.tenantId, 94, sent);
     expect(await deletions(t.tenantId)).toMatchObject([ended, { state: 'queued', noticed: true }]);
     expect(sent).toHaveLength(2);
   });
@@ -612,16 +694,20 @@ describe('tenants.reopen and the deletion', () => {
     ['opened and closed anew', true],
   ] as const)('%s while the deletion cancels at Stripe: nothing is removed', async (_, again) => {
     const t = await workspace();
+    await close(t.tenantId);
+    // After the closing, which would end it: one that the deletion still has to cancel.
     await sql(
-      `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
-       values ($1::uuid, 'standard', $2::uuid, $3, 'active')`,
+      `insert into auth.subscription
+         (id, plan, reference_id, stripe_customer_id, stripe_subscription_id, status)
+       values ($1::uuid, 'standard', $2::uuid, 'cus_known', $3, 'active')`,
       [crypto.randomUUID(), t.tenantId, unique('sub_')],
     );
-    await close(t.tenantId);
     const file = upload(t.tenantId);
     let ran: Promise<unknown> | undefined;
     during = async () => {
-      ran ??= (async () => {
+      // Opening asks Stripe too: only the question of the deletion waits for it.
+      if (ran) return;
+      ran = (async () => {
         expect((await reopen(t.tenantId)).status).toBe(200);
         if (again) await close(t.tenantId);
       })();

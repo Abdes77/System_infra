@@ -526,6 +526,11 @@ export const FEATURES = [
     description:
       'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
   },
+  {
+    key: 'invoicing.core',
+    description:
+      'Invoices: drafts, posting with VAT and a gap-free number, credit notes and payments; off unless granted',
+  },
   { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
   {
     key: 'intake.monday',
@@ -586,6 +591,16 @@ export const FEATURES = [
     key: 'personal.share',
     description:
       'Showing own pages to colleagues and teams, each of whom sees them with their own rights; needs personal.pages; off unless granted',
+  },
+  {
+    key: 'blocks.general',
+    description:
+      "Building pages from the modules' own lists, operations and settings, with the blocks layout, lines, summary and settings; off unless granted",
+  },
+  {
+    key: 'inbox.ai.leads',
+    description:
+      'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

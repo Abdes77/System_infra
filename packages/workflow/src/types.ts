@@ -56,7 +56,14 @@ export type Step =
         | { kind: 'formula'; typeId: string; id: Formula };
       values: Record<string, Formula>;
     })
-  | (StepBase & { type: 'email'; to: Formula[]; subject: Template; body: Template })
+  | (StepBase & {
+      type: 'email';
+      to: Formula[];
+      /** Absent on a step made before the setting: it sends to them, as it always did. */
+      sendToUnconfirmed?: boolean;
+      subject: Template;
+      body: Template;
+    })
   | (StepBase & {
       type: 'notify';
       to: Recipients;

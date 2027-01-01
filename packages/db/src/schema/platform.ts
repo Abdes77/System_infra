@@ -49,6 +49,8 @@ export const databases = platformSchema.table(
     maxTenants: integer('max_tenants').notNull().default(2000),
     maxBytes: bigint('max_bytes', { mode: 'number' }).notNull().default(1099511627776),
     providerRef: jsonb('provider_ref').notNull().default({}),
+    // What `provider_ref` said of a database that was removed (migration 3016); null for any other.
+    removedRef: jsonb('removed_ref'),
     sizeBytes: bigint('size_bytes', { mode: 'number' }),
     sizeMeasuredAt: at('size_measured_at'),
     touchedAt: at('touched_at'),
@@ -56,6 +58,8 @@ export const databases = platformSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [
+    // `not valid` in the catalog (3115): rows from before it were not read.
+    check('databases_id_check', sql`${t.id} ~ '^[a-z][a-z0-9_]{0,30}$'`),
     check('databases_kind_check', sql`${t.kind} in ('shared', 'dedicated', 'restore')`),
     check('databases_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
     check(
@@ -65,6 +69,7 @@ export const databases = platformSchema.table(
     check('databases_max_tenants_check', sql`${t.maxTenants} > 0`),
     check('databases_max_bytes_check', sql`${t.maxBytes} > 0`),
     check('databases_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+    check('databases_removed_ref_check', sql`jsonb_typeof(${t.removedRef}) = 'object'`),
   ],
 );
 
@@ -86,6 +91,27 @@ export const databaseCredentials = platformSchema.table(
     check('database_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
   ],
 );
+
+// What each registered database has (migration 3010): written by `pnpm db:migrate --all` and
+// `--database <id>` as the migrator; erp_admin only reads it.
+export const databaseVersions = platformSchema.table('database_versions', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id),
+  applied: integer('applied').notNull(),
+  latest: text('latest').notNull(),
+  filesSha256: text('files_sha256').notNull(),
+  migratedAt: at('migrated_at').notNull().defaultNow(),
+});
+
+// Which databases passed the gate of the registry (migration 3011): written by `setDatabase` as the
+// migrator when it opens one; erp_admin only reads it.
+export const databaseChecks = platformSchema.table('database_checks', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id, { onDelete: 'cascade' }),
+  checkedAt: at('checked_at').notNull().defaultNow(),
+});
 
 /**
  * The regions (migration 3110): `serving_region` is the region whose deployment serves it. Only
@@ -119,7 +145,63 @@ export const plans = platformSchema.table('plans', {
   name: text('name').notNull(),
   stripePriceId: text('stripe_price_id').unique(),
   limits: jsonb('limits').notNull().default({}),
+  /** The currency a visitor is shown, kept by `plan_price_use` and `plan_price_stop` (migration 4220). */
+  saleCurrency: text('sale_currency'),
 });
+
+/** Who sells (migration 4220): only read; a second company is a second row, by migration. */
+export const sellers = platformSchema.table('sellers', {
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  country: text('country').notNull(),
+  active: boolean('active').notNull().default(true),
+});
+
+/**
+ * Every price of a plan as a line (migration 4220): written only through `platform_api.plan_price_*`.
+ * The database refuses a change of what a line says, and its removal.
+ */
+export const planPrices = platformSchema.table(
+  'plan_prices',
+  {
+    id: uuid('id').primaryKey(),
+    planKey: text('plan_key')
+      .notNull()
+      .references(() => plans.key),
+    seller: text('seller')
+      .notNull()
+      .default('us')
+      .references(() => sellers.key),
+    livemode: boolean('livemode').notNull(),
+    currency: text('currency').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    interval: text('interval', { enum: ['month', 'year'] }).notNull(),
+    tax: text('tax', { enum: ['exclusive', 'inclusive'] })
+      .notNull()
+      .default('exclusive'),
+    stripePriceId: text('stripe_price_id').unique(),
+    inUse: boolean('in_use').notNull().default(false),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    usedFrom: at('used_from'),
+    usedUntil: at('used_until'),
+  },
+  (t) => [
+    uniqueIndex('plan_prices_in_use_key')
+      .on(t.planKey, t.seller, t.livemode, t.currency, t.interval)
+      .where(sql`${t.inUse}`),
+    index('plan_prices_plan_idx').on(t.planKey, t.livemode),
+    check('plan_prices_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('plan_prices_amount_check', sql`${t.amountMinor} between 1 and 9007199254740991`),
+    check('plan_prices_interval_check', sql`${t.interval} in ('month', 'year')`),
+    check('plan_prices_tax_check', sql`${t.tax} in ('exclusive', 'inclusive')`),
+    check('plan_prices_stripe_check', sql`${t.stripePriceId} ~ '^[!-~]{1,255}$'`),
+    check(
+      'plan_prices_in_use_check',
+      sql`not ${t.inUse} or (${t.stripePriceId} is not null and ${t.usedFrom} is not null and ${t.usedUntil} is null)`,
+    ),
+  ],
+);
 
 export const planFeatures = platformSchema.table(
   'plan_features',
@@ -186,6 +268,8 @@ export const tenantOverrides = platformSchema.table(
     graceUntil: at('grace_until'),
     /** The named settings preset staff assigned to the tenant (track TSET, migration 3791). */
     settingPreset: text('setting_preset'),
+    /** The workspace counts as gone since this moment at the earliest (migration 5990); no say in access. */
+    goneFloor: at('gone_floor'),
   },
   (t) => [
     check(
@@ -202,6 +286,17 @@ export const tenantBilling = platformSchema.table('tenant_billing', {
   billingUserId: uuid('billing_user_id'),
   pastDueSince: at('past_due_since'),
   updatedAt: at('updated_at').notNull().defaultNow(),
+  /** A copy for staff's lists (migration 4220); it never decides a charge. */
+  priceId: uuid('price_id').references(() => planPrices.id),
+  /**
+   * The hold of a workspace whose subscription is over (migration 5990): open until `endHoldUntil`
+   * (infinity: until it was told), for a last paid day up to `endHoldFor`, set at `endHoldAt`.
+   */
+  endHoldFor: at('end_hold_for'),
+  endHoldAt: at('end_hold_at'),
+  endHoldUntil: at('end_hold_until'),
+  /** When the customer last cancelled, or took that back, while a closing was not settled (migration 5997). */
+  endPressedAt: at('end_pressed_at'),
 });
 
 export const signups = platformSchema.table('signups', {
@@ -221,6 +316,8 @@ export const signups = platformSchema.table('signups', {
   createdAt: at('created_at').notNull().defaultNow(),
   /** The region its workspace will live in, set by `signup_set_region` (migration 3110). */
   region: text('region').notNull().default('eu'),
+  /** The price it was shown and pays (migration 4220). */
+  priceId: uuid('price_id').references(() => planPrices.id),
 });
 
 /**
@@ -276,6 +373,24 @@ export const deletedSignups = platformSchema.table(
     people: integer('people').notNull(),
   },
   (t) => [check('deleted_signups_people_check', sql`${t.people} >= 0`)],
+);
+
+/**
+ * Which names of a customer's own were held (migration 2090), by a keyed hash; reached through
+ * `platform_api.hostname_hold` and `hostname_held_by_other` only. The row outlives its tenant on
+ * purpose, without the tenant's id.
+ */
+export const hostnameHolds = platformSchema.table(
+  'hostname_holds',
+  {
+    nameHash: text('name_hash').primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
+    heldAt: at('held_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('hostname_holds_tenant_idx').on(t.tenantId),
+    check('hostname_holds_name_hash_check', sql`${t.nameHash} ~ '^[0-9a-f]{64}$'`),
+  ],
 );
 
 export const funnelEvents = platformSchema.table(
@@ -383,6 +498,47 @@ export const billingEventClaims = platformSchema.table('billing_event_claims', {
   claimedAt: at('claimed_at'),
   firstAt: at('first_at').notNull().defaultNow(),
   tries: integer('tries').notNull().default(1),
+});
+
+/**
+ * What is noted about a subscription that ends (migration 5990), by its Stripe id, of no tenant by name:
+ * whether nobody paid for its period, whether its end had been asked for, when we first heard that Stripe
+ * gave it up, whether a debt clock ran for it, whether the 14 days of that debt have their day for good, when
+ * a payment was heard of while it was given up, and when Stripe was asked about an end that is late.
+ */
+export const billingEndChecks = platformSchema.table('billing_end_checks', {
+  stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
+  periodUnpaid: boolean('period_unpaid').notNull().default(false),
+  endAsked: boolean('end_asked').notNull().default(false),
+  debtHeardAt: at('debt_heard_at'),
+  debtKnown: boolean('debt_known').notNull().default(false),
+  dayStands: boolean('day_stands').notNull().default(false),
+  paidAt: at('paid_at'),
+  paidUntil: at('paid_until'),
+  backAt: at('back_at'),
+  holdFrom: at('hold_from'),
+  nowAskedAt: at('now_asked_at'),
+  firstAskedAt: at('first_asked_at'),
+  askedAt: at('asked_at'),
+  answeredAt: at('answered_at'),
+  reportedAt: at('reported_at'),
+});
+
+/**
+ * The end of an older subscription that holds a debt, asked for by a cancellation (migrations 5994 and 5995), by
+ * its Stripe id, of no tenant by name: the last paid day, when Stripe was last asked, whether a request may have
+ * reached it whose outcome is not known, the end it asked for, and the end Stripe has with the last paid day it was
+ * set for and whether it was asked for here (`ours`) or by staff. Gone once the subscription is paid or over.
+ */
+export const billingEndWishes = platformSchema.table('billing_end_wishes', {
+  stripeSubscriptionId: text('stripe_subscription_id').primaryKey(),
+  lastDay: at('last_day').notNull(),
+  triedAt: at('tried_at').notNull().defaultNow(),
+  underWay: boolean('under_way').notNull().default(true),
+  setEnd: at('set_end'),
+  setFor: at('set_for'),
+  ours: boolean('ours').notNull().default(false),
+  askedEnd: at('asked_end'),
 });
 
 /**
@@ -909,6 +1065,172 @@ export const scheduleHookRoutes = platformSchema.table(
 );
 
 /**
+ * The mode and the hard limits of a kind of test, or the mode of a family (`family:<family>`)
+ * (track TAB3, migration 4320); reached by erp_client only through
+ * `platform_api.experiment_policy`.
+ */
+export const experimentKinds = platformSchema.table(
+  'experiment_kinds',
+  {
+    kind: text('kind').primaryKey(),
+    mode: text('mode'),
+    limits: jsonb('limits').notNull().default(sql`'{}'`),
+    limitsRev: integer('limits_rev').notNull().default(0),
+    confirmedAt: at('confirmed_at'),
+    confirmedBy: uuid('confirmed_by'),
+    rev: integer('rev').notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'experiment_kinds_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check(
+      'experiment_kinds_family_check',
+      sql`${t.kind} not like 'family:%' or ${t.kind} in ('family:plan', 'family:price', 'family:offer', 'family:text', 'family:site', 'family:automation')`,
+    ),
+    check('experiment_kinds_mode_check', sql`${t.mode} in ('staff_first', 'ai_applies')`),
+    check('experiment_kinds_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
+    check('experiment_kinds_limits_size', sql`octet_length(${t.limits}::text) <= 16384`),
+    check(
+      'experiment_kinds_confirmed_check',
+      sql`(${t.confirmedAt} is null) = (${t.confirmedBy} is null)`,
+    ),
+    check(
+      'experiment_kinds_family_limits_check',
+      sql`${t.kind} not like 'family:%' or (${t.limits} = '{}'::jsonb and ${t.limitsRev} = 0 and ${t.confirmedAt} is null and ${t.confirmedBy} is null)`,
+    ),
+  ],
+);
+
+/** Every saved list of limits of a kind (track TAB3, migration 4320); insert only. */
+export const experimentLimitHistory = platformSchema.table(
+  'experiment_limit_history',
+  {
+    kind: text('kind').notNull(),
+    limitsRev: integer('limits_rev').notNull(),
+    limits: jsonb('limits').notNull(),
+    by: uuid('by').notNull(),
+    reason: text('reason').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.limitsRev] }),
+    check(
+      'experiment_limit_history_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_limit_history_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
+    check('experiment_limit_history_limits_size', sql`octet_length(${t.limits}::text) <= 16384`),
+    check('experiment_limit_history_reason_len', sql`char_length(${t.reason}) between 3 and 500`),
+  ],
+);
+
+/** What a test, or staff without one, put into use on the platform (track TAB3, migration 4320). */
+export const experimentApplies = platformSchema.table(
+  'experiment_applies',
+  {
+    id: uuid('id').primaryKey(),
+    testId: uuid('test_id'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    version: text('version').notNull(),
+    before: jsonb('before').notNull(),
+    after: jsonb('after').notNull(),
+    by: text('by').notNull(),
+    staffId: uuid('staff_id'),
+    reason: text('reason').notNull(),
+    at: at('at').notNull().defaultNow(),
+    undoneAt: at('undone_at'),
+    undoneBy: text('undone_by'),
+    undoneStaffId: uuid('undone_staff_id'),
+    undoRefusedAt: at('undo_refused_at'),
+    undoCode: text('undo_code'),
+    undoReason: text('undo_reason'),
+  },
+  (t) => [
+    check(
+      'experiment_applies_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_applies_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiment_applies_version_len', sql`char_length(${t.version}) between 1 and 200`),
+    check('experiment_applies_before_size', sql`octet_length(${t.before}::text) <= 65536`),
+    check('experiment_applies_after_size', sql`octet_length(${t.after}::text) <= 65536`),
+    check('experiment_applies_by_check', sql`${t.by} in ('ai', 'kind', 'staff', 'watch')`),
+    check('experiment_applies_staff_check', sql`(${t.by} = 'staff') = (${t.staffId} is not null)`),
+    check('experiment_applies_reason_len', sql`char_length(${t.reason}) between 1 and 500`),
+    check(
+      'experiment_applies_undone_check',
+      sql`(${t.undoneAt} is null) = (${t.undoneBy} is null)`,
+    ),
+    check(
+      'experiment_applies_undone_by_check',
+      sql`${t.undoneBy} in ('ai', 'kind', 'staff', 'watch')`,
+    ),
+    check(
+      'experiment_applies_undone_staff_check',
+      sql`(${t.undoneBy} is not distinct from 'staff') = (${t.undoneStaffId} is not null)`,
+    ),
+    check(
+      'experiment_applies_undo_code_check',
+      sql`(${t.undoCode} is not null) = (${t.undoneAt} is not null or ${t.undoRefusedAt} is not null)`,
+    ),
+    check('experiment_applies_undo_code_len', sql`char_length(${t.undoCode}) between 1 and 80`),
+    check(
+      'experiment_applies_undo_reason_check',
+      sql`${t.undoReason} is null or ${t.undoCode} is not null`,
+    ),
+    check(
+      'experiment_applies_undo_reason_len',
+      sql`char_length(${t.undoReason}) between 1 and 500`,
+    ),
+    check('experiment_applies_test_by_check', sql`${t.testId} is not null or ${t.by} = 'staff'`),
+    check(
+      'experiment_applies_test_version_check',
+      sql`${t.testId} is null or ${t.version} in ('b', 'c', 'd')`,
+    ),
+    uniqueIndex('experiment_applies_test_idx').on(t.testId).where(sql`${t.testId} is not null`),
+    index('experiment_applies_subject_idx').on(t.kind, t.subject, t.at.desc()),
+    index('experiment_applies_refused_idx')
+      .on(t.undoRefusedAt)
+      .where(sql`${t.undoneAt} is null and ${t.undoRefusedAt} is not null`),
+    index('experiment_applies_list_idx').on(t.at.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * How often a limit refused an act of a version, per day (track TAB3, migration 4320); erp_client
+ * reads its own tenant's counts through `platform_api.experiment_touch_counts`.
+ */
+export const experimentTouches = platformSchema.table(
+  'experiment_touches',
+  {
+    kind: text('kind').notNull(),
+    testId: uuid('test_id').notNull(),
+    version: text('version').notNull(),
+    code: text('code').notNull(),
+    day: date('day').notNull(),
+    tenantId: uuid('tenant_id'),
+    count: bigint('count', { mode: 'number' }).notNull(),
+    lastAt: at('last_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.testId, t.version, t.code, t.day] }),
+    check(
+      'experiment_touches_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_touches_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_touches_code_len', sql`char_length(${t.code}) between 1 and 80`),
+    check('experiment_touches_count_check', sql`${t.count} >= 1`),
+    index('experiment_touches_tenant_idx').on(t.tenantId).where(sql`${t.tenantId} is not null`),
+    index('experiment_touches_last_idx').on(t.lastAt),
+  ],
+);
+
+/**
  * The advertising fee of a plan in basis points (track TADY, migration 4106); no row, no fee set.
  * Reached by erp_client only through `platform_api.ads_fee_of`.
  */
@@ -1011,6 +1333,8 @@ export const experiments = platformSchema.table(
     rev: integer('rev').notNull().default(1),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The code of the limit for which the watched winner goes back (track TAB3). */
+    returnWanted: text('return_wanted'),
   },
   (t) => [
     unique('experiments_key_key').on(t.key),
@@ -1058,6 +1382,7 @@ export const experiments = platformSchema.table(
       'experiments_ended_outcome_check',
       sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
     ),
+    check('experiments_return_wanted_len', sql`char_length(${t.returnWanted}) between 1 and 80`),
   ],
 );
 

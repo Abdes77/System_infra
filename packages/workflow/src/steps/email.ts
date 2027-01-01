@@ -1,4 +1,6 @@
-// `email`: up to 20 address formulas, a subject and a body template.
+// `email`: up to 20 address formulas, a subject and a body template, and whether it also sends to an
+// address that a lead has from a sender nobody confirmed (`sendToUnconfirmed`): `false` on every new
+// step; a step made before the setting has none and goes on sending to them.
 import { z } from 'zod';
 import { WORKFLOW_LIMITS } from '../limits.ts';
 import { defineStepType } from '../registry.ts';
@@ -10,6 +12,7 @@ export const emailSchema: StepSchema<'email'> = z.strictObject({
   ...nextMember,
   type: z.literal('email'),
   to: z.array(formulaSchema).max(WORKFLOW_LIMITS.emailTo),
+  sendToUnconfirmed: z.boolean().optional(),
   subject: templateSchema,
   body: templateSchema,
 });

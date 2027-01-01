@@ -1,7 +1,7 @@
-// The report as the verdict of `nextMove`: what track TAB3 does with it, and the four tests both report test files
-// do it for. Every member has its declared type, nothing is cast, so a name that differs is an error of the types
+// The report as the verdict of `nextMove` (`verdictOfReport`), and the four tests both report test files do it
+// for. Every member has its declared type, nothing is cast, so a name that differs is an error of the types
 // (`node autobuild/archive/TAB2/steps/tab2-checks.mjs types packages/server/test/experiments/report-as-verdict.ts`).
-import { type Move, type MoveInput, nextMove, type Verdict } from '@erp/experiment-rules';
+import { type Move, type MoveInput, nextMove } from '@erp/experiment-rules';
 import type { VersionKey } from '@erp/experiments';
 import type { PutTotals, TestReport, TestRow } from '@erp/server/experiments';
 import {
@@ -10,18 +10,9 @@ import {
   money,
   stage,
 } from '../../../server-admin/test/experiments/figure-stories/home.ts';
+import { verdictOfReport } from '../../src/experiments/apply-fns.ts';
 
 export type Handed = PutTotals['rows'][number];
-
-export function verdictOfReport(report: TestReport): Verdict {
-  return {
-    state: report.verdict,
-    winner: report.winner,
-    drop: report.drop,
-    leads: report.leads,
-    leadsDiffer: report.leadsDiffer,
-  };
-}
 
 /** The move for a report where the AI may apply, nothing was refused and nothing is switched off. */
 export function moveOf(report: TestReport, now: Date, over: Partial<MoveInput> = {}): Move {

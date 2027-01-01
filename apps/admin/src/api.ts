@@ -2,6 +2,7 @@
 // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
 // authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
 import type { AdminContract, HealthStateValue } from '@erp/api-contract-admin';
+import { askSignOut, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -48,6 +49,8 @@ const link = new RPCLink<CallContext>({
     context.requestId === undefined ? {} : { 'x-request-id': context.requestId },
   interceptors: [
     async ({ next }) => {
+      // The person wanted to go: nothing is read for them under the cover.
+      if (stillSignedIn()) throw new Error('signing out');
       try {
         return await next();
       } catch (error) {
@@ -128,8 +131,9 @@ export const plansQuery = () =>
 
 // ---------- sign-in (the routes of the staff instance) ----------
 
-async function post(path: string, body: unknown): Promise<Response> {
+async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
   return fetch(path, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -143,15 +147,19 @@ export async function sendCode(email: string): Promise<boolean> {
 
 /**
  * Signs in with the emailed code. `authenticator`: the account has an authenticator, whose code
- * comes next. `enrol`: it has none yet and must set one up. `refused`: the code was not accepted.
+ * comes next. `enrol`: it has none yet and must set one up. `closed`: it has none and the time to set
+ * one up is over. `refused`: the code was not accepted.
  */
 export async function verifyEmailCode(
   email: string,
   otp: string,
-): Promise<'authenticator' | 'enrol' | 'refused'> {
+): Promise<'authenticator' | 'enrol' | 'closed' | 'refused'> {
   const res = await post('/api/auth/sign-in/email-otp', { email, otp });
-  if (!res.ok) return 'refused';
-  const body = (await res.json().catch(() => null)) as { twoFactorRedirect?: boolean } | null;
+  const body = (await res.json().catch(() => null)) as {
+    twoFactorRedirect?: boolean;
+    code?: unknown;
+  } | null;
+  if (!res.ok) return body?.code === 'ENROLMENT_CLOSED' ? 'closed' : 'refused';
   return body?.twoFactorRedirect === true ? 'authenticator' : 'enrol';
 }
 
@@ -168,11 +176,16 @@ export async function verifyAuthenticatorCode(code: string): Promise<boolean> {
   return (await post('/api/auth/two-factor/verify-totp', { code })).ok;
 }
 
-/** Ends the session and forgets everything fetched while it lasted (`forgetSession`). */
+/**
+ * Ends the session and forgets everything fetched while it lasted (`forgetSession`). Resolves only
+ * once the server has said that the session ended: until then `SignOutGuard` (Root) stands in the
+ * place of the page and says that the person is still signed in, and this asks again.
+ */
 export async function signOut(): Promise<void> {
-  try {
-    await post('/api/auth/sign-out', {});
-  } finally {
-    forgetSession();
-  }
+  const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal));
+  const answer = await ask();
+  // First the cover, so that no page of the person asks anew for what is dropped.
+  const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, forgetSession);
+  forgetSession();
+  await left;
 }

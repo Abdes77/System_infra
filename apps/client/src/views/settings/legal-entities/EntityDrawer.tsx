@@ -5,13 +5,13 @@ import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES } from '@erp/money';
 import { MONEY_MUTATION } from '@erp/runtime';
 import { Button, Input, Label } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
+import { conflictReason } from '@erp/ui/problem';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useReducer, useState } from 'react';
 import { api, queryClient } from '../../../api';
-import { SELECT_CLASS } from '../parts/controls';
 import { countryOptions, currencyOptions, type Option, timeZoneOptions } from '../parts/countries';
 import { FormDrawer } from '../parts/FormDrawer';
-import { conflictReason } from '../parts/problem';
 import {
   ADDRESS_FIELDS,
   createInput,
