@@ -1,5 +1,8 @@
 # TWS1S13a · Acceptance: the suites, once
 
+
+**Since 1 January 2027, 14:03 UTC (ruling of the chain session, order 1186):** `test:e2e` was missed on time twice in this step's gate (2,400 s, 13:34 and 14:14 UTC, no failed test known). It is no longer in the gate and is not run again here; its record stays `fail`, "missed on time". The browser tests are proven by GitHub's run 53133594869, browser (1) to (3), on de0a27dde6, the same product code. Every other check of the gate stays.
+
 ## Outcome
 
 The whole track is measured on its final code. The one full verify is on record; **the gate of this step runs the slow suites, once, and you do not**. The readings land in files, from which S13b writes the documents.

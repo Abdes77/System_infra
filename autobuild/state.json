@@ -139,7 +139,8 @@
     },
     "TWS1S13a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TWS1S13b": {
       "status": "todo",
@@ -195,5 +196,13 @@
   ],
   "watchdog": "trig_01WBPLseo2Y2oTTvupiJH4BZ",
   "runner_started_at": "2026-12-23T16:48:29Z",
-  "taken_over_at": "2026-12-31T13:20:44Z"
+  "taken_over_at": "2026-12-31T13:20:44Z",
+  "last_failure": {
+    "id": "TWS1S13a",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS1S13a.md) says:\nStep TWS1S13a, 1 January 2027. Head measured: de0a27dde6a987f2389b0d04044e0538bd83745a (pushed, draft pull request 359). Nothing but this report was written. The whole verify is GitHub's complete run on exactly that head (first item below), which was then merged as it was: main 5a021f0f7d. The line was added by the track session after the run had ended. Before the gate main, keeper 61 (seven test files) and the short gate of order 1454 (`autobuild/ab.mjs`, its test, PLANNING.md) came in: no code of the product differs from the head measured.\n\n## Where the branch stands\n\n- `git merge-base HEAD origin/main` = 19a0e5aa2d993aa857adbdaa1db6bd13bdeed5b6, which is also the tip of `origin/main` after `git fetch origin main`.\n- Tenant migrations 3811 to 3814 are in the branch (also 3815, 3816 and 3002). Platform migration 5990 is in it (also 5991 to 5997, 5999, 2090, 2091).\n- Platform 6001 is in the branch and comes into main with this branch only. Ours: platform 4500 to 4503, tenant 4502 to 4508.\n- `git rev-parse --is-shallow-repository` = `false`, so nothing was unshallowed.\n\n## Done when\n\n- The whole verify is the line below; no verify was started here (the chain session's plan of 1 Janu",
+    "log": null,
+    "at": "2027-01-01T14:15:28Z"
+  }
 }

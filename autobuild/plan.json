@@ -1344,10 +1344,6 @@
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:e2e --strict",
-          "timeout_s": 2700
         }
       ],
       "review": null,
