@@ -62,7 +62,7 @@ export type PersonalOp =
 - Jobs: `defineJob`, `defineSchedule`; a job may be killed at any point and may run twice.
 - Built-in text comes from the catalog. A list several tracks add to gets one line, in the order of the key.
 - No code is copied from the projects `CLAUDE.md` forbids; no package is added.
-- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- The gates are those of `autobuild/COORDINATION.md` section 7. The whole run is shared by the steps of a group and got by the track session (`autobuild/steps/TRACK_SESSION.md`; board orders 159 and 1031), so no builder report carries `Verify: exit 0`.
 - Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
 
 ## Requirements

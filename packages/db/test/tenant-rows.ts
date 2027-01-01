@@ -1497,6 +1497,10 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  // How such a user arranged the menu (TUP1, migration 4710).
+  personal_layouts: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), target: 'navigation', layout: {} },
+  }),
   // A page a user made for themselves (TUP3, migration 4730).
   personal_pages: (tenantId) => ({
     row: {

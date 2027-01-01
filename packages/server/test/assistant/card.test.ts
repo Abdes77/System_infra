@@ -65,6 +65,7 @@ const PREPARED = ['emailSenders.update', 'schedule.book', 'portalUsers.update'];
 const NULL_WORDS: Record<string, string> = {
   'schedule.settings.set.rules.maxPerDay': 'unlimited',
   'offline.workingSetSet.filter': 'all',
+  'personal.layout.reset.target': 'all',
 };
 
 /** Asked again at every request. */
@@ -585,6 +586,107 @@ describe('the card of every row that saves', () => {
     }
     expect(failed).toEqual([]);
     expect(await cardOf(owner, 'webhooks.redeliver', { deliveryId: 'x' })).toEqual(HIDDEN);
+  });
+});
+
+describe("the card of an arrangement of one's own", () => {
+  const shown = (card: ActionCard) => rowsOf(card).map(({ value }) => value);
+  const byKey = (kind: string, key: string) => objectOf(kind, key).id;
+
+  it('names the menu, its entries and groups, and a page with its blocks and columns', async () => {
+    const [deals, board] = ['nav_deals', 'nav_deals_board'].map((key) => byKey('nav_item', key));
+    const ops = [
+      { op: 'hide', container: deals, id: board },
+      { op: 'place', container: 'root', id: byKey('nav_item', 'nav_tasks'), after: null },
+    ];
+    const menu = await cardOf(owner, 'personal.layout.change', { target: 'navigation', ops });
+    expect(shown(menu)).toEqual([
+      ...['the menu', 1, 'hide', 'Board', 'Deals'],
+      ...[2, 'place', 'Tasks', 'nothing, as the first', 'top of the menu'],
+    ]);
+    const page = byKey('page', 'dashboard');
+    const columns = { op: 'place', container: 'a list', id: STAGE, after: AMOUNT };
+    const card = await cardOf(owner, 'personal.layout.change', { target: page, ops: [columns] });
+    expect(shown(card)).toEqual(['Dashboard', 'place', 'Stage', 'Amount', 'a list']);
+  });
+
+  it("names an own page by its title, in the menu and behind what; a colleague's hides the card", async () => {
+    const { id } = inputs.get('personal.pages.remove') as { id: string };
+    const title = `${w.a.sentinel} spare own page`;
+    const tasks = byKey('nav_item', 'nav_tasks');
+    const ops = [
+      { op: 'place', container: 'root', id, after: tasks },
+      { op: 'hide', container: 'root', id },
+      { op: 'place', container: 'root', id: tasks, after: id },
+    ];
+    const input = { target: 'navigation', ops };
+    expect(shown(await cardOf(owner, 'personal.layout.change', input))).toEqual([
+      ...['the menu', 1, 'place', title, 'Tasks', 'top of the menu'],
+      ...[2, 'hide', title, 'top of the menu'],
+      ...[3, 'place', 'Tasks', title, 'top of the menu'],
+    ]);
+    expect(await cardOf(limited, 'personal.layout.change', input)).toEqual(HIDDEN);
+    // On a page no own page can stand.
+    const onPage = {
+      target: byKey('page', 'dashboard'),
+      ops: [{ op: 'hide', container: 'x', id }],
+    };
+    expect(await cardOf(owner, 'personal.layout.change', onPage)).toEqual(HIDDEN);
+  });
+
+  it('is hidden when one thing in it has no name for the caller, or is no operation', async () => {
+    const hide = { op: 'hide', container: 'root', id: byKey('nav_item', 'nav_tasks') };
+    for (const [target, ops] of [
+      ['navigation', [hide, { ...hide, id: newId() }]],
+      ['navigation', [{ ...hide, op: 'place', after: newId() }]],
+      ['navigation', [{ ...hide, op: 'remove' }]],
+      ['navigation', [hide, null]],
+      ['navigation', undefined],
+      [newId(), [hide]],
+    ]) {
+      const card = await cardOf(owner, 'personal.layout.change', { target, ops });
+      expect(card, JSON.stringify([target, ops])).toEqual(HIDDEN);
+    }
+  });
+
+  it('is hidden when an entry or its group has a label nobody can read', async () => {
+    const [deals, board] = ['nav_deals', 'nav_deals_board'].map((key) => byKey('nav_item', key));
+    const input = { target: 'navigation', ops: [{ op: 'hide', container: deals, id: board }] };
+    type Items = TenantContext['config']['navigation'];
+    const blank = (items: Items, id: unknown): Items =>
+      items.map((item) => ({
+        ...item,
+        ...(item.id === id && { label: { en: ' ' } }),
+        children: blank(item.children, id),
+      }));
+    const seenBy = (id: unknown) =>
+      cardOf(
+        { ...owner, config: { ...owner.config, navigation: blank(owner.config.navigation, id) } },
+        'personal.layout.change',
+        input,
+      );
+    expect(shown(await seenBy(null))).toEqual(['the menu', 'hide', 'Board', 'Deals']);
+    expect(await seenBy(board)).toEqual(HIDDEN);
+    expect(await seenBy(deals)).toEqual(HIDDEN);
+  });
+
+  it('says what an undo and a reset are of', async () => {
+    const page = byKey('page', 'dashboard');
+    const of = async (path: string, target: unknown) =>
+      shown(await cardOf(owner, path, { target }));
+    expect(await of('personal.layout.undo', 'navigation')).toEqual(['the menu']);
+    expect(await of('personal.layout.reset', page)).toEqual(['Dashboard']);
+    expect(await of('personal.layout.reset', null)).toEqual(['all']);
+    const nowhere = await cardOf(owner, 'personal.layout.reset', { target: newId() });
+    expect(nowhere).toEqual(HIDDEN);
+  });
+
+  it('says whose arrangement an admin puts back, and has no card for an id that is no member', async () => {
+    const reset = (userId: string) => cardOf(owner, 'personal.admin.reset', { userId });
+    const card = await reset(w.a.ids.memberId);
+    expect(rowsOf(card)).toHaveLength(1);
+    expect(shownAt(card, 'member')).toBe(`Anna Berg (${w.a.memberEmail})`);
+    for (const id of [w.b.ids.memberId, newId()]) expect(await reset(id)).toEqual(HIDDEN);
   });
 });
 

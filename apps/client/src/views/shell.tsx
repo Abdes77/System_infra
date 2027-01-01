@@ -7,7 +7,9 @@ import {
   AppRuntime,
   FEED_ME_POLL_MS,
   onFeed,
+  ownPagesOf,
   pageIdOf,
+  personalLayer,
   RuntimeShell,
   useFeedSubject,
   useOwnerOf,
@@ -315,6 +317,8 @@ export function TenantShell() {
     );
   }
   if (!config.data) return null;
+  // What the user made of the app for themselves, each part by its own key.
+  const personal = personalLayer(config.data, me.data.features);
   const name = branding.data?.name ?? me.data.tenant.name;
   const logoUrl = branding.data?.logoUrl;
 
@@ -323,6 +327,7 @@ export function TenantShell() {
       // A runtime keeps the client it began with: another user gets a runtime of their own.
       key={`${me.data.tenant.id} ${me.data.user.id}`}
       config={config.data.config}
+      {...(personal ? { personal } : {})}
       registry={registry}
       api={api}
       location={href}
@@ -339,9 +344,7 @@ export function TenantShell() {
         sidebarDescription={t('common:sidebarDescription')}
         closeLabel={t('common:close')}
         {...(me.data.navigation ? { navigation: me.data.navigation } : {})}
-        {...(me.data.features.includes('personal.pages') && config.data.personal?.pages
-          ? { ownPages: [...new Map(config.data.personal.pages.map((p) => [p.id, p])).values()] }
-          : {})}
+        ownPages={ownPagesOf(personal)}
         bottomNavLabel={t('shell:navigation.label')}
         moreLabel={t('common:more')}
         brand={

@@ -294,6 +294,9 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
    people should reach it.
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
+4. When a change of the template makes `path 4` of the test below red, record the answer the client tests
+   draw again with `WRITE_GOLDEN=1 pnpm test packages/server/test/personal/layout-path.test.ts`, and
+   read the difference of the file.
 
 A type that no role names takes "reads all" away from `admin`, and `audit.list` then holds back counts: give `admin` `read` on it in the same change.
 
@@ -2645,7 +2648,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    `write` is a closed list, because such a row can be saved without a question: `records.create`,
    `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
    `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
-   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
+   `inbox.leads.markRead`, `personal.layout.change`, `personal.layout.undo`,
+   `personal.layout.reset`. A new one is added to `WRITE_ROWS` of
    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
    spends money, has a grant and changes something, or whose last name part starts with `remove`,
    `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
@@ -2655,7 +2659,9 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.
    - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
-     twice gives the same state, else `once`. `command` also needs a line in `EVIDENCE` of
+     twice gives the same state, else `once`. `once` too, with its reason in `ONCE` of
+     `packages/server/test/assistant/rules.test.ts`, when the same command can do its work a second
+     time (`personal.pages.create`, once its page is removed). `command` also needs a line in `EVIDENCE` of
      `packages/server/src/ai/evidence.ts`: where the command id is found after the call was killed
      (`inCommandLog` when the write claims it with `claimCommand`).
      `test/assistant/action-confirm.test.ts` runs every such row and fails without it.
@@ -4639,7 +4645,7 @@ Answer by running it:
 
 ### Where other parts plug in
 
-- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items and of own pages, keys of entries. `personalMenu` (`packages/runtime/src/personal/usePersonal.ts`) passes it, with `laid` for what lies deeper. It only arranges or hides what the answer holds.
 - TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.
 
 ## Take a payment for a module
@@ -5116,6 +5122,16 @@ the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the
 - A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
   table at the head of `makers.ts`, and an independent review.
 
+### In the menu, and for the assistant
+
+- What a part puts into the menu goes through `menuOf` (`packages/runtime/src/nav/menu.ts`), which arranges the top level
+  by the user's layout; nothing is added to its answer, or a thing the user hid comes back. What is drawn before the
+  code of the layer is there leaves out what the layout hides (`ownPagesOf`), and counts in `isSeen` (`usePersonal.ts`).
+  With `personal.layout` off nothing is hidden: what a user hid shows again to them, an own page too (`docs/ARCHITECTURE.md`,
+  "Own pages", "Menu and address"). So hiding is never a promise a part may build on.
+- No word of a row in `assistant/rules/personal.ts` is a word of a row of `records`, and no title says "company"
+  (`packages/server/test/assistant/rules.test.ts`).
+
 ### A screen
 
 A part with a screen registers its entry with its own `personal.*` key, and `needs` for a second feature it cannot do
@@ -5134,6 +5150,22 @@ K10R1).
   is recorded as done at its first commit. Send it with `ref: null`, as the schedule does
   (`packages/server/test/personal/sweep-support.ts`).
 - A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.
+
+
+## Let users order one more list of a block
+
+How it works: `docs/ARCHITECTURE.md`, "Order and hiding over the role (track TUP1)". Each member of the list needs an id
+that stays.
+
+1. Add the block's line to `PERSONAL_LISTS` (`packages/config/src/personal/lists.ts`), by `oneArray` for one array: the
+   list's name, the least and the largest number, how an item names its id, and `make` only where an own field may
+   stand. A new name goes into the type of `PersonalList.list` too. A block has one list.
+2. The numbers are those of the block's own schema. `packages/blocks/test/personal-lists.test.ts` compares them: move
+   the block from its table `WITHOUT` to `WITH`, with valid settings around the list.
+3. Add the block to the cases of `packages/config/test/personal-lists.test.ts` (read, put back, damaged settings) and to
+   the generator and the reader beside it (`personal-gen.ts`, `personal-support.ts`), so that "never wider" and "follows
+   the admin" cover it.
+4. When something may not be hidden there, add it to `mustStay` (`stay.ts`); what draws the block needs no change.
 
 
 ## Work on advertising funds
