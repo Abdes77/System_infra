@@ -1,7 +1,7 @@
 // The authenticated layout of a workspace: the page runtime (`AppRuntime`) with the standard
 // blocks, the sidebar it draws from the resolved navigation, the user menu with sign-out, and the
 // content area where the runtime's `PageView` answers `/p/<pageId>`.
-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { type BlockRegistry, createRegistry } from '@erp/blocks';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import {
   AppRuntime,
@@ -23,7 +23,16 @@ import {
   useRouterState,
 } from '@tanstack/react-router';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient, signOut } from '../api';
+import {
+  api,
+  brandingQuery,
+  configQuery,
+  emitAppEvent,
+  meQuery,
+  onAppEvent,
+  queryClient,
+  signOut,
+} from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
@@ -34,6 +43,7 @@ import {
   navigateWhenLoaded,
   runtimeClient,
 } from '../page-data';
+import { isChunkLoadError } from '../pwa/chunk-errors';
 import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
@@ -45,9 +55,35 @@ import { SupportBanner } from './support-banner';
 /** Asked of few and once: no part of the first load, and without it the page is whole. */
 const OwnName = lazy(() => import('./own-name').catch(() => ({ default: () => null })));
 
-/** The client's block registry: the standard blocks. */
+/** The client's block registry: the standard blocks, once `loadBlocks` has registered them. */
 export const registry = createRegistry();
-registerStandardBlocks(registry);
+
+let blocks: Promise<void> | undefined;
+let ownBlocks: ((registry: BlockRegistry) => void) | undefined;
+
+/**
+ * Registers the standard blocks. Their definitions and the settings' schemas are a chunk of their own
+ * (K6: nothing outside a workspace's pages needs them, the sign-in page least of all). The start of the
+ * app asks for it beside its first answers, and the signed-in area waits for it before it shows, so
+ * whatever draws a block finds the registry full. `own` adds an app's own block types after them,
+ * whichever call it is that succeeds. A chunk that does not come raises the refresh prompt, and the next call asks
+ * again; a browser that keeps a failed import needs the reload the prompt offers.
+ */
+export function loadBlocks(own?: (registry: BlockRegistry) => void): Promise<void> {
+  if (own) ownBlocks = own;
+  blocks ??= import('@erp/blocks/standard')
+    .then((m) => m.registerStandardBlocks(registry))
+    .then(() => ownBlocks?.(registry))
+    .catch((error: unknown) => {
+      // Anything else is a fault in the blocks themselves, which a second try would only hide.
+      if (isChunkLoadError(error)) {
+        blocks = undefined;
+        emitAppEvent('refresh-required');
+      }
+      throw error;
+    });
+  return blocks;
+}
 
 /**
  * Whether the page runtime itself draws `href`: a page of the company's app. Everything else a
