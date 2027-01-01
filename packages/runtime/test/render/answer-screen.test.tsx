@@ -679,7 +679,11 @@ describe('AnswerScreen', () => {
     const before = results.length;
     const onPage = await drawPage(node('figure', {}), registry);
     await click(onPage.querySelector('[data-testid="probe"]'));
-    await settle();
+    // `render` loads its code on the first call, which takes as long as the machine needs: the last
+    // line says that the probe is through.
+    for (let i = 0; i < 200 && !results.slice(before).some((x) => x.startsWith('view: ')); i += 1) {
+      await settle();
+    }
     // Control: there the runtime has both, so "absent" above is the screen's doing.
     expect(results.slice(before)).toEqual(
       expect.arrayContaining(['outputs: there', 'emails: there']),
