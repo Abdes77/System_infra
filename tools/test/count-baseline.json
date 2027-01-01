@@ -256010,7 +256010,7 @@
    }
   },
   "packages/market/test/auction-model.test.ts": {
-   "tests": 31,
+   "tests": 111,
    "skipped": 0,
    "names": {
     "the model by hand > 1: nobody bids": [
@@ -256053,83 +256053,403 @@
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 0": [
+    "the code and the model > run alike through the 100 auctions from 0": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 500": [
+    "the code and the model > run alike through the 100 auctions from 100": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 1000": [
+    "the code and the model > run alike through the 100 auctions from 200": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 1500": [
+    "the code and the model > run alike through the 100 auctions from 300": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 2000": [
+    "the code and the model > run alike through the 100 auctions from 400": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 2500": [
+    "the code and the model > run alike through the 100 auctions from 500": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 3000": [
+    "the code and the model > run alike through the 100 auctions from 600": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 3500": [
+    "the code and the model > run alike through the 100 auctions from 700": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 4000": [
+    "the code and the model > run alike through the 100 auctions from 800": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 4500": [
+    "the code and the model > run alike through the 100 auctions from 900": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 5000": [
+    "the code and the model > run alike through the 100 auctions from 1000": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 5500": [
+    "the code and the model > run alike through the 100 auctions from 1100": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 6000": [
+    "the code and the model > run alike through the 100 auctions from 1200": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 6500": [
+    "the code and the model > run alike through the 100 auctions from 1300": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 7000": [
+    "the code and the model > run alike through the 100 auctions from 1400": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 7500": [
+    "the code and the model > run alike through the 100 auctions from 1500": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 8000": [
+    "the code and the model > run alike through the 100 auctions from 1600": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 8500": [
+    "the code and the model > run alike through the 100 auctions from 1700": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 9000": [
+    "the code and the model > run alike through the 100 auctions from 1800": [
      1,
      0
     ],
-    "the code and the model > run alike through the 500 auctions from 9500": [
+    "the code and the model > run alike through the 100 auctions from 1900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 2900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 3900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 4900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 5900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 6900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 7900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 8900": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9000": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9100": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9200": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9300": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9400": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9500": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9600": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9700": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9800": [
+     1,
+     0
+    ],
+    "the code and the model > run alike through the 100 auctions from 9900": [
      1,
      0
     ],
@@ -711132,6 +711452,6 @@
    }
   }
  },
- "tests": 176416,
+ "tests": 176496,
  "skipped": 92
 }

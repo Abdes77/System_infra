@@ -1124,3 +1124,87 @@ describe('through platformApi(), as the role of the servers', () => {
     }
   });
 });
+
+describe('how the sweep finds its workspaces (migration 6004)', () => {
+  it('moves the same workspaces to the same states as the body of 5991, whatever they hold', async () => {
+    const STATUSES = [
+      'active',
+      'trialing',
+      'past_due',
+      'canceled',
+      'unpaid',
+      'paused',
+      'incomplete',
+    ];
+    STATUSES.push('incomplete_expired', 'one Stripe adds one day');
+    const pairs = STATUSES.flatMap((one, n) => [
+      [one],
+      ...STATUSES.slice(n).map((two) => [one, two]),
+    ]);
+    const triples = STATUSES.map(
+      (one, n) => [one, STATUSES[(n + 2) % 9], STATUSES[(n + 5) % 9]] as string[],
+    );
+    const worlds: World[] = [];
+    const states: string[] = [];
+    for (const statuses of [[], ...pairs, ...triples])
+      for (const since of [null, days(-5), days(-60)])
+        for (const trialEnds of [null, days(-40), days(5)])
+          for (const closedAt of [null, days(-1)])
+            for (const state of [
+              'active',
+              'past_due',
+              'shut',
+              'trialing',
+              'restricted',
+              'closed',
+            ]) {
+              const day = days(-3 - (worlds.length % 7));
+              const subs = statuses.map((status) =>
+                status === 'canceled' ? ended(day) : sub(status, { periodEnd: days(9) }),
+              );
+              worlds.push(
+                world(subs, {
+                  since,
+                  trialEnds,
+                  closedAt,
+                  // One in five has a hold, one in seven a date of staff's.
+                  hold: worlds.length % 5 === 0 ? untold(day) : null,
+                  shut: worlds.length % 7 === 0 ? days(2) : null,
+                }),
+              );
+              states.push(state);
+            }
+    await rolledBack(async (c) => {
+      for (let n = 0; n < worlds.length; n += 1000) await seed(c, worlds.slice(n, n + 1000));
+      await c.query(
+        `update platform.tenant_billing b set state = x.state
+           from unnest($1::uuid[], $2::text[]) x(id, state) where b.tenant_id = x.id`,
+        [worlds.map((w) => w.id), states],
+      );
+      // And some without a billing row.
+      await c.query('delete from platform.tenant_billing where tenant_id = any($1::uuid[])', [
+        worlds.filter((_, n) => n % 50 === 49).map((w) => w.id),
+      ]);
+      await oldBody(c, '5991_workspace_end_sweep.sql', 'billing_advance', 'sweep_before');
+      const done = async (schema: string, limit: number) => {
+        await c.query('savepoint one');
+        const moved = await c.query(`select * from ${schema}.billing_advance($1::int)`, [limit]);
+        const left = await c.query(
+          `select b.tenant_id, b.state, b.state_since, t.status, t.closed_at
+             from platform.tenant_billing b join platform.tenants t on t.id = b.tenant_id
+            order by b.tenant_id`,
+        );
+        await c.query('rollback to savepoint one');
+        return { moved, left };
+      };
+      for (const limit of [BIG, 100, 0]) {
+        const before = await done('sweep_before', limit);
+        expect(await done('platform_api', limit)).toEqual(before);
+        if (limit === BIG) {
+          expect(new Set(before.moved.map((m) => `${m.from_state} ${m.to_state}`)).size).toBe(30);
+          expect(before.moved.length).toBeLessThan(worlds.length);
+        }
+      }
+    });
+  }, 120_000);
+});

@@ -1,13 +1,21 @@
 // What the end of a workspace costs: the state every request asks for (`billing_state`, migration 5990) and
-// the sweep (`billing_advance` and the claim of notices, 5991), over 5,000 workspaces, beside the bodies of
-// 0641, 0644 and 3110, read from their files and created in a schema of their own. All of it is stored for
-// the case, not held in one transaction. Each round times both, one after the other, and the next one in
-// the other order. The ratio is the median over the rounds: the two calls of a round meet the same machine,
-// and a pause in one round is no verdict. (The fastest round of each was compared before. A machine shared
-// with others is now and then much faster for a moment, so one lucky call decided: one claim gave 1.55,
-// 1.45 and 1.15 in three runs.) The figures are printed.
+// the sweep (`billing_advance`, 5991 and 6004, and the claim of notices, 5991), over 5,000 workspaces, beside
+// the bodies of 0641, 0644 and 3110, read from their files and created in a schema of their own. All of it is
+// stored for the case, not held in one transaction.
+//
+// What is compared is work: the pages a call reads and writes, its functions and statements included, by
+// EXPLAIN (ANALYZE, BUFFERS). A time depends on who else uses the machine, pages do not (keeper's repairs 66;
+// docs/DECISIONS.md). Equal work is compared: where the new body stores or tells more workspaces than the old
+// one, as the cancelled ones, the pages for each of them. And the same plan: before each call the tables are
+// emptied of what an earlier one left behind and their statistics are fresh, and the joins are made in the
+// order the bodies write them, since PostgreSQL otherwise takes one of two plans for the old sweep, of which
+// one asks for the state of every workspace. So the limit holds for a workspace, not for the sum of the
+// first sweep, which has more of them. What pages do not show, the time to compile a statement that
+// PostgreSQL takes for a long one, is held by the last case: each function says that it answers one row. The new bodies also keep the limit by PostgreSQL's own choice
+// (`own`), beside the old one in its better plan. The figures are printed, with the milliseconds, which decide nothing.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
+import type { SqlRunner } from '../../src/contract.ts';
 import {
   DAY,
   oldBody,
@@ -28,26 +36,50 @@ const BEFORE = readFileSync(
 );
 ownDatabase();
 const WORKSPACES = 5000;
-const ROUNDS = 15;
-/** Of the figures without a limit. */
-const ROUNDS_TOLD = 5;
 const LIMIT = 1.5;
 
-const median = (list: number[]): number =>
-  [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] as number;
+type Body = 'before' | 'after';
+interface Cost {
+  pages: number;
+  ms: number;
+}
+const TABLES = [
+  'platform.tenants',
+  'platform.tenant_billing',
+  'platform.tenant_overrides',
+  'platform.billing_end_checks',
+  'platform.billing_notices',
+  'auth.subscription',
+];
 
-/** Runs `call` with the old and the new body in turn; the medians, and that of the ratios of the rounds. */
-async function compare(rounds: number, call: (body: 'before' | 'after') => Promise<number>) {
-  const ms = { before: [] as number[], after: [] as number[] };
-  for (let round = 0; round < rounds; round += 1) {
-    const order = ['before', 'after'] as const;
-    for (const body of round % 2 === 0 ? order : order.toReversed())
-      ms[body].push(await call(body));
-  }
+/** What one call costs, on clean tables; it is undone. `own`: PostgreSQL chooses the order of the joins. */
+async function costOf(c: SqlRunner, sql: string, params: unknown[] = [], own = false) {
+  for (const table of TABLES) await c.query(`vacuum (analyze) ${table}`);
+  return undone(c, async (): Promise<Cost> => {
+    await c.query('discard plans');
+    if (!own) await c.query('set local join_collapse_limit = 1');
+    const [row] = await c.query(`explain (analyze, buffers, format json) ${sql}`, params);
+    const told = row?.['QUERY PLAN'];
+    const [{ Plan: plan, 'Execution Time': ms }] =
+      typeof told === 'string' ? JSON.parse(told) : told;
+    const blocks = [
+      'Shared Hit Blocks',
+      'Shared Read Blocks',
+      'Temp Read Blocks',
+      'Temp Written Blocks',
+    ].map((key) => Number(plan[key]));
+    return { pages: blocks.reduce((sum, n) => sum + n, 0), ms: Math.round(ms) };
+  });
+}
+/** The pages of each body for one of its workspaces, and how many times those of the old one the new has. */
+function compared(cost: Record<Body, Cost>, workspaces: Record<Body, number>) {
+  const each = (body: Body) => cost[body].pages / workspaces[body];
   return {
-    before: median(ms.before),
-    after: median(ms.after),
-    ratio: Math.round(median(ms.after.map((one, n) => one / (ms.before[n] as number))) * 100) / 100,
+    pages: [cost.before.pages, cost.after.pages],
+    workspaces: [workspaces.before, workspaces.after],
+    each: [each('before'), each('after')].map((n) => Math.round(n * 10) / 10),
+    ratio: Math.round((each('after') / each('before')) * 100) / 100,
+    ms: [cost.before.ms, cost.after.ms],
   };
 }
 
@@ -88,37 +120,19 @@ it(`billing_state costs at most ${LIMIT} times what it cost before, over ${WORKS
     await c.query(body.replace('platform_api.billing_state', 'ended_cost.billing_state'));
     // As 0645 left it, and with the `rows 1` of 5990: the bodies are compared, not the plans.
     await c.query('alter function ended_cost.billing_state(uuid) stable rows 1');
-    for (const table of [
-      'platform.tenants',
-      'platform.tenant_billing',
-      'platform.tenant_overrides',
-      'platform.billing_end_checks',
-      'auth.subscription',
-    ]) {
-      await c.query(`analyze ${table}`);
-    }
-    const time = async (schema: string, ids: string[]) => {
-      const start = performance.now();
-      const [row] = await c.query(
-        `select count(*) filter (where s.stage = 'shut')::int as shut
-           from unnest($1::uuid[]) t(id) cross join lateral ${schema}.billing_state(t.id) s`,
-        [ids],
-      );
-      return { ms: performance.now() - start, shut: Number(row?.shut) };
-    };
     const measure = async (some: World[]) => {
       const ids = some.map((w) => w.id);
       const shut = { before: 0, after: 0 };
-      const took = await compare(ROUNDS, async (body) => {
-        const one = await time(body === 'before' ? 'ended_cost' : 'platform_api', ids);
-        shut[body] = one.shut;
-        return one.ms;
-      });
+      const cost = {} as Record<Body, Cost>;
+      for (const body of ['before', 'after'] as const) {
+        const states = `select count(*) filter (where s.stage = 'shut')::int as shut
+           from unnest($1::uuid[]) t(id)
+           cross join lateral ${body === 'before' ? 'ended_cost' : 'platform_api'}.billing_state(t.id) s`;
+        cost[body] = await costOf(c, states, [ids]);
+        shut[body] = Number((await c.query(states, [ids]))[0]?.shut);
+      }
       return {
-        workspaces: some.length,
-        beforeUs: Math.round((took.before / some.length) * 1000),
-        afterUs: Math.round((took.after / some.length) * 1000),
-        ratio: took.ratio,
+        ...compared(cost, { before: ids.length, after: ids.length }),
         shut: [shut.before, shut.after],
       };
     };
@@ -128,7 +142,7 @@ it(`billing_state costs at most ${LIMIT} times what it cost before, over ${WORKS
       ended: await measure(worlds.filter((_, n) => n % 10 < 2)),
     };
   });
-  console.log(`billing_state, microseconds a call, 0641 and 5990: ${JSON.stringify(figures)}`);
+  console.log(`billing_state, 0641 and 5990: ${JSON.stringify(figures)}`);
   expect(figures.all.shut[0]).toBe(0);
   expect(figures.all.shut[1]).toBeGreaterThan(900);
   expect(figures.all.ratio).toBeLessThanOrEqual(LIMIT);
@@ -142,7 +156,7 @@ it(`the sweep and the claim cost at most ${LIMIT} times what they cost before, o
     claim: `billing_notices_claim(${BIG})`,
     region: `billing_notices_claim_region('eu', ${BIG})`,
   };
-  const measure = (held: boolean) =>
+  const sweep = (held: boolean) =>
     storedFor(async (c) => {
       // Of those that pay one in twenty is cancelled. `held`: the day of the release, when each one that is
       // over still has to be told.
@@ -159,57 +173,68 @@ it(`the sweep and the claim cost at most ${LIMIT} times what they cost before, o
       await oldBody(c, '0644_billing_notices.sql', 'billing_advance', 'ended_cost');
       await oldBody(c, '0644_billing_notices.sql', 'billing_notices_claim', 'ended_cost');
       await oldBody(c, '3110_regions.sql', 'billing_notices_claim_region', 'ended_cost');
-      const analyze = async () => {
-        for (const table of ['tenants', 'tenant_billing', 'billing_notices']) {
-          await c.query(`analyze platform.${table}`);
-        }
-        await c.query('analyze auth.subscription');
-      };
-      /** The call by both bodies, each time from the same state. */
-      const time = async (call: string) => {
+      /**
+       * The call by both bodies from the same state, for each workspace it stores or tells; `looked`: for
+       * each it looks at, where it stores only some of them or none.
+       */
+      const measure = async (call: string, looked?: Record<Body, number>) => {
+        const cost = {} as Record<Body, Cost>;
         const rows = { before: 0, after: 0 };
-        const took = await compare(held ? ROUNDS_TOLD : ROUNDS, async (body) => {
-          const schema = body === 'before' ? 'ended_cost' : 'platform_api';
-          return undone(c, async () => {
-            const start = performance.now();
-            const [row] = await c.query(`select count(*)::int as n from ${schema}.${call}`);
-            const ms = performance.now() - start;
-            rows[body] = Number(row?.n);
-            return ms;
-          });
-        });
+        for (const body of ['before', 'after'] as const) {
+          const sql = `select * from ${body === 'before' ? 'ended_cost' : 'platform_api'}.${call}`;
+          // First for the answer, so that neither body is the first to read the catalog.
+          rows[body] = (await undone(c, () => c.query(sql))).length;
+          cost[body] = await costOf(c, sql);
+        }
+        const own = await costOf(c, `select * from platform_api.${call}`, [], true);
+        const workspaces = looked ?? rows;
         return {
-          ms: [took.before, took.after].map((ms) => Math.round(ms * 10) / 10),
-          ratio: took.ratio,
+          ...compared(cost, workspaces),
           rows: [rows.before, rows.after],
+          own: compared({ before: cost.before, after: own }, workspaces).ratio,
         };
       };
       // The first sweep has everything to store and to tell; a later one, every ten minutes, nothing. The
       // claims come after the advance, as in the job.
-      await analyze();
-      const first: Record<string, Awaited<ReturnType<typeof time>>> = {
-        advance: await time(advance),
+      const first: Record<string, Awaited<ReturnType<typeof measure>>> = {
+        advance: await measure(advance),
       };
-      await c.query(`select count(*) from platform_api.${advance}`);
-      await analyze();
-      for (const [name, call] of Object.entries(claims)) first[name] = await time(call);
+      // As the job calls it: each batch looks at all of them (packages/server/src/billing/advance-job.ts).
+      const [before = 0, after = 0] = first.advance?.rows ?? [];
+      first.batch = await measure('billing_advance(200)', { before, after });
+      const moved = (await c.query(`select * from platform_api.${advance}`)).length;
+      for (const [name, call] of Object.entries(claims)) first[name] = await measure(call);
       // Both bodies have told everything, so that neither has more to write than the other.
       for (const schema of ['ended_cost', 'platform_api']) {
         await c.query(`select count(*) from ${schema}.${claims.claim}`);
       }
-      await analyze();
-      const later: typeof first = { advance: await time(advance) };
-      for (const [name, call] of Object.entries(claims)) later[name] = await time(call);
+      const same = { before: moved, after: moved };
+      const later: typeof first = { advance: await measure(advance, same) };
+      for (const [name, call] of Object.entries(claims)) later[name] = await measure(call, same);
       return { first, later };
     });
-  const figures = { usual: await measure(false), release: await measure(true) };
-  console.log(`the sweep, 0644 and 3110, then 5991: ${JSON.stringify(figures)}`);
-  for (const [name, { ratio, rows }] of Object.entries(figures.usual.later)) {
-    expect(rows, `${name}: nothing left to do`).toEqual([0, 0]);
-    expect(ratio, name).toBeLessThanOrEqual(LIMIT);
-  }
-  for (const [name, { ratio }] of Object.entries(figures.usual.first)) {
-    expect(ratio, `${name}, the first`).toBeLessThanOrEqual(LIMIT);
+  const figures = { usual: await sweep(false), release: await sweep(true) };
+  console.log(`the sweep, 0644 and 3110, then 5991 and 6004: ${JSON.stringify(figures)}`);
+  for (const [when, { first, later }] of Object.entries(figures)) {
+    expect(
+      Object.fromEntries(Object.entries(first).map(([name, { rows }]) => [name, rows])),
+    ).toEqual({
+      advance: [1500, 2500],
+      batch: [200, 200],
+      claim: [2000, 2125],
+      region: [2000, 2125],
+    });
+    for (const [name, { ratio, own }] of Object.entries(first)) {
+      expect(ratio, `${when}: ${name}, the first`).toBeLessThanOrEqual(LIMIT);
+      expect(own, `${when}: ${name}, the first, by the planner's choice`).toBeLessThanOrEqual(
+        LIMIT,
+      );
+    }
+    for (const [name, { ratio, rows, own }] of Object.entries(later)) {
+      expect(rows, `${when}: ${name}: nothing left to do`).toEqual([0, 0]);
+      expect(ratio, `${when}: ${name}`).toBeLessThanOrEqual(LIMIT);
+      expect(own, `${when}: ${name}, by the planner's choice`).toBeLessThanOrEqual(LIMIT);
+    }
   }
 }, 180_000);
 
