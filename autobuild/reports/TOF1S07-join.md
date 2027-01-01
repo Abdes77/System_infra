@@ -57,4 +57,20 @@ On databases made anew, one after another, `1 January 2027`:
 | `packages/server-admin/test/{trials,plans,gate,overrides}/` and `json-encoding`, `packages/api-contract-admin`, `packages/db/test/{platform,migrate}/`, `tools/seed`, `apps/admin` | 3,575 passed, 1 failed: `billing-meter.test.ts`, past its 5 seconds; alone 81 of 81 pass |
 | after the repairs: the new test, the two of `packages/db`, `leads/merge.test.ts` and the two others on merges | pass |
 
+## After the review
+
+The independent review (`TOF1S07-join.review.md`) found nothing lost and asked for changes. Repaired:
+
+- `inbox/storage.ts`: the lock over a visitor's upload is taken whenever the amounts of the company hold (`amountsHold`), not only where the installation enforces. Its case runs in both.
+- `jobs/records-import.ts`: a row before one that is written already is asked for room too, and left out alone when there is none. New case in `limits/import-job.test.ts`. The cases there now also forget the limits the job keeps for 30 seconds: until then the job of an import saw the limits of an earlier case. No expectation changed.
+- `offers/store-callers.test.ts` lists each write of the system on documents too; new `offers/invoicing.test.ts`: on an offer without the kinds of invoicing the administrator is refused a line, a posting, a payment and a credit note, and nothing is written; without the offer each goes through.
+- `packages/db/test/platform/before-4202.ts`: the two tests of 0646 wait for the lock of `trial_offers` in tries of 200 ms, so nobody queues behind them.
+- `inbox/ai/reply.test.ts` asserts that staff are told; `offers/inbox-leads.test.ts` has a merge a member decided on.
+- `docs/DECISIONS.md` and `docs/ARCHITECTURE.md` say what became of TINB4S08g's sentence on a full `records.count`.
+
+| Run after the repairs | Result |
+|---|---|
+| `offers/`, `limits/exact-count`, `inbox/inbound-storage`, `inbox/ai/reply`, `limits/import-job`, the two of `packages/db` | each passes |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+
 **Not run:** the six parts of the long gate on the joined state, browser suites, the KPIs again. The whole run is GitHub's.

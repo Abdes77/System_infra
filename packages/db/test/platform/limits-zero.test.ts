@@ -13,6 +13,7 @@ import {
   VOICE_USER_DAY_SECONDS,
 } from '../../../config/src/index.ts';
 import { ROLES_PER_USER_KEY } from '../../../permissions/src/index.ts';
+import { beginBefore4202 } from './before-4202.ts';
 
 const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
@@ -64,11 +65,8 @@ it('takes out the zeros that meant "not set" and nothing else', async () => {
   const zeros = { ...Object.fromEntries(KEYS.map((key) => [key, 0])), ...STAYS };
   const kept = { 'records.count': 5, 'rate.user': 700, ...STAYS };
   await withConn('migrator', 'platform', async (c) => {
-    await c.query('begin');
+    await beginBefore4202(c);
     try {
-      // The migration goes over every offer, those of other tests too, and runs long before 4202 made
-      // what a published one gives unchangeable. First, so that nothing waits for the lock of it.
-      await c.query('alter table platform.trial_offers disable trigger trial_offers_version_fixed');
       await c.query('insert into platform.plans (key, name, limits) values ($1, $1, $2::jsonb)', [
         plan,
         JSON.stringify(zeros),

@@ -76,6 +76,33 @@ const STORES: Record<string, Why[]> = {
   'usage-sweep.ts': [{ reads: 'countRecords: totals only' }],
 };
 
+/**
+ * The writes of the system on documents (`@erp/records/system`), which ask no policy: how often each
+ * file makes them, and which question to the caller's own, narrowed store stands before them
+ * (`invoicing.test.ts` beside this file holds it for a company on an offer).
+ */
+const SYSTEM_WRITES: Record<string, { calls: Record<string, number>; asked: string }> = {
+  'invoicing/payments.ts': {
+    calls: { writeSystemColumns: 1 },
+    asked: 'the paid amount: `allows(…, "pay")`',
+  },
+  'invoicing/post.ts': {
+    calls: {
+      insertSystemRows: 2,
+      replaceSystemRows: 1,
+      writeSystemColumns: 2,
+      writeSystemRows: 2,
+    },
+    asked:
+      'a posting: `allows(…, "post")`; a credit note: the right to post and to create one ' +
+      '(`credit.ts`); the places of a saved draft: as `keepPlaces` above',
+  },
+  'invoicing/recalc.ts': {
+    calls: { replaceSystemRows: 1, writeSystemColumns: 1, writeSystemRows: 1 },
+    asked: 'the figures of a draft, after a save of it or of a line that the store let pass',
+  },
+};
+
 /** The files that ask the configuration for an access: each gives the kinds of the offer. */
 const LOADERS = ['loadAccess', 'loadPortalAccess', 'loadLinkAccess', 'linkChoices'];
 
@@ -86,6 +113,22 @@ const expected = Object.fromEntries(
 describe('the record stores of the server', () => {
   it('each call of `createRecordStore` is listed with its reason', () => {
     expect(callsOf('createRecordStore')).toEqual(expected);
+  });
+
+  it('each write of the system on documents is listed with what was asked before it', () => {
+    const found: Record<string, Record<string, number>> = {};
+    for (const name of [
+      'insertSystemRows',
+      'replaceSystemRows',
+      'writeSystemColumns',
+      'writeSystemRows',
+    ]) {
+      for (const [path, n] of Object.entries(callsOf(name)))
+        found[path] = { ...found[path], [name]: n };
+    }
+    expect(found).toEqual(
+      Object.fromEntries(Object.entries(SYSTEM_WRITES).map(([path, { calls }]) => [path, calls])),
+    );
   });
 
   it('a file that narrows holds the narrowing it is listed with', () => {

@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
 import { type SqlRunner, withConn } from '@erp/db/testing';
 import { expect, it } from 'vitest';
+import { beginBefore4202 } from './before-4202.ts';
 
 const DIR = new URL('../../migrations/platform/', import.meta.url);
 const TEXT = readFileSync(new URL('0646_limits_text.sql', DIR), 'utf8');
@@ -13,11 +14,8 @@ const ZERO = readFileSync(new URL('0646_limits_zero.sql', DIR), 'utf8');
 /** Runs `fn` as the migrator in a transaction that is rolled back. */
 const rolledBack = (fn: (c: SqlRunner) => Promise<void>) =>
   withConn('migrator', 'platform', async (c) => {
-    await c.query('begin');
+    await beginBefore4202(c);
     try {
-      // The migrations go over every offer, those of other tests too, and run long before 4202 made
-      // what a published one gives unchangeable. First, so that nothing waits for the lock of it.
-      await c.query('alter table platform.trial_offers disable trigger trial_offers_version_fixed');
       await fn(c);
     } finally {
       await c.query('rollback');

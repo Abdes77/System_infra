@@ -23,6 +23,7 @@ import {
   INBOX_LEADS_MERGE_JOB,
   suggestMerge,
 } from '../../src/inbox/leads/match.ts';
+import { startMerge } from '../../src/inbox/leads/merge.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
 import { stageInbound } from '../../src/inbox/stage.ts';
 import { INBOX_SWEEP_JOB, sweepInbox } from '../../src/inbox/sweep.ts';
@@ -191,6 +192,38 @@ describe('while the offer leaves out the kinds of the inbox', () => {
     expect(await asked(topic, 'suggestionId', id)).toBe(begun + 1);
     await merge();
     expect(await pair()).toMatchObject({ state: 'merged' });
+  });
+
+  it('a merge a member decided on stays decided, and goes on once the kinds are there', async () => {
+    const keep = await write(`${unique('keep')}@merge.test`);
+    const gone = await write(`${unique('gone')}@merge.test`);
+    const by = newId();
+    const { suggestionId } = await inChange(t.db, (tx) =>
+      startMerge(tx, {
+        keepId: keep.leadId,
+        mergeId: gone.leadId,
+        decidedBy: by,
+        strangersConfirmed: true,
+      }),
+    );
+    const merge = () =>
+      mergeSuggested(
+        contextOf(INBOX_LEADS_MERGE_JOB, `job.${INBOX_LEADS_MERGE_JOB}`, { suggestionId }),
+      );
+    const pair = () =>
+      rows(
+        t,
+        `select state, decided_by, keep_lead_id from tenant.inbox_merge_suggestions
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [suggestionId],
+      );
+    const decided = { decided_by: by, keep_lead_id: keep.leadId };
+    await onKinds(t.tenantId, KINDS);
+    await merge();
+    expect(await pair()).toEqual([{ ...decided, state: 'merging' }]);
+    await putOn(t.tenantId, null);
+    await merge();
+    expect(await pair()).toEqual([{ ...decided, state: 'merged' }]);
   });
 
   it('a lead is not assessed and no model is asked; with the kinds it is', async () => {

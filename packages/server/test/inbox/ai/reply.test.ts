@@ -22,11 +22,14 @@ import {
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, subscribersOf } from '@erp/jobs';
+import { setUserRoles } from '@erp/permissions/server';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
+import { addOrganizationMember, findOrCreateUser } from '../../../src/auth/index.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
 import { claimTurn, REPLY_LEASE_SECONDS, replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
+import { staffTold } from '../../../src/inbox/ai/reply/handoff.ts';
 import {
   INBOX_REPLY_JOB,
   REPLY_MODEL_BUDGET_MS,
@@ -57,8 +60,11 @@ import {
   recordsOf,
   rows,
   testMessage,
+  unique,
 } from '../support.ts';
 import { sameHoursOn, TEST_BUSINESS } from './fixtures.ts';
+
+const ADMIN_ROLE = '0190f200-0000-7000-8000-000000002001';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -655,6 +661,11 @@ describe('inbox.reply: no room for another record', () => {
 
   it('past the AI limit after hours: staff are told, and no notice is tried', async () => {
     const w = await world({ settings: closed('silent') });
+    await grantFeatures(w.t.tenantId, ['notifications.inbox']);
+    const member = await findOrCreateUser(`${unique('m')}@inbox-reply.test`);
+    await addOrganizationMember(w.t.tenantId, member);
+    const byNobody = { userId: null, staffId: null, requestId: 'reply-test' };
+    await setUserRoles(w.t.db, byNobody, member, [ADMIN_ROLE]);
     limit = 0;
     scripted([textStep(REPLY)]);
     const { conversationId } = await inbound(w, testMessage({ text: 'Are you open?' }));
@@ -671,6 +682,7 @@ describe('inbox.reply: no room for another record', () => {
       { outcome: 'silent', message_id: null },
     ]);
     expect((await threadOf(w.t, conversationId))?.handled).toBe(0);
+    expect(await w.t.db.read((tx) => staffTold(tx, conversationId, 'limit'))).toBe(true);
   });
 });
 

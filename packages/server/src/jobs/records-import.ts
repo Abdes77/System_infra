@@ -46,7 +46,8 @@
 // one slice. Under a limit that is held against the records of the moment (docs/design/part-42.md 4.4)
 // each record is asked for too (`needImportRoom`), so what others write during the slice counts at once. It is asked where a record would be made, after all that refuses a row or makes it wait. A
 // row before one that is written already was refused by an earlier run that was cut off: the store
-// judges it again. The time of the count is not the slice's. Without the limit nothing is counted; limits that only observe count `over.records.count`.
+// judges it again; under such a small limit it is asked for too, and left out alone when there is no
+// room. The time of the count is not the slice's. Without the limit nothing is counted; limits that only observe count `over.records.count`.
 //
 // Commits: `ctx.commit` records the event done with its first write, and a continuation queued
 // with `again` keeps the same event and would then be skipped. So every write of an unfinished
@@ -108,6 +109,7 @@ import {
   rowsToCreate,
   UUID,
   writeCommandRow,
+  writeRow,
 } from '../procedures/csv-import.ts';
 import { countRecords } from '../usage-sweep.ts';
 
@@ -637,13 +639,28 @@ async function runSlice(
         locked,
         overtaken: () => overtaken(line),
         beforeCreate: async () => {
-          if (!mayCreate || line.index <= lastDone) return;
-          if (room <= 0) throw new NoRoom();
-          await needImportRoom(ctx.tenantId, line.commandId ?? undefined);
+          if (!mayCreate) return;
+          const again = line.index <= lastDone;
+          if (!again && room <= 0) throw new NoRoom();
+          try {
+            await needImportRoom(ctx.tenantId, line.commandId ?? undefined);
+          } catch (error) {
+            // A row that was refused before keeps its own reason, when it still has one.
+            if (again && isRecordsFull(error)) {
+              const dry = dryRowOf(importedBy, type, rule, locked, entities);
+              await writeRow(store, type, row.mode, parsed, { match, dry });
+            }
+            throw error;
+          }
         },
       });
       if (wrote === 'created') room -= 1;
     } catch (error) {
+      // Rows after this one are written already, so it alone is left out.
+      if (isRecordsFull(error) && line.index <= lastDone) {
+        fail(rowNumber, null, 'quota_exceeded');
+        continue;
+      }
       // The workspace is full: this row and all after it are left, and what was taken stays.
       if (error instanceof NoRoom || isRecordsFull(error)) {
         const reason = { row: rowNumber, field: null, message: 'quota_exceeded' };
