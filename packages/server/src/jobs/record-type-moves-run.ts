@@ -70,6 +70,7 @@ import { defaultSchemaOf } from '../usage-sweep.ts';
 import {
   goneType,
   type Look,
+  logFailed,
   look,
   NO_REQUESTS,
   type Placement,
@@ -377,11 +378,13 @@ class Mover {
   // ---------- after the slice ----------
 
   /**
-   * Notes the slice on the placement and answers it; throws `OtherRun` when another run noted one since
-   * this run began, or holds the lock of the placement for longer than a statement waits: this change
-   * has nothing else to wait for. The times are of one clock, that of the tenant's database.
+   * Notes the slice on the placement and logs what it came to, also when another run noted one since
+   * this run began: that one may have looked before the type failed here. Throws `OtherRun` then, and
+   * when another run holds the lock of the placement for longer than a statement waits: this change has
+   * nothing else to wait for. The times are of one clock, that of the tenant's database.
    */
-  async note(typeId: string): Promise<MovePlacement | null> {
+  async note(before: Placement): Promise<void> {
+    const { typeId } = before;
     let other = false;
     const { at } = await changeMove(
       this.stage(typeId),
@@ -398,8 +401,8 @@ class Mover {
       const waited = error instanceof TransactionTimeoutError || codeOf(error) === '57014';
       throw waited && !isWriteHeldUp(error) ? new OtherRun() : error;
     });
+    logState(this.ctx.db.tenantId, before, at);
     if (other) throw new OtherRun();
-    return at;
   }
 
   /** When the next run is due: `own` is what the slice of `typeId` answered. */
@@ -454,8 +457,7 @@ function logState(tenantId: string, before: Placement, at: MovePlacement | null)
     log('ready', { tenantId, typeId, rows: at.progress.total });
   }
   if (at?.state === 'failed' && before.state !== 'failed') {
-    const { code, recordId, fieldId } = (at.lastError ?? {}) as Record<string, unknown>;
-    log('failed', { tenantId, typeId, code, recordId, fieldId });
+    logFailed(tenantId, typeId, at.lastError);
   }
 }
 
@@ -492,9 +494,9 @@ async function oneRun(ctx: MoverContext, options: MoverOptions): Promise<JobResu
     if (!waits) own = await mover.slice(task, before.now);
     // The run was given up: what it would write now is the next one's.
     if (ctx.signal.aborted) return;
-    logState(db.tenantId, task.at, await mover.note(typeId));
+    await mover.note(task.at);
   } catch (error) {
-    if (!ctx.signal.aborted) await afterFailure(mover, typeId, error);
+    if (!ctx.signal.aborted) await afterFailure(mover, task.at, error);
     throw error;
   }
   const after = await look(db);
@@ -512,9 +514,10 @@ const isPause = (error: unknown): boolean =>
  * A slice that ended with an error is reported too, and noted, so that the other types get their turn
  * before this one is tried again. What fails here says less than the error itself.
  */
-async function afterFailure(mover: Mover, typeId: string, error: unknown): Promise<void> {
+async function afterFailure(mover: Mover, at: Placement, error: unknown): Promise<void> {
   const { db } = mover.ctx;
-  const noted = isPause(error) || error instanceof OtherRun ? undefined : mover.note(typeId);
+  const { typeId } = at;
+  const noted = isPause(error) || error instanceof OtherRun ? undefined : mover.note(at);
   await noted?.catch(() => {});
   await look(db)
     .then((after) => reportType(db, typeId, after, mover.schema))

@@ -345,15 +345,38 @@ export function fillSlice(ctx: MoveContext): Promise<MoveSlice> {
 
 // ---------- the keys left in `extra` ----------
 
+/**
+ * Fields that wait for the strip without a `live` column: the key in `extra` is all there is of their
+ * value then, so it stays, and the placement says that the plan and the columns do not match. Nothing
+ * is known to lead here; left in the list, such a field would be work at once for ever (`hasWork`).
+ */
+function keepKeys(at: MovePlacement, ids: readonly string[]): MoveWrite {
+  const rest = (list: readonly string[] = []) => list.filter((id) => !ids.includes(id));
+  const { strip, stripping } = at.progress;
+  const fields = rest(stripping?.fields);
+  return {
+    event: 'changed',
+    progress: progressWith(at.progress, {
+      strip: rest(strip),
+      stripping: stripping && fields.length > 0 ? { ...stripping, fields } : undefined,
+    }),
+    lastError: { code: 'plan_mismatch', fieldId: ids[0] as string },
+    counts: { kept: ids.length },
+  };
+}
+
 const stripStep =
   (ctx: MoveContext): MoveApply =>
   async (tx, at): Promise<MoveWrite | null> => {
     const { strip = [], stripping } = at.progress;
     if (strip.length === 0) return null;
     const rows = await columnRows(tx, ctx.type.id);
+    const live = new Set(rows.filter((r) => r.state === 'live').map((r) => r.fieldId));
+    const without = strip.filter((id) => !live.has(id));
+    if (without.length > 0) return keepKeys(at, without);
     const now = await timeOf(ctx, tx);
     // A pass keeps the fields it began with: one that became `live` since needs a whole pass too.
-    const settled = rows.filter((r) => r.state === 'live' && isSettled(r, now));
+    const settled = rows.filter((r) => live.has(r.fieldId) && isSettled(r, now));
     const fields = stripping?.fields ?? strip.filter((id) => settled.some((r) => r.fieldId === id));
     if (fields.length === 0) return null;
     const after = stripping?.cursor ?? null;

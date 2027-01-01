@@ -739,6 +739,55 @@ describe('a field added after the move', () => {
     for (const row of (await rowsById(all)).values()) expect(row.extra).toEqual({});
   }, 60_000);
 
+  it('a field to strip without a live column keeps its keys, says so and is no work for ever', async () => {
+    const m = await movedWith(item(), [
+      ['size', 'number'],
+      ['tag', 'text'],
+      ['no', 'text'],
+    ]);
+    const late = { size: 4, tag: 'a', no: 'N-1' };
+    const [row] = await seed(m.db, m.type, [vals(m.type, { name: 'one', ...late })]);
+    await added(m);
+    await live(m);
+    const [size, tag, no] = (['size', 'tag', 'no'] as const).map((key) => fid(m.type, key));
+    const { progress } = await placementOf(m.db, m.type);
+    expect([...(progress.strip ?? [])].sort()).toEqual([size, tag, no].sort());
+    // No job can do either: one column row is gone, one is back at its backfill.
+    await asMigrator(m.db, async (c) => {
+      const [gone] = await c.query<{ row: object }>(
+        `delete from tenant.record_type_columns c where c.type_id = $1::uuid and c.field_id = any($2::uuid[])
+         returning to_jsonb(c) as row`,
+        [m.type.id, [size]],
+      );
+      await c.query(
+        `delete from tenant.record_type_columns c where c.type_id = $1::uuid and c.field_id = $2::uuid`,
+        [m.type.id, tag],
+      );
+      await c.query(
+        `insert into tenant.record_type_columns
+         select (jsonb_populate_record(null::tenant.record_type_columns, $1::jsonb)).*`,
+        [JSON.stringify({ ...gone?.row, field_id: tag, kind: 'text', state: 'filling' })],
+      );
+    });
+    await stripped(m);
+    const after = await placementOf(m.db, m.type);
+    expect(after.progress).not.toHaveProperty('strip');
+    expect(after.progress).not.toHaveProperty('stripping');
+    expect(after.last_error).toMatchObject({ code: 'plan_mismatch' });
+    expect([size, tag]).toContain((after.last_error as { fieldId: string }).fieldId);
+    // The field whose column is live was stripped, the keys of the others are still there.
+    expect(await extraOf(m, row?.id as string)).toEqual({
+      [size as string]: 4,
+      [tag as string]: 'a',
+    });
+    // What is left is the backfill of the one column, by its time.
+    expect((await workOf(m, new Date(Date.now() + SETTLED))).work).toBe(true);
+    await live(m);
+    await stripped(m);
+    expect(await workOf(m, new Date(Date.now() + SETTLED))).toEqual({ work: false });
+    expect((await placementOf(m.db, m.type)).last_error).toMatchObject({ code: 'plan_mismatch' });
+  }, 60_000);
+
   it('stopped at any batch it resumes', async () => {
     const m = await manyItems(120);
     await added(m);

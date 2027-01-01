@@ -49,6 +49,7 @@ import {
   type PlacementState,
   progressOf,
   type RecordTypeDef,
+  readPlacement,
   requestFields,
   resetStaleWindow,
   type SchemaView,
@@ -662,6 +663,13 @@ export async function reportType(
   await reportPlacements(db, [{ typeId, typeKey, liveCount, countedAt }]);
 }
 
+/** The log line of a move that failed: the code and ids of its `last_error`. */
+export function logFailed(tenantId: string, typeId: string, lastError: unknown): void {
+  const { code, recordId, fieldId } = (lastError ?? {}) as Record<string, unknown>;
+  const fields = { tenantId, typeId, code, recordId, fieldId };
+  console.log(`typemove.failed ${JSON.stringify(fields)}`);
+}
+
 /** The mover, by an event in a change of its own. */
 function startMover({ db, actor }: WatchContext): Promise<null> {
   return commitChange(db, {
@@ -700,8 +708,10 @@ async function tend(w: Watch, placement: Placement, schema: SchemaView): Promise
       await cancelMove(stage, cancelRequestedAt);
     }
   } else if (state === 'switching' && before.split) {
-    if (!switchStartedAt || windowIsStale(switchStartedAt, before.now)) {
-      await resetStaleWindow(stage);
+    const stale = !switchStartedAt || windowIsStale(switchStartedAt, before.now);
+    if (stale && (await resetStaleWindow(stage))) {
+      const at = await ctx.db.read((tx) => readPlacement(tx, typeId));
+      if (at?.state === 'failed') logFailed(ctx.db.tenantId, typeId, at.lastError);
     }
   } else if (w.isUncompared(placement)) {
     // A type that left the configuration gets no new columns.

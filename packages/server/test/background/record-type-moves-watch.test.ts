@@ -456,6 +456,33 @@ describe('requests of staff', () => {
     expect((await writtenOf(db)).starts).toBe(2);
     expect(await platformRow(db, type)).toMatchObject({ state: 'failed' });
   }, 60_000);
+
+  it('the third window left open fails the type, and the log says so', async () => {
+    const type = item();
+    const db = await tenantWith(type);
+    await moveType(db, type, { until: 'switching' });
+    const failures = () =>
+      vi
+        .mocked(console.log)
+        .mock.calls.map((c) => String(c[0]))
+        .filter((line) => line.startsWith('typemove.failed '));
+    for (const failed_windows of [1, 2]) {
+      await rewritePlacement(db, type, {
+        state: 'switching',
+        switch_started_at: daysAgo(1),
+        failed_windows,
+      });
+      expect(failures()).toEqual([]);
+      await watch(db);
+    }
+    expect(await stateOf(db, type)).toMatchObject({ state: 'failed', code: 'window_timeout' });
+    const fields = { tenantId: db.tenantId, typeId: type.id, code: 'window_timeout' };
+    expect(failures()).toEqual([`typemove.failed ${JSON.stringify(fields)}`]);
+    expect(await platformRow(db, type)).toMatchObject({
+      state: 'failed',
+      last_error: { code: 'window_timeout' },
+    });
+  }, 60_000);
 });
 
 describe('the cap on generated tables', () => {

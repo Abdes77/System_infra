@@ -18703,6 +18703,9 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TS10BS27: a window that another run has open, and that is not stale yet, is looked at once more when it would be (`TYPE_MOVE_STALE_MS`). The run that follows a dead one is due 30 seconds after the switch was begun, and a switch that waited long for its lock is younger than 25 seconds then; without the second look the type would refuse saves until the watch comes.
 - TS10BS27: a slice that ends with an error is noted and reported too. Otherwise its type would stay the one with the oldest slice, and the others would get no turn while its error lasts.
 - TS10BS27: in a workspace that is not `split` only a new cancel and its emptying run. A type that left the configuration is cancelled there once the workspace is `split` again or staff cancel it.
+- TS10BS27 (review): a field that waits for the strip and has no `live` column row leaves the list, keeps its keys in `extra`, and the placement gets `plan_mismatch` with the field. Nothing is known to lead there, but it was work at once that no slice could do, so the job would have run without an end and without a sign. The type goes on being served; the alert of TS10BS28a raises the code.
+- TS10BS27 (review): a workspace that begins to be moved to another database in an open window costs the type one failed window, and it stays so: nothing can be written there any more to say why. Three in a row need three such moves, each begun in the seconds of a window, without a window that ends well between them; the type is then `failed`, served as before, and a retry begins anew.
+- TS10BS27 (review): `typemove.failed` is written by whoever makes the type fail: the job, also when another run overtook it, and the watch that puts back the third stale window. Two runs at once can write it twice; before, such a failure could be without a line.
 
 ## TUI05: merge of main 5067f0a71 (29 December 2026)
 

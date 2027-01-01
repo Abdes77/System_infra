@@ -857,6 +857,57 @@ describe('runs that stop, meet or wait', () => {
     await moveUntil(db, 'moved', type);
   }, 120_000);
 
+  it('a workspace that begins to be moved in an open window costs one failed window and no more', async () => {
+    const { db, type } = await typeIn('ready');
+    await staffRequest(db, type, 'confirmed');
+    await phaseAndVacuum(db);
+    await step(db);
+    let refused = false;
+    seam.commit = async (when, name) => {
+      if (refused) throw new TenantMovingError(db.tenantId, scratch.id);
+      refused = when === 'after' && name === 'openWindow';
+    };
+    expect(await step(db)).toEqual({ again: { afterSeconds: 60 } });
+    expect((await stateOf(db, type)).state).toBe('switching');
+    // As long as the workspace is on its way, the window only grows old.
+    await rewritePlacement(db, type, { switch_started_at: ago(60_000) });
+    for (let run = 0; run < 4; run++) {
+      expect(await step(db)).toEqual({ again: { afterSeconds: 60 } });
+    }
+    expect(await placementOf(db, type)).toMatchObject({ state: 'switching', failed_windows: 0 });
+    seam.commit = async () => {};
+    await step(db);
+    expect(await placementOf(db, type)).toMatchObject({ state: 'ready', failed_windows: 1 });
+    // The next window ends the move, and with it the count.
+    await moveUntil(db, 'moved', type);
+    expect(await placementOf(db, type)).toMatchObject({ failed_windows: 0 });
+  }, 120_000);
+
+  it('a type that fails in a run that another one overtook is in the log', async () => {
+    const { db, type } = await typeIn('ready');
+    await staffRequest(db, type, 'confirmed');
+    await phaseAndVacuum(db);
+    await step(db);
+    await rewritePlacement(db, type, { failed_windows: 2 });
+    let broken = false;
+    seam.commit = async (when, name) => {
+      if (when !== 'before') return;
+      if (name === 'windowNotes' && !broken) {
+        broken = true;
+        throw new Error('the database said no');
+      }
+      if (name !== 'slice') return;
+      // Another run has noted its slice by now.
+      const { progress } = await stateOf(db, type);
+      await rewritePlacement(db, type, { progress: { ...progress, sliceAt: ago(-1_000) } });
+    };
+    expect(await step(db)).toBeUndefined();
+    expect((await stateOf(db, type)).state).toBe('failed');
+    expect(linesOf('failed')).toEqual([
+      { tenantId: db.tenantId, typeId: type.id, code: 'check_failed' },
+    ]);
+  }, 120_000);
+
   it('a slice held up by the swap of a restore goes on after a minute', async () => {
     const { db, type } = await typeIn('created');
     await step(db);
