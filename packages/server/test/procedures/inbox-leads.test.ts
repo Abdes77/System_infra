@@ -733,13 +733,17 @@ describe('who may decide on a pair', () => {
     const [x, y, mail] = [await onTest(), await onTest(), await byEmail()];
     const pair = await suggest(x, y);
     const mixed = await suggest(x, mail);
+    await none(ws.mover, 'NOT_FOUND', [mixed, x, mail]);
+    await none(ws.members.limited, 'NOT_FOUND', [pair, x, y]);
+  });
+
+  it('leads of another company are NOT_FOUND, and nothing of theirs changes', async () => {
+    const x = await onTest();
     const inOther = [
       (await receive(otherChannel, testMessage(), o)).leadId,
       (await receive(otherChannel, testMessage(), o)).leadId,
     ] as const;
     const foreign = await suggest(...inOther, 'shared_channel_key', o);
-    await none(ws.mover, 'NOT_FOUND', [mixed, x, mail]);
-    await none(ws.members.limited, 'NOT_FOUND', [pair, x, y]);
     const theirs = await footprint(other);
     await none(admin, 'NOT_FOUND', [foreign, ...inOther]);
     await refused('inbox.leads.merge', { keepId: x, mergeId: inOther[0] }, 'NOT_FOUND');
@@ -751,9 +755,13 @@ describe('who may decide on a pair', () => {
     const [x, y] = [await onTest(), await onTest()];
     const pair = await suggest(x, y);
     await none(ws.members.viewer, 'FORBIDDEN', [pair, x, y]);
-    // The right on one of the two is not enough, whichever it is.
+    await none(ws.members.sales, 'FORBIDDEN', [pair, x, y]);
+  });
+
+  it('the right on one of the two is not enough, whichever it is', async () => {
+    const [x, y] = [await onTest(), await onTest()];
+    const pair = await suggest(x, y);
     const { sales } = ws.members;
-    await none(sales, 'FORBIDDEN', [pair, x, y]);
     await giveTo(sales.userId, x);
     await none(sales, 'FORBIDDEN', [pair, x, y]);
     await giveTo(sales.userId, y);
