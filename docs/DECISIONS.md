@@ -19476,3 +19476,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS12S09: one menu entry "Websites" with two parts, the list and the reports, and a page for one website: two addresses, not four.
 - TWS12S09: an address of a website is a link only while the website neither waits for staff nor is stopped, and only when it is a whole hostname; else it is text.
 - TWS12S09: after `stale` the question closes and the new state is shown. The switch has two states, so somebody else has done what was asked; the other direction is another question, asked anew.
+- TWS12S09: the column for `liveAt` is called "Version approved", not "Online since": it is when a person said yes to the present version, also for a paused or stopped website.

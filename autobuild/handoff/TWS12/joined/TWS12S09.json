@@ -34,5 +34,30 @@
    "packages/i18n/locales/ar-XB.json": "100644 blob f9ea7785c3b6bebaf3bf9885132fc8d6078f387b",
    "packages/i18n/locales/en.json": "100644 blob 29db937072ad127bb862ebf4c617c77319f3250b"
   }
+ },
+ "review": {
+  "commit": "e3304991fa758b25281154b1f306f8f61af6bba6",
+  "from": "8df4758530b21f50845c771fb34a644d7cf13d7e",
+  "onto": "f1e4fdd7758845acf402857077885da0bd00b31c",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b e3304991fa758b25281154b1f306f8f61af6bba6, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on f1e4fdd7758845acf402857077885da0bd00b31c",
+  "commits": [
+   "af87d8e116dea920e7c97cac089d8ea75a527be2",
+   "e3304991fa758b25281154b1f306f8f61af6bba6"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "apps/admin/src/routes/sites/list-view.tsx": "100644 blob ef5d3083138b2ea37c4ca8e16f0cc036fdd864a0",
+   "apps/admin/src/routes/sites/list.tsx": "100644 blob 38098ab1c560d5b614939f3f664bf8a8ac05853f",
+   "apps/admin/src/routes/sites/switch-view.tsx": "100644 blob 85830b5631bb68b99e6eb3400e4df14e4c93d866",
+   "apps/admin/src/routes/sites/switch.tsx": "100644 blob 8406cfea91b92eb02aeb278f37f6f38b902a1a7b",
+   "apps/admin/src/views/care/routes.tsx": "100644 blob 041a0afa23175dacdf3ede10b59577d5e9688bd3",
+   "apps/admin/test/sites-list.test.tsx": "100644 blob 2ce41060c922771cb010b9098e1f3b403b1ad665",
+   "docs/DECISIONS.md": "100644 blob 0245435342be9e1805f962eb914b1786bb39564e",
+   "packages/i18n/locales/ar-XB.json": "100644 blob 9f38e08fad917ac3372ba1fdb65649f4f05a5b65",
+   "packages/i18n/locales/en.json": "100644 blob e975b38e28ca843f4c1c3423aac12874fb97f070"
+  }
  }
 }

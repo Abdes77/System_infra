@@ -2,6 +2,7 @@
 // `list-view.tsx` draws.
 import { useTranslation } from '@erp/i18n';
 import { useInfiniteQuery } from '@tanstack/react-query';
+import { useMay } from '../../views/page-parts';
 import { SitesListView } from './list-view';
 import { refusalOf, sitesQuery } from './queries';
 import { rowsOf, type SiteFilters } from './words';
@@ -16,6 +17,7 @@ export function SitesList({
   onNavigate: (href: string) => void;
 }) {
   const { t } = useTranslation('admin');
+  const mayTenants = useMay('tenants.read');
   const list = useInfiniteQuery(sitesQuery(filters));
   const refused = refusalOf(list.error);
   return (
@@ -23,6 +25,7 @@ export function SitesList({
       filters={filters}
       onFilter={onFilter}
       onNavigate={onNavigate}
+      mayTenants={mayTenants}
       addressRefused={
         filters.address && refused?.code === 'invalid_hostname'
           ? t('sites.filter.addressRefused')

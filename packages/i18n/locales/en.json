@@ -5522,6 +5522,8 @@
       "emptyFilterText": "No website fits these filters.",
       "emptyAddress": "No website has exactly this address. A part of an address is not searched for.",
       "showAll": "Show every website",
+      "found_one": "{{count}} website is shown.",
+      "found_other": "{{count}} websites are shown.",
       "more": "Load more",
       "moreFailed": "The next websites could not be loaded.",
       "newTab": "(opens in a new tab)",
@@ -5532,7 +5534,7 @@
         "tenant": "Company",
         "status": "State",
         "waits": "Waits for you",
-        "live": "Online since",
+        "live": "Version approved",
         "changed": "Last change"
       },
       "status": {
@@ -5576,9 +5578,9 @@
       "switch": {
         "loading": "Loading whether the websites are on…",
         "failed": "It could not be loaded whether the websites are on.",
-        "on": "All websites are on",
+        "on": "The switch for all websites is on",
         "off": "ALL websites of ALL companies are off",
-        "offText": "No visitor sees any website, whatever its state in the list below.",
+        "offText": "No visitor sees any website, whatever its state in the list below. After the switch is turned off this takes up to 90 seconds.",
         "never": "This was never changed.",
         "since": "Since {{time}}",
         "turnOff": "Switch all websites off",
@@ -5590,11 +5592,11 @@
         },
         "askOn": {
           "title": "Switch the websites of every company on again?",
-          "text": "Every website that is online in the list is shown to visitors again, at once for all companies. Those that are paused or stopped stay offline.",
+          "text": "Within 90 seconds visitors can open the websites of all companies again. Those that are paused or stopped stay offline, and so does one that is off for another reason, such as an unpaid bill.",
           "confirm": "Switch all on"
         },
         "doneOff": "All websites are switched off. The last pages are gone within 90 seconds.",
-        "doneOn": "All websites are switched on again.",
+        "doneOn": "The switch for all websites is on again. Visitors can open them within 90 seconds.",
         "refused": {
           "stale": "Nothing was changed by you: somebody else turned the switch meanwhile. The strip shows the new state. Look at it, and ask again if it should be another.",
           "forbidden": "Nothing was changed: your role may not switch all websites."
