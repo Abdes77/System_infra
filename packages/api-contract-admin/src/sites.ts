@@ -128,7 +128,7 @@ export const staffSiteDetailSchema = staffSiteSchema.extend({
     requests: count,
     /** Requests that ended in an error of ours. */
     errors: count,
-    /** Those that took longer than a second. */
+    /** Pages (GET or HEAD) that took longer than a second. */
     slow: count,
     /** Sendings the door refused as those of robots. */
     refused: count,

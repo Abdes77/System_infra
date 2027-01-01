@@ -100,6 +100,32 @@ describe('one answer', () => {
     }
   });
 
+  // Review: the time of a sending is its sender's (the door waits for a body for seconds), so a visitor
+  // who sends bodies slowly must not raise the share of slow answers of all websites.
+  it('of a sending is never slow, however long its body took; that of a page is', async () => {
+    const slowOf = async (method: string) => {
+      const { measures, sent, clock } = stand();
+      const time = { at: 0 };
+      const app = measured(
+        appOf(() => new Response('ok'), time, 10 * SLOW_MS),
+        { measures, siteOf: () => SITE, clock: () => time.at },
+      );
+      const body = method === 'GET' || method === 'HEAD' ? {} : { body: 'a=1' };
+      await app.fetch(
+        new Request(`https://${SITE.host}/`, { method, headers: { host: SITE.host }, ...body }),
+      );
+      clock.at += MEASURES_EVERY_MS;
+      await measures.write();
+      return sums(sent.flat());
+    };
+    for (const method of ['POST', 'PUT', 'DELETE']) {
+      expect(await slowOf(method), method).toEqual({ requests: 1 });
+    }
+    for (const method of ['GET', 'HEAD']) {
+      expect(await slowOf(method), method).toEqual({ requests: 1, slow: 1 });
+    }
+  });
+
   it('is the very object the app gave, and so is an error it throws', async () => {
     const answer = new Response('ok');
     const { measures, sent, clock } = stand();
@@ -248,6 +274,26 @@ describe('the writes', () => {
     // The first was tried twice, five had no room, and the 2,000 waited for too long.
     expect(lost).toEqual([MEASURES_SITES + 6]);
     expect([measures.sites(), sent.length]).toEqual([0, 0]);
+  });
+
+  // Review: the function refuses a whole list for one wrong row, so a caller of `addSiteMeasures` with
+  // a wrong kind or id would take the numbers of every website of the process with it, write after write.
+  it('keep no row the function would refuse, so the others are written', async () => {
+    const { measures, sent, lost } = stand();
+    const wrong = [
+      { ...one()[0], kind: 'visitors' },
+      { ...one()[0], kind: undefined },
+      { ...one()[0], tenantId: SITE.tenantId.toUpperCase() },
+      { ...one()[0], tenantId: 'x' },
+      { ...one()[0], siteId: `${SITE.siteId}'` },
+      { ...one()[0], siteId: undefined },
+    ] as unknown as Parameters<typeof measures.add>[0];
+    measures.add(wrong);
+    expect(measures.sites()).toBe(0);
+    measures.add([...wrong, ...one()]);
+    await measures.write();
+    expect(sent).toEqual([[{ ...one()[0], hour: '2027-01-05T12:00:00.000Z' }]]);
+    expect(lost).toEqual([]);
   });
 
   it('count nothing for a number that is none', () => {
