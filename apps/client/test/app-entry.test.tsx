@@ -37,7 +37,7 @@ const fake = vi.hoisted(() => ({
 const catalog = (lang: string) =>
   JSON.parse(readFileSync(`packages/i18n/locales/${lang}.json`, 'utf8')) as {
     auth: { workspaceSignIn: string; email: string };
-    shell: { error: string };
+    shell: { error: string; refreshRequired: string };
   };
 const SENTENCE =
   "Sign in here with the code we email you. Passkeys and Google or Microsoft sign-in work at your workspace's own address.";
@@ -350,6 +350,23 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     await until(() => expect(signInForm()).not.toBeNull());
   });
 
+  it('an app with blocks of its own starts also when the standard blocks cannot be loaded, and has both after the next try', async () => {
+    fake.signedOut = true;
+    fake.blocks = async () => {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/standard.js');
+    };
+    const register = vi.fn((registry: BlockRegistry) => registry.register(note(registry)));
+    await mount('/login', { register, kind: 'workspace' });
+    await until(() => expect(signInForm()).not.toBeNull());
+    expect(register).not.toHaveBeenCalled();
+    fake.blocks = null;
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
+    expect(register).toHaveBeenCalledExactlyOnceWith(registry);
+    expect(registry.get('text')?.type).toBe('text');
+    expect(registry.get(TYPE)?.type).toBe(TYPE);
+  });
+
   it('says so when the standard blocks cannot be loaded, and loads them at the next try', async () => {
     let tries = 0;
     fake.blocks = async () => {
@@ -359,6 +376,8 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     await mount('/settings/members');
     const said = () => root.querySelector('section[role="alert"]')?.textContent;
     await until(() => expect(said()).toContain(catalog('en').shell.error));
+    // The prompt to load the page anew: the way out where the browser keeps the failed import.
+    await until(() => expect(root.textContent).toContain(catalog('en').shell.refreshRequired));
     expect(root.querySelector('[data-slot="sidebar"]')).toBeNull();
     expect(tries).toBeGreaterThan(0);
     fake.blocks = null;

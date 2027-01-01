@@ -390,14 +390,31 @@ function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
  * holds the rows back until 300 ms after it appeared. So the first render waits for the code, but
  * never longer than `START_BLOCKS_WAIT_MS`, past which the placeholder costs no more than waiting.
  * Only code is loaded; nothing is read or asked for. Resolves at once without a boot, without a
- * stored configuration, or for an address that is no page; never rejects.
+ * stored configuration, or for an address that is no page; never rejects. With `definitions`, the
+ * promise of a registry that is still being filled, it waits for that first, within the same time.
  */
 export async function preloadStartScreen(
   registry: BlockRegistry,
   pathname = location.pathname,
+  definitions?: Promise<unknown>,
 ): Promise<void> {
   const boot = current;
   if (!boot || boot.config === null) return;
+  const code = definitions
+    ? definitions.then(
+        () => loadStartCode(boot, registry, pathname),
+        () => undefined,
+      )
+    : loadStartCode(boot, registry, pathname);
+  await within(code, START_BLOCKS_WAIT_MS, undefined);
+}
+
+/** Loads the code of the blocks of the page at `pathname`; never rejects. */
+async function loadStartCode(
+  boot: DeviceBoot,
+  registry: BlockRegistry,
+  pathname: string,
+): Promise<void> {
   const loads: Promise<unknown>[] = [];
   try {
     const { config } = boot.config as ResolvedAnswer;
@@ -422,8 +439,8 @@ export async function preloadStartScreen(
   }
   if (loads.length === 0) return;
   // A task later, so that `preloadBlock` has noted each loaded component.
-  const loaded = Promise.all(loads).then(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  await within(loaded, START_BLOCKS_WAIT_MS, undefined);
+  await Promise.all(loads);
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** Puts the confirmed `me`, configuration and branding into `client` and keeps the boot. */

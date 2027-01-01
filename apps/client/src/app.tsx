@@ -17,8 +17,9 @@ import { loadBlocks, registry } from './views/shell';
 export interface MountClientAppOptions {
   root: HTMLElement;
   /**
-   * Adds block types to the app's one registry: called once, before the first render and after the
-   * standard blocks are in it, so the start of such an app waits for their code.
+   * Adds block types to the app's one registry: called once, after the standard blocks are in it and
+   * before the first render, so the start of such an app waits for their code. Should that code not
+   * load, the app starts all the same and the signed-in area asks for it again.
    */
   register?: (registry: BlockRegistry) => void;
   /**
@@ -39,10 +40,7 @@ export async function mountClientApp(options: MountClientAppOptions): Promise<vo
   called = true;
   const { root, register, kind = 'client' } = options;
   setAppKind(kind);
-  if (register) {
-    await loadBlocks();
-    register(registry);
-  }
+  if (register) await loadBlocks(register).catch(() => {});
 
   // The catalogs are fetched at run time, one file per language. Beside them the start from the
   // device copy seeds `me`, the configuration and the branding (never longer than its deadline), so
@@ -61,8 +59,9 @@ export async function mountClientApp(options: MountClientAppOptions): Promise<vo
         return startDevice();
       })
       .then(async () => {
-        if (currentDeviceBoot()) await loadBlocks().catch(() => {});
-        await preloadStartScreen(registry);
+        // The same load as above; without a start from the copy nothing is waited for here.
+        const definitions = currentDeviceBoot() ? loadBlocks() : undefined;
+        await preloadStartScreen(registry, undefined, definitions);
       }),
   ]);
 
