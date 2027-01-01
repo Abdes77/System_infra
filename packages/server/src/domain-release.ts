@@ -13,6 +13,9 @@
 // error keeps the row, so the next run tries again; the deletion shows the name and raises an alert.
 // A project that cannot be used is such an error: nobody asked it, so the name may still stand there.
 //
+// The platform's own main domain is none of a workspace's own: staff give it to a website and take it back
+// (`staff.sites.giveMainDomain`), and it is connected to the hosting by hand. Of it only the row goes.
+//
 // Nothing is written to the workspace's own database: it is empty and closed by now. The work is the
 // deployment's (`perDeployment`): the sweep visits active workspaces only, and these are closed.
 import { appRegion, type LeavingHostname, platformApi } from '@erp/db';
@@ -21,7 +24,7 @@ import { type HostingProject, HostingUnavailableError, removeDomain } from './ad
 import { scrubError } from './adapters/scrub.ts';
 import type { CronJob } from './cron.ts';
 import { IN_FLIGHT_MS } from './custom-domains.ts';
-import { refusalApplies } from './domain.ts';
+import { appDomain, isHostname, refusalApplies } from './domain.ts';
 import { holdName } from './domain-proof.ts';
 
 export const DOMAIN_RELEASE_JOB = 'domain-release';
@@ -76,6 +79,12 @@ const removeAtHosting: DomainReleaseHosting = async (hostname, project) => {
   await removeDomain(hostname, project);
 };
 
+/** The main domain or `www.` before it, as a website has them (`site_domain_give_main`, migration 4567). */
+function isMainDomain({ kind, hostname }: LeavingHostname): boolean {
+  const domain = appDomain();
+  return kind === 'site' && isHostname(domain) && [domain, `www.${domain}`].includes(hostname);
+}
+
 /**
  * Ends one name, which was seen to be the tenant's at `seen`; an error leaves its row. Does nothing for
  * a name that another run has, or has ended.
@@ -97,9 +106,11 @@ async function releaseName(
   const since = watch();
   if (!(await api.hostname_release_begin(leaving, lease, DOMAIN_RELEASE_LEASE_SECONDS))) return;
   try {
-    if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
-    if (since() > DOMAIN_RELEASE_ASK_MS) throw new Error('domains: too late to ask');
-    await hosting(hostname, PROJECTS[kind]);
+    if (!isMainDomain(leaving)) {
+      if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
+      if (since() > DOMAIN_RELEASE_ASK_MS) throw new Error('domains: too late to ask');
+      await hosting(hostname, PROJECTS[kind]);
+    }
     if (!(await api.hostname_release_end(leaving, lease)))
       throw new Error(
         'domains: the name was no longer leased to this run when its removal came back',

@@ -1,0 +1,24 @@
+{
+ "step": "TWS12S06a",
+ "kind": "owed",
+ "stack": "B",
+ "last": "TWS12S06a",
+ "base": "a5274bd73c9ff8892d06bb1ab0ffd463289ba4b9",
+ "code": "fe54b767c12b31b453a08d76",
+ "paid": {
+  "file": "autobuild/handoff/TWS12/runs/TWS12S06a.verify.json",
+  "code": "fe54b767c12b31b453a08d76"
+ },
+ "run": "53102481335",
+ "commit": "6b64b5545c52175bbc5bd306b1817007d0605d96",
+ "checks": [
+  {
+   "command": "node tools/checks/frozen.mjs --reviewed",
+   "exit": 0
+  },
+  {
+   "command": "node tools/checks/e2e-gate.mjs --reviewed",
+   "exit": 0
+  }
+ ]
+}

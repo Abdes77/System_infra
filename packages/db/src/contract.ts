@@ -1243,12 +1243,58 @@ export interface PlatformApi {
   site_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
   /** Deletes the tenant's website name. `DOMAIN_NOT_FOUND` when the tenant has no such name. */
   site_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /**
+   * `erp_admin` only. With `on`, gives the tenant's site the platform's own domain and `www.` before it
+   * as two active `custom` names; else takes these two from that site, whatever became of the tenant.
+   * Whether a row changed. Only for the one active tenant whose overrides switch on the entitlement
+   * `staff`: `NOT_THE_OWNER`, `MORE_THAN_ONE_OWNER`, `SITE_NOT_FOUND` (the tenant has no name of this
+   * site), `INVALID_HOSTNAME`, `HOSTNAME_TAKEN`.
+   */
+  site_domain_give_main(
+    tenantId: string,
+    siteId: string,
+    domain: string,
+    on: boolean,
+  ): Promise<boolean>;
   /** As `domain_due`, for the tenant's `custom` website names; a subdomain is never checked. */
   site_domain_due(tenantId: string): Promise<DueDomain[]>;
   /** The site of an active website name; a pending or unknown name: null. */
   site_host(hostname: string): Promise<SiteHostRow | null>;
   /** The one switch of every website; `on` is false when the table has no row. */
   site_switch(): Promise<{ on: boolean; changedAt: Date }>;
+  /**
+   * Writes what was read of a site of the tenant into the list of staff (`platform.site_states`).
+   * True when written; false, and nothing changed, when a later reading stands there already.
+   * `TENANT_NOT_FOUND` (a closed tenant is known).
+   */
+  site_state_put(tenantId: string, siteId: string, reading: SiteStateReading): Promise<boolean>;
+  /** The tenant's rows of the list of staff, by the id of the site. */
+  site_states_of(tenantId: string): Promise<SiteStateRow[]>;
+  /**
+   * Keeps how far the nightly look of `day` (`YYYY-MM-DD`) has come on a site: the last version
+   * looked at (null: the site is done) and how many looks of that day failed so far. False, and
+   * nothing changed, when the site has no row or the row is of a later day.
+   */
+  site_look_note(
+    tenantId: string,
+    siteId: string,
+    day: string,
+    after: string | null,
+    failed: number,
+  ): Promise<boolean>;
+  /**
+   * Stores what a visitor reported of a site (`platform.site_reports`, for staff alone). True when it
+   * is new; false, and nothing written, when `commandId` was stored before. `SITE_NOT_FOUND` when the
+   * tenant has no name of this site. No function gives a report back.
+   */
+  site_report_put(tenantId: string, siteId: string, report: SiteReportInput): Promise<boolean>;
+  /**
+   * Adds 1 to 500 counts of websites (`platform.site_measures`) and answers how many rows changed.
+   * `INVALID_BATCH`, and nothing written, for a wrong one among them; a site without a name is left
+   * out. With `limitMs` it is cancelled after that time and throws `PlatformTimeout`; whether it was
+   * counted is then unknown.
+   */
+  site_measures_add(rows: readonly SiteMeasure[], limitMs?: number): Promise<number>;
   /**
    * Notes in `platform.hostname_holds` that the tenant holds the name of the hash (a keyed hash the
    * database cannot make; packages/server/src/domain-proof.ts). False for an unknown tenant. `asOf`:
@@ -2360,6 +2406,85 @@ export interface SiteHostRow {
   freeHostname: string | null;
 }
 
+/** What staff are shown of a website in their list. */
+export interface SiteStateCopy {
+  status: 'new' | 'live' | 'paused' | 'stopped';
+  /** Why staff stopped it; set exactly when `status` is `stopped`. */
+  stoppedCode: string | null;
+  /** A version of the site waits for staff. */
+  flagged: boolean;
+  /** The time of the yes that is live. */
+  liveAt: Date | null;
+}
+
+/** One reading of a site in its tenant's database (`platform_api.site_state_put`). */
+export interface SiteStateReading extends SiteStateCopy {
+  /**
+   * `statement_timestamp()` of the tenant's database, asked by a statement of its own before the
+   * rows were read, as text with microseconds: a `Date` would cut them off, and two readings of one
+   * millisecond could no longer be told apart.
+   */
+  readAt: string;
+}
+
+/** A row of `platform.site_states` (migration 4566): a copy for the list, never asked by a page. */
+export interface SiteStateRow extends SiteStateCopy {
+  siteId: string;
+  /** When the copy last became another one. */
+  changedAt: Date;
+  /** The reading it comes from, cut to milliseconds. */
+  readAt: Date;
+  /** The day (`YYYY-MM-DD`) of the last nightly look; null: none yet. */
+  lookedOn: string | null;
+  /** The last version that look saw; null: it is done with the site. */
+  lookAfter: string | null;
+  /** How many looks of that day failed. */
+  lookFailed: number;
+}
+
+/** What is counted of a website by the hour; the values of `platform.site_measures.kind`. */
+export type SiteMeasureKind = 'requests' | 'errors' | 'slow' | 'refused' | 'failed_entries';
+
+/** One count of `platform_api.site_measures_add` (migration 4568). */
+export interface SiteMeasure {
+  tenantId: string;
+  siteId: string;
+  /** The start of a UTC hour as `Date.toISOString` writes it. */
+  hour: string;
+  kind: SiteMeasureKind;
+  /** 1 to 999,999,999. */
+  count: number;
+}
+
+/** Why a visitor reports a website; the values of `platform.site_reports.reason`. */
+export type SiteReportReason =
+  | 'false_identity'
+  | 'asks_for_secrets'
+  | 'fraud'
+  | 'illegal'
+  | 'harmful'
+  | 'copied'
+  | 'other';
+
+/** What a visitor reports of a website (`platform_api.site_report_put`, migration 4565). */
+export interface SiteReportInput {
+  id: string;
+  /** `command` of the door's ticket. */
+  commandId: string;
+  versionId: string;
+  /** Made from a private link to the version. */
+  private: boolean;
+  /** The key of the page, never an address. */
+  page: string;
+  reason: SiteReportReason;
+  /** 1 to 2,000 characters. */
+  text: string;
+  email: string | null;
+  suspect: boolean;
+  /** The address of the sender reported this site for the first time that day. */
+  newSender: boolean;
+}
+
 export type PlatformErrorCode =
   | 'INVALID_SUBDOMAIN'
   | 'RESERVED_SUBDOMAIN'
@@ -2377,6 +2502,9 @@ export type PlatformErrorCode =
   | 'INVALID_LEASE'
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
+  | 'NOT_THE_OWNER'
+  | 'MORE_THAN_ONE_OWNER'
+  | 'SITE_NOT_FOUND'
   | 'TOO_MANY_DOMAINS'
   | 'INVALID_DOMAIN'
   | 'DOMAIN_TAKEN'

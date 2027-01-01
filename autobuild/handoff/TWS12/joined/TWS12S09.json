@@ -1,0 +1,63 @@
+{
+ "step": "TWS12S09",
+ "branch": "claude/final-build-tws12-b",
+ "build": {
+  "commit": "8df4758530b21f50845c771fb34a644d7cf13d7e",
+  "from": "24808858462dbc2c9b7af560aecb39fc70d8720d",
+  "onto": "6c3ac4f79f3070049b64b71fadf5cad5ea91d805",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: built on the second machine, claude/final-build-tws12-b 8df4758530b21f50845c771fb34a644d7cf13d7e (with the commits below it: e05c737cbc660ffa03bda616cd74bdaa31457547) (left out, of another step: f7e5aa8d5eede06c47e09dcd70d98c4616901781, d2728dfca4032291bb87257a06fca52f1f08005c), session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on 6c3ac4f79f3070049b64b71fadf5cad5ea91d805",
+  "commits": [
+   "e05c737cbc660ffa03bda616cd74bdaa31457547",
+   "8df4758530b21f50845c771fb34a644d7cf13d7e"
+  ],
+  "left": [
+   "f7e5aa8d5eede06c47e09dcd70d98c4616901781",
+   "d2728dfca4032291bb87257a06fca52f1f08005c"
+  ],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "apps/admin/src/routes/sites/list-view.tsx": "100644 blob 23b63ef4b61953cd29a2abf84dcff7e701056f9a",
+   "apps/admin/src/routes/sites/list.tsx": "100644 blob 63f4d4387a1758ec6ec42b602978ec068db49712",
+   "apps/admin/src/routes/sites/page.tsx": "100644 blob 695914f01839898ca824ebaa0af915593bb4fc09",
+   "apps/admin/src/routes/sites/parts.tsx": "100644 blob 66cc25968570e63f18a177a0af76c3c86f720568",
+   "apps/admin/src/routes/sites/queries.ts": "100644 blob 90eed71cce1e909dc39858f7e0432b1c08237881",
+   "apps/admin/src/routes/sites/switch-view.tsx": "100644 blob 5447cc8c62537189510faedc918b0e766623ab92",
+   "apps/admin/src/routes/sites/switch.tsx": "100644 blob 75e754bb375511471d2910782e2860c251aa24af",
+   "apps/admin/src/routes/sites/words.ts": "100644 blob e49c5f841de998f6f641fc4cd0c73d9f14f37fdd",
+   "apps/admin/src/views/care/nav.ts": "100644 blob 0c4b1422e69c6390e24dfc5ba0fb85bc4cc041bc",
+   "apps/admin/src/views/care/routes.tsx": "100644 blob 73336035fab0c21d34100f0c0909fd4afa438958",
+   "apps/admin/src/views/care/site-states.ts": "100644 blob cd04bfec2ffc1d2b449edc4a731cde3ec092ca07",
+   "apps/admin/test/sites-list.test.tsx": "100644 blob 305f2634d2e5e894086544ddcdd2afd672e239de",
+   "docs/DECISIONS.md": "100644 blob 191572f87b1bcbc9e2f4c9ade7b5161ed35a4ffd",
+   "packages/i18n/locales/ar-XB.json": "100644 blob f9ea7785c3b6bebaf3bf9885132fc8d6078f387b",
+   "packages/i18n/locales/en.json": "100644 blob 29db937072ad127bb862ebf4c617c77319f3250b"
+  }
+ },
+ "review": {
+  "commit": "e3304991fa758b25281154b1f306f8f61af6bba6",
+  "from": "8df4758530b21f50845c771fb34a644d7cf13d7e",
+  "onto": "f1e4fdd7758845acf402857077885da0bd00b31c",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b e3304991fa758b25281154b1f306f8f61af6bba6, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on f1e4fdd7758845acf402857077885da0bd00b31c",
+  "commits": [
+   "af87d8e116dea920e7c97cac089d8ea75a527be2",
+   "e3304991fa758b25281154b1f306f8f61af6bba6"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "apps/admin/src/routes/sites/list-view.tsx": "100644 blob ef5d3083138b2ea37c4ca8e16f0cc036fdd864a0",
+   "apps/admin/src/routes/sites/list.tsx": "100644 blob 38098ab1c560d5b614939f3f664bf8a8ac05853f",
+   "apps/admin/src/routes/sites/switch-view.tsx": "100644 blob 85830b5631bb68b99e6eb3400e4df14e4c93d866",
+   "apps/admin/src/routes/sites/switch.tsx": "100644 blob 8406cfea91b92eb02aeb278f37f6f38b902a1a7b",
+   "apps/admin/src/views/care/routes.tsx": "100644 blob 041a0afa23175dacdf3ede10b59577d5e9688bd3",
+   "apps/admin/test/sites-list.test.tsx": "100644 blob 2ce41060c922771cb010b9098e1f3b403b1ad665",
+   "docs/DECISIONS.md": "100644 blob 0245435342be9e1805f962eb914b1786bb39564e",
+   "packages/i18n/locales/ar-XB.json": "100644 blob 9f38e08fad917ac3372ba1fdb65649f4f05a5b65",
+   "packages/i18n/locales/en.json": "100644 blob e975b38e28ca843f4c1c3423aac12874fb97f070"
+  }
+ }
+}

@@ -1006,7 +1006,8 @@ function treeDiff(a, b) {
 }
 
 // Code that names the folder of the reports or briefs and is known not to read those of this
-// repository in a test: writers into a repository of their own, lists, and the two checks that run
+// repository in a test: writers into a repository of their own, lists (the recorded exceptions of
+// e2e-gate name the review that judged each; only that check opens it), and the two checks that run
 // again after a review. tools/autobuild/ab-not-repeated.test.ts holds the list against the code.
 const KNOWN = [
   'e2e/pictures.ts',
@@ -1018,6 +1019,7 @@ const KNOWN = [
   'tools/checks/frozen.mjs',
   'tools/checks/test/e2e-gate/e2e-gate.test.ts',
   'tools/checks/test/frozen/frozen.test.ts',
+  'tools/e2e-gate-allow.json',
   'tools/test/count-baseline.json',
 ];
 const FOLDER = `['"\`]?(,[[:space:]]*['"\`]|/)(reports|steps)([^[:alnum:]_]|$)`;

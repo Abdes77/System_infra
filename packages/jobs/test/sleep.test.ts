@@ -274,12 +274,12 @@ beforeAll(async () => {
     await c.query(`insert into platform.plans (key, name) values ('sleeptest', 'sleeptest')`);
     await c.query(
       `insert into platform.features (key) select unnest($1::text[]) on conflict do nothing`,
-      [['core', 'inbox.core', 'schedule.core']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.core']],
     );
     await c.query(
       `insert into platform.plan_features (plan_key, feature_key)
        select 'sleeptest', unnest($1::text[])`,
-      [['core', 'inbox.core', 'schedule.core']],
+      [['core', 'inbox.core', 'schedule.core', 'sites.core']],
     );
   });
   await at.register(Y, { kind: 'dedicated', through: toY });
@@ -590,7 +590,7 @@ describe("the product's schedules", () => {
       .filter((s) => s.mayWait)
       .map((s) => s.job.name)
       .sort();
-    expect(waits).toHaveLength(5);
+    expect(waits).toHaveLength(6);
     const jobsIn = async (state: string) =>
       (
         await at.inY<{ job: string }>(`select data->>'job' as job from pgboss.job where ${state}`)

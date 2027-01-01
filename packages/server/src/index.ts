@@ -94,6 +94,7 @@ export {
   usesStripeMock,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
+export { normaliseHostname } from './custom-domains.ts';
 export {
   DESIGN_PACKS_FEATURE,
   type DesignModeChoice,
