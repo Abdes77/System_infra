@@ -95,6 +95,8 @@ export interface ConnectedSlice extends SliceAtWork {
   trusted: boolean;
   /** What the hook of a list has to say beside its page, told in the same commit (lists.ts). */
   told: SourceNotice[];
+  /** Until when the vendor is to be left alone after the last page that was not saved (`owing`). */
+  owed: string | null;
 }
 
 export const usedMs = (slice: ConnectedSlice): number =>
@@ -102,6 +104,12 @@ export const usedMs = (slice: ConnectedSlice): number =>
 
 export const isoAfter = (now: Date, ms: number): string =>
   new Date(now.getTime() + ms).toISOString();
+
+/** The later of `time` and the wait that came with a page that was not saved: it holds all the same. */
+export function owing<T extends string | null>({ owed }: ConnectedSlice, time: T): T | string {
+  // Times of one form (`time` of state.ts) compare as texts.
+  return owed !== null && (time === null || owed > time) ? owed : time;
+}
 
 // ---------- why a commit wrote nothing ----------
 
@@ -288,7 +296,8 @@ export function save<T>(slice: SliceAtWork, write: Write<T>): Promise<T> {
 
 /**
  * Does `work`, the commit of one page or of the end of an object; `at` is the place of a list whose
- * first page it is, which is not saved yet. When it fails for no reason we know, the place is read again with the project locked:
+ * first page it is, which is not saved yet. When it fails for no reason we know, the place is read
+ * again with the project locked:
  * - it is the one the commit tried to save: only its answer was lost, and the read goes on;
  * - it is the one from before: the failure is counted there, with nothing of the page but how long
  *   the vendor is to be left alone (`notBefore`), and the error is thrown on, so that the runner
@@ -296,7 +305,7 @@ export function save<T>(slice: SliceAtWork, write: Write<T>): Promise<T> {
  * - it is any other: another job of the run saved meanwhile (`Overtaken`).
  */
 export async function kept(
-  slice: SliceAtWork,
+  slice: ConnectedSlice,
   at: ObjectPlace | ListPlace,
   notBefore: string | null,
   work: () => Promise<void>,
@@ -304,6 +313,7 @@ export async function kept(
   try {
     return await work();
   } catch (error) {
+    slice.owed = notBefore;
     // Cut off, or a reason of its own: nothing is counted.
     if (slice.ctx.signal.aborted || isKnown(error)) throw error;
     const { tried } = slice;
@@ -510,7 +520,8 @@ export function againWhen({ state, clock }: SliceAtWork): Again {
 
 /**
  * Pauses the run with a code; `edit` is saved with it. It gives its place on the connection back. What
- * was counted goes when somebody goes on (`claim`).
+ * was counted goes when somebody goes on (`claim`); a wait the vendor asked for with its last page
+ * stays, since it is not over because a person goes on.
  */
 export async function pause(
   slice: SliceAtWork,
@@ -521,7 +532,7 @@ export async function pause(
     action: 'run.leave',
     apply: (_tx, draft) => {
       const { place } = draft;
-      Object.assign(place, { claimedAt: null, waits: 0, paused: true, notBefore: null });
+      Object.assign(place, { claimedAt: null, waits: 0, paused: true });
       edit?.(draft);
     },
   });

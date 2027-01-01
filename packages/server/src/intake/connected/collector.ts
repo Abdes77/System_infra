@@ -26,6 +26,7 @@ import {
   notReady,
   type OnRows,
   objectUnderWay,
+  owing,
   pause,
   progressOfObject,
   rest,
@@ -164,6 +165,7 @@ async function readAll(slice: ConnectedSlice): Promise<CollectAnswer> {
         action: 'run.doubt',
         apply: (_tx, { place }) => {
           place.checkedAt = null;
+          place.notBefore = owing(slice, place.notBefore);
         },
       });
     }
@@ -215,6 +217,7 @@ export function connectedCollector({
       held: false,
       trusted: false,
       told: [],
+      owed: null,
     });
   };
 }

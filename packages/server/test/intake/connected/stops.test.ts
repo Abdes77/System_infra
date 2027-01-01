@@ -223,6 +223,18 @@ async function underWay(
 /** The object under way, as it is saved. */
 const placeOf = async (kit: ConnectedKit, runId: string): Promise<ObjectPlace> =>
   (await kit.place(runId)).place.now as ObjectPlace;
+/** How often a page of the run was counted as one that could not be saved. */
+async function countedOf(runId: string): Promise<number> {
+  const [row] = await sql<{ n: number }>(
+    { tenantId },
+    `select ((select count(*) from tenant.audit_log a where a.tenant_id = $1::uuid
+                and a.action = 'intake.run.not_saved' and to_jsonb(a)::text like $2)
+           + (select count(*) from tenant.audit_log_v2 a where a.tenant_id = $1::uuid
+                and a.action = 'intake.run.not_saved' and to_jsonb(a)::text like $2))::int as n`,
+    [`%${runId}%`],
+  );
+  return (row as { n: number }).n;
+}
 /** The person signs in at the vendor again. */
 const signInAgain = ({ db, actor, connectionId, planted }: StartedSource): Promise<unknown> =>
   storeTokens(db, actor, {
@@ -781,6 +793,7 @@ describe('a page that cannot be saved', () => {
       expect(tries).toBe(READ_MAX.saveFailures);
       const { place, progress } = await kit.place(runId);
       expect(place).toMatchObject({ claimedAt: null, now: { failures: 3 } });
+      expect(await countedOf(runId)).toBe(READ_MAX.saveFailures);
       expect(progress.objects.people?.rows).toBe(pages * 3);
       if (action === 'run.page') expect(await kit.staged('people')).toEqual(saved);
     },
@@ -836,6 +849,52 @@ describe('a page that cannot be saved', () => {
     s.clock.advance(1_000);
     expect((await kit.slice(runId))?.again.afterSeconds).toBeGreaterThan(890);
     expect(s.requests).toHaveLength(from);
+  });
+
+  it.each([
+    ['its table was emptied', 'run.page', () => erase()],
+    ['somebody signed in meanwhile', 'run.page', (s: StartedSource) => signInAgain(s)],
+    ['the table was emptied after the last page', 'run.object', () => erase()],
+  ])(
+    'CW24: a page that is not kept, since %s: the wait the vendor asked for with it holds all the same',
+    async (_n, action, work) => {
+      const made = waitsAfterPages(`sample_lost_${action.slice(4)}_${work.length}`, 900_000);
+      const s = await vendorOf(made, 1);
+      const kit = await connectedProject(s, { objects: ['orders'] });
+      const runId = await kit.start();
+      let pages = -1;
+      before(action, async () => {
+        pages = s.requests.length;
+        await work(s);
+      });
+      for (;;) {
+        const answer = await kit.slice(runId);
+        if (pages >= 0) {
+          // Neither the account nor the fields are asked for before the time.
+          expect(answer?.again.afterSeconds).toBeGreaterThan(800);
+          expect(s.requests).toHaveLength(pages);
+          break;
+        }
+        s.clock.advance((answer?.again.afterSeconds ?? 0) * 1_000);
+      }
+      s.clock.advance(900_000);
+      expect(await kit.run(runId)).toMatchObject({ state: 'done' });
+      expect(await kit.staged('orders')).toMatchObject({ state: 'ready', rows: 4 });
+    },
+  );
+
+  it('CW24: a table that is emptied each time: the pause after it keeps that wait too', async () => {
+    const s = await vendorOf(waitsAfterPages('sample_lost_always', 900_000));
+    const kit = await connectedProject(s, { objects: ['orders'] });
+    const runId = await kit.start();
+    before('run.page', erase, 4);
+    expect(await kit.run(runId)).toMatchObject({ state: 'paused', code: 'cursor_expired' });
+    const from = s.requests.length;
+    await kit.start();
+    expect((await kit.slice(runId))?.again.afterSeconds).toBeGreaterThan(800);
+    expect(s.requests).toHaveLength(from);
+    s.clock.advance(900_000);
+    expect(await kit.run(runId)).toMatchObject({ state: 'done' });
   });
 
   it('CW17: a pause sets the count to 0', async () => {
@@ -930,6 +989,31 @@ describe('what is no page that cannot be saved', () => {
     }
     expect(await placeOf(kit, runId)).toMatchObject({ failures: 0 });
     expect(await kit.run(runId)).toMatchObject({ state: 'done' });
+  });
+
+  it.each([
+    ['the table was emptied', 'done', () => erase()],
+    ['somebody signed in meanwhile', 'done', (s: StartedSource) => signInAgain(s)],
+    ['the workspace may hold no more', 'failed', () => {}],
+  ])('CW18: %s: no failed page is counted', async (_n, state, work) => {
+    const s = await signedIn();
+    const { kit, runId } = await underWay(s, ['people'], {});
+    before('run.page', () => work(s));
+    // 9 rows are not too many for the runner, but with the ones of a second table they are.
+    if (state === 'failed') {
+      await sql(
+        { tenantId },
+        `insert into tenant.intake_objects (tenant_id, project_id, object_no, object_key, name,
+                columns, signature, profiles, state, rows)
+         values ($1::uuid, $2::uuid, 99, 'held', 'held', '[]', 'none', '[]', 'stale', 5)`,
+        [kit.projectId],
+      );
+    }
+    const limits: Record<string, number> = state === 'failed' ? { 'intake.rows': 9 } : {};
+    await withLimits(s, limits, async () => {
+      expect(await kit.run(runId)).toMatchObject({ state });
+    });
+    expect(await countedOf(runId)).toBe(0);
   });
 
   it('CW18: the run is cancelled, or over, while a page is on its way: it ends quietly', async () => {
@@ -1108,6 +1192,30 @@ describe('an object the vendor does not give', () => {
     const { people } = (await kit.place(runId)).progress.objects;
     expect(people).toMatchObject({ state: 'reading', rows: 3 });
   });
+
+  it.each([
+    ['rows', PEOPLE],
+    ['fields', FIELDS],
+  ])(
+    'CW16: a place of %s lost to somebody who signed in meanwhile: no new start',
+    async (_n, path) => {
+      const s = await signedIn();
+      let other = false;
+      s.fault = async (req, real) => {
+        if (req.path === '/v1/me' && other) return json({ id: 4712, name: 'Somebody' });
+        if (req.path !== path || isFirst(req)) return real();
+        await signInAgain(s);
+        other = true;
+        return refuse(400)(req, real);
+      };
+      const kit = await connectedProject(s, { objects: ['people'] });
+      const runId = await kit.start();
+      expect(await kit.run(runId)).toMatchObject({ state: 'paused', code: 'connection_off' });
+      const { people } = (await kit.place(runId)).progress.objects;
+      expect(people).toMatchObject({ state: 'reading', restarts: 0 });
+      expect(readsOf(s, path)).toBe(1);
+    },
+  );
 
   it('CW21: one row that is too large for an answer: this object is left out, the next one is read', async () => {
     const s = await vendorOf();

@@ -26,6 +26,7 @@ import {
   isoAfter,
   kept,
   markStale,
+  owing,
   PageRefused,
   pause,
   placeOfObject,
@@ -244,7 +245,7 @@ async function judge(
   const { object } = at;
   const now = slice.clock.now();
   /** The next question, whatever it is about, waits for the calls of this one. */
-  const paced = isoAfter(now, paceMs(slice));
+  const paced = owing(slice, isoAfter(now, paceMs(slice)));
   const { restarts } = progressOfObject(slice.state.progress, object);
   // A state saved when the source asked for more; the frozen place holds no larger size.
   const size = read === null ? undefined : Math.min(read.size, SOURCE_LIMITS.pageRows);
@@ -284,11 +285,11 @@ async function judge(
     case 'pause':
       return pause(slice, code, (draft) => {
         // Its place is lost: whoever goes on reads the object from its beginning.
-        if (code === 'cursor_expired') startAnew(draft, now, size);
-        else if (read !== null) {
+        if (code === 'cursor_expired') {
+          startAnew(draft, now, size);
+          draft.place.notBefore = owing(slice, draft.place.notBefore);
+        } else if (read !== null) {
           placeOfObject(draft).read = read;
-          // A wait the vendor asked for with its last page is not over because a person goes on.
-          draft.place.notBefore = read.notBefore;
         }
       });
     case 'end':

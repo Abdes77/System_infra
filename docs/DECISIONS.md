@@ -19264,6 +19264,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TIMPVWS04: a finished object whose table went out of date more than three times pauses the run as `cursor_expired`, as one that is being read does.
 - TIMPVWS04: a pause after a page with which the vendor asked for a wait keeps that wait: who goes on at once still waits for it.
 - TIMPVWS04: `maxItems` of `readList` does not hold for `fields`, of which no count is saved; its bounds are the 2,000 pages and the 500 columns of a table. More pages than that leave the object out as `too_many_items`.
+- TIMPVWS04 (review): the wait a vendor asks for with a page holds also when that page is not kept (its table was emptied, somebody signed in meanwhile), and over every pause: the next question, the one for the account too, comes no sooner.
 
 ## The public links end with a restore (T20D-F5, 30 December 2026)
 
