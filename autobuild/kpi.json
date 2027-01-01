@@ -838,16 +838,16 @@
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
   },
   "TOF1-KOF1": {
-    "value": 0.043,
+    "value": -0.17,
     "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
     "pass": true,
-    "detail": "records.list p95 20.603 ms with kinds, 20.56 ms without (p50 18.108 / 18.041), 1000 interleaved calls each; reading the kinds p95 0.689 ms (p50 0.483) over 1000 of 5000 companies"
+    "detail": "records.list p95 22.176 ms with kinds, 22.346 ms without (p50 19.089 / 19.137), 1000 interleaved calls each; reading the kinds p95 0.581 ms (p50 0.464) over 1000 of 5000 companies"
   },
   "TOF1-KOF2": {
-    "value": 2.966,
+    "value": 6.195,
     "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
-    "pass": true,
-    "detail": "the count at 5000 records p95 2.966 ms (p50 2.312), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused"
+    "pass": false,
+    "detail": "the count at 5000 records p95 6.195 ms (p50 3.153), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused"
   },
   "KAS4": {
     "value": 100,
@@ -954,7 +954,7 @@
     "value": 200,
     "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
     "pass": true,
-    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 30 times, for all 20 whose price changed between the terms and the start"
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 29 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS23": {
     "value": {
