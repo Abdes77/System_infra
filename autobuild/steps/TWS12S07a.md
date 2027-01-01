@@ -18,7 +18,7 @@ Every website, and every private link to one, has a link "Report this site" in i
 - apps/site/server/routes/report.ts (new), index.ts (its line); packages/server/src/sites/ report.ts, report-page.tsx (new), index.ts (exports); door/rules.ts (one line) and packages/server/test/sites/door/drivers.ts (one driver); pages.ts and preview-pages.ts (**one line each**: point 2)
 - packages/site/locales/ en.json, sv.json, ar.json (keys `report.*`); packages/site/src/index.ts (**one line**: `siteText` is not exported today)
 - packages/server-admin/src/restore/outside.ts, lifecycle/delete.ts (one entry each); packages/server-admin/test/export-delete
-- tools/kpi/test/site-report-page.test.ts (new); docs/contracts/tenancy.md section 3, tools/contract-frozen.json, docs/THREAT_MODEL.md, docs/ARCHITECTURE.md section 10, docs/DECISIONS.md (end)
+- tools/kpi/test/site-report-page.test.ts (new; since S11's review its walk is e2e/site-report.ts, called by e2e/sites.spec.ts); docs/contracts/tenancy.md section 3, tools/contract-frozen.json, docs/THREAT_MODEL.md, docs/ARCHITECTURE.md section 10, docs/DECISIONS.md (end)
 
 ## Do not change
 
@@ -41,7 +41,7 @@ What TWS1 and TWS18 built stays as it is, beyond the lines "Owns" names: package
 - `pnpm test packages/server/test/sites packages/site/test` passes, with: the link on every page of the examples in three languages; a report from page to thanks without script; each state of point 7 and its status; `door/rules.test.ts` with the new driver; the order test with the new routes; a ticket for another site's version; the 201st report; markup, right-to-left marks and 100 kB in every field.
 - **Private links**: a report from the private link of a new, a paused and a live site is stored with `private`; the token is in no answer, address, row, log or event of the run; a link that has run out, a version without a link and a version of another site are the plain 404; a stopped site is the plain 404 with and without `version=`, also when it was stopped between page and sending.
 - A case sends a marked text, e-mail and address and searches every table, event, log line and alert of the run: the marks stand in `platform.site_reports` alone, the address nowhere.
-- `pnpm test tools/kpi/test/site-report-page.test.ts` passes: axe finds nothing in each state, in Chromium, at 360 px and at desktop width, in English and Arabic; the whole way by keyboard alone; no sideways scrolling.
+- The browser test of the page passes (e2e/site-report.ts, through `pnpm test:e2e e2e/sites.spec.ts`): axe finds nothing in each state, in Chromium, at 360 px and at desktop width, in English and Arabic; the whole way by keyboard alone; no sideways scrolling.
 - `pnpm test packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete` passes: a deleted company's reports are gone, and **the export of a company with reports holds none of them**.
 - `pnpm test:e2e e2e/sites.spec.ts` passes: the footer changed under it.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass; docs/DECISIONS.md has the lines below; the report's first line is `STATUS: DONE`.

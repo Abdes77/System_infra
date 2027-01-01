@@ -194,6 +194,8 @@ function ready() {
   if (git(['ls-remote', 'origin', `refs/heads/${BRANCH}`]).split('\t')[0] !== head) fail(`GitHub's ${BRANCH} is not at ${head}`);
   const { pr, ref } = pullRequest();
   if (!pr || ref !== 'main') fail(`no draft pull request to main is open (gate.mjs base says ${ref})`);
+  const merges = run(process.execPath, [join(self, '../gate.mjs'), 'merged', 'all']);
+  if (merges.status !== 0) fail(`a merge of main is not sound: ${merges.stderr.trim()}`);
   if (pr.head?.sha !== head) fail(`pull request ${pr.number} stands at ${pr.head?.sha}, not at ${head}`);
   if (SKIPS.test(`${git(['log', '-1', '--format=%B', head])}\n${pr.title}`)) fail('the newest commit or the title of the pull request says [skip ci]: GitHub checks nothing. hub.mjs last');
   const [r] = api(`actions/runs?event=pull_request&head_sha=${head}&per_page=100`).workflow_runs.filter((x) => OURS(x) && x.path?.split('@')[0] === '.github/workflows/ci.yml').sort((a, b) => b.id - a.id);
@@ -248,7 +250,8 @@ function selftest() {
     const gh = (f, v) => writeFileSync(join(dir, f), JSON.stringify(v));
     const reset = () => { gh('lane', { workflow_runs: [] }); gh('mine', { workflow_runs: [] }); gh('jobs', { jobs: [] }); gh('pulls', [{ number: 9, draft: true, base: { ref: BASE, sha: LANDED } }]); };
     reset();
-    const ask = (...a) => spawnSync(process.execPath, [self, ...a], { cwd: here, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: here, PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
+    let tws1 = 'f'.repeat(40);
+    const ask = (...a) => spawnSync(process.execPath, [self, ...a], { cwd: here, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: here, TWS12_GATE_TWS1: tws1, PATH: `${join(dir, 'bin')}:${process.env.PATH}` } });
     const expect = (name, ok) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`); if (!ok) failed += 1; };
     const refused = (name, word, ...a) => { const r = ask(...a); expect(name, r.status === 1 && r.stderr.includes(word)); };
     const cancelled = () => (existsSync(join(dir, 'cancelled')) ? readFileSync(join(dir, 'cancelled'), 'utf8') : '');
@@ -353,8 +356,8 @@ function selftest() {
     state(null, { status: 'finished', steps: {} }); sh(here, 'commit', '-qam', 'finished\n\n[skip ci]');
     refused('nor while the pull request goes elsewhere', 'no draft pull request to main', 'last', board);
     sh(here, 'checkout', '-q', '-b', 'm');
-    write('autobuild/archive/TWS1/plan.json', { project: 'erp-final-TWS1' });
-    sh(here, 'add', '-A'); sh(here, 'commit', '-q', '-m', 'main'); sh(here, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    for (const f of ['packages/server/src/sites/store.ts', ...['kws4', 'kws6', 'cache'].map((n) => `tools/kpi/sites/${n}.mjs`)]) write(f, 'export {};\n');
+    sh(here, 'add', '-A'); sh(here, 'commit', '-q', '-m', 'main'); tws1 = sh(here, 'rev-parse', 'HEAD'); sh(here, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
     sh(here, 'checkout', '-q', BRANCH);
     const planNow = json(at('autobuild/plan.json'));
     write('autobuild/plan.json', { ...planNow, project: 'erp-final-TWS12' }); sh(here, 'commit', '-qam', 'plan');
@@ -364,7 +367,7 @@ function selftest() {
     sh(here, 'push', '-q', 'origin', BRANCH);
     final(sh(here, 'rev-parse', 'HEAD'));
     refused('a head that says [skip ci] is not ready', 'says [skip ci]', 'ready');
-    mkdirSync(at('autobuild/archive/TWS12')); sh(here, 'mv', 'autobuild/plan.json', STATE, 'autobuild/archive/TWS12/'); sh(here, 'commit', '-q', '-m', 'archived\n\n[skip ci]\n\nCo-Authored-By: x <x@example.test>');
+    mkdirSync(at('autobuild/archive/TWS12'), { recursive: true }); sh(here, 'mv', 'autobuild/plan.json', STATE, 'autobuild/archive/TWS12/'); sh(here, 'commit', '-q', '-m', 'archived\n\n[skip ci]\n\nCo-Authored-By: x <x@example.test>');
     const pushed = ask('last', board);
     const tip = sh(here, 'rev-parse', 'HEAD');
     expect('the last commit is empty, pushed, and lets GitHub start', pushed.status === 0 && sh(join(dir, 'remote'), 'rev-parse', BRANCH) === tip && sh(here, 'rev-parse', 'HEAD^{tree}') === sh(here, 'rev-parse', 'HEAD~1^{tree}') && !sh(here, 'log', '-1', '--format=%B').includes('[skip ci]') && sh(here, 'log', '-1', '--format=%B').endsWith('Co-Authored-By: x <x@example.test>'));

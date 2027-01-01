@@ -92,3 +92,9 @@ Allowed by the chain session, with conditions. `hub.mjs` is new; `gate.mjs` has 
 ## Order changed once more, 1 January 2027, 05:45 UTC
 
 The second machine finished S05, S09 and S06a sooner than thought, so they are taken in first. Stack B is S05, S09, S06a (S06a was built upon S09, so S09 comes before it); stack C is S07a, S07b, S10. Checks, reviews and the number of whole runs are as before; the test lists of S06a and S07b are longer by the files that count rules, procedures, jobs and mails (the red of stack A).
+
+## Before the merge (1 January 2027)
+
+TWS1's code is in `main`, its archive is not. Changed: `gate.mjs merged`, and with it the base of the pull request and what `github` takes, asks for the commit 5a021f0f7d and the files of TWS1's code instead of the archive, and for one thing more, that no run file of another track was lost (a plain merge loses 60 in silence: tried). `merge.sh` makes the real merge from the rehearsed one. S14b holds the list of MERGE.md in seven groups of tests, K1 alone and three browser files alone, and decides what the merge left open; KWS23 goes behind TWS1's stand-in there and is measured again in S15. S07a's check names e2e/site-report.ts in the place of the deleted test. Nothing was dropped or given more time than the commands it was split from (the independent review put the folder `fleet` of packages/server-admin back, of which one file was left). S14b's gate also asks for its own KWS23 reading.
+
+Not measured: how long each group takes here; the limits are 20 minutes each, for about three to ten.

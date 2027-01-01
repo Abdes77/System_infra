@@ -28,7 +28,8 @@
 //                              its review gate then passes as owed. One step ahead may be built meanwhile;
 //                              that step's review gate waits until `github` has found the run green
 //   base                       where this track's pull request has to go now, and the commit when it is fixed
-//   merged <step>              the line "Merge: <commit>" of the report is a real merge of main with TWS1
+//   merged <step>|<commit>|all the line "Merge: <commit>" of the report, this commit, or each merge of this
+//                              branch is a real merge of main with TWS1, and took nothing of main away
 //   secondpass <step>          the code a merge changed in guards of this track was read on Fable, or is owed
 //   selftest                   all of it on made-up repositories
 import { spawnSync } from 'node:child_process';
@@ -64,6 +65,14 @@ const FOR_ALL = /^(packages\/db\/|templates\/|patches\/|contracts\/|docs\/|e2e\/
 const WHOLE = 'pnpm verify';
 /** The base of this track's draft pull request until main is merged: a branch that landed, all of it in ours. */
 const LANDED = { ref: 'claude/final-build-bundle-18-a', sha: process.env.TWS12_GATE_LANDED || '5a5a9a975084fc956b2e351d32a58b780a8891a5' };
+/**
+ * The commit that brought TWS1's code into main (pull request 359), and files that are its code. Its archive
+ * came later, with its closing documents: it says "closed", not "in main".
+ */
+const TWS1 = process.env.TWS12_GATE_TWS1 || '5a021f0f7d585dbf124af3fa33922f9ba940a6b2';
+const TWS1_CODE = ['packages/server/src/sites', 'tools/kpi/sites/kws4.mjs', 'tools/kpi/sites/kws6.mjs', 'tools/kpi/sites/cache.mjs'];
+/** Where other tracks' run files lie: a plain merge takes away in silence what this branch had deleted at its start. */
+const OTHERS = ['autobuild/steps', 'autobuild/reports', 'autobuild/failed', 'autobuild/handoff', 'autobuild/specs', 'autobuild/archive'];
 /** What ci.yml asks only of a pull request to main. */
 const REVIEWED = [['tools/checks/frozen.mjs', '--reviewed'], ['tools/checks/e2e-gate.mjs', '--reviewed']];
 
@@ -400,18 +409,36 @@ function mergeProblem(commit) {
   if (parents.length < 2) return `${commit} is no merge`;
   if (!says('merge-base', '--is-ancestor', commit, 'HEAD')) return `${commit} is not in this branch`;
   if (!says('merge-base', '--is-ancestor', parents[1], 'refs/remotes/origin/main')) return `what ${commit} merged is not in origin/main`;
-  if (!says('cat-file', '-e', `${parents[1]}:autobuild/archive/TWS1`)) return `main had no autobuild/archive/TWS1 at ${parents[1]}: TWS1 was not in it`;
-  if (!says('cat-file', '-e', 'HEAD:autobuild/archive/TWS1/plan.json')) return 'autobuild/archive/TWS1/plan.json is missing here';
+  if (!says('cat-file', '-e', `${TWS1}^{commit}`) || !says('merge-base', '--is-ancestor', TWS1, parents[1])) return `main at ${parents[1]} does not hold ${TWS1}: TWS1 was not in it`;
+  for (const at of [parents[1], commit, 'HEAD']) {
+    const gone = TWS1_CODE.filter((f) => !says('cat-file', '-e', `${at}:${f}`));
+    if (gone.length) return `TWS1's code is not whole at ${at}: ${gone.join(', ')}`;
+  }
+  const since = (filter, ...at) => git('diff', '--name-only', '--no-renames', `--diff-filter=${filter}`, '-z', parents[1], commit, '--', ...at).split('\0').filter(Boolean);
+  const lost = since('D', ...OTHERS);
+  if (lost.length) return `${commit} took ${lost.length} run files of other tracks out of main, as ${lost[0]}`;
+  const code = since('D', 'packages/server/src/sites', 'tools/kpi/sites');
+  if (code.length) return `${commit} took ${code.length} files of TWS1's code out of main, as ${code[0]}`;
+  // Git's renaming writes our plan, state and spec over those of another run, without a conflict: files
+  // that main brought new, and that are not as main has them.
+  const over = since('MT', ...OTHERS).filter((f) => !says('cat-file', '-e', `${parents[0]}:${f}`));
+  if (over.length) return `${commit} wrote over ${over.length} run files of other tracks, as ${over[0]}: git checkout ${parents[1]} -- <file>`;
   // At the very end our plan is archived too.
   if ((json('autobuild/plan.json') ?? json('autobuild/archive/TWS12/plan.json'))?.project !== 'erp-final-TWS12') return 'autobuild/plan.json is not the plan of TWS12';
-  if (json('autobuild/archive/TWS1/plan.json')?.project !== 'erp-final-TWS1') return "the archive of TWS1 does not hold TWS1's plan";
+  // The trap of the archive, once it is there: Git puts our files into it.
+  if (there('autobuild/archive/TWS1') && json('autobuild/archive/TWS1/plan.json')?.project !== 'erp-final-TWS1') return "the archive of TWS1 does not hold TWS1's plan";
   return null;
 }
 const mergeLine = (step) => /^Merge: ([0-9a-f]{40})\b/m.exec(text(`autobuild/reports/${step}.md`))?.[1] ?? null;
 
 function merged() {
   const [step] = args;
-  const commit = mergeLine(step) ?? fail(`autobuild/reports/${step}.md lacks the line "Merge: <40 characters>"`);
+  if (step === 'all') {
+    const all = mergesTo();
+    for (const m of all) { const problem = mergeProblem(m); if (problem) fail(problem); }
+    return all.length ? `${all.length} merges, each of them sound` : fail('main is not merged yet');
+  }
+  const commit = /^[0-9a-f]{40}$/.test(step ?? '') ? step : mergeLine(step) ?? fail(`autobuild/reports/${step}.md lacks the line "Merge: <40 characters>"`);
   const problem = mergeProblem(commit);
   return problem ? fail(problem) : `main with TWS1 came in by ${commit}`;
 }
@@ -422,8 +449,10 @@ const api = (path, raw = false) => {
   if (r.status !== 0) fail(`GitHub does not answer about ${path}: ${r.stderr.trim()}`);
   return raw ? r.stdout : JSON.parse(r.stdout);
 };
-const mainIsIn = (commit = 'HEAD') =>
-  git('rev-list', '--merges', '--first-parent', says('cat-file', '-e', '213ab6694f^{commit}') ? `213ab6694f..${commit}` : commit).split('\n').filter(Boolean).some((m) => mergeProblem(m) === null);
+/** The merges of this branch since it left TWS1's, newest first. */
+const mergesTo = (commit = 'HEAD') =>
+  git('rev-list', '--merges', '--first-parent', says('cat-file', '-e', '213ab6694f^{commit}') ? `213ab6694f..${commit}` : commit).split('\n').filter(Boolean);
+const mainIsIn = (commit = 'HEAD') => mergesTo(commit).some((m) => mergeProblem(m) === null);
 
 /** What GitHub says about a run, as far as it is true while the run goes on: whose it is, its commit, its base. */
 function askRun(id) {
@@ -589,7 +618,8 @@ function selftest() {
       sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-q', '--allow-empty', '-m', message]);
       return sh('git', ['rev-parse', 'HEAD']);
     };
-    const ask = (...a) => spawnSync(process.execPath, [self, ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: dir } });
+    let tws1 = 'f'.repeat(40);
+    const ask = (...a) => spawnSync(process.execPath, [self, ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: dir, TWS12_GATE_TWS1: tws1 } });
     const expect = (name, ok) => {
       console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`);
       if (!ok) failed += 1;
@@ -627,7 +657,7 @@ function selftest() {
     mkdirSync(at('.git/bin'), { recursive: true });
     write('.git/bin/gh', '#!/bin/sh\ncase "$2" in */logs) cat .git/log;; */attempts/*) cat .git/first;; */jobs*) cat .git/jobs;; */git/commits/*) cat .git/made;; *) cat .git/run;; esac\n');
     chmodSync(at('.git/bin/gh'), 0o755);
-    const withHub = (landed, ...a) => spawnSync(process.execPath, [self, ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: dir, TWS12_GATE_LANDED: landed, PATH: `${at('.git/bin')}:${process.env.PATH}` } });
+    const withHub = (landed, ...a) => spawnSync(process.execPath, [self, ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: dir, TWS12_GATE_LANDED: landed, TWS12_GATE_TWS1: tws1, PATH: `${at('.git/bin')}:${process.env.PATH}` } });
 
     phase('A', 'review', base);
     passes('a step that changed no code needs no run', 'evidence', 'A');
@@ -952,14 +982,58 @@ function selftest() {
     refused('a commit that is no merge', 'no merge', 'merged', 'A');
     commit('before');
     sh('git', ['checkout', '-q', '-b', 'other', base]);
-    write('autobuild/archive/TWS1/plan.json', { project: 'erp-final-TWS1', steps: [] });
-    const other = commit('TWS1 in main');
+    write('autobuild/reports/TWS1S01.md', 'STATUS: DONE\n');
+    const early = commit('main before TWS1');
+    const kpis = ['kws4', 'kws6', 'cache'].map((n) => `tools/kpi/sites/${n}.mjs`);
+    for (const f of ['packages/server/src/sites/store.ts', 'packages/server/src/sites/host.ts', ...kpis]) write(f, 'export {};\n');
+    const landing = commit('TWS1 in main, its archive not');
+    rmSync(at(kpis[2]));
+    const torn = commit('a main without a file of TWS1');
+    sh('git', ['reset', '-q', '--hard', landing]);
+    write('docs/other.md', 'a later track\n');
+    const other = commit('main goes on');
+    tws1 = landing;
     sh('git', ['update-ref', 'refs/remotes/origin/main', other]);
     sh('git', ['checkout', '-q', 'main']);
-    sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'merge', '-q', '--no-ff', '-m', 'merge', 'other']);
-    const mergeCommit = sh('git', ['rev-parse', 'HEAD']);
-    write('autobuild/reports/A.md', `STATUS: DONE\nMerge: ${mergeCommit}\n`);
-    passes('the real merge', 'merged', 'A');
+    const join_ = (what, change = () => {}) => {
+      sh('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', 'merge', '-q', '--no-ff', '--no-commit', what]);
+      change();
+      const made = commit('merge');
+      write('autobuild/reports/A.md', `STATUS: DONE\nMerge: ${made}\n`);
+      return made;
+    };
+    const beforeMain = sh('git', ['rev-parse', 'HEAD']);
+    const apart = () => sh('git', ['reset', '-q', '--hard', beforeMain]);
+    const reads = (f, ...a) => { const r = withHub(base, ...a); return f(r); };
+    join_(early);
+    refused('a main before TWS1 was in it', 'TWS1 was not in it', 'merged', 'A');
+    expect('with it the pull request keeps its first base', reads((r) => r.stdout.trim() === `claude/final-build-bundle-18-a ${base}`, 'base'));
+    apart();
+    sh('git', ['update-ref', 'refs/remotes/origin/main', torn]);
+    join_(torn);
+    refused("a main that lacks a file of TWS1's code", 'not whole', 'merged', 'A');
+    apart();
+    sh('git', ['update-ref', 'refs/remotes/origin/main', other]);
+    join_('other', () => rmSync(at(kpis[0])));
+    refused("a merge that lost a file of TWS1's code", 'kws4.mjs', 'merged', 'A');
+    apart();
+    join_('other', () => rmSync(at('packages/server/src/sites/host.ts')));
+    refused("a merge that lost another file of TWS1's folder", "files of TWS1's code out of main", 'merged', 'A');
+    apart();
+    join_('other', () => rmSync(at('autobuild/reports/TWS1S01.md')));
+    refused("a merge that took TWS1's reports out of main in silence", 'run files of other tracks', 'merged', 'A');
+    apart();
+    sh('git', ['update-ref', 'refs/remotes/origin/main', early]);
+    join_('other');
+    refused('a merge of what is not in origin/main', 'not in origin/main', 'merged', 'A');
+    apart();
+    sh('git', ['update-ref', 'refs/remotes/origin/main', other]);
+    sh('git', ['checkout', '-q', 'other', '--', 'packages/server/src/sites', 'tools/kpi/sites']);
+    write('autobuild/reports/A.md', `STATUS: DONE\nMerge: ${commit('copied, not merged')}\n`);
+    refused("TWS1's code without a merge", 'no merge', 'merged', 'A');
+    apart();
+    const mergeCommit = join_('other');
+    passes('the real merge, though the archive of TWS1 is not in main yet', 'merged', 'A');
     // After the merge, with main as the base.
     const head = commit('reports');
     const hub = (run_ = {}, jobs = ['static', 'verify', 'e2e'], tip = other) => {
@@ -997,6 +1071,26 @@ function selftest() {
     expect('the green run on this code counts', hub().status === 0);
     phase('H', 'review', head);
     passes('as a whole verify', 'evidence', 'H', 'verify');
+    write('autobuild/archive/TWS1/plan.json', { project: 'erp-final-TWS1', steps: [] });
+    write('autobuild/reports/A.md', `STATUS: DONE\nMerge: ${mergeCommit}\n`);
+    passes('with the archive of TWS1 there too', 'merged', 'A');
+    // A later main, in which TWS1's run files are archived. Git takes that for a renaming of ours.
+    rmSync(at('autobuild/archive/TWS1'), { recursive: true });
+    write('autobuild/reports/A.md', 'STATUS: DONE\n');
+    const mine = commit('ours before the second merge');
+    sh('git', ['checkout', '-q', 'other']);
+    sh('git', ['reset', '-q', '--hard', other]);
+    for (const f of ['plan.json', 'SPEC.md']) write(`autobuild/archive/TWS1/${f}`, f === 'plan.json' ? { project: 'erp-final-TWS1', steps: [] } : 'the spec of TWS1\n');
+    const archived = commit('TWS1 is archived');
+    sh('git', ['update-ref', 'refs/remotes/origin/main', archived]);
+    sh('git', ['checkout', '-q', 'main']);
+    const second = join_('other', () => write('autobuild/archive/TWS1/SPEC.md', 'the spec of TWS12\n'));
+    refused('a second merge that wrote our spec into the archive of TWS1', 'wrote over 1 run files', 'merged', second);
+    refused('is found among all merges', 'wrote over', 'merged', 'all');
+    sh('git', ['reset', '-q', '--hard', mine]);
+    const right = join_('other');
+    passes('a right one passes by its commit', 'merged', right);
+    expect('and with the first', ask('merged', 'all').stdout.startsWith('2 merges'));
     write('autobuild/archive/TWS1/plan.json', { project: 'erp-final-TWS12', steps: [] });
     refused("the trap: our plan in TWS1's archive", "TWS1's plan", 'merged', 'A');
 
