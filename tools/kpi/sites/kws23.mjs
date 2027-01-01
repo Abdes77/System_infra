@@ -14,7 +14,9 @@
 //     network's memory is of every age, and 95 s after, for the target is 90.
 //  3. Meanwhile, in the minute before, the 10,000 websites are put into a database by SQL. Only when
 //     both cases have ended the list is asked (./kws23-list.ts).
-//  4. Every process is ended and every database dropped, also after an error and on a signal.
+//  4. Every process is ended and every database dropped, also after an error and on a signal. When
+//     this process is killed (`SIGKILL`) the others end by themselves, and the next run drops the
+//     databases.
 //
 // The kept times of 10, 20 and 60 s run on the real clock: one that is sped up would prove nothing
 // of the network. That is why this takes longer than a minute.
@@ -94,6 +96,24 @@ function envFor(database, more, base = process.env, root = repoRoot) {
   return { ...env, ...more };
 }
 
+/**
+ * Throws unless every address of a database in `env` leads to one of this run, and there is one: a
+ * process without any takes `erp_dev` (`commandEnv` of @erp/db), which is not ours to ask.
+ */
+export function assertOwnDatabases(env) {
+  const addresses = Object.entries(env).filter(
+    ([name, value]) => name.includes('DATABASE_URL') && (value ?? '') !== '',
+  );
+  for (const [name, value] of addresses) {
+    const database = new URL(value).pathname.slice(1);
+    if (!DATABASES.includes(database)) throw new Error(`${name} leads to ${database}, not ours`);
+  }
+  // The names by which that function sees that there are addresses at all.
+  if (!env.PLATFORM_DATABASE_URL && !env.MIGRATOR_PLATFORM_DATABASE_URL) {
+    throw new Error('a process would get no database of ours and take the one of development');
+  }
+}
+
 async function freePort() {
   const server = createServer().listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -127,6 +147,7 @@ function newRun(defer, root) {
   /** Starts a file of the repository in a group of its own. */
   const start = (file, args, env) => {
     assertGoing();
+    assertOwnDatabases(env);
     const child = spawn(process.execPath, ['--import', 'tsx', file, ...args], {
       cwd: root,
       env,
@@ -207,7 +228,7 @@ async function runCase(part, database, { run, defer, root }) {
   // As a local stack starts it: the addresses of the client role alone, and no secret of another app.
   const env = envFor(database, shared);
   const instances = ports.map((port) =>
-    run.start('apps/site/server/index.ts', [], { ...env, ...siteEnv(env), PORT: `${port}` }),
+    run.start('tools/kpi/sites/kws23-site.ts', [], { ...env, ...siteEnv(env), PORT: `${port}` }),
   );
   const child = run.start(
     'tools/kpi/sites/kws23-case.ts',

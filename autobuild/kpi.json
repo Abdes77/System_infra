@@ -789,12 +789,12 @@
   },
   "KWS23": {
     "value": {
-      "oneS": 68.1,
-      "allS": 67.4,
-      "listP95Ms": 21.5
+      "oneS": 67.2,
+      "allS": 66.7,
+      "listP95Ms": 18.7
     },
     "target": "from a stop to the last page at most 90 s, one website and all, behind the stand-in of the network's cache; list of 10,000 websites p95 at most 300 ms",
     "pass": true,
-    "detail": "one: last page 68.1 s after the answer (middle 54.9 s), 50 websites with 200 addresses, 39640 pages before it, 38277 of them out of the network's memory, 157902 answers in all, 13 pages again after a 404; the 50 websites beside them were served 79014 pages; all: last page 67.4 s after the answer (middle 57.1 s), 100 websites with 400 addresses, 39632 pages before it, 38272 of them out of the network's memory, 156577 answers in all, 0 pages again after a 404; list: p95 21.5 ms over 400 calls, 4 at a time, 16 filters, slowest call 46.4 ms, slowest first call of a filter 46.4 ms, slowest filter live (p95 33.9 ms); load before the start 1.73, 177 s in all"
+    "detail": "one: last page 67.2 s after the answer (middle 54 s), 50 websites with 200 addresses, 39644 pages before it, 38277 of them out of the network's memory, 158125 answers in all, 12 pages again after a 404; the 50 websites beside them were served 79126 pages; all: last page 66.7 s after the answer (middle 56.7 s), 100 websites with 400 addresses, 39630 pages before it, 38277 of them out of the network's memory, 156572 answers in all, 0 pages again after a 404; list: p95 18.7 ms over 400 calls, 4 at a time, 16 filters, slowest call 46.8 ms, slowest first call of a filter 46.8 ms, slowest filter all (p95 22.9 ms); load before the start 1.81, 177 s in all"
   }
 }

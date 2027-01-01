@@ -58,7 +58,8 @@ export function notebook() {
 }
 
 const sum = (list, what) => list.reduce((total, one) => total + one[what], 0);
-const round = (value, digits = 1) => Number(value.toFixed(digits));
+/** To a tenth, and up: 90.04 s is not "at most 90". */
+const round = (value) => Math.ceil(Number((value * 10).toFixed(6))) / 10;
 
 /**
  * The sums of one case. `notes`: of every address; `stops`: `{ site, at }`, the time the procedure

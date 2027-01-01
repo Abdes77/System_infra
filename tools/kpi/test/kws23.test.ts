@@ -4,7 +4,7 @@
 // site app, the staff app, the database) is not run here.
 import { describe, expect, it } from 'vitest';
 import { KEPT_HEADERS, KEPT_MINUTE_HEADERS } from '../../../packages/server/src/sites/headers.ts';
-import { DATABASES, kpi, parseArgs } from '../sites/kws23.mjs';
+import { assertOwnDatabases, DATABASES, kpi, parseArgs } from '../sites/kws23.mjs';
 import { keptFor, networkMemory } from '../sites/kws23-cache.mjs';
 import { judge, LIST_CALLS, notebook, sumList, sumStops } from '../sites/kws23-judge.mjs';
 import { FILTERS, listTurns, misfits, PLAN_SQL } from '../sites/kws23-list-plan.mjs';
@@ -100,6 +100,16 @@ describe('the stand-in of the network', () => {
     expect(await get('/off')).toBe('502 MISS');
   });
 
+  it('keeps the old page for errors when an answer that may not be kept came between', async () => {
+    const { clock, app, get } = stand();
+    await get();
+    clock.now = 60_000;
+    app.answer = { status: 429, headers: {}, body: '' };
+    expect(await get()).toBe('429 MISS');
+    app.answer = new Error('gone');
+    expect(await get()).toBe('200 STALE');
+  });
+
   it.each([
     ['without the header', 200, {}],
     ['with no-store', 200, { 'vercel-cdn-cache-control': 'no-store' }],
@@ -117,7 +127,7 @@ describe('the stand-in of the network', () => {
 describe('the sums of a stop', () => {
   const S = 1_000;
   /**
-   * Two websites that are asked every second from -100 s to 95 s. Staff stop `gone` at 0; its page
+   * Two websites that are asked every second from -600 s to 95 s. Staff stop `gone` at 0; its page
    * is seen for `seen` seconds more. `change` alters one answer: by its website and second.
    */
   function visits(
@@ -156,6 +166,15 @@ describe('the sums of a stop', () => {
     expect(sums.goingPages).toBe(2 * 696);
     // A page that was there before the procedure answered counts for nothing after it.
     expect(sumStops({ ...visits(3), stops: [{ site: 'gone', at: 4 * S }] }).worstS).toBe(0);
+  });
+
+  it('rounds up, so that nothing past the target is the target', () => {
+    const late = (site: string, second: number) =>
+      site === 'gone' && second === 90 ? { at: 90_010 } : null;
+    const sums = sumStops(visits(90, late));
+    expect(sums.worstS).toBe(90.1);
+    expect(judge({ one: sums }, { seconds: 1, loadBefore: '0' }).pass).toBe(false);
+    expect(sumStops(visits(90)).worstS).toBe(90);
   });
 
   it('takes each website from its own answer, and the worst of them', () => {
@@ -368,5 +387,22 @@ describe('the arguments', () => {
 
   it('touches databases of its own name only', () => {
     expect(DATABASES.every((name: string) => /^kws23_[a-z_]+$/.test(name))).toBe(true);
+  });
+
+  it('starts nothing that would ask another database', () => {
+    const at = (name: string) => `postgres://erp_client:x@localhost:5432/${name}`;
+    const own = { PLATFORM_DATABASE_URL: at('kws23_one'), TENANT_DATABASE_URL: at('kws23_one') };
+    expect(() => assertOwnDatabases({ ...own, CLIENT_TENANT_DATABASE_URL: '' })).not.toThrow();
+    expect(() => assertOwnDatabases({ ...own, TENANT_DATABASE_URL_B: at('erp_test') })).toThrow(
+      /TENANT_DATABASE_URL_B leads to erp_test/,
+    );
+    // Each of these would fall back to erp_dev.
+    for (const none of [
+      {},
+      { PLATFORM_DATABASE_URL: undefined, TENANT_DATABASE_URL: undefined },
+      { PLATFORM_DATABASE_URL: '', CLIENT_PLATFORM_DATABASE_URL: at('kws23_one') },
+    ]) {
+      expect(() => assertOwnDatabases(none)).toThrow(/the one of development/);
+    }
   });
 });

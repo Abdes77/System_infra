@@ -7,7 +7,8 @@
 //    Without that header, without `max-age`, with `no-store` or `private`, with a cookie, or with a
 //    status the network keeps none of, nothing is kept.
 //  - `stale-if-error`: when the app answers 5xx or not at all, the kept answer is shown for so many
-//    seconds more.
+//    seconds more. An answer that may not be kept does not take the place of the one that is: the
+//    documents leave it open, and so an old page is seen the longest.
 //  - Each question that finds nothing goes to the next instance, one after the other. Two at the
 //    same time both go, and the one that ends last is kept: the less kind of the two ways.
 //
@@ -62,8 +63,6 @@ export function networkMemory({ ask, now = () => performance.now() }) {
     if (freshMs > 0 && KEPT_STATUS.has(answer.status) && !answer.headers['set-cookie']) {
       const freshUntil = now() + freshMs;
       entries.set(key, { answer, freshUntil, onErrorUntil: freshUntil + onErrorMs });
-    } else {
-      entries.delete(key);
     }
     return { ...answer, from: 'MISS' };
   };
