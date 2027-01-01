@@ -9953,7 +9953,12 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   returning `again` until done. Each row is written once through its `commandId` (claimed in
   `tenant.command_log` in the row's own transaction; ids already there are skipped), progress goes
   through `commitChange(ctx.db, …)` and only the final commit through `ctx.commit`. It pauses
-  900 s while the billing stage is `restricted` or `shut`. The restore step `records.imports.stop`
+  900 s while the billing stage is `restricted` or `shut`. Each slice asks `records.count` again, with
+  the records counted at that moment (`countRecords` of `usage-sweep.ts`): the start reserves nothing, so
+  several starts can pass that do not fit together. What fits is taken; the first row after it that would
+  create a record ends the import `failed` with `quota_exceeded`, the place it stood at (`done`) and the
+  counts of what was written. The slices of a workspace run one at a time, so an import passes the limit by
+  no more than what others write during one slice. The restore step `records.imports.stop`
   (`packages/server-admin/src/restore/swap.ts`) fails every import a restore leaves `queued` or
   `running` and deletes its chunks. The daily job `records.import.sweep` (feature `core`) fails an
   import unfinished after 7 days, deletes every import's chunks after 7 days and the import row 30

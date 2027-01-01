@@ -32,9 +32,12 @@ import {
   sweepImports,
 } from '../../src/jobs/records-import-sweep.ts';
 import { BULK_BATCH_ROWS, SLICE_MS } from '../../src/limits/bulk.ts';
+import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { writeCommandRow } from '../../src/procedures/csv-import.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
+import { measureTenantUsage } from '../../src/usage-sweep.ts';
+import { setLimits } from '../email/tenant-support.ts';
 import { casesEnded, it } from '../isolation/cases.ts';
 import {
   AMOUNT,
@@ -533,6 +536,140 @@ describe("records.import: the importer's present rights", () => {
     expect(await stateOf(during)).toMatchObject({ status: 'cancelled', next_row: 0, chunks: 0 });
     expect(await dealCount('Midcancel')).toBe(4);
   });
+});
+
+describe('records.import: the quota records.count', () => {
+  /** The live records of the workspace, of every type, as `limits.measure` counts them. */
+  const live = async () => (await measureTenantUsage(ws.tenantId)).records;
+  let before: QuotaUsageCache;
+  /** Room for `room` records more, in `enforce` unless told; the starts see the same measured use. */
+  async function roomFor(room: number, enforce: 0 | 1 = 1): Promise<number> {
+    const limit = (await live()) + room;
+    await setLimits(ws.tenantId, { 'records.count': limit, 'limits.enforce': enforce });
+    freshApp();
+    before = setQuotaUsage(quotaUsageCache());
+    return limit;
+  }
+  afterEach(async () => {
+    await setLimits(ws.tenantId, { 'records.count': null, 'limits.enforce': null });
+    freshApp();
+    setQuotaUsage(before);
+  });
+  /** Its requests read the limits as they are now: the state of a workspace is cached 30 s per app. */
+  const freshApp = () => {
+    app = testApp({ usage: async () => {} });
+  };
+  const reasonAt = (row: number) => ({ row, field: null, message: 'quota_exceeded' });
+
+  it('imports started together end at the limit: what fits is taken, the rest is left with the reason', async () => {
+    const limit = await roomFor(10);
+    const admin = ws.members.admin;
+    // Each fits alone, and nothing is written yet, so each may start.
+    const ids: string[] = [];
+    for (const tag of ['Quota A', 'Quota B', 'Quota C'])
+      ids.push(await start(admin, deals(7, tag)));
+    expect(await runAll()).toEqual(['done', 'done', 'done']);
+    expect(await live()).toBe(limit);
+    const states = await Promise.all(ids.map((id) => stateOf(id)));
+    expect(states.filter((s) => s?.status === 'done')).toMatchObject([{ next_row: 7, created: 7 }]);
+    const failed = states.filter((s) => s?.status === 'failed');
+    expect(failed.map((s) => s?.created).sort()).toEqual([0, 3]);
+    for (const s of failed) {
+      expect(s).toMatchObject({
+        // Everything before its place was taken, nothing after it.
+        next_row: s?.created,
+        updated: 0,
+        failed: 0,
+        errors: [reasonAt(Number(s?.created) + 2)],
+        chunks: 0,
+      });
+    }
+    // The importer reads the same.
+    const partly = ids[states.findIndex((s) => s?.created === 3)];
+    const told = await call(admin, 'records.importStatus', { importId: partly });
+    expect(told.data).toMatchObject({ status: 'failed', rows: 7, done: 3, created: 3, failed: 0 });
+  }, 30_000);
+
+  it('asks again at every slice: room that others took meanwhile ends it in the middle', async () => {
+    smallSlices();
+    await roomFor(10);
+    const id = await start(ws.members.admin, deals(10, 'Quota S'));
+    expect(await runImport(contextOf({ importId: id }), opts)).toEqual({
+      again: { afterSeconds: 0 },
+    });
+    expect(await dealCount('Quota S')).toBe(4);
+    for (let i = 0; i < 4; i += 1) {
+      const values = {
+        [NAME]: `Quota other ${i}`,
+        [STAGE]: 'lead',
+        [AMOUNT]: { amount: 100, currency: 'EUR' },
+      };
+      const made = await call(ws.members.sales, 'records.create', { typeId: DEAL, values });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+    }
+    expect((await runAll()).at(-1)).toBe('done');
+    expect(await dealCount('Quota S')).toBe(6);
+    expect(await stateOf(id)).toMatchObject({
+      status: 'failed',
+      next_row: 6,
+      created: 6,
+      errors: [reasonAt(8)],
+      chunks: 0,
+    });
+  }, 30_000);
+
+  it('a full workspace: rows that change a record go on, a faulty row takes no room, the first new one ends it', async () => {
+    const admin = ws.members.admin;
+    const seed = await start(admin, deals(2, 'Quota U'));
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(seed)).toMatchObject({ status: 'done' });
+    const ids = (await dealsNamed('Quota U')).map((d) => d.id);
+    await roomFor(2);
+    const file = [
+      'id,name,stage',
+      `${ids[0]},Quota U first,lead`,
+      ',Quota N 0,no-such-stage',
+      ',Quota N 1,lead',
+      ',Quota N 2,lead',
+      `${ids[1]},Quota U second,lead`,
+      ',Quota N 3,lead',
+      `${ids[1]},Quota U third,lead`,
+    ].join('\r\n');
+    // Its start sees the use of before: two rows more than there is room for would be refused there.
+    await setLimits(ws.tenantId, { 'limits.enforce': 0 });
+    freshApp();
+    const id = await start(admin, `${file}\r\n`, 'upsert');
+    await setLimits(ws.tenantId, { 'limits.enforce': 1 });
+    freshApp();
+    expect(await runAll()).toEqual(['done']);
+    const state = await stateOf(id);
+    expect(state).toMatchObject({
+      status: 'failed',
+      next_row: 5,
+      created: 2,
+      updated: 2,
+      failed: 1,
+    });
+    expect(state?.errors[0]).toEqual(reasonAt(7));
+    expect(state?.errors[1]).toMatchObject({ row: 3 });
+    expect((await dealsNamed('Quota U')).map((d) => d.data[NAME]).sort()).toEqual([
+      'Quota U first',
+      'Quota U second',
+    ]);
+    expect(await dealCount('Quota N')).toBe(2);
+  }, 30_000);
+
+  it('limits that only observe, and a workspace without the limit, take every row', async () => {
+    await roomFor(1, 0);
+    const observed = await start(ws.members.admin, deals(3, 'Quota O'));
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(observed)).toMatchObject({ status: 'done', created: 3 });
+    await setLimits(ws.tenantId, { 'records.count': null, 'limits.enforce': 1 });
+    freshApp();
+    const free = await start(ws.members.admin, deals(3, 'Quota F'));
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(free)).toMatchObject({ status: 'done', created: 3 });
+  }, 30_000);
 });
 
 describe('records.import: every row once', () => {

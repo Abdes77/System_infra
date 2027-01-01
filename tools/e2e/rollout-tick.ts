@@ -16,7 +16,7 @@ import { realpathSync } from 'node:fs';
 import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { type Env, loadDbEnv } from '../../packages/db/src/env.ts';
+import { commandEnv, type Env, loadDbEnv } from '../../packages/db/src/env.ts';
 
 /** The only database this may work on. */
 export const DATABASE = 'erp_e2e';
@@ -32,17 +32,26 @@ export function refusal(rolloutId: string | undefined, env: Env): string | null 
   return databaseRefusal(env);
 }
 
-/** The part of `refusal` that is known before the id is. */
+/** Every address the tick would connect to with this environment. */
+function addressesOf(env: Env): string[] {
+  const admin = loadDbEnv('admin', env);
+  // The check after a wave also asks the queue, when its URL is set.
+  const queue = env.DISPATCH_TENANT_DATABASE_URL ? loadDbEnv('dispatch', env) : null;
+  return [
+    admin.platformUrl,
+    ...Object.values(admin.tenantUrls),
+    ...Object.values(queue?.tenantUrls ?? {}),
+  ];
+}
+
+/**
+ * The part of `refusal` that is known before the id is. What is named has to be right, and so has
+ * what the product makes of it: it reads `commandEnv`, which takes the `dev` databases instead where
+ * only some of the addresses are named.
+ */
 function databaseRefusal(env: Env): string | null {
   try {
-    const admin = loadDbEnv('admin', env);
-    // The check after a wave also asks the queue, when its URL is set.
-    const queue = env.DISPATCH_TENANT_DATABASE_URL ? loadDbEnv('dispatch', env) : null;
-    const urls = [
-      admin.platformUrl,
-      ...Object.values(admin.tenantUrls),
-      ...Object.values(queue?.tenantUrls ?? {}),
-    ];
+    const urls = [...addressesOf(env), ...addressesOf(commandEnv(undefined, env))];
     return urls.every((url) => new URL(url).pathname === `/${DATABASE}`)
       ? null
       : `this works on the database ${DATABASE} only`;

@@ -829,6 +829,7 @@
         },
         "reason": {
           "no_access": "You no longer have access to this list.",
+          "quota_exceeded": "This workspace has reached its record limit. The rows taken until then stay; the others were not imported.",
           "not_found": "This list no longer exists.",
           "forbidden": "You may no longer import into this list.",
           "match_unavailable": "On a list of this size, records cannot be found by the match field.",

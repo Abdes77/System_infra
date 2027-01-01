@@ -32,6 +32,23 @@ describe('the upgrade tick of the browser tests', () => {
     expect(refusal(id, further)).toBe(`this works on the database ${DATABASE} only`);
   });
 
+  it('refuses where the product would work on another database than the one that is named', () => {
+    // With the staff's addresses alone the product takes those of the `dev` target (`commandEnv`).
+    const staffOnly = Object.fromEntries(
+      Object.entries(e2e).filter(([name]) => name.startsWith('ADMIN_')),
+    );
+    expect(Object.keys(staffOnly)).toEqual(
+      expect.arrayContaining(['ADMIN_PLATFORM_DATABASE_URL', 'ADMIN_TENANT_DATABASE_URL']),
+    );
+    expect(refusal(id, staffOnly)).toBe(`this works on the database ${DATABASE} only`);
+    // One address more by which the product knows that it is told where to work.
+    const told = {
+      ...staffOnly,
+      MIGRATOR_PLATFORM_DATABASE_URL: e2e.MIGRATOR_PLATFORM_DATABASE_URL,
+    };
+    expect(refusal(id, told)).toBeNull();
+  });
+
   it('refuses without connections, and without the id of one upgrade', () => {
     const none = `the connections to the database ${DATABASE} are not set`;
     expect(refusal(id, {})).toBe(none);
