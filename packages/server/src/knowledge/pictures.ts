@@ -19,6 +19,10 @@
 // (`REMOVALS` of the tenant restore, docs/DECISIONS.md KR3-18). The row holds the picture's hash no
 // longer, so the same bytes can have a new row at once.
 //
+// A tenant restore brings rows back whose bytes went meanwhile. The same job runs once for each restore
+// (`tenant.restore.applied`), asks the store once for each picture that is shown or hidden, and clears
+// away those it says are not there (`checkRestored`).
+//
 // Every write here holds the tenant's knowledge lock (`lockActiveItems`), under which the pictures
 // are counted. Audit rows and events carry ids and states only.
 import {
@@ -36,6 +40,14 @@ import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '../adapters/object-store.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
 import { lockActiveItems } from './items.ts';
+import {
+  CLEARED,
+  CLEARED_COLUMNS,
+  clearLostPictures,
+  GONE_COLUMNS,
+  NAMES_PICTURE,
+  REMOVED,
+} from './public-pages-restore.ts';
 
 /** The kind of a picture's row of `tenant.file_objects`. No reader hands one out by its id. */
 export const PICTURE_FILE_KIND = 'knowledge_image';
@@ -43,9 +55,6 @@ export const PICTURE_FILE_KIND = 'knowledge_image';
 export const PICTURE_FILE_NAME = 'picture.webp';
 /** A tenant shows at most this many pictures of its website. */
 export const MAX_WEBSITE_PICTURES = 60;
-/** What `object_key` says of a picture whose file is gone or about to go. */
-const REMOVED = 'removed';
-const CLEARED = 'cleared';
 /** The job that removes the files; also run once a day for those whose event was lost. */
 export const KNOWLEDGE_PICTURES_CLEAR_JOB = 'knowledge.pictures.clear';
 /** The audit action of that job's change: the one that deletes rows (`REMOVALS`). */
@@ -53,8 +62,12 @@ export const PICTURES_CLEAR_ACTION = 'knowledge.pictures.clear';
 export const PICTURES_CLEAR_EVERY_SECONDS = 86_400;
 /** Pictures one event, and one change of the job, names. */
 export const CLEAR_PAGE = 100;
-/** Objects removed at the same time. */
-const REMOVE_CONCURRENCY = 8;
+/** The event of the swap of a tenant restore (`@erp/server-admin`, which this package cannot import). */
+export const RESTORE_APPLIED = 'tenant.restore.applied';
+/** Pictures the store is asked for between two looks at the clock, after a restore. */
+export const CHECK_PAGE = 40;
+/** Objects removed, or asked for, at the same time. */
+const STORE_CONCURRENCY = 8;
 /** After this much of its 20 s a run starts no further page. */
 const CLEAR_WITHIN_MS = 10_000;
 /** Pictures a person is shown in one list. */
@@ -104,12 +117,6 @@ export async function droppedPicture(
   );
   return row?.id ?? null;
 }
-
-const GONE_COLUMNS = `hidden = true, alt = null, page_url = null, version = i.version + 1,
-  updated_at = now()`;
-/** The hash of a cleared row is that of its id: the picture's own is free again. */
-const CLEARED_COLUMNS = `${GONE_COLUMNS}, object_key = '${CLEARED}',
-  sha256 = encode(sha256(convert_to(i.id::text, 'UTF8')), 'hex')`;
 
 /** Clears one shown picture away for another; its file goes by the job (`clearEvents`). */
 export async function clearPicture(tx: TenantWriteTx, id: string): Promise<void> {
@@ -349,8 +356,8 @@ async function toClear(
   return rows.map(({ id }) => id);
 }
 
-/** Removes the objects, a few at a time; answers those the store failed at, and its first error. */
-async function removeObjects(store: ObjectStore, tenantId: string, ids: readonly string[]) {
+/** Does the work for each file, a few at a time; answers those it failed at, and its first error. */
+async function eachFile(ids: readonly string[], work: (fileId: string) => Promise<void>) {
   const failed: string[] = [];
   let error: unknown;
   let next = 0;
@@ -358,14 +365,14 @@ async function removeObjects(store: ObjectStore, tenantId: string, ids: readonly
     while (next < ids.length) {
       const fileId = ids[next++] as string;
       try {
-        await store.remove({ tenantId, fileId });
+        await work(fileId);
       } catch (reason) {
         error ??= reason;
         failed.push(fileId);
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(REMOVE_CONCURRENCY, ids.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(STORE_CONCURRENCY, ids.length) }, worker));
   return { failed, error };
 }
 
@@ -399,12 +406,116 @@ function clearedChange(ctx: JobContext, ids: readonly string[]): Change<number> 
   };
 }
 
+// ---------- after a tenant restore ----------
+
+const NO_ID = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * After which picture a run that follows a restore goes on: from the first one for the restore's own
+ * event, else where the run before it stopped. Null: the event is no restore's.
+ */
+function restoredAfter(event: JobContext['event']): string | null {
+  if (event?.topic === RESTORE_APPLIED) return NO_ID;
+  const payload = event?.payload;
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  const { restoredAfter: after } = payload as Record<string, unknown>;
+  return typeof after === 'string' && UUID.test(after) ? after : null;
+}
+
+/** The tenant's next pictures that are shown or only hidden, by their ids. */
+async function picturesAfter(db: TenantDb, after: string): Promise<string[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select id::text from tenant.knowledge_images
+        where tenant_id = $1::uuid and id > $2::uuid
+          and object_key not in ('${REMOVED}', '${CLEARED}')
+        order by id limit ${CHECK_PAGE}`,
+      [tx.tenantId, after],
+    ),
+  );
+  return rows.map(({ id }) => id);
+}
+
+/**
+ * Clears away the pictures `ids`, whose files are not there; their rows go by the job's own event.
+ * `next`: the picture after which another run goes on, null when all were asked for.
+ */
+function lostChange(
+  ctx: JobContext,
+  ids: readonly string[],
+  next: string | null,
+): Change<string[]> {
+  return {
+    actor: ctx.actor,
+    action: 'knowledge.pictures.lost',
+    object: { kind: 'knowledge_image', id: ctx.tenantId },
+    authorize: async () => {},
+    validate: async (tx) => {
+      // The sources, their pages, the knowledge lock: the order at the head of ./profile.ts.
+      await tx.query(
+        `select id from tenant.knowledge_sources
+          where tenant_id = $1::uuid and kind = 'website' order by created_at, id for share`,
+        [tx.tenantId],
+      );
+      await tx.query(
+        `select p.url_hash from tenant.knowledge_crawl_pages p
+          where p.tenant_id = $1::uuid and ${NAMES_PICTURE}
+          order by p.source_id, p.url_hash for update`,
+        [tx.tenantId, [...ids]],
+      );
+      await lockActiveItems(tx);
+    },
+    apply: (tx) => clearLostPictures(tx, ids),
+    audit: (cleared) => ({ fileIds: cleared, state: CLEARED }),
+    events: (cleared) => [
+      { topic: KNOWLEDGE_PICTURES_CLEARED, payload: { fileIds: cleared } },
+      ...clearEvents(cleared),
+      ...(next === null ? [] : [jobEvent(KNOWLEDGE_PICTURES_CLEAR_JOB, { restoredAfter: next })]),
+    ],
+  };
+}
+
+/**
+ * Asks the store once for each picture a restore may have brought back without its bytes. Only its
+ * clear answer that there is no such object counts: with an error nothing of the run is written, and
+ * the run fails with it, so it is tried again later and ends with the attempts of the job. What is
+ * left after its time is another event, written in the same change: no picture is asked for twice.
+ */
+async function checkRestored(
+  ctx: JobContext,
+  store: ObjectStore,
+  from: string,
+  started: number,
+): Promise<void> {
+  const lost: string[] = [];
+  let after = from;
+  for (;;) {
+    const ids = await picturesAfter(ctx.db, after);
+    const { failed, error } = await eachFile(ids, async (fileId) => {
+      const ref = { tenantId: ctx.tenantId, fileId };
+      if ((await store.stat(ref)) !== null) return;
+      // Asked in the other way too: of a bucket that is not there `stat` answers the same.
+      if ((await store.readRange({ ...ref, from: 0, to: 1 })) === null) lost.push(fileId);
+    });
+    if (failed.length > 0) throw error;
+    const isOver = ids.length < CHECK_PAGE;
+    after = ids.at(-1) ?? after;
+    const isPaused = performance.now() - started > CLEAR_WITHIN_MS || lost.length >= CLEAR_PAGE;
+    if (!isOver && !isPaused) continue;
+    if (isOver && lost.length === 0) return;
+    if (ctx.signal.aborted) throw new Error(`${ctx.job}: run cut off`);
+    await ctx.commit(lostChange(ctx, lost.sort(), isOver ? null : after));
+    return;
+  }
+}
+
 /**
  * The handler of `knowledge.pictures.clear`: removes the objects of the pictures the event names, or
  * in the daily run of all that were left behind, then writes that they are gone. Only for pictures
  * of the job's own tenant that nothing shows and nobody could show again. An object the store fails
  * to remove keeps its rows, and the run fails with the store's error once the others are done, so it
- * is tried again. A second run finds nothing.
+ * is tried again. A second run finds nothing. After a tenant restore it looks for the pictures whose
+ * bytes are gone instead (`checkRestored`).
  */
 export async function clearPictures(
   ctx: JobContext,
@@ -415,6 +526,8 @@ export async function clearPictures(
   const store = (options.store ?? objectStore)();
   // Nothing was ever stored without one; the daily run finds what is left once there is one again.
   if (store === null) return;
+  const restored = restoredAfter(ctx.event);
+  if (restored !== null) return checkRestored(ctx, store, restored, started);
   const failed: string[] = [];
   let error: unknown;
   for (let page = 0; ; page += 1) {
@@ -426,7 +539,9 @@ export async function clearPictures(
     }
     const ids = await toClear(ctx, named, failed);
     if (ids.length === 0) break;
-    const removal = await removeObjects(store, ctx.tenantId, ids);
+    const removal = await eachFile(ids, (fileId) =>
+      store.remove({ tenantId: ctx.tenantId, fileId }),
+    );
     error ??= removal.error;
     failed.push(...removal.failed);
     const gone = ids.filter((id) => !removal.failed.includes(id));

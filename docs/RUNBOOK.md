@@ -2841,6 +2841,8 @@ A picture that was there and is gone: `knowledge.picture.hide` and `knowledge.pi
 
 The files go by the job `knowledge.pictures.clear`. While the object store fails, the job fails and is tried again, and the rows stay: `tenant.file_objects` of kind `knowledge_image` without `deleted_at` whose picture has `object_key` `removed` or `cleared`, or no row at all, are still to go. The daily run takes them once the store answers.
 
+After a tenant restore the same job looks once for pictures that came back without their file: `knowledge.pictures.lost` in the audit log names those it cleared away, and the next reading of the website stores them again. If the store failed until the attempts of that job ended, such pictures stay in the list as broken; a person can remove them, or staff run the failed job again.
+
 ## Dated parts: the hourly warnings
 
 The admin cron route looks at the parts of `tenant.outbox_v2` and `tenant.audit_log_v2` once per

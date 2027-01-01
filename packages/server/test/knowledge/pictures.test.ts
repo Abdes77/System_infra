@@ -2,7 +2,10 @@
 // (TWS11S06b; docs/design/part-45.md section 6): what is listed, hidden, shown again and removed,
 // the limit of 60, and `knowledge.pictures.clear`: cut off between object and row, twice at once, with
 // a store that fails, without the event, with the knowledge features off, and with ids of
-// another tenant. The job that brings pictures in is brand-pictures.test.ts.
+// another tenant. After a tenant restore (TWS11S09c) the same job asks the store for each picture that
+// came back: whose file is gone is cleared away and stored anew by the next reading. The restore itself
+// is packages/server-admin/test/restore/knowledge-ways-replay.test.ts; here its rows are put back by
+// SQL. The job that brings pictures in is brand-pictures.test.ts.
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +19,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { OBJECT_FILE_KINDS, readFile } from '../../src/adapters/files.ts';
 import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
 import { registerServerJobs } from '../../src/index.ts';
+import type { PictureCandidate } from '../../src/knowledge/brand.ts';
+import { runKnowledgePictures } from '../../src/knowledge/brand-pictures.ts';
 import {
+  CHECK_PAGE,
   CLEAR_PAGE,
   clearEvents,
   clearPicture,
@@ -27,9 +33,32 @@ import {
   MAX_LISTED,
   MAX_WEBSITE_PICTURES,
   PICTURE_FILE_KIND,
+  RESTORE_APPLIED,
   removePicture,
 } from '../../src/knowledge/pictures.ts';
-import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+import { saveProfile } from '../../src/knowledge/profile.ts';
+import { readKnowledge } from '../../src/knowledge/read.ts';
+import { websiteReader } from '../../src/knowledge/readers.ts';
+import { pngOfRaster, quarters } from '../images/files.ts';
+import {
+  at,
+  closeSites,
+  jobContext,
+  page,
+  read,
+  readAgain,
+  readingTenant,
+  serve,
+  website,
+} from './reading-support.ts';
+import {
+  asMigrator,
+  inChange,
+  type KnowledgeTenant,
+  knowledgeTenant,
+  putBackLater,
+  rows,
+} from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -46,7 +75,8 @@ beforeEach(() => {
   vi.stubEnv('FILES_DIR', objects);
   vi.stubEnv('FILES_S3_BUCKET', '');
 });
-afterEach(() => {
+afterEach(async () => {
+  await closeSites();
   resetJobs();
   vi.unstubAllEnvs();
   rmSync(objects, { recursive: true, force: true });
@@ -126,7 +156,12 @@ const eventsOf = (t: KnowledgeTenant) =>
   );
 
 /** The job's context: for an event with this payload, or without one as its schedule starts it. */
-function context(t: KnowledgeTenant, payload?: Json, signal?: AbortSignal): JobContext {
+function context(
+  t: KnowledgeTenant,
+  payload?: Json,
+  signal?: AbortSignal,
+  topic = 'job.knowledge.pictures.clear',
+): JobContext {
   const id = newId();
   return {
     job: 'knowledge.pictures.clear',
@@ -136,11 +171,7 @@ function context(t: KnowledgeTenant, payload?: Json, signal?: AbortSignal): JobC
     signal: signal ?? new AbortController().signal,
     db: t.db,
     actor: { userId: null, staffId: null, requestId: `job:clear-test-${id}` },
-    ...(payload === undefined
-      ? {}
-      : {
-          event: { id, topic: 'job.knowledge.pictures.clear', payload, createdAt: new Date() },
-        }),
+    ...(payload === undefined ? {} : { event: { id, topic, payload, createdAt: new Date() } }),
     idempotencyKey: `knowledge.pictures.clear:${id}`,
     commit: (change) => commitChange(t.db, change),
   };
@@ -547,5 +578,296 @@ describe('the job that removes the files', () => {
     expect(events.map((page) => page.length)).toEqual([CLEAR_PAGE, CLEAR_PAGE, 1]);
     expect(events.flat()).toEqual(many);
     expect(clearEvents([])).toEqual([]);
+  });
+});
+
+describe('after a tenant restore', () => {
+  type Stat = ObjectStore['stat'];
+  const NO_STAT: Stat = () => Promise.reject(new Error('store_failed'));
+  /** The job for the event of the swap; `stat`: how the store answers instead. */
+  const afterRestore = (t: KnowledgeTenant, stat?: Stat) =>
+    clearPictures(context(t, { runId: newId() }, undefined, RESTORE_APPLIED), {
+      store: () => ({ ...store(), ...(stat === undefined ? {} : { stat }) }),
+    });
+  /** The jobs its changes queued, from the `from`th event on. */
+  const queued = async (t: KnowledgeTenant, from = 0) =>
+    (await eventsOf(t))
+      .slice(from)
+      .filter(({ topic }) => topic === 'job.knowledge.pictures.clear')
+      .map(({ payload }) => payload);
+  const lostRows = async (t: KnowledgeTenant) =>
+    (await auditOf(t)).filter(({ action }) => action === 'knowledge.pictures.lost');
+  const keyOf = (t: KnowledgeTenant, id: string) =>
+    imagesOf(t).then((all) => all.find((row) => row.id === id)?.object_key);
+
+  /** The pictures and pages as they are; the answer puts them back, as a restore does, and no file. */
+  async function snapshot(t: KnowledgeTenant): Promise<() => Promise<void>> {
+    const putBack = await putBackLater(t, ['knowledge_images', 'knowledge_crawl_pages']);
+    return () =>
+      putBack((tx) =>
+        tx.query('update tenant.file_objects set deleted_at = null where tenant_id = $1::uuid', [
+          tx.tenantId,
+        ]),
+      );
+  }
+
+  it('a picture whose file is gone is cleared away and no logo, and the next reading stores it again', async () => {
+    const t = await readingTenant();
+    const text = 'We lay and mend roofs in and around Example Town for homes and shops. '.repeat(4);
+    await serve({
+      '/': page([text, '<img src="/roof.png">']),
+      '/roof.png': {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+        body: pngOfRaster(quarters(420, 400)),
+      },
+    });
+    const sourceId = await website(t);
+    const loadPictures = async () => {
+      const ctx = jobContext(t, 'knowledge.pictures', { sourceId });
+      while ((await runKnowledgePictures(ctx)) !== undefined);
+    };
+    await read(t, sourceId);
+    await loadPictures();
+    const [first] = await listPictures(t.db);
+    const id = first?.id as string;
+    await saveProfile(t.db, t.actor(), { logoId: { value: id, from: 'person' } });
+    const logo = async () => {
+      const { profile } = await readKnowledge(t.db, websiteReader, { profile: true });
+      return profile?.logoId?.value;
+    };
+    expect([first?.hidden, await has(t, id), await logo()]).toEqual([false, true, id]);
+
+    const putBack = await snapshot(t);
+    await remove(t, id);
+    await clearPictures(context(t, { fileIds: [id] }));
+    await putBack();
+    // Shown again, without its bytes.
+    expect([(await listPictures(t.db)).length, await has(t, id), await logo()]).toEqual([
+      1,
+      false,
+      id,
+    ]);
+
+    const events = (await eventsOf(t)).length;
+    await afterRestore(t);
+    expect([await listPictures(t.db), await logo(), await keyOf(t, id)]).toEqual([
+      [],
+      undefined,
+      'cleared',
+    ]);
+    expect(await lostRows(t)).toEqual([
+      {
+        action: 'knowledge.pictures.lost',
+        object_id: t.tenantId,
+        actor_user_id: null,
+        detail: { fileIds: [id], state: 'cleared' },
+      },
+    ]);
+    const jobs = await queued(t, events);
+    expect(jobs).toEqual([{ fileIds: [id] }]);
+    await clearPictures(context(t, jobs[0]));
+    expect([await imagesOf(t), await liveFiles(t)]).toEqual([[], []]);
+
+    await readAgain(t, sourceId);
+    await loadPictures();
+    const [again] = await listPictures(t.db);
+    expect([again?.hidden, again?.pageUrl]).toEqual([false, at('/')]);
+    expect(again?.id).not.toBe(id);
+    expect(await has(t, again?.id as string)).toBe(true);
+  });
+
+  it('clears of the shown and the hidden ones those without a file, once, and leaves every other row', async () => {
+    const [t, other] = [await knowledgeTenant('kra'), await knowledgeTenant('krb')];
+    const [there, gone] = (await pictures(t, 2)) as [string, string];
+    const [hidden, hiddenGone] = (await pictures(t, 2, { hidden: true })) as [string, string];
+    const [removed] = (await pictures(t, 1)) as [string];
+    await remove(t, removed);
+    // The other tenant has a row of the same id, its file is gone too, and it was not restored.
+    await inChange(other.db, (tx) =>
+      tx.query(
+        `insert into tenant.knowledge_images (tenant_id, id, source, object_key, sha256, width, height,
+           role)
+         values ($1::uuid, $2::uuid, 'website', 'x', $3, 1, 1, 'photo')`,
+        [tx.tenantId, gone, createHash('sha256').update('x').digest('hex')],
+      ),
+    );
+    for (const fileId of [gone, hiddenGone, removed]) {
+      await store().remove({ tenantId: t.tenantId, fileId });
+    }
+    const before = await imagesOf(t);
+    const theirs = await imagesOf(other);
+    const row = (id: string) => before.find((one) => one.id === id);
+    const askedFor: string[] = [];
+    await afterRestore(t, (ref) => {
+      expect(ref.tenantId).toBe(t.tenantId);
+      askedFor.push(ref.fileId);
+      return store().stat(ref);
+    });
+    expect(askedFor.sort()).toEqual([there, gone, hidden, hiddenGone].sort());
+    const after = await imagesOf(t);
+    const lost = { object_key: 'cleared', hidden: true, version: 2 };
+    expect(after).toEqual(
+      before.map((one) => ([gone, hiddenGone].includes(one.id) ? { ...one, ...lost } : one)),
+    );
+    expect(row(there)).toMatchObject({ hidden: false, version: 1 });
+    expect(await imagesOf(other)).toEqual(theirs);
+
+    // A second run, and one of a restore in which nothing is missing, write nothing.
+    const [audit, events] = [await auditOf(t), await eventsOf(t)];
+    await afterRestore(t);
+    expect([await imagesOf(t), await auditOf(t), await eventsOf(t)]).toEqual([
+      after,
+      audit,
+      events,
+    ]);
+  });
+
+  it('a store that fails marks nothing, and the job fails until its attempts end', async () => {
+    const t = await knowledgeTenant('krf');
+    const ids = await pictures(t, 3);
+    for (const fileId of ids) await store().remove({ tenantId: t.tenantId, fileId });
+    const before = [await imagesOf(t), await auditOf(t), await eventsOf(t)];
+    // One error is enough: what the store said of the others does not count either.
+    const once: Stat = (ref) => (ref.fileId === ids[1] ? NO_STAT(ref) : store().stat(ref));
+    for (const stat of [NO_STAT, once]) {
+      await expect(afterRestore(t, stat)).rejects.toThrow('store_failed');
+    }
+    // No bucket: `stat` says of every object that it is not there, and only the bytes tell it apart.
+    const noBucket = {
+      stat: async () => null,
+      readRange: () => Promise.reject(new Error('store_failed')),
+    };
+    await expect(
+      clearPictures(context(t, { runId: newId() }, undefined, RESTORE_APPLIED), {
+        store: () => ({ ...store(), ...noBucket }),
+      }),
+    ).rejects.toThrow('store_failed');
+    // Slow and away: a failure too, never a run that goes on at once.
+    let ahead = 0;
+    const now = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + ahead);
+    try {
+      const slow: Stat = (ref) => {
+        ahead += 11_000;
+        return NO_STAT(ref);
+      };
+      await expect(afterRestore(t, slow)).rejects.toThrow('store_failed');
+    } finally {
+      clock.mockRestore();
+    }
+    expect([await imagesOf(t), await auditOf(t), await eventsOf(t)]).toEqual(before);
+    // Without a store nothing is known of a file.
+    await clearPictures(context(t, {}, undefined, RESTORE_APPLIED), { store: () => null });
+    expect(await imagesOf(t)).toEqual(before[0]);
+    await afterRestore(t);
+    expect((await imagesOf(t)).map(({ object_key }) => object_key)).toEqual(
+      ids.map(() => 'cleared'),
+    );
+  });
+
+  it('goes on in another event when its time is up, and asks for no picture twice', async () => {
+    const t = await knowledgeTenant('krs');
+    const ids = (await pictures(t, 2 * CHECK_PAGE + 5, { source: 'file' })).sort();
+    const missing = [ids[3], ids[CHECK_PAGE + 1], ids[2 * CHECK_PAGE + 4]] as string[];
+    for (const fileId of missing) await store().remove({ tenantId: t.tenantId, fileId });
+    const askedFor: string[] = [];
+    let ahead = 0;
+    const now = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + ahead);
+    const slow: Stat = (ref) => {
+      ahead += 1_000;
+      askedFor.push(ref.fileId);
+      return store().stat(ref);
+    };
+    try {
+      let events = 0;
+      await afterRestore(t, slow);
+      for (let run = 1; run < 3; run += 1) {
+        const last = ids[run * CHECK_PAGE - 1] as string;
+        expect(askedFor.slice().sort()).toEqual(ids.slice(0, run * CHECK_PAGE));
+        const next = await queued(t, events);
+        expect(next).toEqual([{ fileIds: [missing[run - 1]] }, { restoredAfter: last }]);
+        events = (await eventsOf(t)).length;
+        await clearPictures(context(t, next[1]), { store: () => ({ ...store(), stat: slow }) });
+      }
+      expect(await queued(t, events)).toEqual([{ fileIds: [missing[2]] }]);
+    } finally {
+      clock.mockRestore();
+    }
+    expect(askedFor.slice().sort()).toEqual(ids);
+    expect((await lostRows(t)).map(({ detail }) => detail)).toEqual(
+      missing.map((id) => ({ fileIds: [id], state: 'cleared' })),
+    );
+  });
+
+  it('is started by the event of the swap, and ends with the rows gone', async () => {
+    const t = await knowledgeTenant('kre');
+    const [there, gone] = (await pictures(t, 2)) as [string, string];
+    await store().remove({ tenantId: t.tenantId, fileId: gone });
+    await commitChange(t.db, {
+      actor: t.actor(),
+      action: 'test.restore',
+      object: { kind: 'test', id: t.tenantId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async () => {},
+      audit: () => ({}),
+      events: () => [{ topic: RESTORE_APPLIED, payload: { runId: newId() } }],
+    });
+    registerServerJobs();
+    const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+    expect(
+      ran.filter(({ job }) => job === 'knowledge.pictures.clear').map(({ outcome }) => outcome),
+    ).toEqual(['done', 'done']);
+    expect((await imagesOf(t)).map(({ id }) => id)).toEqual([there]);
+    expect(await liveFiles(t)).toEqual([there]);
+  });
+
+  it('a page keeps what became of its other pictures', async () => {
+    const t = await knowledgeTenant('krp');
+    const [there, gone] = (await pictures(t, 2)) as [string, string];
+    const sourceId = newId();
+    const stored = (image: string): PictureCandidate => ({
+      src: at(`/${image}.png`),
+      alt: 'A roof',
+      role: 'photo',
+      state: 'stored',
+      code: null,
+      tries: 1,
+      image,
+    });
+    const refused = { ...stored('x'), state: 'refused', code: 'too_small', image: undefined };
+    await inChange(t.db, async (tx) => {
+      await tx.query(
+        `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, status, confirmed_at)
+         values ($1::uuid, $2::uuid, 'website', $3, 'example.com', 'ready', now())`,
+        [tx.tenantId, sourceId, at('/')],
+      );
+      for (const [hash, all] of [
+        ['a', [stored(gone), refused, stored(there)]],
+        ['b', [stored(there)]],
+        ['c', null],
+      ] as const) {
+        await tx.query(
+          `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state, depth,
+             pictures)
+           values ($1::uuid, $2::uuid, $3, $4, 'read', 0, $5::jsonb)`,
+          [tx.tenantId, sourceId, hash.repeat(64), at(`/${hash}`), all && JSON.stringify(all)],
+        );
+      }
+    });
+    await store().remove({ tenantId: t.tenantId, fileId: gone });
+    await afterRestore(t);
+    const pages = await rows<{ pictures: unknown }>(
+      t,
+      `select pictures from tenant.knowledge_crawl_pages where tenant_id = $1::uuid order by url_hash`,
+    );
+    const { tries: _tries, image: _image, ...asNew } = stored(gone);
+    expect(pages.map((one) => one.pictures)).toEqual([
+      [{ ...asNew, state: 'new' }, JSON.parse(JSON.stringify(refused)), stored(there)],
+      [stored(there)],
+      null,
+    ]);
   });
 });

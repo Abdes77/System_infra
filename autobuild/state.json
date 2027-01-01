@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "016RdqYizru3kdeZwgj8SwFE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS11S09c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f5630c76d0b497bc80c052bcc6f58c58ce145906",
+    "issued": false,
+    "issued_at": "2026-12-31T22:44:38Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -143,7 +152,7 @@
     },
     "TWS11S09c": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS11S10b": {
       "status": "todo",
@@ -203,6 +212,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TWS11S09d": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -237,6 +250,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T16:59:53Z",
-  "taken_over_at": "2026-12-31T13:20:23Z",
-  "reason": "between S09 and S09c: step S09d goes in"
+  "taken_over_at": "2026-12-31T13:20:23Z"
 }

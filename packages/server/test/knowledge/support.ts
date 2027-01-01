@@ -2,7 +2,7 @@
 // `knowledge.crawl` granted and an administrator acting in it, and readers of the audit rows and
 // events the store writes. Rows the store never writes (website facts) are seeded by each test
 // with plain SQL through `inChange`.
-import type { Actor, TenantDb } from '@erp/db';
+import type { Actor, TenantDb, TenantWriteTx } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -74,6 +74,43 @@ export function asMigrator<R>(
     await c.query('commit');
     return out;
   });
+}
+
+/**
+ * The tenant's rows of these tables as they are now; the answer puts them back in one transaction, as
+ * a tenant restore does, and then runs `after` in it.
+ */
+export async function putBackLater(
+  t: Pick<KnowledgeTenant, 'db'>,
+  tables: readonly string[],
+): Promise<(after?: (tx: TenantWriteTx) => Promise<unknown>) => Promise<void>> {
+  const kept = await t.db.read((tx) =>
+    Promise.all(
+      tables.map(async (table) => {
+        const [row] = await tx.query<{ names: string; all: string }>(
+          `select (select string_agg(quote_ident(attname), ', ' order by attnum) from pg_attribute
+                    where attrelid = 'tenant.${table}'::regclass and attnum > 0 and not attisdropped
+                      and attgenerated = '') as names,
+                  (select coalesce(jsonb_agg(to_jsonb(r)), '[]')::text from tenant.${table} r
+                    where r.tenant_id = $1::uuid) as all`,
+          [tx.tenantId],
+        );
+        return { table, names: row?.names ?? '', all: row?.all ?? '[]' };
+      }),
+    ),
+  );
+  return (after) =>
+    inChange(t.db, async (tx) => {
+      for (const { table, names, all } of kept) {
+        await tx.query(`delete from tenant.${table} where tenant_id = $1::uuid`, [tx.tenantId]);
+        await tx.query(
+          `insert into tenant.${table} (${names})
+           select ${names} from jsonb_populate_recordset(null::tenant.${table}, $1::text::jsonb)`,
+          [all],
+        );
+      }
+      await after?.(tx);
+    });
 }
 
 /** Sets `ai.sends` of the tenant as the settings store leaves it. */

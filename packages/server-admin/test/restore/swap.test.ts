@@ -1119,6 +1119,7 @@ describe('the built-in import step', () => {
       'portal.links.revoke',
       'intake.stop',
       'knowledge.audience',
+      'knowledge.ways',
     ]);
     expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
     // The one of the point the test wrote, and the one of the fill (`queued`): both failed.

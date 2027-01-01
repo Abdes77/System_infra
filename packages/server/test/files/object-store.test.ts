@@ -330,6 +330,27 @@ describe('S3 presigned links (offline, fake credentials)', () => {
 });
 
 describe('S3 reads and deletes (fake client)', () => {
+  it('says of no object that it is missing when the bucket is', async () => {
+    // An answer to HEAD has no body, so it cannot name the bucket.
+    const client = {
+      async send(command: unknown) {
+        throw Object.assign(new Error('gone'), {
+          name: command instanceof HeadObjectCommand ? 'NotFound' : 'NoSuchBucket',
+          $metadata: { httpStatusCode: 404 },
+        });
+      },
+    };
+    const store = createS3ObjectStore({ bucket: 'b', client });
+    const ref = { tenantId: newId(), fileId: newId() };
+    expect(await store.stat(ref)).toBeNull();
+    for (const bytes of [
+      () => store.read(ref),
+      () => store.readRange({ ...ref, from: 0, to: 1 }),
+    ]) {
+      await expect(bytes()).rejects.toMatchObject({ code: 'store_failed' });
+    }
+  });
+
   it('maps stat, ranges, missing objects and a tenant removal over several pages', async () => {
     const sent: { name: string; input: Record<string, unknown> }[] = [];
     const tenantId = newId();

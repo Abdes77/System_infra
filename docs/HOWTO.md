@@ -1509,6 +1509,10 @@ it (design part 38, 2.4). Do all of this in the same change:
    `restore/engine.ts`) is the example. Its `before` reads which facts are internal (of a fact that is
    gone by now: whether it ever was) and the value of `ai.sends`, its `run` keeps the stricter of that
    and the restored rows.
+   `knowledge.ways` (`knowledge-ways-replay.ts` beside it) does the same for a confirmation that was
+   withdrawn, with what the page gave the profile, and a picture that was hidden or removed. A row
+   that is deleted live by the withdrawal must not come back either (here the pages of a declined
+   source): a job left from before the point finds its work by such rows.
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an

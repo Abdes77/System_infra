@@ -7,7 +7,8 @@
 // by its own topic `job.knowledge.pictures { sourceId }`, which the end of a website's reading writes.
 // `knowledge.pictures.clear { fileIds }` removes the files of pictures that are gone; it also runs
 // once a day for those whose event was lost. It keeps stored bytes in order whatever the plan says,
-// so it names the feature `core`, as `files.sweep` does.
+// so it names the feature `core`, as `files.sweep` does. It also runs after each tenant restore, for the
+// pictures that came back without their files.
 //
 // For an account that does not pay (`@erp/jobs` `account.ts`): the pictures are dropped, not kept
 // waiting, because they stay `new` on their pages and the end of the next reading asks for them
@@ -31,6 +32,7 @@ import {
   clearPictures,
   KNOWLEDGE_PICTURES_CLEAR_JOB,
   PICTURES_CLEAR_EVERY_SECONDS,
+  RESTORE_APPLIED,
 } from './pictures.ts';
 import {
   KNOWLEDGE_REFRESH_JOB,
@@ -83,6 +85,7 @@ export function registerKnowledgeJobs(): void {
       account: 'records',
       handler: (ctx) => clearPictures(ctx),
     });
+    onEvent(RESTORE_APPLIED, job);
     defineSchedule({
       name: KNOWLEDGE_PICTURES_CLEAR_JOB,
       job,

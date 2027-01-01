@@ -162,7 +162,11 @@ describe('a tenant restore and the imports of the restore point', () => {
   it(
     'with no hook registered but `intake.stop`: a running or queued import ends failed without chunks; a done one is untouched',
     async () => {
-      expect(restoreReplays().map((h) => h.name)).toEqual(['intake.stop', 'knowledge.audience']);
+      expect(restoreReplays().map((h) => h.name)).toEqual([
+        'intake.stop',
+        'knowledge.audience',
+        'knowledge.ways',
+      ]);
       const dry = await requestRun(
         { tenantId: a.tenantId, at: at.toISOString(), reason: REASON },
         staff.actor(),
@@ -212,6 +216,7 @@ describe('a tenant restore and the imports of the restore point', () => {
         'portal.links.revoke',
         'intake.stop',
         'knowledge.audience',
+        'knowledge.ways',
       ]);
       expect(detail?.imports).toEqual({ stopped: 2 });
 

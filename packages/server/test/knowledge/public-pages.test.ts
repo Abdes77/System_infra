@@ -7,13 +7,15 @@ import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestReply } from '@erp/egress/testing';
-import type { JobContext } from '@erp/jobs';
+import { type JobContext, jobByName } from '@erp/jobs';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { type PublicSearch, setPublicSearchForTests } from '../../src/adapters/public-search.ts';
+import { registerServerJobs } from '../../src/jobs/index.ts';
 import { saveFinds } from '../../src/knowledge/brand.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from '../../src/knowledge/errors.ts';
+import { extractHooks, KNOWLEDGE_EXTRACT_JOB } from '../../src/knowledge/extract.ts';
 import { readProfile, saveProfile } from '../../src/knowledge/profile.ts';
 import {
   addPublicPage,
@@ -24,9 +26,21 @@ import {
   suggestPublicPages,
 } from '../../src/knowledge/public-pages.ts';
 import { isRefusedNetwork } from '../../src/knowledge/public-pages-networks.ts';
+import {
+  keepWithdrawnAfterRestore,
+  type WaysInForce,
+  waysInForce,
+} from '../../src/knowledge/public-pages-restore.ts';
 import { addSource, removeSource, requestCrawl } from '../../src/knowledge/sources.ts';
 import { grantFeatures } from '../inbox/support.ts';
-import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+import {
+  asMigrator,
+  inChange,
+  type KnowledgeTenant,
+  knowledgeTenant,
+  putBackLater,
+  rows,
+} from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -1149,6 +1163,287 @@ describe('the values of a page that is removed', () => {
     // Joined anew, the finds of both are read before either is written.
     await Promise.all([saveFinds(t.db, t.actor()), take(t, id), saveFinds(t.db, t.actor())]);
     expect(await readProfile(t.db)).toEqual({ version: (version as number) + 1, profile: {} });
+  });
+});
+
+// ---------- what stood behind its facts ----------
+
+describe('a fact of the website that a removed page said too (TWS11-S07-4)', () => {
+  const SAID = 'Exempel Tak lägger och lagar tak i Exempelstad med omnejd';
+  const real = { ...extractHooks };
+  afterEach(() => {
+    Object.assign(extractHooks, real);
+  });
+
+  /** Extracts the pages the last readings gave out, with a model that finds one fact on each. */
+  let given = 0;
+  async function extract(t: KnowledgeTenant): Promise<number> {
+    registerServerJobs();
+    extractHooks.ask = async () => ({
+      text: '',
+      toolCalls: [
+        {
+          id: 'call',
+          name: 'record_facts',
+          input: {
+            facts: [{ category: 'services', title: 'Roofs', content: `${SAID}.`, quote: SAID }],
+          },
+        },
+      ],
+      tokens: 10,
+    });
+    extractHooks.usage = async () => {};
+    const events = (await topics(t, 'knowledge.page.changed')).slice(given);
+    given += events.length;
+    for (const { payload } of events) {
+      const id = newId();
+      await jobByName(KNOWLEDGE_EXTRACT_JOB)?.handler({
+        job: KNOWLEDGE_EXTRACT_JOB,
+        tenantId: t.tenantId,
+        attempt: 1,
+        lastAttempt: false,
+        signal: new AbortController().signal,
+        db: t.db,
+        actor: { userId: null, staffId: null, requestId: `job:public-pages-${id}` },
+        event: {
+          id,
+          topic: 'knowledge.page.changed',
+          payload: payload as never,
+          createdAt: new Date(),
+        },
+        idempotencyKey: `${KNOWLEDGE_EXTRACT_JOB}:${id}`,
+        commit: (change) => commitChange(t.db, change),
+      });
+    }
+    // As the runner leaves them: nothing waits any more.
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.outbox set processed_at = now()
+          where tenant_id = $1::uuid and topic = 'knowledge.page.changed' and processed_at is null`,
+        [tx.tenantId],
+      ),
+    );
+    return events.length;
+  }
+  const byOrigin = async (t: KnowledgeTenant) =>
+    (
+      await rows<{ told: string }>(
+        t,
+        `select origin || case when archived_at is null then '' else ' archived' end as told
+           from tenant.knowledge_items where tenant_id = $1::uuid order by 1`,
+      )
+    ).map(({ told }) => told);
+  const hashes = (t: KnowledgeTenant, sourceId: string) =>
+    rows<{ hash: string | null }>(
+      t,
+      `select content_hash as hash from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and source_id = $2::uuid order by url`,
+      [sourceId],
+    );
+  async function both(t: KnowledgeTenant) {
+    given = 0;
+    replies[`${OWN}/`] = html(`<h1>Exempel Tak</h1><p>${TEXT.repeat(4)}</p>`);
+    const { id } = await confirm(t, await add(t, PAGE));
+    await run(t, id);
+    expect(await extract(t)).toBe(1);
+    const own = await website(t);
+    await run(t, own);
+    expect(await extract(t)).toBe(1);
+    // The model found it on the website too; it is not stored twice.
+    expect(await byOrigin(t)).toEqual(['public']);
+    return { id, own };
+  }
+
+  it('comes back with the next reading, which the removal does not start', async () => {
+    const [t, other] = [await tenant(), await tenant()];
+    const theirs = await both(other);
+    const { id, own } = await both(t);
+    const readings = (await topics(t, 'job.knowledge.crawl')).length;
+
+    await remove(t, await now(t, id));
+    expect(await byOrigin(t)).toEqual(['public archived']);
+    expect(await hashes(t, own)).toEqual([{ hash: null }]);
+    expect(await topics(t, 'job.knowledge.crawl')).toHaveLength(readings);
+
+    await requestCrawl(t.db, t.actor(), { id: own });
+    await run(t, own);
+    expect(await extract(t)).toBe(1);
+    expect(await byOrigin(t)).toEqual(['public archived', 'website']);
+    // Once more: the page is known again, and nothing is asked of a model.
+    await requestCrawl(t.db, t.actor(), { id: own });
+    await run(t, own);
+    expect(await extract(t)).toBe(0);
+    expect(await hashes(other, theirs.own)).toEqual([{ hash: expect.any(String) }]);
+    expect(await byOrigin(other)).toEqual(['public']);
+  });
+
+  it('is not lost when its page still waits for the model: the hash of that page stays', async () => {
+    const t = await tenant();
+    given = 0;
+    replies[`${OWN}/`] = html(`<h1>Exempel Tak</h1><p>${TEXT.repeat(4)}</p>`);
+    const { id } = await confirm(t, await add(t, PAGE));
+    await run(t, id);
+    expect(await extract(t)).toBe(1);
+    const own = await website(t);
+    await run(t, own);
+    await remove(t, await now(t, id));
+    expect(await hashes(t, own)).toEqual([{ hash: expect.any(String) }]);
+    // The extraction comes after the removal, and no other reading is needed.
+    expect(await extract(t)).toBe(1);
+    expect(await byOrigin(t)).toEqual(['public archived', 'website']);
+  });
+
+  it('an extraction left from before a tenant restore gives a declined page nothing back', async () => {
+    const t = await tenant();
+    given = 0;
+    const { id } = await confirm(t, await add(t, PAGE));
+    await run(t, id);
+    expect(await extract(t)).toBe(1);
+    // Read anew with another text, and the model has not looked yet.
+    replies[`${PLACES}/exempel-tak`] = html(`<h1>Exempel</h1><p>${TEXT.repeat(6)}</p>`);
+    await confirm(t, await now(t, id));
+    await run(t, id);
+    const putBack = await putBackLater(t, [
+      'knowledge_sources',
+      'knowledge_crawl_pages',
+      'knowledge_items',
+      'knowledge_profile',
+      'knowledge_questions',
+    ]);
+    await remove(t, await now(t, id));
+    const before = await t.db.read((tx) => waysInForce(tx));
+    await putBack((tx) => keepWithdrawnAfterRestore(tx, before, t.actor()));
+    expect(await byOrigin(t)).toEqual(['public archived']);
+    expect(await extract(t)).toBe(1);
+    expect(await byOrigin(t)).toEqual(['public archived']);
+    expect(await pageRows(t)).toBe(0);
+  });
+
+  it('is not looked for when the page’s only facts are a person’s: none is archived', async () => {
+    const t = await tenant();
+    const { id, own } = await both(t);
+    await inChange(t.db, (tx) =>
+      tx.query(
+        'update tenant.knowledge_items set edited_by = $2::uuid where tenant_id = $1::uuid',
+        [tx.tenantId, t.userId],
+      ),
+    );
+    const before = await hashes(t, own);
+    await remove(t, await now(t, id));
+    expect([await byOrigin(t), await hashes(t, own)]).toEqual([['public'], before]);
+  });
+});
+
+// ---------- after a tenant restore ----------
+
+// The hook itself is tested in packages/server-admin/test/restore/knowledge-ways-replay.test.ts.
+describe('what a reading does with the rows a tenant restore put back', () => {
+  const SAID = 'Exempel Tak lägger och lagar tak';
+  const KNOWLEDGE = ['sources', 'crawl_pages', 'items', 'profile', 'questions'].map(
+    (name) => `knowledge_${name}`,
+  );
+  const phone = async (t: KnowledgeTenant) => (await readProfile(t.db)).profile.phone?.value;
+  /** A page that was read, with a fact of it, and what puts all of it back as it is now. */
+  async function atPoint(t: KnowledgeTenant) {
+    const { id } = await confirm(t, await add(t, PAGE));
+    await run(t, id);
+    await fact(t, id, SAID);
+    const putBack = await putBackLater(t, KNOWLEDGE);
+    return {
+      id,
+      restore: async () => {
+        const before: WaysInForce = await t.db.read((tx) => waysInForce(tx));
+        await putBack((tx) => keepWithdrawnAfterRestore(tx, before, t.actor()));
+      },
+    };
+  }
+  const reading = async (t: KnowledgeTenant, id: string, reply: Reply) => {
+    replies[`${PLACES}/exempel-tak`] = reply;
+    await confirm(t, await now(t, id));
+    await run(t, id);
+  };
+
+  it('a page declined since gives nothing, until a person lists and confirms it again', async () => {
+    const t = await tenant();
+    const { id, restore } = await atPoint(t);
+    expect(await phone(t)).toBe('+46 8 465 00 41');
+    await remove(t, await now(t, id));
+    await restore();
+    // TWS11-S09c-1: its number is gone from the profile too, and no reading of the website brings it.
+    expect(await phone(t)).toBeUndefined();
+    await saveFinds(t.db, t.actor());
+    expect(await phone(t)).toBeUndefined();
+    expect(await listPublicPages(t.db)).toEqual([]);
+    expect(await facts(t)).toEqual([{ title: SAID, archived: true }]);
+    const requests = asked().length;
+    await run(t, id);
+    expect(asked()).toHaveLength(requests);
+
+    const again = await add(t, PAGE);
+    expect(again).toMatchObject({ id, state: 'suggested', confirmedAt: null });
+    await reading(t, id, DIRECTORY);
+    // The page says what it said: its fact is back without a model, and so is its number.
+    expect(await facts(t)).toEqual([{ title: SAID, archived: false }]);
+    expect(await phone(t)).toBe('+46 8 465 00 41');
+  });
+
+  it('a page that waits for its confirmation again gives back what it gave when it is declined then', async () => {
+    const t = await tenant();
+    const { id, restore } = await atPoint(t);
+    await remove(t, await now(t, id));
+    await add(t, PAGE);
+    await restore();
+    // Not confirmed, but with its fact and its number, as at the point.
+    expect(await now(t, id)).toMatchObject({ state: 'suggested', confirmedAt: null });
+    expect(await phone(t)).toBe('+46 8 465 00 41');
+    await remove(t, await now(t, id));
+    expect(await phone(t)).toBeUndefined();
+    expect(await facts(t)).toEqual([{ title: SAID, archived: true }]);
+  });
+
+  it('a fact the page had dropped by then is archived again, and comes back when the page says it', async () => {
+    const t = await tenant();
+    const { id, restore } = await atPoint(t);
+    const other = html(`<h1>Exempel</h1><p>${'Vi har flyttat till nya lokaler. '.repeat(12)}</p>`);
+    await reading(t, id, other);
+    expect(await facts(t)).toEqual([{ title: SAID, archived: true }]);
+    // The restored fact and page have the same last writer, the swap.
+    await restore();
+    expect(await facts(t)).toEqual([{ title: SAID, archived: false }]);
+    await reading(t, id, other);
+    expect(await facts(t)).toEqual([{ title: SAID, archived: true }]);
+    await reading(t, id, DIRECTORY);
+    expect(await facts(t)).toEqual([{ title: SAID, archived: false }]);
+  });
+
+  it('a page that names facts which are not there is read as any other', async () => {
+    const t = await tenant();
+    const { id } = await confirm(t, await add(t, PAGE));
+    await run(t, id);
+    await fact(t, id, 'Exempel Tak lägger och lagar tak');
+    const name = (says: string[]) =>
+      inChange(t.db, (tx) =>
+        tx.query(
+          'update tenant.knowledge_crawl_pages set says = $2::uuid[] where tenant_id = $1::uuid',
+          [tx.tenantId, says],
+        ),
+      );
+    const said = () =>
+      rows<{ says: string[] }>(
+        t,
+        'select says::text[] as says from tenant.knowledge_crawl_pages where tenant_id = $1::uuid',
+      );
+    // Read well, and then a page that cannot be read and goes on naming what it may still say.
+    for (const reply of [DIRECTORY, { status: 503 }]) {
+      await name([newId(), newId()]);
+      replies[`${PLACES}/exempel-tak`] = reply;
+      await confirm(t, await now(t, id));
+      await run(t, id);
+      expect(await facts(t)).toEqual([
+        { title: 'Exempel Tak lägger och lagar tak', archived: false },
+      ]);
+      expect((await said())[0]?.says).toHaveLength(1);
+    }
   });
 });
 

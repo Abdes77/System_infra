@@ -77,6 +77,10 @@
     {
       "file": "packages/server/src/knowledge/restore.ts",
       "reason": "Around a tenant restore, keeps the stricter audience of a fact; of the internal facts it reads the ids only, and no caller gets a text."
+    },
+    {
+      "file": "packages/server/src/knowledge/public-pages-restore.ts",
+      "reason": "Around a tenant restore, keeps withdrawn what the tenant withdrew: reads ids and states of sources and pictures, the pictures' hashes and the address of a declined page, no text; also clears a picture whose file is gone and the hashes of the website's pages."
     }
   ]
 }

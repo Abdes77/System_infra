@@ -21,6 +21,7 @@
     "./domain": "./src/domain.ts",
     "./experiments": "./src/experiments/index.ts",
     "./intake/settings": "./src/intake/settings.ts",
+    "./knowledge/public-pages-restore": "./src/knowledge/public-pages-restore.ts",
     "./knowledge/restore": "./src/knowledge/restore.ts",
     "./payments/settling": "./src/tenant-payments/settling.ts",
     "./portal": "./src/portal/index.ts",

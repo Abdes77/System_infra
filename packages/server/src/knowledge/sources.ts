@@ -32,6 +32,7 @@ import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
 import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems } from './items.ts';
 import { isOwnSite, OWN_SITE } from './own-site.ts';
 import { clearEvents, dropWebsitePictures } from './pictures.ts';
+import { forgetWebsiteText } from './public-pages-restore.ts';
 import { givenBy } from './public-pages-values.ts';
 import { siteOf, sitePolicy } from './site.ts';
 
@@ -380,6 +381,29 @@ async function deletePages(tx: TenantWriteTx, id: string): Promise<void> {
   );
 }
 
+/**
+ * Before the facts of a public page go: the website is to say again what was not stored beside them
+ * (`forgetWebsiteText`). It costs at most one extraction a page of the website, in its next reading and
+ * within the tenant's AI allowance of that day: a page it leaves out has no hash and is read again.
+ * Pages are written before the knowledge lock is taken, so this comes before `archiveFacts`.
+ */
+async function uncoverWebsite(tx: TenantWriteTx, id: string): Promise<void> {
+  const facts = await tx.query(
+    `select 1 as there from tenant.knowledge_items
+      where tenant_id = $1::uuid and source_id = $2::uuid and origin = 'public'
+        and edited_by is null and archived_at is null limit 1`,
+    [tx.tenantId, id],
+  );
+  if (facts.length === 0) return;
+  // Held against a new reading, which writes all these pages too.
+  await tx.query(
+    `select id from tenant.knowledge_sources
+      where tenant_id = $1::uuid and kind = 'website' order by created_at, id for share`,
+    [tx.tenantId],
+  );
+  await forgetWebsiteText(tx);
+}
+
 /** Archives the facts read at a source that no person edited; answers their ids. */
 async function archiveFacts(
   tx: TenantWriteTx,
@@ -408,6 +432,7 @@ export async function dropPublicReading(
 ): Promise<{ archived: string[]; events: OutboxEvent[] }> {
   const takeBack = await givenBy(tx, actor, page);
   await deletePages(tx, page.id);
+  await uncoverWebsite(tx, page.id);
   await lockActiveItems(tx);
   const archived = await archiveFacts(tx, page.id, 'public_page');
   // Last: the profile's row is locked after all others (./profile.ts).

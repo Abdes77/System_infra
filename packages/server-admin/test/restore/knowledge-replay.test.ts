@@ -701,7 +701,7 @@ describe('who has the hook', () => {
       );
       expect([child.status, child.stdout.trim()], child.stderr).toEqual([
         0,
-        '["intake.stop","knowledge.audience","voice.keep_recordings.off"]',
+        '["intake.stop","knowledge.audience","knowledge.ways","voice.keep_recordings.off"]',
       ]);
     },
     SPAWN_CASE_MS,
