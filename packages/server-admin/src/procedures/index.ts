@@ -192,6 +192,7 @@ import {
   totalsRollupsSetEnabled,
   totalsRollupsTenant,
 } from './totals-rollups.ts';
+import { trialsOffersFigures, trialsRunning } from './trial-figures.ts';
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
@@ -337,7 +338,13 @@ export const implemented: Tree = {
   },
   billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
   trials: {
-    offers: { list: trialsOffersList, save: trialsOffersSave, end: trialsOffersEnd },
+    offers: {
+      list: trialsOffersList,
+      save: trialsOffersSave,
+      end: trialsOffersEnd,
+      figures: trialsOffersFigures,
+    },
+    running: trialsRunning,
     extend: trialsExtend,
   },
   fleet: { overview: fleetOverview, health: fleetHealth },

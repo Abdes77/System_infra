@@ -1602,8 +1602,58 @@ export const trialOfferSaveInputSchema = z.object({
 });
 export type TrialOfferSaveInput = z.infer<typeof trialOfferSaveInputSchema>;
 
+/** A company whose trial runs (`billing_state`: `trialing`), as `trials.running` lists it. */
+export const runningTrialSchema = z.object({
+  tenantId: z.string(),
+  name: z.string(),
+  planKey: z.string(),
+  /** The version the company is on; null: a trial whose offer nobody stored. */
+  offer: z
+    .object({
+      id: z.string(),
+      /** What the versions of one offer share. */
+      family: z.string(),
+      code: z.string().nullable(),
+      title: z.record(z.string(), z.string()).nullable(),
+    })
+    .nullable(),
+  /** True: the trial of a subscription; false: a trial without a card. */
+  cardRequired: z.boolean(),
+  /** The moment it ends, ISO; null: the subscription names none. */
+  lastDay: z.string().nullable(),
+});
+export type RunningTrial = z.infer<typeof runningTrialSchema>;
+
+/** What came of a version, or of a whole offer. */
+export const trialFiguresSchema = z.object({
+  /** Signups that were shown it. */
+  signups: z.number().int(),
+  /** Companies that exist and began on it or took it later. */
+  workspaces: z.number().int(),
+  /** Those of them that pay now, or whose payment is overdue. */
+  paying: z.number().int(),
+});
+export const offerFiguresSchema = z.object({
+  family: z.string(),
+  /** Oldest first. */
+  versions: z.array(trialFiguresSchema.extend({ id: z.string() })),
+  /** A company that used two versions counts once. */
+  all: trialFiguresSchema,
+});
+export type OfferFigures = z.infer<typeof offerFiguresSchema>;
+
 /** Trial offers and the extension of a card-less trial (Q6.34, Q6.35). */
 const trials = {
+  /** The trials that run, the nearest last day first; 50 in a page, `next` is the next `cursor`. */
+  running: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        cursor: z.string().optional(),
+        offerFamily: z.string().optional(),
+        cardRequired: z.boolean().optional(),
+      }),
+    )
+    .output(z.object({ trials: z.array(runningTrialSchema), next: z.string().nullable() })),
   offers: {
     /** Every offer, newest first; each filter is optional. */
     list: adminProcedure('tenants.read')
@@ -1621,6 +1671,10 @@ const trials = {
     end: adminProcedure('plans.write')
       .input(z.object({ id: z.string() }))
       .output(trialOfferSchema),
+    /** Signups, workspaces and paying companies per offer, newest first; an unknown family is left out. */
+    figures: adminProcedure('tenants.read')
+      .input(z.object({ families: z.array(z.string()).optional() }))
+      .output(z.object({ offers: z.array(offerFiguresSchema) })),
   },
   /** Sets the end of a card-less trial that is running or just ended; `reason` is required. */
   extend: adminProcedure('billing.override')

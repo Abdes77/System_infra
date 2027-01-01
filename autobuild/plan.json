@@ -136,7 +136,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node tools/checks/kpi-log.mjs KOF4",
+     "cmd": "node tools/checks/kpi-log.mjs TOF3-KOF4",
      "timeout_s": 30
     }
    ],
@@ -407,7 +407,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node tools/checks/kpi-log.mjs KOF5",
+     "cmd": "node tools/checks/kpi-log.mjs TOF3-KOF5",
      "timeout_s": 30
     }
    ],
@@ -973,7 +973,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node tools/checks/kpi-log.mjs KOF6",
+     "cmd": "node tools/checks/kpi-log.mjs TOF3-KOF6",
      "timeout_s": 30
     }
    ],

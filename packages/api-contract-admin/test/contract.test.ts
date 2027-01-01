@@ -132,6 +132,8 @@ describe('staff contract', () => {
     );
     expect(permissionOf).toEqual({
       'overrides.setStage': 'billing.override',
+      'trials.running': 'tenants.read',
+      'trials.offers.figures': 'tenants.read',
       'trials.offers.list': 'tenants.read',
       'trials.offers.save': 'plans.write',
       'trials.offers.end': 'plans.write',

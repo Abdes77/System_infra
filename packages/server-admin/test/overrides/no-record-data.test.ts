@@ -263,6 +263,8 @@ describe('no record data in a staff answer', () => {
       },
       'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
       'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'trials.running': {},
+      'trials.offers.figures': {},
       'trials.offers.list': {},
       'trials.offers.save': {
         scope: 'campaign',
