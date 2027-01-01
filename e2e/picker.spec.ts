@@ -47,6 +47,8 @@ for (const at of ['a workspace', 'the shared address'] as const) {
   }) => {
     test.setTimeout(90_000);
     await signInOnPage(page, APP, 'multi@demo.test');
+    // Another address opened before the answer would give the sign-in up.
+    await expect(page.getByText('Choose a workspace')).toBeVisible();
     const openFromPicker = async (name: RegExp, host: string, title: string) => {
       await page.goto(`http://${APP}/`);
       await page.getByRole('button', { name }).click();
