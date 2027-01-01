@@ -35,7 +35,8 @@
 --       company the plan
 --    9. `trial_offer_plan:<plan>`, then `trial_offer_code:<code>`
 --   10. THE FAMILY (`platform.trial_offer_family_lock`), one family in a transaction
---   11. the rows of `platform.trial_offers` of that family, in the order of their ids
+--   11. the rows of `platform.trial_offers` of that family, in the order of their ids, `for no key
+--       update`: a foreign key that names an offer does not wait for that (see `billing_clock_save` below)
 --   12. `platform.trial_uses:email:<hash>`, then `platform.trial_uses:ip:<hash>`; then the counts and
 --       the row of `trial_uses`
 --   13. last, `tenants.plan_key` and `tenant_billing.trial_ends_at` are written: their triggers take the
@@ -51,6 +52,12 @@
 --   - a payment takes 8 before 6 and 7: the same reason as the first.
 --   - the deletion of a company takes its signup rows after 5. They are `provisioned`, and whoever finds
 --     a signup so waits for nothing more.
+--   - `billing_clock_save` (5981) writes the row of `tenant_billing` twice. The second write makes the
+--     foreign key look at the company's offer (11, `for key share`) while the meter is held (13). So
+--     whoever may wait for the meter, or for somebody who does, holds no offer's row `for update`.
+--     `provision_tenant` does, for an offer with a card (since 0642). Where a plan bills tokens beyond
+--     its allowance the two can wait for each other; PostgreSQL then ends one of them, which writes
+--     nothing and is asked for again (`signup.status`, the payment event). Neither is replaced here.
 --   - a change of an offer with ONE version holds its row (11) and takes no family lock: the trigger
 --     asks for it only when there is another version. So staff's procedures of before S06b, which lock
 --     the row first, wait for nobody who waits for them. What makes that safe is the row itself: a new
@@ -312,7 +319,7 @@ begin
      from platform.trial_offers o where o.id = v_signup.trial_offer_id;
   select * into v_offer from platform.trial_offers o
    where o.id = v_signup.trial_offer_id
-     for update;
+     for no key update;
   if not found
      or v_offer.card_required
      or v_offer.status <> 'active'
@@ -469,7 +476,8 @@ grant execute on function platform_api.tenant_offer_kinds(pg_catalog.uuid) to er
 --                      end of a trial; `active` on an offer without a card and without an end
 --   NO_OFFER           the present offer names none that follows, or no use names this company
 --   OFFER_CHANGED      the version is not the offered, active one of the family that follows, or that is
---                      out of time or used up
+--                      out of time or used up, or its plan is retired (`plans.save` retires a plan only
+--                      while no company is on it, so none comes onto it afterwards)
 --   OFFER_NEEDS_CARD
 --   ALREADY_USED       the address of the company's newest use has as many OTHER companies on such an
 --                      offer as `signup_mark_trial` allows; or the company itself had this offer, and it
@@ -530,10 +538,14 @@ begin
   if not found then
     raise exception 'OFFER_CHANGED';
   end if;
-  perform 1 from platform.plans p where p.key = v_plan_key for key share;
+  perform 1 from platform.plans p
+    where p.key = v_plan_key and p.status = 'active' for key share;
+  if not found then
+    raise exception 'OFFER_CHANGED';
+  end if;
   perform platform.trial_offer_family_lock(v_present.next_family);
   perform 1 from platform.trial_offers o
-    where o.family = v_present.next_family order by o.id for update;
+    where o.family = v_present.next_family order by o.id for no key update;
   select * into v_next from platform.trial_offers o
    where o.id = p_version_id and o.family = v_present.next_family;
   if not found

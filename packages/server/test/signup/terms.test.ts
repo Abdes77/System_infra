@@ -326,6 +326,24 @@ describe('signup.terms', () => {
     expect(said).not.toHaveProperty('priceUnknown');
   });
 
+  it('an offer without an end is not given yet: the terms and the start are those without an offer', async () => {
+    const planKey = await plan();
+    const { id } = await offer({ plan: planKey, scope: 'plan' });
+    const who = await visitor();
+    expect((await terms(who, { planKey })).offer?.id).toBe(id);
+    // Not stored so: staff's list of offers, which other files ask for, cannot answer such a row yet.
+    over.api = { trial_offer_resolve: async () => ({ id, days: null, cardRequired: false }) };
+    const said = await terms(who, { planKey });
+    expect(said).toMatchObject({ offer: null, after: null });
+    const made = await started(start(who, { planKey, seen: seenOf(said) }));
+    expect(made).toMatchObject({ checkoutUrl: expect.any(String) });
+    expect(made.trial).toBeUndefined();
+    const [row] = await sql('select trial_offer_id from platform.signups where id = $1::uuid', [
+      made.signupId,
+    ]);
+    expect(row).toEqual({ trial_offer_id: null });
+  });
+
   it('the order of the offers is that of start: the code, the address, the plan', async () => {
     const planKey = await plan();
     const who = await visitor();
