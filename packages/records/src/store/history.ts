@@ -32,6 +32,7 @@ import {
 } from '../contract.ts';
 import { invalidCursor } from './cursor.ts';
 import {
+  ofTenant,
   type ReadAccess,
   readAccessOrNull,
   readSettings,
@@ -429,6 +430,7 @@ export async function history(
       'r.type_id = $1::uuid',
       'r.id = $2::uuid',
       'r.deleted_at is null',
+      ofTenant(tx, params),
       ...read.conditions(params),
     ];
     const found = await tx.query(

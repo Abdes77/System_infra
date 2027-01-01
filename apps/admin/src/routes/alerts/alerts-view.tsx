@@ -599,11 +599,13 @@ function AlertRow({
               {toAcknowledge ? (
                 <p id={`${panel}-means`} className="m-0 text-[13px] text-muted-foreground">
                   {t(
-                    toClose
-                      ? 'alerts.close.acknowledgeMeans'
-                      : billing
-                        ? 'alerts.billing.acknowledgeMeans'
-                        : 'alerts.acknowledgeMeans',
+                    billing === 'billing_end_refused'
+                      ? 'alerts.billing.billing_end_refused.acknowledgeMeans'
+                      : toClose
+                        ? 'alerts.close.acknowledgeMeans'
+                        : billing
+                          ? 'alerts.billing.acknowledgeMeans'
+                          : 'alerts.acknowledgeMeans',
                   )}
                 </p>
               ) : null}

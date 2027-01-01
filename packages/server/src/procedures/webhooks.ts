@@ -6,7 +6,8 @@
 // - A call carries what the endpoint's role may see, so `create`, `resume`, and `update` of where
 //   it sends, what it sends or its start need a caller who holds all of that role
 //   (`actingAs`): else an administrator could have a wider role's data sent to an address of
-//   their own. The role, the caller's rights and the schema are those of the published
+//   their own. So does `rotateSecret`: with the secret one signs calls to the receiver in the name
+//   of that role. The role, the caller's rights and the schema are those of the published
 //   configuration, never a draft's or a preview's, and they are judged again in the transaction
 //   that writes, on the version it holds: a publish or a role taken away meanwhile counts.
 // - `create`, `update`, `rotateSecret` and `resume` ask the grant `manageMembers` once more there too,
@@ -18,14 +19,12 @@
 //   of the last 15 minutes.
 // - The id of a record in a delivery is shown only to a caller who may read that record now.
 
-import { effectiveConfig, rolesOf, toSchemaView } from '@erp/config';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { parseUrl } from '@erp/egress';
 import { ForbiddenError, NotFoundError } from '@erp/records';
 import { egress } from '../adapters/egress.ts';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
-import { holdingPublished } from '../delegation.ts';
 import { isOwnHost } from '../domain.ts';
 import { takeHourlySlot } from '../limits/hourly-slots.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -53,9 +52,9 @@ import {
   WebhookVersionError,
 } from '../webhooks/store.ts';
 import { webhookText } from '../webhooks/text.ts';
-import { callerHolder, holderIn, NOBODY } from '../workflows/caller-holder.ts';
+import { actingIssues, judgedByRights, NOBODY } from '../workflows/caller-holder.ts';
 import { publishedConfig } from '../workflows/principal.ts';
-import { type PublishHolder, serviceRoleIssues } from '../workflows/publish-check.ts';
+import type { PublishHolder } from '../workflows/publish-check.ts';
 import { localeOf, readableRecords } from './approvals.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
@@ -169,13 +168,7 @@ const assertManages = (holder: PublishHolder): void => {
 
 /** Runs `write` with the check that the caller manages members, for its transaction. */
 const asManager = <T>(t: TenantContext, write: (manages: RoleCheck) => Promise<T>): Promise<T> =>
-  holdingPublished(t.db.tenantId, (stack, hold) =>
-    write(async (tx) => {
-      await hold(tx);
-      const { userId } = t.actor;
-      assertManages(userId ? await holderIn(tx, stack, userId) : NOBODY);
-    }),
-  );
+  judgedByRights(t, () => (holder) => assertManages(holder ?? NOBODY), write);
 
 /**
  * Runs `write` when the caller may have an endpoint act as the role `roleId`; else refuses with
@@ -190,25 +183,26 @@ async function actingAs<T>(
 ): Promise<T> {
   const notFound: Issue = { path: 'roleId', code: 'role_not_found' };
   if ((await publishedConfig(t.db.tenantId)) === null) throw new ValidationError([notFound]);
-  return holdingPublished(t.db.tenantId, async (stack, hold) => {
-    const effective = effectiveConfig(stack);
-    const [role] = rolesOf(effective, [roleId]);
-    const roleIssues = (holder: PublishHolder): Issue[] => {
-      if (!role) return [notFound];
-      const exceeds = serviceRoleIssues(holder, toSchemaView(effective), role);
-      if (exceeds.length === 0) return [];
-      return [{ path: 'roleId', code: 'run_as_exceeds', message: JSON.stringify(exceeds) }];
-    };
-    // Staff have no holder; they were refused before, and would hold nothing here.
-    refuseIfAny([...issues, ...roleIssues((await callerHolder(t)) ?? NOBODY)]);
-    return write(async (tx) => {
-      await hold(tx);
-      const { userId } = t.actor;
-      const holder = userId ? await holderIn(tx, stack, userId) : NOBODY;
-      refuseIfAny(roleIssues(holder));
-      assertManages(holder);
-    });
-  });
+  return judgedByRights(
+    t,
+    (published) => {
+      const exceeding = actingIssues(published, roleId);
+      return (holder) => {
+        // Staff have no holder; they were refused before, and would hold nothing here.
+        const exceeds = exceeding(holder ?? NOBODY);
+        const message = JSON.stringify(exceeds);
+        const beyond: Issue[] =
+          exceeds === null
+            ? [notFound]
+            : exceeds.length > 0
+              ? [{ path: 'roleId', code: 'run_as_exceeds', message }]
+              : [];
+        refuseIfAny([...issues, ...beyond]);
+        assertManages(holder ?? NOBODY);
+      };
+    },
+    write,
+  );
 }
 
 // ---------- the procedures ----------
@@ -300,7 +294,10 @@ export const webhooks = {
       const t = tenantContext(context);
       assertNotStaff(t, errors);
       assertFresh(t);
-      return asManager(t, (manages) => rotateEndpointSecret(t.db, t.actor, input.id, manages));
+      const { id, roleId } = await endpointOf(t, input.id);
+      return actingAs(t, roleId, [], (mayActAs) =>
+        rotateEndpointSecret(t.db, t.actor, { id, roleId }, mayActAs),
+      );
     }),
   ),
 

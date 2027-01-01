@@ -29,10 +29,10 @@ let a: string;
 let b: string;
 let opsDir: string;
 
-const monthStart = (k: number): Date => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + k, 1));
-};
+/** Read once: a month that turns during the run changes no month of this file. */
+const NOW = new Date();
+const monthStart = (k: number): Date =>
+  new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + k, 1));
 const name = (k: number) => monthStart(k).toISOString().slice(0, 7);
 const partOf = (k: number) => `tenant_time.audit_log_v2_y${name(k).replace('-', 'm')}`;
 const keyOf = (tenantId: string, k: number, n = 1) =>

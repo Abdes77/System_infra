@@ -8,7 +8,7 @@ import type { TenantWriteTx } from '@erp/db';
 import type { AccessRule, RecordTypeDef, TypePolicy, Values } from '../contract.ts';
 import { compileRule, type RowCondition } from './condition.ts';
 import type { StoreContext } from './get.ts';
-import { tableOf } from './get.ts';
+import { ofTenant, tableOf } from './get.ts';
 
 export type WriteAction = 'create' | 'update' | 'delete';
 
@@ -98,7 +98,8 @@ export async function holdsOn(
   const sql = condition(params);
   const rows = await tx.query(
     `select 1 from ${tableOf(type)} r
-     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null and ${sql}`,
+     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
+       and ${ofTenant(tx, params)} and ${sql}`,
     params,
   );
   return rows.length > 0;

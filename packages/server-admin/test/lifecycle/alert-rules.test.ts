@@ -188,6 +188,7 @@ describe('the rules of the data lifecycle', () => {
         ['deletion_withheld', 'warning', 'tenant', 3600],
         ['deletion_refunds', 'warning', 'tenant', 3600],
         ['deletion_advertising', 'warning', 'tenant', 3600],
+        ['deletion_names', 'warning', 'tenant', 3600],
         ['deletion_stuck', 'warning', 'tenant', 3600],
         ['deletion_undone', 'critical', 'tenant', 3600],
         ['restore_source_refused', 'critical', 'tenant', 300],
@@ -481,7 +482,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(39);
+    expect(report?.units).toBe(40);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
@@ -819,8 +820,15 @@ describe('the rules of the data lifecycle', () => {
     const under = await told(120, -8 * DAY, `, state = 'running'`);
     // `deletion_refunds` speaks of one that waits for refunds.
     const waits = await told(120, -8 * DAY, `, progress = '{"waitingFor":"refunds"}'`);
+    // At its line since a day, with nothing removed: it asks Stripe at each tick and gets no answer.
+    const atLine = (ms: number, more = {}) =>
+      `, state = 'running', cursor = '${JSON.stringify({ phase: 'objects', removalStartedAt: at(ms), ...more })}'`;
+    const silent = await told(120, -8 * DAY, atLine(-DAY));
+    const silentNotYet = await told(120, -8 * DAY, atLine(-DAY + 1));
+    const removing = await told(120, -8 * DAY, atLine(-DAY, { filesRemoved: 0 }));
     const tenantIds = [late, notYet, itsDay, itsDayLate, untold, paused, taken, under, waits];
+    tenantIds.push(silent, silentNotYet, removing);
     const conditions = await DELETION_STUCK_RULE.evaluate({ now: NOW, tenantIds });
-    expect(conditions.map((c) => c.subjectId)).toEqual([late, itsDayLate, paused].sort());
+    expect(conditions.map((c) => c.subjectId)).toEqual([late, itsDayLate, paused, silent].sort());
   });
 });

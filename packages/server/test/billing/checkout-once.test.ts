@@ -17,6 +17,7 @@ import {
   onBillingEvent,
   priceOf,
   TenantCheckoutError,
+  WorkspaceClosedError,
 } from '../../src/billing/index.ts';
 import {
   EVENT_OVERDUE_SECONDS,
@@ -608,6 +609,72 @@ describe('one open session per workspace', () => {
     expect(payable(b.tenantId)).toEqual([theirs.id]);
     expect(await checkout(b)).toEqual(theirs);
   });
+});
+
+describe('a workspace that is closed', () => {
+  const setStatus = (t: TrialTenant, status: 'closed' | 'active') =>
+    platformSql(
+      `update platform.tenants set status = $2, closed_at = case when $2 = 'closed' then now() end
+        where id = $1::uuid`,
+      [t.tenantId, status],
+    );
+
+  it('gets no page, and not the stored one either: nobody is told that he paid', async () => {
+    const t = await tenant();
+    const { id } = await checkout(t);
+    await setStatus(t, 'closed');
+    const calls = vi.mocked(rig.stripe.checkout.sessions.create).mock.calls.length;
+    await expect(checkout(t)).rejects.toThrow(WorkspaceClosedError);
+    // Also one whose page was paid a moment ago.
+    await pay(id);
+    await expect(checkout(t)).rejects.toThrow(WorkspaceClosedError);
+    expect(vi.mocked(rig.stripe.checkout.sessions.create).mock.calls).toHaveLength(calls);
+    await setStatus(t, 'active');
+    expect(await refusal(checkout(t))).toBe('payment_processing');
+  });
+
+  it('is answered as closed before anything else: also with a subscription, or a plan that is not there', async () => {
+    const t = await tenant();
+    await pay((await checkout(t)).id, true);
+    expect(await refusal(checkout(t))).toBe('has_subscription');
+    await setStatus(t, 'closed');
+    await expect(checkout(t)).rejects.toThrow(WorkspaceClosedError);
+    await expect(checkout(t, 1, 'no-such-plan')).rejects.toThrow(WorkspaceClosedError);
+  });
+
+  it('closed while its page is made: NOT_FOUND without an address, one page only, and that is expired', async () => {
+    const t = await tenant();
+    const app = testApp().as(await signInAs(t.ownerEmail, t.host), t.host);
+    vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
+    const made = await closedDuring(t, () =>
+      app.call('billing.checkout', { planKey: plans.one, seats: 1 }),
+    );
+    expect(made.status).toBe(404);
+    expect(made.data).toMatchObject({ code: 'NOT_FOUND' });
+    expect(JSON.stringify(made.data)).not.toContain('http');
+    expect(sessionsOf(t.tenantId).map((s) => s.status)).toEqual(['expired']);
+    expect(payable(t.tenantId)).toEqual([]);
+  });
+
+  /** Runs `call`; the workspace is closed when Stripe has made the page and nobody stored it yet. */
+  async function closedDuring<T>(t: TrialTenant, call: () => Promise<T>): Promise<T> {
+    // The procedure has a client of its own, so the method of them all.
+    const ofAll = Object.getPrototypeOf(rig.stripe.checkout.sessions);
+    const create = ofAll.create;
+    const spy = vi.spyOn(ofAll, 'create').mockImplementation(async function (
+      this: unknown,
+      ...args: unknown[]
+    ) {
+      const session = await create.apply(this, args);
+      await setStatus(t, 'closed');
+      return session;
+    });
+    try {
+      return await call();
+    } finally {
+      spy.mockRestore();
+    }
+  }
 });
 
 describe('the net: a second paid subscription', () => {

@@ -1276,6 +1276,9 @@
                 "code": {
                   "type": "string"
                 },
+                "fieldId": {
+                  "type": "string"
+                },
                 "message": {
                   "type": "string"
                 },

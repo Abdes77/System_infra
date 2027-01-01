@@ -203,6 +203,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_notices_claim_region',
       'billing_ends_to_check',
       'billing_end_wishes_take',
+      'hostnames_leaving',
       'intake_profiles_by_signature',
       'meter_due',
       'plan_prices_in_use',
@@ -623,6 +624,62 @@ describe('the platform functions, as erp_client', () => {
         ),
       ).toEqual([]);
       expect(leaksOf(rows, w.b, [])).toEqual([]);
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `hostnames_leaving` (migration 2091) takes a region and no tenant id: nothing of a
+  // workspace that is active, nor of a closed one whose deletion is at any other point; of one that
+  // waits for its names just those, for the region that serves it. All of it in a transaction that is
+  // rolled back; it writes nothing.
+  it('platform function hostnames_leaving: answers only the names of a workspace whose deletion waits for them, only for its region', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('hostnames_leaving');
+    expect(platformInputs.hostnames_leaving?.args.some((a) => a.swap?.length)).toBe(false);
+    const names = { a: `${newId()}.example.test`, b: `${newId()}.example.test` };
+    await rolledBack('migrator', async (c) => {
+      const ask = async (region = 'eu') =>
+        (await c.query('select * from platform_api.hostnames_leaving($1::text, 1000)', [region]))
+          .filter((r) => [names.a, names.b].includes(String(r.hostname)))
+          .map(({ tenant_id, kind, hostname, status }) => [tenant_id, kind, hostname, status]);
+      const [a, b] = [w.a.ids.tenantId, w.b.ids.tenantId];
+      await c.query(
+        `insert into platform.tenant_domains (hostname, tenant_id, kind, status)
+         values ($1, $2::uuid, 'custom', 'active')`,
+        [names.a, a],
+      );
+      await c.query(
+        `insert into platform.portal_domains (hostname, tenant_id, status)
+         values ($1, $2::uuid, 'pending')`,
+        [names.b, b],
+      );
+      expect(await ask()).toEqual([]);
+      const operation = newId();
+      await c.query(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor, not_before)
+         values ($1::uuid, $2::uuid, 'delete', 'running', '{"phase":"names"}', now())`,
+        [operation, a],
+      );
+      // Not while it is active, whatever an operation says.
+      expect(await ask()).toEqual([]);
+      await c.query(
+        `update platform.tenants set status = 'closed' where id in ($1::uuid, $2::uuid)`,
+        [a, b],
+      );
+      expect(await ask()).toEqual([[a, 'workspace', names.a, 'active']]);
+      expect(await ask('na')).toEqual([]);
+      for (const [state, phase] of [
+        ['running', 'purge'],
+        ['running', 'platform'],
+        ['queued', 'names'],
+        ['failed', 'names'],
+      ]) {
+        await c.query(
+          `update platform.tenant_operations
+              set state = $2, cursor = jsonb_build_object('phase', $3::text) where id = $1::uuid`,
+          [operation, state, phase],
+        );
+        expect(await ask(), `${state} ${phase}`).toEqual([]);
+      }
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

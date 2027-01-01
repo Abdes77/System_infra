@@ -35,6 +35,7 @@
 // member changed. A run with such emails writes over no fact that has no mark; either other source
 // writes over a marked one.
 import { createHash } from 'node:crypto';
+import { sameJson } from '@erp/config';
 import {
   type Actor,
   type Change,
@@ -65,8 +66,8 @@ import { type InboxRecords, InboxTypeNotBoundError } from '../records.ts';
 import { inboxText } from '../text.ts';
 import type { LeadBinding } from './binding.ts';
 import type { LeadAssessment } from './contract.ts';
+import { isEmpty } from './empty.ts';
 import { INBOX_LEADS_ASSESS_JOB } from './match.ts';
-import { isEmpty, same } from './same.ts';
 import { factFields, type StoredMarks } from './unconfirmed.ts';
 
 /** How often a write that met another change of the same field is worked out again. */
@@ -377,7 +378,7 @@ async function valuesFor(
     // What nobody confirmed gives way to proven words, whoever wrote it there: also the name the ingest
     // took from an email, and a fact that a workflow of the company wrote anew.
     if (!run.unproven && marked) return true;
-    if (fieldId in row.written) return same(current, row.written[fieldId]);
+    if (fieldId in row.written) return sameJson(current, row.written[fieldId]);
     // Not written and not touched since the lead was created: the status it began with.
     return fieldId === statusFieldId;
   };
@@ -433,7 +434,7 @@ async function addsTo(run: WriteRun, values: StoredValues, lead: RecordRow): Pro
   if (!stored) return true;
   return Object.entries(stored).some(
     ([fieldId, value]) =>
-      fieldId !== run.binding.fields.assessedAt && !same(lead.values[fieldId] ?? null, value),
+      fieldId !== run.binding.fields.assessedAt && !sameJson(lead.values[fieldId] ?? null, value),
   );
 }
 
@@ -661,7 +662,7 @@ async function confirm(
     for (const fieldId of theirs) marks.delete(fieldId);
     for (const fieldId of Object.keys(open.values)) {
       // Of a field the write left out (`save`) it says nothing; one that had the value already counts.
-      const stands = fieldId in sent && same(lead.values[fieldId] ?? null, sent[fieldId]);
+      const stands = fieldId in sent && sameJson(lead.values[fieldId] ?? null, sent[fieldId]);
       if (!(fieldId in wrote) && !stands) continue;
       // A member set the same value before the write arrived: it is theirs.
       if (!(fieldId in wrote) && theirs.has(fieldId)) continue;

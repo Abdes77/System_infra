@@ -132,6 +132,7 @@ export interface RefusalIssue {
   path?: unknown;
   code?: unknown;
   message?: unknown;
+  fieldId?: unknown;
 }
 /** What an issue means, from the catalog; undefined for one without a text. */
 export type IssueText = (issue: RefusalIssue) => string | undefined;
@@ -216,6 +217,7 @@ export function refusalIssues(error: unknown): DraftIssue[] {
             path: i.path,
             code: i.code,
             ...(typeof i.message === 'string' ? { message: i.message } : {}),
+            ...(typeof i.fieldId === 'string' ? { fieldId: i.fieldId } : {}),
           },
         ]
       : [],
@@ -267,6 +269,12 @@ function refusalOf(error: unknown, text: string | null): Refusal {
 /** Whether the source refused because the draft is another one by now. */
 function isConflict(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'CONFLICT';
+}
+
+/** Whether the source refused because another version is published by now than the one named. */
+export function isStaleBase(error: unknown): boolean {
+  const { data } = (error ?? {}) as { data?: { reason?: unknown } | null };
+  return isConflict(error) && data?.reason === 'stale_base';
 }
 
 /**

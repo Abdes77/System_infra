@@ -159,11 +159,13 @@ function Alerts() {
       say(
         'ok',
         t(
-          alert.resolvable === true
-            ? 'alerts.close.acknowledged'
-            : billingRule(alert)
-              ? 'alerts.billing.acknowledged'
-              : 'alerts.acknowledged',
+          billingRule(alert) === 'billing_end_refused'
+            ? 'alerts.billing.billing_end_refused.acknowledged'
+            : alert.resolvable === true
+              ? 'alerts.close.acknowledged'
+              : billingRule(alert)
+                ? 'alerts.billing.acknowledged'
+                : 'alerts.acknowledged',
         ),
       ),
     onError: (error) => say('error', t(issueText('alerts', error).problem ?? [])),

@@ -45,9 +45,9 @@ import { requestDomain } from '../../src/custom-domains.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { forgetNetworkPolicy } from '../../src/network-policy.ts';
 import {
-  PORTAL_COOKIE,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
+  portalCookieName,
 } from '../../src/portal/index.ts';
 import {
   portalApp,
@@ -1397,7 +1397,7 @@ describe('cross-cutting attacks: the network allow-list', () => {
     const verified = await portalPost(PORTAL_SIGNIN_VERIFY_PATH, { challengeId, code });
     expect(verified.status).toBe(200);
     const cookie = cookieOf(verified);
-    expect(cookie).toContain(`${PORTAL_COOKIE}=`);
+    expect(cookie).toContain(`${portalCookieName('https://portal.test/')}=`);
     expect((await portalMe(cookie)).status).toBe(200);
     // Control: a member of A from the same address is refused.
     expect(await me(w.a.ids.host, w.a.owner, net.outside)).toMatchObject(refused);

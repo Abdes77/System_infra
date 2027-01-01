@@ -40,6 +40,7 @@ import {
   securityNoticeMessage,
   signInCodeMessage,
 } from '../emails/index.ts';
+import { hostCookie } from '../middleware/host-cookie.ts';
 // A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
@@ -765,8 +766,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       },
     },
     advanced: {
-      cookiePrefix: 'erp',
-      useSecureCookies: secureCookies(),
+      // `__Host-` and not the library's `__Secure-`, which any name of the domain may set
+      // (../middleware/host-cookie.ts). The library would put its own in front, so it is told of none.
+      cookiePrefix: hostCookie('erp', secureCookies()),
+      useSecureCookies: false,
+      defaultCookieAttributes: { secure: secureCookies() },
       // Host-only cookies: never a Domain attribute, never shared across subdomains.
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },

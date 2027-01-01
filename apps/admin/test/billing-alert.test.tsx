@@ -115,6 +115,17 @@ const unmatched = (params: Record<string, string> = {}, more: Partial<AlertEntry
     ...more,
   });
 
+// The end of an older subscription at Stripe (S03a, migration 5994): a person closes it, and it also
+// ends by itself.
+const endRefused = (params: Record<string, string> = {}, more: Partial<AlertEntry> = {}) =>
+  alertOf('billing_end_refused', {
+    severity: 'warning',
+    resolvable: true,
+    params: { tenantId: 't1', subscriptionId: 'sub_2', reason: 'refused', code: 'none', ...params },
+    title: "The end of a customer's older subscription is not right at Stripe",
+    ...more,
+  });
+
 const AT_ONCE = 'at once, not at the end of the period';
 const slot = (name: string) => document.querySelector(`[data-slot="${name}"]`)?.textContent ?? '';
 /** A text of the page by its key; a key that is not in the catalog fails. */
@@ -606,6 +617,9 @@ describe('the button "Close with a note"', () => {
       (reason) => unmatched({ reason }),
     ),
     unmatched({ signupId: 'none' }, { subjectId: null }),
+    ...['refused', 'no_answer', 'back_refused', 'back_no_answer', 'ends_too_early', 'sold'].map(
+      (reason) => endRefused({ reason }),
+    ),
     // No payment at all: the page asks the server's word alone.
     alertOf('jobs_failing'),
   ];
@@ -754,5 +768,74 @@ describe('on the health tab of the customer', () => {
     await click(button(part() as HTMLElement, tx('pageParts.retry')));
     await until(() => expect(part()?.textContent).toContain(tx('healthTab.alerts.none')));
     expect(part()?.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('the end of an older subscription that Stripe does not have right', () => {
+  const e = (key: string, values: Record<string, unknown> = {}) =>
+    b(`billing_end_refused.${key}`, values);
+
+  it.each(['refused', 'no_answer', 'back_refused', 'back_no_answer', 'ends_too_early'])(
+    'open, %s: what happened, what to do and the subscription as a fact',
+    async (reason) => {
+      await draw(endRefused({ reason }));
+      expect(slot('billing-what')).toBe(e(`cause.${reason}`));
+      expect(slot('billing-next')).toBe(`${e(`next.${reason}`)} ${e('keepDebt')} ${e('closes')}`);
+      expect(document.querySelector('[data-id="subscriptionId"] code')?.textContent).toBe('sub_2');
+      expect(document.querySelectorAll('[data-id]')).toHaveLength(1);
+      // No text of the server and no raw value.
+      const drawn = document.querySelector('[data-slot="billing-alert"]')?.textContent ?? '';
+      expect(drawn).not.toContain('The text of the server');
+      expect(drawn).not.toContain(reason.includes('_') ? reason : 'none');
+    },
+  );
+
+  it('names the code of Stripe, and shows a reason it does not know as it came', async () => {
+    await draw(endRefused({ code: 'resource_missing' }));
+    expect(slot('billing-what')).toBe(
+      `${e('cause.refused')} ${e('code', { code: 'resource_missing' })}`,
+    );
+    await draw(endRefused({ reason: 'sold' }));
+    expect(slot('billing-what')).toBe(
+      `${e('cause.other')} ${b('unknownCause', { cause: 'sold' })}`,
+    );
+    expect(slot('billing-next')).toBe(`${e('next.other')} ${e('keepDebt')} ${e('closes')}`);
+  });
+
+  it('closed by itself: nothing is left to do', async () => {
+    await draw(endRefused({}, CLOSED));
+    expect(slot('billing-next')).toBe(b('nothingToDo'));
+  });
+
+  it('closed by staff: says so, and nothing of money returned', async () => {
+    await draw(byStaff(endRefused()));
+    expect(slot('billing-next')).toBe(e('closedByStaff'));
+    expect(slot('billing-next')).not.toContain('returned');
+  });
+
+  it('on the alerts page it is acknowledged or closed with a note, without raw details', async () => {
+    staffApi(
+      {
+        'alerts.list': { items: [endRefused()], nextCursor: null },
+        'alerts.acknowledge': endRefused(),
+        'isolation.checks': { items: [], nextCursor: null },
+        'tenants.list': { tenants: [{ id: 't1', name: 'Globex' }], total: 1, nextCursor: null },
+      },
+      ['tenants.read', 'fleet.read', 'alerts.manage'],
+    );
+    page = await renderStaff('/alerts?id=b1');
+    await until(() => expect(document.querySelector('[data-alert="b1"]')).not.toBeNull());
+    await settle();
+    const row = document.querySelector('[data-alert="b1"]') as HTMLElement;
+    expect(document.querySelector('[data-slot="alert-details"]')).toBeNull();
+    const described = button(row, tx('alerts.acknowledge')).getAttribute('aria-describedby');
+    expect(document.getElementById(described as string)?.textContent).toBe(e('acknowledgeMeans'));
+    // Said after it too: it can also close by itself.
+    await click(button(row, tx('alerts.acknowledge')));
+    await until(() => expect(document.body.textContent).toContain(e('acknowledged')));
+    await click(button(row, tx('alerts.close.button')));
+    // No payment is to be settled first: the general question.
+    expect(document.body.textContent).toContain(tx('alerts.close.settled'));
+    expect(slot('close-look')).toBe('');
   });
 });

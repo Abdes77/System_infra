@@ -30,6 +30,8 @@ import { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK } from '../../src/lifecycle/index.
 import { type OpsStore, opsStore, PENDING_SUFFIX } from '../../src/lifecycle/ops-store.ts';
 import { type LifecycleTickOptions, runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import {
+  auditRowsAt,
+  idAt,
   inTenant,
   newTenant,
   plantAudit,
@@ -210,14 +212,8 @@ beforeAll(async () => {
     // The rests are counted where they matter; no other case waits for one.
     rest: async () => {},
   };
-  const planted = (n: number) =>
-    Array.from({ length: n }, () => ({
-      table: 'audit_log_v2' as const,
-      id: newId(),
-      at: new Date().toISOString().replace('Z', '123Z'),
-    }));
-  await plantAudit(a, planted(5));
-  await plantAudit(b, planted(3));
+  await plantAudit(a, auditRowsAt(NOW, 5));
+  await plantAudit(b, auditRowsAt(NOW, 3));
   await withConn('migrator', 'platform', (conn) =>
     conn.query(
       `insert into platform.tenant_retention (tenant_id, audit_keep_years, reason, updated_by)
@@ -426,7 +422,7 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     ]);
     // A row more in the part than the files hold, and an older file's facts.
     await plantAudit(a, [
-      { table: 'audit_log_v2', id: newId(), at: '2026-01-02T03:04:05.123456Z' },
+      { table: 'audit_log_v2', id: idAt(NOW), at: '2026-01-02T03:04:05.123456Z' },
     ]);
     await withConn('migrator', 'platform', (conn) =>
       conn.query(
@@ -542,14 +538,7 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
   it('a tenant deleted while its file is written does not stop the copy of the others', async () => {
     const gone = (await newTenant('ard', 'closed')).tenantId;
     const own = [a, b, c, gone];
-    await plantAudit(
-      gone,
-      Array.from({ length: 3 }, () => ({
-        table: 'audit_log_v2' as const,
-        id: newId(),
-        at: new Date().toISOString().replace('Z', '123Z'),
-      })),
-    );
+    await plantAudit(gone, auditRowsAt(NOW, 3));
     await updateRun(`state = 'queued', expected = '{}', cursor = '{}', copied_at = null`);
     try {
       let deleted = false;

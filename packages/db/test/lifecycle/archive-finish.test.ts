@@ -13,6 +13,11 @@ const dbs = scratchDatabases('erp_f18_finish_');
 const CASE_MS = 30_000;
 const OTHER_LEASE = `now() + interval '10 minutes'`;
 
+/** Read once: a month that turns during the run changes no month of this file. */
+const NOW = new Date();
+const monthStart = (k: number): Date =>
+  new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth() + k, 1));
+
 let db: ScratchDb;
 let mig: postgres.Sql;
 let month = -17;
@@ -33,11 +38,6 @@ beforeEach(() => {
     insert into platform.archive_runs (database_id, part, period_from, period_to, state, copied_at)
     values ('main', '${part}', '${from.toISOString()}', '${to.toISOString()}', 'copied', now())`);
 });
-
-function monthStart(k: number): Date {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + k, 1));
-}
 
 const setRun = (set: string) => db.psql(`update platform.archive_runs set ${set}`);
 const run = () =>

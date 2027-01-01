@@ -330,8 +330,9 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
   ])('the same end after an event had started the debt clock, %s', async (_, paid) => {
     const t = await givenUp({ old: false });
     await told(t.updated());
-    // The end is later than the debt: in one second with it there would be none.
-    await t.passes(0.01);
+    // The end is later than the debt: in one second with it there would be none. A debt that stays has its
+    // days from its own first day, so a whole day lies between the two.
+    await t.passes(paid ? 0.01 : 1);
     if (paid) Object.assign(rig.mock.state.invoices.get(t.invoice) ?? {}, { status: 'paid' });
     t.atStripe({ cancel_at_period_end: true, status: 'active' });
     Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, { current_period_end: nowS() });
@@ -340,7 +341,7 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     if (paid) await opensFor(t.tenantId, 14);
     await t.passes(0.01);
     expect(await stateOf(t.tenantId)).toMatchObject({ state: paid ? 'active' : 'past_due' });
-    await t.passes(14);
+    await t.passes(paid ? 14 : 13.1);
     expect(await stateOf(t.tenantId)).toMatchObject({ state: paid ? 'shut' : 'restricted' });
   });
 

@@ -31,7 +31,15 @@ import {
   givenByDefaultEntity,
   withoutLockedEntityIssues,
 } from './entity-values.ts';
-import { get, readAccessOrNull, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
+import {
+  get,
+  ofTenant,
+  readAccessOrNull,
+  type StoreContext,
+  tableOf,
+  typeOf,
+  UUID,
+} from './get.ts';
 import { checkNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues } from './org-units.ts';
 import {
@@ -91,6 +99,7 @@ export async function mayWrite(
       'r.type_id = $1::uuid',
       'r.id = $2::uuid',
       'r.deleted_at is null',
+      ofTenant(tx, params),
       ...read.conditions(params),
       ...(write.condition ? [write.condition(params)] : []),
     ];
@@ -132,7 +141,7 @@ export async function mayAllLinked(
     // A condition that is null on a row does not allow it.
     const rows = await tx.query(
       `select 1 from ${tableOf(type)} r
-        where r.type_id = $1::uuid and r.deleted_at is null
+        where r.tenant_id = $2::uuid and r.type_id = $1::uuid and r.deleted_at is null
           and r.id in (select l.from_record_id from tenant.record_links l
                         where l.tenant_id = $2::uuid and l.field_id = $3::uuid
                           and l.to_record_id = $4::uuid)
@@ -173,6 +182,7 @@ export async function holdReadable(
     'r.type_id = $1::uuid',
     'r.id = $2::uuid',
     'r.deleted_at is null',
+    ofTenant(tx, params),
     ...read.conditions(params),
   ];
   const rows = await tx.query(
@@ -224,8 +234,9 @@ async function refuseFixedRow(
   await ctx.db.read(async (tx) => {
     const [row] = await tx.query<Pick<LockedRow, 'version' | 'doc_status' | 'doc_parent'>>(
       `select r.version${state} from ${tableOf(type)} r
-        where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null`,
-      [type.id, id],
+        where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
+          and r.tenant_id = $3::uuid`,
+      [type.id, id, tx.tenantId],
     );
     if (!row) throw new NotFoundError('record not found');
     const to = parentIn(type, freeValues(type, access, values));

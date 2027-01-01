@@ -84,7 +84,7 @@ export type SubscriptionEnd = z.infer<typeof subscriptionEndSchema>;
 
 /**
  * How long the data of a workspace is kept that is closed (a trial too) or whose subscription ended. Absent
- * for every other one, and from an older server.
+ * for every other one, from an older server, and while a running deletion has removed some of it.
  */
 export const keptDataSchema = z.object({
   /** The days that count: 90, 30 for a trial that never paid, or more when somebody chose more. */
@@ -2231,7 +2231,7 @@ export const operationSchema = z.object({
   requestedBy: z.string().nullable(),
   reason: z.string().nullable(),
   notBefore: z.string(),
-  /** Counts and codes only. */
+  /** Counts and codes, and the domains a deletion waits for while it does (`names`). */
   progress: z.record(z.string(), z.unknown()),
   result: z.record(z.string(), z.unknown()).nullable(),
   errorCode: z.string().nullable(),
