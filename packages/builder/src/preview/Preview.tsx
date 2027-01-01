@@ -14,7 +14,7 @@ import type { LocalizedText, ResolvedConfig, RoleAudience } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime, openablePages, type RuntimeApi } from '@erp/runtime';
 import { InlineActions, Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
-import { type CSSProperties, useEffect, useId, useMemo, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { RolePicker } from '../forms/RolePicker.tsx';
 import { describeError } from '../store.ts';
 
@@ -126,6 +126,11 @@ export function Preview({
     return first === undefined ? '/' : `/p/${first}`;
   }, [config]);
 
+  /** The preview draws pages alone: a link to another address of the app leads nowhere here. */
+  const openPage = useCallback((to: string) => {
+    if (to === '/' || to.startsWith('/p/')) setHref(to);
+  }, []);
+
   useEffect(() => {
     let current = true;
     setConfig(null);
@@ -214,7 +219,7 @@ export function Preview({
               registry={registry}
               api={client}
               location={href === '/' ? home : href}
-              navigate={setHref}
+              navigate={openPage}
             />
           </InlineActions>
         </div>

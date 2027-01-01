@@ -322,7 +322,10 @@ function wholeAccess(
         (after) => Object.assign((after.whole as { values: Doc }).values, sent),
         (after) =>
           after.whole?.version !== expectedVersion &&
-          Object.entries(sent).every(([key, one]) => sameStored(after.whole?.values[key], one)),
+          // The whole form, as the runtime has it: what was not typed is sent as it was read.
+          Object.entries({ ...values, ...sent }).every(([key, one]) =>
+            sameStored(after.whole?.values[key], one),
+          ),
       );
     },
   };

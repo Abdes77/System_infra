@@ -1,7 +1,7 @@
 // The bar of the preview (T04S03): a read-only mark always; the switch "Live actions" only for a
 // holder of `config.publish` with a client for live actions, off at first; switched on, the
 // preview draws again from the live client.
-import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import { createRegistry, registerStandardBlocks, useAddressOpener } from '@erp/blocks';
 import { AppShell, MainAction, PageHeader } from '@erp/ui';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -120,6 +120,64 @@ describe('the page in the preview', () => {
     expect(button('Save the deal')?.closest('[data-slot="preview-page"]')).not.toBeNull();
     // The page around it keeps its own.
     expect(button('Publish')?.parentElement?.dataset.slot).toBe('page-actions-main');
+  });
+});
+
+describe('a link in the preview', () => {
+  it('opens a page, and stays where it is for an address that is no page', async () => {
+    const own = createRegistry();
+    registerStandardBlocks(own);
+    const SECOND = '0190f200-0000-7000-8000-000000000002';
+    own.register({
+      type: 'x_goes',
+      version: 1,
+      feature: 'core',
+      settings: z.object({}),
+      migrate: () => ({}),
+      component: async () => ({
+        default: function Goes() {
+          const open = useAddressOpener();
+          return ['/settings/navigation', `/p/${SECOND}`].map((to) => (
+            <button key={to} type="button" onClick={() => open?.(to)}>
+              {to}
+            </button>
+          ));
+        },
+      }),
+    });
+    const api = client();
+    const drawn = structuredClone(config);
+    const [first] = drawn.pages as [(typeof drawn.pages)[number]];
+    drawn.pages.push({
+      ...structuredClone(first),
+      id: SECOND,
+      key: 'second',
+      title: { en: 'Second' },
+    });
+    Object.assign(drawn.navigation[0] as object, {
+      children: [
+        {
+          id: '0190f200-0000-7000-8000-000000000051',
+          key: 'second',
+          label: { en: 'Second' },
+          pageId: SECOND,
+          children: [],
+        },
+      ],
+    });
+    Object.assign(first.root, { type: 'x_goes', settings: {} });
+    vi.mocked(api.config.resolved).mockResolvedValue({ version: 1, config: drawn } as never);
+    mounted = mount();
+    await mounted.render(<Preview api={api} registry={own} pageId={PAGE} rev={1} />);
+    const { host } = mounted;
+    const button = (name: string) =>
+      [...host.querySelectorAll('button')].find((b) => b.textContent === name);
+    await vi.waitFor(() => expect(button('/settings/navigation')).toBeDefined());
+    await act(async () => button('/settings/navigation')?.click());
+    expect(button('/settings/navigation')).toBeDefined();
+    await act(async () => button(`/p/${SECOND}`)?.click());
+    await vi.waitFor(() => expect(host.textContent).toContain('Intro'));
+    expect(button('/settings/navigation')).toBeUndefined();
   });
 });
 

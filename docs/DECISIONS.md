@@ -19771,3 +19771,5 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - TBLK4S03: a module that keeps its settings itself is sent only what was typed and differs; the runtime adds the rest as it was read, so a form of some `keys` changes no others.
 - TBLK4S03: the ids of the fields stay `module-setting-<key>`; a block that comes onto the screen beside another one with the same keys gets longer ones, because two modules may have a setting of the same name (`ai.sends`).
 - TBLK4S03: the settings form of the builder draws a map from names to operands (`params`) with the rows the action editor has for the params of a page. Without it `params` would be a JSON text with the notice "no editor yet".
+- TBLK4S03 (review): in the builder's preview a link of a block to an address that is no page does nothing. The preview draws pages alone, and since `useAddressOpener` such a link would have left it empty with no way back.
+- TBLK4S03 (review): `SettingField` of `@erp/ui` takes `describedBy`, the id of a text beside the field, so that the help of a setting is read with it; the page of TUI08 does not give it and stays as it is until TBLK4S09.

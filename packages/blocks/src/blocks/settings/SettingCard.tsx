@@ -37,12 +37,7 @@ export function SettingCard({
   // A new key drops what is typed, also when the value it goes back to is the same.
   const [fresh, setFresh] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
-  const resetButton = useRef<HTMLButtonElement>(null);
-  const { busy, note, setNote, press, write } = useWriting(
-    () => heading.current,
-    // After a reset its button goes with the next read, which may be drawn a turn later.
-    (active) => note === 'resetDone' && active === resetButton.current,
-  );
+  const { busy, note, setNote, press, write } = useWriting(() => heading.current);
 
   const name = t(setting.labelKey);
   const mine = setting.editable !== false;
@@ -114,6 +109,7 @@ export function SettingCard({
           value={edit ? edit.value : value}
           disabled={!editable || busy}
           problems={problems}
+          helped={setting.helpKey !== undefined}
           onChange={(next) => {
             const back = same(next, value);
             // A conflict stays open while its value is worked on; back at the newest value it ends.
@@ -180,7 +176,6 @@ export function SettingCard({
             </Button>
             {setting.own ? (
               <Button
-                ref={resetButton}
                 type="button"
                 variant="outline"
                 className={TOUCH}

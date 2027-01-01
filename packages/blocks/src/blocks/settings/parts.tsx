@@ -78,7 +78,9 @@ export function SettingHead({
         </Label>
       </h3>
       {setting.helpKey === undefined ? null : (
-        <p className="m-0 text-sm text-muted-foreground">{t(setting.helpKey)}</p>
+        <p id={`${id}-help`} className="m-0 text-sm text-muted-foreground">
+          {t(setting.helpKey)}
+        </p>
       )}
       {setting.elsewhere ? (
         <p className="m-0 text-sm">
@@ -95,6 +97,7 @@ export function Field({
   value,
   disabled,
   problems,
+  helped,
   onChange,
   onShapeChange,
 }: {
@@ -103,6 +106,8 @@ export function Field({
   value: unknown;
   disabled: boolean;
   problems?: readonly Problem[];
+  /** `SettingHead` shows a help for it, which a reader hears with the field. */
+  helped?: boolean;
   onChange?(value: unknown): void;
   /** What is typed stopped (false) or started to be readable. */
   onShapeChange?(readable: boolean): void;
@@ -115,6 +120,7 @@ export function Field({
       value={value}
       disabled={disabled}
       problems={problems ?? []}
+      describedBy={helped ? `${id}-help` : undefined}
       texts={texts}
       lang={lang}
       currencyDigits={minorDigits}

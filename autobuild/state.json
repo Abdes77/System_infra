@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T21:58:22Z",
   "runner": "01LiNex2zXJDG5PA9eM2weve",
   "lean": true,
@@ -9,8 +9,8 @@
     "phase": "review",
     "attempt": 1,
     "base": "14c585b56087227122623ea1535ed8d354611be6",
-    "issued": false,
-    "issued_at": "2027-01-01T02:14:50Z",
+    "issued": true,
+    "issued_at": "2027-01-01T08:36:45Z",
     "idle": 0,
     "review_try": 1,
     "built": "42fb2afe420b54d431706d16e811735b1d63d891"
@@ -115,6 +115,5 @@
     "TBLK4S14"
   ],
   "watchdog": "trig_01774k7EFevaP1yyBahUxi6G",
-  "runner_started_at": "2026-12-31T21:58:33Z",
-  "reason": "parked by the chain session, board order 1343"
+  "runner_started_at": "2026-12-31T21:58:33Z"
 }

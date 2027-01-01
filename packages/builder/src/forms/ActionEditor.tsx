@@ -74,7 +74,9 @@ export function OperandMap({
   return (
     <Group label={label} errors={errors}>
       {entries.map(([key, operand], i) => (
-        <div key={key} data-slot="operand-row" className="flex items-start gap-2">
+        // By place: with its name as the key a row would be drawn anew at each letter of the name,
+        // and the focus lost. A row keeps nothing of its own.
+        <div key={`row-${i + 1}`} data-slot="operand-row" className="flex items-start gap-2">
           <div className="w-48 shrink-0">
             {keys === 'field' ? (
               <FieldPicker

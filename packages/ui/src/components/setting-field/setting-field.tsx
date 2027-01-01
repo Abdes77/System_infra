@@ -63,6 +63,8 @@ export interface SettingFieldProps {
   disabled?: boolean;
   /** What the server refused, by place: clear it in `onChange`, places move when entries do. */
   problems?: readonly SettingProblem[];
+  /** The id of a text beside the field that a reader hears with it, such as the setting's help. */
+  describedBy?: string | undefined;
   texts: SettingFieldTexts;
   lang: string;
   currencyDigits: CurrencyDigits;
@@ -751,7 +753,7 @@ export function SettingField(props: SettingFieldProps) {
           texts={texts}
           disabled={props.disabled === true}
           problems={placed}
-          describedBy={unplaced.length > 0 ? `${id}-unplaced` : undefined}
+          describedBy={ids(props.describedBy, unplaced.length > 0 && `${id}-unplaced`)}
           invalid={unplaced.length > 0}
           onDraft={onDraft}
         />

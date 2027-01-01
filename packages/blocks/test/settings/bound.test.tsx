@@ -88,6 +88,9 @@ afterEach(leave);
 const SAVE = 'Save: mail';
 const UNDO = 'Undo: mail';
 const save = () => click(button(SAVE));
+/** What a reader hears after the name of the field. */
+const helpOf = (key: string) =>
+  document.getElementById(input(key).getAttribute('aria-describedby') ?? '')?.textContent;
 const conflictAt = (key: string) => card(key).querySelector('[data-slot="setting-conflict"]');
 
 describe('the form of a module that keeps its settings itself', () => {
@@ -96,6 +99,7 @@ describe('the form of a module that keeps its settings itself', () => {
     expect(input('reply').value).toBe('a@b.test');
     expect(input('days').value).toBe('7');
     expect(card('reply').textContent).toContain(en.shell.navigation.desktopHelp);
+    expect(helpOf('reply')).toBe(en.shell.navigation.desktopHelp);
     const buttons = [...host().querySelectorAll('button')].map((one) => one.textContent);
     expect(buttons.filter((text) => text === 'Save' || text === 'Undo')).toEqual(['Save', 'Undo']);
     expect(host().querySelector('[data-slot="setting-source"], [data-source]')).toBeNull();
@@ -265,6 +269,31 @@ describe('a conflict', () => {
     expect(refusal()).toBe('');
     expect(button(SAVE).disabled).toBe(true);
     expect(document.activeElement).toBe(card('reply').querySelector('h3'));
+  });
+
+  it('ends at the last value that differs, also beside one a colleague stored as well', async () => {
+    await open('mail');
+    await type(input('reply'), 'same@b.test');
+    await type(input('days'), '9');
+    colleague({ reply: 'same@b.test', days: 30 });
+    await save();
+    expect(conflictAt('reply')).toBeNull();
+    expect(input('days', '-newest').value).toBe('30');
+    await type(input('days'), '30');
+    expect(button('Use mine')).toBeUndefined();
+    expect(refusal()).toBe('');
+  });
+
+  it('there is none where a colleague stored the very same value beside another one', async () => {
+    await open('mail');
+    await type(input('reply'), 'same@b.test');
+    colleague({ reply: 'same@b.test', names: ['Cy'] });
+    // Refused for its version; what was typed is in force all the same.
+    await save();
+    expect(button('Use mine')).toBeUndefined();
+    expect(refusal()).toBe('');
+    expect(note()).toBe('Saved.');
+    expect(whole().values).toMatchObject({ reply: 'same@b.test', names: ['Cy'] });
   });
 
   it('ends when every value typed is the newest', async () => {

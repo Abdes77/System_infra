@@ -84,7 +84,7 @@ export function WholeForm({
     setTouched((keys) => withKey(keys, key, true));
     const open =
       note === 'conflict'
-        ? !back || [...typed.keys()].some((other) => other !== key)
+        ? !back || [...changed, ...unreadable].some((other) => other !== key)
         : wrong.some((other) => other.key !== key);
     if (!open) setNote(null);
   };
@@ -100,7 +100,11 @@ export function WholeForm({
         }),
       (outcome) => {
         if (outcome.status === 'refused') return outcome.error;
-        if (outcome.status === 'conflict') return 'conflict';
+        // Where somebody else stored the very same values there is nothing to choose.
+        const { current = null } = outcome.status === 'conflict' ? outcome : {};
+        const stored = (key: string) =>
+          current !== null && Object.hasOwn(current, key) && same(typed.get(key), current[key]);
+        if (current && !changed.every(stored)) return 'conflict';
         drop();
         onSaved();
         return 'saved';
@@ -132,6 +136,7 @@ export function WholeForm({
                 value={shown(key)}
                 disabled={!canEdit || setting.editable === false || busy}
                 problems={problemsOf(key)}
+                helped={setting.helpKey !== undefined}
                 onChange={(next) => {
                   const back = same(next, values[key]);
                   workedOn(key, back);

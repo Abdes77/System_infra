@@ -170,8 +170,19 @@ const KINDS: [string, unknown, unknown, () => Promise<void>, unknown][] = [
 describe('every kind of setting', () => {
   it.each(KINDS)('%s: is shown, changed and sent as the server stores it', async (...kind) => {
     const [, field, before, change, after] = kind;
-    shop().rows = [row('kind', 'shell:navigation.desktop', field, { value: before })];
+    shop().rows = [
+      row('kind', 'shell:navigation.desktop', field, {
+        value: before,
+        helpKey: 'shell:navigation.desktopHelp',
+      }),
+    ];
     await open();
+    // The help is tied to the field, whatever control or group that is.
+    expect(
+      [...card('kind').querySelectorAll('[aria-describedby]')].map(
+        (one) => document.getElementById(one.getAttribute('aria-describedby') as string)?.id,
+      ),
+    ).toContain('module-setting-kind-help');
     expect(saveOf('kind').disabled).toBe(true);
     await change();
     expect(saveOf('kind').disabled).toBe(false);
@@ -862,6 +873,35 @@ describe('the form of a module', () => {
     resetOf('greeting').focus();
     await click(resetOf('greeting'));
     expect(document.activeElement).toBe(card('greeting').querySelector('h3'));
+  });
+});
+
+describe('the focus after a press', () => {
+  const heading = () => card('greeting').querySelector('h3');
+
+  it('is on the setting when the browser took it from the button that was disabled', async () => {
+    stub.set.mockImplementation(async () => {
+      (document.activeElement as HTMLElement).blur();
+      throw new Error('offline');
+    });
+    await open();
+    await type(input('greeting'), 'Mine');
+    saveOf('greeting').focus();
+    await click(saveOf('greeting'));
+    expect(saveOf('greeting').disabled).toBe(false);
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('stays on a button that stands, and follows nobody who left it', async () => {
+    stub.set.mockRejectedValue(new Error('offline'));
+    await open();
+    await type(input('greeting'), 'Mine');
+    saveOf('greeting').focus();
+    await click(saveOf('greeting'));
+    expect(document.activeElement).toBe(saveOf('greeting'));
+    saveOf('greeting').blur();
+    await redraw();
+    expect(document.activeElement).toBe(document.body);
   });
 });
 
