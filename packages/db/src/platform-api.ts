@@ -526,7 +526,7 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
 /** Sends one statement with its parameters and answers its rows; with `limitMs`, `withinLimit`. */
 type Send = (text: string, params: unknown[], limitMs?: number) => Promise<readonly Row[]>;
 /** Runs `ask` in a read committed transaction of its own. */
-type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
+type Alone = <T>(ask: (send: Send) => Promise<T>) => Promise<T>;
 
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
@@ -537,6 +537,10 @@ type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
   const pool = () => poolOf(role ?? currentDbRole(), env);
+  const alone: Alone = async <T>(ask: (send: Send) => Promise<T>) =>
+    (await pool().begin('isolation level read committed', (tx) =>
+      ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+    )) as T;
   return apiOver(
     async (text, params, limitMs) =>
       limitMs === undefined
@@ -544,10 +548,8 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         : withinLimit(pool(), limitMs, (conn) =>
             conn.unsafe<Row[]>(text, typedTexts(conn, params)),
           ),
-    (ask) =>
-      pool().begin('isolation level read committed', (tx) =>
-        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
-      ),
+    alone,
+    alone,
   );
 }
 
@@ -563,22 +565,23 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
  * `assistant_mode`, `personal_switch`, and a `door_` call that is given one.
  */
 export function platformApiIn(tx: SqlRunner): PlatformApi {
+  const send: Send = async (text, params, limitMs) => {
+    if (limitMs !== undefined) {
+      throw new TypeError('a call with a time limit needs platformApi(): the transaction is open');
+    }
+    return tx.query(text, params);
+  };
   return apiOver(
-    async (text, params, limitMs) => {
-      if (limitMs !== undefined) {
-        throw new TypeError(
-          'a call with a time limit needs platformApi(): the transaction is open',
-        );
-      }
-      return tx.query(text, params);
-    },
+    send,
     async () => {
       throw new TypeError('handoff_staff_allowed: only platformApi() has a transaction of its own');
     },
+    (ask) => ask(send),
   );
 }
 
-function apiOver(send: Send, alone: Alone): PlatformApi {
+/** `alone`: what needs a transaction of its own; `joined`: statements that need one, an open one too. */
+function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
   /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
   async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
     try {
@@ -1078,20 +1081,17 @@ function apiOver(send: Send, alone: Alone): PlatformApi {
       // is in the header of migration 4201), and the second statement sees what the one before committed.
       return changingHosts(async () => {
         try {
-          return await poolOf(role ?? currentDbRole(), env).begin(
-            'isolation level read committed',
-            async (tx) => {
-              await tx.unsafe('select platform_api.offer_family_lock($1::uuid, $2::text)', [
-                signupId,
-                hostname,
-              ]);
-              const [r] = await tx.unsafe(
-                'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
-                [signupId, tenantId, ownerUserId, hostname],
-              );
-              return (r as Row).id as string;
-            },
-          );
+          return await joined(async (ask) => {
+            await ask('select platform_api.offer_family_lock($1::uuid, $2::text)', [
+              signupId,
+              hostname,
+            ]);
+            const [r] = await ask(
+              'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
+              [signupId, tenantId, ownerUserId, hostname],
+            );
+            return (r as Row).id as string;
+          });
         } catch (error) {
           throw toPlatformError(error);
         }
