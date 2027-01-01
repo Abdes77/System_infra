@@ -1,5 +1,6 @@
 // `/staff/users`: the staff users. A table (name, email, role, disabled, authenticator enrolled)
-// with add, change of role, and disable or enable for staff holding `staff.manage`. Refusals of
+// with add, change of role, disable or enable, and, for somebody without an authenticator whose time
+// to set one up is over, opening it again, for staff holding `staff.manage`. Refusals of
 // `staffUsers.*` show next to the field or the row they name, from their `code` (docs/design
 // part-12.md 4.2); `FORBIDDEN` is an empty state.
 import type { StaffRole, StaffUser } from '@erp/api-contract-admin';
@@ -164,7 +165,14 @@ function UserRow({
     onSuccess: () => onDone(user.staffId),
     onError: (error) => onFailed(user.staffId, error),
   });
-  const busy = setRole.isPending || setDisabled.isPending;
+  const openEnrolment = useMutation({
+    mutationFn: () => api.staffUsers.openEnrolment({ staffId: user.staffId }),
+    onSuccess: () => onDone(user.staffId),
+    onError: (error) => onFailed(user.staffId, error),
+  });
+  const busy = setRole.isPending || setDisabled.isPending || openEnrolment.isPending;
+  const closed =
+    !user.twoFactor && (user.enrolUntil === null || Date.parse(user.enrolUntil) <= Date.now());
   const roleKeys = roles.map((r) => r.key);
   return (
     <TableRow data-user={user.email} data-disabled={user.disabled ? 'true' : 'false'}>
@@ -203,9 +211,26 @@ function UserRow({
           {user.disabled ? t('usersPage.disabled') : t('usersPage.active')}
         </Badge>
       </TableCell>
-      <TableCell>{user.twoFactor ? t('usersPage.enrolled') : t('usersPage.notEnrolled')}</TableCell>
       <TableCell>
-        <div className="flex justify-end">
+        {user.twoFactor
+          ? t('usersPage.enrolled')
+          : closed
+            ? t('usersPage.enrolmentClosed')
+            : t('usersPage.notEnrolled')}
+      </TableCell>
+      <TableCell>
+        <div className="flex flex-wrap justify-end gap-2">
+          {closed && !user.disabled && !self ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              aria-label={`${t('usersPage.openEnrolment')} ${user.name}`}
+              onClick={() => openEnrolment.mutate()}
+            >
+              {t('usersPage.openEnrolment')}
+            </Button>
+          ) : null}
           <Button
             size="sm"
             variant="outline"
