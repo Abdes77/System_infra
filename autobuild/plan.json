@@ -760,7 +760,7 @@
    ],
    "checks": [
     {
-     "cmd": "test -s packages/db/migrations/platform/4243_price_for_one.sql && test -s packages/db/test/platform/price-for-one.test.ts && test -s packages/server-admin/src/procedures/tenant-price.ts && test -s packages/server-admin/test/tenants/price.test.ts && test -s packages/server/test/billing/given-price.test.ts",
+     "cmd": "test -s packages/db/migrations/platform/4245_price_for_one.sql && test -s packages/db/test/platform/price-for-one.test.ts && test -s packages/server-admin/src/procedures/tenant-price.ts && test -s packages/server-admin/test/tenants/price.test.ts && test -s packages/server/test/billing/given-price.test.ts",
      "timeout_s": 30
     },
     {
@@ -776,7 +776,7 @@
      "timeout_s": 30
     },
     {
-     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4243_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
+     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4245_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
      "timeout_s": 30
     },
     {
@@ -1196,7 +1196,7 @@
    ],
    "checks": [
     {
-     "cmd": "test -s packages/db/migrations/platform/4244_plan_next_offer.sql && test -s packages/db/test/platform/offer-after-plan.test.ts && test -s packages/server-admin/test/lifecycle/offer-after-plan.test.ts",
+     "cmd": "test -s packages/db/migrations/platform/4247_plan_next_offer.sql && test -s packages/db/test/platform/offer-after-plan.test.ts && test -s packages/server-admin/test/lifecycle/offer-after-plan.test.ts",
      "timeout_s": 30
     },
     {
@@ -1216,7 +1216,7 @@
      "timeout_s": 30
     },
     {
-     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4244_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
+     "cmd": "if grep -nHE 'billing_unmatched|tenant_own_plan|signup_plan_by_offer|plan_by_offer|signup_checkout|billing_event_|workspace_end|subscription_end|billing_end_' packages/db/migrations/platform/4247_*.sql | grep -vE ':[0-9]+: *--'; then echo 'a 42xx migration uses what 59xx makes'; exit 1; fi",
      "timeout_s": 30
     },
     {

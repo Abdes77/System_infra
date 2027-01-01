@@ -27,7 +27,7 @@ The database knows one new case: a company whose plan ended and that took an off
 
 ## Owns
 
-- `packages/db/migrations/platform/4244_plan_next_offer.sql`, `6190_offer_after_plan.sql` (new)
+- `packages/db/migrations/platform/4247_plan_next_offer.sql`, `6190_offer_after_plan.sql` (new)
 - `packages/db/src/{contract,platform-api}.ts`, `src/schema/platform.ts`; `packages/db/test/client-role.extras.json`; `packages/db/test/platform/offer-after-plan.test.ts` (new)
 - `packages/server-admin/test/lifecycle/offer-after-plan.test.ts` (new); isolation inputs, rows only; `docs/THREAT_MODEL.md` (the row of the billing functions); one line at the end of `docs/DECISIONS.md`
 
@@ -38,7 +38,7 @@ The database knows one new case: a company whose plan ended and that took an off
 ## Interfaces
 
 - **Before anything else:** look again on every branch that no file has a number from 6190 to 6199, and that `6190` runs after the last body it replaces. Is there a later body with a higher number, the file gets a number above it; say so.
-- **`4244`:** `plans.next_family uuid`, null: none. `tenant_billing.left_subscriptions text[]`, null: none. A comment on each. Nothing else.
+- **`4247`:** `plans.next_family uuid`, null: none. `tenant_billing.left_subscriptions text[]`, null: none. A comment on each. Nothing else.
 - **`6190`:**
   - `platform.offer_after_plan(tenant) -> bool`: `left_subscriptions` is set, and every subscription of the company that ever counted (not `incomplete`, not `incomplete_expired`) is in it and is `canceled`, `unpaid` or `paused`. No clock is asked. Revoked from everybody.
   - **A subscription that comes back:** a trigger (its function `security definer`, revoked from everybody, since the client's role writes that table and not `tenant_billing`) after insert or update of `status` on `auth.subscription`: one that is `active`, `trialing` or `past_due` sets `left_subscriptions` of its company to null, where it is set. Without it an old one that is paid and cancelled later would put the company back on the offer by itself. The row of the subscription comes before that of `tenant_billing`, as in 5990.

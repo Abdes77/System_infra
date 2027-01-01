@@ -29,7 +29,7 @@ A price staff gave reaches the company by mail first. The subscription then chan
 
 - `packages/server/src/billing/price-grant.ts` (new); its call in `advance-job.ts`; `stripe.ts`: `ProrationBehavior` gets `none`; `billing/index.ts`
 - `packages/server/src/jobs/billing-price-notice.ts` (new) and its registration; `emails/price-change.tsx` (new), `emails/index.ts`, `emails/locales/en.json`
-- `packages/db/migrations/platform/4243_price_for_one.sql` only while it is on this branch and no shared database has it, else `4245_price_for_one_sweep.sql`; `packages/db/src/{contract,platform-api}.ts`; `client-role.extras.json`; isolation inputs, rows only
+- `packages/db/migrations/platform/4245_price_for_one.sql` only while it is on this branch and no shared database has it, else `4246_price_for_one_sweep.sql`; `packages/db/src/{contract,platform-api}.ts`; `client-role.extras.json`; isolation inputs, rows only
 - `packages/server/test/billing/price-grant.test.ts` (new), `test/email/price-change.test.ts` (new); `tools/kpi/plans.mjs` and its test (KOF6)
 - the two alerts: `packages/server-admin/src/fleet/` (rules and texts only) and `packages/server-admin/test/fleet/{alerts-resolve,text}.test.ts`
 - one line at the end of `docs/DECISIONS.md`

@@ -27,7 +27,7 @@ Staff name, with a reason, another price of its plan for one company. One withou
 
 ## Owns
 
-- `packages/db/migrations/platform/4243_price_for_one.sql` (new); `packages/db/src/{contract,platform-api}.ts`, `src/schema/platform.ts`; `packages/db/test/client-role.extras.json`; `packages/db/test/platform/price-for-one.test.ts` (new)
+- `packages/db/migrations/platform/4245_price_for_one.sql` (new); `packages/db/src/{contract,platform-api}.ts`, `src/schema/platform.ts`; `packages/db/test/client-role.extras.json`; `packages/db/test/platform/price-for-one.test.ts` (new)
 - `packages/server-admin/src/procedures/tenant-price.ts` (new), its lines in `index.ts`; the contract `tenants.price.*`; the row in `restore/outside.ts` and the statement in `lifecycle/delete.ts`; `packages/server-admin/test/tenants/price.test.ts` (new); the lists of procedures in `packages/server-admin/test/{gate/gate,coverage,overrides/no-record-data}.test.ts` and `packages/api-contract-admin/test/contract.test.ts`, rows only
 - `packages/server/test/billing/given-price.test.ts` (new); the isolation inputs and their two tests, rows only
 - one line at the end of `docs/DECISIONS.md`
@@ -38,7 +38,7 @@ Staff name, with a reason, another price of its plan for one company. One withou
 
 ## Interfaces
 
-- **`4243`, `platform.tenant_prices`**, one row per price given: `id`, `tenant_id`, `price_id` references `plan_prices`, `was_price_id` null, `stripe_subscription_id` null (null: the company had none), `reason`, `given_by`, `given_at`, `not_before` null, `told_at`, `applied_at`, `ended_at`, `ended_why` (`replaced`, `taken_back`, `plan_changed`, `subscription_over`). Open: neither applied nor ended; a unique index allows one per company. What was given never changes (a trigger); rows go only with the company. `erp_client` gets nothing on it, `erp_admin` keeps select and the inserts and the columns it writes. No amount and no reason is in any answer to the client's role.
+- **`4245`, `platform.tenant_prices`**, one row per price given: `id`, `tenant_id`, `price_id` references `plan_prices`, `was_price_id` null, `stripe_subscription_id` null (null: the company had none), `reason`, `given_by`, `given_at`, `not_before` null, `told_at`, `applied_at`, `ended_at`, `ended_why` (`replaced`, `taken_back`, `plan_changed`, `subscription_over`). Open: neither applied nor ended; a unique index allows one per company. What was given never changes (a trigger); rows go only with the company. `erp_client` gets nothing on it, `erp_admin` keeps select and the inserts and the columns it writes. No amount and no reason is in any answer to the client's role.
 - **`tenant_held_price`** replaced: an open row first that was given without a subscription, when its line is of the company's present plan and this mode, also for a former customer. A row given for a subscription is never answered here: while that runs the price is the subscription's, and when it is over the row is over, also before anybody noted it; then as S04 has it.
 - **`tenant_price_note`** replaced: as today, and the open row is applied when the noted price is its own; a row given without a subscription, whose company then bought its plan at another price (a page opened before), gets that subscription's id, once, and counts from then on as given for it (the trigger allows this one change from null); it ends as `plan_changed` when the company's plan is no longer the line's, and as `subscription_over` when the subscription it was given for is over. So no line of `events.ts` changes.
 - **Contract:**
