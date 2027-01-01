@@ -74,3 +74,17 @@ At the uncommitted repairs on `1cd195411d`, 1 January 2027. The first line of th
 ### Run
 
 `action-confirm`, `rules`, `card`, `export-delete` and `personal-layer` tests: 5 files, 222 passed. Checks `personal-tables` and `assistant-actions`: ok. Not run: `pnpm verify`, browser suites.
+
+## Merge of main 07ecfa14fa
+
+The join `3f4f80ecf3` of `0370e4f941` with main `07ecfa14fa`. By git and reading only: KPIs were being measured, so no test was run. **Verdict: sound.**
+
+1. **Nothing lost.** The automatic merge was made again. The commit differs from it in the six files with conflicts only: `FINDINGS.md`, `kpi.json`, `ARCHITECTURE.md`, `BUILD_REPORT.md`, `DECISIONS.md`, `KPI_LOG.md`. Every line either side added is in the five documents. Of `kpi.json` one line of main is not: the detail of its K1 (4984 cases, 167 tables), where the track's own (5005, 168 tables) stands. Two readings of one row, so one had to go; neither was taken on the joined code, and a new one belongs there. No conflict mark is left. Outside `autobuild/archive/TAS1` the archive is as in main.
+2. **`builder.draftApply`: something is saved that the card does not show, and it is no fault.** `withNewSteps` (`packages/config/src/new-step-ops.ts`) can add one value only, `sendToUnconfirmed: false`, to an `email` step of a workflow that does not say it. It never adds `true`, an address, a step or a right, and never overrides a value that was sent, which the card shows. It only makes the step send to fewer people, in a draft that is asked and published separately.
+   - LOW: a step that stands with `sendToUnconfirmed: true` and is sent again without the member gets `false`; the card does not say so. Without this change the value would have been lost just as unseen, and the step would mail everybody, so the new result is the safer one. Smallest repair, for a later step and not for this merge: the card of `builder.draftApply` shows the operations after `withNewSteps`.
+3. **No other change of the bundle meets TAS1.**
+   - `ai/builder-help.ts`: the builder's own help, not offered to the assistant's turn. It shows the added value in its preview.
+   - `inbox/ai`: its own model call and its own pause for an account that does not pay. The turn does not go through `inboxModelTurn`. Shared files of the AI (`ai/allowance.ts`, `adapters/model.ts`) are not changed.
+   - `workflows/unconfirmed.ts`: runs in the job of a workflow. A workflow started through the assistant gets the same protection; that a run was started is found as before.
+   - `auth`: the mark of the second factor and its notice. Neither the context of a request, nor the gate, nor the digest of a turn's rights is changed.
+   - The client API has no new or changed procedure, so no rule row is missing.
