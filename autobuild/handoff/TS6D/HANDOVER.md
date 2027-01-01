@@ -1,73 +1,79 @@
-# TS6D: hand-over (chain A, 30 December 2026, 17:50 UTC, stopped by order 1206)
+# TS6D: hand-over (chain F, 1 January 2027, stopped by order 1343)
 
-Branch `claude/final-build-ts6d-e-a`, draft pull request 307 (it only serves GitHub's run, it is no request to land). The next session runs
-`node autobuild/ab.mjs takeover --lean`, then `resume`; another chain first makes its own copy of the branch and names it in
-`autobuild/plan.json`. New container: `git fetch --unshallow origin` (`frozen.mjs --reviewed` needs the history), `pnpm install
---frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`. The check-in of the old session is deleted.
+Branch `claude/final-build-ts6d-f`, draft pull request 344 (it takes the place of 307). It is no request to land. Another chain first makes its own
+copy of the branch, names it in `autobuild/plan.json`, then runs `node autobuild/ab.mjs takeover --lean` and `resume`. New container:
+`git fetch --unshallow origin` (`frozen.mjs --reviewed` needs the history), `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`,
+`pnpm db:setup`, `pnpm db:migrate`. The check-in of the old session is deleted. No hosted database was touched, nothing was bought.
 
-## Closed and green
+## State: 30 of 33 steps closed
 
-- 28 of 32 steps: everything up to TS6DS12, each reviewed independently and closed by both gates. The last full verify, eleven parts, exit 0:
-  a652ee095a (30 December, 14:21 to about 16:45 UTC, `autobuild/reports/TS6DS12.md`).
-- `main` is merged up to e7da8fba1 (6024badd3a). The merges up to 18e051dd6 are reviewed on Fable.
+- Closed: everything up to TS6DS14. Last full verify, exit 0: a60780c5d7 (178,314 tests, `autobuild/reports/TS6DS14.md`).
+- `main` is merged up to 07ecfa14fa (bundle 22 with TS6B in it).
+- The plan was corrected on 1 January: TS6DS14L is new, TS6DS15 is now TS6DS15a. The acceptance could not begin on code that was not finished.
 
-## Open: step TS6DS13c, issued, attempt 1 (three parts, `autobuild/steps/TS6DS13a.md`, `13b.md`, `13c.md`)
+## Open: step TS6DS14L, issued, attempt 1, built, NOT CLOSED
 
-**Part 13a is built, not reviewed, its report is missing.** What the builder left:
+It joins TS6B (databases are created, drained and removed) with the move, and adds the end of a move whose database is lost (`pnpm db:move end-lost`) and
+a switch that compares again when it was cut off. Reports: `autobuild/reports/TS6DS14L.md`, `TS6D-merge-main-10.md`; reviews beside them.
 
-- Green on the final code: typecheck, lint, check; `packages/db/test/copy` (734 tests); the tests of reviewed lists with `tools/kpi/test` and
-  `tools/perf/test` (3,896). `pnpm kpi:move --gate --records 20000` exit 0 twice: KDB5 0 differing of 181,264 rows, 2,316 stored writes, 0 lost,
-  0 wrong; KDB6 window 1.9 s of at most 60 s; KDB7 0 failed of 5,092 requests of the other tenants, 1,063 of them during the move.
-  Stopped with SIGTERM in the bulk copy: exit 143 after 5 s, no process left, the databases of `multi` empty.
-- Repaired on the way: `tools/perf/seed.ts` (all history tables share one time), `tools/kpi/move-run.ts` (the comparison leaves out a
-  record's row only if the ledger wrote it, and after the switch), `tools/kpi/move.mjs` (a promise not awaited, the text of KDB7).
-- **Not proven:** that the command refuses to start beside a test run (the try named a test file that does not exist); SIGTERM inside the
-  read-only window; the full size.
+- Green on 05636cb759: 7,620 cases of `packages/db` and the tools of the databases, 4,126 of the contract folders, 1,337 others, the slow files; typecheck,
+  lint, check, both frozen checks; K1 0 leaks of 5,063 cases; `kpi:move` with 20,000 records (0 of 181,116 rows differ, window 1.2 s, 0 of 5,080 requests
+  failed). Every named guard was taken out and seen red.
+- GitHub's run 53077208348 on 127ce7441a was red in tests 2, 3, 4 and 7 (34 cases, five causes). All are repaired and green in the runs above.
+- Independent isolation review (Fable): **approved, no changes needed**, for 74001feaed (`autobuild/reports/TS6DS14L.review.md`; the earlier readings in
+  `TS6DS14Lreadings.review.md` and `TS6D-merge-main-10.review.md`). After it only reports, K1's reading and one log entry's wording (its S1) changed. Two
+  small points are open for TS6DS16: N1 (the comment at `mayJoin` in `hosts/database-roles.ts`: say what the right shows, the statement texts of the
+  server) and N2 (a runbook sentence: `end-lost` on a full server waits out the connection time before it answers).
+- **Missing, and the only reason it is not closed:** one full `pnpm verify` to its end, or GitHub's complete green run on the pushed head. The gate asks for the
+  line `Verify: exit 0` in the report. Order 1343 stopped the track before that run. Do not write the line without it.
 
-**Next, in this order**
+## Next, in this order
 
-1. One agent (opus, high): prove the refusal (`pnpm test packages/db/test/copy` in the background, wait for "global setup: ok", then
-   `pnpm kpi:move --records 1000` must exit 1 and change nothing), then write `autobuild/reports/TS6DS13a.md` (`STATUS: DONE`).
-2. Commit with exactly the subject `TS6DS13c: 13a built`. The checks look for this commit and for `TS6DS13c: 13b built`; without them they
-   compare with TS6DS12, which is looser.
-3. A new agent for 13b (1,000,000 records), the second commit, a new agent for 13c with `autobuild/reports/TS6DS13c.md`.
-4. One independent review (opus, high) of all three parts; then one full verify; then both gates. A repair of the engine or of `kpi:move`
-   after the full reading needs a new full reading.
+1. Merge the `main` of that day inside the open step (a merge of `main` is not blamed on the step). `MERGE-11-notes.md` has the 19 conflicts met with bundle 23
+   and what to read beyond them. Most important there:
+   - three new tenant tables have no entry in `MOVE_POLICIES`: `invoicing_payments`, `invoicing_settings`, `assistant_turns`; `ai_proposals` has new columns;
+   - the deletion function is narrower (keeper-46): confirm that `erp_migrator` is a member of its owner in databases made by `packages/db/src/hosts/roles.ts`,
+     else `copy/purge.ts` is refused there;
+   - migration 3002 marks each tenant that is `read_only` as being deleted: settle what a window does whose runner died;
+   - not looked at: `copy/lost.ts` and 3030 to 3033 against keeper-46, new writers as the migrator, outside calls and last attempts of invoicing and the
+     assistant in a window, isolation inputs and census.
+   Commit by hand only what the merge needs; the joined places need an independent isolation review (Fable).
+2. One full verify on the result, the line in the report, both gates: that closes TS6DS14L. `scripts/` holds helpers of an older session.
+3. TS6DS15a, acceptance: see its brief and "What TS6DS15a must watch" in `TS6DS14L.md`. **The full reading of `pnpm kpi:move --gate --log` at 1,000,000
+   records is owed**: the last one (1bc44a173a: 0 of 9,037,667 rows differ, 0 of 17,381 writes lost, window 41.2 s, 0 of 39,106 requests failed) is older
+   than the engine's present code. Make no commit between its first command and its gate.
+4. TS6DS16, documents. Its sentences stand in `TS6DS14.md`, `TS6DS14a.md`, `TS6DS14L.md`, `TS6D-merge-main-10.md` ("For TS6DS16").
+5. The closing, `autobuild/CHAIN.md` step 6.
 
-Then 14 (harden), 15 (acceptance), 16 (documents).
+## Numbers taken
 
-## How a step is closed
+Platform migrations 3030, 3031, 3032, 3033; no tenant migration. Findings TS6D-F1 to F7.
 
-Build, independent review (its report is kept), one full verify on the reviewed tree, the build gate, the review report put back, the review
-gate. The scripts of the last session are in `scripts/` (they name its scratchpad folder: change that first): `full.sh <run>` runs the eleven
-parts (start it detached; about 2 h 10 min), `finish.sh <run> <step> <start>` waits, writes the lines into both reports and runs both
-gates, `again.sh` repeats one shard, `show.sh` prints the state. GitHub's run may stand in for it (order 1031), but the pull request must not
-conflict with `main`, and nothing is pushed for a run while the lane waits for machines: use `[skip ci]` in every other commit.
+## Deploy notes
 
-## Open findings
+All migrations are additive, no new variable, no online step. No move may be in `switching` while this version goes out: stop `pnpm db:move run`, look with
+`pnpm db:move list --open`. Before the first move two grants to `erp_migrator` are the operator's on a hosted server (`docs/RUNBOOK.md`); without
+`pg_read_all_stats` a move is refused with `stats_refused`.
 
-- **Must be in before the track lands:** TS6DS14 refuses a move to a database of another region without a hook (`cross_region`), with or
-  without files (`autobuild/reports/TS6D-merge-main-6.review.md`).
-- **Owed at closing:** the independent review (Fable, high) of the merge of main e7da8fba1, together with the last merge.
-- Owed on Fable (`autobuild/FABLE_OWED.md`): TS6DS10b, TS6DS10c. Planned on Fable: the review of TS6DS14.
-- TS6DS15 needs `pnpm test:e2e` green; its last known local run was cut off at 2,400 s, a limit nobody may raise. GitHub's `e2e` jobs may be the
-  way.
-- For the keeper, in `autobuild/FINDINGS.md`: TS6D-F1 (`sleep.test.ts`), F2 (`permit.test.ts`), F3 (`shared-list.test.tsx`, `limits.test.ts`).
-- After TS6DS14 is reviewed: tell the chain that builds TS6E branch and head; TS6E waits for it.
-- TS6DS14 must settle the audit row of a member change when a window opens in between (its brief says how).
+## Waits for this track
+
+- **TS6E** (restore of one workspace) waits for the engine in `packages/db/src/copy`; its chain gets branch and head when TS6DS14L is closed, with the
+  findings TS6D-F6, F7 and N9 of the review.
+- For TS10B: no type copy while the tenant has an open move. For TS7B: the staff API does not see a `crossRegion` hook.
+- Owed on Fable (`autobuild/FABLE_OWED.md`): TS6DS10b, TS6DS10c. They ran on opus high.
 
 ## Traps
 
-- Merge `main` only between two steps, and not before the repaired `ab.mjs` is in main (orders 1199 and 1203). Then look at
-  `git diff --stat origin/main HEAD -- autobuild/archive`: files of other tracks there are put back from `origin/main` (order 1205).
-- `autobuild/kpi.json` holds the reading of 20,000 records; a smaller run overwrites it. A run takes about 4 minutes at any small
-  size. Never run it beside vitest: both use the same databases. One vitest at a time, as `pnpm test <path>` from the root.
-- Edit briefs or the plan only between two steps, while paused. In TS6DS15 make no commit between its first command and its gate.
-- By the time of day, `sites/door/counters.test.ts` can fail from 22:30 to 23:00 UTC and `sealed-path.test.ts` across midnight UTC.
-- A background task of an agent ends with the agent: start long runs detached, from the session.
+- **`takeover` and the `next` after it issue the open step again and DELETE `autobuild/reports/TS6DS14L.md`.** Put it back at once:
+  `git checkout -- autobuild/reports/TS6DS14L.md`. The step is built; start no builder for it. Before the build gate move `TS6DS14L.review.md` out of
+  `autobuild/reports`, and put it back before the review gate (that gate issues the review and deletes the old file).
 
-## For the closing
-
-- For TS10B: no type copy while the tenant has an open move. For TS7B: the staff API does not see a `crossRegion` hook. Nobody tells a
-  tenant's admins that an announced move was cancelled (no brief asked for it). The OAuth token that may be lost when a window starts.
-- No hosted database was touched. "Ready" goes to the chain session with the `Deploy:` line.
+- The gate guards `protect` paths, `plan.json` and the briefs from the moment a step is ISSUED, and it issues the next step by itself when it closes one. Plan
+  and briefs change only through `replan`. A builder's report that begins with `STATUS: BLOCKED` opens the way to it, once per step.
+- Contract log: a hash is a merge parent only once. When `main` names one of ours, the older line becomes a change record (precedent: the two lines of
+  127ce7441a).
+- `autobuild/kpi.json`: a smaller run of `kpi:move` overwrites the reading; put it back. Never run it beside vitest, and only one vitest at a time.
+- `archive.slow.test.ts` is red on the last day of a month, `dated-parts.slow.test.ts` with an old scratch template; `sites/door/counters.test.ts` can fail
+  from 22:30 to 23:00 UTC, `sealed-path.test.ts` across midnight UTC. `window.test.ts`, one case: TS6D-F4.
+- After a merge look at `git diff --stat origin/main HEAD -- autobuild/archive`: files of other tracks there are put back from `origin/main` (order 1205).
+- More, met in the last runs: "For the one who goes on" in `autobuild/reports/TS6DS14L.md`.

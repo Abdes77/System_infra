@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016RdqYj7m955MHwJ6vxZmVa",
   "lean": true,
@@ -341,5 +341,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6DS15.md) says:\n# TS6DS15: not started\n\nNo command of the brief was run. The step records the acceptance of the finished code, and the code is not finished:\n\n- main 20ffb91152 (track TS6B) and 07ecfa14fa are not in this tree. The pull request conflicts with main, so GitHub gives it no run.\n- The independent reading of that merge asks for more before the track's end: an end for a move whose database is lost, and a switch that trusts no target that came back from a backup (TS6D-F5). It is written and read on the local branch ts6d-joined (458bb2ad80), and not run yet. It changes `packages/`, which this step protects.\n\nWanted: a step before this one that brings both in, with its own independent review (TS6DS14L), and this acceptance after it.",
     "log": null,
     "at": "2027-01-01T02:31:43Z"
-  }
+  },
+  "reason": "order 1343: the track rests; TS6DS14L is built and reviewed, its full verify is owed"
 }
