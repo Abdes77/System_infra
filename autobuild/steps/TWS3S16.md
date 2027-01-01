@@ -17,6 +17,8 @@ Ten million page views of 5,000 companies become visits through the real queue, 
 
 ## Interfaces
 
+From the steps before: Measure after an `analyze` of the tables: without statistics the join of `insertBeacon` read all 200,000 visitors (53 ms), with them it took 0.1 ms (S02).
+
 1. The rows are made in the database (`generate_series`, by company, the share of small and large ones written down), in a database of the run, and taken away again, also after an error. It states the disk it needs before it starts, and stops with a clear word when it is not there.
 2. **Through the real queue**: the schedule finds the companies (`among`), `bulk` runs the jobs in four processes, at least 200 are killed at a random moment, beacons go on arriving. Beside it a steady stream of automation jobs, once with and once without the folding: their waiting time in both.
 3. **A hostile flood** at five sites: visitors who send all they can, invented sections, links and versions, beacons of visitors who are gone, and at the route one /56 and one /48 that send all they can while strangers from elsewhere visit: every message of a stranger within the site's share is written. The sums stay below the ceiling of Q45.306, the other companies' times do not move.
@@ -44,6 +46,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## Proving it
 
+- **Never start `pnpm verify`, as builder or as reviewer.** "Keep `pnpm verify` passing" in your instructions means: break nothing it checks. The orchestrator runs it once, after the review.
 - `pg_ctlcluster 16 main start` before any database command. Made-up people and companies under `.example.test`. A new test file that changes process-wide things (environment, modules, clocks) needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation files. Own experiments use the database `erp_test`, never `erp_dev`.
 - Red now and then without a reason of this step (order 1278, the keeper repairs both in main): brand-pictures.test.ts with `picture_broken`, after a file that left `--expose-gc` on; one case at its 5 s limit while door-marks.test.ts holds connections. Run such a file alone and name both results. Never loosen, skip or raise a test, a check or a limit.
 - Existing code first (builder rule 14): the table **Used:** of autobuild/reports/TWS3S01.md names what is there; add what you found. Everything here is this product's own; search outside only when a generic piece turns up.
@@ -52,7 +55,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
-Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S16`. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S13 TWS3S16`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm test tools`
   - `P=HEAD; [ -n "$P" ] && git diff --quiet "$P" -- packages/server/src/sites/visits packages/jobs/src tools/kpi/sites && [ -z "$(git ls-files -o --exclude-standard -- packages/server/src/sites/visits packages/jobs/src tools/kpi/sites)" ] || KWS_STEP=TWS3S16 node tools/kpi/sites.mjs --only KWS12`

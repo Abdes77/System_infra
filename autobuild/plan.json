@@ -265,10 +265,6 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S03.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S03.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S03.review.md\"; tail -n 60 .tmp/after-TWS3S03.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
-        },
-        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/site packages/server/test/sites/keep.test.ts packages/server/test/sites/app.test.ts packages/server/test/sites/preview-pages.test.ts",
           "timeout_s": 1800
         },
@@ -337,10 +333,6 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S04.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S04.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S04.review.md\"; tail -n 60 .tmp/after-TWS3S04.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
-        },
-        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/server/test/settings-module packages/server/test/assistant/setting-card.test.ts packages/server/test/procedures/settings-module.test.ts packages/server-admin/test/settings-presets",
           "timeout_s": 1800
         },
@@ -407,7 +399,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S05.review.md ] || grep -q \"^Verify: exit 0, code $C,\" autobuild/reports/TWS3S05.review.md || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S05.review.md\"; tail -n 60 .tmp/after-TWS3S05.out 2>/dev/null; exit 1; }",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S05.review.md ] || for i in TWS3S03 TWS3S04 TWS3S05; do f=autobuild/reports/$i.review.md; [ ! -e $f ] || grep -q \"^Verify: exit 0, code $C,\" $f || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in $f\"; tail -n 60 .tmp/after-TWS3S05.out 2>/dev/null; exit 1; }; done",
           "timeout_s": 120
         },
         {
@@ -469,10 +461,6 @@
         {
           "cmd": "head -n 1 autobuild/reports/TWS3S06.md | grep -qx 'STATUS: DONE'",
           "timeout_s": 60
-        },
-        {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S06.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S06.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S06.review.md\"; tail -n 60 .tmp/after-TWS3S06.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts",
@@ -537,10 +525,6 @@
         {
           "cmd": "head -n 1 autobuild/reports/TWS3S07.md | grep -qx 'STATUS: DONE'",
           "timeout_s": 60
-        },
-        {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S07.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S07.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S07.review.md\"; tail -n 60 .tmp/after-TWS3S07.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/visits packages/server/test/sites/consent packages/server/test/isolation/sites.test.ts",
@@ -613,7 +597,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S08.review.md ] || grep -q \"^Verify: exit 0, code $C,\" autobuild/reports/TWS3S08.review.md || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S08.review.md\"; tail -n 60 .tmp/after-TWS3S08.out 2>/dev/null; exit 1; }",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S08.review.md ] || for i in TWS3S06 TWS3S07 TWS3S08; do f=autobuild/reports/$i.review.md; [ ! -e $f ] || grep -q \"^Verify: exit 0, code $C,\" $f || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in $f\"; tail -n 60 .tmp/after-TWS3S08.out 2>/dev/null; exit 1; }; done",
           "timeout_s": 120
         },
         {
@@ -680,10 +664,6 @@
         {
           "cmd": "head -n 1 autobuild/reports/TWS3S09.md | grep -qx 'STATUS: DONE'",
           "timeout_s": 60
-        },
-        {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S09.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S09.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S09.review.md\"; tail -n 60 .tmp/after-TWS3S09.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/visits packages/server/test/isolation/jobs.test.ts packages/server/test/jobs packages/jobs",
@@ -755,10 +735,6 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S10.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S10.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S10.review.md\"; tail -n 60 .tmp/after-TWS3S10.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
-        },
-        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/sites.test.ts packages/server/test/jobs",
           "timeout_s": 1800
         },
@@ -824,7 +800,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S11.review.md ] || grep -q \"^Verify: exit 0, code $C,\" autobuild/reports/TWS3S11.review.md || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S11.review.md\"; tail -n 60 .tmp/after-TWS3S11.out 2>/dev/null; exit 1; }",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S11.review.md ] || for i in TWS3S09 TWS3S10 TWS3S11; do f=autobuild/reports/$i.review.md; [ ! -e $f ] || grep -q \"^Verify: exit 0, code $C,\" $f || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in $f\"; tail -n 60 .tmp/after-TWS3S11.out 2>/dev/null; exit 1; }; done",
           "timeout_s": 120
         },
         {
@@ -834,150 +810,6 @@
         {
           "cmd": "node tools/checks/job-account.mjs && node tools/checks/automations-registered.mjs",
           "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "packages/server/src/middleware/stage.ts",
-        "packages/server/src/knowledge",
-        "packages/server/src/auth",
-        "tools/kpi/sites.mjs",
-        "tools/build/site-script.mjs",
-        "packages/server/src/sites/door/clean-job.ts",
-        "packages/server/src/sites/door/counters.ts",
-        "packages/server/src/sites/door/index.ts",
-        "packages/server/src/sites/door/proof.ts",
-        "packages/server/src/sites/door/request.ts",
-        "packages/server/src/sites/door/sender.ts",
-        "packages/server/src/sites/door/table.ts",
-        "packages/server/src/sites/door/ticket.ts",
-        "packages/server/src/sites/door/keys.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "docs/contracts"
-      ]
-    },
-    {
-      "id": "TWS3S12",
-      "title": "Procedures: the figures, and forgetting a person",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Who may read and delete what, over contract, server and assistant: permissions.",
-      "depends_on": [
-        "TWS3S11"
-      ],
-      "covers": [
-        "Q45.312",
-        "Q45.316"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS3S12.md | grep -qx 'STATUS: DONE'",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S12.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S12.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S12.review.md\"; tail -n 60 .tmp/after-TWS3S12.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/procedures/site-visitors.test.ts packages/server/test/billing-stage packages/api-contract/test packages/server/test/assistant packages/i18n",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/procedures",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/checks/assistant-actions.mjs",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "packages/server/src/middleware/stage.ts",
-        "packages/server/src/knowledge",
-        "packages/server/src/auth",
-        "tools/kpi/sites.mjs",
-        "tools/build/site-script.mjs",
-        "packages/server/src/sites/door/clean-job.ts",
-        "packages/server/src/sites/door/counters.ts",
-        "packages/server/src/sites/door/index.ts",
-        "packages/server/src/sites/door/proof.ts",
-        "packages/server/src/sites/door/request.ts",
-        "packages/server/src/sites/door/sender.ts",
-        "packages/server/src/sites/door/table.ts",
-        "packages/server/src/sites/door/ticket.ts",
-        "packages/server/src/sites/door/keys.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "docs/contracts"
-      ]
-    },
-    {
-      "id": "TWS3S13",
-      "title": "The screen *Website visitors*, and words for the refusals",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One screen from existing parts over one finished procedure, with its states listed, and texts for a closed list of codes; opus reads it with rule 17.",
-      "depends_on": [
-        "TWS3S12"
-      ],
-      "covers": [
-        "Q45.316",
-        "Q45.317"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS3S13.md | grep -qx 'STATUS: DONE'",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S13.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S13.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S13.review.md\"; tail -n 60 .tmp/after-TWS3S13.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n",
-          "timeout_s": 1800
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1049,10 +881,6 @@
         {
           "cmd": "head -n 1 autobuild/reports/TWS3S14.md | grep -qx 'STATUS: DONE'",
           "timeout_s": 60
-        },
-        {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S14.review.md ] || grep -q \"^Verify: exit 0, code $C,\" autobuild/reports/TWS3S14.review.md || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S14.review.md\"; tail -n 60 .tmp/after-TWS3S14.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/site tools/dev",
@@ -1132,10 +960,6 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S15.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S15.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S15.review.md\"; tail -n 60 .tmp/after-TWS3S15.out 2>/dev/null; exit 1; }",
-          "timeout_s": 120
-        },
-        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/sites-consent.test.ts",
           "timeout_s": 1800
         },
@@ -1182,6 +1006,146 @@
       ]
     },
     {
+      "id": "TWS3S12",
+      "title": "Procedures: the figures, and forgetting a person",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Who may read and delete what, over contract, server and assistant: permissions.",
+      "depends_on": [
+        "TWS3S11"
+      ],
+      "covers": [
+        "Q45.312",
+        "Q45.316"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS3S12.md | grep -qx 'STATUS: DONE'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S12.review.md ] || for i in TWS3S14 TWS3S15 TWS3S12; do f=autobuild/reports/$i.review.md; [ ! -e $f ] || grep -q \"^Verify: exit 0, code $C,\" $f || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in $f\"; tail -n 60 .tmp/after-TWS3S12.out 2>/dev/null; exit 1; }; done",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/procedures/site-visitors.test.ts packages/server/test/billing-stage packages/api-contract/test packages/server/test/assistant packages/i18n",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/procedures",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/checks/assistant-actions.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/images",
+        "packages/server/test/images",
+        "packages/server/src/middleware/stage.ts",
+        "packages/server/src/knowledge",
+        "packages/server/src/auth",
+        "tools/kpi/sites.mjs",
+        "tools/build/site-script.mjs",
+        "packages/server/src/sites/door/clean-job.ts",
+        "packages/server/src/sites/door/counters.ts",
+        "packages/server/src/sites/door/index.ts",
+        "packages/server/src/sites/door/proof.ts",
+        "packages/server/src/sites/door/request.ts",
+        "packages/server/src/sites/door/sender.ts",
+        "packages/server/src/sites/door/table.ts",
+        "packages/server/src/sites/door/ticket.ts",
+        "packages/server/src/sites/door/keys.ts",
+        "packages/site/src",
+        "packages/site/test",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TWS3S13",
+      "title": "The screen *Website visitors*, and words for the refusals",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One screen from existing parts over one finished procedure, with its states listed, and texts for a closed list of codes; opus reads it with rule 17.",
+      "depends_on": [
+        "TWS3S12"
+      ],
+      "covers": [
+        "Q45.316",
+        "Q45.317"
+      ],
+      "checks": [
+        {
+          "cmd": "head -n 1 autobuild/reports/TWS3S13.md | grep -qx 'STATUS: DONE'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test apps/client/test/website-visitors.test.tsx packages/server/test/sites/reasons.test.ts packages/server/test/shell packages/i18n",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/server/src/images",
+        "packages/server/test/images",
+        "packages/server/src/middleware/stage.ts",
+        "packages/server/src/knowledge",
+        "packages/server/src/auth",
+        "tools/kpi/sites.mjs",
+        "tools/build/site-script.mjs",
+        "packages/server/src/sites/door/clean-job.ts",
+        "packages/server/src/sites/door/counters.ts",
+        "packages/server/src/sites/door/index.ts",
+        "packages/server/src/sites/door/proof.ts",
+        "packages/server/src/sites/door/request.ts",
+        "packages/server/src/sites/door/sender.ts",
+        "packages/server/src/sites/door/table.ts",
+        "packages/server/src/sites/door/ticket.ts",
+        "packages/server/src/sites/door/keys.ts",
+        "packages/site/src",
+        "packages/site/test",
+        "docs/contracts"
+      ]
+    },
+    {
       "id": "TWS3S16",
       "title": "Measuring visits at scale (KWS12)",
       "milestone": "M3",
@@ -1203,7 +1167,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S16.review.md ] || grep -q \"^Package tests: exit 0, code $C,\" autobuild/reports/TWS3S16.review.md || { echo \"no line 'Package tests: exit 0, code $C, ...' for the present code in autobuild/reports/TWS3S16.review.md\"; tail -n 60 .tmp/after-TWS3S16.out 2>/dev/null; exit 1; }",
+          "cmd": "C=$(git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs -0 sha256sum 2>/dev/null | LC_ALL=C sort | sha256sum | cut -c1-16); [ ! -e autobuild/reports/TWS3S16.review.md ] || for i in TWS3S13 TWS3S16; do f=autobuild/reports/$i.review.md; [ ! -e $f ] || grep -q \"^Verify: exit 0, code $C,\" $f || { echo \"no line 'Verify: exit 0, code $C, ...' for the present code in $f\"; tail -n 60 .tmp/after-TWS3S16.out 2>/dev/null; exit 1; }; done",
           "timeout_s": 120
         },
         {

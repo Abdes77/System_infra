@@ -22,6 +22,8 @@ The page views of a company become visits and sums of the day, every one counted
 
 ## Interfaces
 
+From the steps before: `counted` of `site_visits` must be an object (emptied: `{}`) and holds at most 65,536 bytes. Stop at the cap of the spec BEFORE writing: a row above the limit fails the whole change, and with it the same beacons again and again. A case with a visit at the cap.
+
 1. **One change**, at most 1,000 beacons: the tenant's fold lock (`pg_try_advisory_xact_lock` on a key of its own; taken by another: end, nothing written); the ids and visitors of the oldest beacons, **without a lock**; the visitors `for share` in the order of the id; the beacons again, `for update skip locked`; the visits; the sums; the beacons deleted; `onVisitsFolded` with the views (its keys first). The visitor's row is never changed. A run makes changes until nothing is left or its time is used, then `again`; one that finds no beacon commits nothing. The longest change is measured: a withdrawal that waits for it must stay within 2 s.
 2. **Dropped, and counted in the audit row by reason**: visitor gone; a version that is not this site's; a page the version does not have; a section that is not on that page; above 60 messages a minute of a visitor; older than 22 hours (the same constant as the cleaning, S11). There is no ceiling of the site here: the route has one, with shares of networks; the fold cannot tell a stranger's message from a flood's. The outline of a version (pages, sections) is read once a run, not the whole document.
 3. **A visit** goes on while no more than 30 minutes lie between two messages, in the order of `at`, across runs and for messages that arrive late.
@@ -60,6 +62,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## Proving it
 
+- **Never start `pnpm verify`, as builder or as reviewer.** "Keep `pnpm verify` passing" in your instructions means: break nothing it checks. The orchestrator runs it once, after the review.
 - `pg_ctlcluster 16 main start` before any database command. Made-up people and companies under `.example.test`. A new test file that changes process-wide things (environment, modules, clocks) needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation files. Own experiments use the database `erp_test`, never `erp_dev`.
 - Red now and then without a reason of this step (order 1278, the keeper repairs both in main): brand-pictures.test.ts with `picture_broken`, after a file that left `--expose-gc` on; one case at its 5 s limit while door-marks.test.ts holds connections. Run such a file alone and name both results. Never loosen, skip or raise a test, a check or a limit.
 - Existing code first (builder rule 14): the table **Used:** of autobuild/reports/TWS3S01.md names what is there; add what you found. Everything here is this product's own; search outside only when a generic piece turns up.
@@ -68,6 +71,6 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
-Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S09`. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S09 TWS3S10 TWS3S11`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm test packages/jobs packages/server packages/server-admin apps/admin apps/client apps/portal apps/site apps/worker apps/workspace tools`

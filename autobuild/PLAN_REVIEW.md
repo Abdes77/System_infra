@@ -62,3 +62,10 @@ The second and last round, 31 December 2026. Where a line here says otherwise th
 - 9 (the first two seconds of `unasked`): applied. `DoorRule.young`, absent for every other rule; a third rule `unasked`, named in the address because the rule is chosen before the body is read. door/counters.ts and door/index.ts are shared files now; KWS9 runs after S05; the field is a question of the Fable review (A1).
 - 10 (the refusal signal): not applied as the critic proposed. The signal is a refusal everywhere; only a yes given by hand on this site afterwards wins (`over`, `yes_over_signal`). The question whether it should stop advertising alone where nothing is asked is in 12.TWS3-1, with this default.
 - 11 (`coalesce(whole, cut)`): applied, with cases (S02).
+
+## Changed after S02 (1 January 2027)
+
+- Runs shared by stacks of steps, by order 1214, on the chain session's message of 00:34 UTC: 9 runs before TADI instead of 19. Each is a whole verify, as order 1263 asks. No check, test or limit was changed; the last gate of a stack asks for the line in the report of every step.
+- No agent starts `pnpm verify` itself: the reviewer of S01 spent most of 94 minutes on one the orchestrator runs anyway.
+- The basis `company` is stored as `on_request` (S02, check `no-crm-code`); notes of S02 and its review stand in the briefs of S07, S09, S14, S16 and S17.
+- From the chain session: after S19 the track closes; S20 and S21 become track TWS3B (needs TWS3 and TADI, 2 steps), entered in autobuild/tracks/part-45.json with the closing. TWS12 also changes sites/{pages,register,index}.ts and door/rules.ts, TWS8 adds lines to register.ts, settings.ts, index.ts and door/rules.ts: whoever lands second keeps both.

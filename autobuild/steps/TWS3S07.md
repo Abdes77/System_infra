@@ -18,6 +18,8 @@
 
 ## Interfaces
 
+From the steps before: `insertBeacon` (S02): `at` is a `Date`; `whole` and `cut` are `{ from, ref }`, each a text or null. A zero character, half a surrogate pair or events over 4,000 bytes are a `TypeError`, an empty list and 501 rows a `RangeError`: drop such a message before the call.
+
 1. The route: `POST`, `needs: 'live'`, feature `sites.tracking`, no `goesOn` (in `pages` it is 403 by itself), a limit of 600 a minute for an address and host (an office behind one address).
 2. The order: form and origin; `standingOf`; the visitor's own 60 a minute, then the sender's /56 and /48 at this site (`BEACON.networkPerMinute`), then the site's 3,000, each counted only while the one before holds (all in this process; the address stands in memory only); the message; `insertBeacon`, which looks at the visitor's row again under its lock. Answers: 204 for everything taken and for everything let go (no visitor, a malformed event, too many), so that the answer tells nothing; 400, 403 and 413 without a body for a request that is no message of ours; 200 `{ "do": "ask" }` for the standing `ask`.
 3. The standing `gone`, or 0 rows written by `insertBeacon`: 204 that ends `__Host-vs_v` and sets the refusal. A database that does not answer is never "gone": 503 without a cookie.
@@ -47,6 +49,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## Proving it
 
+- **Never start `pnpm verify`, as builder or as reviewer.** "Keep `pnpm verify` passing" in your instructions means: break nothing it checks. The orchestrator runs it once, after the review.
 - `pg_ctlcluster 16 main start` before any database command. Made-up people and companies under `.example.test`. A new test file that changes process-wide things (environment, modules, clocks) needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation files. Own experiments use the database `erp_test`, never `erp_dev`.
 - Red now and then without a reason of this step (order 1278, the keeper repairs both in main): brand-pictures.test.ts with `picture_broken`, after a file that left `--expose-gc` on; one case at its 5 s limit while door-marks.test.ts holds connections. Run such a file alone and name both results. Never loosen, skip or raise a test, a check or a limit.
 - Existing code first (builder rule 14): the table **Used:** of autobuild/reports/TWS3S01.md names what is there; add what you found. Everything here is this product's own; search outside only when a generic piece turns up.
@@ -55,6 +58,6 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
-Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S07`. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S06 TWS3S07 TWS3S08`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Package tests: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm test packages/server packages/server-admin apps/admin apps/client apps/portal apps/site apps/worker apps/workspace tools`

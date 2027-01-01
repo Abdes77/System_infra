@@ -18,6 +18,8 @@ One browser test takes real visitors through a real site: asked, not asked, refu
 
 ## Interfaces
 
+From the steps before: The six tables of S02 have a foreign key to `sites`: the browser test that leaves rows in them adds them to the deletion of a website in e2e/db.ts, before `sites`.
+
 1. **First** see that Chromium takes a `__Host-` cookie with `Secure` on `http://<name>.sites.localhost:3103` (it counts as a safe origin). If not, the report says so and the stack serves the test another way; the cookies' names and attributes are never changed for a test.
 2. **The test**, on one seeded tenant with names of its own (`unique()`), the site made through the API as in sites.spec.ts; a visitor is a browser context with the header `x-test-country`:
    - `SE`: the question is there and has no focus; before anything is touched the browser holds **no** cookie and no storage, and the site app was asked for pages, files and `where` alone; the first touch brings the ticket; "Refuse": one cookie, no beacon, no question on the next page; the footer link opens it again, "Accept": two cookies with their attributes; pages, a part scrolled to, a link; after the fold (the worker's own job, waited for by its result) the visit and the sums are in the database.
@@ -51,6 +53,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## Proving it
 
+- **Never start `pnpm verify`, as builder or as reviewer.** "Keep `pnpm verify` passing" in your instructions means: break nothing it checks. The orchestrator runs it once, after the review.
 - `pg_ctlcluster 16 main start` before any database command. Made-up people and companies under `.example.test`. A new test file that changes process-wide things (environment, modules, clocks) needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation files. Own experiments use the database `erp_test`, never `erp_dev`.
 - Red now and then without a reason of this step (order 1278, the keeper repairs both in main): brand-pictures.test.ts with `picture_broken`, after a file that left `--expose-gc` on; one case at its 5 s limit while door-marks.test.ts holds connections. Run such a file alone and name both results. Never loosen, skip or raise a test, a check or a limit.
 - Existing code first (builder rule 14): the table **Used:** of autobuild/reports/TWS3S01.md names what is there; add what you found. Everything here is this product's own; search outside only when a generic piece turns up.
@@ -59,6 +62,6 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## After the review
 
-Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S14`. **Neither builder nor reviewer runs these or writes their line `Verify: …`**; of the tests of other packages they run what their change can reach.
+Run once by the orchestrator after the review ended, on the final code (autobuild/SPEC.md, "Gates"): `bash autobuild/handoff/TWS3/after-review.sh TWS3S14 TWS3S15 TWS3S12`, one shared run of these steps when the last of them is reviewed (order 1214), always with the whole `pnpm verify` in place of the package tests below. **Neither builder nor reviewer runs these or writes their line `Verify: …`**; of the tests of other packages they run what their change can reach.
 
   - `pnpm verify`

@@ -17,6 +17,8 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: Clause 5.1 of docs/contracts/tenancy.md: the sentence "From part 11 on they act on the event" means the three outbox functions and now stands behind `insertBeacon`; put the names in, with its CONTRACT line.
+
 Answer each with a case or a proof, in a table (question, tried how, result, repaired where). **A** is read again on Fable, **B** is final here.
 
 - **A1 Crossing** (consent/visitors.ts, answers.ts, visits/route.ts, fold.ts): a cookie, a token, a ticket, a beacon, a version, a section, a visitor's id of one site, company or person used at another; the same ids in both; a site moved to another name; two hosts of one site; `among` (does a job ever run for a company nobody asked about); the claim with the ticket's words; and `DoorRule.young` (door/counters.ts, index.ts, rules.ts): is every other rule, and every endpoint of another track, exactly as it was; can `unasked` do more than write "not asked" from a country that does not ask?
@@ -48,6 +50,7 @@ packages/server/src/images/**, packages/server/src/knowledge/**, packages/server
 
 ## Proving it
 
+- **Never start `pnpm verify`, as builder or as reviewer.** "Keep `pnpm verify` passing" in your instructions means: break nothing it checks. The orchestrator runs it once, after the review.
 - `pg_ctlcluster 16 main start` before any database command. Made-up people and companies under `.example.test`. A new test file that changes process-wide things (environment, modules, clocks) needs the undo block (docs/HOWTO.md, "Write a test that runs beside the whole suite"). Name no vitest project: `--project node` alone leaves out most isolation files. Own experiments use the database `erp_test`, never `erp_dev`.
 - Red now and then without a reason of this step (order 1278, the keeper repairs both in main): brand-pictures.test.ts with `picture_broken`, after a file that left `--expose-gc` on; one case at its 5 s limit while door-marks.test.ts holds connections. Run such a file alone and name both results. Never loosen, skip or raise a test, a check or a limit.
 - Existing code first (builder rule 14): the table **Used:** of autobuild/reports/TWS3S01.md names what is there; add what you found. Everything here is this product's own; search outside only when a generic piece turns up.
