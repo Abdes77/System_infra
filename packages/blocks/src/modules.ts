@@ -210,7 +210,12 @@ export type OperationOutcome =
   /** The person took it back; nothing was called. */
   | { status: 'cancelled' }
   /** Unknown, retired, not for this person, or a runtime without modules; nothing was called. */
-  | { status: 'unavailable' };
+  | { status: 'unavailable' }
+  /**
+   * It was called and nobody can say whether it was done: no answer came. The person was told, and
+   * may have been offered to try again. It is no refusal.
+   */
+  | { status: 'unknown' };
 
 /** The row an operation runs on. TBLK3 may add members and changes none. */
 export interface OperationRunOptions {

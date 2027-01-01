@@ -1,6 +1,6 @@
 // Which operations the runtime says there are (design part 60, 4.3), and for which page a run is: the
 // provider of `AppRuntime` with its blocks, the lazy catalogue, the facts read at an open page, and the
-// guard of a press. No operation runs yet.
+// guard of a press. What a run does is in run.test.ts.
 import {
   BlockRuntimeContext,
   type ModulesAccess,
@@ -336,7 +336,8 @@ describe('the member `modules`', () => {
       { api },
     );
     expect(got.slice(0, 3)).toEqual(['unavailable', 'unavailable', 'unavailable']);
-    expect(got.at(-1)).toEqual({ status: 'unavailable' });
+    // The code of the run is loaded with the first one.
+    await vi.waitFor(() => expect(got.at(-1)).toEqual({ status: 'unavailable' }));
     expect(at('probe').view('a.view')).toBeNull();
     expect(at('probe').settings('a')).toBeNull();
     expect(at('probe').settingsHref('a')).toBeNull();
@@ -376,6 +377,8 @@ describe('the member `modules`', () => {
         return null;
       },
     });
+    // Its code is there before the wait, which is for the drawing alone.
+    await import('../../src/render/AnswerScreen.tsx');
     const screen = { format: 1, title: 'Said', root: node('text', { text: 'x' }) } as const;
     app = await mountApp(cfg, '/p/home', {
       api: withCall(),

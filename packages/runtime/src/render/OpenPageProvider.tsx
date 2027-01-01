@@ -10,7 +10,7 @@ import type { Scope, ScopeValue } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import { toast } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { type ActionEnv, createActionRunner } from '../actions.ts';
 import { ownCache } from '../data/cache.ts';
 import { RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
@@ -18,7 +18,7 @@ import { ME_KEY, recordKey } from '../data/keys.ts';
 import { askedThrough, askFor } from '../data/own.ts';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
-import { useBlocksOfPage } from './OperationsProvider.tsx';
+import { useOperationsOfPage } from './OperationsProvider.tsx';
 import { createOnce } from './once.ts';
 
 /** The variables of a page as they start: `initial`, else null. */
@@ -71,7 +71,7 @@ export function OpenPageProvider({
   const queryClient = useQueryClient();
   const changes = useRecordChanges();
   const blocks = useBlockRuntime('an open page');
-  const ownBlocks = useBlocksOfPage(rt, blocks);
+  const { run, blocks: ownBlocks } = useOperationsOfPage(rt, blocks);
   const { features } = blocks;
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
@@ -100,14 +100,18 @@ export function OpenPageProvider({
   );
 
   const { api, location, navigate, config } = rt;
+  // What follows an operation runs later than the press: with the variables and the address of then.
+  const now = useRef({ scope, location });
+  now.current = { scope, location };
   const runner = useMemo(() => {
     const env: ActionEnv = {
-      scope: () => ({ ...scope, now: new Date().toISOString() }),
+      scope: () => ({ ...now.current.scope, now: new Date().toISOString() }),
       openPage: (pageId, p) => navigate(pageHref(pageId, p)),
-      openDrawer: (pageId, p) => navigate(drawerHref(location, pageId, p)),
-      openModal: (pageId, p) => navigate(modalHref(location, pageId, p)),
+      openDrawer: (pageId, p) => navigate(drawerHref(now.current.location, pageId, p)),
+      openModal: (pageId, p) => navigate(modalHref(now.current.location, pageId, p)),
       setVariable,
       changes,
+      ...(run ? { runOperation: run } : {}),
       runWorkflow: async (workflowId, recordId) => {
         // One at a time on a page, whichever button it is.
         await once('runWorkflow', async () => {
@@ -171,6 +175,7 @@ export function OpenPageProvider({
     location,
     setVariable,
     changes,
+    run,
     queryClient,
     tenantId,
     api,

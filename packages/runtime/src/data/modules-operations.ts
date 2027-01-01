@@ -37,8 +37,11 @@ export interface OperationsStore {
   subscribe(listener: () => void): () => void;
   /** Null until the catalogue is there. */
   get(): Operations | null;
-  /** Loads the catalogue, unless it is there or under way; one that failed is tried again. */
-  ask(): void;
+  /**
+   * Loads the catalogue, unless it is there or under way; one that failed is tried again. Ends with the
+   * load, also with one that failed, and never rejects.
+   */
+  ask(): Promise<void>;
 }
 
 /** The entry as a block sees it: how it is called and who may do so stay here. */
@@ -58,7 +61,7 @@ function infoOf(entry: CatalogueOperation): OperationInfo {
 
 function createStore(load: LoadCatalogue): OperationsStore {
   let operations: Operations | null = null;
-  let isLoading = false;
+  let loading: Promise<void> | null = null;
   const listeners = new Set<() => void>();
   const start = async (): Promise<void> => {
     try {
@@ -73,8 +76,6 @@ function createStore(load: LoadCatalogue): OperationsStore {
       // Nobody is told: whoever draws again asks again.
       console.warn('the catalogue of the modules could not be loaded', error);
       return;
-    } finally {
-      isLoading = false;
     }
     for (const listener of [...listeners]) listener();
   };
@@ -84,10 +85,12 @@ function createStore(load: LoadCatalogue): OperationsStore {
       return () => void listeners.delete(listener);
     },
     get: () => operations,
-    ask() {
-      if (operations || isLoading) return;
-      isLoading = true;
-      void start();
+    async ask() {
+      if (operations) return;
+      loading ??= start().finally(() => {
+        loading = null;
+      });
+      await loading;
     },
   };
 }
@@ -115,6 +118,16 @@ function mayUse(part: CatalogueRights, { features, grants }: PersonRights): bool
   return typeof grant === 'string' ? holds(grant) : grant.some(holds);
 }
 
+/** An operation this person may use; else null. */
+export function operationFor(
+  operations: Operations | null,
+  name: string,
+  rights: PersonRights,
+): KnownOperation | null {
+  const known = operations?.get(name);
+  return known && mayUse(known.entry, rights) ? known : null;
+}
+
 /**
  * `ModulesAccess.operation` for a person. `operations` is what `store` held when it was made: when the
  * catalogue comes, the provider makes another one.
@@ -126,11 +139,10 @@ export function operationAccess(
 ): ModulesAccess['operation'] {
   return (name) => {
     if (!operations) {
-      store.ask();
+      void store.ask();
       return null;
     }
-    const known = operations.get(name);
-    return known && mayUse(known.entry, rights) ? known.info : null;
+    return operationFor(operations, name, rights)?.info ?? null;
   };
 }
 

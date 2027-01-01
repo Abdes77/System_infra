@@ -60,6 +60,7 @@ describe('catalogs', () => {
       'channels',
       'portal',
       'portalSettings',
+      'modules',
     ]);
   });
   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {
@@ -146,6 +147,15 @@ describe('initI18n', () => {
     await i18n.changeLanguage('en');
     // i18next looks for `ar` as well, the language behind the region; each file once.
     expect(urls).toEqual(['/locales/en.json', '/locales/ar-XB.json', '/locales/ar.json']);
+  });
+  it('loads the texts of a run with the run: `modules` is in no list of the start', async () => {
+    expect(NAMESPACES).not.toContain('modules');
+    const { urls, fetcher } = catalogs();
+    const i18n = await initI18n({ fetcher });
+    expect(i18n.exists('modules:run.preview')).toBe(false);
+    await i18n.loadNamespaces('modules');
+    expect(i18n.t('modules:run.preview')).toBe(flat(en)['modules.run.preview']);
+    expect(urls).toEqual(['/locales/en.json']);
   });
   it('does not keep a failed read: the next one asks again', async () => {
     const refused = new Set(['en']);

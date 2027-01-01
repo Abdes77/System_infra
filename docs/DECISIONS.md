@@ -19766,3 +19766,11 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - TBLK3S02a: `operation(name)` is also `null` for an entry without `feature` (only a retired one may lack it) and for one with a staff `permission`: `me.get` of a tenant says nothing of it, so the staff app needs its own answer (TBLK11).
 - TBLK3S02a: outside an open page a run is for no page: not ours and without the key `blocks.general`, also when the block runtime there has the key.
 - TBLK3S02a: `withCall` and `moduleCall` of the tenant app take `preview` beside the look as a member that must be given, so that a new client cannot forget which of the two it is.
+- TBLK3S02b: `OperationOutcome` has a fifth member, `unknown`: it was called and nobody can say whether it was done. `refused` would be untrue, and a run does not stay open while *Try again* is offered, because the guard would then hold its button.
+- TBLK3S02b: *Try again* is offered for 60 seconds, is withdrawn when somebody else signs in, and runs under the guard of its press: while the same button runs once more, it stays and sends nothing.
+- TBLK3S02b: a preview ends a run as `refused` with the code `PREVIEW`, a missing connection with `OFFLINE`; both say so before anything is called.
+- TBLK3S02b: an answer `SERVICE_UNAVAILABLE` gets the words of the run besides those of the app: the app says that the service is away, the run whether it was done and how to try again. A status below 400 on a failed call counts as unknown as well: it is no refusal.
+- TBLK3S02b: what allowed an operation (the feature, the grant, the connection) is asked once more right before the call, since a form or a question may have stood for long; a right that is gone also ends *Try again*, with the words that nobody knows.
+- TBLK3S02b: the guard of a press belongs to the provider and not to the open page, so a page that is drawn anew under a run does not let the same button start a second one.
+- TBLK3S02b: views are read again through the optional member `reread(names)` of the `modules` that other parts of the runtime give; TBLK2 fills it, and without it only records are read again.
+- TBLK3S02b: what follows an operation (`then`) reads the variables and the address of the moment it runs, not of the press; `field` reads the answer's row only.
