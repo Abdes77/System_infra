@@ -16,6 +16,7 @@ import { countSeats, findMember } from '../auth/index.ts';
 import {
   applyPlanChange,
   BillingError,
+  type CheckedChange,
   type CurrentSubscription,
   cancelWorkspace,
   checkPlanChange,
@@ -120,6 +121,14 @@ export async function priceToShow(
   const choice = await priceFor({ tenantId, planKey, subscribed: present }, { stripe });
   const price = await shownPrice(choice, { stripe });
   return { price, held: price !== null && choice?.held === true };
+}
+
+/** The price per seat a checked change is made at, as the preview says it; null when it cannot be said. */
+async function priceOfChange({ price }: CheckedChange) {
+  const shown = await shownPrice({ by: 'subscription', price, line: null, held: false });
+  if (!shown) return null;
+  const { unitAmount, currency, interval, tax } = shown;
+  return { unitAmount, currency, interval, tax };
 }
 
 /**
@@ -367,6 +376,7 @@ export const billing = {
         seatsInUse: () => countSeats(t.tenant.id, t.auth),
       });
       const preview = await previewPlanChange(change, undefined);
+      const price = await priceOfChange(change);
       return {
         dueNow: preview.dueNow,
         ...(preview.credit ? { credit: preview.credit } : {}),
@@ -378,6 +388,7 @@ export const billing = {
         ...(preview.ends ? { ends: true } : {}),
         ...(change.current.subscription.status === 'past_due' ? { openInvoice: true } : {}),
         prorationDate: preview.prorationDate,
+        ...(price ? { price } : {}),
       };
     } catch (error) {
       throw refusalOf(error, errors);
@@ -394,6 +405,24 @@ export const billing = {
         seats: input.seats,
         seatsInUse: () => countSeats(t.tenant.id, t.auth),
       });
+      if (input.price) {
+        // The amount due now is the same at two prices when nothing is due now: the price itself is compared
+        // with the one this very change is made at, and never used.
+        const now = await priceOfChange(change);
+        const { unitAmount, currency, interval, tax } = input.price;
+        const same =
+          now?.unitAmount === unitAmount &&
+          now.currency === currency &&
+          now.interval === interval &&
+          now.tax === tax;
+        if (!same) {
+          throw new PlanChangeError({
+            kind: 'validation',
+            path: 'dueNow',
+            code: 'amount_changed',
+          });
+        }
+      }
       const applied = await applyPlanChange(
         t.tenant.id,
         t.runtime.planKey,

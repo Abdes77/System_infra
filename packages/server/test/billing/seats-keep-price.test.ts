@@ -471,6 +471,29 @@ describe('something else at the same moment', () => {
     await expectState(co, { plan: next, seats: 3, priceId });
   });
 
+  it('the other plan, a cheaper one, got a new price after the preview: nothing is changed, and it is told as another amount', async () => {
+    const plan = await testPlan(rig, 'skdear', { unitAmount: 1000 });
+    const next = await testPlan(rig, 'skcheap', { unitAmount: 400 });
+    const co = await company(plan);
+    const held = priceIdOf(plan);
+    const said = await co.preview(next, 2);
+    // Nothing is due now for less, at 4.00 or at 7.00: the amount alone cannot tell the two apart.
+    expect(said.dueNow).toEqual(eur(0));
+    // The next second, so that "after the preview" can be told by the second the preview names.
+    while (Math.floor(Date.now() / 1000) <= said.prorationDate) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const now = newPrice(next, 700);
+    expect(heard(await co.change(next, 2, said))).toBe('amount_changed');
+    await expectState(co, { plan, seats: 2, priceId: held });
+    // Shown again, it is the price of now, and that one is agreed to.
+    const again = await co.preview(next, 2);
+    expect(again.dueNow).toEqual(eur(0));
+    expect(again.credit?.amount).not.toBe(said.credit?.amount);
+    expect(heard(await co.change(next, 2, again))).toEqual({ planKey: next, seats: 2 });
+    await expectState(co, { plan: next, seats: 2, priceId: now });
+  });
+
   it('the price changes at Stripe after the last look: told so, and the platform follows Stripe', async () => {
     const plan = await testPlan(rig, 'sklook', { unitAmount: 1000 });
     const next = await testPlan(rig, 'skmoved', { unitAmount: 3000 });

@@ -154,7 +154,7 @@ export const BILLING_CHANGE_REFUSALS = [
   'invalid_proration_date',
   /** What the change costs cannot be said now: no amount is shown and nothing was changed. */
   'preview_unavailable',
-  /** Another amount than `dueNow` would be charged now: nothing was changed, preview again. */
+  /** Another amount than `dueNow`, or another price, would be charged: nothing was changed, preview again. */
   'amount_changed',
   /**
    * The subscription was written while the change was on its way: read it again, preview again. Never
@@ -233,6 +233,16 @@ export const billingPlansSchema = z.object({
   plans: z.array(billingPlanSchema),
 });
 
+/** The price per seat of a plan, as `billing.preview` shows it and `billing.change` takes it back. */
+const seatPriceSchema = z.strictObject({
+  /** Per seat and interval, in minor units. */
+  unitAmount: z.number().int(),
+  /** Lower case. */
+  currency: z.string().max(8),
+  interval: z.enum(['month', 'year']),
+  tax: priceTaxSchema,
+});
+
 /**
  * What a change costs. No amount holds tax that is not in the price, nor the balance of the
  * workspace's account at Stripe (a credit staff gave lowers the real charge): a page says so always.
@@ -265,6 +275,11 @@ export const billingPreviewSchema = z.object({
   openInvoice: z.boolean().optional(),
   /** The second (Unix time) the amounts were prorated for; `billing.change` takes it back. */
   prorationDate: z.number().int(),
+  /**
+   * The price the plan is paid at after the change; `billing.change` takes it back. Left out for a price
+   * that cannot be said so (each three months, say).
+   */
+  price: seatPriceSchema.optional(),
 });
 
 export const billing = {
@@ -312,7 +327,10 @@ export const billing = {
    * Changes the plan and seats of the workspace's own subscription (the server finds it; a body
    * naming another field is refused). Only for the billing user. With `dueNow`, the amount of the
    * preview the customer agreed to, nothing is changed when Stripe would charge another amount now
-   * (`amount_changed`); without it the change is made whatever it costs. An answer without an error
+   * (`amount_changed`), nor when the plan got its price after the preview; without it the change is made
+   * whatever it costs. With `price`, the one of that preview, nothing is changed when the change would be
+   * made at another price: to a cheaper plan and during a trial nothing is due now at any price, so `dueNow`
+   * alone cannot tell. Both are compared and never used. An answer without an error
    * means that plan and seats are now the ones asked for. Refusals: `SEAT_LIMIT`, or
    * `VALIDATION` with a code of `BILLING_CHANGE_REFUSALS`.
    */
@@ -323,6 +341,7 @@ export const billing = {
         seats: seatCountSchema,
         prorationDate: z.number().int().positive(),
         dueNow: moneySchema.optional(),
+        price: seatPriceSchema.optional(),
       }),
     )
     .output(z.object({ planKey: z.string(), seats: z.number().int() })),

@@ -48,3 +48,7 @@ States: no screen changed; the page of a locked module shows members no price of
 Keyboard: no screen in this step
 Plan changes needed: none
 For the chain session: S09 reads `toPay`, `held` and `price.tax`
+
+## TOF2S08b: a change is made at the price that was shown, or not at all
+
+The proof that the review of TOF2S07 asked for. `billing.preview` answers `price` (per seat, currency, interval, tax), the page sends it back, and `billing.change` compares it with the price this very change is made at; another one is `amount_changed`, before Stripe is asked. It is compared and never used. The net of that review stays for an older page that sends none. The page part is two lines of `change-plan.tsx` and a case in `apps/client/test/billing-change.test.tsx`; the server part is tested in `plan-by-line.test.ts` ("the page sends back the price it was shown").

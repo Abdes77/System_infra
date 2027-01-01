@@ -12,7 +12,7 @@ import { scrubError } from '../adapters/scrub.ts';
 import { StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { keepSubscription, tokenOf } from './events.ts';
 import { noteBillingChange } from './grace.ts';
-import { chargedPrice, planOfPrice, priceFor } from './prices.ts';
+import { chargedPrice, type PriceChoice, planOfPrice, priceFor } from './prices.ts';
 import { idOf } from './revenue.ts';
 import { judgeSale, openedAsOwn } from './sale.ts';
 import { customerOfTenant, findSubscription, SEATED_STATUSES, subscriptionSeats } from './store.ts';
@@ -93,6 +93,13 @@ export interface CheckedChange {
   plan: { key: string };
   price: Stripe.Price;
   seats: number;
+  /**
+   * Since when (Unix seconds) a change to this plan gets this price, as far as it is known: when our line
+   * of it was put in use (the database's clock); for a plan still sold by its lookup key, when Stripe made
+   * the price (Stripe's clock), which cannot be after it got the key. Left out for the price the
+   * subscription has already.
+   */
+  priceSince?: number;
 }
 
 /** True when the subscription stays on the price it has: nothing is bought, only the seats change. */
@@ -169,7 +176,14 @@ export async function checkPlanChange(
   if (metered && !sameInterval(current.item.price, price)) {
     return refuse({ kind: 'validation', path: 'planKey', code: 'metered_interval' });
   }
-  return { current, plan, price, seats };
+  return { current, plan, price, seats, ...sinceOf(choice, price) };
+}
+
+/** `CheckedChange.priceSince` of a price that was chosen, where something says it. */
+function sinceOf(choice: PriceChoice | null, price: Stripe.Price): { priceSince?: number } {
+  if (choice?.by === 'lookup') return { priceSince: price.created };
+  const used = choice?.by === 'line' ? choice.line.usedFrom : null;
+  return used ? { priceSince: Math.floor(used.getTime() / 1000) } : {};
 }
 
 /** True when Stripe refused the request for its `proration_date`. */
@@ -187,6 +201,18 @@ const keepsInterval = ({ current, price }: CheckedChange): boolean =>
 /** True when the change keeps the current billing period; the end of a trial always stays. */
 const keepsPeriod = (change: CheckedChange): boolean =>
   change.current.subscription.status === 'trialing' || keepsInterval(change);
+
+/**
+ * True when the plan's price was put in use, or made, after the second of the preview the customer agreed
+ * to (`prorationDate`: the client sends back the second its preview used). That preview was of another
+ * price, and the amount due now does not always tell: to a cheaper plan, or during a trial, nothing is due
+ * now at either price, and the customer would pay the new one from the next invoice on without having
+ * seen it. Seconds are compared, of two clocks (this server's, and the database's or Stripe's), so this is
+ * a net, for a client that does not send back the price it was shown (`price` of `billing.change`, which
+ * the procedure compares).
+ */
+const newerThanPreview = (change: CheckedChange, prorationDate: number): boolean =>
+  !keepsPrice(change) && change.priceSince !== undefined && change.priceSince > prorationDate;
 
 /** What Stripe is asked for: the same for the preview of a change and for the change itself. */
 const termsOf = (change: CheckedChange) => ({
@@ -477,7 +503,9 @@ async function planAfter({ api, deps, tenantId, change }: Changing): Promise<str
  *  1. The token of the subscription (`tokenOf`: another one after every save and every event), then
  *     the subscription from Stripe. When it is no longer what was checked, it is saved and the change
  *     refused. With the amount due now that the customer has `seen`, so is a change for which Stripe
- *     says another amount for the same second (`amount_changed`). When Stripe gives no figures, the
+ *     says another amount for the same second (`amount_changed`), and one to a plan whose price was put
+ *     in use or made after that second (`newerThanPreview`: the same code, since the amount due now can be
+ *     the same at both prices). When Stripe gives no figures, the
  *     subscription is looked at once more: `changed_meanwhile` when it changed since.
  *  2. The token again: another one means that something was written meanwhile. `changed_meanwhile`, and
  *     Stripe was asked for nothing.
@@ -514,6 +542,10 @@ export async function applyPlanChange(
     return changedMeanwhile();
   }
   if (seen) {
+    // Before Stripe is asked for figures: they would be those of a price the customer was not shown.
+    if (newerThanPreview(change, prorationDate)) {
+      return refuse({ kind: 'validation', path: 'dueNow', code: 'amount_changed' });
+    }
     let dueNow: Money;
     try {
       ({ dueNow } = await previewPlanChange(change, prorationDate, { stripe }));

@@ -68,6 +68,7 @@ interface Preview {
   credit?: { amount: number };
   next: { amount: number };
   prorationDate: number;
+  price?: { unitAmount: number; currency: string; interval: string; tax: string };
 }
 const ok = <T>({ status, data }: Answer): T => {
   expect(status, JSON.stringify(data)).toBe(200);
@@ -105,10 +106,15 @@ async function company(key: string) {
     tenantId: t.tenantId,
     call: (procedure: string, input?: unknown) => client.call(procedure, input),
     preview,
-    /** Changes as the page does: with the figures of the preview. */
+    /** Changes with the figures of the preview, as a page that does not send the price back. */
     change: async (planKey: string, seats: number, said?: Preview) => {
       const { prorationDate, dueNow } = said ?? (await preview(planKey, seats));
       return client.call('billing.change', { planKey, seats, prorationDate, dueNow });
+    },
+    /** As the page does: with the price it was shown, too. */
+    changeShown: async (planKey: string, seats: number, said: Preview) => {
+      const { prorationDate, dueNow, price } = said;
+      return client.call('billing.change', { planKey, seats, prorationDate, dueNow, price });
     },
     /** Buys on the payment page; the events are delivered, unless `held`. Answers the subscription. */
     buy: async (planKey: string, seats: number, held = false) => {
@@ -269,6 +275,79 @@ describe('a change of plan', () => {
     expect(await planKeyOf(c.tenantId)).toBe(a.p.key);
   });
 
+  it('a cheaper plan whose price was put in use after the preview: nothing is due now at either price, and it is told as another amount all the same', async () => {
+    const [a, b] = [await sold(3000), await sold(1000)];
+    const c = await company(a.p.key);
+    const id = await c.buy(a.p.key, 1);
+    const said = await c.preview(b.p.key, 1);
+    expect(said).toMatchObject({ dueNow: { amount: 0 }, credit: { amount: 2000 } });
+    // The next second, so that "after the preview" can be told by the second the preview names.
+    while (Math.floor(Date.now() / 1000) <= said.prorationDate) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const bNow = await b.p.sell({ amountMinor: 2000 });
+    expect(issuesOf(await c.change(b.p.key, 1, said))).toMatchObject([
+      { path: 'dueNow', code: 'amount_changed' },
+    ]);
+    expect(paysAt(id)).toEqual({ price: a.line.stripePriceId, seats: 1 });
+    expect(await planKeyOf(c.tenantId)).toBe(a.p.key);
+    // Shown again, it is the price of now: still nothing now, and less taken off what comes.
+    const again = await c.preview(b.p.key, 1);
+    expect(again).toMatchObject({ dueNow: { amount: 0 }, credit: { amount: 1000 } });
+    ok(await c.change(b.p.key, 1, again));
+    expect(paysAt(id)).toEqual({ price: bNow.stripePriceId, seats: 1 });
+    expect(await planKeyOf(c.tenantId)).toBe(b.p.key);
+  });
+
+  it('the page sends back the price it was shown: no other one is ever charged, also in the same second and on a trial', async () => {
+    const changed = [{ path: 'dueNow', code: 'amount_changed' }];
+    const [a, b] = [await sold(3000), await sold(1000)];
+    const c = await company(a.p.key);
+    const id = await c.buy(a.p.key, 1);
+    for (const status of ['active', 'trialing'] as const) {
+      Object.assign(subscriptionAt(id), { status });
+      const said = await c.preview(b.p.key, 1);
+      expect(said.dueNow.amount).toBe(0);
+      const was = said.price?.unitAmount as number;
+      // At once, and without a word of the amount due now: neither the clock nor that amount tells it.
+      const next = await b.p.sell({ amountMinor: was + 500 });
+      const { prorationDate, price } = said;
+      const asked = { planKey: b.p.key, seats: 1, prorationDate, price };
+      expect(issuesOf(await c.call('billing.change', asked)), status).toMatchObject(changed);
+      expect(paysAt(id)).toEqual({ price: a.line.stripePriceId, seats: 1 });
+      expect((await c.preview(b.p.key, 1)).price).toEqual({
+        unitAmount: next.amountMinor,
+        currency: 'eur',
+        interval: 'month',
+        tax: 'exclusive',
+      });
+    }
+    // Every part of it counts, and none of it is used.
+    Object.assign(subscriptionAt(id), { status: 'active' });
+    const now = await c.preview(b.p.key, 1);
+    const shown = now.price as NonNullable<Preview['price']>;
+    for (const wrong of [
+      { unitAmount: 1 },
+      { currency: 'usd' },
+      { interval: 'year' },
+      { tax: 'inclusive' },
+    ]) {
+      const res = await c.changeShown(b.p.key, 1, { ...now, price: { ...shown, ...wrong } });
+      expect(issuesOf(res), JSON.stringify(wrong)).toMatchObject(changed);
+    }
+    while (Math.floor(Date.now() / 1000) <= now.prorationDate) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const agreed = await c.preview(b.p.key, 1);
+    ok(await c.changeShown(b.p.key, 1, agreed));
+    expect(await planKeyOf(c.tenantId)).toBe(b.p.key);
+    // A change of seats says and keeps the price that is held.
+    await b.p.sell({ amountMinor: 9000 });
+    const seats = await c.preview(b.p.key, 2);
+    expect(seats.price?.unitAmount).toBe(agreed.price?.unitAmount);
+    ok(await c.changeShown(b.p.key, 2, seats));
+  });
+
   it('to a price that is not what our line says, or to a plan whose price was stopped: no_price', async () => {
     const [a, b, gone] = [await sold(1000), await sold(2000), await sold(3000)];
     const c = await company(a.p.key);
@@ -353,6 +432,19 @@ describe('the note for staff', () => {
     // Its end leaves what it paid.
     await rig.stripe.subscriptions.cancel(id);
     expect(await noteOf(c.tenantId)).toBe(d.line.id);
+  });
+
+  it('the end of an older subscription, told once more, leaves the note of the one that runs', async () => {
+    const [a, b] = [await sold(1000), await sold(2000)];
+    const c = await company(a.p.key);
+    const before = await c.buy(a.p.key, 1);
+    await rig.stripe.subscriptions.cancel(before);
+    await c.buy(b.p.key, 1);
+    expect(await noteOf(c.tenantId)).toBe(b.line.id);
+    const end = buildEvent('customer.subscription.deleted', subscriptionAt(before));
+    expect(await post(end)).toBe(200);
+    expect(await noteOf(c.tenantId)).toBe(b.line.id);
+    expect(await planKeyOf(c.tenantId)).toBe(b.p.key);
   });
 
   it('cannot be written: it is logged, and the event does all else', async () => {
