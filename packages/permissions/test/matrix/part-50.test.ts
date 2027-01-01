@@ -1,4 +1,4 @@
-// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S06 and S07b; KPI K2): the six
+// The permission matrix of checklists (track TPREP1, steps TPREP1S03 to S07b and S09; KPI K2): the six
 // procedures `checklists.templates.*` as each of three roles, in a member's and in a support session, with the
 // feature on and off, in each stage of a workspace that does not pay the platform. What each must
 // answer is ./part-50-oracle.ts. The calls go through the whole client app with real sessions.
@@ -15,6 +15,9 @@
 // `.save` has a note of its own, which is afterwards the answer, the rival or in the history. Each
 // case of `.choose`, `.reopen` and `.removeDraft` has a checklist to itself on the same car, in the
 // state the procedure needs: afterwards it has another version or is gone.
+//
+// `checklists.erase` goes by a grant and by read, so it has a third workspace; every case has a
+// checklist to itself, half of them locked.
 import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -34,6 +37,7 @@ import {
   newTemplate,
   photoOf,
   point,
+  putInState,
   setChecklists,
   stored,
 } from '../../../server/test/checklists/support.ts';
@@ -45,7 +49,12 @@ import { GRANT_KEYS } from '../../src/index.ts';
 import {
   casesOf,
   changesRecord,
+  ERASERS,
+  type EraseCase,
+  type EraserOf,
+  eraseCasesOf,
   expectedAnswer,
+  expectedErase,
   expectedOnRecord,
   GRANTS,
   type GrantOf,
@@ -289,6 +298,89 @@ describe('the checklists of a record', () => {
     it.each(cases)('$procedure with the right $right in a $session session', (c) => {
       expect(answers.get(nameOf(c))).toBe(expectedOnRecord(c));
       expect(made.has(nameOf(c))).toBe(changesRecord(c.procedure) && expectedOnRecord(c) === 'ok');
+    });
+  });
+});
+
+describe('erasing a checklist', () => {
+  let cars: ChecklistOffice<EraserOf>;
+  const supportOf = {} as Record<EraserOf, { cookie: string }>;
+  let templateId: string;
+  let subject: { typeId: string; id: string };
+  const nameOf = (c: EraseCase) => `${c.who} ${c.locked} ${c.session}`;
+
+  beforeAll(async () => {
+    const manages = { manageMembers: true };
+    cars = await checklistOffice(
+      { manager_change: manages, manager_read: manages, manager_none: manages, change: {} },
+      {
+        manager_change: { car: 'change', deal: 'none' },
+        manager_read: { car: 'read', deal: 'none' },
+        manager_none: { car: 'none', deal: 'none' },
+        change: { car: 'change', deal: 'none' },
+      },
+    );
+    const app = testApp();
+    for (const who of ERASERS) {
+      supportOf[who] = await supportSession(app, cars.users[who], cars as unknown as Workspace);
+    }
+    const input = newTemplate();
+    templateId = input.id;
+    await saveTemplate(admin(cars), input);
+    await publishTemplate(admin(cars), { commandId: newId(), id: templateId, expectedVersion: 1 });
+    const as = app.as(cars.sessions.change, cars.host);
+    const made = await as.call('records.create', { typeId: CAR, values: { [CAR_NAME]: 'Red' } });
+    subject = { typeId: CAR, id: (made.data as { id: string }).id };
+  }, 60_000);
+
+  async function ownChecklist(locked: boolean): Promise<string> {
+    const id = newId();
+    await stored(
+      cars.tenantId,
+      `insert into tenant.checklists (tenant_id, id, template_version_id, title)
+       select tenant_id, $2::uuid, id, 'Arrival' from tenant.checklist_template_versions
+        where tenant_id = $1::uuid and template_id = $3::uuid and published_at is not null`,
+      [id, templateId],
+    );
+    await hangOn(cars.tenantId, id, subject);
+    if (locked) await putInState(cars.tenantId, id, 'locked');
+    return id;
+  }
+
+  it('has at least 96 cases', () => {
+    const all = SETTINGS.flatMap(eraseCasesOf);
+    expect(all.length).toBeGreaterThanOrEqual(96);
+    expect(new Set(all.map(expectedErase)).size).toBe(5);
+  });
+
+  describe.each(SETTINGS)('stage $stage, feature $feature', (setting) => {
+    const cases = eraseCasesOf(setting);
+    const answers = new Map<string, string>();
+    const erased = new Set<string>();
+
+    beforeAll(async () => {
+      await setChecklists(cars.tenantId, setting.feature === 'on');
+      await setStage(cars.tenantId, setting.stage === 'open' ? 'ok' : setting.stage);
+      const app = testApp();
+      for (const c of cases) {
+        const id = await ownChecklist(c.locked);
+        const session = c.session === 'member' ? cars.sessions[c.who] : supportOf[c.who];
+        const input = { commandId: newId(), id, reason: 'person_asked' };
+        const res = await app.as(session, cars.host).call('checklists.erase', input);
+        const { code } = (res.data ?? {}) as { code?: string };
+        answers.set(nameOf(c), res.status === 200 ? 'ok' : (code ?? String(res.status)));
+        const rows = await stored(
+          cars.tenantId,
+          'select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid',
+          [id],
+        );
+        if (rows.length === 0) erased.add(nameOf(c));
+      }
+    }, 60_000);
+
+    it.each(cases)('as $who, locked: $locked, in a $session session', (c) => {
+      expect(answers.get(nameOf(c))).toBe(expectedErase(c));
+      expect(erased.has(nameOf(c))).toBe(expectedErase(c) === 'ok');
     });
   });
 });

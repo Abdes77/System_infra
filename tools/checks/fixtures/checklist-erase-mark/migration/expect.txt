@@ -1,0 +1,1 @@
+packages/db/migrations/tenant/5990_past_the_lock.sql:2: names the mark of a removal; only packages/server/src/checklists/erase.ts sets it

@@ -22,6 +22,13 @@ export {
 export { attachChecklists } from './attach.ts';
 export { type ChecklistBlocked, type ChecklistCan, canOf } from './can.ts';
 export { type AnswerTaken, type ChooseInput, type Chosen, chooseAnswer } from './choose.ts';
+export { CHECKLIST_ERASED, type ErasedWhich, type Erasure, eraseChecklistsCore } from './erase.ts';
+export {
+  ERASE_REASONS,
+  type EraseReason,
+  eraseChecklist,
+  eraseChecklists,
+} from './erasure.ts';
 export {
   CHECKLIST_LOCKED,
   CHECKLIST_REMOVED,

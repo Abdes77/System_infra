@@ -8,7 +8,7 @@
 // never in a circle. A locked checklist may be attached as well: nothing on it changes.
 import { type TenantWriteTx, ValidationError, writeAuditEntry } from '@erp/db';
 import { CHECKLIST_LIMITS } from '@erp/preparation';
-import { NotFoundError } from '@erp/records';
+import { NotFoundError, recordsGone } from '@erp/records';
 import { type Subject, storedId, subjectsOf } from './access.ts';
 import type { ChecklistChange } from './origins.ts';
 import { CHECKLIST_KIND } from './start.ts';
@@ -23,8 +23,8 @@ export function subjectIds({ typeId, id }: Subject): Subject {
   return { typeId: type, id: record };
 }
 
-/** Holds these checklists of the record in the order of their ids; one that is gone is left out. */
-async function holdThoseOf(tx: TenantWriteTx, { typeId, id }: Subject): Promise<string[]> {
+/** Holds the checklists of the record in the order of their ids; one that is gone is left out. */
+export async function holdThoseOf(tx: TenantWriteTx, { typeId, id }: Subject): Promise<string[]> {
   const rows = await tx.query<{ id: string }>(
     `select c.id::text as id from tenant.checklists c
       where c.tenant_id = $1::uuid
@@ -40,7 +40,8 @@ async function holdThoseOf(tx: TenantWriteTx, { typeId, id }: Subject): Promise<
 /**
  * Hangs checklists whose rows the caller holds on the record `to`, and writes one audit row for each
  * that was not there yet; answers how many. More than 10 records on one: `too_many_records`, and
- * nothing is attached.
+ * nothing is attached. A record that is deleted gets none (`NotFoundError`): its deletion looked for
+ * checklists once, and nothing would take one away that comes later (`../jobs/checklists-gone.ts`).
  */
 export async function attachHeld(
   { tx, actor }: ChecklistChange,
@@ -58,6 +59,9 @@ export async function attachHeld(
     return true;
   });
   if (missing.length === 0) return 0;
+  // The caller holds the row of the record already, so nothing is waited for here.
+  const [gone] = await recordsGone(tx, [{ typeId: to.typeId, recordId: to.id }]);
+  if (gone !== null) throw new NotFoundError();
   await tx.query(
     `insert into tenant.checklist_subjects
        (tenant_id, type_id, record_id, checklist_id, attached_by)

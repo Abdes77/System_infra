@@ -30,6 +30,8 @@ export interface AskedOf {
   rights: Pick<ChecklistRights, 'change' | 'fill'>;
   checklist: Pick<ChecklistRow, 'state' | 'locked'>;
   actor: Pick<Actor, 'userId'>;
+  /** The person has the grant `manageMembers`. */
+  manages?: boolean;
 }
 
 const nobody = () => false;
@@ -50,7 +52,8 @@ const RULES: Readonly<Record<ChecklistAction, (of: AskedOf) => boolean>> = {
   setPhotoAside: ({ rights, checklist }) => rights.change && !checklist.locked,
   // Whether all of it is their own, and nobody holds it, is said by the procedure.
   removeDraft: (of) => of.rights.change && isDraft(of),
-  erase: nobody,
+  // Locked or not, with read, which who asks has: the grant of whoever manages people, and a person.
+  erase: ({ manages, actor }) => manages === true && actor.userId !== null,
   report: nobody,
   // Another one, on the record through which this one may be changed.
   start: ({ rights }) => canStart(rights.change),

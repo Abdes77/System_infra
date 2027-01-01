@@ -19,7 +19,10 @@
 //     it when the checklist was given to them. That gives them nothing else;
 //   - so only who may change the record decides between two answers (`choose`), opens a complete
 //     checklist again (`reopen`) and removes a draft (`removeDraft`; SPEC Q50.106, Q50.109). A
-//     support session is a person here, so it opens one again as its person does.
+//     support session is a person here, so it opens one again as its person does;
+//   - whoever manages the members (the grant `manageMembers`) and may read one of its records erases a
+//     checklist (`erase`), a locked one too (SPEC Q50.111). To change the record is not asked for and
+//     does not replace the grant; without the grant they are refused before the checklist is looked at.
 export const READS = ['list', 'get'] as const;
 export const CHANGES = ['save', 'publish', 'archive', 'takeOrigin'] as const;
 export type TemplateRead = (typeof READS)[number];
@@ -108,4 +111,30 @@ export function expectedOnRecord(c: RecordCase): TemplateOutcome {
   if (c.procedure === 'save' && c.right === 'given') return 'ok';
   if (changesRecord(c.procedure) && c.right !== 'change') return 'FORBIDDEN';
   return 'ok';
+}
+
+// ---------- erasing ----------
+
+/** The grant and the right on the record: `manager_…` has `manageMembers`. */
+export const ERASERS = ['manager_change', 'manager_read', 'manager_none', 'change'] as const;
+export type EraserOf = (typeof ERASERS)[number];
+export interface EraseCase extends Setting {
+  who: EraserOf;
+  locked: boolean;
+  session: SessionKind;
+}
+
+export const eraseCasesOf = (setting: Setting): EraseCase[] =>
+  ERASERS.flatMap((who) =>
+    [false, true].flatMap((locked) =>
+      SESSIONS.map((session) => ({ ...setting, who, locked, session })),
+    ),
+  );
+
+export function expectedErase(c: EraseCase): TemplateOutcome {
+  if (c.stage === 'shut') return 'TENANT_LOCKED';
+  if (c.stage === 'restricted') return 'TENANT_READ_ONLY';
+  if (c.feature === 'off') return 'NOT_FOUND';
+  if (c.who === 'change') return 'FORBIDDEN';
+  return c.who === 'manager_none' ? 'NOT_FOUND' : 'ok';
 }

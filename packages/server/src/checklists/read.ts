@@ -31,6 +31,8 @@ import { reopeningRows } from './reopenings.ts';
 export interface ChecklistReader extends ChecklistCaller {
   /** The names of those of `ids` who are members of the workspace now. */
   people(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /** They have the grant `manageMembers`; for `can.erase` alone. */
+  manages?: boolean;
 }
 
 export interface AnswerView {
@@ -269,7 +271,7 @@ export async function openChecklist(
   const history = historyOf === undefined ? null : await earlierAnswers(c, view, historyOf);
   return {
     checklist: view,
-    can: canOf({ rights, checklist, actor: c.actor }),
+    can: canOf({ rights, checklist, actor: c.actor, manages: c.manages }),
     blocked: blockedFor(c.actor),
     history,
     reopenings: await reopeningsOf(c, view.id),
@@ -354,7 +356,8 @@ export async function openRecord(c: ChecklistReader, subject: Subject): Promise<
     checklists: rows.flatMap(({ head }) => {
       const mine = rights.get(head.id);
       if (mine === undefined) return [];
-      return [{ ...head, can: canOf({ rights: mine, checklist: head, actor: c.actor }) }];
+      const { actor, manages } = c;
+      return [{ ...head, can: canOf({ rights: mine, checklist: head, actor, manages }) }];
     }),
     can: { start: canStart(await mayChangeSubject(c, own)) },
     blocked: blockedFor(c.actor),

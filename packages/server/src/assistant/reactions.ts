@@ -30,6 +30,7 @@ export type RecordReaction = (
 export const REACTION_NAMES = [
   'access',
   'api.keys',
+  'checklists.subject_gone',
   'formula.recompute',
   'inbox',
   'records.links.apply',

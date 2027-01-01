@@ -8,7 +8,7 @@
 // An id of another workspace is `NOT_FOUND`, a stale `expectedVersion` `CONFLICT` with the reason
 // `version`: the client reads the template again. No answer holds a person's id.
 //
-// Everything else (`checklists.on` to `.removeDraft`) goes by the rights on the records a checklist
+// Everything else (`checklists.on` to `.erase`) goes by the rights on the records a checklist
 // hangs on: whoever may read one of them reads the checklist, whoever may change one changes it; to
 // fill it in (`.save`) read is enough for whom it was given to. A record or checklist one may not
 // read is `NOT_FOUND`, as one that is not there; `FORBIDDEN` comes only to who may read. `can`
@@ -373,6 +373,23 @@ export const checklists = {
   removeDraft: procedure({ ...member, effect: 'change' })
     .input(z.object({ commandId: z.string(), id: z.string() }))
     .output(z.object({ id: z.string() })),
+
+  /**
+   * Erases a checklist at once with its answers, earlier answers, photos and reports, a complete and a
+   * locked one too, whatever else it hangs on. For who manages the members and may read it, and for a
+   * person only. The reason is one of four and never typed text, for it stands in the audit log for
+   * good. `records` is how many records referred to it, those the caller may not read included; 0 for
+   * a command that was carried out before.
+   */
+  erase: procedure({ ...member, grant: 'manageMembers', effect: 'change' })
+    .input(
+      z.object({
+        commandId: z.string(),
+        id: z.string(),
+        reason: z.enum(['person_asked', 'by_mistake', 'not_needed', 'other']),
+      }),
+    )
+    .output(z.object({ id: z.string(), records: z.number().int().min(0) })),
 
   templates: {
     /**

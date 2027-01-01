@@ -1,6 +1,7 @@
 // `checklists`: checklists and their templates over the tenant API (docs/design/part-50.md 6.1, track
 // TPREP1). The request path has checked the feature `checklists.core` (else NOT_FOUND) and, for
-// every change of a template, the grant `customize` (else FORBIDDEN) before a handler runs. The
+// every change of a template, the grant `customize`, for `erase` the grant `manageMembers` (else
+// FORBIDDEN) before a handler runs. The
 // handlers are thin: `../checklists/` works in the caller's workspace only, so an id of another one
 // is NOT_FOUND. Each change answers the template as it is afterwards, a repeated command the
 // template as it is now. Who may read, change, fill in and start a checklist is judged in
@@ -12,6 +13,7 @@ import {
   ChecklistConflictError,
   type ChecklistReader,
   chooseAnswer,
+  eraseChecklist,
   listTemplates,
   openChecklist,
   openRecord,
@@ -54,7 +56,8 @@ const adminOf = (context: RequestContext): TemplateAdmin => {
 /** The caller with their record store and the names of members, as the comments have them. */
 const readerOf = (context: RequestContext): ChecklistReader & PhotoContext => {
   const { db, store, access, actor, people, features } = callerOf(context);
-  return { db, store, access, actor, people, features };
+  const manages = tenantContext(context).grants.manageMembers === true;
+  return { db, store, access, actor, people, features, manages };
 };
 
 /** Runs a change and answers the template it left. */
@@ -121,6 +124,10 @@ export const checklists = {
 
   removeDraft: impl.checklists.removeDraft.handler(({ input, context, errors }) =>
     mapped(errors, () => removeDraft(readerOf(context), input)),
+  ),
+
+  erase: impl.checklists.erase.handler(({ input, context, errors }) =>
+    mapped(errors, () => eraseChecklist(readerOf(context), input)),
   ),
 
   templates: {

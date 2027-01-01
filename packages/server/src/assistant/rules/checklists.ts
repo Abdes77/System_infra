@@ -138,6 +138,10 @@ defineRules('checklists', {
     repeat: 'command',
     ids: { id: 'checklist' },
   },
+  erase: {
+    class: 'never',
+    why: 'It erases a checklist for good, a locked one too: a person decides that by hand.',
+  },
   'templates.list': {
     class: 'read',
     about: 'Lists the checklist templates: name, where each is offered, version, draft, archived.',

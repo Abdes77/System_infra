@@ -12,7 +12,8 @@
 // in B's checklist and answers the one point the world's template has.
 // `choose`, `reopen` and `removeDraft` (TPREP1S06) swap in B's checklist, whose point has two answers
 // and B's own draft. The order matters: `choose` decides between the two answers, so `reopen` can
-// complete the checklist before it opens it again.
+// complete the checklist before it opens it again. `erase` (TPREP1S09) swaps in B's checklist and comes
+// after everything that uses A's, which its valid call erases.
 // `takeOrigin` has no id: its valid call, made once, writes A's own copy of a neutral template.
 import { newId } from '@erp/db/id';
 import { checklistDocOf } from '../isolation/world.ts';
@@ -104,6 +105,10 @@ export const procedures: ProcedureInputs = {
   'checklists.removeDraft': {
     input: (t) => ({ commandId: newId(), id: t.checklistDraftId }),
     swap: { checklistDraftId: 'checklistDraftId' },
+  },
+  'checklists.erase': {
+    input: (t) => ({ commandId: newId(), id: t.checklistId, reason: 'person_asked' }),
+    swap: { checklistId: 'checklistId' },
   },
   'checklists.templates.save': {
     ...change((t) => ({

@@ -69,6 +69,11 @@ describe('GET /api/health/ready and the pointers of the queue', { timeout: 30_00
     expect(await ready()).toEqual(READY);
   });
 
+  it('stays 200 with the removal of checklists queued for 30 days later', async () => {
+    pointer('27 days', 'job.checklists.subject_gone');
+    expect(await ready()).toEqual(READY);
+  });
+
   it('answers 503 queue-lag with a pointer due 11 minutes ago, and 200 once it is planned for later', async () => {
     pointer('-11 minutes');
     expect(await ready()).toEqual(LAGS);

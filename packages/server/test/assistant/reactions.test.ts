@@ -198,6 +198,14 @@ describe('workflows', () => {
   }, 30_000);
 });
 
+describe('checklists', () => {
+  it('that go after their records react to no save', async () => {
+    expect(reactionNames()).toContain('checklists.subject_gone');
+    // Nothing else acts on a saved contact here, so a yes of theirs would be the whole answer.
+    expect(await answers(ctx, CONTACT)).toEqual(NOBODY);
+  });
+});
+
 describe('schedule and inbox', () => {
   const INBOX_TYPES = [CONVERSATION, MESSAGE, LEAD];
 

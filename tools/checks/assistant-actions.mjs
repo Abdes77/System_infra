@@ -68,6 +68,8 @@ const READER_DIRS = ['packages/server/src', 'packages/server-admin/src'];
  * per reader. A new line or topic needs an independent review of what the reader does.
  */
 const NEVER_REACTS = {
+  // Removes checklists 30 days after their last record was deleted; it changes no record.
+  'packages/server/src/jobs/checklists-gone.ts': ['record.deleted'],
   // Writes the links of a deleted record; a deletion is never saved without asking.
   'packages/server/src/jobs/record-jobs.ts': ['record.deleted'],
   // Write computed values and totals, which nobody is told of, without a version or a record event.

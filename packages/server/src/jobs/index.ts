@@ -26,6 +26,7 @@ import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
 import { registerApiKeysAuditJob } from './api-keys-audit.ts';
 import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
+import { registerChecklistsGoneJob } from './checklists-gone.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
 import { registerFileJobs } from './file-jobs.ts';
@@ -110,6 +111,7 @@ export function registerServerJobs(): void {
   registerScheduleJobs();
   registerKnowledgeJobs();
   registerCommentsNotifyJob();
+  registerChecklistsGoneJob();
   registerFormulaReconcileJob();
   registerFormulaRecalcJob();
   registerFormulaRecomputeJob();

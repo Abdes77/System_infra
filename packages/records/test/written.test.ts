@@ -2,15 +2,17 @@
 // list of writes became, by command id, from the history of the records alone. Every case runs in a
 // workspace of each record layout and on both kinds of storage; the records are written by the store.
 // And `untouchedSince` (TIMPS1S11b): whether a record is still as a write left it, after a restore
-// raised its version too.
-import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
+// raised its version too. And `recordsGone` (TPREP1S09): whether records are gone and since when, with
+// their rows held.
+import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, pollUntil, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   createRecordStore,
   type RecordStore,
+  recordsGone,
   recordTables,
   untouchedSince,
   WRITTEN_BY_MAX,
@@ -265,6 +267,79 @@ describe.each(CASES)('untouchedSince: $layout layout, $storage storage', ({ layo
     const elsewhere = spaces[layout === 'legacy' ? 'split' : 'legacy'].db;
     expect(await asked([mine], elsewhere)).toEqual([null]);
     expect(await asked([])).toEqual([]);
+  });
+});
+
+/** Asks in a write transaction, as a job does; `then` runs while the rows are held. */
+const goneIn = <T>(
+  db: TenantDb,
+  refs: Parameters<typeof recordsGone>[1],
+  then: (answer: Awaited<ReturnType<typeof recordsGone>>, pid: number) => Promise<T>,
+): Promise<T> =>
+  commitChange(db, {
+    actor: ACTOR,
+    action: 'written_test.gone',
+    object: { kind: 'test', id: newId() },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const answer = await recordsGone(tx, refs);
+      const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+      return then(answer, Number(own?.pid));
+    },
+    audit: () => ({}),
+    events: () => [{ topic: 'written_test.noise', payload: {} }],
+  });
+
+describe.each(CASES)('recordsGone: $layout layout, $storage storage', ({ layout, storage }) => {
+  const type = typeIn(schema, storage);
+  const otherType = typeIn(schema, storage === 'json' ? 'table' : 'json');
+  const made = async (of = type) =>
+    (await spaces[layout].store.create(of.id, { values: byId(of, { text: 'x' }) })).id;
+  const ref = (recordId: string, of = type) => ({ typeId: of.id, recordId });
+  const asked = (refs: Parameters<typeof recordsGone>[1], db = spaces[layout].db) =>
+    goneIn(db, refs, async (answer) => answer);
+
+  it('answers in the order asked: there, deleted and when, or without a row', async () => {
+    const { store } = spaces[layout];
+    const [here, gone, other] = [await made(), await made(), await made(otherType)];
+    const before = Date.now();
+    await store.remove(type.id, gone, { expectedVersion: 1 });
+    const answer = await asked([
+      ...[ref(gone), ref(newId()), ref(here), ref(other, otherType)],
+      // The record of another type, and one asked for twice.
+      ...[ref(here, otherType), ref(gone)],
+    ]);
+    const at = answer[0];
+    expect(answer).toEqual([expect.any(Date), 'no_row', null, null, 'no_row', at]);
+    // Both clocks are this machine's; a minute is far more than they differ.
+    expect(Math.abs((at as Date).getTime() - before)).toBeLessThan(60_000);
+    const elsewhere = spaces[layout === 'legacy' ? 'split' : 'legacy'].db;
+    expect(await asked([ref(here)], elsewhere)).toEqual(['no_row']);
+    expect(await asked([])).toEqual([]);
+  });
+
+  it('holds the rows, so that a deletion waits', async () => {
+    const { store, db } = spaces[layout];
+    const id = await made();
+    let removal: Promise<void> | undefined;
+    await goneIn(db, [ref(id)], async (answer, pid) => {
+      expect(answer).toEqual([null]);
+      removal = store.remove(type.id, id, { expectedVersion: 1 });
+      removal.catch(() => {});
+      await withConn('migrator', 'tenant', (c) =>
+        pollUntil(async () => {
+          const [row] = await c.query<{ waits: boolean }>(
+            `select exists (select 1 from pg_stat_activity a
+                             where $1::int = any(pg_blocking_pids(a.pid))) as waits`,
+            [pid],
+          );
+          return row?.waits === true;
+        }),
+      );
+    });
+    await removal;
+    expect(await asked([ref(id)])).toEqual([expect.any(Date)]);
   });
 });
 

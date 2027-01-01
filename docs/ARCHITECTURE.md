@@ -3177,6 +3177,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
 | `checklists` (feature `checklists.core`) | `on`, `get`, `start`, `save`, `photoLinks`, `setPhotoAside`, `choose`, `reopen`, `removeDraft` (track TPREP1, docs/design/part-50.md 6.1: the checklists of a record, by the rights on the records a checklist hangs on: whoever may read one of them reads it, whoever may change one changes it, else `NOT_FOUND`, and `FORBIDDEN` only for who may read. `on` takes `{ subject }`, `get` `{ id }`; both answer `can`, what the caller may do. Records one may not read are only counted (`hiddenSubjects`). `start` takes an `id` the client made: the same id with the same record and template answers `repeated`; a template by id or origin must be offered for the record, else `not_offered`; an exact published version may always be started. `get` with `historyOf`, the key of a point, also answers that point's earlier answers. `save` takes `commandId`, answers with the `base` each was made on, photos and `complete`, at most 100 of each and 256 kB, for who may change the record or was given the checklist; a repeated command writes nothing and answers the state now (`packages/server/src/checklists/save.ts`; through a link `saveChecklistAnswers` in `save-link.ts`). `photoLinks` takes `{ id, photoIds }`, at most 60, and answers for each, in that order, an address of 60 seconds or the `reason` why there is none (`unknown`, `scanning`, `refused`, `no_photos_here`). `setPhotoAside` marks a photo with a reason, for who may change the checklist, until it is locked (`locked`). `choose` decides between two answers of a point (`take`: `stored` or `rival`; `expectedVersion` is the answer's, a stale one `CONFLICT` with the reason `version`; `no_second_answer`); the other one becomes an earlier answer. `reopen` makes a complete one a draft again, with a reason (`get` answers them as `reopenings`) and the checklist's `expectedVersion`, by a person and never an API key; `belongs_to_step` while a holder has finished with it. `removeDraft` removes a draft on which everything is the caller's own (`not_only_yours`) and which no holder has. All three ask for the right to change a record, and none works on a locked checklist; the section "Checklists on any record" has the rest) |
+| `checklists` (feature `checklists.core`, grant `manageMembers`) | `erase` (track TPREP1, docs/design/part-50.md 4: takes `commandId`, `id` and `reason`, one of `person_asked`, `by_mistake`, `not_needed` and `other`; the checklist goes at once, locked or not, for who may read one of its records, by a person and never an API key (`FORBIDDEN`); answers how many `records` it was on, 0 for a repeated command; "Erasing at once" in the section "Checklists on any record") |
 | `checklists.templates` (feature `checklists.core`) | `list`, `get` (track TPREP1, docs/design/part-50.md 6.1: the templates a checklist is started from, archived ones too, and those of the registered origins that have no row yet (`id` null, `originKey` set); any member; `get` takes `{ id }` or `{ originKey }` and answers the live document and the draft) |
 | `checklists.templates` (feature `checklists.core`, grant `customize`) | `save`, `publish`, `archive`, `takeOrigin` (each with a `commandId` and `expectedVersion`, a stale one `CONFLICT` with the reason `version`; `save` writes the one draft, `publish` a version that never changes, `keys_changed` for a key with another meaning; at most `checklists.templates` not archived, 200, else `too_large`) |
 | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
@@ -14923,6 +14924,7 @@ moment, and is never stored; an input naming something the caller cannot read gi
 | --- | --- | --- |
 | `access` | `assistant/access.ts` | a role rule reads a field of the save, or a computed field decides access |
 | `api.keys` | `assistant/api-keys.ts` | a working API key can read the type |
+| `checklists.subject_gone` | `jobs/checklists-gone.ts` | never (takes deletions only and changes no record) |
 | `formula.recompute` | `jobs/formula-recompute.ts` | never (writes computed values only) |
 | `inbox` | `inbox/sweep.ts` | for the types the inbox is bound to |
 | `records.links.apply` | `jobs/record-jobs.ts` | never |
@@ -17561,7 +17563,8 @@ records of any type; no record table knows of it.
 number. After the lock the triggers of 5002 and 5004 refuse every change of the checklist, its answers, its photos and
 its reopenings.
 Whole checklists go only through `erase.ts`, which alone sets the mark these triggers let pass; each removal writes the
-audit action `checklist.remove` with the last `version`, which a restore reads (`REMOVALS`).
+audit action `checklist.remove` with the last `version`, which a restore reads (`REMOVALS`), and `why`: `draft`,
+`subject_gone` or `erased`. The check `checklist-erase-mark` refuses the name of the mark in any other file.
 
 **Access** (`access.ts`): a checklist has no rights of its own. Who may read one of its records reads all of it, and of
 the others learns only how many there are; who may change one changes it; who may only read fills it in when it was given
@@ -17577,3 +17580,20 @@ answers and the audit log does not hold. The lock asks once more what is missing
 completing, and nothing repairs it afterwards; a photo a point needs that the virus check has not judged yet is refused
 as `photo_not_checked`, and the module tries again. The number `lockChecklist` answers may
 be a higher one after a restore: it is stored to be shown, never to compare content.
+
+**When its records go** (`jobs/checklists-gone.ts`). The job `checklists.subject_gone` (queue `bulk`, feature `core`,
+account `records`) takes `record.deleted` and queues itself for 30 days later when a checklist hangs on the record. Then,
+one transaction per checklist, it holds the rows of every record the checklist hangs on (`recordsGone` of
+`@erp/records`), then the checklist, and removes it only when all are gone and the latest deletion is 30 days old by the
+database's clock. Otherwise it ends, for the record deleted last has a job of its own; less than a day is waited out.
+One statement finds beforehand which checklists are due, so those that stay cost nothing, however many. Nothing is
+missed by queueing only where a checklist hangs: none is started on or attached to a deleted record (`attachHeld`). It
+runs with `checklists.core` off. The event that waits keeps its part of the outbox (one day) for up to 30 days.
+
+**Erasing at once** (`erase.ts`, `erasure.ts`). `eraseChecklists` for a module inside its change, by record or by id, and
+`checklists.erase` for a person with the grant `manageMembers` and read, never an API key. The reason is a code
+(`ERASE_REASONS`; a module gives its own), because the audit log that keeps it can never be erased. The whole
+checklist goes, locked or not, whatever else it hangs on and whoever holds it; the answer says on how many records it
+was. Both end in the rows `eraseChecklistsCore` writes, which takes a transaction and nothing else: beside the audit row
+(`why` `erased`, with the reason) and the event `checklist.erased`, a row in `preparation_erasures`, which a restore
+keeps. The 30 days write no such row: a restore to a day on which the record was there brings its checklist back.

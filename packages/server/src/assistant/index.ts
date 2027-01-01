@@ -4,6 +4,7 @@
 // What acts on saved records registers itself when it is loaded (`reactions.ts`). Without these
 // imports a process that runs no job would answer that nothing reacts.
 import '../inbox/sweep.ts';
+import '../jobs/checklists-gone.ts';
 import '../jobs/formula-recompute.ts';
 import '../jobs/record-jobs.ts';
 import '../jobs/totals-check.ts';

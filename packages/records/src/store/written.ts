@@ -6,7 +6,9 @@
 // And whether a record is still as a write left it. A tenant restore gives every record a new, higher
 // version and no history row for it (docs/DECISIONS.md KR3-2, KR3-17), so a version that is greater
 // than the write's proves no change; a later row of the history does, for every write leaves one.
-import { type SqlRunner, TENANT_TABLES, type TenantDb } from '@erp/db';
+//
+// And whether records are gone (docs/design/part-50.md 4), for a job that removes what hung on them.
+import { type SqlRunner, TENANT_TABLES, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { jsonRecordTable, UUID } from './get.ts';
 
 /** The most writes one call of `writtenBy` answers for. */
@@ -96,4 +98,54 @@ export async function untouchedSince(
   );
   const found = new Map(rows.map((row) => [row.n, row.version]));
   return writes.map((_, i) => found.get(i + 1) ?? null);
+}
+
+/**
+ * For each of `refs`, in their order: null for a record that is there, the time of its deletion, or
+ * `'no_row'` for one without a row, as after the deletion of its type. The rows that are found are
+ * held `for key share`, by type and id, until the transaction ends: a restore or a deletion waits, so
+ * the answer stays true. So the caller holds no row that comes later in the order of locks. Ids and
+ * times only, and it asks nothing about who may see the records: for jobs, as `writtenBy`.
+ */
+export async function recordsGone(
+  tx: TenantWriteTx,
+  refs: readonly { typeId: string; recordId: string }[],
+): Promise<(Date | 'no_row' | null)[]> {
+  if (refs.length === 0) return [];
+  const tables = recordTables();
+  const places = tables
+    .map(
+      (table, n) => `select ${n} as place from ${table} r
+                      where r.tenant_id = $1::uuid and r.id = w.record_id and r.type_id = w.type_id`,
+    )
+    .join(' union all ');
+  const found = await tx.query<{ typeId: string; id: string; place: number }>(
+    `select distinct w.type_id::text as "typeId", w.record_id::text as id, t.place
+       from unnest($2::uuid[], $3::uuid[]) as w(type_id, record_id)
+       cross join lateral (${places}) t
+      order by 1, 2, 3`,
+    [tx.tenantId, refs.map((ref) => ref.typeId), refs.map((ref) => ref.recordId)],
+  );
+  // A type stands in one table, so a statement for each type takes the rows in the order.
+  const groups = new Map<string, { typeId: string; table: string; ids: string[] }>();
+  for (const { typeId, id, place } of found) {
+    const key = `${typeId} ${place}`;
+    const group = groups.get(key) ?? { typeId, table: tables[Number(place)] as string, ids: [] };
+    group.ids.push(id);
+    groups.set(key, group);
+  }
+  const now = new Map<string, Date | null>();
+  for (const { typeId, table, ids } of groups.values()) {
+    const rows = await tx.query<{ id: string; at: Date | string | null }>(
+      `select r.id::text as id, r.deleted_at as at from ${table} r
+        where r.tenant_id = $1::uuid and r.type_id = $2::uuid and r.id = any($3::uuid[])
+        order by r.id for key share`,
+      [tx.tenantId, typeId, ids],
+    );
+    for (const { id, at } of rows) now.set(`${typeId} ${id}`, at === null ? null : new Date(at));
+  }
+  return refs.map(({ typeId, recordId }) => {
+    const at = now.get(`${typeId} ${recordId}`.toLowerCase());
+    return at === undefined ? 'no_row' : at;
+  });
 }

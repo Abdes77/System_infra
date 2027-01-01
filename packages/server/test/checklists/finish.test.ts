@@ -31,6 +31,7 @@ import {
 import { sweepFiles } from '../../src/jobs/file-jobs.ts';
 import { contextOf } from '../files/jobs-support.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
+import { leftOf, NOTHING } from './gone-support.ts';
 import {
   at,
   damageOf,
@@ -690,32 +691,7 @@ describe('at the same time as a save', () => {
 });
 
 describe('removing a draft', () => {
-  /** How many rows of the checklist every table has. */
-  const left = async (id: string) => {
-    const [row] = await stored<Record<string, number>>(
-      office.tenantId,
-      `select (select count(*)::int from tenant.checklists
-                where tenant_id = $1::uuid and id = $2::uuid) as checklists,
-              (select count(*)::int from tenant.checklist_subjects
-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as subjects,
-              (select count(*)::int from tenant.checklist_answers
-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as answers,
-              (select count(*)::int from tenant.checklist_answer_history
-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as history,
-              (select count(*)::int from tenant.checklist_photos
-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as photos,
-              (select count(*)::int from tenant.checklist_reports
-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as reports,
-              (select count(*)::int from tenant.checklist_reopenings
-                where tenant_id = $1::uuid and checklist_id = $2::uuid) as reopenings`,
-      [id],
-    );
-    return row;
-  };
-  const NOTHING = {
-    ...{ checklists: 0, subjects: 0, answers: 0, history: 0, photos: 0, reports: 0 },
-    reopenings: 0,
-  };
+  const left = (id: string) => leftOf(office.tenantId, id);
   /** A reason for which it was opened again, as the test's own row. */
   const reopenedBy = (id: string, userId: string) =>
     stored(

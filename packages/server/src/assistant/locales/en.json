@@ -707,6 +707,12 @@
         "rival": "the one given beside it"
       },
       "notTaken": "Answer that becomes an earlier one",
+      "eraseReasons": {
+        "person_asked": "A person asked for it",
+        "by_mistake": "It was made by mistake",
+        "not_needed": "It is no longer needed",
+        "other": "Another reason"
+      },
       "photos": "Photos",
       "file": "File",
       "takenAt": "Taken",
