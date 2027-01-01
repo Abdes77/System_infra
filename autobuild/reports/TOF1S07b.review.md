@@ -1,43 +1,36 @@
-Changes needed.
+No changes needed.
 
 # TOF1S07b: independent review
 
-Review by a reviewer who did not see the work, against `autobuild/steps/TOF1S07b.md` and `docs/design/part-42.md` 4.2, 4.4 and 7. Two looks: the first at `git diff 70ce66c4..HEAD -- . ':!autobuild'` at head `270a30ed0d`, the second at the repairs, `git diff 270a30ed0d..HEAD -- . ':!autobuild'` at head `aa1a6f3ed0`. Changes in the working tree that were not committed are not part of it. Where a finding concerns how far the limit holds, its proof was given to the coordinator and is not written here.
+Review by a reviewer who did not see the work, against `autobuild/steps/TOF1S07b.md` and `docs/design/part-42.md` 4.2, 4.4 and 7. Three looks: the first at `git diff 70ce66c4..HEAD -- . ':!autobuild'` at head `270a30ed0d`, the second at the repairs, `git diff 270a30ed0d..HEAD -- . ':!autobuild'` at head `aa1a6f3ed0`, the third at the repairs of A and B alone, commit `0b751f603d`. The two commits between (`2191ee86a6`, a test, and `2997dffb4c`, the ids of the KPIs) were not part of any look. Where a finding concerns how far the limit holds, its proof was given to the coordinator and is not written here.
 
-## Where it stands after the second look
+## Where it stands after the third look
 
-The seven findings of the first look are settled but for parts of 4 and 5. The repairs opened one MUST (A) and one SHOULD (B).
+Nothing is open that has to change in this step. The seven findings of the first look and the two that the second look raised against the repairs are settled.
 
-### A. MUST: the repair of finding 4 judges one door by another reading of the request than the one that is carried out
+### A (MUST at the second look): settled
 
-`packages/server/src/api-keys/stage.ts:139` (`sentCommandId`) and its use in `repeats`.
+The repair of finding 4 judged a request at one door by another reading than the one that is carried out (`packages/server/src/api-keys/stage.ts`, and the same form in `packages/server/src/middleware/rpc.ts`).
 
-The stage reads the command id from the request by itself, before the handler reads the request in its own way. The two readings do not agree for every request the handler takes, so what the stage allowed is not always what is carried out. Proved by a run here; the case is with the coordinator.
+Now a door that lets a create pass as a repeat puts the command's id on the handler's context (`RequestContext.repeats`), and `packages/server/src/procedures/records.ts` refuses a create whose own parsed `commandId` is another. Judged by reading:
 
-`packages/server/src/middleware/rpc.ts:130` has the same form. No request was found there for which the two readings differ (one was tried and refused by the handler, the others excluded by reading), but it rests on how a library reads a body.
+- All three places that let a call pass this way (the gate for a member, the gate for the assistant, the API key stage) set `repeats` before they answer yes, on the very context the handler gets. There is no fourth; the portal, the inbox, the schedule and the import take the id from the input they carry out.
+- Only `records.create` can pass this way, and its one handler for these doors asks before it reaches the store.
+- With the same id in the parsed input the store claims it: the same command is answered, any other use is refused, and neither makes a record.
 
-Smallest repair: judge by the input the handler parsed. When the limit refuses a `records.create`, the gate lets the refusal wait in the context, and the handler of `records.create` (`procedures/records.ts`) answers it unless `commandRan` says yes for its own `input.commandId`. That serves the member, the key and the assistant alike, as the portal does already. Add the case as a test.
+Run here: the case of the second look is refused and the number of records stays; the true repeat is answered with its record. The test of this step covers the handler's refusal with a context made by hand; the whole way through the door was run here and has no test of its own (NOTE).
 
-### B. SHOULD: without room, the assistant hands over conversations it would have left alone
+### B (SHOULD at the second look): settled
 
-`packages/server/src/inbox/ai/reply/job.ts:163-169`.
-
-The question for room stands before `decideTurn`, so it also decides turns that need no record: nothing to answer, and after hours with the setting to stay silent. Run here, after hours and silent:
-
-- with room: nothing handled, no pause;
-- without room: the message counts as handled and the assistant is paused for that conversation without an end, until a person releases it.
-
-So one message at night in a full company takes the assistant out of that conversation also after the company has room again.
-
-Smallest repair: ask in `decideTurn` after the two silent cases, before the after-hours text and the model call, and answer the same hand-over there. Add the silent case to the new test.
+The question for room stands in `decideTurn` (`packages/server/src/inbox/ai/reply/generate.ts:428`), after nothing to answer and after hours with silence, and before the after-hours text and the model call. The new test holds the silent case, and the earlier one the hand-over. Judged by reading, not run again.
 
 ## The findings of the first look, judged again
 
 1. **Repeated booking command: settled.** `finish` passes its command id; a booking that was saved is finished, its hold confirmed. The Calendly way passes the hold's own id. The new test stops between the two writes at the limit.
 2. **Received message whose record is saved: settled.** The early question is skipped for such a message, and the sweep starts it while there is no room. The new test shows both, and that a message without a record still waits.
-3. **The bound for imports: settled.** Under a limit that is counted exactly the job asks before each record it creates, and the import ends `failed` with `quota_exceeded`, first in the list of errors and so never cut from it. Rows written before stay, an update needs no room, and a row written by an earlier run is skipped before anything is asked. The two sentences are corrected, and a test holds it for imports that were taken together.
-4. **Repeated `records.create`: the behaviour is right, the way at one door is not** (A). Portal, assistant, inbox and schedule take the id from the input that is carried out. An id used for anything else is refused by the store's claim (`key_reused`) and makes nothing; other procedures are not opened.
-5. **Model call without room: settled for the model call, but B.** The confirmation of a stop word still repeats a finite number of times; left on purpose and accepted, as it costs no model call and the stop word itself holds.
+3. **The bound for imports: settled.** Under a limit that is counted exactly the job asks before each record it creates, and the import ends `failed` with `quota_exceeded`, first in the list of errors and so never cut from it. Rows written before stay, an update needs no room, and a row written by an earlier run, or by another run at the same moment, needs none (`needImportRoom` takes the row's command id since the third look). The two sentences are corrected, and a test holds it for imports that were taken together.
+4. **Repeated `records.create`: settled**, with A. Portal, assistant, inbox and schedule take the id from the input that is carried out. An id used for anything else is refused by the store's claim (`key_reused`) and makes nothing; other procedures are not opened.
+5. **Model call without room: settled**, with B. The confirmation of a stop word still repeats a finite number of times; left on purpose and accepted, as it costs no model call and the stop word itself holds.
 6. **Reason against a lock: settled.** `docs/DECISIONS.md` now calls it a choice, says what a lock in the write's transaction would bring, and that no reading was taken.
 7. **Missing tests: settled.** The sweep without and with room, and the general answer to a lead or visitor with its time given back.
 
@@ -52,7 +45,8 @@ The sweep still asks for three places; left on purpose and accepted.
 
 ## NOTE
 
-- `jobs/records-import.ts:410`: the question for room does not pass the row's command id, which the input of the create has. Should two runs of one import overlap, a row the other run has just written can end the import as full. By reading only, and narrow. `needImportRoom(tenantId, input.commandId)` with `commandRan` closes it.
+Not repaired in this step; the builder's report names the first two.
+
 - An import that ended full answers `created` 0 although rows were written, and the dialog shows neither that number nor the row it stopped at, while its text says that the rows before stay. The same holds for the older reasons; here it is the normal end of an import in a small plan, so a person has to find out by themselves what is missing.
 - `inbox/sweep.ts:321` looks for saved messages among the 200 oldest waiting rows only. In a full company with more than 200 waiting, a saved one behind them waits for room.
 - From the first look: the limits of the inbox, the schedule and now the import job are up to 30 seconds old; `quota-count.mjs` does not see a call through another name.
@@ -72,5 +66,6 @@ The sweep still asks for three places; left on purpose and accepted.
 ## Run here
 
 - First look: one scratch file with four cases (findings 1 to 4), since deleted; `quota-count.test.ts` and `plans.test.ts` of the tools, 34 tests, passed.
-- Second look: one scratch file for A and one for B, since deleted, with the results above (the result of A is with the coordinator); `node tools/checks/quota-count.mjs`: ok, 9 questions and 4 creates.
+- Second look: one scratch file for A and one for B, since deleted, with the results above (the case of A is with the coordinator); `node tools/checks/quota-count.mjs`: ok, 9 questions and 4 creates.
+- Third look: one scratch file for A, since deleted: seven requests at the limit, the number of records the same after each.
 - Not run: the suites the repairs changed or added, the other suites, `pnpm verify`, `tools/checks/selftest.mjs` and the KPIs.
