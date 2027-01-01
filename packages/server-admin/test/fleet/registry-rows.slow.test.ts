@@ -433,7 +433,10 @@ describe('the export of a tenant whose database has no Neon branch to read', () 
     const op = await createOperation(tenantId, 'export', { notBefore: NOW });
     const ran = await runExport(op.id, { runner: createExportRunner(), start: NOW, maxRuns: 5 });
     expect(ran.state).toBe('done');
-    expect((await operationRow(op.id))?.cursor.source).toEqual({ kind: 'live' });
+    expect((await operationRow(op.id))?.cursor.source).toEqual({
+      kind: 'live',
+      databaseId: 'reg',
+    });
     expect(await neonCalls()).toEqual([]);
     const store = opsStore();
     if (!store) throw new Error('no ops store');

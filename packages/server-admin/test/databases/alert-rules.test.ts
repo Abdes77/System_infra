@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import type { MoveState } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DATABASE_CAPACITY_RULE,
@@ -43,6 +43,9 @@ const deps: AlertDeps = {
 };
 
 const sql = (text: string, params: readonly unknown[] = []) => scratch.admin.query(text, params);
+/** As the migrator: the staff role sets only some columns of `platform.databases` (migration 3013). */
+const asMigrator = (text: string, params: unknown[]) =>
+  withConn('migrator', 'platform', (c) => c.query(text, params), scratch.env);
 
 beforeAll(async () => {
   scratch = createScratchPlatform('dbalerts');
@@ -68,7 +71,7 @@ beforeEach(async () => {
 async function database(name: string, set = {}): Promise<string> {
   const row = { kind: 'shared', max_tenants: 10, max_bytes: 1_000, accepts_new: true, ...set };
   const id = `${name}${n}`;
-  await sql(
+  await asMigrator(
     `insert into platform.databases (id, region, kind, max_tenants, max_bytes, accepts_new)
      values ($1, $2, $3, $4, $5::bigint, $6)`,
     [id, `region${n}`, row.kind, row.max_tenants, row.max_bytes, row.accepts_new],
@@ -309,7 +312,8 @@ describe('database_move_failed', () => {
 });
 
 describe('database_capacity', () => {
-  const set = (text: string) => sql(`update platform.databases set ${text} where id = $1`, [from]);
+  const set = (text: string) =>
+    asMigrator(`update platform.databases set ${text} where id = $1`, [from]);
 
   it('names a closed shared database from 90 % of its tenants on, by its key and params', async () => {
     for (let i = 0; i < 9; i++) await tenant(from);

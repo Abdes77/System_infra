@@ -38,37 +38,48 @@ const KNOWN: Readonly<Record<string, readonly [places: number, why: Why]>> = {
   ],
   'packages/db/src/copy/move.ts': [2, 'the move itself'],
   'packages/db/src/copy/open.ts': [1, 'the move itself'],
+  'packages/db/src/create.ts': [
+    2,
+    'compares the servers of the addresses, and the address of the platform; no tenant lives in what it makes or drops',
+  ],
   'packages/db/src/dated-parts.ts': [1, WHOLE_DATABASE],
   'packages/db/src/generated/apply.ts': [
-    1,
-    'asks the moves itself, under the lock of the migrations',
+    2,
+    'asks the moves itself, under the lock of the migrations; the other place tells the databases apart',
   ],
   'packages/db/src/generated/replay.ts': [1, 'the move itself, on its target'],
   'packages/db/src/isolation-probe.ts': [1, 'reads'],
   'packages/db/src/logs-switch.ts': [6, 'guarded'],
+  'packages/db/src/migrate-targets.ts': [
+    3,
+    'the addresses only, for migrations, partitions and looks; the ids, for commands that are counted',
+  ],
   'packages/db/src/migrate.ts': [
-    1,
+    2,
     'migrations change the tables of every tenant alike; a window keeps them out',
   ],
   'packages/db/src/online.ts': [1, 'online'],
   'packages/db/src/records-split.ts': [
-    5,
+    4,
     'online, and `revertTenantRecords`, whose guard is in tools/db/storage.mjs',
+  ],
+  'packages/db/src/registry-write.ts': [
+    1,
+    'the address whose database is asked for its own id and its roles; writes the registry only',
   ],
   'packages/db/src/storage.ts': [
     3,
     '`setRecordStorage` has no command, only tools/perf/writes.ts; the default is of the whole database',
   ],
   'packages/db/src/tenant-db.ts': [2, 'opens for the role of its caller, who is counted'],
+  'tools/checks/ci-workflow.mjs': [1, 'the name of a secret in the text of the workflow'],
   'tools/checks/deploy-build.mjs': [1, 'migrates a scratch database of its own'],
   'tools/config/hidden-reads.ts': [1, 'reads'],
   'tools/config/online.ts': [2, 'online'],
   'tools/config/storage.ts': [3, 'guarded'],
-  'tools/db/databases.mjs': [2, 'reads'],
   'tools/db/move.mjs': [1, 'asks whether the addresses of `client` and `admin` are there'],
   'tools/db/parts.mjs': [1, WHOLE_DATABASE],
-  'tools/db/regions-target.mjs': [4, 'makes the local target `regions`'],
-  'tools/db/typemoves.mjs': [1, 'reads'],
+  'tools/db/regions-target.mjs': [3, 'makes the local target `regions`'],
   'tools/documents/typed-check.mjs': [1, 'reads'],
   'tools/money/default-entities.ts': [2, 'guarded'],
   'tools/portal/end-links.mjs': [5, 'guarded'],
@@ -78,6 +89,7 @@ const KNOWN: Readonly<Record<string, readonly [places: number, why: Why]>> = {
   'tools/search/backfill.ts': [1, 'online'],
   'tools/standby/config.mjs': [3, 'the addresses only, those of the standby for its own migration'],
   'tools/standby/hosting.mjs': [1, 'reads the names only'],
+  'tools/standby/migrate.mjs': [1, 'the names only: which databases have no standby'],
 };
 /** The commands whose write is in a file of `packages/db/src`: there the guard is theirs. */
 const GUARDED_COMMANDS = ['tools/db/feed-reset.mjs', 'tools/db/storage.mjs'];

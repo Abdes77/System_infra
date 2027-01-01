@@ -455,6 +455,8 @@ describe('an address of a lead that nobody confirmed', () => {
     const runner = runnerOf('email') as StepRunner;
     const answers: string[] = [];
     setTestStepRunner('email', async (ctx) => {
+      // The same pass runs steps of other runs of the workspace.
+      if (ctx.run.workflowId !== FLOWS.writer.id) return runner(ctx);
       const last = { ...ctx, job: { ...ctx.job, lastAttempt: true } };
       bindEvaluator(last, evaluatorOf(ctx));
       await setHosting(ws.tenantId, 'read_only');
