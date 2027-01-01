@@ -1,8 +1,9 @@
-// Tests of the verdict of KOF3 (tools/kpi/plans.mjs): a complete run passes; one payment page with
+// Tests of the verdict of TOF2-KOF3 (tools/kpi/plans-price.mjs): a complete run passes; one payment page with
 // another amount, currency, interval, tax or total, or none at all, misses the target; a run that says
 // nothing about the rule is no reading. The measurement itself is not run here.
 import { describe, expect, it } from 'vitest';
-import { CHANGES, DATABASE, kof3Reading, plansEnv, SIGNUPS, wanted } from '../plans.mjs';
+import { wanted } from '../plans.mjs';
+import { CHANGES, DATABASE, KPI, kof3Reading, plansEnv, SIGNUPS } from '../plans-price.mjs';
 
 const KINDS = ['none', 'card', 'cardless'];
 /** A run that passes: every tenth signup met a change, and every change brought another price. */
@@ -30,7 +31,7 @@ function run() {
 type Rows = ReturnType<typeof run>['rows'];
 const row = (rows: Rows, i: number) => rows[i] as Rows[number];
 
-describe('KOF3', () => {
+describe('TOF2-KOF3', () => {
   it('a complete run: 200 of 200', () => {
     const reading = kof3Reading(run());
     expect(reading).toMatchObject({ value: 200, pass: true });
@@ -79,8 +80,9 @@ describe('KOF3', () => {
 
 describe('the command', () => {
   it('measures what it is asked for, and nothing it does not know', () => {
-    expect(wanted(['node', 'plans.mjs', '--gate'])).toEqual(['KOF3']);
-    expect(wanted(['node', 'plans.mjs', '--only', 'KOF3'])).toEqual(['KOF3']);
+    expect(wanted(['node', 'plans.mjs', '--gate'])).toContain(KPI);
+    expect(wanted(['node', 'plans.mjs', '--only', KPI])).toEqual([KPI]);
+    expect(wanted(['node', 'plans.mjs', '--only', 'KOF3'])).toEqual([KPI]);
     expect(() => wanted(['node', 'plans.mjs', '--only', 'KB1'])).toThrow('KOF3');
   });
 

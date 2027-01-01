@@ -1,4 +1,4 @@
-// TOF2S06: the child process of `tools/kpi/plans.mjs`. Started as `node --import tsx
+// TOF2S06: the child process of `tools/kpi/plans-price.mjs`. Started as `node --import tsx
 // tools/kpi/plans-worker.ts <json>` with the connection URLs of the measurement's own database and a
 // fake inbox. `{signups, changes, lanes}`: starts the Stripe stand-in (the rig of
 // packages/server/test/billing/support.ts), makes one plan whose price is a line of ours, then lets

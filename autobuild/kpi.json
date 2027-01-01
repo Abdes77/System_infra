@@ -286,10 +286,10 @@
     "detail": "2000 rows downloaded and sealed in 0.48 s; a change stored after 15.28 s: the feed's poll period 15 s and 280 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
   },
   "KOF3": {
-    "value": 200,
-    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
+    "value": 10,
+    "target": "0 marker strings; 100 % of the cases T21C 5 to 13 and work",
     "pass": true,
-    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 26 times, for all 20 whose price changed between the terms and the start"
+    "detail": "10 of 10 cases pass (T21C 5 to 13 and work), 0 marker strings (T21C 9, packages/runtime/test/offline-app/at-rest.test.ts); unit and API-level tests, no browser (reports T21CS12a and T21CS13a)"
   },
   "KWS2": {
     "value": 0,
@@ -851,5 +851,11 @@
     "target": "right, field or type taken away between saving and opening, 500 generated pages: 0 parts outside present rights; personal.pages.get <= 150 ms at p95",
     "pass": true,
     "detail": "1000 answers judged (each page with the right away and back), 443 pages with something hidden (hidden 69, noRider 69, createOnly 69, conditional 31, none 69, no field hours 68, no type bike 68), 100 with nothing left: 0 leaks, 0 hidden sorts, 0 missing, 0 failures; personal.pages.get p95 28.9 ms over 500 generated pages, 33.1 ms over 100 calls of a page of 12 blocks (at most 150); sources b70d0cbdcca11e5e"
+  },
+  "TOF2-KOF3": {
+    "value": 200,
+    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
+    "pass": true,
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 27 times, for all 20 whose price changed between the terms and the start"
   }
 }

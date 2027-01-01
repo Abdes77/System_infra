@@ -15,7 +15,7 @@ payment page, or at the end of a trial without a card, whatever staff did to the
   funnel event, the offer, the code and the payment page. `signup.terms` names the seller of the line.
 - `billing/checkout.ts`: `createCheckout` takes the stored line (`storedPrice`), without one the price of
   now; `createTenantCheckout` asks `priceFor`. Both pass through `chargedPrice`.
-- `tools/kpi/plans.mjs`, `plans-worker.ts`: KOF3.
+- `tools/kpi/plans.mjs` chooses, `plans-price.mjs` and `plans-worker.ts` measure TOF2-KOF3.
 
 ## Done when
 
@@ -28,7 +28,7 @@ payment page, or at the end of a trial without a card, whatever staff did to the
 | Another plan at its price of now; the other mode, archived, different: not sold; a company that had a subscription: price of now; an open page is replaced | `test/billing/checkout-price.test.ts` |
 | Plans without a line as before | the 65 older files of `test/signup/` and `test/billing/` pass unchanged (1,451 tests) |
 
-KOF3: 200 of 200 payment pages ask for what `signup.terms` told last, over 20 changes and 21 prices; 26 times `terms_changed`, for all 20 signups whose price changed between the terms and the start (`node tools/kpi/plans.mjs --only KOF3 --gate`, exit 0, row in `docs/KPI_LOG.md`).
+KOF3: (written as TOF2-KOF3) 200 of 200 payment pages ask for what `signup.terms` told last, over 20 changes and 21 prices; 27 times `terms_changed`, for all 20 signups whose price changed between the terms and the start (`node tools/kpi/plans.mjs --only TOF2-KOF3 --gate`, exit 0, row in `docs/KPI_LOG.md`).
 
 ## Deviations
 
@@ -37,7 +37,7 @@ KOF3: 200 of 200 payment pages ask for what `signup.terms` told last, over 20 ch
   two reads gave the signup its line in the same transaction.
 - A trial without a card that sends no `seen` asks the payment service nothing, as before; the line is
   stored all the same.
-- The KPI has a child file of its own, `tools/kpi/plans-worker.ts`, as the other KPIs with a rig have.
+- The reading is written as `TOF2-KOF3`: `KOF3` in `autobuild/kpi.json` is a KPI of the offline track, and the first commit of this step had replaced its entry. It is back as it was.
 
 Deploy: nothing to run. No migration, no variable. Migration 4220 must be applied first (it is in this branch).
 
