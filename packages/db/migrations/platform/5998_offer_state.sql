@@ -311,8 +311,8 @@ $$;
 revoke all on function platform.meter_note(pg_catalog.uuid[]) from public;
 
 -- What a visitor may see of a version (body of 4201, whose comment says every member). Only `next` differs:
--- it is named while `tenant_take_offer` would give it to somebody, so not one that needs a card, is out of
--- time or used up, or whose plan is retired.
+-- it is named while a company on this offer could go on with it: not without the feature `billing.offers`, and
+-- not one that needs a card, is out of time or used up, or whose plan is retired.
 create or replace function platform_api.offer_get(p_offer_id pg_catalog.uuid)
 returns pg_catalog.jsonb
 language sql
@@ -344,6 +344,10 @@ as $fn$
              select n.title
                from platform.trial_offers n
               where n.family = o.next_family and n.offered and n.status = 'active'
+                -- Going on is a feature of the plan the company is on, which this offer may leave out.
+                and not ('billing.offers' = any (o.features_off))
+                and exists (select 1 from platform.plan_features w
+                             where w.plan_key = o.plan_key and w.feature_key = 'billing.offers')
                 and not n.card_required
                 and (n.valid_until is null or n.valid_until > now())
                 and (n.max_uses is null or n.uses < n.max_uses)

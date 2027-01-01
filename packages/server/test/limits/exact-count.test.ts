@@ -733,6 +733,53 @@ describe('at one moment', () => {
   });
 });
 
+describe('at one moment, by files', () => {
+  it('four direct imports at once pass the limit by at most three, and say which rows had no room', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    await fillTo(c, LIMIT - 20);
+    const api = admin();
+    const files = 4;
+    const sent = await Promise.all(
+      Array.from({ length: files }, () =>
+        api.call('records.importCsv', {
+          typeId: DEAL,
+          mode: 'create',
+          dryRun: false,
+          csv: `name,stage\r\n${'At once,lead\r\n'.repeat(15)}`,
+        }),
+      ),
+    );
+    const answers = sent.map((r) => {
+      expect([200, 402], JSON.stringify(r.data)).toContain(r.status);
+      return r.status === 200
+        ? (r.data as { created: number; failed: number; errors: { message: string }[] })
+        : { created: 0, failed: 15, errors: [] };
+    });
+    const made = answers.reduce((sum, { created }) => sum + created, 0);
+    expect(await liveOf(c)).toBe(LIMIT - 20 + made);
+    expect(await liveOf(c)).toBeGreaterThanOrEqual(LIMIT);
+    expect(await liveOf(c)).toBeLessThanOrEqual(LIMIT + files - 1);
+    for (const { created, failed, errors } of answers) {
+      expect(created + failed).toBe(15);
+      for (const { message } of errors) expect(message).toBe('quota_exceeded');
+    }
+  });
+
+  it('a file that changes records goes on in a full company; only its new rows are refused', async () => {
+    await fillTo(c, LIMIT);
+    const { data } = await admin().call('records.list', { typeId: DEAL, limit: 1 });
+    const [row] = (data as { rows: { id: string }[] }).rows;
+    const res = await admin().call('records.importCsv', {
+      typeId: DEAL,
+      mode: 'upsert',
+      dryRun: false,
+      csv: `id,name\r\n${row?.id},Changed in a full company\r\n`,
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toMatchObject({ created: 0, updated: 1, failed: 0 });
+  });
+});
+
 describe('what is counted, and when', () => {
   const ask = (limits: Record<string, number>, add = 1) =>
     quotaRefusal(

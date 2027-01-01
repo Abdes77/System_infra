@@ -251,6 +251,12 @@ beforeAll(async () => {
     `insert into platform.plans (key, name, public) values ($1, 'OFV', false), ($2, 'OFV next', false)`,
     PLANS,
   );
+  // Going on with a next offer is a feature of the plan.
+  await sql(`insert into platform.features (key) values ('billing.offers') on conflict do nothing`);
+  await sql(
+    `insert into platform.plan_features (plan_key, feature_key) values ($1, 'billing.offers')`,
+    [PLAN],
+  );
 }, SCRATCH_TIMEOUT_MS);
 
 describe('the versions of an offer (4201)', () => {
@@ -426,6 +432,9 @@ describe('the versions of an offer (4201)', () => {
       recordTypes: null,
       next: { en: 'After' },
     });
+    // Not where nobody could go on: the plan of the offer lacks the feature.
+    const without = await version({ nextFamily: next.old, plan: NEXT_PLAN });
+    expect(await api().offer_get(without)).toMatchObject({ next: null });
     await sql(`update platform.trial_offers set status = 'ended' where id = $1::uuid`, [next.old]);
     expect((await api().offer_get(offer.now))?.next).toBeNull();
     expect(await api().offer_get(next.now)).toBeNull();

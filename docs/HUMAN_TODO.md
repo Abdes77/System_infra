@@ -583,8 +583,9 @@ itself.
    It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
    row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
    `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
-7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner) **Add the first
-   trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
+7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner, and only when the
+   release that brings TOF1S08b is live and **no older server runs any more**: an older staff app cannot
+   list a draft) **Add the first trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
    without it):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
@@ -602,13 +603,15 @@ itself.
    without an end" is live; until then the page refuses an offer without a number of days.
    1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
       what you like, and press "Publish". Its link can then be copied from its row.
-   2. So that a company can go on with it after the trial: open the trial of the plan Standard. Under
+   2. So that a company can go on with it after the trial: open the plan Standard on `/plans` and switch
+      on `billing.offers`. If it is not in the list, the release that brings it is not live, or
+      `pnpm seed:platform` has not run after it. Without it the signup does not name the free version as
+      what follows, and nobody can take it.
+   3. Open the trial of the plan Standard. Under
       "Limit to add" choose "Enforce amounts such as records and storage (1 yes)", press "Add limit" and
       type 1 in its field. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
       slow down whoever works fast. Choose the free version under "What follows", and save. Companies
       that are in a trial keep what they have; new ones get this.
-   3. Open the plan Standard on `/plans` and switch on `billing.offers`. If it is not in the list, the
-      release that brings it is not live, or `pnpm seed:platform` has not run after it.
    - Confirm: open the copied link in a private window. The page names the offer, says that it has no
      end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
      ends, and a third user is refused with a sentence that says why.

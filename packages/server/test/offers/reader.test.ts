@@ -3,6 +3,7 @@
 // and the reading are the test's.
 import { describe, expect, it } from 'vitest';
 import {
+  OFFER_KINDS_STALE_MS,
   OFFER_KINDS_TTL_MS,
   type OfferKinds,
   offerKindsReader,
@@ -82,6 +83,16 @@ describe('offerKindsReader', () => {
     r.fail();
     expect(await failing).toEqual(['task']);
     expect(await ask(r, null)).toBeNull();
+  });
+
+  it('but no answer older than five minutes: then it throws', async () => {
+    const r = rig();
+    await ask(r, null);
+    r.pass(OFFER_KINDS_STALE_MS + 1);
+    const failing = r.reader.get('a');
+    r.fail('away');
+    await expect(failing).rejects.toThrow('away');
+    expect(await ask(r, ['task'])).toEqual(['task']);
   });
 
   it('without an answer it throws, never "all", and the next one reads again', async () => {

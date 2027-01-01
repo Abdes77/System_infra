@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { staffAudit } from '../../src/audit.ts';
 import { setPlanFeature } from '../../src/procedures/plans.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { removeOffers } from '../trials/support.ts';
 import { issuesOf, removeTestRows, sql, staffAuditRows, testKey, unique } from './support.ts';
 
 interface Plan {
@@ -224,6 +225,26 @@ describe('plans.setFeature and plans.setLimit', () => {
       'plans.setFeature',
       'plans.setFeature',
     ]);
+  });
+
+  it('leaves the export on a plan while an offer without an end stands on it', async () => {
+    const plan = await newPlan();
+    const set = (on: boolean) =>
+      call('plans.setFeature', { key: plan.key, feature: 'records.csv', on });
+    expect((await set(true)).status).toBe(200);
+    const saved = await call('trials.offers.save', {
+      ...{ scope: 'campaign', code: testKey('t6p-offer'), planKey: plan.key },
+      ...{ days: null, cardRequired: false, status: 'active' },
+    });
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+    const refused = await set(false);
+    expect(refused.status).toBe(409);
+    expect(refused.data).toMatchObject({ data: { reason: 'offer_needs_export' } });
+    const { id } = saved.data as { id: string };
+    expect((await call('trials.offers.end', { id })).status).toBe(200);
+    // Nobody gets it any more and no company is on it.
+    expect((await set(false)).status).toBe(200);
+    await removeOffers([id]);
   });
 
   it('refuses admin.core, an unknown feature, giving staff and an unknown plan with VALIDATION', async () => {
