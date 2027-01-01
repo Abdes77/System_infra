@@ -59,7 +59,8 @@ export function validateTrialsSearch(raw: Record<string, unknown>): TrialsSearch
   return out;
 }
 
-const OFFERS = ['trials', 'offers'] as const;
+/** What the key of every list of offers begins with, whatever its filter. */
+export const OFFERS = ['trials', 'offers'] as const;
 
 /** Every version of every offer; `rowsOf` makes one row an offer of them. */
 export const offersQuery = (filter: OffersFilter) =>
@@ -152,6 +153,8 @@ export type OfferValues = {
   code: string;
   email: string;
   planKey: string;
+  /** A price of that plan; '' is the plan's own. */
+  priceId: string;
   noEnd: boolean;
   days: string;
   /** Of an offer without an end. */
@@ -201,6 +204,7 @@ export function valuesOf(offer: TrialOffer | null): OfferValues {
     code: offer?.code ?? '',
     email: offer?.email ?? '',
     planKey: offer?.planKey ?? '',
+    priceId: offer?.priceId ?? '',
     noEnd: offer !== null && offer.days === undefined,
     days: offer?.days === undefined ? '' : String(offer.days),
     perPerson: String(offer?.perPerson ?? 1),
@@ -268,18 +272,30 @@ export const choiceOf = (field: keyof OfferValues): keyof typeof UNDER | undefin
  * typed until now,and whether a typed one had to go. A choice and the fields under it stay
  * together: where the newest has the other answer, all of them stay as they were typed, so that nothing
  * typed is hidden and then not sent. An offer that is published by now has its fixed fields as they
- * were published: no save could change them.
+ * were published: no save could change them. A price is one of its plan, so it goes with the plan that
+ * stays: with the typed one the typed price, with another newest one that one's. `priceGone`: a price
+ * that was chosen had to go for that.
  */
 export function afterStale(
   typed: OfferValues,
   opened: OfferValues,
   newest: TrialOffer,
   before: (keyof OfferValues)[],
-): { values: OfferValues; mine: (keyof OfferValues)[]; fixed: boolean } {
+): {
+  values: OfferValues;
+  mine: (keyof OfferValues)[];
+  fixed: boolean;
+  priceGone: boolean;
+} {
   const next = valuesOf(newest);
   const fixed: readonly (keyof OfferValues)[] = isPublished(newest) ? FIXED : [];
   const all = [...new Set([...before, ...changedFields(typed, opened)])];
-  const mine = all.filter((field) => !fixed.includes(field));
+  const otherPlan = typed.planKey !== next.planKey;
+  const planStays = all.includes('planKey') && !fixed.includes('planKey');
+  const withPlan = new Set(all);
+  if (otherPlan && planStays) withPlan.add('priceId');
+  else if (otherPlan) withPlan.delete('priceId');
+  const mine = [...withPlan].filter((field) => !fixed.includes(field));
   const together = (Object.keys(UNDER) as (keyof typeof UNDER)[])
     .filter((choice) => typed[choice] !== next[choice])
     .map((choice): (keyof OfferValues)[] => [choice, ...UNDER[choice]])
@@ -290,6 +306,7 @@ export function afterStale(
     values: { ...next, ...Object.fromEntries(kept) },
     mine,
     fixed: all.some((field) => fixed.includes(field) && typed[field] !== next[field]),
+    priceGone: otherPlan && !planStays && all.includes('priceId') && typed.priceId !== '',
   };
 }
 
@@ -335,6 +352,7 @@ export function readValues(
     code: values.scope === 'campaign' ? values.code.trim() : null,
     email: values.scope === 'prospect' ? values.email.trim() : null,
     planKey: values.planKey,
+    priceId: values.priceId === '' ? null : values.priceId,
     days: values.noEnd ? null : number('days', values.days),
     cardRequired: !values.noEnd && values.cardRequired,
     featuresOff: values.featuresOff,

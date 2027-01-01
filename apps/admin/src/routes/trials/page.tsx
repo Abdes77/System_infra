@@ -31,10 +31,11 @@ import {
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { plansListQuery } from '../plans/queries';
-import { FigureCells, FigureHeads, FiguresNote, useFigures } from './figures';
+import { FigureCells, FigureHeads, FiguresNote, PlacesTaken, useFigures } from './figures';
 import { Pills } from './filter-pills';
 import { useWho } from './offer-fields';
 import { OfferForm } from './offer-form';
+import { OfferPrice, useUnsold } from './offer-price';
 import {
   offerState,
   offersFilter,
@@ -276,6 +277,7 @@ function Offers({
   const offers = useQuery({ ...offersQuery(filter), refetchOnMount: false, retryOnMount: false });
   const plans = usePlans();
   const figures = useFigures(offers.data?.offers ?? []);
+  const unsold = useUnsold(rowsOf(offers.data?.offers ?? []).map(({ offer }) => offer));
   const whoIs = useWho();
   const number = new Intl.NumberFormat(i18n.language);
   const moment = new Intl.DateTimeFormat(i18n.language, {
@@ -388,6 +390,7 @@ function Offers({
                         </th>
                         <TableCell data-label={t('trialsPage.plan')}>
                           {nameOfPlan(plans, offer.planKey)}
+                          <OfferPrice offer={offer} unsold={unsold(offer)} />
                         </TableCell>
                         <TableCell
                           data-label={t('trialsPage.days')}
@@ -407,6 +410,7 @@ function Offers({
                                 uses: number.format(offer.uses),
                                 max: number.format(offer.maxUses),
                               })}
+                          <PlacesTaken figures={figures.of.get(familyOf(offer))} />
                         </TableCell>
                         <FigureCells
                           figures={figures.of.get(familyOf(offer))?.all}
@@ -478,6 +482,7 @@ function Offers({
               </Table>
             </TableBox>
             <FiguresNote {...figures} />
+            <p className="m-0 text-sm text-muted-foreground">{t('trialsPage.placesHelp')}</p>
           </>
         )}
       </PageState>

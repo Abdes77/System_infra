@@ -2,7 +2,8 @@
 // visitor is then sent to Checkout. A failed payment comes back here with `?cancelled=1`.
 // A link may name an offer, a plan and seats. Before any button that confirms, the terms of
 // `signup.terms` are shown (`terms.ts`, `terms-section.tsx`); `start` is told what was seen. A
-// trial without a card is confirmed with a code (`trial-code.tsx`).
+// trial without a card is confirmed with a code (`trial-code.tsx`). `?withoutOffer`: the trial of an
+// offer with a price of its own was refused; `terms` and `start` are then asked without any offer.
 // Where signing up is switched off a sentence says so instead of the form (`signup-off.tsx`).
 import { newId } from '@erp/db/id';
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
@@ -14,7 +15,7 @@ import { secondFactorTo } from '../../next-path';
 import { goTo } from '../../outgoing';
 import { showSwitch } from '../show-switch';
 import { AccountForm } from './account-form';
-import type { Asked } from './asked';
+import { type Asked, askedOf } from './asked';
 import { TermsView } from './offer-terms';
 import { useIdleWhenRestored } from './restored';
 import {
@@ -58,6 +59,7 @@ type Problem =
   | 'signedOut'
   | 'planRefused'
   | 'planRefusedOffer'
+  | 'planNeedsOffer'
   | 'standardUnavailable'
   | 'planUnpayable'
   | 'termsChanged'
@@ -105,7 +107,12 @@ class UserChanged extends Error {}
 /** Nobody is signed in any more: the visitor signs in on this page, and the entries stay. */
 class SignedOut extends Error {}
 
-function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean): Refusal {
+/** `offerAsked`: a code was sent; `refused`: nothing was asked of an offer, because it was refused. */
+function refusalOfStart(
+  error: unknown,
+  planAsked: boolean,
+  offerAsked: boolean | 'refused',
+): Refusal {
   if (error instanceof UserChanged) return { found: 'userChanged' };
   if (error instanceof SignedOut) return { found: 'signedOut' };
   const issue = issuesOf(error)[0];
@@ -118,8 +125,10 @@ function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean)
   if (found) return { found };
   if (issue.path !== 'planKey') return { found: 'generic' };
   if (!planAsked) return { found: 'planUnpayable' };
-  // The answer does not say that the code is wrong: the visitor may look at it again.
-  return { found: offerAsked && issue.code === 'unknown' ? 'planRefusedOffer' : 'planRefused' };
+  if (issue.code !== 'unknown' || offerAsked === false) return { found: 'planRefused' };
+  // A plan that is not public was opened by the offer alone. Else the answer does not say that the code
+  // is wrong: the visitor may look at it again.
+  return { found: offerAsked === 'refused' ? 'planNeedsOffer' : 'planRefusedOffer' };
 }
 
 /**
@@ -177,9 +186,11 @@ export function SignupPage({
 }) {
   const { t } = useTranslation(['billing', 'auth']);
   const router = useRouter();
-  // The server's way back from payment names none of them: then what this user kept counts.
-  const named = Object.keys(asked).length > 0;
+  // The server's way back from payment names none of them: then what this user kept counts. So it does
+  // after an offer that was refused, which is all that the address says then.
+  const named = Object.keys(asked).some((key) => key !== 'withoutOffer');
   const [link, setLink] = useState<Asked>(asked);
+  const { withoutOffer } = link;
   const [step, setStep] = useState<Step>('checking');
   const [name, setName] = useState('');
   const [subdomain, setSubdomain] = useState('');
@@ -207,16 +218,16 @@ export function SignupPage({
       ? {
           ...(plan ? { planKey: plan } : {}),
           ...(wantedOffer ? { offer: wantedOffer } : {}),
+          ...(withoutOffer ? { withoutOffer } : {}),
           seats: seatCount,
         }
       : null,
     step === 'workspace' && signup === 'on' && !after,
   );
   const { terms, reset: resetTerms } = read;
+  const offerAsked = withoutOffer ? 'refused' : wantedOffer !== '';
   const readRefusal =
-    read.error === undefined
-      ? null
-      : refusalOfStart(read.error, plan !== undefined, wantedOffer !== '');
+    read.error === undefined ? null : refusalOfStart(read.error, plan !== undefined, offerAsked);
   const fields = {
     name: useRef<HTMLInputElement>(null),
     subdomain: useRef<HTMLInputElement>(null),
@@ -285,7 +296,7 @@ export function SignupPage({
       if (owner.current === undefined) {
         owner.current = user.id;
         setEmail(user.email);
-        if (!named) fill(readAsked(user.id));
+        if (!named) fill(askedOf({ ...readAsked(user.id), ...address.current }));
       } else if (owner.current !== user.id) {
         handOver(user);
         setProblem('userChanged');
@@ -459,8 +470,7 @@ export function SignupPage({
     if (field) fields[field].current?.focus();
   }
 
-  const refusalOf = (error: unknown) =>
-    refusalOfStart(error, plan !== undefined, offer.trim() !== '');
+  const refusalOf = (error: unknown) => refusalOfStart(error, plan !== undefined, offerAsked);
 
   /**
    * Calls `start` with the entries of the form; throws what the server refuses, `UserChanged` when
@@ -483,6 +493,7 @@ export function SignupPage({
     keepAsked(mine, {
       ...(wanted ? { offer: wanted } : {}),
       ...(plan ? { plan } : {}),
+      ...(withoutOffer ? { withoutOffer } : {}),
       seats: seatCount,
     });
     if (user === null) throw new SignedOut();
@@ -493,6 +504,7 @@ export function SignupPage({
         seats: seatCount,
         ...(wanted ? { offer: wanted } : {}),
         ...(plan ? { planKey: plan } : {}),
+        ...(withoutOffer ? { withoutOffer } : {}),
         seen: seenOf(shown),
       })
       .catch((error: unknown) => {
@@ -853,6 +865,16 @@ export function SignupPage({
         {cancelled && step === 'workspace' && signup === 'on' && !after ? (
           <p role="alert" className="mb-4 text-sm text-destructive">
             {t('billing:signup.paymentFailed')}
+          </p>
+        ) : null}
+        {/* Not beside a plan that only the offer opened: there is no going on without it. */}
+        {withoutOffer &&
+        step === 'workspace' &&
+        signup === 'on' &&
+        !after &&
+        ![problem, sectionProblem].includes('planNeedsOffer') ? (
+          <p role="alert" className="mb-4 text-sm text-destructive">
+            {t('billing:signup.offerGone')}
           </p>
         ) : null}
         {content()}

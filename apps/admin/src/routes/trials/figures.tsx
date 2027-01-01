@@ -81,6 +81,23 @@ export function FigureCells({
   ));
 }
 
+/**
+ * Beside what is used of an offer with a limit: the places that are taken and not used yet, by payment pages
+ * that are open and by paid signups whose company is still to come. Without any, or while nobody knows,
+ * nothing.
+ */
+export function PlacesTaken({ figures }: { figures: OfferFigures | undefined }) {
+  const { t } = useTranslation('admin');
+  return (['held', 'waiting'] as const).map((name) => {
+    const count = figures?.[name] ?? 0;
+    return count > 0 ? (
+      <span key={name} data-places={name} className="block text-[13px] text-muted-foreground">
+        {t(`trialsPage.${name}`, { count })}
+      </span>
+    ) : null;
+  });
+}
+
 /** Under the table: how is counted, and, when the numbers could not be read, why and "Try again". */
 export function FiguresNote({ problem, retry }: Pick<Figures, 'problem' | 'retry'>) {
   const { t } = useTranslation('admin');

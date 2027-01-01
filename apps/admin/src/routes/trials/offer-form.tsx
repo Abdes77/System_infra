@@ -29,6 +29,7 @@ import {
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { KNOWN_LIMIT_KEYS, limitHelp, limitName } from '../plans/limit-names';
+import { usePriceWords } from '../plans/price-words';
 import { plansListQuery } from '../plans/queries';
 import { VersionFigures } from './figures';
 import {
@@ -40,6 +41,7 @@ import {
   useOfferName,
   useWho,
 } from './offer-fields';
+import { OfferPriceField } from './offer-price';
 import {
   afterStale,
   choiceOf,
@@ -49,6 +51,7 @@ import {
   limitField,
   makesVersion,
   missingGuards,
+  OFFERS,
   type OfferValues,
   offersQuery,
   openedWith,
@@ -87,6 +90,7 @@ export function OfferForm({
   const { t, i18n } = useTranslation('admin');
   const whoIs = useWho();
   const nameOf = useOfferName();
+  const { price } = usePriceWords();
   const queryClient = useQueryClient();
   const [from, setFrom] = useState(() => openedWith(offer));
   const [values, setValues] = useState(from.values);
@@ -95,6 +99,8 @@ export function OfferForm({
   const [theirs, setTheirs] = useState<Name[]>([]);
   /** The fields typed before a `stale`: a second one must not replace them either. */
   const [mine, setMine] = useState<Name[]>([]);
+  /** A price that was chosen went with its plan: said until one is chosen again. */
+  const [planChanged, setPlanChanged] = useState(false);
   /**
    * The last save was `stale` and the newest values were read after it; `published`: by then the draft
    * was published, and a field that is fixed since took its value in place of what was typed.
@@ -172,6 +178,7 @@ export function OfferForm({
       const merged = afterStale(values, from.values, newest, mine);
       setValues(merged.values);
       setMine(merged.mine);
+      if (merged.priceGone) setPlanChanged(true);
       setTheirs((last) => [...last, ...changedFields(next.values, from.values)]);
       setFrom(next);
       unsure.current = false;
@@ -235,6 +242,15 @@ export function OfferForm({
 
   const set = <K extends Name>(field: K, value: OfferValues[K]) =>
     setValues((last) => ({ ...last, [field]: value }));
+  /** A price of a plan, or with another plan that one's own: a price of the plan before is never sent. */
+  const setPrice = (change: { priceId: string; planKey?: string }) => {
+    setPlanChanged(
+      change.planKey !== undefined && (planChanged || values.priceId !== change.priceId),
+    );
+    setValues((last) => ({ ...last, ...change }));
+    // What was said of the price before says nothing of this one.
+    setIssues(({ fields: { priceId: _gone, ...fields }, ...rest }) => ({ ...rest, fields }));
+  };
   const errorOf = (field: string): string | undefined => {
     const keys = issues.fields[field];
     return keys ? t(keys) : undefined;
@@ -263,6 +279,9 @@ export function OfferForm({
     }
     if (field === 'scope') return t(`trialsPage.scopeValue.${value}`);
     if (field === 'planKey') return planName(value);
+    if (field === 'priceId') {
+      return from.offer?.price ? price(from.offer.price) : t('trialsPage.price.plans');
+    }
     if (field === 'nextFamily') return value ? nameOfNext(value) : t('trialsPage.noNext');
     return field === 'validUntil' ? value.replace('T', ' ') : value;
   };
@@ -359,6 +378,7 @@ export function OfferForm({
                       setValues(from.values);
                       setMine([]);
                       setTheirs([]);
+                      setPlanChanged(false);
                       setIssues(NO_ISSUES);
                     }}
                   >
@@ -425,7 +445,7 @@ export function OfferForm({
               disabled={fixed}
               className={SELECT}
               value={values.planKey}
-              onChange={(event) => set('planKey', event.target.value)}
+              onChange={(event) => setPrice({ planKey: event.target.value, priceId: '' })}
             >
               <option value="">{t('trialsPage.choosePlan')}</option>
               {gone ? <option value={values.planKey}>{values.planKey}</option> : null}
@@ -437,6 +457,16 @@ export function OfferForm({
             </select>
           ),
         )}
+        <OfferPriceField
+          open={open}
+          planKey={values.planKey}
+          value={values.priceId}
+          own={from.offer?.price}
+          planChanged={planChanged}
+          newest={newestOf('priceId')}
+          error={errorOf('priceId')}
+          onChange={(priceId) => setPrice({ priceId })}
+        />
         <Group
           id="offer-length"
           label={t('trialsPage.length')}
@@ -656,8 +686,18 @@ function ReofferQuestion({
       if (isMine()) storeOffer(queryClient, saved);
       onDone(saved);
     },
+    onError: (error) => {
+      // Somebody else changed the offer: what stands behind the question is read again.
+      if (conflictReason(error) === 'stale') {
+        void queryClient.invalidateQueries({ queryKey: OFFERS });
+      }
+    },
   });
-  const problem = reoffer.isError ? issueText(NS, reoffer.error, []).problem : null;
+  const problem = !reoffer.isError
+    ? null
+    : conflictReason(reoffer.error) === 'stale'
+      ? 'trialsPage.reofferStale'
+      : issueText(NS, reoffer.error, []).problem;
   const date = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'medium',
     timeStyle: 'medium',
@@ -856,6 +896,7 @@ function drawn(input: TrialOfferSaveInput): string[] {
     ...(input.scope === 'prospect' ? ['email'] : []),
     ...(input.days === null ? ['perPerson'] : ['nextFamily']),
     'planKey',
+    'priceId',
     'days',
     'featuresOff',
     'recordTypes',

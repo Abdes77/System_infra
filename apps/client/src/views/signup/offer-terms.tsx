@@ -124,6 +124,8 @@ export function TermsView({
             <p className="text-muted-foreground">{t('signup.taxAdded')}</p>
           ) : null}
         </div>
+      ) : terms.unsold ? (
+        <p className="text-destructive">{t('signup.offerUnsold')}</p>
       ) : endless ? null : terms.priceUnknown ? (
         <p>{t('signup.priceUnknown')}</p>
       ) : card ? (
@@ -131,8 +133,8 @@ export function TermsView({
       ) : (
         <p>{t('signup.noPriceNow')}</p>
       )}
-      {/* Without a price where a card is needed nothing can be confirmed: no payment is described. */}
-      {after && !(price === null && card) ? (
+      {/* Without a price where one is needed nothing can be confirmed: what would follow is not said. */}
+      {after && !(price === null && (card || terms.unsold)) ? (
         <div className="text-muted-foreground">
           <p>
             {next

@@ -2,6 +2,7 @@
 // the real functions of migration 4220 and the stand-in of tools/stripe-mock: what staff see of a plan's
 // prices, each write with its answer, its refusals, what Stripe was asked and its row in the log, and who
 // is second. The plans are those of `linedPlan`, which are retired at the end: one with lines stays.
+import type { TrialOffer } from '@erp/api-contract-admin';
 import { type PlanPrice, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
@@ -21,7 +22,8 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
-import { issuesOf, sql } from './support.ts';
+import { removeOffers } from '../trials/support.ts';
+import { issuesOf, sql, testKey } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -39,6 +41,7 @@ interface Line {
   usedFrom: string | null;
   usedUntil: string | null;
   tenantCount: number;
+  offers: number;
   check: string | null;
 }
 interface Prices {
@@ -248,6 +251,7 @@ describe('plans.prices', () => {
         usedFrom: null,
         usedUntil: null,
         tenantCount: 0,
+        offers: 0,
         check: 'ok',
       },
       expect.objectContaining({
@@ -916,6 +920,52 @@ describe('every write', () => {
       if (name === 'priceMake') expect(lines[0]).toMatchObject({ state: 'making' });
       else expect(lines).toHaveLength(1);
     });
+  });
+});
+
+describe('the offers of a price', () => {
+  const made: string[] = [];
+  afterAll(() => removeOffers(made));
+
+  it('each offer once, by the version that is offered; no draft, none that ended, no other price', async () => {
+    const p = await plan();
+    const [used, own] = [await p.sell(), await p.ready({ amountMinor: 500 })];
+    const save = async (over: Record<string, unknown>): Promise<TrialOffer> => {
+      const input = {
+        scope: 'campaign',
+        code: testKey('sells'),
+        planKey: p.key,
+        days: 14,
+        cardRequired: true,
+        ...over,
+      };
+      const res = await call('trials.offers.save', input);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const offer = res.data as TrialOffer;
+      made.push(offer.id);
+      return offer;
+    };
+    const counts = async () => {
+      const prices = await read(p.key);
+      return [lineIn(prices, own.id).offers, lineIn(prices, used.id).offers];
+    };
+    await save({});
+    await save({ priceId: own.id, status: 'draft' });
+    expect(await counts()).toEqual([0, 0]);
+    const first = await save({ priceId: own.id });
+    const second = await save({ priceId: own.id });
+    const { version } = await read(p.key);
+    expect(await counts()).toEqual([2, 0]);
+    // Another version of an offer that names it is no second offer.
+    const longer = await save({ id: first.id, code: first.code, days: 30, priceId: own.id });
+    expect(await counts()).toEqual([2, 0]);
+    // Its earlier versions name the old price for good, and sell to nobody new.
+    await save({ id: longer.id, code: first.code, days: 30, priceId: used.id });
+    expect(await counts()).toEqual([1, 1]);
+    expect((await call('trials.offers.end', { id: second.id })).status).toBe(200);
+    expect(await counts()).toEqual([0, 1]);
+    // An offer is no change of the prices: what staff decided on them still holds.
+    expect(await versionOf(p.key)).toBe(version);
   });
 });
 

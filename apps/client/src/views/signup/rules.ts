@@ -38,6 +38,13 @@ export function issuesOf(error: unknown): Issue[] {
   );
 }
 
+/**
+ * Whether `signup.status` says that the trial of an offer with a price of its own was refused: that price
+ * goes with the offer, so this signup ends, and a new one goes on `withoutOffer`.
+ */
+export const offerRefused = (error: unknown): boolean =>
+  issuesOf(error).some(({ path, code }) => path === 'seen' && code === 'terms_changed');
+
 /** The bound of the plan that refused seats name; null when the answer names none. */
 export function boundOf(issue: Issue): string | null {
   return typeof issue.message === 'string' && /^\d{1,9}$/.test(issue.message)

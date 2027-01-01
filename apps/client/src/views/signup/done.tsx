@@ -1,6 +1,7 @@
 // `/signup/done` on `app.<domain>`: where Checkout returns. Polls `signup.status` until the
 // workspace exists, then follows the hand-off URL into it. A card-less trial that was refused
-// after its code comes back with a Checkout: the visitor is offered the payment page. A payment
+// after its code comes back with a Checkout: the visitor is offered the payment page; where the offer had
+// a price of its own there is none, and the visitor goes on to the signup without the offer. A payment
 // whose event is still to come is said as being processed, with nothing to press. Who comes back
 // without a session (another browser, a session that ended) signs in here and goes on. Who is
 // signed in reads their own address, from the session, before any payment button.
@@ -14,7 +15,7 @@ import { redeemUrl } from '../../host';
 import { secondFactorTo } from '../../next-path';
 import { allowedAddress, goTo } from '../../outgoing';
 import { AccountForm } from './account-form';
-import { forgetAsked, issuesOf } from './rules';
+import { forgetAsked, issuesOf, offerRefused, signupHref } from './rules';
 import { SignedInAs, SignOut, useSessionEmail } from './signed-in-as';
 import { SignupOff, saysSignupOff } from './signup-off';
 import { mustSignIn } from './who';
@@ -40,8 +41,9 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
     queryKey: ['signup', signupId],
     queryFn: ask,
     enabled: signupId !== '' && !signedOut,
-    // Who is signed in is a sure answer.
-    retry: (count, error) => count < 2 && !mustSignIn(error) && errorCode(error) !== 'NOT_FOUND',
+    // Who is signed in is a sure answer, and so is an offer that was refused.
+    retry: (count, error) =>
+      count < 2 && !mustSignIn(error) && errorCode(error) !== 'NOT_FOUND' && !offerRefused(error),
     retryDelay: 500,
     // A refusal with its reason stays one: only "Try again" asks again. "Not yours" is asked again
     // when the tab is looked at again; after an answer the page goes on, for another tab may have
@@ -79,6 +81,12 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
   const failed =
     signupId === '' || status.isError || unusable || (!status.data && status.errorUpdateCount > 0);
   const issue = issuesOf(status.error)[0];
+  // The price of an offer goes with it: on to the plan's own terms, with the plan and the seats that were
+  // kept. In place of this page, so that Back does not lead here again.
+  const withoutOffer = offerRefused(status.error);
+  useEffect(() => {
+    if (withoutOffer) router.history.replace(signupHref({ withoutOffer: true }, false));
+  }, [withoutOffer, router]);
   // No signup, or one of another account: asking again never helps, another sign-in may.
   const notYours = !status.data && errorCode(status.error) === 'NOT_FOUND';
   // These views do not ask by themselves. Meanwhile the one who paid may have signed in again in
@@ -160,6 +168,13 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
       return (
         <p role="status" className="text-sm text-muted-foreground">
           {t('signup.paymentProcessing')}
+        </p>
+      );
+    }
+    if (withoutOffer) {
+      return (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t('signup.loading')}
         </p>
       );
     }

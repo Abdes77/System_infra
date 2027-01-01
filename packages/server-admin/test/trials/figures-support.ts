@@ -33,6 +33,7 @@ export interface Offer {
   card?: boolean;
   title?: Record<string, string> | null;
   status?: 'draft' | 'active' | 'ended';
+  maxUses?: number;
 }
 
 export const PLAN = 'figures-plan';
@@ -106,8 +107,10 @@ export function figuresData(db: ScratchPlatform) {
       const id = uuid();
       await sql(
         `insert into platform.trial_offers
-           (id, scope, code, plan_key, days, card_required, family, offered, title, status, created_by)
-         values ($1::uuid, 'campaign', $2, $3, $4::int, $5, $6::uuid, $7, $8::text::jsonb, $9, $1::uuid)`,
+           (id, scope, code, plan_key, days, card_required, family, offered, title, status, created_by,
+            max_uses)
+         values ($1::uuid, 'campaign', $2, $3, $4::int, $5, $6::uuid, $7, $8::text::jsonb, $9, $1::uuid,
+                 $10::int)`,
         [
           id,
           `fig-${id.slice(-12)}`,
@@ -118,6 +121,7 @@ export function figuresData(db: ScratchPlatform) {
           o.offered ?? true,
           o.title ? JSON.stringify(o.title) : null,
           o.status ?? 'active',
+          o.maxUses ?? null,
         ],
       );
       return id;
@@ -129,13 +133,29 @@ export function figuresData(db: ScratchPlatform) {
          values ($1::uuid, $2::uuid, $3, $4, $5::uuid)`,
         [uuid(), offerId, uuid(), card, tenantId],
       ),
-    async signup(offerId: string | null, tenantId: string | null = null, status = 'started') {
+    /** `heldFor`: hours from now until which its payment page holds a place. */
+    async signup(
+      offerId: string | null,
+      tenantId: string | null = null,
+      status = 'started',
+      heldFor?: number,
+    ) {
       const id = uuid();
       await sql(
         `insert into platform.signups
-           (id, email, company_name, subdomain, plan_key, seats, status, tenant_id, trial_offer_id)
-         values ($1::uuid, $2, 'Figures', $3, $4, 1, $5, $6::uuid, $7::uuid)`,
-        [id, `${id}@example.test`, `fig-${id.slice(-12)}`, PLAN, status, tenantId, offerId],
+           (id, email, company_name, subdomain, plan_key, seats, status, tenant_id, trial_offer_id,
+            offer_held_until)
+         values ($1::uuid, $2, 'Figures', $3, $4, 1, $5, $6::uuid, $7::uuid, $8::timestamptz)`,
+        [
+          id,
+          `${id}@example.test`,
+          `fig-${id.slice(-12)}`,
+          PLAN,
+          status,
+          tenantId,
+          offerId,
+          at(heldFor),
+        ],
       );
     },
   };

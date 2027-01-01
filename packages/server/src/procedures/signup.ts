@@ -584,7 +584,7 @@ export const signup = {
       const issue = saleIssue(gone, input.planKey !== undefined);
       throw errors.VALIDATION({ data: { issues: [issue] } });
     }
-    const { choice, price, away } = await priceNow(
+    const { choice, price, away, ofOffer } = await priceNow(
       planKey,
       !offer || offer.cardRequired,
       offer?.id,
@@ -602,6 +602,8 @@ export const signup = {
       seats,
       total: price && !price.rounded ? price.amount * seats : null,
       ...(away ? { priceUnknown: true as const } : {}),
+      // As `start` refuses it: nothing starts on an offer whose own price cannot be sold.
+      ...(ofOffer !== undefined && !price ? { unsold: true as const } : {}),
       ...(withoutCode !== undefined && (!offer || offer.id === withoutCode?.id)
         ? { codeUnused: true as const }
         : {}),

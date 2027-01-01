@@ -81,6 +81,8 @@ describe('trials.offers.figures', () => {
       ],
       // Seven uses are six companies, four payments are three.
       all: { signups: 9, workspaces: 6, paying: 3 },
+      held: 0,
+      waiting: 0,
     });
     expect(of(offers, card)?.all).toEqual({ signups: 3, workspaces: 3, paying: 1 });
     expect(of(offers, free)?.all).toEqual({ signups: 1, workspaces: 2, paying: 1 });
@@ -88,7 +90,47 @@ describe('trials.offers.figures', () => {
       family: unused,
       versions: [{ id: unused, signups: 0, workspaces: 0, paying: 0 }],
       all: { signups: 0, workspaces: 0, paying: 0 },
+      held: 0,
+      waiting: 0,
     });
+  });
+
+  it('the places that are held and the paid signups that wait, as the database counts them', async () => {
+    /** An offer with a limit: an older version with a card, one without, and the one of now. */
+    const family = await data.offer({ card: true, offered: false, maxUses: 20 });
+    const bare = await data.offer({ family, offered: false, maxUses: 20 });
+    const now = await data.offer({ family, card: true, maxUses: 20 });
+    const endless = await data.offer({ card: true });
+    for (const version of [family, now, bare, endless]) {
+      // Held, run out, never held, and paid: also one that held none.
+      await data.signup(version, null, 'started', 1);
+      await data.signup(version, null, 'started', -1);
+      await data.signup(version);
+      await data.signup(version, null, 'paid');
+      await data.signup(version, null, 'paid', -1);
+      await data.signup(version, null, 'trial', 1);
+      await data.signup(version, await data.company(), 'provisioned', 1);
+    }
+    await data.signup(now, null, 'started', 1);
+    const offers = await offerFigures([family, endless], data.admin);
+    // Of both versions with a card together; the one without holds nothing.
+    expect(of(offers, family)).toMatchObject({ held: 3, waiting: 4, all: { signups: 22 } });
+    // Without a limit nobody takes a place.
+    expect(of(offers, endless)).toMatchObject({ held: 0, waiting: 0, all: { signups: 7 } });
+    const [left] = await data.sql<{ places: string | number }>(
+      'select platform.offer_places_left($1::uuid, null, null) as places',
+      [family],
+    );
+    expect(20 - Number(left?.places)).toBe(3 + 4);
+    // Numbers only: nothing that leads to a signup or a person.
+    expect(Object.keys(of(offers, family) ?? {}).sort()).toEqual([
+      'all',
+      'family',
+      'held',
+      'versions',
+      'waiting',
+    ]);
+    expect(JSON.stringify(offers)).not.toMatch(/@|example/);
   });
 
   it('equals a count of the rows, one by one', async () => {

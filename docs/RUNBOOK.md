@@ -6608,7 +6608,7 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 Set how often an offer may be used before you publish it: a payment page that is open already is counted only when it is paid, for at most 70 minutes.
 
-**"The offer is gone" although fewer people have paid:** payment pages that are open hold places, each for at most 100 minutes. This names them by signup and time, for no one outside the team:
+**"The offer is gone" although fewer people have paid:** payment pages that are open hold places, each for at most 100 minutes. `/trials` in the admin app says it beside "Used": how many places are held by open payment pages, and how many paid signups wait for their workspace. Nothing stands there when there are none. Which signups they are, and until when, for no one outside the team:
 
 ```sql
 select v.family, s.id, s.status, s.offer_held_until
@@ -6619,7 +6619,7 @@ select v.family, s.id, s.status, s.offer_held_until
 
 A row that is `paid` for more than a few minutes is a payment whose company could not be made: it keeps its place, and it needs the steps of "A customer paid and is still read-only" above. **"There are too many unfinished signups":** one person holds 3 unpaid places at most and one client address 10, and in 24 hours one person takes at most 6 places of one offer and one address 60 over all offers; who pays is not counted, nor is a try for which no payment page could be made. Who is refused keeps the payment page they have. All free themselves with time. The four numbers are functions of `4243`; another number is a new migration.
 
-**An offer with a price of its own.** `trials.offers.save` with `priceId`, the id of a finished price of the plan (`plans.prices`), in use or not. Another price makes a new version: whoever was shown the earlier one keeps it. To change the price give another `priceId`, to go back to the plan's price give `null`; left out it stays. A refusal stands at `priceId`:
+**An offer with a price of its own.** On `/trials`, in the form of an offer, "Price": the plan's price in use, or one of the plan's finished prices; the sentence below says what whoever comes by the offer pays. The plan's page says how many offers name each price. Through the API: `trials.offers.save` with `priceId`, the id of a finished price of the plan (`plans.prices`), in use or not. Another price makes a new version: whoever was shown the earlier one keeps it. To change the price give another `priceId`, to go back to the plan's price give `null`; left out it stays. A refusal stands at `priceId`:
 
 | Code | What to do |
 | --- | --- |
@@ -6629,7 +6629,7 @@ A row that is `paid` for more than a few minutes is a payment whose company coul
 | `not_answered` | Stripe did not answer: try again |
 | `payments_not_set_up` | this server has no `STRIPE_SECRET_KEY` |
 
-**The price of a running offer is archived at Stripe.** Nobody can buy by this offer (`no_price`), the plan itself is sold as before, and the alert `billing_price_differs` names the plan. Activate the price again, give the offer another one, or end it. Its number of uses and its last day can be changed meanwhile. An ended offer is not opened again, and an earlier version not offered again (`trials.offers.reoffer`, the code stands at `id`), while its price cannot be sold.
+**The price of a running offer is archived at Stripe.** Nobody can buy by this offer (`no_price`), the plan itself is sold as before, and the alert `billing_price_differs` names the plan. `/trials` says it under the offer's price and in its form. Activate the price again, give the offer another one, or end it. Its number of uses and its last day can be changed meanwhile. An ended offer is not opened again, and an earlier version not offered again (`trials.offers.reoffer`, the code stands at `id`), while its price cannot be sold.
 
 ## The key `intake.core` (imports)
 

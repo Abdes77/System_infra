@@ -28,9 +28,9 @@ async function seed(): Promise<void> {
   for (const version of [0, 1]) {
     await run(
       `insert into platform.trial_offers
-         (id, scope, code, plan_key, days, card_required, family, offered, created_by)
+         (id, scope, code, plan_key, days, card_required, family, offered, created_by, max_uses)
        select ${id('a', `n * 2 + ${version}`)}, 'campaign', 'kof4-code-' || n, 'kof4', 14, n % 2 = 1,
-              ${id('a', 'n * 2')}, ${version === 1}, ${id('a', '0')}
+              ${id('a', 'n * 2')}, ${version === 1}, ${id('a', '0')}, 1000
          from generate_series(0, $1::int - 1) n`,
       [offers],
     );
@@ -77,6 +77,16 @@ async function seed(): Promise<void> {
      select ${id('e', 'n')}, 'kof4-' || n || '@example.test', 'Company ' || n, 'kof4-' || n, 'kof4', 1,
             'provisioned', ${id('b', 'n')}, ${offerOf}
        from generate_series(0, $1::int - 1) n`,
+    all,
+  );
+  // And as many again as a tenth of them that hold a place: an open payment page, or paid a moment ago.
+  await run(
+    `insert into platform.signups
+       (id, email, company_name, subdomain, plan_key, seats, status, trial_offer_id, offer_held_until)
+     select ${id('f', 'n')}, 'kof4-open-' || n || '@example.test', 'Open ' || n, 'kof4-open-' || n,
+            'kof4', 1, case when n % 10 = 0 then 'paid' else 'started' end, ${offerOf},
+            now() + interval '100 minutes'
+       from generate_series(0, $1::int / 10 - 1) n`,
     all,
   );
   await run('analyze');

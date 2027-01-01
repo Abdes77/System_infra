@@ -153,11 +153,13 @@ export async function runningTrials(
 /**
  * A row per version, the newest offer first. A company counts where it exists and has a use of the
  * version; for the whole offer once, however many versions it used. A use of a deleted company stays in
- * `trial_uses` and finds no company.
+ * `trial_uses` and finds no company. `held` and `waiting`: the places taken by signups, by the conditions
+ * of `platform.offer_places_left` (4242), and a test compares the two.
  */
 const FIGURES = `
   with versions as (
     select o.id, o.family, o.created_at,
+           o.card_required and o.max_uses is not null as takes_places,
            min(o.created_at) over (partition by o.family) as family_since
       from platform.trial_offers o
      where $1::uuid[] is null or o.family = any($1::uuid[])),
@@ -177,11 +179,15 @@ const FIGURES = `
       left join paying p on p.tenant_id = c.tenant_id
      group by grouping sets ((c.family, c.id), (c.family))),
   started as (
-    select g.trial_offer_id as id, count(*)::int as signups
+    select g.trial_offer_id as id, count(*)::int as signups,
+           (count(*) filter (where v.takes_places and g.status = 'started'
+                               and g.offer_held_until > now()))::int as held,
+           (count(*) filter (where v.takes_places and g.status = 'paid'))::int as waiting
       from platform.signups g
       join versions v on v.id = g.trial_offer_id
      group by g.trial_offer_id)
   select v.family::text as family, v.id::text as id, coalesce(s.signups, 0) as signups,
+         coalesce(s.held, 0) as held, coalesce(s.waiting, 0) as waiting,
          coalesce(one.workspaces, 0) as workspaces, coalesce(one.paying, 0) as paying,
          coalesce(whole.workspaces, 0) as all_workspaces, coalesce(whole.paying, 0) as all_paying
     from versions v
@@ -194,6 +200,8 @@ type FiguresRow = {
   family: string;
   id: string;
   signups: number;
+  held: number;
+  waiting: number;
   workspaces: number;
   paying: number;
   all_workspaces: number;
@@ -214,6 +222,8 @@ export async function offerFigures(
       family: row.family,
       versions: [],
       all: { signups: 0, workspaces: row.all_workspaces, paying: row.all_paying },
+      held: 0,
+      waiting: 0,
     };
     offer.versions.push({
       id: row.id,
@@ -221,8 +231,10 @@ export async function offerFigures(
       workspaces: row.workspaces,
       paying: row.paying,
     });
-    // A signup has one version, so the offer's signups are the sum.
+    // A signup has one version, so the offer's signups are the sum, and so are its places.
     offer.all.signups += row.signups;
+    offer.held += row.held;
+    offer.waiting += row.waiting;
     offers.set(row.family, offer);
   }
   return [...offers.values()];

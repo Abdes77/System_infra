@@ -1638,6 +1638,8 @@ export const planPriceLineSchema = z.object({
    * one, held from their signup. See `unnoted` for those this cannot count.
    */
   tenantCount: z.number().int(),
+  /** The published offers that name it in the version they offer now; they go on selling it when it is stopped. */
+  offers: z.number().int(),
   /**
    * What Stripe says of its price now. `archived`, `differs`, `missing`: nothing is sold at it.
    * `not_answered`: nothing is known. Null: `making`, or a line of the other mode, which is not asked about.
@@ -1963,6 +1965,13 @@ export const offerFiguresSchema = z.object({
   versions: z.array(trialFiguresSchema.extend({ id: z.string() })),
   /** A company that used two versions counts once. */
   all: trialFiguresSchema,
+  /**
+   * Places of the offer that are taken and not in `uses` yet: `held` by payment pages that are open, each
+   * for a while, and `waiting`: paid, and the company is not made yet. Zero for an offer without `maxUses`.
+   * For staff only: a visitor is never told such a number.
+   */
+  held: z.number().int(),
+  waiting: z.number().int(),
 });
 export type OfferFigures = z.infer<typeof offerFiguresSchema>;
 

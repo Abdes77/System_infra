@@ -1,7 +1,8 @@
 // KPI TOF3-KOF4 of part 42 (autobuild/specs/TOF3/SPEC.md, "KPIs of this track"), started by
 // `node tools/kpi/plans.mjs --only KOF4 [--gate]`:
 //
-//         5,000 companies on trials, half with a card, 5,000 more that pay, 50 offers of two versions:
+//         5,000 companies on trials, half with a card, 5,000 more that pay, 50 offers of two versions with a
+//         limit, and since TOF3S05 1,000 signups whose payment page is open or that wait for their company:
 //         `trials.running`, the first page and the last one (reached by the cursors of the pages before
 //         it), and `trials.offers.figures` of all offers, 100 calls each through the staff's API. Target:
 //         p95 of a page at most 50 ms, of the figures at most 150 ms.

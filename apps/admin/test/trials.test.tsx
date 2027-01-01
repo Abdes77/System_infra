@@ -170,8 +170,14 @@ const publish = async () => {
   await click(button(dialog(), label('publish')));
   if (dialogs() > 1) await click(button(dialog(), label('publish')));
 };
-/** What a save says of the fields of S06b that the offer does not use. */
-const PLAIN = { recordTypes: null, nextFamily: null, title: null, description: null };
+/** What a save says of the fields that the offer does not use (the price: offer-price.test.tsx). */
+const PLAIN = {
+  priceId: null,
+  recordTypes: null,
+  nextFamily: null,
+  title: null,
+  description: null,
+};
 const problem = () => dialog().querySelector('[data-slot="form-problem"]')?.textContent ?? null;
 const said = () => page.host.querySelector('[data-slot="page-said"]')?.textContent;
 const lastSaved = () => fake.save.mock.calls.at(-1)?.[0] as TrialOfferSaveInput;

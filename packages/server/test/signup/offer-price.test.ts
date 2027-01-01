@@ -596,12 +596,23 @@ describe("a price that cannot be sold is never replaced by the plan's", () => {
       const { ask } = await offer(p.key, { card, price: live });
       const who = await visitor();
       const said = await terms(who, ask);
-      expect(said).toMatchObject({ price: null, total: null });
+      // `unsold`: the page knows before the button that `start` refuses.
+      expect(said).toMatchObject({ price: null, total: null, unsold: true });
       for (const more of [{ seen: seenOf(said) }, {}]) {
         expect(await refusedWith(start(who, ask, more))).toEqual(NO_PRICE);
       }
     },
   );
+
+  it('an offer without a price of its own on a plan without one is not said to be unsold: it starts', async () => {
+    const p = await linedPlan(rig, 'op');
+    const { ask } = await offer(p.key);
+    const who = await visitor();
+    const said = await terms(who, ask);
+    expect(said).toMatchObject({ offer: { days: 14 }, price: null });
+    expect(said).not.toHaveProperty('unsold');
+    await ok(start(who, ask, { seen: seenOf(said) }));
+  });
 
   it('archived or different at Stripe: nothing starts, and staff get the alert', async () => {
     const { p } = await priced();
@@ -635,7 +646,7 @@ describe("a price that cannot be sold is never replaced by the plan's", () => {
       const { ask } = await offer(p.key, { price: line });
       const who = await visitor();
       const said = await terms(who, ask);
-      expect(said).toMatchObject({ offer: { days: 14 }, price: null, total: null });
+      expect(said).toMatchObject({ offer: { days: 14 }, price: null, total: null, unsold: true });
       for (const more of [{ seen: seenOf(said) }, {}]) {
         expect(await refusedWith(start(who, ask, more))).toEqual(NO_PRICE);
       }
@@ -661,6 +672,7 @@ describe("a price that cannot be sold is never replaced by the plan's", () => {
     const said = await terms(who, good.ask);
     expect(said).toMatchObject({ price: { amount: 500 }, total: 1000 });
     expect(said).not.toHaveProperty('priceUnknown');
+    expect(said).not.toHaveProperty('unsold');
     for (const more of [{ seen: seenOf(said) }, {}]) {
       const out = await ok<Started>(start(who, good.ask, more));
       expect(out).toMatchObject({ verify: true });

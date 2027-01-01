@@ -98,6 +98,11 @@ export const signup = {
          */
         priceUnknown: z.literal(true).optional(),
         /**
+         * Only ever `true`: `offer` has a price of its own that cannot be charged at this moment, so `start`
+         * refuses it (`planKey`/`no_price`), also without a card. A plan without a price is not this.
+         */
+        unsold: z.literal(true).optional(),
+        /**
          * Only ever `true`: a code was sent, and the answer is what applies without it, be that an
          * offer for everybody or none. It never says why. Absent: no code was sent, or it gives `offer`.
          */
