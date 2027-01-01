@@ -69,3 +69,8 @@ Not repaired in this step; the builder's report names the first two.
 - Second look: one scratch file for A and one for B, since deleted, with the results above (the case of A is with the coordinator); `node tools/checks/quota-count.mjs`: ok, 9 questions and 4 creates.
 - Third look: one scratch file for A, since deleted: seven requests at the limit, the number of records the same after each.
 - Not run: the suites the repairs changed or added, the other suites, `pnpm verify`, `tools/checks/selftest.mjs` and the KPIs.
+
+
+## Added by the builder after the review
+
+The long gate for TOF1S07a and TOF1S07b together, on `1903671be1`: 45,468 tests passed and one failed, `packages/db/test/platform/limits-zero.test.ts`, which did not know the switch `limits.enforce_quotas`. The switch was added to that test's list of switches after the last look; no reviewer has seen that change. The report has the numbers.
