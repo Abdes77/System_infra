@@ -3669,3 +3669,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TUI04close | K6 | navigation p95 71.3 ms; shell 343.94 kB gzip | target met; visited p95 71.3 ms, hovered p95 62.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-31 | TUI04close | K1 | 0 leaks (4982 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85) | target met (0 leaks); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k1, 235.2 s of 240 (an earlier run beside other work was stopped at 240 s) |
 | 2026-12-31 | TUI04close | K2 | 100% (26541 of 26541 matrix cases pass, 0 fail) | target met (100 %); on the merge of main 2efc83bb8f; pnpm accept:run --only kpi:k2, 69.8 s |
+| 2027-01-01 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 870 rows, 0301_record_links 1195 rows; latency p50 59 ms, p95 4001 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2027-01-01 | S081 | K6 | navigation p95 79.4 ms; shell 348.87 kB gzip | target met; visited p95 79.4 ms, hovered p95 75.1 ms; browser test e2e/perf/navigation.spec.ts |

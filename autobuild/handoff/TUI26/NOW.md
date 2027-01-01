@@ -1,14 +1,13 @@
-# TUI26: where it stands (31 December 2026, chain F)
+# TUI26: where it stands (1 January 2027, chain F)
 
 Track session session_016RdqYjaFaoxa3yjkrVBDZH, chain session F session_016RdqYhGuzd8qWTWriut11c. Branch `claude/final-build-tui26-f`, a copy of chain D's
 branch at 70b5259672 (draft pull request 311, which ours takes the place of). Check-in: trig_01RqWn4YJ6BkK6UvesJ7Useb, `50 * * * *`.
 
 - Closed, 13 of 18 steps (S05 and S04a too): S01a, S01b, S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a, S03b, each with its own review. Main ebb138158a is merged (T15D's S5b with it).
-- The briefs of S04a, S04c, S04b, S05, S06 are corrected against the code. Order: S05, S04a, S06, S04c, S04b.
-- The whole run of group 2 (52997157858 on a73bc6e856, draft pull request 346) was RED by two test files of ours, both given to the builder of S03b: packages/server/test/procedures/email.test.ts (its list lacks `billing.resume`) and packages/server-admin/test/overrides/fixed-dates.test.ts (invoices without facts). A NEW whole run on the head that holds "TUI26S03b: review" covers groups 2 and S03b; its line is `TUI26S03: ...`, needed before the gate of S04a.
-- First pull request: its code is complete at dc1d3a6d59 (S04a closed, D19 and migration 5996 in it). The build is PAUSED. Running since 22:40 UTC on 31 December: the one Fable review (worktree scratchpad/wt-review, report autobuild/reports/TUI26part1.review.md) and the browser walk (main checkout, report TUI26part1Walk.md, S07's walk 1 done early).
-- The Fable review is DONE (31 December): may be merged, nothing above LOW. Conditions: the database suites green on the head (GitHub's run); `lifecycle.auto_delete` off for everybody until S04b is merged; until S06 staff delete by hand only from `deleteAt` of `lifecycle.retention` on; the Stripe test-account trial of `cancel_at` on an `unpaid` subscription. Its two LOW findings are in S04b's brief.
-- NEXT (chain session, 22:27 UTC): do not merge main 76bcacd23a alone. Bundle 22 (TS6B, TUI10, TUI04) enters main about 02:00 UTC on 1 January: merge once with it, have the meeting places read (5996 against TS6B's platform 3010 to 3115; billing/change.ts and stripe.ts of bundle 21), then K1, K2, K4, the e2e and the closing on that tree. GitHub's one whole run is that of the head that lands: bundle 23 (about 05:30 UTC) or 24.
+- **First pull request (346): complete.** Code S01 to S03b, S04a, S05, with the browser walk (TUI26part1Walk.md), the Fable review (TUI26part1.review.md) and the reading of the joins with bundle 22 (TUI26bundle22.review.md). Main 20ffb91152 is merged (fd791e73ef). It goes into bundle 23 (about 05:30 UTC on 1 January), whose GitHub run is the proof: no run of our own (chain session, 00:49 UTC). Do not change the branch after the head is named, unless the chain session asks.
+- **S06 is built and reviewed** in a worktree and not in the branch: `.tmp/s06.patch` against d92b137a27, and the files in scratchpad/wt-s05. Bring it over when the first pull request is in main and `ab.mjs` issues S06 (only docs/DECISIONS.md joins by hand).
+- **Order of the second pull request:** S06, S04c, S04b, S07, S08. The build is PAUSED until the first is in main.
+- **Chain E's repairs 18** (orders 1308, 1311) touch `billing/events.ts` and `procedures/tenants.ts`: who lands second reads the tests of D15 against its debt clock. S04b keeps to its key `closing_end`.
 - T15D's S5b is in main and merged: S04a (`.tmp/s04a-part1.patch`) and S04b meet it in delete.ts, operations.ts, the staff contract and their tests.
 - For the money and access review and S08: who buys again after the older subscription has ended is open though its debt was not paid (D18 c, repairs 24); an end taken back that Stripe refuses gives error reports, no alert; docs/contracts/tenancy.md has no rows for S03a's five functions.
 
