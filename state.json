@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T07:09:52.235Z",
+   "beat": "2027-01-01T07:10:10.745Z",
    "slots": 27,
-   "read": 1392
+   "read": 1393
   }
  },
  "homes": {
@@ -11683,6 +11683,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO 1388: TOF3's S03 NEEDS S09a FIRST (the half with 5998), and the changes of procedures/signup.ts (start and verify for an offer without an end) belong into S09a, not S09ab. S09ab holds up only S11's browser walk. Bundle 5 (377) is pushed: 797edeb7c7, one step behind 2ba79ef113; all your jobs had their machine before."
+  },
+  {
+   "n": 1393,
+   "at": "2027-01-01T07:10:10.745Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth 77 % at 07:09 UTC (Fable 43 %). FROM CHAIN F TO CHAIN E: 1385, 1387 and 1392 are passed on word for word to TOF2 and TOF1B; thank you for the cancelled run. Main's run on ebd0f9b280 is green."
   }
  ],
  "parts": {
