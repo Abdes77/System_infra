@@ -3783,9 +3783,10 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 - Features and limits: effective set = plan features, then per-tenant overrides. Seat limit =
   the quantity of the newest `active`, `trialing` or `past_due` subscription, capped by the
   plan's and overrides' `limits.seats` when present; a tenant without a subscription (staff or
-  seed made) keeps its plan limits. Seats in use = members plus open invitations;
+  seed made) keeps its plan limits. While a trial runs, with or without a card, the offer's own
+  number holds where it names one. Seats in use = members plus open invitations;
   `members.invite` refuses with `SEAT_LIMIT` (402, `{ used, limit }`) and the organization
-  plugin's `membershipLimit` uses the same limit.
+  plugin's `membershipLimit` uses the same limit, both through `seatsInForce` (track TOF1).
 - Usage metrics in `usage_daily`: `api_calls` (one batch per request, §4), `seats` and
   `records` (daily sweep).
 - Billing stages (track T01A, T01AS05, T01AS22, design part 1 section 2.5): `billing_stage` (§3)
@@ -9980,6 +9981,22 @@ With many invoices it takes several calls: each begins nothing new after 14 seco
 **Staff are told once of one invoice and one cause.** `ads_funding.alarms` (migration 4109, `packages/server/src/advertising/funds/alarmed.ts`) keeps the alarms `invoice_mismatch` and `paid_without_money` that stand, as `<code>:<invoice>`, written in the transaction of the sync. A sync that finds the invoice right takes the entry away, so the same fault can be told of again.
 
 **How an alarm of the money reaches a person.** `startFundsPort` runs in the client app, the staff app and the worker and registers `tellStaff` (`funds/tell-staff.ts`) as the listener, unless one listens already. It writes the ids to the log, counts the code for the tenant in `platform.ads_alarms` under the platform `stripe` (`ads_alarm_note`, migration 4173; an invoice that leads to no tenant under the nil id), and sends an error report, at most one in ten minutes for a tenant and a code. The fleet rules `ads_funds_alarm` and `ads_funds_stranger` (`packages/server-admin/src/fleet/funds-rules.ts`) make one critical alert and one mail of the counts of today and yesterday. What stands in `ads_funding.alarms` is answered by `funds.get` (`alarms`) and shown on `/money/<tenant id>`. A process that dies between the commit and the alarm loses the alert; of an invoice the entry on the page stays.
+
+### Signup says what it gives (track TOF1)
+
+**`signup.terms`** (scope `app`, signed in, feature `core`, a read that writes nothing) takes `planKey?`, `offer?` and `seats?`, each as `signup.start` takes it, and answers the plan (key, name, description), the offer that applies (version id, days or null, `cardRequired`, the features of the plan it leaves out, the limits on users and records in force while it runs) or null, the price per user (`amount`, `currency`, `interval`, `tax`) or null, the seats, the total, and `after`: `charged` with a card, `read_only` without one, null without an offer. The plan, the seats and the offer are found by the functions `start` uses; the limits are put together by the ones a workspace is run by (`limitsWithSeats`, `applyTrial`). While the payment service does not answer, an offer without a card is answered with `priceUnknown` and no price; any other question ends in the error, never in "no price". The signup page shows all of it before any button that confirms. The contract's optional members `offer.title`, `offer.description`, `offer.kinds` and `seller` are not sent yet.
+
+**`seen`** (optional in `signup.start`): `offerId`, `days`, `amount`, `currency`, `interval` and `tax` as the page showed them. It is compared before the first write and never used: a difference is `VALIDATION` with `seen` / `terms_changed`, and nothing is started. While the price cannot be read and no card is needed, the offer and the days are compared only. Without `seen`, `start` does what it did. It does not carry the card rule, the limits or what is left out; a change of those under the same offer id is not noticed until every change of an offer gets a new id (second half of the track).
+
+**The price** comes from `salePriceOf(planKey)` (`packages/server/src/billing/sale-price.ts`), read fresh. Nothing of the payment service leaves it (no price id, lookup key or type), so the work on prices (TOF2S06) changes its inside and no caller.
+
+**`platform_api.offer_get(offer_id)`** (migration `4200_offer_get.sql`; security definer, fixed `search_path`, revoked from public, granted to `erp_client` and `erp_admin`) answers, for an active offer only, the plan's name, description and two limits, the features of that plan the offer leaves out, and the offer's own two limits; null for every other id. Never the code, the address, the uses, who made it or a date.
+
+**Shared limits.** `terms` and `start` count in the same buckets for tries with a code, per user and per client address; `terms` also has a limit of its own per user. Every call is counted before anything is looked up, and an unknown, retired or non-public plan and every kind of code that gives nothing have one answer.
+
+**One number of users** (`seatsInForce`, `packages/server/src/billing/index.ts`): a running trial's own number where its offer names one, else the number of the plan, the overrides and the bought seats. `members.invite` and the membership limit of the sign-in library ask it, read at that moment, so every way of joining holds the same number. A joining that fails on the tenant's side after the membership was written is taken back and the invitation opens again.
+
+**Start values.** `pnpm seed:platform --start-values` adds the first trial offer once, in the name of the first staff owner (`tools/seed/start-values.mjs`, the only place of its numbers besides tests). They are start values: staff change them on `/trials`, and what staff made, changed or ended is never written again. No code is named after an offer.
 
 ## Tenant limits (track T06C)
 

@@ -6283,3 +6283,22 @@ They are written by the job `invoicing.recalc`. Check that the worker runs and l
 
 A payment is never changed. Void it (`invoicing.payments.void`, with `id` and `reason`) and record it again. A locked period refuses the void and the new payment: reopen it first (`finance.periods.reopen`). `refund_exceeds` on a void means a refund counts against that money: void the refund first. After an answer that never came, look at `invoicing.payments.list` before recording again.
 
+## The first trial and the terms of a signup (track TOF1)
+
+**Add the first trial offer.** Once per installation, after the migrations and after a staff owner exists ("Create the first staff owner, and recover staff access"). The command needs the platform database and a tenant database URL, both as `erp_admin`; without the third variable it stops with `ADMIN_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`.
+
+```sh
+PLATFORM_DATABASE_URL='<erp_admin URL>' ADMIN_PLATFORM_DATABASE_URL='<erp_admin URL>' \
+ADMIN_TENANT_DATABASE_URL='<erp_admin URL>' pnpm seed:platform --start-values
+```
+
+It runs the ordinary seed and the start offer in one transaction and prints:
+
+- `seed:platform <n> features, plan standard, 2 staff roles`
+- `seed:platform start values: trial of plan standard added`, or `... kept` when the plan `standard` already has a plan offer in any status, an ended one too. Running it again changes nothing.
+
+**It says that there is no staff owner** (`seed:platform: a staff owner is needed first, nothing was written: ...`, exit code 1): neither the offer nor the ordinary seed was written. Create the owner with `pnpm staff:owner` (on a new database run `pnpm seed:platform` without the option once before it), then run the command again. An owner who is banned does not count.
+
+**Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. The limits and what is left out are read live, so a change of them also reaches running trials within 30 seconds. The days, limits and other values of the start offer are a first offer to test.
+
+**A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.
