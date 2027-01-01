@@ -4050,7 +4050,7 @@ A workspace with a saved list is reachable for its members only from the listed 
 plan no longer holds the feature key `signin.network` (the key only opens the editor); others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
 list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
 stop. The admin of the workspace
-keeps the list on the page `/settings/network` (Settings, Network), which calls `signin.networkGet` and
+keeps the list on the page `/settings/network` (Settings, Network; track TUI02), which calls `signin.networkGet` and
 `signin.networkSet`.
 
 ### A locked-out tenant

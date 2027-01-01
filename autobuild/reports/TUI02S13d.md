@@ -94,7 +94,7 @@ First load: 349.49 kB gzip against main a2562ec47d's 349.11 kB (`MEASURED`): +0.
 Viewers page: p95 577.8 ms, p50 519 ms (at most 2,000 ms).
 Room: `test:e2e` stopped at its limit of 2,400 s on this machine, so no reading of its room; `test:a11y` 478.3 s of its
 566 s (`tools/accept/suites.json`). `minPassed` of `test:e2e` is not raised.
-Not met:
+Not met: KU2d (in part) and `test:e2e` inside its 2,400 s on one machine.
 - `test:e2e` on one machine: stopped at 2,400 s (test 302 had passed in the record by then, none seen failing in its
   end); the proof that every test passes is GitHub's run 53086794187 on c4d9233538: browser (1) to (3), second-factor,
   portal and e2e green. Missed on time, never a pass.
@@ -141,7 +141,13 @@ For the chain session:
 
 ## After the readings
 
-Bundle 23 of chain F (523eda7cf8) was joined after this step's readings and review. Every number above is of c4d9233538.
-What changed by the join: the first load is 323.93 kB (the bundle alone 323.6 kB); `canOpenBuilder` lives in
-`apps/client/src/page-data.ts` and `can-open-builder.ts` is gone. `docs/acceptance/suites.json` keeps this step's reading of
-`test:e2e` (stopped at 2,400 s), not the pass the bundle brought, which was read on other code.
+Every number above is of c4d9233538. Since then:
+
+- Bundle 23 of chain F (523eda7cf8) was joined; the first part landed in `main` with it (a41261b5da; GitHub's run 53103477868,
+  green in every job). `canOpenBuilder` lives in `apps/client/src/page-data.ts`; `can-open-builder.ts` is gone.
+- The branch is that `main` plus documents. First load 327.82 kB in three builds (`MEASURED`, `docs/DECISIONS.md`).
+- `docs/acceptance/suites.json` has other tracks' readings of `test:e2e` now (290 passed). It is no reading of this step.
+- The last gate of TUI02S13c ran `pnpm test:e2e` whole on the code of c4d9233538: 310 passed in 37.9 minutes, with 3,600 s
+  allowed. It is not a reading against the 2,400 s: the miss above stays.
+- The step's checks were changed by board order 1186 (`docs/DECISIONS.md`, "TUI02S13d, its checks").
+- This step's gate reads K1, K2, K6, `test:pwa` and `test:a11y` once more on this tree; its rows in `docs/KPI_LOG.md` are the later ones.

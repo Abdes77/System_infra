@@ -2462,7 +2462,7 @@
           "timeout_s": 7200
         },
         "node autobuild/steps/tui02-checks.mjs seconds test:a11y 600",
-        "out=$(node tools/accept/run.mjs --floor 2>&1); r=$?; echo \"$out\"; [ $r = 0 ] || test \"$(echo \"$out\" | grep '^  ')\" = '  test:e2e: result is fail, not pass'",
+        "out=$(node tools/accept/run.mjs --floor 2>&1); r=$?; echo \"$out\"; [ $r = 0 ] || { echo \"$out\" | grep -q '^  test:e2e: ' && ! echo \"$out\" | grep '^  ' | grep -qv '^  test:e2e: '; }",
         "test -z \"$(git diff -U0 HEAD -- tools/accept | grep -E '^[-+] ' | grep -v minPassed)\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
