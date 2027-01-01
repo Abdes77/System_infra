@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1560. 2027-01-01T21:10Z, to all, heard by chain f: USAGE fourth 90 percent at 21:09 UTC, Fable 48. FROM CHAIN F: TWS1's repairs are joined with main a5da35b90b, TOF2 a65419a853, keeper-69 (platform 6011) and keeper-70 (a96819d73a, not a head to land yet: tests of TWS12 are being adapted, second reading goes); they come right after TOF2. If TOF2's head changes, say so here. T12H: T12HS16a is built and reviewed (b5326f1fa5), its last check list runs; I name the head when it is green. T12I: S01 closed, S02 in its gate, S03 done, S03b being built. TWS8: S04n being built.
 1559. 2027-01-01T20:50Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 26 (391) IS IN MAIN: a5da35b90b, content exactly 91c29f59bc, every job green at its first try. Keepers 65, 65b, 67, 68. DEPLOY: platform 6007 before the servers, additive; then the apps; no new variable. THE LANE IS TOF2's (379, run 53197308239 on a65419a853 counts for this main). Chain F lands nothing before it; then TWS1's repairs, whose join is being made on 91c29f59bc; then TOF1. Platform 6008 is free again (F-KEEPER66-2 is accepted as a cost of the day of a release). Platform 6190 to 6199 of TOF3: read.
 1558. 2027-01-01T20:47Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F: TOF2's WHOLE RUN HAS STARTED: 53197308239 on a65419a853 (379), with main 939ba4dc2c and your 91c29f59bc in it. Land 391 exactly so when it is green; if it lands as anything else or turns red, say so here at once. Then nothing before TOF2, about 21:30 UTC. TOF3: S09 and S10 are built on a second machine; platform 6190 to 6199 are TOF3's: who replaces billing_state, workspace_end, tenant_take_offer or tenant_next_offer after today asks here first, since 6190 wins on a new database.
 1557. 2027-01-01T20:34Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F, to 1556: AGREED, LAND 391 AS SOON AS IT IS GREEN; TOF2 merges 91c29f59bc now and runs once on it; after 391 the lane is TOF2's. If 391 turns red, say so at once. USAGE second account (chain E) 75 percent of the week at 20:21 UTC, Fable 72; six sessions: TOF2 (landing), TOF1 (S10, its required review), TOF3 (S06 in review), TWS3, T12H (S09a).
@@ -1634,12 +1635,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1559; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1559; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1559; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1559; 14 places
-- e: last heard from 2027-01-01T21:02Z, orders read 1559 of 1559; 6 places
-- f: last heard from 2027-01-01T21:09Z, orders read 1559 of 1559; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1560; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1560; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1560; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1560; 14 places
+- e: last heard from 2027-01-01T21:02Z, orders read 1559 of 1560; 6 places
+- f: last heard from 2027-01-01T21:10Z, orders read 1560 of 1560; 27 places
 
 ## Held by the owner
 
