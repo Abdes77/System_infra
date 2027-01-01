@@ -277,9 +277,14 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     if (context === 'role_gone') return fail(c, 'FORBIDDEN');
 
     if (meta.quota !== undefined) {
-      const repeats = async () =>
-        new URL(request.url).pathname === `${PREFIX}/records/create` &&
-        commandRan(tenant.id, await sentCommandId(request));
+      const repeats = async () => {
+        if (new URL(request.url).pathname !== `${PREFIX}/records/create`) return false;
+        const sent = await sentCommandId(request);
+        if (typeof sent !== 'string' || !(await commandRan(tenant.id, sent))) return false;
+        // The handler holds the input it parsed to this id.
+        context.repeats = sent;
+        return true;
+      };
       const exceeded = await quotaRefusal(
         { ...quota, count: liveRecordsOf(tenant.id), repeats },
         meta.quota,

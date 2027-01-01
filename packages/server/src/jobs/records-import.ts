@@ -407,7 +407,7 @@ async function runSlice(
   const store: RecordStore = {
     ...importer.store,
     create: async (typeId, input) => {
-      await needImportRoom(ctx.tenantId);
+      await needImportRoom(ctx.tenantId, input.commandId);
       return importer.store.create(typeId, input);
     },
   };

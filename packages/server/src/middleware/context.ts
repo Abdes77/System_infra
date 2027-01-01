@@ -131,6 +131,12 @@ export interface RequestContext {
    */
   toModel?: boolean | undefined;
   /**
+   * Only for a call of `records.create` that its door let pass at a used-up limit of records because
+   * the command of this id was carried out before. The door read the id before the input was parsed,
+   * so the handler refuses a call whose own `commandId` is another (`procedures/records.ts`).
+   */
+  repeats?: string | undefined;
+  /**
    * The context with the member's access read again, for a handler that writes for so long that a
    * configuration may be published meanwhile (`records.importCsv`). Absent with `access: 'lazy'`,
    * for an API key and in a context built without a request.

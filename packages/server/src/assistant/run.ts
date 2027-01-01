@@ -196,9 +196,14 @@ export async function callAsUser(
   const context: TenantContext = { ...ctx };
   const refused = await gateProcedure(context, meta, {
     holdsGrant: deps.holdsGrant,
-    commandId:
+    repeat:
       path === 'records.create'
-        ? async () => (input as { commandId?: unknown } | null | undefined)?.commandId
+        ? {
+            sent: async () => (input as { commandId?: unknown } | null | undefined)?.commandId,
+            passed: (repeats) => {
+              context.repeats = repeats;
+            },
+          }
         : undefined,
   });
   if (refused) throw new GateRefusedError(refused);

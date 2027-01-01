@@ -55,7 +55,6 @@ import {
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
-import { roomForRecords } from '../../../limits/record-room.ts';
 import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
@@ -160,12 +159,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   let decision: TurnDecision;
   try {
     records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
-    if (
-      gate.botReplies >= settings.conversation.maxBotReplies ||
-      !(await roomForRecords(ctx.tenantId))
-    ) {
-      // The longest conversation the AI may hold, or no room for the record of an answer
-      // (`limits/record-room.ts`): handed over once, without a model call.
+    if (gate.botReplies >= settings.conversation.maxBotReplies) {
+      // The longest conversation the AI may hold: handed over once, without a model call.
       decision = plainDecision('handoff', { handOver: true });
     } else {
       // 4. The context, with no transaction open.

@@ -33,10 +33,12 @@ export interface GateDeps {
   /** Builds the access between feature and grant; absent: `ctx` already carries it. */
   access?: ((ctx: RequestContext) => Promise<RequestContext>) | undefined;
   /**
-   * The `commandId` of a call of `records.create`, as it was sent; given for no other procedure.
-   * Asked only once the limit of records refuses: a create that was carried out is answered again.
+   * For a call of `records.create` and no other procedure. Asked only once the limit of records
+   * refuses: `sent` answers the `commandId` as it was sent, and when that command was carried out
+   * the call passes and `passed` gets the id, which the caller must put on the handler's context
+   * (`RequestContext.repeats`).
    */
-  commandId?: (() => Promise<unknown>) | undefined;
+  repeat?: { sent(): Promise<unknown>; passed(commandId: string): void } | undefined;
 }
 
 const keysOf = (grant: string | readonly string[]): readonly string[] =>
@@ -98,7 +100,12 @@ export async function gateProcedure(
         usage: ctx.usage,
         billedBeyond: () => billedBeyondOf({ tenantId, limits, billing }),
         count: liveRecordsOf(tenantId),
-        repeats: async () => commandRan(tenantId, await deps.commandId?.()),
+        repeats: async () => {
+          const sent = await deps.repeat?.sent();
+          if (typeof sent !== 'string' || !(await commandRan(tenantId, sent))) return false;
+          deps.repeat?.passed(sent);
+          return true;
+        },
       },
       meta.quota,
     );

@@ -32,6 +32,7 @@ import {
   readKnowledge,
   replyReader,
 } from '../../../knowledge/index.ts';
+import { roomForRecords } from '../../../limits/record-room.ts';
 import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
 import { leadIsTheirs, leadScope } from '../../lead-scope.ts';
@@ -399,8 +400,9 @@ function replyText(messages: readonly string[], quickReplies: readonly string[])
 
 /**
  * Steps 5 and 6: what the turn does. Without a model call: nothing to answer (`silent`); after
- * hours with `stay_silent` (`silent`, `handled_through_seq` left as it is) or `send_message` (the
- * after-hours message as written, `after_hours`). Otherwise one model turn with the kept tools and
+ * hours with `stay_silent` (`silent`, `handled_through_seq` left as it is); no room for another
+ * record (`handoff`); or after hours with `send_message` (the after-hours message as written,
+ * `after_hours`). Otherwise one model turn with the kept tools and
  * the providers', then the guard: `no_reply` is `silent`; `after_hours_message` the after-hours
  * message; a failed guard hands over with its codes (in `auto` mode with the catalog's notice to
  * the customer), after what the turn's tools did is taken back; past the day's or the month's AI allowance `limit`. Any
@@ -422,6 +424,8 @@ export async function decideTurn(
   if (situation.afterHours === 'stay_silent') {
     return plainDecision('silent', { advance: false });
   }
+  // No room for the record of an answer (`limits/record-room.ts`): a person goes on.
+  if (!(await roomForRecords(tenantId))) return plainDecision('handoff', { handOver: true });
   if (situation.afterHours === 'send_message') {
     return plainDecision('after_hours', { text: situation.afterHoursMessage });
   }

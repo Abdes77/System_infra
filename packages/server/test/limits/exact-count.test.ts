@@ -14,6 +14,7 @@ import type { RecordStore, SchemaView } from '@erp/records';
 import { createRecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { insertRawRecords, testRecordTable } from '@erp/records/testing';
+import { call } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { confirmProposal, ProposalRefusal } from '../../src/ai/actions.ts';
 import { createConversation, digestOf } from '../../src/ai/conversations.ts';
@@ -31,6 +32,7 @@ import { liveRecordsOf } from '../../src/limits/record-count.ts';
 import { isRecordsFull, setRecordRoomLimits } from '../../src/limits/record-room.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
+import { procedures } from '../../src/procedures/index.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { bookSlot } from '../../src/schedule/book.ts';
 import {
@@ -328,6 +330,14 @@ describe('at a limit of 500 the 501st record is refused', () => {
       expect((await send({ ...input, commandId: newId() })).ok, name).toBe(false);
       expect(await liveOf(c)).toBe(LIMIT);
     }
+    // Nor does one open a create whose own input does not carry it.
+    const own = { typeId: DEAL, values: dealOf('Other'), commandId: newId() };
+    const held = { ...(await requestContextOf(ws.members.admin.session, ws.host)) };
+    held.repeats = newId();
+    await expect(
+      call(procedures.records.create, own, { context: held, path: ['records', 'create'] }),
+    ).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect(await liveOf(c)).toBe(LIMIT);
     // A command that was carried out opens no other procedure.
     const [ran] = await ws.db.read((tx) =>
       tx.query<{ id: string }>(

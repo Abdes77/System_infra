@@ -298,8 +298,15 @@ async function authorizeInState(
     withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
   const stopped = await gateProcedure(ctx, meta, {
     holdsGrant: deps.holdsGrant,
-    commandId:
-      procedurePath(c.req.raw) === 'records/create' ? () => sentCommandId(c.req.raw) : undefined,
+    repeat:
+      procedurePath(c.req.raw) === 'records/create'
+        ? {
+            sent: () => sentCommandId(c.req.raw),
+            passed: (repeats) => {
+              ctx = { ...ctx, repeats };
+            },
+          }
+        : undefined,
     access: async (base) => {
       if (meta.access === 'lazy') {
         let built: Promise<RequestContext> | undefined;

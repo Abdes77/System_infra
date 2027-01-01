@@ -612,6 +612,22 @@ describe('inbox.reply: no room for another record', () => {
     });
     expect(await eventCount(w.t, 'inbox.ai.handed_over', 'conversationId', conversationId)).toBe(1);
   });
+
+  it('leaves a conversation alone that it would not have answered', async () => {
+    const w = await world({ settings: closed('silent') });
+    const model = scripted([textStep(REPLY)]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'Are you open?' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(await threadOf(w.t, conversationId)).toMatchObject({ handled: 0, paused_until: null });
+  });
 });
 
 describe('inbox.reply: after hours and no reply', () => {

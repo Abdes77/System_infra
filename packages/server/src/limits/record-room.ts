@@ -72,14 +72,17 @@ export async function needRecordRoom(tenantId: string): Promise<void> {
  * Before the job of an import creates the record of a row. The start of the import asked for all its
  * rows, but they are written later: under a limit that is held against the records of the moment
  * each row asks again, and a full company's import ends (`isRecordsFull`). Any other limit was asked
- * at the start alone, as before.
+ * at the start alone, as before. A row that another run has just written (`commandId`) needs none.
  */
-export async function needImportRoom(tenantId: string): Promise<void> {
+export async function needImportRoom(
+  tenantId: string,
+  commandId: string | undefined,
+): Promise<void> {
   const limits = await limitsOf(tenantId);
   const limit = limits === null ? null : quotaLimit(limits, RECORDS_COUNT.key);
   if (limit === null || limit > EXACT_RECORDS_MAX) return;
   const refusal = await refusalWhereHeld(tenantId, limits, 1);
-  if (refusal) throw quotaExceededError(refusal);
+  if (refusal && !(await commandRan(tenantId, commandId))) throw quotaExceededError(refusal);
 }
 
 /** Whether `error` is the refusal of a company without room for another record. */
