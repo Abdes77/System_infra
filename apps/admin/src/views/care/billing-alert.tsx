@@ -79,6 +79,46 @@ export function paymentToSettle(
   };
 }
 
+/**
+ * `billing_price_differs`: a plan could not be sold. No payment was made, so it is none of the rules
+ * above and closing it asks for nothing to be cancelled; the plan it leads to, or null.
+ */
+export const priceAlertPlan = (alert: AlertEntry): string | null =>
+  alert.rule === PRICE_RULE ? param(alert, 'planKey') : null;
+export const PRICE_RULE = 'billing_price_differs';
+const PRICE_REASONS = ['archived', 'differs', 'missing'] as const;
+
+function PriceDiffers({ alert, elsewhere }: { alert: AlertEntry; elsewhere: boolean }) {
+  const { t } = useTranslation('admin');
+  const cause = param(alert, 'reason');
+  const reason = PRICE_REASONS.find((known) => known === cause) ?? 'other';
+  const plan = priceAlertPlan(alert) ?? t('alerts.billing.notKnown');
+  const next =
+    alert.resolvedAt !== null
+      ? [t(closedByStaff(alert) ? 'alerts.billing.closedByStaff' : 'alerts.billing.nothingToDo')]
+      : [
+          t(`alerts.billing.${PRICE_RULE}.next.${reason}`),
+          ...(alert.resolvable === true
+            ? [t(elsewhere ? 'alerts.billing.thenCloseThere' : 'alerts.billing.thenClose')]
+            : []),
+        ];
+  return (
+    <div data-slot="billing-alert" className="flex w-full min-w-0 flex-col gap-3 text-sm">
+      <p data-slot="billing-what" className="m-0 max-w-prose wrap-anywhere">
+        {[
+          t(`alerts.billing.${PRICE_RULE}.cause.${reason}`, { plan }),
+          ...(cause !== null && reason === 'other'
+            ? [t('alerts.billing.unknownCause', { cause })]
+            : []),
+        ].join(' ')}
+      </p>
+      <p data-slot="billing-next" className="m-0 max-w-prose font-semibold wrap-anywhere">
+        {next.join(' ')}
+      </p>
+    </div>
+  );
+}
+
 /** `elsewhere`: drawn on a page that has no button for the alert, only the way to it. */
 export function BillingAlert({
   alert,
@@ -87,6 +127,7 @@ export function BillingAlert({
   alert: AlertEntry;
   elsewhere?: boolean;
 }) {
+  if (alert.rule === PRICE_RULE) return <PriceDiffers alert={alert} elsewhere={elsewhere} />;
   const rule = billingRule(alert);
   if (rule === null) return null;
   return <Payment alert={alert} rule={rule} elsewhere={elsewhere} />;

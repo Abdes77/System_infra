@@ -310,6 +310,32 @@ describe('a payment without its workspace', () => {
   });
 });
 
+describe('a plan that could not be sold because its price differs', () => {
+  const differs = (params: Record<string, string> = {}, more: Partial<AlertEntry> = {}) =>
+    alertOf('billing_price_differs', {
+      subjectKind: 'platform',
+      subjectId: null,
+      params: { planKey: 'gold', reason: 'archived', ...params },
+      resolvable: true,
+      ...more,
+    });
+
+  it.each(['archived', 'differs', 'missing'])('says why and what to do: %s', async (reason) => {
+    await draw(differs({ reason }));
+    expect(slot('billing-what')).toBe(b(`billing_price_differs.cause.${reason}`, { plan: 'gold' }));
+    expect(slot('billing-next')).toBe(`${b(`billing_price_differs.next.${reason}`)} ${close()}`);
+  });
+
+  it('shows an unknown reason as it came, and says when it was closed', async () => {
+    await draw(differs({ reason: 'sold' }));
+    expect(slot('billing-what')).toBe(
+      `${b('billing_price_differs.cause.other', { plan: 'gold' })} ${b('unknownCause', { cause: 'sold' })}`,
+    );
+    await draw(byStaff(differs()));
+    expect(slot('billing-next')).toBe(b('closedByStaff'));
+  });
+});
+
 describe('an alert about a payment', () => {
   it('shows an unknown state and an unknown reason as they came, and orders no refund', async () => {
     await draw(duplicate({ state: 'brand_new', kind: 'other_way' }));

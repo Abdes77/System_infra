@@ -4550,7 +4550,124 @@
       "defaultPolicy": "Follow the default policy",
       "policiesFailed": "The billing policies could not be loaded.",
       "statusHelp": "A retired plan is not sold any more. A plan that workspaces are on cannot be retired.",
-      "priceNote": "Prices are not shown here: they are kept in Stripe under the plan's key, {{key}}.",
+      "priceNote": "A price is per user. Its amount never changes: for another amount a new price is made and put in use.",
+      "prices": {
+        "title": "Prices",
+        "loading": "Loading the prices…",
+        "failed": "The prices could not be loaded.",
+        "noKey": "No payment key is set on this server, so no price can be made, put in use or stopped here.",
+        "mode": {
+          "live": "Live",
+          "test": "Test mode"
+        },
+        "readOnly": "These prices belong to the other mode. On this server they can only be read.",
+        "price": "{{amount}} {{interval}}, {{tax}}",
+        "interval": {
+          "month": "per month",
+          "year": "per year"
+        },
+        "tax": {
+          "exclusive": "tax is added",
+          "inclusive": "tax is included"
+        },
+        "state": {
+          "making": "Not finished",
+          "ready": "Not in use yet",
+          "in_use": "In use",
+          "stopped": "Stopped"
+        },
+        "check": {
+          "ok": "Matches",
+          "archived": "Archived at Stripe: not sold",
+          "differs": "Differs at Stripe: not sold",
+          "missing": "Unknown to Stripe: not sold",
+          "not_answered": "Stripe did not answer",
+          "notThere": "Not at Stripe yet",
+          "notAsked": "Not asked in this mode"
+        },
+        "column": {
+          "amount": "Amount per user",
+          "interval": "Billed",
+          "tax": "Tax",
+          "seller": "Sold by",
+          "state": "State",
+          "since": "In use since",
+          "tenants": "Companies",
+          "check": "At Stripe",
+          "actions": "Actions"
+        },
+        "today": {
+          "sold": "The plan is sold at today's price: {{price}}.",
+          "takeOver": "Take over this price",
+          "takeOverHelp": "It is stored here as it is and is then the price in use. Nobody pays anything else by that.",
+          "unspecified": "The plan is sold at today's price: {{amount}} {{interval}}. Whether tax is included has to be set at Stripe first.",
+          "zero": "The plan has a price of {{amount}} {{interval}} at Stripe. A price of nothing cannot be taken over, and no other price can be put in use before this one is archived at Stripe.",
+          "none": "The plan has no price at Stripe under its key, {{key}}, and none is in use here: nobody can buy it.",
+          "not_answered": "Stripe did not answer, so it is not known at what price the plan is sold now.",
+          "not_readable": "Stripe has a price under the plan's key, {{key}}, that cannot be shown here, for example one charged by use or with parts of the smallest unit. It cannot be taken over. To put another price in use, archive it at Stripe first."
+        },
+        "noneInUse": "No price is in use: this plan cannot be bought. Companies that have a price keep it.",
+        "unnoted_one": "The column “Companies” leaves out {{count}} more company on this plan, whose price is noted at its next payment.",
+        "unnoted_other": "The column “Companies” leaves out {{count}} more companies on this plan, whose price is noted at their next payment.",
+        "emptyTitle": "No price is stored here yet",
+        "emptyText": "A price made here is seen by nobody until it is put in use.",
+        "make": "Make a price",
+        "use": "Put in use",
+        "stop": "Stop",
+        "finish": "Finish",
+        "actionNamed": "{{action}}: {{price}}",
+        "field": {
+          "currency": "Currency",
+          "choose": "Choose a currency",
+          "amount": "Amount per user",
+          "amountHelp": "As you write it, without a separator for thousands.",
+          "reads": "Reads as {{amount}} per user."
+        },
+        "made": "Made. Nobody sees it until it is put in use.",
+        "stillToday": "The plan is still sold at today's price.",
+        "takenOver": "Taken over and in use: {{price}}. Nobody pays anything else by that.",
+        "used": "Now in use: {{price}}.",
+        "stopped": "Stopped: {{price}}.",
+        "staleAsk": "The prices were changed meanwhile. Nothing was sent again: read the question once more and answer it.",
+        "staleGone": "The prices were changed meanwhile, so the question is closed. Look at the list.",
+        "ask": {
+          "title": "Put this price in use?",
+          "stopTitle": "Stop this price?",
+          "old": "Now: {{price}}.",
+          "noOld": "No price of this currency and interval is in use now.",
+          "new": "New: {{price}}.",
+          "kept_one": "{{count}} company keeps its price.",
+          "kept_other": "{{count}} companies keep their price.",
+          "unnoted_one": "So does {{count}} more company, whose price is noted at its next payment.",
+          "unnoted_other": "So do {{count}} more companies, whose price is noted at their next payment.",
+          "who": "New customers and companies that change to this plan get the new one.",
+          "stopOne": "This price can then not be bought. Companies that have it keep it.",
+          "stopLast": "This plan can then not be bought. Companies that have it keep it."
+        },
+        "issue": {
+          "required": "Fill this in.",
+          "not_exact": "Not an exact amount in {{currency}}: at most {{digits}} decimals, and no separator for thousands.",
+          "not_above_zero": "Give an amount above 0.",
+          "out_of_range": "Give a smaller amount, above 0.",
+          "unknown_currency": "This currency is not known.",
+          "currency_not_supported": "Stripe cannot charge this amount in this currency.",
+          "unknown_price": "This price no longer exists.",
+          "unknown_plan": "This plan no longer exists.",
+          "stale": "Somebody changed this plan or its prices meanwhile. The list shows what is there now. Nothing was sent again: look, then try again.",
+          "take_over_first": "Take over today's price first, so that whoever has it keeps it.",
+          "price_differs": "Nothing was changed: Stripe's price is not what this line says, or it cannot be stored here as it is.",
+          "not_answered": "Stripe did not answer. Nothing was put in use. Try again.",
+          "stripe_refused": "Stripe does not take this price, and will not another time.",
+          "not_ready": "This price is not finished yet. Finish it first.",
+          "other_mode": "This price belongs to the other mode and can only be read here.",
+          "payments_not_set_up": "No payment key is set on this server.",
+          "price_exists": "A price was made with these values already, or this form made one with other values. Close the form and look at the list.",
+          "seen_differs": "Today's price is another one than the page showed. Nothing was taken over: look again.",
+          "taken_over": "Somebody has put a price in use already. Look at the list.",
+          "no_price": "The plan has no price at Stripe that can be taken over.",
+          "tax_unspecified": "Whether tax is included has to be set at Stripe first."
+        }
+      },
       "limits": "Limits",
       "limit": "Limit",
       "value": "Value",
@@ -4771,7 +4888,8 @@
         "rollout": "An upgrade in waves",
         "operation": "Work on the platform",
         "signup": "A paid signup",
-        "payment": "A payment"
+        "payment": "A payment",
+        "plan": "The plan {{plan}}"
       },
       "lastSeen": "Last {{time}}",
       "firstSeen": "First {{time}}",
@@ -4858,6 +4976,10 @@
         "isolation": {
           "link": "Show the last isolation checks",
           "who": "This is settled at the isolation checks, by staff with the permission “{{permission}}”."
+        },
+        "plan": {
+          "link": "Open the plan's prices",
+          "who": "This is settled on the plan's page, by staff with the permission “{{permission}}”."
         }
       },
       "check": {
@@ -4945,6 +5067,20 @@
             "other_subscription": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
             "other_purchase": "See in Stripe who paid, and look first whether they have signed up again and have their workspace. Cancel the subscription of this payment there at once, not at the end of the period. Without a workspace they can sign up again.",
             "other": "See in Stripe who paid and for what. Decide there whether to cancel the subscription and to refund what was paid: both are done at Stripe by hand. If you cancel it, do so at once, not at the end of the period."
+          }
+        },
+        "billing_price_differs": {
+          "cause": {
+            "archived": "Somebody wanted to buy the plan {{plan}} and could not: its price is archived at Stripe. Nobody was charged a wrong amount.",
+            "differs": "Somebody wanted to buy the plan {{plan}} and could not: the price at Stripe is not ours (its currency, tax, interval or amount, or it can also be paid in a second currency). Nobody was charged a wrong amount.",
+            "missing": "Somebody wanted to buy the plan {{plan}} and could not: Stripe does not know its price. Nobody was charged a wrong amount.",
+            "other": "Somebody wanted to buy the plan {{plan}} and could not: the price at Stripe is not what ours says. Nobody was charged a wrong amount."
+          },
+          "next": {
+            "archived": "Activate the price at Stripe again.",
+            "differs": "Take away at Stripe what was added or, where Stripe does not let you, make a new price on the plan's page and put it in use.",
+            "missing": "Check first that the payment key of this server is that of the right account. Only then make a new price on the plan's page and put it in use.",
+            "other": "See on the plan's page what Stripe says of each price."
           }
         },
         "unknownCause": "Reason: {{cause}}.",
