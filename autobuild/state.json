@@ -67,7 +67,8 @@
     },
     "TWS12S07b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TWS12S08": {
       "status": "todo",
@@ -132,5 +133,13 @@
     "TWS12S16"
   ],
   "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
-  "runner_started_at": "2026-12-31T21:56:13Z"
+  "runner_started_at": "2026-12-31T21:56:13Z",
+  "last_failure": {
+    "id": "TWS12S07b",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS12S07b.md) says:\nThe step is built and reviewed on the second machine (claude/final-build-tws12-b, 9ac08457f and 0be565838), but the plan protects packages/server/src/sites/host.ts, a file of TWS1, and the step needs one small seam there: `keptSiteHost(hostname)`, which reads the website of a name that is kept already, without asking the database. Without it the numbers of a website would cost one statement more for every made-up host name. The plan has to name this seam or the step has to do without it.",
+    "log": null,
+    "at": "2027-01-01T07:32:35Z"
+  }
 }

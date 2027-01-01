@@ -678,7 +678,6 @@
         "packages/server/src/sites/store.ts",
         "packages/server/src/sites/serve.ts",
         "packages/server/src/sites/pages.ts",
-        "packages/server/src/sites/host.ts",
         "packages/server/src/sites/domains.ts",
         "packages/server/src/sites/holds.ts",
         "packages/server/src/sites/preview.ts",
