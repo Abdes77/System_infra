@@ -8923,7 +8923,8 @@
       "value_not_stored": "The amounts rest on a field whose formula is worked out only when it is shown, so the invoice cannot be posted. Enter the value itself, or ask somebody who can change the settings to change the field.",
       "vat_check_unavailable": "The VAT number of the buyer could not be checked. Either the EU service gives no answer or does not accept the VAT number of your own company, or the checks of today are used up, or this service is not set up on the server. Try again later, and check the VAT number of your company.",
       "vat_number_invalid": "The VAT number of the buyer was not valid when it was last checked. Correct it if it is wrong. Posting checks it again.",
-      "vat_number_unchecked": "The VAT number of the buyer has not been checked yet. Posting checks it."
+      "vat_number_unchecked": "The VAT number of the buyer has not been checked yet. Posting checks it.",
+      "vat_uncredited": "This gives back all the money of the invoice, but some of its VAT is not credited yet and could not be credited later. Credit all lines that are left together, the discount too."
     },
     "reason": {
       "stale_version": "This was changed in the meantime. Load it again and look at it before you go on.",

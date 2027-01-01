@@ -914,7 +914,7 @@ function moved(
 /**
  * The operational columns of the invoice `row` after a credit of `total`. It is `reversed` when every
  * tax row is used up, or when all of its money is credited: with a discount row, partial credits can
- * reach the total while rows are left whose rest nobody can credit. An invoice of 0 is at its total
+ * reach the total while rows without VAT are left (with VAT left: `vat_uncredited`). An invoice of 0 is at its total
  * from the start, so for it only the first counts.
  */
 function creditedColumns(
