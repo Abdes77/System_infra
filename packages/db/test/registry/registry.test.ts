@@ -23,7 +23,13 @@ import {
   setRegistryClock,
   tenantDatabaseIds,
 } from '../../src/registry.ts';
-import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
+import {
+  credentialAad,
+  loadRoleKeys,
+  loadSecretKeys,
+  type RingKey,
+  sealSecret,
+} from '../../src/seal.ts';
 import { describeFailure } from '../../src/snapshot-fake.ts';
 import { closeConnections } from '../../src/testing.ts';
 import { scrubUrlError, scrubUrlText } from '../../src/url-scrub.ts';
@@ -70,6 +76,8 @@ const madeUrl = (role: string, host: string): { url: string; password: string } 
 let scratch = '';
 let env: Env = {};
 let keys: RingKey[] = [];
+/** The ring of the `dispatch` credentials (TS6BS14d). */
+let queueKeys: RingKey[] = [];
 let migrator: ReturnType<typeof postgres> | undefined;
 /** Every URL and password this file made; none may appear in an error. */
 const secrets: string[] = [];
@@ -79,7 +87,11 @@ secrets.push(envUrlOfE.url, envUrlOfE.password);
 
 let now = 1_000_000;
 
-async function insertCredential(databaseId: string, role: string, ring = keys): Promise<string> {
+async function insertCredential(
+  databaseId: string,
+  role: string,
+  ring = role === 'dispatch' ? queueKeys : keys,
+): Promise<string> {
   const made = madeUrl(role, `${databaseId}-${role}`);
   secrets.push(made.url, made.password);
   const value = sealSecret(made.url, credentialAad(databaseId, role), ring);
@@ -122,10 +134,13 @@ const envIds = (role: DbRole, e: Env): string[] => Object.keys(loadDbEnv(role, e
 beforeAll(async () => {
   scratch = await createScratch(SCRATCH_PREFIX);
   const ring = `k1:${keyText()}`;
+  const queueRing = `k1:${keyText()}`;
   keys = loadSecretKeys({ DATABASE_SECRET_KEYS: ring });
+  queueKeys = loadRoleKeys('dispatch', { DATABASE_DISPATCH_SECRET_KEYS: queueRing });
   env = {
     ...envFor(scratch),
     DATABASE_SECRET_KEYS: ring,
+    DATABASE_DISPATCH_SECRET_KEYS: queueRing,
     [`CLIENT_TENANT_DATABASE_URL_${E.toUpperCase()}`]: envUrlOfE.url,
   };
   migrator = postgres(platformUrlFor('migrator', scratch).toString(), {

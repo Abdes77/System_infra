@@ -7,10 +7,19 @@ import { authDb, platformApi } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { ExperimentError, testKind } from '@erp/server/experiments';
-import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
+import {
+  answerOf,
+  FLEET_STOP_MARGIN_MS,
+  fleetErrorCode,
+  NO_ANSWER,
+  NoAnswer,
+  STOPPED_FOR_BUDGET,
+} from '../fleet/budget.ts';
 import { duePass, type PageState, readCursor } from '../fleet/cursors.ts';
 import { leftOf, paced } from './pace.ts';
 import type { PlatformTickStep } from './tick.ts';
+
+export { answerOf, NO_ANSWER };
 
 type StepContext = Parameters<PlatformTickStep['run']>[0];
 
@@ -24,8 +33,6 @@ const SAVE_EVERY = 100;
 const DAY_SECONDS = 86_400;
 /** What a walk of a day has in each tick, however full it is. */
 const DAILY_LEAST_MS = 50;
-/** A tenant's database that gave no answer after this long does not answer. */
-const ANSWER_MS = 5_000;
 
 /**
  * The kinds whose tests of the platform a step looks at; null: all. All test files share one
@@ -36,26 +43,6 @@ export const kindsOf = ({
   tenantIds,
 }: Pick<StepContext, 'kinds' | 'tenantIds'>): readonly string[] | null =>
   kinds ?? (tenantIds ? [] : null);
-
-/** The code of what `answerOf` waited for in vain. */
-export const NO_ANSWER = 'no_answer';
-/** Something, most of all the database of a tenant, did not answer in time. */
-class NoAnswer extends Error {
-  readonly code = NO_ANSWER;
-}
-
-/** What `read` answers, or `NoAnswer`: a database that hangs must not hold up the whole tick. */
-export async function answerOf<T>(read: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new NoAnswer('no answer')), ANSWER_MS);
-  });
-  try {
-    return await Promise.race([read, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** By cursor: the databases that did not answer in the pass that begins at `start`. */
 const silences = new Map<string, { start: string; databases: Set<string> }>();

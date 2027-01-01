@@ -9,7 +9,8 @@
 //     never closes or restores a tenant of another file. A hold that had to skip a row is tried
 //     again (`holdOthers`). The rows are let go right after;
 //   * `billing_notices_claim` and `billing_notices_claim_region` answer only the file's tenants'
-//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but neither mailed nor asserted).
+//     claims (a claim of another tenant is made in the database, as it would be by any sweep, but
+//     neither mailed nor asserted).
 // What stays shared is the sweep itself: a claim takes the notice from its own file as well, and a run
 // moves the cursor of every file. So a file that sweeps holds `holdSweep` while it does.
 // The sweep's clock only spaces the runs (the cursor `billing.advance`); it starts after the

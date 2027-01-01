@@ -11,8 +11,14 @@
 // the same effective policy decides what a page may name. In a preview (§8.3) that policy is the
 // published one, and a page may also name the fields only the draft has that the preview draws
 // (`hiddenInPreview`). Step TS10AS20: the optional settings listed in `solo-settings.ts` go alone
-// when their field is hidden, and the block stays. Step TUI05S23: `resolveProposed` works out in the
-// browser what a person sees of a proposed draft, over the server's own preview answer.
+// when their field is hidden, and the block stays. Step TUI10S03: what is made of a removed measure
+// or column (`setting-ties.ts`) goes with it, and a block that lost its whole needed list goes.
+// Step TUI10S06b: last, `closePages` (`page-rest.ts`) takes the actions that lead to a page that is
+// not left, the buttons that were only such a way, and the pages of which nothing to see is left.
+// Step TUI10S06d: the slot of a removed element goes with it (the blocks of a tab), and `closePages`
+// takes a print button whose one template the user does not get. Step TUI05S23: `resolveProposed`
+// works out in the browser what a person sees of a proposed draft, over the server's own preview
+// answer.
 import {
   buildAccessPolicy,
   CONFIG_GRANT_KEYS,
@@ -63,9 +69,11 @@ import { effectiveConfig, parseConfigDoc, rolesOf, toSchemaView } from './format
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
 import { withinMember } from './member-policy.ts';
+import { closePages, type TrimmedPage } from './page-rest.ts';
 import { isMemberRole, isPortalRole, type RoleAudience, VIEWS_FEATURE } from './portal.ts';
 import { portalPolicy } from './portal-policy.ts';
 import { PREVIEW_DRAFT_KINDS } from './preview.ts';
+import { pathSettingsOf, settingTiesOf } from './setting-ties.ts';
 import { soloSettingsOf } from './solo-settings.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
@@ -316,6 +324,10 @@ function formulasIn(text: string, member: string | undefined): string[] {
   return out;
 }
 
+/** The names of a formula, each step of a path one of its own; quoted texts have none. */
+const formulaNames = (formula: string): readonly string[] =>
+  formula.replace(FORMULA_TEXT, ' ').match(FORMULA_WORD) ?? [];
+
 /** Whether a string is, or holds (in a path or a text, in any letter case), an id of `hidden`. */
 function holdsHiddenId(text: string, hidden: Hidden): boolean {
   if (hidden.ids.has(text)) return true;
@@ -335,12 +347,9 @@ function holdsHiddenId(text: string, hidden: Hidden): boolean {
 function holdsHidden(text: string, hidden: Hidden, member?: string): boolean {
   if (holdsHiddenId(text, hidden)) return true;
   if (hidden.keys.size === 0) return false;
-  for (const formula of formulasIn(text, member)) {
-    for (const [word] of formula.replace(FORMULA_TEXT, ' ').matchAll(FORMULA_WORD)) {
-      if (hidden.keys.has(word)) return true;
-    }
-  }
-  return false;
+  return formulasIn(text, member).some((formula) =>
+    formulaNames(formula).some((name) => hidden.keys.has(name)),
+  );
 }
 
 /**
@@ -363,6 +372,30 @@ function namesHidden(value: unknown, hidden: Hidden): boolean {
     }
   }
   return false;
+}
+
+const NO_PATHS: ReadonlySet<unknown> = new Set();
+
+/** An own member of a plain object; undefined for any other holder. */
+const ownOf = (holder: unknown, name: string): unknown =>
+  isPlainObject(holder) && Object.hasOwn(holder, name) ? holder[name] : undefined;
+
+/**
+ * §5.9: the arrays in the settings of a block of `type` that are one path through references
+ * (`setting-ties.ts`): cut at a hidden step, a path would lead to another field.
+ */
+function pathsIn(type: string, settings: unknown): ReadonlySet<unknown> {
+  const places = pathSettingsOf(type);
+  if (places.length === 0) return NO_PATHS;
+  const out = new Set<unknown>();
+  for (const { list, member } of places) {
+    const held = list === undefined ? [settings] : ownOf(settings, list);
+    for (const holder of Array.isArray(held) ? held : []) {
+      const path = ownOf(holder, member);
+      if (Array.isArray(path)) out.add(path);
+    }
+  }
+  return out;
 }
 
 /** One open array or object of `prune`, with the members still to look at. */
@@ -389,16 +422,17 @@ class Frame {
  * that holds it, through any objects between. An array that loses every element so removes, in
  * turn, the element of the nearest array around it, and is kept empty when there is none (an
  * optional list such as a form's `defaults` stays valid). An expression goes as a whole when it
- * names one. `GONE` when nothing holds the part, so the
- * caller removes the node or the page. A value that names none is given back as it is. No
+ * names one, and so does each value of `paths` (`pathsIn`). `GONE` when nothing holds the part, so
+ * the caller removes the node or the page. A value that names none is given back as it is. No
  * recursion; the value is not changed.
  */
-function prune(value: unknown, hidden: Hidden): unknown {
+function prune(value: unknown, hidden: Hidden, paths: ReadonlySet<unknown> = NO_PATHS): unknown {
   if (!namesHidden(value, hidden)) return value;
   const open = (v: unknown, key: string, parent: Frame | undefined): unknown => {
     if (typeof v === 'string') {
       return holdsHidden(v, hidden, parent?.array === false ? key : undefined) ? GONE : v;
     }
+    if (paths.has(v)) return namesHidden(v, hidden) ? GONE : v;
     const inArray = parent !== undefined && (parent.array || parent.inArray);
     if (Array.isArray(v)) {
       return new Frame(
@@ -479,43 +513,157 @@ function withoutSolo(type: string, settings: unknown, hidden: Hidden): unknown {
   return out;
 }
 
+/**
+ * §5.9: `kept`, what `prune` gave for the `settings` of a block of `type`, without what is made of
+ * the elements it took (`setting-ties.ts`): each tied setting that names the `key` of a taken
+ * element goes, and what names the key of one that went so, in turn. A string where the object of a
+ * tied setting should stand is read as the value that object would hold: a formula so also goes
+ * when it names the key of a hidden field. `GONE` when `prune` took every element of the list the
+ * block needs. Settings that lost none are given back as they are; neither value is changed.
+ */
+function withoutTied(
+  type: string,
+  stored: unknown,
+  kept: unknown,
+  hidden: Hidden,
+  paths: ReadonlySet<unknown>,
+): unknown {
+  const ties = settingTiesOf(type);
+  if (ties === undefined || !isPlainObject(stored) || !isPlainObject(kept)) return kept;
+  const lost = new Set<string>();
+  const lose = (element: unknown): void => {
+    const key = ownOf(element, 'key');
+    if (typeof key === 'string') lost.add(key);
+  };
+  for (const member of [ties.needed, ...ties.tied.map((t) => t.member)]) {
+    const list = kept === stored ? undefined : ownOf(stored, member);
+    if (!Array.isArray(list)) continue;
+    // An element goes or stays whatever stands beside it, so each is asked alone.
+    const taken = list.filter((x) => (prune([x], hidden, paths) as unknown[]).length === 0);
+    if (member === ties.needed && taken.length > 0 && taken.length === list.length) return GONE;
+    taken.forEach(lose);
+  }
+  /** What goes of each tied member: its elements, or itself. Per member, as a string is no object. */
+  const gone = new Map<string, Set<unknown>>(ties.tied.map((t) => [t.member, new Set()]));
+  /** The elements and objects of tied settings, with their member, by each key they name. */
+  const naming = new Map<string, [string, unknown][]>();
+  for (const { member, names, formula } of ties.tied) {
+    const value = ownOf(kept, member);
+    for (const holder of Array.isArray(value) ? value : [value]) {
+      const name = typeof holder === 'string' ? holder : ownOf(holder, names);
+      if (typeof name !== 'string') continue;
+      // `prune` read the formula of an object; of a string it did not know that it is one.
+      if (formula === true && holdsHidden(name, hidden, 'formula')) gone.get(member)?.add(holder);
+      for (const key of formula === true ? new Set(formulaNames(name)) : [name]) {
+        const holders = naming.get(key);
+        if (holders === undefined) naming.set(key, [[member, holder]]);
+        else holders.push([member, holder]);
+      }
+    }
+  }
+  // `lost` grows while it is read, and a set gives what is added meanwhile: the chain ends itself.
+  for (const key of lost) {
+    for (const [member, holder] of naming.get(key) ?? []) {
+      gone.get(member)?.add(holder);
+      lose(holder);
+    }
+  }
+  if ([...gone.values()].every((holders) => holders.size === 0)) return kept;
+  const out: Record<string, unknown> = { ...kept };
+  for (const [member, holders] of gone) {
+    const value = ownOf(kept, member);
+    if (Array.isArray(value)) out[member] = value.filter((x) => !holders.has(x));
+    else if (holders.has(value)) delete out[member];
+  }
+  return out;
+}
+
+const NO_SLOTS: ReadonlySet<string> = new Set();
+
+/**
+ * §5.9: the slots of a block of `type` that go with the elements `prune` takes from the list it
+ * needs (`slots` of `setting-ties.ts`): those such an element names and no element that stays does.
+ * `kept` is what `prune` gave for `stored`; neither is changed.
+ */
+function slotsTaken(
+  type: string,
+  stored: unknown,
+  kept: unknown,
+  hidden: Hidden,
+  paths: ReadonlySet<unknown>,
+): ReadonlySet<string> {
+  const ties = settingTiesOf(type);
+  if (ties?.slots === undefined || kept === stored) return NO_SLOTS;
+  const list = ownOf(stored, ties.needed);
+  if (!Array.isArray(list)) return NO_SLOTS;
+  const [taken, staying] = [new Set<string>(), new Set<string>()];
+  for (const element of list) {
+    const slot = ownOf(element, ties.slots);
+    if (typeof slot !== 'string') continue;
+    const goes = (prune([element], hidden, paths) as unknown[]).length === 0;
+    (goes ? taken : staying).add(slot);
+  }
+  for (const slot of staying) taken.delete(slot);
+  return taken;
+}
+
 /** The members of a block node that `prune` cleans (§5.9). */
 const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
+
+/** §5.6: whether a block node shows to a person who holds the roles `held`. */
+const nodeShowsTo = ({ roles }: BlockNode, held: ReadonlySet<string>): boolean =>
+  roles === undefined || roles.some((role) => held.has(role));
 
 /**
  * §5.6, §5.9: the block tree of a page as a user sees it. A node whose `roles` name no held role
  * is removed with everything under it (in `children` and in `slots`); so is a node whose
  * `settings`, `on` or `visibleWhen` names a hidden field where no listed optional setting
- * (`withoutSolo`) and no array element (`prune`) can be removed instead. Every kept node is a copy
- * without `roles`, its parts cleaned of hidden ids. Null when the root itself is removed. No
- * recursion, so the depth is of no concern; the stored tree is not changed.
+ * (`withoutSolo`) and no array element (`prune`, a path of `pathsIn` being one part) can be removed
+ * instead, or whose needed list lost every element so (`withoutTied`). Every kept node is a copy
+ * without `roles`, its parts cleaned of hidden ids and, in its settings, of what is made of a
+ * removed element, whose slot goes with everything in it (`slotsTaken`). `lost` says whether a node
+ * was left out, one of such a slot too. Null when the root itself is removed.
+ * No recursion, so the depth is of no concern; the stored tree is not changed.
  */
 export function trimBlocks(
   root: BlockNode,
   held: ReadonlySet<string>,
   hidden: Hidden,
-): BlockNode | null {
+): { root: BlockNode; lost: boolean } | null {
+  /** The slots that go with an element of their node's settings, by the copy of the node. */
+  const taken = new Map<BlockNode, ReadonlySet<string>>();
   const copyOf = (node: BlockNode): BlockNode | null => {
-    if (node.roles !== undefined && !node.roles.some((r) => held.has(r))) return null;
+    if (!nodeShowsTo(node, held)) return null;
     const { roles: _roles, ...rest } = node;
     if (hidden.ids.size === 0) return rest;
     for (const part of NODE_PARTS) {
       if (rest[part] === undefined) continue;
       const value = part === 'settings' ? withoutSolo(node.type, rest[part], hidden) : rest[part];
-      const kept = prune(value, hidden);
+      const paths = part === 'settings' ? pathsIn(node.type, value) : NO_PATHS;
+      const cleaned = prune(value, hidden, paths);
+      const kept =
+        part === 'settings' ? withoutTied(node.type, value, cleaned, hidden, paths) : cleaned;
       if (kept === GONE) return null;
+      if (part === 'settings' && node.slots !== undefined) {
+        const slots = slotsTaken(node.type, value, cleaned, hidden, paths);
+        if (slots.size > 0) taken.set(rest, slots);
+      }
       (rest as Record<string, unknown>)[part] = kept;
     }
     return rest;
   };
   const top = copyOf(root);
   if (top === null) return null;
+  let lost = false;
   const stack: [BlockNode, BlockNode][] = [[root, top]];
   const keep = (list: readonly BlockNode[]): BlockNode[] => {
     const out: BlockNode[] = [];
     for (const node of list) {
       const copy = copyOf(node);
-      if (copy === null) continue;
+      if (copy === null) {
+        lost = true;
+        continue;
+      }
       stack.push([node, copy]);
       out.push(copy);
     }
@@ -525,13 +673,17 @@ export function trimBlocks(
     const [node, copy] = stack.pop() as [BlockNode, BlockNode];
     if (node.children !== undefined) copy.children = keep(node.children);
     if (node.slots !== undefined) {
+      const gone = taken.get(copy) ?? NO_SLOTS;
+      const slots: [string, BlockNode[]][] = [];
+      for (const [name, list] of Object.entries(node.slots)) {
+        if (!gone.has(name)) slots.push([name, keep(list)]);
+        else if (list.length > 0) lost = true;
+      }
       // `Object.fromEntries` defines own members, whatever a slot is named.
-      copy.slots = Object.fromEntries(
-        Object.entries(node.slots).map(([name, list]) => [name, keep(list)]),
-      );
+      copy.slots = Object.fromEntries(slots);
     }
   }
-  return top;
+  return { root: top, lost };
 }
 
 /**
@@ -732,6 +884,9 @@ const storedPages = new WeakMap<ResolvedConfig, () => readonly ResolvedPage[]>()
  * without what names an id of `hidden`. A page whose title, params or vars name one where nothing
  * else can go is dropped, and so is a page whose root is removed by its `roles` or by a hidden
  * field, like a page of another role. For the portal a page without `roles` is dropped (§5.13).
+ * Each with whether it lost a block: what follows from that for the pages is `closePages`.
+ * `reached` are the ids of the pages kept by features, roles and audience, whatever `hidden` took:
+ * those of the pages as stored (`pagesAsStored`), which the print path reads.
  */
 function pagesFor(
   objects: readonly LiveObject[],
@@ -739,17 +894,20 @@ function pagesFor(
   held: ReadonlySet<string>,
   audience: RoleAudience,
   hidden: Hidden,
-): ResolvedPage[] {
-  const out: ResolvedPage[] = [];
+): { pages: TrimmedPage[]; reached: ReadonlySet<string> } {
+  const out: TrimmedPage[] = [];
+  const reached = new Set<string>();
   for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
     if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
-    if (!showsTo(p.body.roles, held, audience)) continue;
+    if (!showsTo(p.body.roles, held, audience) || !nodeShowsTo(p.body.root, held)) continue;
+    reached.add(p.id);
     const head = pageHead(p.body, hidden);
     if (head === null) continue;
-    const root = trimBlocks(p.body.root, held, hidden);
-    if (root !== null) out.push({ id: p.id, key: p.key, ...head, root });
+    const kept = trimBlocks(p.body.root, held, hidden);
+    if (kept === null) continue;
+    out.push({ page: { id: p.id, key: p.key, ...head, root: kept.root }, lost: kept.lost });
   }
-  return out;
+  return { pages: out, reached };
 }
 
 /**
@@ -1246,7 +1404,9 @@ export function resolveProposed(input: ProposedInput): ResolvedConfig {
   }
   // `trimBlocks` and `pageHead` clean only where there is an id to clean: a text the keys clean anyway.
   if (ids.size === 0) for (const key of keys) ids.add(`{= ${key} }`);
-  const pages = pagesFor(objects, features, held, 'members', { ids, keys });
+  const { pages: trimmed, reached } = pagesFor(objects, features, held, 'members', { ids, keys });
+  // §5.6, at its end, as `resolve` does it: no way to a page that is not left, no page left empty.
+  const pages = closePages(trimmed, reached);
 
   const pageIds = new Set(pages.map((p) => p.id));
   const homePageId = [input.openPageId, drawn.homePageId].find(
@@ -1349,7 +1509,14 @@ function resolve(
 
   // §5.4, §5.6, §5.9
   const features = new Set(input.features);
-  const resolvedPages = pagesFor(objects, features, held, audience, hiddenFields);
+  const { pages: trimmed, reached } = pagesFor(objects, features, held, audience, hiddenFields);
+  const trimmedPages = trimmed.map(({ page }) => page);
+
+  // §5.6, at its end: before the home page and the navigation, which name only pages that are left
+  const closed = closePages(trimmed, reached);
+  const untouched =
+    closed.length === trimmedPages.length && closed.every((page, i) => page === trimmedPages[i]);
+  const resolvedPages = untouched ? trimmedPages : closed;
 
   // §5.9: the home page, chosen from the pages that are left
   const keptPageIds = new Set(resolvedPages.map((page) => page.id));
@@ -1379,8 +1546,8 @@ function resolve(
   const pagesStored = (): readonly ResolvedPage[] => {
     stored ??=
       hiddenFields.ids.size === 0
-        ? resolvedPages
-        : pagesFor(objects, features, held, audience, NONE);
+        ? trimmedPages
+        : pagesFor(objects, features, held, audience, NONE).pages.map(({ page }) => page);
     return stored;
   };
 
@@ -1423,7 +1590,8 @@ function resolve(
 
 /**
  * The pages of a result of `resolveConfig` as §5.4 and §5.6 keep them, before §5.9 removed the
- * parts that name a field hidden from the user. Server only, never sent to a browser: the print
+ * parts that name a field hidden from the user and before `closePages`: a page left empty, the
+ * blocks of a tab that went and a button to a page the user does not get are in them. Server only, never sent to a browser: the print
  * path reads its templates here (design part 10, 2.14, 2.15), so a hidden field a template names
  * is still blanked, or refused in strict mode, rather than silently gone. The title a print
  * answer gives is not read here but from the result's `pages` (`titleOfPage` of `@erp/server`).

@@ -43,10 +43,22 @@ import { ruleAllowsIn } from '../portal/link.ts';
 import { newPortalToken, portalTokenHash } from '../portal/session.ts';
 import { readPortalSettings } from '../portal/state.ts';
 import { publishedConfig } from '../role-access.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { unstorableText } from '../storable-text.ts';
 import { impl } from './base.ts';
 import { tenantPortalUrl } from './portal-settings.ts';
 import { labelsOf, readable } from './portal-users.ts';
+
+// Every member with the feature has links of their own.
+registerShellEntries({
+  key: 'portal-links',
+  place: 'settings',
+  labelKey: 'portalSettings:links.menu',
+  icon: 'share-2',
+  opens: { route: '/settings/portal/links' },
+  feature: 'portal.links',
+  order: 73,
+});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `limit` of `portalLinks.list` when the caller gives none. */

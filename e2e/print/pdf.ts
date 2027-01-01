@@ -4,15 +4,18 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 export type PdfReading = { pages: number; text: string[] };
 
-/** The page count and the text of every page (items joined with a space). */
-export async function readPdf(bytes: Uint8Array): Promise<PdfReading> {
-  const task = getDocument({
+const opened = (bytes: Uint8Array) =>
+  getDocument({
     data: new Uint8Array(bytes),
     isEvalSupported: false,
     disableFontFace: true,
     useSystemFonts: false,
     verbosity: 0,
   });
+
+/** The page count and the text of every page (items joined with a space). */
+export async function readPdf(bytes: Uint8Array): Promise<PdfReading> {
+  const task = opened(bytes);
   const doc = await task.promise;
   try {
     const text: string[] = [];
@@ -26,6 +29,39 @@ export async function readPdf(bytes: Uint8Array): Promise<PdfReading> {
       text.push(parts.join(' '));
     }
     return { pages: doc.numPages, text };
+  } finally {
+    await task.destroy();
+  }
+}
+
+/** A piece of text on a page, in points: its two ends from the left edge, its base line from the
+ * bottom edge, and the size of its font. */
+export type PlacedText = { text: string; left: number; right: number; y: number; size: number };
+
+/** The pieces of text of page `n` (from 1) with their places, and the width of the page. */
+export async function placesOf(
+  bytes: Uint8Array,
+  n = 1,
+): Promise<{ width: number; items: PlacedText[] }> {
+  const task = opened(bytes);
+  const doc = await task.promise;
+  try {
+    const page = await doc.getPage(n);
+    const [x0 = 0, , x1 = 0] = page.view;
+    const items: PlacedText[] = [];
+    for (const item of (await page.getTextContent()).items) {
+      if (!('str' in item) || item.str.trim() === '') continue;
+      const [a, b, , , x, y] = item.transform as number[];
+      const left = (x as number) - x0;
+      items.push({
+        text: item.str,
+        left,
+        right: left + item.width,
+        y: y as number,
+        size: Math.hypot(a as number, b as number),
+      });
+    }
+    return { width: x1 - x0, items };
   } finally {
     await task.destroy();
   }

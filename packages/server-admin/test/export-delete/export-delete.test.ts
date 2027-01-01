@@ -87,8 +87,8 @@ const MOVE_NOTES = ['record_type_move_dirty'];
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
-/** Who has a personal layer (part 47): the archive tells nobody of a colleague's. */
-const MEMBERS_OWN = ['personal_users'];
+/** Who has a personal layer, and their own pages (part 47): the archive tells nobody of a colleague's. */
+const MEMBERS_OWN = ['personal_users', 'personal_pages'];
 
 /** Waits until a call waits for the connection `pid`. */
 const somebodyWaitsFor = (pid: unknown) =>
@@ -696,13 +696,14 @@ describe('tenant export and deletion', () => {
       'refuses to export or delete a tenant another region serves, before anything is written: %s',
       async (region) => {
         await inRegion(region);
-        const deletions = `platform.tenant_operations where kind = 'delete' and tenant_id = $1::uuid`;
-        const asked = await platformCount(deletions, far.tenantId);
+        // Of either kind; the runner's part below leaves two in the first round.
+        const operations = 'platform.tenant_operations where tenant_id = $1::uuid';
+        const asked = await platformCount(operations, far.tenantId);
         const refused = await del(owner, far.tenantId, far.subdomain);
         expect(refused.status).toBe(409);
         expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
         // Refused by the procedure itself, not by the runner of an operation it wrote first.
-        expect(await platformCount(deletions, far.tenantId)).toBe(asked);
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
         const archive = await exportOf(owner, far.tenantId);
         expect(archive.status).toBe(409);
         expect(archive.headers.get('content-disposition')).toBeNull();
@@ -715,6 +716,8 @@ describe('tenant export and deletion', () => {
         for (const action of ['tenants.delete', 'tenants.export']) {
           expect(await auditRows(action, far.tenantId)).toEqual([]);
         }
+        // No operation either, which the lifecycle tick would take up.
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
         const subscriptions = 'auth.subscription where reference_id = $1::uuid';
         expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
         // An operation made in another way (a tool, a release from before) ends the same in its runner.

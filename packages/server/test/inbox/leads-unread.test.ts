@@ -6,7 +6,7 @@
 // list. The tenant database and the record store are in-memory stand-ins: the database answers
 // the two queries `listLeads` makes on `tenant.inbox_lead_state`.
 import type { TenantDb } from '@erp/db';
-import type { RecordRow, RecordStore } from '@erp/records';
+import { type ListQuery, QueryLimitError, type RecordRow, type RecordStore } from '@erp/records';
 import { describe, expect, it } from 'vitest';
 import type { InboxBindings } from '../../src/inbox/binding.ts';
 import { listLeads, UNREAD_SCAN_MAX } from '../../src/inbox/leads.ts';
@@ -143,5 +143,20 @@ describe('the unreadOnly page of inbox.leads.list over many state rows', () => {
     );
     expect(none.pages).toEqual([[]]);
     expect(none.perCall).toEqual([UNREAD_SCAN_MAX]);
+  });
+
+  it('is given while the store refuses the sort by time, as when its index fills', async () => {
+    const all = states(3, () => ({ readable: true, channel: 'test' }));
+    const { db, store } = world(all);
+    const limited = {
+      ...store,
+      list: async (query: ListQuery) => {
+        if (query.sort) throw new QueryLimitError('FILTER_INDEX_FILLING', TYPE);
+        return { rows: [], nextCursor: null };
+      },
+    } as unknown as RecordStore;
+    const page = await listLeads(db, limited, bindings, { filter: { unreadOnly: true } });
+    expect(page.items.map((i) => i.row.id)).toEqual(all.map((s) => s.id));
+    await expect(listLeads(db, limited, bindings, {})).rejects.toBeInstanceOf(QueryLimitError);
   });
 });

@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5060 cases, 0 failed; tenant tables covered 168 of 168; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85"
+    "detail": "4982 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85"
   },
   "K2": {
     "value": 100,
@@ -12,31 +12,31 @@
     "detail": "26541 of 26541 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 18240)"
   },
   "K3": {
-    "value": 24.4,
+    "value": 39.5,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 24.4 ms, grouped total 425.1 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 24.4 ms; page 21 p95 23.3 ms; count and money sum by status 425.1 ms; count by month 363 ms; pages found by walk1 231)"
+    "detail": "list p95 39.5 ms, grouped total 664.6 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 39.5 ms; page 21 p95 33.9 ms; count and money sum by status 664.6 ms; count by month 506.7 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5352 requests (60/s over 92 s; A 1483, B 3869; latency p50 9282 ms, p95 13200 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1526 ms; jobs: 1606 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 1016 rows; migrations held to step 4 and applied under load: platform/4320_experiment_policy.sql, platform/4321_experiment_policy_functions.sql, platform/4323_experiment_touch.sql, platform/4325_experiment_applies_checks.sql, platform/4326_experiment_applies_refused_idx.sql, platform/4327_experiment_applies_list_idx.sql, platform/4329_experiment_units_split_idx.sql, platform/4380_experiment_touch_owner.sql, tenant/4322_tenant_experiment_applies.sql, tenant/4324_tenant_experiment_return.sql, tenant/4328_tenant_experiment_applies_checks.sql (release before: main at 2efc83bb8fc9)"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1441, B 3670; latency p50 3966 ms, p95 9683 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1321 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 980 rows; migrations held to step 4 and applied under load: platform/3010_database_versions.sql, platform/3011_database_checks.sql, platform/3012_database_service_guards.sql, platform/3013_database_admin_columns.sql, platform/3014_database_checks_end.sql, platform/3016_database_removed_ref.sql, platform/3115_databases_id_check.sql, tenant/3011_queue_figures.sql (release before: main at 833fdb67bbf2)"
   },
   "K5": {
-    "value": 8.73,
+    "value": 8.08,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 8.73 s end to end, provisioning 1.84 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 8.08 s end to end, provisioning 1.66 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 67.4,
-      "shellKb": 342.57
+      "navP95Ms": 100.8,
+      "shellKb": 341.96
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 67.4 ms (visited 56.6 ms over 60, hovered 67.4 ms over 20, 10 pages); shell 342.57 kB gzip (production build)"
+    "detail": "navigation p95 100.8 ms (visited 86.1 ms over 60, hovered 100.8 ms over 20, 10 pages); shell 341.96 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -804,5 +804,11 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "KUP10": {
+    "value": 33.1,
+    "target": "right, field or type taken away between saving and opening, 500 generated pages: 0 parts outside present rights; personal.pages.get <= 150 ms at p95",
+    "pass": true,
+    "detail": "1000 answers judged (each page with the right away and back), 443 pages with something hidden (hidden 69, noRider 69, createOnly 69, conditional 31, none 69, no field hours 68, no type bike 68), 100 with nothing left: 0 leaks, 0 hidden sorts, 0 missing, 0 failures; personal.pages.get p95 28.9 ms over 500 generated pages, 33.1 ms over 100 calls of a page of 12 blocks (at most 150); sources b70d0cbdcca11e5e"
   }
 }
