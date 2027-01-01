@@ -1461,6 +1461,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 380, Chain E's bundle 6: repairs 19 second piece (customers' domains at a deletion), refunds' display, chain e. Deploy: platform 2091 first, then client project, then both staff processes together
 
 ## Who builds what
 

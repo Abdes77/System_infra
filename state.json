@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T09:11:18.301Z",
+   "beat": "2027-01-01T09:11:41.120Z",
    "slots": 9,
    "read": 1434
   },
@@ -497,6 +497,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 380,
+   "what": "Chain E's bundle 6: repairs 19 second piece (customers' domains at a deletion), refunds' display",
+   "branch": "claude/friendly-knuth-ssi1kl",
+   "chain": "e",
+   "deploy": "platform 2091 first, then client project, then both staff processes together",
+   "at": "2027-01-01T09:11:41.120Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
