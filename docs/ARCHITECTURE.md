@@ -3523,7 +3523,7 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 - The part `sites` of the fleet tick (`sites/part.ts`) empties an e-mail address 90 days after its report and deletes every report after 24 months, open or done, once a day; numbers older than 72 hours once an hour. Batches of 1,000, by the clock of the database; a day or an hour is noted as done only after its last batch.
 - `measured(app)` (`packages/server/src/sites/measures.ts`) stands around the site app in `apps/site/server/index.ts` and hands on the very answer. It counts `requests`, `errors` (status 500 and above), `slow` (over 1 s until the answer begins) and `refused` (the header `x-door` says `refused`, `too_many` or `proof_needed`) in memory, at most 2,000 websites, and starts at most one `platform_api.site_measures_add` in 30 s, at most 500 rows and 1.5 s, which nobody waits for. A failed write is tried once more; what is lost is logged as `sites.measures.lost` with a number. A host is only counted when the gate knows its website (`keptSiteHost`), so made-up hosts cost nothing. `addSiteMeasures` adds from elsewhere (`failed_entries`).
 - `platform.site_measures` (migration `4568`): tenant, website, hour, kind and count; no path, address or host.
-- After the independent review: `slow` is counted for GET and HEAD alone, for how long a sending takes is its sender's (the door waits for a body for seconds); and `add` keeps no count with a kind or an id that `site_measures_add` would refuse, since one such row refuses the whole list of every website of the process.
+- `slow` is counted for GET and HEAD alone, for how long a sending takes is its sender's (the door waits for a body for seconds). `add` keeps no count with a kind or an id that `site_measures_add` would refuse, since one such row refuses the whole list of every website of the process.
 - `packages/server/src/sites/builder.ts` (`setSiteBuilder`, `siteBuilder`) is the seam of the automation that makes websites. What it makes is a version like any other: only a person's yes puts it online.
 
 ## 11. Sign-in, sessions, hand-off
@@ -19139,3 +19139,70 @@ All are set in one place, `registerSites()` of `sites/register.ts` (every proces
 | TWS10 | `siteMode`, `goesOn` for a withdrawal or a cancelling, `recordSiteOutcome`, `eraseSitePerson` (returns nothing), `isActiveSiteAddress` for payments (`tenant-payments/seams.ts`, already filled) |
 | TWS12 | `setRiskCheck`, `flagVersion`, `stopSite`, the row of `site_switch`; clearing a flag and ending a stop are in `packages/server-admin/src/sites` (`clear.ts`, `stop.ts`) |
 | TWS17 | `PART_SOURCES` holds fixed addresses only: a workspace's own host in `form-action` does not fit |
+
+## The staff side of websites (track TWS12)
+
+What staff of the platform see of every company's websites and can do about a bad one. The server of the websites is in "Websites (track TWS1)" above. Operation: `docs/RUNBOOK.md`, "A bad website". Attacks and what is left over: `docs/THREAT_MODEL.md`, "The look at suspicious websites", "Reports of websites by visitors", "The staff side of websites, attacked".
+
+### Permissions and procedures
+
+| Permission | Opens | Seeded roles |
+| --- | --- | --- |
+| `sites.read` | `staff.sites.list`, `get`, `getSwitch`, `reports.list` | `owner`, `support` |
+| `sites.manage` | `stop`, `endStop`, `look`, `clear`, `reports.close`, `build` | `owner` |
+| `sites.switch` | `switch` | `owner` |
+| `sites.mainDomain` | `giveMainDomain` | `owner` |
+
+What each procedure does stands in section 10; the contract is `packages/api-contract-admin/src/sites.ts`, the rules are in `packages/server-admin/src/sites/`. A website is named by tenant **and** site id. What a procedure opens of a company goes through `staffTenantDb`, which writes the row of access into the company's log first.
+
+### Platform tables
+
+Copies and records for staff. Whether a website is shown is never read from any of them. `erp_client` has no right on them and writes through definer functions.
+
+| Table | Holds | Written by | Kept |
+| --- | --- | --- | --- |
+| `site_states` (4566), key `(tenant_id, site_id)` | state, code of a stop, whether a version waits, time of the live yes, how far the night's look is | `site_state_put` (the two copy jobs), `site_look_note` (the nightly look) | as long as the tenant |
+| `site_reports` (4565) | what a visitor reported, and what staff made of it | `site_report_put` (the site app); staff work a report off | the e-mail address 90 days, the report 24 months, open or done |
+| `site_measures` (4568) | numbers by website, hour and kind | `site_measures_add` (the site app) | 72 hours |
+| `site_domains` (4500), two rows | the main domain and its `www.` | `site_domain_give_main` (4567), which `erp_admin` alone may call | until taken off |
+
+Reports, numbers and `site_states` are not in the export a company gets.
+
+### Jobs
+
+| Job | Runs | Does |
+| --- | --- | --- |
+| `sites.state` (`state-job.ts`) | on `site.state.changed` and `site.version.saved` | reads the website as it is then and copies it; of two readings the later one counts |
+| `sites.states` | once a day, when somebody wrote to the company's data | compares every website with its copy and repairs it |
+| `sites.look` (`look-job.ts`) | once a day, in every state of the website and the bill | looks again at what is or can come online: see below |
+| `sites.tell` (`tell-job.ts`) | on `site.stopped`, `site.stop_ended`, `site.version.cleared` | one service mail and one notice to each admin |
+
+`registerServerJobs()` lists them. The part `sites` of the fleet tick (`packages/server-admin/src/sites/part.ts`) does the cleaning of reports and numbers.
+
+### The look and its limit
+
+`siteRisk` (`packages/server/src/sites/risk.ts`) judges a document in code with the lists of `risk-lists.json`: a page that asks for secrets, one that presents itself as a protected brand, a name made to be mistaken, a link to a bad host. No model, network or clock. A finding is a code of its kind and a short hash of what matched, and makes the version wait for staff.
+
+- **At a save and at a yes** for going online the store asks `lookTwice(lookWithin)` (`risk-look.ts`, set by `registerSites()`). A result is kept in the process (2,000) for content, names and lists. What is not kept takes one of 60 places an hour for a website's unsaved documents, or 60 apart from them for its saved ones, counted for all processes in the door's table. A company's looks run one after the other in a process. Over the limit the answer is `rate_limited`; a look that fails twice is `look_unfinished`. In both nothing is saved and nothing goes online. A save also has the store's own limit of 30 a minute in one process, with the same code.
+- **At night** the live version, the one before it, every version with a yes for a test that still holds and every version behind an open private link are looked at, at most 20 documents or 5 seconds a run. Only what was never found in a version before becomes a new flag. A live website that is flagged stays online; staff are told. A failed look flags nothing and is counted.
+- **Before a stop ends** the live version is looked at; a failed look leaves the stop.
+- **A clearing** (`staff.sites.clear`) names the newest flag and writes `staff_cleared`; it holds for that version and moves no pointer.
+
+The lists are a file of the repository: `docs/HOWTO.md`, "Change the lists of the look at websites".
+
+### Reports and numbers
+
+"Report this site" (`/_s/report`), the reports for staff and the numbers of the websites are described in section 10 ("Report this site", "Reports for staff, and the numbers of the websites"). The eight alert rules are in `packages/server-admin/src/sites/alert-rules.ts` and in "The fleet tick, health and alerts". Nothing counts visits yet, so `staff.sites.get` says `visits: null` (track TWS3); nothing counts failed entries (track TWS8, `addSiteMeasures`); `build` answers `automation_missing` until the automation calls `setSiteBuilder` (track TWS4).
+
+### The main domain
+
+`APP_DOMAIN` and `www.` before it, for one website of the owner's own company (`packages/server-admin/src/sites/main-domain.ts`). It is the one exception to D1 of `docs/design/part-45.md` ("A tenant's page must never share an origin, a cookie or a reputation with the app"): `docs/REQUIREMENTS.md` section 3 puts the platform's own website there, and that website is made with the product. No company can request these names: `reserved()` refuses them on every surface. Only `platform_api.site_domain_give_main` gives them, to the one active company whose overrides switch on `staff`. A browser counts the main domain, `app.` and `admin.` as one site: `docs/THREAT_MODEL.md` says what holds them apart.
+
+- The names are connected to the hosting project `site` by hand; the procedure only asks whether they are.
+- **When the company that has them is deleted**, the job `domain-release` ends their two rows and asks the hosting nothing, so the names stay connected and show nothing until staff give them to another website.
+- Like any own name they can also leave the hosting when an admin of that company removes one, or when its DNS entry has been wrong too long.
+- A company that loses the right keeps the names until staff take them off; `sites_main_domain` stands meanwhile.
+
+### Pages
+
+`/sites` (the list and the switch for all; the part "Reports") and `/sites/$tenantId/$siteId` (one website) in `apps/admin/src/routes/sites/`. They are coded pages of the shared staff parts, each with its line in `tools/checks/blocks-first-allow.json`: the staff console has no blocks over staff views yet. Track TBLK12 converts them.
