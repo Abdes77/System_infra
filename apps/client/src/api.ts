@@ -497,8 +497,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   // Another sign-in: what this person left on the device goes, and what is not theirs stays.
   if (answer === 'other') {
     await untilSignedOut(ask, answer, dropKept, async () => {
-      await dropKept(who ? profileOf(who) : '');
-      loadAnew();
+      await dropKept(who ? profileOf(who) : '').finally(loadAnew);
     });
   }
   // First the cover, so that no page of the person asks anew for what is dropped.
