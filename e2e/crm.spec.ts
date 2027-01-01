@@ -96,8 +96,9 @@ test('sales: a company, a contact and a deal; the deal moves on the board; the d
   );
 
   // The sidebar: Today first, then Dashboard; Inbox; Sales with Deals (Board, List), Companies and
-  // Contacts; Tasks; Meetings; Notes; no Settings. The seed switches the features of Inbox and
-  // Meetings on for acme.
+  // Contacts; Tasks; Meetings; Notes; Notifications, whose text goes on with the count of what is
+  // unread; no Settings. The seed switches the features of Inbox, Meetings and Notifications on for
+  // acme.
   await page.goto(url(s.pageId('dashboard')));
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   for (const name of ['Today', 'Dashboard', 'Inbox', 'Tasks', 'Meetings', 'Notes']) {
@@ -110,6 +111,7 @@ test('sales: a company, a contact and a deal; the deal moves on the board; the d
     'Tasks',
     'Meetings',
     'Notes',
+    /^Notifications(\s*\d|$)/,
   ]);
   await sidebar(page).getByText('Sales', { exact: true }).click();
   for (const name of ['Companies', 'Contacts']) {
