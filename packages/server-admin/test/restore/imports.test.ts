@@ -5,7 +5,7 @@
 // swap fails it (`finished_at`, the error `restored`) and deletes its chunks. A finished import is
 // untouched, and another tenant's running import is never seen. One capture (tag
 // `admin-restore-imports`), one dry run and one real run of A, with no replay hook but
-// the product's own `intake.stop` and `knowledge.audience`.
+// the product's own `intake.stop`, `knowledge.audience` and `preparation.erasures`.
 import { type JsonObject, TENANT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
@@ -162,7 +162,11 @@ describe('a tenant restore and the imports of the restore point', () => {
   it(
     'with no hook registered but `intake.stop`: a running or queued import ends failed without chunks; a done one is untouched',
     async () => {
-      expect(restoreReplays().map((h) => h.name)).toEqual(['intake.stop', 'knowledge.audience']);
+      expect(restoreReplays().map((h) => h.name)).toEqual([
+        'intake.stop',
+        'knowledge.audience',
+        'preparation.erasures',
+      ]);
       const dry = await requestRun(
         { tenantId: a.tenantId, at: at.toISOString(), reason: REASON },
         staff.actor(),
@@ -212,6 +216,7 @@ describe('a tenant restore and the imports of the restore point', () => {
         'portal.links.revoke',
         'intake.stop',
         'knowledge.audience',
+        'preparation.erasures',
       ]);
       expect(detail?.imports).toEqual({ stopped: 2 });
 

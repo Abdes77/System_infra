@@ -571,6 +571,7 @@ describe('the guards of the check phase', () => {
     expect(REPLAY_REQUIRED).toEqual({
       erasures: 'privacy.erasures',
       intake_runs: 'intake.stop',
+      preparation_erasures: 'preparation.erasures',
     });
   });
 

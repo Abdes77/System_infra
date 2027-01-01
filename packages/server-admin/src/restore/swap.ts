@@ -736,6 +736,8 @@ function swapChange(
       // 7. The detail: counts and times only.
       const detail: JsonObject = {
         runId: run.id,
+        // The restore point, for the company's own worker: it reads no staff table.
+        at: run.at.toISOString(),
         tables: counts,
         outbox: { setAside: outbox.setAside, byTopic: outbox.byTopic, ...reopened },
         undoAt,

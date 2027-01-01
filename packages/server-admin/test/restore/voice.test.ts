@@ -140,6 +140,7 @@ describe('keeping voice recordings after a tenant restore', () => {
     expect(restoreReplays().map((h) => h.name)).toEqual([
       'intake.stop',
       'knowledge.audience',
+      'preparation.erasures',
       VOICE_KEEP_OFF,
     ]);
     expect(VOICE_KEEP_OFF).toBe('voice.keep_recordings.off');

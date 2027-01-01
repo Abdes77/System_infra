@@ -126,6 +126,8 @@ export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
   erasures: 'privacy.erasures',
   // restore/intake.ts: no import goes on by itself after a restore, nothing staged is previewed.
   intake_runs: 'intake.stop',
+  // restore/preparation-erasures.ts: what was erased after the restore point is erased again.
+  preparation_erasures: 'preparation.erasures',
 });
 
 const NAME = /^[a-z][a-z0-9_]*(?:[.:-][a-z0-9_]+)*$/;

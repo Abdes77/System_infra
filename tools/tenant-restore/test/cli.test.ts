@@ -620,7 +620,7 @@ describe('capture, sweep and the process', () => {
         ],
         { cwd: resolve(import.meta.dirname, '..'), timeout: 60_000 },
       );
-      expect(stdout.trim()).toBe('["intake.stop","knowledge.audience"]');
+      expect(stdout.trim()).toBe('["intake.stop","knowledge.audience","preparation.erasures"]');
     },
     CASE_MS,
   );

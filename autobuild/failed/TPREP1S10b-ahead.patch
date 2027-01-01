@@ -1,0 +1,1181 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 648a285f7f..6de19714cc 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -17597,3 +17597,7 @@ checklist goes, locked or not, whatever else it hangs on and whoever holds it; t
+ was. Both end in the rows `eraseChecklistsCore` writes, which takes a transaction and nothing else: beside the audit row
+ (`why` `erased`, with the reason) and the event `checklist.erased`, a row in `preparation_erasures`, which a restore
+ keeps. The 30 days write no such row: a restore to a day on which the record was there brings its checklist back.
++
++**Jobs that wait** (`putOff` in `jobs/put-off.ts`; after a restore `jobs/after-restore.ts` queues anew what the swap took
++back). While its key is off a job comes again for the same event, so that event keeps its part of the outbox (one day)
++for up to 30 days.
+diff --git a/packages/server/src/jobs/after-restore.ts b/packages/server/src/jobs/after-restore.ts
+new file mode 100644
+index 0000000000..8400c75e96
+--- /dev/null
++++ b/packages/server/src/jobs/after-restore.ts
+@@ -0,0 +1,271 @@
++// The work after a restore of the workspace (docs/design/part-50.md 4, "After a restore" point 2;
++// autobuild/SPEC.md Q50.124). A restore takes back what jobs did after the restore point while their
++// events stay done, and sets aside the events written since. So the company's own worker takes the
++// event the swap raises and, from the state that is there:
++//
++// 1. hands the addresses that were erased since to the matchers, which empty what holds one of them
++//    again. Only this side has the key of their hashes. An erasure whose key is gone can be matched by
++//    nobody: the audit row says how many there are and when they were, and staff erase again;
++// 2. queues jobs anew, line by line. One too many does nothing: each job looks again when it runs, and
++//    asks for its feature key itself.
++//
++// A run takes one page of one line. It queues the jobs of the page and the next page in one change, in
++// which its own event is done too: a run that was killed has done all of it or nothing.
++//
++// It asks for no key, and goes on for an account that does not pay: a removal never waits.
++import type { Change, Json, TenantWriteTx } from '@erp/db';
++import { defineJob, type JobContext, jobByName, jobEvent, onEvent } from '@erp/jobs';
++import { recordsGone, recordTables } from '@erp/records';
++import { type Subject, storedId, subjectsOf } from '../checklists/access.ts';
++import { type Erased, erasuresSince } from '../checklists/restore.ts';
++import { matchesHash } from '../privacy/address-hash.ts';
++import type { ErasureChange } from '../privacy/erasers.ts';
++import { CHECKLISTS_GONE_DAYS, CHECKLISTS_GONE_JOB } from './checklists-gone.ts';
++
++export const AFTER_RESTORE_JOB = 'tenant.restore.after';
++/** The event of the swap (`packages/server-admin/src/restore/swap.ts`), which nobody here may import. */
++export const RESTORE_APPLIED = 'tenant.restore.applied';
++/** The event that says all of it is queued; the payload is `{ at }`, the restore point. */
++export const RESTORE_FOLLOWED = 'tenant.restore.followed';
++/** The actions of the audit rows: one for the start, one for each page. */
++export const AFTER_RESTORE_BEGIN = 'tenant.restore.after';
++export const AFTER_RESTORE_PAGE = 'tenant.restore.requeue';
++
++/** The rows of one page. */
++export const AFTER_RESTORE_ROWS = 500;
++/** The most times of erasures without a key that the audit row names. */
++const TIMES_MAX = 20;
++
++// ---------- the addresses ----------
++
++/**
++ * Empties what holds an erased address, in the change given: it holds its rows in the order of locks of
++ * its module. `erased` answers the latest erasure of an address, or null; its `at` is text, to be
++ * written again as it is. `count` is how many things were emptied.
++ */
++export type AddressMatcher = (
++  c: ErasureChange,
++  erased: (address: string) => Erased | null,
++) => Promise<{ count: number }>;
++
++const KEY = /^[a-z][a-z0-9_]{0,39}$/;
++const matchers = new Map<string, AddressMatcher>();
++
++/** Adds a matcher. Answers what removes it again; a key twice is an error of the code. */
++export function registerAddressMatcher(key: string, matcher: AddressMatcher): () => void {
++  if (!KEY.test(key)) throw new TypeError(`registerAddressMatcher: "${key}" is no key`);
++  if (matchers.has(key)) throw new Error(`registerAddressMatcher: "${key}" is there already`);
++  matchers.set(key, matcher);
++  return () => {
++    if (matchers.get(key) === matcher) matchers.delete(key);
++  };
++}
++
++// ---------- the lines ----------
++
++/** One page of a line. */
++export interface RequeuePage {
++  /** The jobs to queue; `runAt` for one that is not due yet. */
++  jobs: { payload: Json; runAt?: Date }[];
++  /** The key of the last row looked at, after which the next page begins; null when there is none. */
++  next: string | null;
++}
++
++/** What is queued anew for one job. */
++export interface Requeue {
++  job: string;
++  /** The page of at most `limit` rows after the key `after`; `point` is the restore point. */
++  page(tx: TenantWriteTx, after: string | null, limit: number, point: Date): Promise<RequeuePage>;
++}
++
++const lines: Requeue[] = [];
++
++/** Adds a line. Answers what removes it again; a job twice is an error of the code. */
++export function registerRequeue(line: Requeue): () => void {
++  if (lines.some(({ job }) => job === line.job)) {
++    throw new Error(`registerRequeue: "${line.job}" is there already`);
++  }
++  lines.push(line);
++  return () => {
++    const at = lines.indexOf(line);
++    if (at !== -1) lines.splice(at, 1);
++  };
++}
++
++/** The lines in the order they were registered, which is the order they are worked off in. */
++export const requeueLines = (): Requeue[] => [...lines];
++
++/** The jobs that wait (`WAITING_JOBS` of `./put-off.ts`) and have no line: there must be none. */
++export const missingLines = (
++  waiting: readonly string[],
++  has: readonly Pick<Requeue, 'job'>[],
++): string[] => waiting.filter((name) => !has.some(({ job }) => job === name));
++
++// ---------- the job ----------
++
++export interface AfterRestoreOptions {
++  /** The lines; default those registered (tests). */
++  lines?: readonly Requeue[];
++  /** The rows of a page; default 500 (tests). */
++  limit?: number;
++}
++
++const POINT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
++/** The restore point as the event has it, or null when it names none. */
++const pointOf = (at: unknown): string | null =>
++  typeof at === 'string' && POINT.test(at) && !Number.isNaN(Date.parse(at)) ? at : null;
++
++/** What every change of the job has in common. */
++const changeOf = (ctx: JobContext, action: string) => ({
++  actor: ctx.actor,
++  action,
++  object: { kind: 'tenant', id: ctx.tenantId },
++  authorize: async () => {},
++  validate: async () => {},
++});
++
++/** The event of the page of `line` after `after`; of the end when there is no such line. */
++const pageEvent = (at: string, line: Requeue | undefined, after: string | null) =>
++  line === undefined
++    ? { topic: RESTORE_FOLLOWED, payload: { at } }
++    : jobEvent(AFTER_RESTORE_JOB, { at, line: line.job, after });
++
++/** Hands the addresses erased since the point to the matchers; what the audit row says of it. */
++async function matchAddresses(c: ErasureChange, at: string): Promise<{ [key: string]: Json }> {
++  const { tenantId } = c.tx;
++  const all = await erasuresSince(c.tx, 'address', new Date(at));
++  // Which key made the hash is asked before the address is looked at.
++  const keyGone = all.filter(({ key }) => matchesHash(tenantId, '', key) === 'key_gone');
++  const known = all.filter((erased) => !keyGone.includes(erased));
++  const erased = (address: string) =>
++    known.findLast(({ key }) => matchesHash(tenantId, address, key) === true) ?? null;
++  const emptied: Record<string, number> = {};
++  if (known.length > 0) {
++    for (const [key, matcher] of matchers) emptied[key] = (await matcher(c, erased)).count;
++  }
++  return {
++    ...{ addresses: known.length, emptied, keyGone: keyGone.length },
++    keyGoneAt: keyGone.slice(0, TIMES_MAX).map((gone) => gone.at),
++  };
++}
++
++/** The first run, for the event of the swap: the addresses, and the first page is queued. */
++async function begin(ctx: JobContext, at: string | null, all: readonly Requeue[]): Promise<void> {
++  const change: Change<{ [key: string]: Json }> = {
++    ...changeOf(ctx, AFTER_RESTORE_BEGIN),
++    // An event of a build that did not name the point yet: nobody can tell what was later.
++    apply: async (tx) =>
++      at === null
++        ? { at, why: 'no_restore_point' }
++        : { at, ...(await matchAddresses({ tx, actor: ctx.actor }, at)) },
++    audit: (detail) => detail,
++    events: () => [
++      at === null ? { topic: RESTORE_FOLLOWED, payload: { at } } : pageEvent(at, all[0], null),
++    ],
++  };
++  await ctx.commit(change);
++}
++
++/** The handler: the event of the swap, and then its own pages, `{ at, line, after }`. */
++export async function afterRestore(
++  ctx: JobContext,
++  options: AfterRestoreOptions = {},
++): Promise<void> {
++  const payload = ctx.event?.payload;
++  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return;
++  const all = options.lines ?? requeueLines();
++  const at = pointOf(payload.at);
++  if (ctx.event?.topic === RESTORE_APPLIED) return begin(ctx, at, all);
++
++  const after = payload.after ?? null;
++  if (at === null || (after !== null && typeof after !== 'string')) return;
++  const n = all.findIndex(({ job }) => job === payload.line);
++  const line = all[n];
++  // A line of another build: tried again, and among the failed jobs when no build knows it.
++  if (line === undefined) throw new Error(`${AFTER_RESTORE_JOB}: the page names no line`);
++  const change: Change<RequeuePage> = {
++    ...changeOf(ctx, AFTER_RESTORE_PAGE),
++    apply: (tx) => line.page(tx, after, options.limit ?? AFTER_RESTORE_ROWS, new Date(at)),
++    audit: ({ jobs, next }) => ({ at, job: line.job, after, next, queued: jobs.length }),
++    events: ({ jobs, next }) => [
++      ...jobs.map(({ payload: own, runAt }) => jobEvent(line.job, own, { runAt })),
++      pageEvent(at, next === null ? all[n + 1] : line, next),
++    ],
++  };
++  await ctx.commit(change);
++}
++
++/** Defines the job, unless this process knows it already. */
++export function registerAfterRestoreJob(options: AfterRestoreOptions = {}): void {
++  if (jobByName(AFTER_RESTORE_JOB)) return;
++  const job = defineJob({
++    name: AFTER_RESTORE_JOB,
++    queue: 'bulk',
++    feature: 'core',
++    account: 'records',
++    handler: (ctx) => afterRestore(ctx, options),
++  });
++  onEvent(RESTORE_APPLIED, job);
++}
++
++// ---------- the checklists without a record ----------
++
++const keyOf = ({ typeId, id }: Subject) => `${typeId} ${id}`;
++
++/**
++ * The checklists none of whose records is there any more, by id. Each is queued under the record that
++ * was deleted last, for the day its 30 days are over, at once when they are or when no record has a row.
++ * The job takes every checklist of the record it is given, so a page names each record once. The rows
++ * of the records are held, and nothing that comes after them in the order of locks.
++ */
++async function checklistsWithoutRecord(
++  tx: TenantWriteTx,
++  after: string | null,
++  limit: number,
++): Promise<RequeuePage> {
++  const living = recordTables()
++    .map(
++      (table) => `select 1 from ${table} r
++                   where r.tenant_id = $1::uuid and r.id = s.record_id and r.type_id = s.type_id
++                     and r.deleted_at is null`,
++    )
++    .join(' union all ');
++  const rows = await tx.query<{ id: string }>(
++    `select c.id::text as id from tenant.checklists c
++      where c.tenant_id = $1::uuid and ($2::uuid is null or c.id > $2::uuid)
++        and not exists (select 1 from tenant.checklist_subjects s
++                         where s.tenant_id = $1::uuid and s.checklist_id = c.id
++                           and exists (${living}))
++      order by c.id limit $3::int`,
++    [tx.tenantId, storedId(after), limit],
++  );
++  const ids = rows.map(({ id }) => id);
++  const subjects = [...(await subjectsOf(tx, ids)).values()];
++  const records = new Map(subjects.flat().map((subject) => [keyOf(subject), subject]));
++  const gone = await recordsGone(
++    tx,
++    [...records.values()].map(({ typeId, id }) => ({ typeId, recordId: id })),
++  );
++  const deleted = new Map([...records.keys()].map((key, n) => [key, gone[n] ?? null]));
++
++  const jobs = new Map<string, RequeuePage['jobs'][number]>();
++  for (const own of subjects) {
++    const times = own.map((subject) => ({ subject, at: deleted.get(keyOf(subject)) ?? null }));
++    // One came back since the first statement: its next deletion has an event of its own.
++    if (times.some(({ at }) => at === null)) continue;
++    let last: { subject: Subject; at?: Date } | undefined;
++    for (const { subject, at } of times) {
++      const time = at instanceof Date ? at : undefined;
++      if (!last || (time && (!last.at || time > last.at))) last = { subject, at: time };
++    }
++    if (!last) continue;
++    // One millisecond more, as in the job: the database keeps the time finer than a `Date`.
++    const runAt = last.at && new Date(last.at.getTime() + CHECKLISTS_GONE_DAYS * 86_400_000 + 1);
++    jobs.set(keyOf(last.subject), { payload: { ...last.subject }, runAt });
++  }
++  return { jobs: [...jobs.values()], next: ids.length < limit ? null : (ids.at(-1) ?? null) };
++}
++
++// ---------- the lines, one each ----------
++
++registerRequeue({ job: CHECKLISTS_GONE_JOB, page: checklistsWithoutRecord });
+diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
+index fb8213ca68..bcba895155 100644
+--- a/packages/server/src/jobs/index.ts
++++ b/packages/server/src/jobs/index.ts
+@@ -22,6 +22,7 @@ import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
+ import { registerWebhookJobs } from '../webhooks/jobs.ts';
+ import { registerWorkflowJobs } from '../workflows/index.ts';
+ import { SERVER_JOB_ACCOUNTS } from './accounts.ts';
++import { registerAfterRestoreJob } from './after-restore.ts';
+ import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
+ import { registerApiKeysAuditJob } from './api-keys-audit.ts';
+ import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
+@@ -112,6 +113,7 @@ export function registerServerJobs(): void {
+   registerKnowledgeJobs();
+   registerCommentsNotifyJob();
+   registerChecklistsGoneJob();
++  registerAfterRestoreJob();
+   registerFormulaReconcileJob();
+   registerFormulaRecalcJob();
+   registerFormulaRecomputeJob();
+diff --git a/packages/server/src/jobs/put-off.ts b/packages/server/src/jobs/put-off.ts
+new file mode 100644
+index 0000000000..c3b261fead
+--- /dev/null
++++ b/packages/server/src/jobs/put-off.ts
+@@ -0,0 +1,51 @@
++// Work that waits while its feature key is off (docs/design/part-50.md 14; autobuild/SPEC.md Q50.125).
++// The runner records a job as done without running it when the job's own feature is off, and the work
++// would be lost. So a job that must not lose it is defined with the feature `core`, asks for its key
++// itself, and while that is off ends with `putOff`.
++//
++// It waits as the same event: the runner queues the job again for it, nothing is written. So a restore
++// of the workspace to any moment after the event leaves it waiting, and it counts neither as a failure
++// nor as lag. The part of the outbox that holds the event (one day) is kept until the job ends, which
++// is why the waiting has an end.
++import type { JobContext, JobResult } from '@erp/jobs';
++
++/**
++ * The names of the jobs that wait. Each needs a line in `./after-restore.ts`, for a restore takes back
++ * what a job did after the restore point while its event stays done (`missingLines` there).
++ */
++export const WAITING_JOBS: readonly string[] = [];
++
++/** How long work waits for its key. */
++export const PUT_OFF_DAYS = 30;
++
++const HOUR_SECONDS = 3_600;
++const DAY_SECONDS = 86_400;
++
++export interface PutOff {
++  /** Whether there is still something to do; if not, the job ends. */
++  stillToDo(): Promise<boolean>;
++  /** The time a job was queued for, when that is later than its event: the days count from there. */
++  from?: Date;
++}
++
++/**
++ * What a job answers while its key is off: nothing when there is nothing left to do or the 30 days are
++ * over, and the job ends; else to come again for the same event, after an hour during the first day and
++ * after a day from then on. The last wait ends exactly with the 30 days: that run does the work if the
++ * key is on by then, for it does not ask here. `now` is the clock (tests).
++ */
++export async function putOff(
++  ctx: Pick<JobContext, 'job' | 'event'>,
++  { stillToDo, from }: PutOff,
++  now: () => Date = () => new Date(),
++): Promise<JobResult> {
++  // A schedule comes again by itself, so its job has nothing to keep.
++  if (!ctx.event) throw new TypeError(`putOff: the job "${ctx.job}" has no event to wait with`);
++  if (!(await stillToDo())) return;
++  const since = Math.max(ctx.event.createdAt.getTime(), from?.getTime() ?? 0);
++  const waited = (now().getTime() - since) / 1000;
++  const left = Math.ceil(PUT_OFF_DAYS * DAY_SECONDS - waited);
++  if (left <= 0) return;
++  const wait = waited < DAY_SECONDS ? HOUR_SECONDS : DAY_SECONDS;
++  return { again: { afterSeconds: Math.min(wait, left) } };
++}
+diff --git a/packages/server/test/isolation-jobs/checklists.ts b/packages/server/test/isolation-jobs/checklists.ts
+index 560ecf10a5..77216a2195 100644
+--- a/packages/server/test/isolation-jobs/checklists.ts
++++ b/packages/server/test/isolation-jobs/checklists.ts
+@@ -4,6 +4,10 @@
+ // comes at once and removes A's. B's stays as it is, although a statement without the tenant would hit
+ // it; so do B's checklist on B's own record and what the ids of C name. `produced` proves that A's went
+ // and that A's record which is there kept its own.
++//
++// And that of `tenant.restore.after` (TPREP1S10b), on a second such record: the event of a restore of
++// A makes it queue the job above for A's checklist, which then goes; B's stays. A page that begins
++// after an id of B or C looks among A's rows alone.
+ import { newId } from '@erp/db/id';
+ import { asTableOwner } from '../isolation/world.ts';
+ import type { TenantIds } from '../isolation-inputs/types.ts';
+@@ -13,11 +17,14 @@ import type { JobInputs } from './types.ts';
+ const GONE = newId();
+ /** A's checklist on it. */
+ const OF_A = newId();
++/** The same for the job after a restore. */
++const RESTORED = { gone: newId(), ofA: newId() };
+ 
+-/** A checklist like the tenant's first one, on `GONE`. */
++/** A checklist like the tenant's first one, on the record that is gone. */
+ async function seed(
+   t: Pick<TenantIds, 'tenantId' | 'checklistId' | 'sharedTypeId'>,
+   id: string,
++  recordId = GONE,
+ ): Promise<void> {
+   await asTableOwner(
+     t.tenantId,
+@@ -30,10 +37,29 @@ async function seed(
+     t.tenantId,
+     `insert into tenant.checklist_subjects (tenant_id, type_id, record_id, checklist_id)
+      values ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`,
+-    [t.tenantId, t.sharedTypeId, GONE, id],
++    [t.tenantId, t.sharedTypeId, recordId, id],
+   );
+ }
+ 
++/** What hangs on A's record that is there and on `gone`; throws unless only `removed` went. */
++async function leftOn(
++  a: Pick<TenantIds, 'tenantId' | 'checklistId' | 'recordId'>,
++  gone: string,
++  removed: string,
++) {
++  const left = await asTableOwner(
++    a.tenantId,
++    `select checklist_id::text as id, record_id::text as "recordId"
++       from tenant.checklist_subjects where record_id = any($1::uuid[])`,
++    [[gone, a.recordId]],
++  );
++  if (left.some(({ id }) => id === removed)) throw new Error("A's checklist was not removed");
++  if (!left.some(({ id }) => id === a.checklistId)) {
++    throw new Error("the checklist on A's record that is there was removed");
++  }
++  return left;
++}
++
+ export const jobs: JobInputs = {
+   'checklists.subject_gone': {
+     setup: ({ b }) => seed(b, newId()),
+@@ -51,18 +77,26 @@ export const jobs: JobInputs = {
+         subjects.map((payload) => ({ topic, payload })),
+       );
+     },
+-    produced: async ({ a }) => {
+-      const left = await asTableOwner(
+-        a.tenantId,
+-        `select checklist_id::text as id, record_id::text as "recordId"
+-           from tenant.checklist_subjects where record_id = any($1::uuid[])`,
+-        [[GONE, a.recordId]],
+-      );
+-      if (left.some(({ id }) => id === OF_A)) throw new Error("A's checklist was not removed");
+-      if (!left.some(({ id }) => id === a.checklistId)) {
+-        throw new Error("the checklist on A's record that is there was removed");
+-      }
+-      return left;
++    produced: ({ a }) => leftOn(a, GONE, OF_A),
++  },
++  'tenant.restore.after': {
++    setup: ({ b }) => seed(b, newId(), RESTORED.gone),
++    prepare: ({ a }) => seed(a, RESTORED.ofA, RESTORED.gone),
++    events: ({ a, b, c }) => {
++      const at = new Date(Date.now() - 3_600_000).toISOString();
++      const page = (after: string) => ({
++        topic: 'job.tenant.restore.after',
++        payload: { at, line: 'checklists.subject_gone', after },
++      });
++      return [
++        ...[a, b, c].map(({ tenantId }) => ({
++          topic: 'tenant.restore.applied',
++          payload: { at, tenantId },
++        })),
++        page(b.checklistId),
++        page(c.tenantId),
++      ];
+     },
++    produced: ({ a }) => leftOn(a, RESTORED.gone, RESTORED.ofA),
+   },
+ };
+diff --git a/packages/server/test/jobs/after-restore.test.ts b/packages/server/test/jobs/after-restore.test.ts
+new file mode 100644
+index 0000000000..38898a4237
+--- /dev/null
++++ b/packages/server/test/jobs/after-restore.test.ts
+@@ -0,0 +1,422 @@
++// The work after a restore (step TPREP1S10b; docs/design/part-50.md 4, "After a restore" point 2;
++// autobuild/SPEC.md Q50.124 and Q50.125): the addresses that were erased since the restore point, and
++// the jobs that are queued anew, page by page. Here the event of the swap is written by the test; a real
++// swap is packages/server-admin/test/restore/checklists-after-restore.test.ts.
++import { randomBytes } from 'node:crypto';
++import { AUDIT_LOG_SOURCE, commitChange, type Json, OUTBOX_SOURCE } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { defineJob, type JobContext, jobByName, onEvent, subscribersOf } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import type { Subject } from '../../src/checklists/index.ts';
++import type { Erased } from '../../src/checklists/restore.ts';
++import {
++  AFTER_RESTORE_BEGIN,
++  AFTER_RESTORE_JOB,
++  AFTER_RESTORE_PAGE,
++  afterRestore,
++  missingLines,
++  RESTORE_APPLIED,
++  RESTORE_FOLLOWED,
++  type Requeue,
++  registerAddressMatcher,
++  registerAfterRestoreJob,
++  registerRequeue,
++  requeueLines,
++} from '../../src/jobs/after-restore.ts';
++import { CHECKLISTS_GONE_JOB, registerChecklistsGoneJob } from '../../src/jobs/checklists-gone.ts';
++import { WAITING_JOBS } from '../../src/jobs/put-off.ts';
++import { eraseHash } from '../../src/privacy/erasers.ts';
++import { deletedAgo, subjectsIn } from '../checklists/gone-support.ts';
++import { type SaveOffice, saveOffice, trailText } from '../checklists/save-support.ts';
++import { CAR, hangOn, inChange, newDeal, setChecklists, stored } from '../checklists/support.ts';
++import { contextOf } from '../files/jobs-support.ts';
++import { useLocalStore } from '../files/support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++const undo: (() => void)[] = [];
++beforeEach(() => {
++  useLocalStore();
++});
++afterEach(() => {
++  for (const remove of undo.splice(0)) remove();
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  await closeJobsHarness();
++  resetJobs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++/** The restore point of every case. */
++const AT = '2027-03-01T08:00:00.000Z';
++let office: SaveOffice;
++beforeAll(async () => {
++  office = await saveOffice();
++}, 60_000);
++
++/** A context for the event of the swap, or with `topic` absent for a page of the job. */
++function contextFor(payload: Json, topic?: string): JobContext {
++  const ctx = contextOf(AFTER_RESTORE_JOB, office.db, payload);
++  const event = ctx.event as NonNullable<JobContext['event']>;
++  return topic === undefined ? ctx : { ...ctx, event: { ...event, topic } };
++}
++const applied = (payload: Json, lines?: readonly Requeue[]) =>
++  afterRestore(contextFor(payload, RESTORE_APPLIED), { lines });
++const details = async (action: string, tenantId = office.tenantId) =>
++  (
++    await stored<{ detail: Record<string, unknown> }>(
++      tenantId,
++      `select a.detail from ${AUDIT_LOG_SOURCE} a
++        where a.tenant_id = $1::uuid and a.action = $2::text order by a.id`,
++      [action],
++    )
++  ).map(({ detail }) => detail);
++/** The events of a topic, in the order they were written. */
++const eventsOf = async (topic: string, tenantId = office.tenantId) =>
++  (
++    await stored<{ payload: unknown }>(
++      tenantId,
++      `select o.payload from ${OUTBOX_SOURCE} o
++        where o.tenant_id = $1::uuid and o.topic = $2::text order by o.id`,
++      [topic],
++    )
++  ).map(({ payload }) => payload);
++
++describe('the register of lines', () => {
++  it('has one for every job that waits, and a job without one is found', () => {
++    expect(missingLines(WAITING_JOBS, requeueLines())).toEqual([]);
++    expect(missingLines(['a.waits', CHECKLISTS_GONE_JOB, 'b.waits'], requeueLines())).toEqual([
++      'a.waits',
++      'b.waits',
++    ]);
++  });
++
++  it('keeps their order, takes a job once, and lets go of it again', () => {
++    const line: Requeue = { job: 'afterrestore.test', page: async () => ({ jobs: [], next: null }) };
++    const before = requeueLines();
++    const remove = registerRequeue(line);
++    undo.push(remove);
++    expect(requeueLines()).toEqual([...before, line]);
++    expect(() => registerRequeue({ ...line })).toThrow('is there already');
++    remove();
++    remove();
++    expect(requeueLines()).toEqual(before);
++  });
++
++  it('the job goes on without any key of its own, for the event of the swap', () => {
++    resetJobs();
++    registerAfterRestoreJob();
++    registerAfterRestoreJob();
++    const job = jobByName(AFTER_RESTORE_JOB);
++    expect(job).toMatchObject({ queue: 'bulk', feature: 'core', account: 'records' });
++    expect(subscribersOf(RESTORE_APPLIED)).toEqual([job]);
++    resetJobs();
++  });
++});
++
++describe('the event of a restore', () => {
++  it.each<[string, Json]>([
++    ['of before the point was named', { runId: 'r1' }],
++    ['with a point that is no time', { at: 'yesterday' }],
++  ])('%s ends the work, and its audit row says so', async (_, payload) => {
++    const [before, pages] = [
++      (await details(AFTER_RESTORE_BEGIN)).length,
++      (await eventsOf(`job.${AFTER_RESTORE_JOB}`)).length,
++    ];
++    await applied(payload);
++    expect((await details(AFTER_RESTORE_BEGIN)).slice(before)).toEqual([
++      { at: null, why: 'no_restore_point' },
++    ]);
++    expect(await eventsOf(`job.${AFTER_RESTORE_JOB}`)).toHaveLength(pages);
++  });
++
++  it('queues the first page of the first line', async () => {
++    await applied({ at: AT, runId: 'r2' });
++    expect((await eventsOf(`job.${AFTER_RESTORE_JOB}`)).at(-1)).toEqual({
++      at: AT,
++      line: CHECKLISTS_GONE_JOB,
++      after: null,
++    });
++  });
++
++  it('a page that names no line fails, and one that is malformed does nothing', async () => {
++    await expect(
++      afterRestore(contextFor({ at: AT, line: 'no.such.job', after: null })),
++    ).rejects.toThrow('names no line');
++    const before = await details(AFTER_RESTORE_PAGE);
++    await afterRestore(contextFor({ line: CHECKLISTS_GONE_JOB, after: null }));
++    await afterRestore(contextFor({ at: AT, line: CHECKLISTS_GONE_JOB, after: 7 }));
++    await afterRestore(contextFor('text'));
++    expect(await details(AFTER_RESTORE_PAGE)).toEqual(before);
++  });
++});
++
++describe('the addresses erased since the point', () => {
++  const [keyA, keyB] = [randomBytes(32).toString('base64'), randomBytes(32).toString('base64')];
++  const keys = (ring: string) => vi.stubEnv('TENANT_SECRETS_KEYS', ring);
++  const ADDRESS = 'carla.holt@after-restore.test';
++  const GONE = 'dora.lind@after-restore.test';
++  /** Microseconds: a `Date` would cut them off. */
++  const TIMES = {
++    before: '2027-03-01T07:58:59.999999Z',
++    first: '2027-03-01T08:00:01.000001Z',
++    again: '2027-03-02T09:00:00.123456Z',
++    gone: '2027-03-03T10:00:00.654321Z',
++  };
++  const keep = (address: string, at: string) =>
++    stored(
++      office.tenantId,
++      `insert into tenant.preparation_erasures (tenant_id, kind, key, at)
++       values ($1::uuid, 'address', $2::text, $3::timestamptz)`,
++      [eraseHash(office.tenantId, address)?.key, at],
++    );
++  const asked: (Erased | null)[][] = [];
++  const last = async () => (await details(AFTER_RESTORE_BEGIN)).at(-1);
++
++  beforeAll(async () => {
++    keys(`a1:${keyA}`);
++    await keep('early@after-restore.test', TIMES.before);
++    await keep(ADDRESS, TIMES.first);
++    await keep(ADDRESS, TIMES.again);
++    keys(`b1:${keyB}`);
++    await keep(GONE, TIMES.gone);
++    vi.unstubAllEnvs();
++  });
++  beforeEach(() => {
++    asked.length = 0;
++    undo.push(
++      registerAddressMatcher('after_restore_test', async (_, erased) => {
++        const looked = [` ${ADDRESS.toUpperCase()}`, GONE, 'early@after-restore.test', 'x@y.test'];
++        asked.push(looked.map((address) => erased(address)));
++        return { count: 2 };
++      }),
++    );
++  });
++
++  it('a matcher is asked with the latest erasure of an address, its time as it was kept', async () => {
++    keys(`a1:${keyA},b1:${keyB}`);
++    await applied({ at: AT });
++    const key = eraseHash(office.tenantId, ADDRESS)?.key;
++    expect(asked).toEqual([
++      [{ key, at: TIMES.again }, expect.objectContaining({ at: TIMES.gone }), null, null],
++    ]);
++    expect(await last()).toEqual({
++      ...{ at: AT, addresses: 3, emptied: { after_restore_test: 2 }, keyGone: 0, keyGoneAt: [] },
++    });
++  });
++
++  it('an erasure whose key is gone is reported and stops nothing', async () => {
++    keys(`a1:${keyA}`);
++    await applied({ at: AT });
++    expect(asked[0]?.[1]).toBeNull();
++    expect(asked[0]?.[0]).toMatchObject({ at: TIMES.again });
++    expect(await last()).toMatchObject({ addresses: 2, keyGone: 1, keyGoneAt: [TIMES.gone] });
++    expect((await eventsOf(`job.${AFTER_RESTORE_JOB}`)).at(-1)).toMatchObject({ after: null });
++  });
++
++  it('with no key at all none is asked', async () => {
++    keys('');
++    await applied({ at: AT });
++    expect(asked).toEqual([]);
++    expect(await last()).toMatchObject({ addresses: 0, emptied: {}, keyGone: 3 });
++  });
++
++  it('no address stands in a row, an event or the audit log', async () => {
++    const trail = await trailText(office.tenantId);
++    for (const address of [ADDRESS, GONE]) expect(trail).not.toContain(address);
++  });
++
++  it('takes a key once, and no name that is none', () => {
++    const none = async () => ({ count: 0 });
++    expect(() => registerAddressMatcher('after_restore_test', none)).toThrow('is there already');
++    expect(() => registerAddressMatcher('After Restore', none)).toThrow(TypeError);
++  });
++});
++
++describe('the checklists without a record', () => {
++  const line = () => requeueLines().find(({ job }) => job === CHECKLISTS_GONE_JOB) as Requeue;
++  const page = (after: string | null = null, limit = 500) =>
++    inChange(office.callers.owner, ({ tx }) => line().page(tx, after, limit, new Date(AT)));
++  const subjectOf = async (id: string) =>
++    ((await subjectsIn(office.tenantId, id)) as [Subject])[0];
++  const gone = (subject: Subject, ago: string) => deletedAgo(office.tenantId, subject, ago);
++  const DAY_MS = 86_400_000;
++  /** In how many days the page queues the job for this record; undefined when it does not. */
++  const daysFor = (found: Awaited<ReturnType<typeof page>>, { id }: Subject) => {
++    const job = found.jobs.find(({ payload }) => (payload as { id: string }).id === id);
++    return job && (job.runAt === undefined ? 'now' : (job.runAt.getTime() - Date.now()) / DAY_MS);
++  };
++
++  it('are queued for the rest of the 30 days after the latest deletion, under that record', async () => {
++    const { owner } = office.callers;
++    const [one, two, half, lost] = [
++      await office.begin(),
++      await office.begin(),
++      await office.begin(),
++      await office.begin(),
++    ];
++    const car = await subjectOf(one);
++    await gone(car, '10 days');
++    // On two records: the one deleted last counts, whichever comes first by id.
++    const [older, newer] = [await subjectOf(two), await newDeal(owner)];
++    await hangOn(office.tenantId, two, newer);
++    await gone(older, '40 days');
++    await gone(newer, '25 days');
++    // One of its records is there.
++    const there = await newDeal(owner);
++    const away = await subjectOf(half);
++    await hangOn(office.tenantId, half, there);
++    await gone(away, '40 days');
++    // Its record has no row any more, as after the deletion of its type.
++    const nowhere = { typeId: newId(), id: newId() };
++    await stored(
++      office.tenantId,
++      `update tenant.checklist_subjects set type_id = $3::uuid, record_id = $4::uuid
++        where tenant_id = $1::uuid and checklist_id = $2::uuid`,
++      [lost, nowhere.typeId, nowhere.id],
++    );
++
++    const found = await page();
++    expect(found.next).toBeNull();
++    expect(found.jobs).toHaveLength(3);
++    expect(daysFor(found, car)).toBeCloseTo(20, 2);
++    expect(daysFor(found, newer)).toBeCloseTo(5, 2);
++    expect(daysFor(found, nowhere)).toBe('now');
++    expect(found.jobs.map(({ payload }) => payload)).toContainEqual(car);
++
++    // Page by page the same, and the last page is the one that is not full.
++    const pages = [await page(null, 2)];
++    for (let next = pages[0]?.next ?? null; next !== null; next = pages.at(-1)?.next ?? null) {
++      pages.push(await page(next, 2));
++    }
++    expect(pages.map(({ jobs }) => jobs.length)).toEqual([2, 1]);
++    expect(pages.flatMap(({ jobs }) => jobs.map(({ payload }) => payload))).toEqual(
++      found.jobs.map(({ payload }) => payload),
++    );
++  });
++
++  it('the end of the last line is an event of its own, after one page for each line', async () => {
++    const second: Requeue = {
++      job: 'afterrestore.second',
++      page: async (_tx, after, _limit, point) => ({
++        jobs: [{ payload: { after, point: point.toISOString() } }],
++        next: after === null ? 'k1' : null,
++      }),
++    };
++    const lines = [line(), second];
++    await applied({ at: AT }, lines);
++    const seen: unknown[] = [];
++    for (;;) {
++      const next = (await eventsOf(`job.${AFTER_RESTORE_JOB}`)).at(-1) as Json;
++      if (JSON.stringify(next) === JSON.stringify(seen.at(-1))) break;
++      seen.push(next);
++      await afterRestore(contextFor(next), { lines });
++    }
++    expect(seen).toEqual([
++      { at: AT, line: CHECKLISTS_GONE_JOB, after: null },
++      { at: AT, line: 'afterrestore.second', after: null },
++      { at: AT, line: 'afterrestore.second', after: 'k1' },
++    ]);
++    expect(await eventsOf('job.afterrestore.second')).toEqual([
++      { after: null, point: AT },
++      { after: 'k1', point: AT },
++    ]);
++    expect((await eventsOf(RESTORE_FOLLOWED)).at(-1)).toEqual({ at: AT });
++    expect((await details(AFTER_RESTORE_PAGE)).at(-1)).toEqual({
++      ...{ at: AT, job: 'afterrestore.second', after: 'k1', next: null, queued: 1 },
++    });
++  });
++});
++
++it('1,200 checklists without a record are queued in three pages, each run killed twice, and all go', async () => {
++  const own = await saveOffice();
++  const { tenantId } = own;
++  // One that stays, on a record that is there; the others are like it, three to a record without a
++  // row, so that a record stands across the border of two pages.
++  const stays = await own.begin();
++  const ids = Array.from({ length: 1_200 }, () => newId()).toSorted();
++  const records = Array.from({ length: 400 }, () => newId());
++  await stored(
++    tenantId,
++    `with made as (
++       insert into tenant.checklists (tenant_id, id, template_version_id, title)
++       select c.tenant_id, n.id, c.template_version_id, c.title
++         from tenant.checklists c, unnest($3::uuid[]) as n(id)
++        where c.tenant_id = $1::uuid and c.id = $2::uuid returning id)
++     insert into tenant.checklist_subjects (tenant_id, type_id, record_id, checklist_id)
++     select $1::uuid, $4::uuid, n.record_id, n.id
++       from unnest($3::uuid[], $5::uuid[]) as n(id, record_id) join made using (id)`,
++    [stays, ids, CAR, ids.map((_, n) => records[Math.floor(n / 3)])],
++  );
++
++  resetJobs();
++  registerChecklistsGoneJob();
++  // The first run of each event is cut off inside its change, the second right after it.
++  const killed = new Error('killed');
++  const job = defineJob({
++    name: AFTER_RESTORE_JOB,
++    queue: 'bulk',
++    feature: 'core',
++    account: 'records',
++    handler: async (ctx) => {
++      await afterRestore({
++        ...ctx,
++        commit: (change) =>
++          ctx.commit({
++            ...change,
++            apply: async (tx) => {
++              const result = await change.apply(tx);
++              if (ctx.attempt === 1) throw killed;
++              return result;
++            },
++          }),
++      });
++      if (ctx.attempt === 2) throw killed;
++    },
++  });
++  onEvent(RESTORE_APPLIED, job);
++  // A removal does not wait for the key.
++  await setChecklists(tenantId, false);
++  await commitChange(own.db, {
++    actor: { userId: null, staffId: null, requestId: 'after-restore-test' },
++    action: 'after_restore_test.applied',
++    object: { kind: 'test', id: tenantId },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async () => null,
++    audit: () => ({}),
++    events: () => [{ topic: RESTORE_APPLIED, payload: { at: AT } }],
++  });
++  const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
++
++  // Once each: the start and three pages.
++  const outcomes = new Map<string | null, string[]>();
++  for (const { job: name, ref, outcome } of ran) {
++    if (name === AFTER_RESTORE_JOB) outcomes.set(ref, [...(outcomes.get(ref) ?? []), outcome]);
++  }
++  expect([...outcomes.values()]).toEqual(Array(4).fill(['failed', 'failed', 'skipped']));
++  const at = (n: number) => ids[n - 1];
++  expect(await details(AFTER_RESTORE_PAGE, tenantId)).toEqual(
++    [
++      { after: null, next: at(500), queued: 167 },
++      { after: at(500), next: at(1_000), queued: 168 },
++      { after: at(1_000), next: null, queued: 67 },
++    ].map((page) => ({ at: AT, job: CHECKLISTS_GONE_JOB, ...page })),
++  );
++  expect(await eventsOf(RESTORE_FOLLOWED, tenantId)).toEqual([{ at: AT }]);
++
++  // The two records on a border were queued twice, whose second run found nothing to do.
++  const queued = (await eventsOf(`job.${CHECKLISTS_GONE_JOB}`, tenantId)) as Subject[];
++  expect([queued.length, new Set(queued.map(({ id }) => id)).size]).toEqual([402, 400]);
++  const left = await stored<{ id: string }>(
++    tenantId,
++    'select id::text as id from tenant.checklists where tenant_id = $1::uuid',
++  );
++  expect(left).toEqual([{ id: stays }]);
++  const removed = (await details('checklist.remove', tenantId)).map((d) => String(d.checklistId));
++  expect(removed.toSorted()).toEqual(ids);
++}, 180_000);
+diff --git a/packages/server/test/jobs/put-off.test.ts b/packages/server/test/jobs/put-off.test.ts
+new file mode 100644
+index 0000000000..9d1777ce96
+--- /dev/null
++++ b/packages/server/test/jobs/put-off.test.ts
+@@ -0,0 +1,196 @@
++// `putOff` (step TPREP1S10b; docs/design/part-50.md 14; autobuild/SPEC.md Q50.125): a job whose feature
++// key is off waits with its event and loses nothing. The times alone first, with the clock of the test;
++// then a job of the test through the real dispatcher and runner on a scratch queue, with a real key.
++// That a restore leaves such an event waiting is
++// packages/server-admin/test/restore/checklists-after-restore.test.ts.
++import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE, platformApi, type TenantDb } from '@erp/db';
++import {
++  closeConnections,
++  createTestTenant,
++  type ScratchQueue,
++  scratchQueue,
++  withConn,
++} from '@erp/db/testing';
++import { defineJob, type JobResult, rebuildPointers } from '@erp/jobs';
++import { resetJobs } from '@erp/jobs/testing';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { putOff } from '../../src/jobs/put-off.ts';
++import { CHECKLISTS_FEATURE, setChecklists, stored } from '../checklists/support.ts';
++import { contextOf, corePlan } from '../files/jobs-support.ts';
++import { marked, type WaitingJob, waitingJob } from './waiting-support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++afterAll(async () => {
++  resetJobs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++const HOUR = 3_600;
++const DAY = 86_400;
++const START = new Date('2026-05-06T07:08:09.123Z');
++const later = (seconds: number, than = START) => new Date(than.getTime() + seconds * 1000);
++
++describe('the times', () => {
++  const nowhere = { tenantId: 'none' } as unknown as TenantDb;
++  const ctx = contextOf('putofftest.times', nowhere, {}, { createdAt: START });
++  /** What the job answers `seconds` after its event. */
++  const after = (seconds: number, from?: Date, still = true): Promise<JobResult> =>
++    putOff(ctx, { stillToDo: async () => still, from }, () => later(seconds));
++  const again = (afterSeconds: number) => ({ again: { afterSeconds } });
++
++  it('an hour during the first day, then a day, and the last wait ends with the 30 days', async () => {
++    for (const seconds of [0, HOUR, DAY - 1]) expect(await after(seconds)).toEqual(again(HOUR));
++    for (const seconds of [DAY, 2 * DAY, 29 * DAY]) {
++      expect(await after(seconds)).toEqual(again(DAY));
++    }
++    expect(await after(29.5 * DAY)).toEqual(again(DAY / 2));
++    // Never early: a run a moment before the end comes once more.
++    expect(await after(30 * DAY - 0.4)).toEqual(again(1));
++    for (const seconds of [30 * DAY, 45 * DAY]) expect(await after(seconds)).toBeUndefined();
++  });
++
++  it('count from the time it was queued for, when that is the later one', async () => {
++    const from = later(10 * DAY);
++    expect(await after(10 * DAY + HOUR, from)).toEqual(again(HOUR));
++    expect(await after(39.5 * DAY, from)).toEqual(again(DAY / 2));
++    expect(await after(40 * DAY, from)).toBeUndefined();
++    expect(await after(29.5 * DAY, later(-10 * DAY))).toEqual(again(DAY / 2));
++  });
++
++  it('do not matter when nothing is left to do', async () => {
++    expect(await after(HOUR, undefined, false)).toBeUndefined();
++  });
++
++  it('need an event to wait with', async () => {
++    const scheduled = contextOf('putofftest.times', nowhere, undefined);
++    await expect(putOff(scheduled, { stillToDo: async () => true })).rejects.toThrow(TypeError);
++  });
++});
++
++describe('a job whose key is off', () => {
++  const JOB = 'putofftest.work';
++  const WORKED = 'putofftest.worked';
++  let scratch: ScratchQueue;
++  let tenantId: string;
++  let job: WaitingJob;
++  /** What the job of the case is told, and how often its handler ran. */
++  let left = true;
++  let clock: (() => Date) | undefined;
++  let runs = 0;
++
++  beforeAll(async () => {
++    resetJobs();
++    defineJob({
++      name: JOB,
++      queue: 'bulk',
++      feature: 'core',
++      account: 'records',
++      handler: async (ctx) => {
++        runs += 1;
++        const runtime = await platformApi().tenant_runtime(ctx.tenantId);
++        if (!runtime?.features.includes(CHECKLISTS_FEATURE)) {
++          return putOff(ctx, { stillToDo: async () => left }, clock);
++        }
++        await ctx.commit(marked(ctx.tenantId, WORKED));
++      },
++    });
++    scratch = await scratchQueue({ retryDelay: 0 });
++  }, 60_000);
++  afterAll(() => scratch?.drop());
++
++  beforeEach(async () => {
++    left = true;
++    clock = undefined;
++    runs = 0;
++    ({ tenantId } = await createTestTenant({ planKey: await corePlan('putoff') }));
++    await setChecklists(tenantId, false);
++    job = waitingJob(scratch, tenantId, JOB);
++  });
++
++  const switchOn = () => setChecklists(tenantId, true);
++  const count = async (sql: string, params: unknown[] = []) =>
++    (await stored<{ n: number }>(tenantId, `select count(*)::int as n from ${sql}`, params))[0]?.n;
++  /** How many rows the outbox has: one more would be one that the waiting wrote. */
++  const outbox = () => count(`${OUTBOX_SOURCE} o where o.tenant_id = $1::uuid`);
++  /** How often the work was done. */
++  const worked = () =>
++    count(`${AUDIT_LOG_SOURCE} a where a.tenant_id = $1::uuid and a.action = $2::text`, [WORKED]);
++
++  it('waits with the same event: nothing is written, and it is neither a failure nor lag', async () => {
++    const ref = await job.raise();
++    const before = await outbox();
++    for (const n of [0, 1, 2]) {
++      expect(await job.runNext()).toMatchObject({ outcome: 'again', data: { ref, n } });
++      expect(await job.waiting()).toEqual([{ n: n + 1, seconds: expect.closeTo(HOUR, -2) }]);
++    }
++    expect(await job.events()).toEqual([{ id: ref, done: false }]);
++    expect(await outbox()).toBe(before);
++    expect([runs, await worked()]).toEqual([3, 0]);
++    // What readiness counts: pointers whose time has come, and failures.
++    const [counted] = await withConn('dispatch', 'tenant', (c) =>
++      c.query(
++        `select (select count(*)::int from jobs.due where tenant_id = $1::uuid
++                    and topic = $2::text) as due,
++                (select count(*)::int from jobs.failures where tenant_id = $1::uuid) as failures`,
++        [tenantId, `job.${JOB}`],
++      ),
++    );
++    expect(counted).toEqual({ due: 0, failures: 0 });
++  });
++
++  it('does its work once when it is switched on', async () => {
++    const ref = await job.raise();
++    await job.runNext();
++    await switchOn();
++    expect(await job.runNext()).toMatchObject({ outcome: 'done', data: { ref, n: 1 } });
++    expect(await worked()).toBe(1);
++    expect(await job.events()).toEqual([{ id: ref, done: true }]);
++    expect(await job.waiting()).toEqual([]);
++  });
++
++  it('ends when nothing is left to do', async () => {
++    const ref = await job.raise();
++    await job.runNext();
++    left = false;
++    expect((await job.runNext()).outcome).toBe('done');
++    expect(await job.events()).toEqual([{ id: ref, done: true }]);
++    expect([await job.waiting(), await worked()]).toEqual([[], 0]);
++  });
++
++  it.each([
++    ['on', 1],
++    ['off', 0],
++  ] as const)('on the last day, key %s: worked %i times, and it ends', async (key, times) => {
++    const ref = await job.raise();
++    clock = () => new Date(Date.now() + 29.5 * DAY * 1000);
++    await job.runNext();
++    expect(await job.waiting()).toEqual([{ n: 1, seconds: expect.closeTo(DAY / 2, -2) }]);
++    clock = () => new Date(Date.now() + 30 * DAY * 1000);
++    if (key === 'on') await switchOn();
++    expect((await job.runNext()).outcome).toBe('done');
++    expect(await worked()).toBe(times);
++    expect(await job.events()).toEqual([{ id: ref, done: true }]);
++    expect(await job.waiting()).toEqual([]);
++  });
++
++  it('started a second time by a rebuild beside the old chain, it still does its work once', async () => {
++    const ref = await job.raise();
++    await job.runNext();
++    await job.runNext();
++    expect((await job.waiting()).map(({ n }) => n)).toEqual([2]);
++    // As after the loss of the queue: the event is pending, so it begins again from 0.
++    await rebuildPointers({ tenantId });
++    await job.dispatch();
++    expect((await job.waiting()).map(({ n }) => n)).toEqual([0, 2]);
++    await switchOn();
++    const both = [await job.runNext(), await job.runNext()];
++    expect(both.map(({ outcome }) => outcome)).toEqual(['done', 'skipped']);
++    expect(both.map(({ data }) => data.n).toSorted()).toEqual([0, 2]);
++    expect(both.map(({ data }) => data.ref)).toEqual([ref, ref]);
++    // Two while it was off and one with the key; the other chain found the event done.
++    expect([runs, await worked()]).toEqual([3, 1]);
++    expect(await job.waiting()).toEqual([]);
++  });
++});
+diff --git a/packages/server/test/jobs/waiting-support.ts b/packages/server/test/jobs/waiting-support.ts
+new file mode 100644
+index 0000000000..9edea8958d
+--- /dev/null
++++ b/packages/server/test/jobs/waiting-support.ts
+@@ -0,0 +1,78 @@
++// Test support of jobs that wait (step TPREP1S10b): one job of one tenant on a scratch queue, whose
++// waiting runs are looked at and let come without waiting for their time.
++import { type Change, commitChange, getTenantDb, OUTBOX_SOURCE } from '@erp/db';
++import type { QueueJob, QueueJobData } from '@erp/db/queue';
++import { pollUntil, type ScratchQueue, withConn } from '@erp/db/testing';
++import { dispatchOnce, jobEvent, type RunOutcome, runJob } from '@erp/jobs';
++import { stored } from '../checklists/support.ts';
++
++/** A change that writes nothing of its own: its audit row and one event say that it was made. */
++export const marked = (tenantId: string, action: string, topic = action): Change<null> => ({
++  actor: { userId: null, staffId: null, requestId: 'waiting-job-test' },
++  action,
++  object: { kind: 'test', id: tenantId },
++  authorize: async () => {},
++  validate: async () => {},
++  apply: async () => null,
++  audit: () => ({}),
++  events: () => [{ topic, payload: {} }],
++});
++
++export interface WaitingJob {
++  /** Brings the events that are due to the queue. */
++  dispatch(): Promise<unknown>;
++  /** Raises an event of the job and brings it to the queue; answers its id. */
++  raise(): Promise<string>;
++  /** Every event of the job. */
++  events(): Promise<{ id: string; done: boolean }[]>;
++  /** The runs that wait: the number of each, and in how many seconds it comes. */
++  waiting(): Promise<{ n: number; seconds: number }[]>;
++  /** Lets the time of every waiting run come, and runs one. */
++  runNext(): Promise<{ outcome: RunOutcome; data: QueueJobData }>;
++}
++
++export function waitingJob(scratch: ScratchQueue, tenantId: string, job: string): WaitingJob {
++  const topic = jobEvent(job, {}).topic;
++  const dispatch = () => dispatchOnce(scratch.queue, { tenantIds: [tenantId], workerIds: [] });
++  const events = () =>
++    stored<{ id: string; done: boolean }>(
++      tenantId,
++      `select o.id::text as id, o.processed_at is not null as done from ${OUTBOX_SOURCE} o
++        where o.tenant_id = $1::uuid and o.topic = $2::text order by o.id`,
++      [topic],
++    );
++  return {
++    dispatch,
++    events,
++    raise: async () => {
++      await commitChange(getTenantDb(tenantId), marked(tenantId, 'waiting_test.raise', topic));
++      await dispatch();
++      return String((await events()).at(-1)?.id);
++    },
++    waiting: () =>
++      withConn('migrator', 'tenant', (c) =>
++        c.query<{ n: number; seconds: number }>(
++          `select (data ->> 'n')::int as n,
++                  extract(epoch from start_after - now())::float8 as seconds
++             from ${scratch.schema}.job
++            where data ->> 'job' = $1 and data ->> 'tenantId' = $2 and state = 'created'
++            order by 1`,
++          [job, tenantId],
++        ),
++      ),
++    runNext: async () => {
++      await withConn('migrator', 'tenant', (c) =>
++        c.query(
++          `update ${scratch.schema}.job set start_after = now()
++            where data ->> 'job' = $1 and data ->> 'tenantId' = $2 and state = 'created'`,
++          [job, tenantId],
++        ),
++      );
++      const fetched = await pollUntil<QueueJob>(
++        async () => (await scratch.queue.fetch('bulk', { tenantIds: [tenantId] }))[0],
++      );
++      const outcome = await runJob(fetched, { queue: scratch.queue });
++      return { outcome, data: fetched.data as QueueJobData };
++    },
++  };
++}

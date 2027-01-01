@@ -4,6 +4,46 @@
 
 A job of a module that is switched off can wait up to 30 days instead of being lost, and after a tenant restore the company's own worker queues anew what the swap took back. Both are small general pieces with a list to which later tracks add one line.
 
+## Begin here: an INCOMPLETE draft exists, nothing of it was ever run
+
+Another agent wrote this step ahead by reading only, on S10 as built, and was stopped by the pause of 1 January 2027: `git apply --3way autobuild/failed/TPREP1S10b-ahead.patch`. **Missing: the whole of `packages/server-admin/test/restore/checklists-after-restore.test.ts`.** Read the draft against this brief and the design, repair it, write what is missing, run everything the brief names, and judge its decisions (an extra event `tenant.restore.followed`; the job names the account `records` itself, no line in `accounts.ts`; `page` also gets the restore point): those you keep become `Decision:` lines. The code in the tree wins.
+
+Its notes, as written then:
+
+> ## Written
+> - `packages/server/src/jobs/put-off.ts` (`putOff`, `WAITING_JOBS`, empty) and `after-restore.ts` (job `tenant.restore.after`, both registers, `missingLines`, the line for `checklists.subject_gone`); two lines in `jobs/index.ts`.
+> - Tests in `packages/server/test/jobs/`: `put-off.test.ts`, `after-restore.test.ts`, helper `waiting-support.ts`.
+> - The K1 case in `packages/server/test/isolation-jobs/checklists.ts`; the line in `docs/ARCHITECTURE.md`.
+>
+> ### Missing
+> - The whole file `packages/server-admin/test/restore/checklists-after-restore.test.ts`, with these cases:
+>   - a real swap, its event with `at` delivered to the worker: what went for its age after the point comes back and is removed again, with the key of the checklists off; a record deleted 10 days ago is queued for 20 more days; a checklist on a living record stays;
+>   - a job put off before the point, restored to before its last wait, then switched on: still done, once;
+>   - `RESTORE_APPLIED` equals `APPLIED_ACTION` of `swap.ts` (the server cannot import it, so only this test ties them).
+> - Pattern: `preparation-erasures.test.ts` there, with an own tag (`admin-restore-gone`), and `waiting-support.ts` on a scratch queue. Date the waiting event back to before the capture's time, or the swap sets it aside.
+>
+> ### Decisions where the brief is open
+> - No line in `accounts.ts`: that list is for jobs from before `defineJob` took `account`; this one names `records` itself.
+> - `page` gets a fourth argument, the restore point, for later lines. `putOff` gets a third, the clock (tests).
+> - `putOff` throws without an event: a scheduled job comes again by itself.
+> - A change needs an event, so the end raises `tenant.restore.followed` `{ at }`; nobody takes it.
+> - Audit: `tenant.restore.after` for the start (counts, and up to 20 times of erasures whose key is gone), `tenant.restore.requeue` per page.
+> - All matchers run in the first change, each with a function `address -> latest erasure or null`.
+> - A page names a record once; one across a page border is queued twice, and its second run does nothing.
+> - A page with an unknown line throws: retried, then among the failed jobs.
+>
+> ### Doubts
+> - Types, formatting and every test are unchecked. The test of 1,200 has a limit of 180 s; its real time is unknown.
+> - It expects failed, failed, skipped per event, which relies on the retry without delay of the test queue.
+> - All matchers in one transaction may become long once TPREP2 and later tracks add some.
+> - The checks `assistant-actions` and `log-tables` were only read; I expect no entry is needed.
+>
+> ### To run (after writing the missing file)
+> - `pnpm test packages/server/test/jobs packages/server/test/isolation/jobs.test.ts packages/server/test/checklists/gone.test.ts packages/server-admin/test/restore/checklists-after-restore.test.ts packages/db/test/queue-tables.test.ts`
+> - `node tools/verify.mjs --only typecheck`, then `lint`, then `check`
+> - `node autobuild/steps/tprep1-checks.mjs verify TPREP1S10b`, then `wait`
+> - K1 (`C prune` first, then `kpi:k1`), then the count baseline
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; `docs/design/part-50.md` section 14 ("Taking a key away …" to "Jobs queued for later …"), section 4 "After a restore" point 2; `autobuild/SPEC.md` Q50.124 (from "The handler of that event"), Q50.125, and row TPREP1S09 from "a test job that waits"

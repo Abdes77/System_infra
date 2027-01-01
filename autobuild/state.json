@@ -4,7 +4,14 @@
   "started_at": "2026-12-29T22:06:08Z",
   "runner": "016RdqYj3GWF94hDmHRrCwKB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPREP1S10",
+    "phase": "build",
+    "attempt": 1,
+    "base": "54172f03bc4d6da38c811f9d47fa18caf85247ad",
+    "issued": true,
+    "issued_at": "2027-01-01T02:11:13Z"
+  },
   "steps": {
     "TPREP1S01": {
       "status": "done",
@@ -81,7 +88,7 @@
     },
     "TPREP1S10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPREP1S10b": {
       "status": "todo",
@@ -159,5 +166,5 @@
   "watchdog": "trig_011UpK8qmBZHKhEHoW9q6vU3",
   "runner_started_at": "2026-12-29T22:06:12Z",
   "taken_over_at": "2026-12-31T13:21:51Z",
-  "reason": "between S09 and S10: briefs"
+  "reason": "order 1343: paused until 5 or 7 January; S10 is built, its full verify is missing"
 }

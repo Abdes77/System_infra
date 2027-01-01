@@ -4,6 +4,10 @@
 
 One register knows every eraser of data that is not a record's field, for the erasure of a person that part 12 builds later. What was erased stays erased after a tenant restore: inside the swap a hook removes it again, and a restore without the hook is refused.
 
+## First of all: this step is built (1 January 2027)
+
+The draft named below was applied, repaired and tested in part; the code is on the branch. Do not apply it again. Read `autobuild/handoff/TPREP1/S10-as-built.md`: what is left is the full verify, the count baseline and the report. Look through the code once before the verify.
+
 ## Begin here: a draft exists, nothing of it was ever run
 
 Another agent wrote this step ahead in a second work copy, by reading only, on S09 as built: `git apply --3way autobuild/failed/TPREP1S10-ahead.patch`. It is a draft, not a finished step. Read it against this brief and the design, repair it, run everything the brief names, and judge its decisions: those you keep become `Decision:` lines. S09's review may have changed the code since: the code in the tree wins.

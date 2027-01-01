@@ -61,6 +61,7 @@ import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './error
 // Registers the replay hook `intake.stop`: every way into a restore passes this file.
 import './intake.ts';
 import './knowledge-replay.ts';
+import './preparation-erasures.ts';
 import { checkRestoreGuards } from './replay.ts';
 import { accessToReview } from './review.ts';
 import {

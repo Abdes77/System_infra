@@ -18,6 +18,7 @@
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./finder/catalogue": "./src/finder/catalogue/index.ts",
     "./print": "./src/print/index.ts",
+    "./checklists/restore": "./src/checklists/restore.ts",
     "./domain": "./src/domain.ts",
     "./experiments": "./src/experiments/index.ts",
     "./intake/settings": "./src/intake/settings.ts",
