@@ -1244,7 +1244,7 @@ export function useRecordChanges(): RecordChanges {
     const cancel = () => cache.cancelQueries({ queryKey: typeKey(tenantId, typeId) });
     let answer: SubmitAnswer;
     try {
-      answer = await via.writes.submit(change);
+      answer = await askFor(cache)(() => via.writes.submit(change));
     } catch (error) {
       // Refused on this device: nothing was queued or sent.
       if (!(error instanceof QueueFullError || error instanceof QueueRecordGoneError)) {

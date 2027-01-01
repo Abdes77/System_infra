@@ -141,15 +141,21 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
       runWorkflow: async (workflowId, recordId) => {
         if (starting.current) return;
         starting.current = true;
+        // Of whoever pressed: the next person is not told how it ended.
+        const own = ownCache(queryClient);
         try {
-          if (!api.workflows) throw new Error('no workflows client');
-          await api.workflows.start({
-            workflowId,
-            ...(recordId ? { recordId } : {}),
-            commandId: newId(),
-          });
+          const { workflows } = api;
+          if (!workflows) throw new Error('no workflows client');
+          await askFor(own)(() =>
+            workflows.start({
+              workflowId,
+              ...(recordId ? { recordId } : {}),
+              commandId: newId(),
+            }),
+          );
           toast.success(tw('started'));
         } catch (error) {
+          if (!own.mine()) return;
           toast.error(tw(`startErrors.${startErrorKey(error)}`));
         } finally {
           starting.current = false;
