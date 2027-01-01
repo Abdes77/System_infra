@@ -135,4 +135,23 @@ I read the change of packages/db/test/experiment-policy-tables.test.ts in the wo
 
 TAB3-R9 is repaired. TAB3-R10 and TAB3-R11 stand in autobuild/FINDINGS.md as I meant them. TAB3-R12 is open until K1, K2 and K4 are measured on the joined tree; it is low and does not hold up this verdict.
 
+Second verdict: pass
+
+## The bundle's next head 523eda7cf8
+
+Commit 1b6b288cdd joins it into 2077f1e613 (base 83cd60b8db). I read the code and git; I ran no test. I replayed the merge: only docs/DECISIONS.md, packages/server-admin/test/lifecycle/alert-rules.test.ts and the counts line of autobuild/handoff/TAB3/HANDOVER.md differ from the plain merge.
+
+- **The count is right.** `FLEET_RULES` has 25 entries, unchanged. `LIFECYCLE_RULES` has 14: the 13 of before and `RESTORE_SOURCE_REFUSED_RULE`, after `DELETION_UNDONE_RULE`. Together 39, as the test asks; its "fourteen" and the seven of this track in the comment are right. The new rule reads `platform.tenant_restore_runs` only, so it adds no wait for a tenant database before the engine's part (TAB3-R7).
+- **Nothing is lost in docs/DECISIONS.md.** Every line either side added is there, no conflict mark is left, and the eight new lines of the bundle stand before the track's sections. The one line that changed is the track's own count of alert rules, now 39 with the reason.
+- **The engine relies on nothing that changed.** The bundle touches no file under `experiments`, no migration, no frozen file, and neither `fleet/tick.ts` nor the cursors.
+
+| Change of the bundle | What it means for the engine |
+| --- | --- |
+| packages/db/src/queue.ts | Which jobs a claim takes is the same; only those of one millisecond are now handed over in the order of their events. The engine's hourly job does not depend on the order within a claim. |
+| restore (engine, stage, swap, source) | The run's own lock and claim, and a check that the swap put every row back. That check looks only at tables of kind `restore`; the five tables of the engine are `keep`, so a swap neither replaces nor counts them. |
+| lifecycle (branch, export) | An export reads only from a copy of its own. `deleteTenant` and the ending of writes are unchanged, so point 4 stands. |
+| sign-out (client, staff, portal) | Sessions and pages only. The engine's jobs and its tick have no session. |
+
+No new finding. TAB3-R10, TAB3-R11 and TAB3-R12 stand as before.
+
 Verdict: pass
