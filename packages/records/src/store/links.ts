@@ -278,16 +278,17 @@ const fieldList = (ids: readonly string[]): string => JSON.stringify(ids);
  * `lockDrafts`, which takes the document of a line first.
  */
 async function liveRow(
-  tx: SqlRunner,
+  tx: SqlRunner & { tenantId: string },
   from: RecordTypeDef,
   id: string,
   lock: boolean,
 ): Promise<RawRow | null> {
   const [raw] = await tx.query<RawRow & Record<string, unknown>>(
     `select ${rowColumns(from)} from ${tableOf(from)} r
-     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null${notFixed(from)}
+     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
+       and r.tenant_id = $3::uuid${notFixed(from)}
      ${lock ? 'for update of r' : ''}`,
-    [from.id, id],
+    [from.id, id, tx.tenantId],
   );
   return raw ?? null;
 }
@@ -399,8 +400,9 @@ async function writeRow(
     `update ${tableOf(type)} as r set ${sets.join(', ')}
      where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
        and r.deleted_at is null and r.version = $${base + 3}::int
+       and r.tenant_id = $${base + 4}::uuid
      returning ${rowColumns(type)}`,
-    [...params, type.id, id, expected],
+    [...params, type.id, id, expected, tx.tenantId],
   );
   if (!raw) throw new Replan();
   return raw;
@@ -656,8 +658,9 @@ export async function applyDeleteRules(
     // Only a deleted record of this tenant has rules to apply.
     const gone = await tx.query(
       `select 1 from ${tableOf(type)} r
-       where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is not null`,
-      [typeId, recordId],
+       where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is not null
+         and r.tenant_id = $3::uuid`,
+      [typeId, recordId, tx.tenantId],
     );
     const out: { p: Pointing; id: string }[] = [];
     if (gone.length === 0) return out;

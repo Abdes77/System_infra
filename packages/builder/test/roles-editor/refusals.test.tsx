@@ -89,6 +89,14 @@ describe('the sentences of a refusal', () => {
     ]);
   });
 
+  it('names the field that a role opens beside another one, unless it is hidden', () => {
+    const field = (id: string) => (id === NAME_FIELD ? 'Name' : undefined);
+    const issue = at(ADMIN, 'exceeds_own_rights', 'field_opened');
+    const said = (i: DraftIssue) => refusedRoles([i], t, nameOf, field).roles[0]?.sentence;
+    expect(said({ ...issue, fieldId: NAME_FIELD })).toContain('the field “Name” where you may not');
+    expect(said(issue)).toContain('a field that is hidden from you');
+  });
+
   it('says of a link that deletes along which field it is', () => {
     const field = (id: string) => (id === NAME_FIELD ? 'Name' : undefined);
     const issue = at(NAME_FIELD, 'exceeds_own_rights', 'field_cascades');

@@ -140,6 +140,13 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // What a visitor may see of an offer (migration 4200): by an offer's id, which names no tenant; B's
+  // ids of any kind name no offer, so the answer is null.
+  offer_get: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
   // The plan of a signup that stored such an offer (migration 5986): B's signup answers at most its
   // plan's key and seat bounds; the client app passes the signup of its own signed-in user.
   signup_plan_by_offer: {

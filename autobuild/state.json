@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "016RdqYjaFaoxa3yjkrVBDZH",
   "lean": true,
@@ -75,8 +75,12 @@
       "review": "applied"
     },
     "TUI26S06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2027-01-01T06:51:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI26S04b": {
       "status": "todo",
@@ -109,8 +113,12 @@
       "review": "applied"
     },
     "TUI26S04c": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T07:19:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI26S02e": {
       "status": "done",
@@ -170,6 +178,5 @@
   ],
   "watchdog": "trig_01RqWn4YJ6BkK6UvesJ7Useb",
   "runner_started_at": "2026-12-30T02:27:51Z",
-  "taken_over_at": "2026-12-31T13:20:12Z",
-  "reason": "whole run of S04a"
+  "taken_over_at": "2026-12-31T13:20:12Z"
 }

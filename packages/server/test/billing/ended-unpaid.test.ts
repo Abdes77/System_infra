@@ -309,7 +309,9 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
   ])('an end that was asked for %s: no day more, `unpaid` before it or not', async (_, mark) => {
     for (const heard of [true, false]) {
       const t = await givenUp({ old: false });
+      // By our row alone: an event of it would start the debt clock (the next cases).
       if (heard) await t.heard();
+      await t.passes(0.01);
       // The end of what was paid is now, so nothing but a hold could keep it open.
       t.atStripe({ ...mark(), status: 'active' });
       Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, { current_period_end: nowS() });
@@ -322,17 +324,24 @@ describe('ended by Stripe, the failed payment lost and nothing older there (TUI2
     }
   });
 
-  it('an end that was asked for after an event had said that he owes: the debt of before decides', async () => {
+  it.each([
+    ['still owed: the debt decides, with the days of a debt', false],
+    ['paid meanwhile: 14 days from the payment', true],
+  ])('the same end after an event had started the debt clock, %s', async (_, paid) => {
     const t = await givenUp({ old: false });
     await told(t.updated());
-    await t.passes(1);
+    // The end is later than the debt: in one second with it there would be none.
+    await t.passes(0.01);
+    if (paid) Object.assign(rig.mock.state.invoices.get(t.invoice) ?? {}, { status: 'paid' });
     t.atStripe({ cancel_at_period_end: true, status: 'active' });
     Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, { current_period_end: nowS() });
     await told(t.updated());
-    await told(t.ends());
-    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
-    await t.passes(13.1);
-    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'restricted' });
+    await told(t.ends({ cancel_at_period_end: true }));
+    if (paid) await opensFor(t.tenantId, 14);
+    await t.passes(0.01);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: paid ? 'active' : 'past_due' });
+    await t.passes(14);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: paid ? 'shut' : 'restricted' });
   });
 
   it('paid within the 14 days: open as before; given up again, a debt with 14 days of its own', async () => {
