@@ -1,14 +1,16 @@
 # Hand-over of track T12H (1 January 2027, 06:10 UTC)
 
 Chain E builds it: branch `claude/final-build-t12h-e`, session 01LiNex2PjHXpvggELkkWZx1 (its chain session: 01LiNex3EWvEKm6pVDSwp3dq).
-Pull request 281 is the old draft of this track; the new one is opened for the first whole GitHub run. **16 of 33 steps are done**, T12HS01 to T12HS08b.
+Pull request 281 is the old draft of this track; the new one is opened for the first whole GitHub run. **16 of 34 steps are done**, T12HS01 to T12HS08b.
 
 ## State
 
 - Main 2efc83bb8f is merged, reviewed on Fable and repaired (`autobuild/reports/T12HmergeMain8.md`, `.review.md`, `T12Hrepair8.md`, `.review.md`). Whole `pnpm verify` exit 0 on 55f20eaebf (5,442 s).
 - The Fable reviews owed for the five merges before it are done: `autobuild/reports/T12HmergesOwed.review.md`.
 - T12HS08b: closed, both gates green. Its whole run is owed together with T12HS08c and T12HS08d (`autobuild/GITHUB_VERIFY.md`, order 1263).
-- **Under way:** the merge of main 4321c84b0e (48 conflicts), the run is paused for it. It needs one independent review (tenant isolation: Fable, while the account is under 70 percent), then `resume`, `next`: T12HS08c.
+- Main 4321c84b0e and ebd0f9b280 are merged (c2869d855c, 4b9ce65c83) and repaired (3e5b39cf11, `autobuild/reports/T12HmergeMain9.md`). **Under way:** its independent review on Fable
+  (`T12HmergeMain9.review.md`); then `replan` (new step T12HS11b), `resume`, `next`: T12HS08c.
+- **Next join:** a41261b5da (bundle 23) together with bundle 5, before the whole run that is due after T12HS08d.
 
 ## Next commands
 
@@ -39,3 +41,8 @@ and lets its own gate pass them. All other open steps stand on each other.
 - T12H-F2 (`startFundsPort` in the staff worker): T12HS08c. T12HS19 renumbers F1 and F2 to F7 and F8.
 - When T12HS08d is closed: tell the chain session which steps of T12I touch nothing that is still changed here.
 - Never tried: the hosted staff API's call of its own cron route between two real functions (T12HS07a); T12HS19 puts it on the list for the first release.
+
+## For T12I (board 1395, from TWS8)
+
+To erase a person: hold the record, call `eraseSitePerson` **before** the record is emptied or deleted, repeat the whole change on the code `entries_moved`, and call it once more after the commit
+(head of `packages/server/src/sites/entries/erase.ts`).

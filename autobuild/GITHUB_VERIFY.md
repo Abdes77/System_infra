@@ -13,7 +13,7 @@ A red or cancelled run closes nothing, for whatever reason it is red.
 **Since 31 December 2026 (board order 1263), for T12HS08b and every step after it:** each gate runs the step's own checks,
 typecheck, lint, check and all tests of the packages it touches and of the packages that use them. The full run is owed after
 T12HS08d, T12HS10, T12HS13, T12HS15b and T12HS16b, at T12HS18 and at the closing. The gates of a block stay shut until every step
-of the block before has its line here. This replaces "a step more than three before" in the next paragraph, which stands
+of the block before has its line here (T12HS11b, added on 1 January 2027, belongs to the block that ends at T12HS13). This replaces "a step more than three before" in the next paragraph, which stands
 for the steps before T12HS08b.
 
 Since 25 December 2026, 13:40 UTC (chain F's chain session): **one local full run proves up to four steps.** Each step
