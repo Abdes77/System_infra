@@ -1,22 +1,41 @@
 // What came of each offer (`trials.offers.figures`, requirement Q42.302): who signed up, which companies
 // there are and which pay. One question for all offers, asked once the list of offers is there; the list
 // never waits for it and stays usable when it fails.
-import type { OfferFigures } from '@erp/api-contract-admin';
+import type { OfferFigures, TrialOffer } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Button, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { TableBox } from '../../views/page-parts';
 import { figuresQuery } from './queries';
-import type { OfferRow } from './versions';
+import { familyOf, type OfferRow } from './versions';
 
 const FIGURES = ['signups', 'workspaces', 'paying'] as const;
 
-/** The figures by offer. `missing`: why a number is not there; null while it is on its way. */
-export function useFigures(asked: boolean) {
-  const query = useQuery({ ...figuresQuery(), enabled: asked });
+/**
+ * The figures by offer, for these versions; none of them: nothing is asked. `over`: nothing more is on its
+ * way, so a number that is not there stays away. `problem`: what to say under the table: the numbers could
+ * not be read, those that stand there are old, or the answer knows nothing of one of the versions.
+ */
+export function useFigures(versions: readonly TrialOffer[], again = true) {
+  const query = useQuery({
+    ...figuresQuery(),
+    enabled: versions.length > 0,
+    refetchOnMount: again,
+  });
   const of = new Map((query.data?.offers ?? []).map((offer) => [offer.family, offer]));
-  return { of, failed: query.isError && !query.isFetching, retry: () => void query.refetch() };
+  const over = !query.isFetching && (query.isError || query.data !== undefined);
+  const complete = versions.every((version) =>
+    of.get(familyOf(version))?.versions.some((one) => one.id === version.id),
+  );
+  const problem = !over
+    ? null
+    : !complete
+      ? 'trialsPage.figuresFailed'
+      : query.isError
+        ? 'pageParts.refreshFailed'
+        : null;
+  return { of, over, problem, retry: () => void query.refetch() };
 }
 export type Figures = ReturnType<typeof useFigures>;
 
@@ -32,10 +51,10 @@ export function FigureHeads() {
 /** The three numbers of an offer or of a version, each with a place of the same height while it is not there. */
 export function FigureCells({
   figures,
-  failed,
+  over,
 }: {
   figures: OfferFigures['all'] | undefined;
-  failed: boolean;
+  over: boolean;
 }) {
   const { t, i18n } = useTranslation('admin');
   const number = new Intl.NumberFormat(i18n.language);
@@ -51,10 +70,10 @@ export function FigureCells({
       ) : (
         <>
           <span aria-hidden="true" className="text-muted-foreground">
-            {failed ? '–' : '…'}
+            {over ? '–' : '…'}
           </span>
           <span className="sr-only">
-            {t(failed ? 'trialsPage.figuresFailed' : 'trialsPage.figuresLoading')}
+            {t(over ? 'trialsPage.figuresFailed' : 'trialsPage.figuresLoading')}
           </span>
         </>
       )}
@@ -63,7 +82,7 @@ export function FigureCells({
 }
 
 /** Under the table: how is counted, and, when the numbers could not be read, why and "Try again". */
-export function FiguresNote({ failed, retry }: Pick<Figures, 'failed' | 'retry'>) {
+export function FiguresNote({ problem, retry }: Pick<Figures, 'problem' | 'retry'>) {
   const { t } = useTranslation('admin');
   const box = useRef<HTMLDivElement>(null);
   return (
@@ -72,13 +91,13 @@ export function FiguresNote({ failed, retry }: Pick<Figures, 'failed' | 'retry'>
       tabIndex={-1}
       className="flex flex-col gap-2 text-sm text-muted-foreground outline-none"
     >
-      {failed ? (
+      {problem ? (
         <div
           role="alert"
           data-slot="figures-failed"
           className="flex flex-wrap items-center gap-3 text-destructive"
         >
-          {t('trialsPage.figuresFailed')}
+          {t(problem)}
           <Button
             type="button"
             variant="outline"
@@ -100,8 +119,9 @@ export function FiguresNote({ failed, retry }: Pick<Figures, 'failed' | 'retry'>
 /** The numbers of each version of an offer, newest first, for its drawer; nothing for an offer with one. */
 export function VersionFigures({ row: { versions } }: { row: OfferRow }) {
   const { t, i18n } = useTranslation('admin');
-  const figures = useFigures(versions.length > 1);
-  const family = versions.map((v) => figures.of.get(v.family ?? v.id)).find(Boolean);
+  // The list behind the drawer has just asked; only what failed there is asked for again.
+  const figures = useFigures(versions.length > 1 ? versions : [], false);
+  const number = new Intl.NumberFormat(i18n.language);
   const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
   if (versions.length < 2) return null;
   return (
@@ -116,14 +136,19 @@ export function VersionFigures({ row: { versions } }: { row: OfferRow }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {versions.map((version) => (
+            {versions.map((version, at) => (
               <TableRow key={version.id} data-version-figures={version.id}>
                 <th scope="row" className="px-3 py-2 text-start text-sm font-normal">
-                  {day.format(new Date(version.createdAt))}
+                  {t('trialsPage.versionNumber', { number: number.format(versions.length - at) })}
+                  <span className="block text-[13px] text-muted-foreground">
+                    {day.format(new Date(version.createdAt))}
+                  </span>
                 </th>
                 <FigureCells
-                  figures={family?.versions.find((v) => v.id === version.id)}
-                  failed={figures.failed}
+                  figures={figures.of
+                    .get(familyOf(version))
+                    ?.versions.find((one) => one.id === version.id)}
+                  over={figures.over}
                 />
               </TableRow>
             ))}
@@ -131,6 +156,7 @@ export function VersionFigures({ row: { versions } }: { row: OfferRow }) {
         </Table>
       </TableBox>
       <FiguresNote {...figures} />
+      <p className="m-0 text-sm text-muted-foreground">{t('trialsPage.versionFiguresHelp')}</p>
     </section>
   );
 }

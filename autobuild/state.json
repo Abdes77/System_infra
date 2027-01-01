@@ -41,6 +41,13 @@
       "effort": "high",
       "review": "applied"
     },
+    "TOF3S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T13:40:00Z",
+      "effort": "high",
+      "review": "applied"
+    },
     "TOF3S03b": {
       "status": "done",
       "attempts": 1,
