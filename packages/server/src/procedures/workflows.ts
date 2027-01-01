@@ -64,6 +64,7 @@ import {
 import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
+import { NO_APPROVERS_LEFT } from '../workflows/approvals.ts';
 import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
 import { draftPolicy } from '../workflows/draft-policy.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
@@ -409,7 +410,7 @@ export function recordTypeOfStep(
 
 /**
  * A step's stored output reduced, by the step's type, to what any holder of the grant may see:
- * `branch` (condition), `approvalId` and `decision` (approval), `recordId` when `readable` says
+ * `branch` (condition), `approvalId`, `decision` and why nobody made it, `reason` (approval), `recordId` when `readable` says
  * the caller's store reads it and `skipped` (record steps), the `email` status, a call's HTTP
  * `status`, `waited`. A member another step type writes, a value of a record, a connector's
  * declared outputs and anything of an unexpected shape are left out. Pure.
@@ -437,6 +438,7 @@ export function reducedOutput(
       if (typeof id === 'string' && UUID.test(id)) out.approvalId = id;
       const decision = own('decision');
       if (typeof decision === 'string' && DECISIONS.has(decision)) out.decision = decision;
+      if (own('reason') === NO_APPROVERS_LEFT) out.reason = NO_APPROVERS_LEFT;
       break;
     }
     case 'createRecord':
