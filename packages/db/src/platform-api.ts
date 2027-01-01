@@ -61,6 +61,7 @@ import type {
   RevenueWorkspace,
   Row,
   ScriptConnection,
+  ShownOffer,
   SigninSession,
   Signup,
   SignupInput,
@@ -997,6 +998,13 @@ function apiOver(send: Send, alone: Alone): PlatformApi {
         cardRequired: r.card_required as boolean,
       };
       return offer;
+    },
+    async offer_get(offerId) {
+      const r = await first('select platform_api.offer_get($1::uuid) as offer', [offerId]);
+      const offer = r?.offer as ShownOffer | null | undefined;
+      if (!offer) return null;
+      const { map } = storedMap<string>(offer.plan.description, 'plans.description');
+      return { ...offer, plan: { ...offer.plan, description: map ?? {} } };
     },
     async plan_by_offer(planKey, code, email) {
       const r = await first(

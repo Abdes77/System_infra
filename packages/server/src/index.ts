@@ -71,6 +71,7 @@ export {
   planOfPrice,
   priceFor,
   priceObjectOf,
+  priceView,
   putChargeRefunds,
   putDisputeRevenue,
   putInvoiceRevenue,
@@ -173,7 +174,6 @@ export {
   requirePack,
 } from './packs/index.ts';
 export { forgetPersonal, forgetPersonalIn } from './personal/forget.ts';
-export { priceView } from './procedures/billing.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

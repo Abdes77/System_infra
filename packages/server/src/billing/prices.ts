@@ -10,9 +10,9 @@
 import { type PlanPrice, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { StripeCurrencyError, toStripe } from '../adapters/stripe-decimals.ts';
-import { priceView } from '../procedures/billing.ts';
 import { localEnvironment } from '../tenant-payments/config.ts';
 import { priceObjectOf } from './checkout.ts';
+import { priceView } from './sale-price.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 

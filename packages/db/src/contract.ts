@@ -498,6 +498,18 @@ export interface TrialOfferMatch {
   /** True: a Stripe subscription with a trial period; false: a card-less trial (T06BS07b). */
   cardRequired: boolean;
 }
+/**
+ * What a visitor may see of an active offer (`platform_api.offer_get`, migration 4200). Both `limits`
+ * hold `seats` and `records.count` only, each only when it is stored.
+ */
+export interface ShownOffer {
+  /** The offer's plan, public or not; `description` is a language map. */
+  plan: { name: string; description: Record<string, string>; limits: Record<string, number> };
+  /** The features of the plan the offer leaves out, sorted. */
+  featuresOff: string[];
+  /** The offer's own limits; they lie over the plan's. */
+  limits: Record<string, number>;
+}
 export interface HandoffTicket {
   id: string;
   /** Shown once; only its SHA-256 is stored. */
@@ -797,6 +809,8 @@ export interface PlatformApi {
     code: string | null,
     email: string,
   ): Promise<TrialOfferMatch | null>;
+  /** What a visitor may see of an active offer (migration 4200); null for any other id. */
+  offer_get(offerId: string): Promise<ShownOffer | null>;
   /**
    * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
    * `code` or to `email` (migration 5986). Null for anything else, whatever the reason; an offer for
