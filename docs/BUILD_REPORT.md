@@ -11268,7 +11268,7 @@ Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row
 | KIMP5 speed | load of 100,000 records 19.3 min (86.5 a second), preview 12.6 s, on PostgreSQL with `fsync` off; target met | S13a, on the final code of the load (4 CPUs at 2.1 GHz); S10, before S12a's repairs and at 2.3 GHz, read 15.9 min and 10.4 s |
 | KIMP7 effort, KIMP17 silence | 3 decisions; nothing set off | `load-path.test.ts`, run again by S13a |
 | K1, K2 | 0 leaks in 5,476 cases; 28,434 of 28,434 | measured on the final code at the close of S13, 1 January 2027 |
-| whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then. The final code has no whole green run yet: GitHub's run 53125293797 had 12 of 14 jobs green and three red tests, none of this track (`TIMPSS13.md`, "Whole run:"); the run of bundle 7 is to be it |
+| whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then. The final code: GitHub's run 53147659894 on 49df4b134f (bundle 7), every job green. The run before it, 53125293797, had 12 of 14 jobs green and three red tests, none of this track (`TIMPSS13.md`, "Whole run:") |
 
 **Independent review:** S12a, by an agent that did not see the work, with a second one on Fable; the repairs were reviewed again. No MUST is open. Open findings are in `autobuild/FINDINGS.md`.
 
