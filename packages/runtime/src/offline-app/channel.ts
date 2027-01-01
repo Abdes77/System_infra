@@ -31,7 +31,10 @@ export interface Landed {
 export type OfflineMessage =
   /** The sender is the writer from now on: whoever still waits for an answer asks again. */
   | { kind: 'holder' }
-  /** A tab started: a writer the server has not confirmed (any more) asks it again. */
+  /**
+   * A tab started, or its page read `me` while a change waits for a sign-in: a writer the server
+   * has not confirmed (any more) asks it again.
+   */
   | { kind: 'kick' }
   /**
    * Offline use of the profile ends on this device (2.16): with `all` nothing more is sent and

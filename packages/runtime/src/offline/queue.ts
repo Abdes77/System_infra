@@ -86,8 +86,8 @@ export interface OfflineQueue {
   /** Removes an item; `TypeError` while it is `sending`. */
   discard(seq: number): Promise<void>;
   /**
-   * Sends a `refused` or `old` item again (attempts kept); answers it. `TypeError` for another
-   * state.
+   * Sends a `refused` or `old` item again (attempts kept), or a `pending` one that waits for a
+   * sign-in (problem `SIGNIN_REQUIRED`); answers it. `TypeError` for any other item.
    */
   retry(seq: number): Promise<QueueItem>;
   /** `attention`: items in `conflict`, `refused` or `old`; `waiting`: every other item. */
@@ -372,6 +372,13 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
           nextAttemptAt: null,
         });
       case 'auth':
+        return replaceOne(items, {
+          ...item,
+          state: 'pending',
+          nextAttemptAt: null,
+          // A send refused for the sign-in says so on the item, for whoever shows the queue.
+          ...(outcome.problem ? { problem: structuredClone(outcome.problem) } : {}),
+        });
       case 'refresh':
         return replaceOne(items, { ...item, state: 'pending', nextAttemptAt: null });
     }
@@ -423,6 +430,11 @@ export async function createOfflineQueue(options: OfflineQueueOptions): Promise<
 
   function retryIn(items: QueueItem[], seq: number, at: number) {
     const item = items.find((i) => i.seq === seq);
+    // "Send again" also for a change that waits for a sign-in: nothing of it changes but that.
+    if (item?.state === 'pending' && item.problem?.code === 'SIGNIN_REQUIRED') {
+      const again: QueueItem = { ...item, nextAttemptAt: null, problem: null };
+      return { items: replaceOne(items, again), answer: again };
+    }
     if (!item || (item.state !== 'refused' && item.state !== 'old')) {
       throw new TypeError(`queue item ${seq}: only a refused or old item can be sent again`);
     }

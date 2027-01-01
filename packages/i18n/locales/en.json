@@ -88,29 +88,45 @@
       "asking": "Signing you out",
       "again": "Sign out again"
     },
+    "emailPlaceholder": "you@company.com",
+    "newCode": "Send a new code",
+    "staySignedIn": "Stay signed in",
+    "securedBy": "Sign-in is secured by {{domain}}.",
+    "noWayIn": "This workspace uses a way of signing in that this page does not offer. Ask your workspace's administrator.",
+    "refusal": {
+      "network": "This workspace does not allow signing in from your network. Try again from your company's network, or ask your workspace's administrator.",
+      "method": "This way of signing in is not accepted here any more. Ask your workspace's administrator if you see no other way.",
+      "sso": "This workspace signs its people in through the company's own sign-in. Ask your workspace's administrator how to get in.",
+      "again": "The rules for signing in changed in the meantime. Start again.",
+      "wait": "Too many tries. Wait a moment, then try again.",
+      "lost": "The server did not answer. Check your connection and try again: what you typed is still here."
+    },
     "workspaceSignIn": "Sign in here with the code we email you. Passkeys and Google or Microsoft sign-in work at your workspace's own address.",
     "secondFactor": {
       "title": {
         "checking": "Checking your sign-in",
-        "code": "Enter your authenticator code",
+        "code": "Enter the code from your authenticator app",
         "backup": "Enter a backup code",
         "intro": "Set up an authenticator app",
         "password": "Confirm your password",
         "scan": "Scan the QR code",
         "codes": "Save your backup codes",
         "ended": "Sign in again",
-        "unavailable": "An authenticator cannot be set up here"
+        "unavailable": "An authenticator app cannot be set up here",
+        "already": "You already have an authenticator app"
       },
       "hint": {
         "checking": "One moment, please.",
         "code": "Open your authenticator app and enter the code it shows for this account.",
-        "backup": "Enter one of the backup codes you saved when you set up your authenticator. Each code works once.",
-        "backupOnly": "The set-up of your authenticator was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
+        "backup": "Enter one of the backup codes you saved when you set up your authenticator app. Each code works once.",
+        "backupOnly": "The set-up of your authenticator app was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
         "intro": "This workspace asks for a second step at sign-in. You need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
-        "password": "Enter the password of your account. Forgotten it? Ask your workspace's administrator.",
+        "password": "Enter the password of your account.",
         "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
         "oldEntry": "Does the app still have an entry from an earlier try? Delete that entry.",
-        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place."
+        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place.",
+        "introOwn": "Once this is set up, signing in takes a second step: a code from an app on your phone. You need an authenticator app, such as Google Authenticator or Microsoft Authenticator. It will be set up for this account:",
+        "already": "Signing in already asks for a code from the app you set up. This is the account:"
       },
       "appCode": "Code from the app",
       "backupCode": "Backup code",
@@ -150,8 +166,197 @@
         "tooMany": "There were too many wrong codes. Sign in again to get a new try.",
         "locked": "There were too many wrong codes. Wait 15 minutes, then sign in again.",
         "networkRefused": "This workspace does not allow sign-in from your network. Signing in again from here does not help: use an allowed network, or ask your workspace's administrator.",
-        "elsewhere": "Your authenticator was already set up elsewhere. Sign in again and use its code.",
-        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again."
+        "elsewhere": "Your authenticator app was already set up elsewhere. Sign in again and use its code.",
+        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator app may already be set up: keep these codes and sign in again.",
+        "tooOld": "To set up an authenticator app you must have signed in a moment ago. Sign in again, then start the set-up once more."
+      },
+      "back": "Go back",
+      "notNow": "Not now",
+      "unavailableOwn": "Authenticator apps are not available here. Your sign-in stays as it is.",
+      "forgottenPassword": "Forgotten password?"
+    },
+    "continueAs": {
+      "text": "Somebody is already signed in here. Is it you? Then go on to {{workspace}}.",
+      "textUnnamed": "Somebody is already signed in here. Is it you? Then go on to the workspace.",
+      "continue": "Continue as {{email}}",
+      "other": "Somebody else",
+      "failed": "That did not work. Check your connection and try again."
+    },
+    "workspaceRefused": {
+      "unknown": "There is no workspace at the address {{host}}. Check the address with the person who gave it to you.",
+      "noAccess": "You are signed in, but {{workspace}} has no access for this account. Sign in with another address, or ask the workspace's administrator to invite you.",
+      "old": "{{workspace}} asks for a more recent sign-in.",
+      "signInAgain": "Sign in again to open {{workspace}}",
+      "methods": "{{workspace}} accepts:"
+    },
+    "with": {
+      "email-code": "Sign in with a code by email",
+      "password": "Sign in with a password",
+      "passkey": "Sign in with a passkey",
+      "google": "Sign in with Google",
+      "microsoft": "Sign in with Microsoft",
+      "sso": "Sign in through your company"
+    },
+    "usePassword": "Use a password",
+    "useCode": "Send code instead",
+    "forgotten": "Forgotten or no password yet?",
+    "passwordRefused": "That address and password were not accepted.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "reset": {
+      "title": "Set your password",
+      "intro": "Enter your email address. We send a code to it, and with the code you choose a password.",
+      "codeSent": "If {{email}} has an account, we sent a code to it.",
+      "newPassword": "New password",
+      "rules": "12 to 128 characters. Not your email address or the part before the @.",
+      "signsOut": "Setting a password signs you out on every device.",
+      "submit": "Set password",
+      "tooShort": "The password needs at least 12 characters.",
+      "tooLong": "The password can have at most 128 characters.",
+      "isAddress": "The password cannot be your email address or the part before the @.",
+      "done": "Your password is set. Sign in with it.",
+      "doneElsewhere": "Your password is set. Now sign in to {{workspace}} again.",
+      "toSignIn": "Go to sign in",
+      "back": "Back to sign in",
+      "onPlatform": "Here you do not sign in with a password. A password for your account is set on {{domain}}.",
+      "onPlatformLink": "Set your password on {{domain}}",
+      "notAccepted": "Passwords are not used here."
+    },
+    "or": "or",
+    "leavesApp": "The ways below leave the app and open a page of the browser.",
+    "passkey": {
+      "closed": "No passkey was used. Try again, or sign in another way.",
+      "refused": "That passkey was not accepted. Try another one, or sign in another way.",
+      "unsupported": "This browser cannot use passkeys. Sign in another way."
+    },
+    "provider": {
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "either": "Google or Microsoft",
+      "leaving": "Taking you to {{provider}}.",
+      "unverified": "{{provider}} has not confirmed your email address. Confirm it there first, or sign in another way.",
+      "secondFactor": "Signing in with {{provider}} is not enough here: your account asks for a second step. Sign in with a passkey, or with a code or password and then your authenticator app.",
+      "account": "This {{provider}} account cannot be used here. Sign in another way.",
+      "failed": "Signing in with {{provider}} did not work. Try again, or sign in another way."
+    },
+    "again": {
+      "title": "Sign in again",
+      "fresh": "This needs a recent sign-in. Sign in again here: what you typed on the page stays.",
+      "accepts": "This workspace does not accept the way you signed in. It accepts: {{ways}}. Sign in again here: what you typed on the page stays.",
+      "acceptsOther": "This workspace does not accept the way you signed in. Sign in again here with one it accepts: what you typed on the page stays.",
+      "code": "The code from your authenticator app is asked for as well. Until you enter it you are signed out; what you typed on the page stays.",
+      "leavesApp": "This workspace takes no way of signing in that works inside the app. If you sign in below, the app leaves this page: what you typed and did not save is lost.",
+      "newTab": "The ways below open a new tab. Sign in there, then come back here.",
+      "signedOut": "You are signed out at the moment. Enter the code, or leave this page. What you typed here is then lost.",
+      "signedOutFirst": "You are signed out at the moment. Sign in, or leave this page. What you typed here is then lost.",
+      "stay": "Go on signing in",
+      "leave": "Leave this page",
+      "close": "Close",
+      "noAddress": "The server did not answer. Check your connection and try again: what you typed is still here.",
+      "done": "You are signed in. Save again.",
+      "elsewhere": "You are signing in again in another tab. Finish there, then try again.",
+      "support": "Open the workspace again from the staff console."
+    },
+    "way": {
+      "email-code": "a code by email",
+      "password": "a password",
+      "passkey": "a passkey",
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "sso": "your company's own sign-in"
+    },
+    "signedIn": {
+      "title": "You are signed in",
+      "text": "Close this tab and go on in the tab you came from. What you typed there is still there."
+    },
+    "account": {
+      "menu": "Account security",
+      "title": "Account security",
+      "workspaces": "Your workspaces",
+      "loading": "Loading your account…",
+      "failed": "Your account could not be loaded. Check your connection and try again.",
+      "signedInAs": "Signed in as",
+      "notYou": "Not you?",
+      "continue": "Continue to {{workspace}}",
+      "addPasskey": "Add a passkey",
+      "password": {
+        "set": "A password is set.",
+        "none": "No password is set.",
+        "add": "Set a password",
+        "change": "Change password"
+      },
+      "authenticator": {
+        "title": "Authenticator app",
+        "on": "Signing in asks for a code from your authenticator app.",
+        "off": "No authenticator app is set up.",
+        "newCodes": "New backup codes",
+        "remove": "Remove",
+        "removeTitle": "Remove the authenticator app?",
+        "removeText": "Signing in no longer asks for its code, and your backup codes stop working.",
+        "required": "If one of your workspaces requires a second step, your next sign-in there asks you to set it up again.",
+        "codesTitle": "Make new backup codes?",
+        "codesText": "You get ten new codes, shown once. The old codes stop working.",
+        "codesShown": "Keep these codes in a safe place. Each works once. They are shown only now, and the old ones no longer work."
+      },
+      "passkeys": {
+        "title": "Passkeys",
+        "empty": "You have no passkey yet.",
+        "unnamed": "Passkey without a name",
+        "added": "Added on {{date}}",
+        "synced": "synchronised",
+        "local": "on this device only",
+        "remove": "Remove",
+        "removeNamed": "Remove the passkey {{name}}",
+        "removeTitle": "Remove this passkey?",
+        "removeText": "You can no longer sign in with the passkey {{name}}.",
+        "name": "Name of the passkey",
+        "create": "Create passkey",
+        "cancel": "Cancel"
+      },
+      "linked": {
+        "title": "Google and Microsoft",
+        "yes": "{{provider}}: linked",
+        "no": "{{provider}}: not linked",
+        "how": "An account is linked by signing in with it."
+      },
+      "signIns": {
+        "title": "Where you are signed in",
+        "note": "Each line is one sign-in. One browser can have several: one for your account and one for each workspace.",
+        "account": "Your account",
+        "unknownBrowser": "Unknown browser",
+        "browserOn": "{{browser}} on {{system}}",
+        "signedIn": "Signed in on {{date}}",
+        "lastUsed": "Last used on {{date}}",
+        "with": "With {{ways}}",
+        "current": "This one",
+        "end": "End",
+        "endNamed": "End the sign-in: {{where}}, {{browser}}",
+        "endOthers": "End all others",
+        "endOthersTitle": "End all other sign-ins?",
+        "endOthersText": "This also signs you out of the workspaces open in this browser.",
+        "onlyThis": "You have no other sign-in."
+      },
+      "how": {
+        "email-code": "a code by email",
+        "password": "a password",
+        "passkey": "a passkey",
+        "google": "Google",
+        "microsoft": "Microsoft",
+        "sso": "your company's own sign-in",
+        "totp": "an authenticator app",
+        "backup-code": "a backup code"
+      },
+      "problem": {
+        "wrongPassword": "That password was not accepted.",
+        "switchedOff": "The way you signed in is switched off. Sign out and sign in another way.",
+        "support": "This cannot be done while support is signed in as this person.",
+        "wait": "Too many tries. Wait a moment, then try again.",
+        "lost": "The server did not answer. It may have been done all the same: check the page, then try again.",
+        "codesLost": "The server did not answer. Your old backup codes may no longer work: ask for new ones again.",
+        "general": "That did not work. Try again.",
+        "again": "You are signed in. Press again.",
+        "exists": "This device already has a passkey for your account.",
+        "closed": "No passkey was created. Try again."
       }
     }
   },
@@ -314,6 +519,7 @@
       "seats": "Seats used: {{used}} of {{limit}}",
       "seatsUnlimited": "Seats used: {{used}}",
       "seatsHelp": "Members and open invitations use a seat.",
+      "signInRules": "How people sign in to this workspace",
       "membersHeading": "People in this workspace",
       "name": "Name",
       "email": "Email",
@@ -328,6 +534,16 @@
       "remove": "Remove",
       "removeTitle": "Remove {{name}}?",
       "removeText": "{{name}} loses access to this workspace and gives up the seat.",
+      "more": "More",
+      "moreFor": "More for {{name}}",
+      "signOut": "Sign out of this workspace",
+      "signOutTitle": "Sign {{name}} out of this workspace?",
+      "signOutText": "This ends every sign-in of {{name}} here, on every device. What is typed there and not saved is lost.",
+      "signOutAgain": "{{name}} can sign in again at once. To keep somebody out, remove them from the workspace.",
+      "signOutConfirm": "Sign out",
+      "signedOut_one": "Ended {{count}} sign-in of {{name}}.",
+      "signedOut_other": "Ended {{count}} sign-ins of {{name}}.",
+      "notSignedIn": "{{name}} was not signed in.",
       "removeLinks": "The public links {{name}} made end with this.",
       "invitationsHeading": "Open invitations",
       "noInvitations": "No open invitations.",
@@ -350,6 +566,9 @@
         "notFound": "That person or invitation no longer exists.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again.",
+        "exceedsRole": "You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too.",
+        "lastAdmin": "Nobody would be left who can manage members.",
+        "tooManyRoles": "This person would hold more roles than this workspace allows.",
         "portalRole": "A role for customers of the portal cannot be given to a colleague."
       },
       "accept": {
@@ -1677,6 +1896,10 @@
       "archived": "{{name}} (archived)",
       "off": "A unit (units are switched off)",
       "switchedOff": "Units are switched off"
+    },
+    "pdf": {
+      "refused": "You may not make a PDF of this record.",
+      "failed": "The PDF could not be made."
     }
   },
   "builder": {
@@ -2036,7 +2259,8 @@
         "optionId": "An option id uses letters, digits, hyphens and underscores (64 characters at most).",
         "optionIdTaken": "Two options have the same id.",
         "optionLabel": "Every option needs a label.",
-        "target": "Choose the record type the field points to."
+        "target": "Choose the record type the field points to.",
+        "tags": "This field has more than {{max}} tags. Remove tags until {{max}} are left, then save."
       },
       "type": {
         "text": "Text",
@@ -2055,7 +2279,7 @@
         "url": "Web address",
         "multiReference": "References to several records",
         "attachment": "Files",
-        "orgUnit": "Org unit",
+        "orgUnit": "Unit",
         "legalEntity": "Legal entity"
       },
       "type_": {
@@ -2072,11 +2296,14 @@
         "required": "Required",
         "addSubmit": "Add field",
         "save": "Save field",
+        "refused": "The field was not saved. What you entered in this form is still here; the message at the top of the page says why.",
         "edit": "Change field {{name}}",
         "editShort": "Change",
         "remove": "Remove field {{name}}",
         "confirmRemove": "Remove the field {{name}}? Values already saved are kept but no longer shown.",
         "add": "Add a field",
+        "unitDefault": "A new record starts with the creator's unit",
+        "unitDefaultHint": "That is the primary unit of the person who creates the record. Nothing is filled in when they have none.",
         "gone": "The field {{name}} was removed in the meantime. Your changes to it were not saved."
       },
       "option": {
@@ -2164,6 +2391,47 @@
         "too_many_formulas": "There are too many formulas: at most 100 in a record type and 1,000 in all.",
         "needs_index": "A reference field this stored calculation follows must be indexed. Change that field and turn on \"Index this field\".",
         "invalid_setting": "Two settings of this item do not go together."
+      },
+      "tags": {
+        "title": "Tags",
+        "hint": "A tag says what kind of data a field holds. Role rules can hide or lock every field with a tag.",
+        "builtIn": {
+          "personal": {
+            "name": "Personal data",
+            "hint": "About a person, such as a name, an address or a phone number."
+          },
+          "financial": {
+            "name": "Financial data",
+            "hint": "Money matters, such as amounts or bank details."
+          },
+          "secret": {
+            "name": "Secret",
+            "hint": "Meant for few people only."
+          }
+        },
+        "own": "Other tags of this field",
+        "remove": "Remove tag {{tag}}",
+        "suggestions": "Tags used in this workspace",
+        "suggest": "Add {{tag}}",
+        "add": "Add a tag",
+        "addButton": "Add tag",
+        "preview": "“{{label}}” will be saved as {{tag}}.",
+        "added": "Added “{{label}}” as {{tag}}.",
+        "bad": "A tag starts with a letter and has at most 40 letters (a to z), digits or underscores.",
+        "full": "A field has at most {{max}} tags. Remove one first.",
+        "list": "Tags: {{tags}}",
+        "computed": "This field is computed, so it also carries the tags of the fields it reads.",
+        "uncomputed": "Without its formula this field is no longer hidden or read-only because of the fields it read, and no longer has their tags. Roles that could not see it for that reason may then see it, with the results already stored in it. If it must stay hidden, hide it in those roles or give it tags of its own.",
+        "aRole": "A role",
+        "touch": {
+          "hidden": "{{role}} will no longer see this field.",
+          "readonly": "{{role}} will no longer change this field.",
+          "visible": "{{role}} will see this field again.",
+          "visibleReadonly": "{{role}} will see this field again, but not change it.",
+          "writable": "{{role}} will be able to change this field again.",
+          "willHide": "{{role}} will not see this field.",
+          "willLock": "{{role}} will not be able to change this field."
+        }
       }
     },
     "roles": {
@@ -2199,17 +2467,94 @@
         "read": "Read",
         "create": "Create",
         "update": "Update",
-        "delete": "Delete"
+        "delete": "Delete",
+        "export": "Export (CSV and PDF)"
       },
       "actionLabel": "{{action}}: {{type}}",
+      "named_one": "Export and other actions ({{count}} rule)",
+      "named_other": "Export and other actions ({{count}} rules)",
+      "exportOff": "Exporting is not allowed.",
+      "exportOwn": "Exporting has a rule of its own.",
+      "namedHint": "This never reaches further than reading: nobody exports a record they may not read.",
+      "exportNoPdf": "With these two rules the role makes no PDF: a rule with links cannot be combined with another rule. A list (CSV) follows both rules. For a PDF, choose “As reading” or “Every record”.",
       "mode": {
+        "asRead": "As reading",
         "none": "Not allowed",
         "all": "Every record",
-        "own": "Own records only",
+        "own": "Own records",
         "condition": "Records that match a condition"
       },
       "condition": "Condition for {{action}} on {{type}}",
+      "notStored": "Not stored yet: finish the condition.",
       "fields": "Fields ({{limited}} limited)",
+      "tags": {
+        "title": "Fields by tag, in every record type",
+        "inType": "Fields by tag in {{type}}",
+        "hint": "A rule holds for every field with the tag, also for one that gets the tag later. Where a field has a choice of its own too, the stricter one counts.",
+        "unused": "No field has a tag yet. Add tags to fields under Data.",
+        "rule": "Tag {{tag}} in every record type",
+        "ruleIn": "Tag {{tag}} in {{type}}",
+        "none": "No rule",
+        "words": "{{tag}}: {{access}}",
+        "locked": "Your plan does not include tag rules. These rules hold, but they cannot be changed here.",
+        "notIncluded": "Your plan does not include tag rules.",
+        "full": "There are already {{max}} tag rules here, the most allowed. Remove one first.",
+        "fieldOf": "{{field}} ({{type}})",
+        "seen": "The role will see these fields again: {{fields}}.",
+        "writable": "The role will be able to change these fields again: {{fields}}.",
+        "opensUnknown": "The role may see or change more fields with this. We cannot tell which ones, because the fields of this draft cannot be read.",
+        "apply": "Change the rule"
+      },
+      "why": {
+        "visible": "Visible",
+        "computed": "Read-only, because it is calculated",
+        "portal": "Hidden, because it is calculated from records a customer may not all see",
+        "recordsOf": "records of {{type}}",
+        "goneType": "a record type that no longer exists",
+        "hidden": {
+          "own": "Hidden by the choice for this field",
+          "tags_one": "Hidden by the tag {{tags}}",
+          "tags_other": "Hidden by the tags {{tags}}",
+          "both_one": "Hidden by the choice for this field and by the tag {{tags}}",
+          "both_other": "Hidden by the choice for this field and by the tags {{tags}}"
+        },
+        "readonly": {
+          "own": "Read-only by the choice for this field",
+          "tags_one": "Read-only by the tag {{tags}}",
+          "tags_other": "Read-only by the tags {{tags}}",
+          "both_one": "Read-only by the choice for this field and by the tag {{tags}}",
+          "both_other": "Read-only by the choice for this field and by the tags {{tags}}"
+        },
+        "source": {
+          "computed": "Hidden, because it is calculated from {{names}}",
+          "default": "Hidden, because its starting value comes from {{names}}",
+          "number": "Hidden, because its number is made from {{names}}",
+          "unclear": "Hidden, because we cannot tell what it is calculated from"
+        }
+      },
+      "refused": {
+        "access_tags": "Your plan no longer includes tag rules, so the change was not saved.",
+        "access_rules": "Your plan no longer includes rules by unit, colleague or link, so the change was not saved.",
+        "builder_role_apps": "Your plan no longer includes a home page and an order per role, so the change was not saved.",
+        "other": "Your plan no longer includes a part of this change, so it was not saved.",
+        "exceeds_own_rights": "You cannot publish this role: it gives, or gave before, more than you hold yourself.",
+        "last_admin": "Nobody would be left who can manage members.",
+        "feature_off": "This version has other rules by unit, colleague or link for this role than your plan lets you change.",
+        "named_rules": "“{{name}}” would change in a way that your plan does not include. It needs the feature “Rules by unit, colleague or link”.",
+        "named_tags": "“{{name}}” would change in a way that your plan does not include. It needs the feature “Tags and tag rules”.",
+        "nameless_rules": "This version has a role or a field that your plan does not let you change like this. It needs the feature “Rules by unit, colleague or link”.",
+        "nameless_tags": "This version has a role or a field that your plan does not let you change like this. It needs the feature “Tags and tag rules”.",
+        "reading": "This was refused. The reason follows in a moment.",
+        "feature_off_tags": "This version has other tag rules for this role than your plan lets you change.",
+        "unknown": "This role was refused. Look at what it allows and try again.",
+        "mark": "Refused",
+        "count_one": "{{count}} role was refused",
+        "count_other": "{{count}} roles were refused",
+        "open": "Open {{name}}",
+        "line": "{{name}}: {{sentence}}",
+        "removed": "{{name}} (removed): {{sentence}}",
+        "others": "Something else was refused as well."
+      },
       "noFields": "This record type has no fields.",
       "fieldAccess": "{{field}} in {{type}}",
       "access": {
@@ -2242,8 +2587,47 @@
         "full_other": "{{count}} lists already hold the most roles allowed ({{max}}); the new role is not added to them.",
         "size": "{{changes}} changes in {{batches}} batches.",
         "make": "Copy the app",
+        "needsTags": "This role has tag rules, and your plan does not include them. It cannot be copied: a copy without them would see more.",
+        "needsRules": "This role has rules by unit, colleague or link, and your plan does not include them. It cannot be copied: a copy without them would reach other records.",
         "refusedAll": "The draft refused the changes. Nothing more was applied.",
         "stopped": "The copy stopped: {{applied}} of {{total}} changes were applied and the rest were not. The new role has part of its app. Copy again to finish it, or discard the draft."
+      },
+      "reach": {
+        "units": "Records of my units",
+        "unitsBelow": "Records of my units and the units below",
+        "colleagues": "Records owned by colleagues (people in my units and groups, and in the units below where my membership includes them)",
+        "linked": "Records linked through a field",
+        "portalRecord": "The portal user's own record",
+        "chooseNew": "Choose what replaces it",
+        "unitField": "Unit field for {{action}}: {{type}}",
+        "chooseField": "Choose a unit field",
+        "noUnitField": "{{type}} has no unit field. Add one under Data.",
+        "creatorUnit": "New records start with the creator's unit.",
+        "needsUnit": "A new record needs a unit to be seen.",
+        "noUnit": "Somebody without a unit sees none of these records.",
+        "links": "Links for {{action}}: {{type}}",
+        "linkName": "{{field}} ({{target}})",
+        "linkedRule": {
+          "read": "The role sees a {{type}} when it can see its {{field}}.",
+          "create": "The role may create a {{type}} when it can see its {{field}}.",
+          "update": "The role may change a {{type}} when it can see its {{field}}.",
+          "delete": "The role may delete a {{type}} when it can see its {{field}}.",
+          "named": "The role may do this with a {{type}} when it can see its {{field}}."
+        },
+        "linksMax": "At most {{max}} links.",
+        "pickUnit": "Not stored yet: choose the unit field.",
+        "pickLink": "Not stored yet: tick at least one link.",
+        "keptAnd": "And:",
+        "keptLink": "linked through {{field}}",
+        "keptLinkUpdate": "linked through {{field}}, when the role may change that {{target}}",
+        "keptLinkOther": "linked through {{field}}, in a way this page does not know",
+        "keptOther": "This rule holds more than this page can show.",
+        "kept": "This rule was made elsewhere. It stays as it is until you replace it.",
+        "replace": "Replace this rule",
+        "keep": "Keep the rule",
+        "locked": "Your plan does not include rules by unit, colleague or link, so this rule cannot be changed here.",
+        "portalNot": "A portal user with a record of their own reaches every record except those of that record, and every record when the link leads to another kind of record than theirs.",
+        "unitsFailed": "The units could not be loaded."
       },
       "portal": {
         "mark": "Portal",
@@ -2275,6 +2659,8 @@
         "recordCreate": "A new record is never their own record: nobody can create one this way.",
         "conditionNone": "Not allowed until the condition has a finished line.",
         "conditionLinks": "This rule also has links to other records. They stay as they are.",
+        "conditionOpen": "There is no condition now, so the links alone decide: {{fields}}.",
+        "locked": "Your plan does not include this kind of rule, so it cannot be changed here.",
         "every": {
           "read": "Every customer sees every {{type}}.",
           "create": "Every customer can add a new {{type}}.",
@@ -2417,7 +2803,7 @@
         "notInMenu": "You can add it to the menu later, under the tab Navigation."
       }
     },
-    "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
+    "draftMoved": "The draft was changed meanwhile, so your last change was not saved. Changes on pages that were not saved yet are gone.",
     "assist": {
       "open": "Describe it",
       "title": "Describe what you want",
@@ -2560,7 +2946,7 @@
         "now": "now",
         "orgUnits": "my units",
         "orgUnitsBelow": "my units and the units below",
-        "primaryOrgUnit": "my main unit",
+        "primaryOrgUnit": "my primary unit",
         "colleagues": "my colleagues",
         "portalRecord": "the portal user's own record"
       },
@@ -2706,7 +3092,7 @@
       "signedOut": "You are not signed in any more. Sign in again to go on; your entries are kept.",
       "signedInAs": "Signed in as {{email}}",
       "signInToGoOn": "Sign in with the address you signed up with to go on to your workspace.",
-      "selfSignupOff": "New workspaces cannot be created here at the moment.",
+      "selfSignupOff": "Creating a workspace here is switched off. Ask the people who run this app for an invitation.",
       "planRefused": "The plan of your link cannot be chosen.",
       "planRefusedOffer": "The plan of your link cannot be chosen with this offer code. Check the code, or use the standard plan.",
       "standardUnavailable": "The standard plan cannot be chosen at the moment. Try again later, or open a link that names another plan.",
@@ -3114,7 +3500,8 @@
     "shell": {
       "brand": "Staff",
       "signOut": "Sign out",
-      "toggleSidebar": "Toggle sidebar"
+      "toggleSidebar": "Toggle sidebar",
+      "passkeys": "Your passkeys"
     },
     "roles": {
       "owner": "Owner",
@@ -3144,6 +3531,8 @@
       "codeRefused": "That code was not accepted. Check it or ask for a new one.",
       "authenticatorRefused": "That code was not accepted. Wait for the next code and try again.",
       "enrolFailed": "The authenticator could not be set up with that code. Try again.",
+      "passkey": "Sign in with a passkey",
+      "passkeyRefused": "The sign-in with a passkey did not work. Try again, or use your email.",
       "enrolClosed": "The time to set up your authenticator is over. Ask a colleague who manages staff to open it again on the page Users, then sign in once more."
     },
     "tenantsList": {
@@ -3299,7 +3688,14 @@
       "signInDescription": "Opens the workspace as this user. Your reason is kept in the audit log.",
       "reason": "Reason",
       "signInSubmit": "Open workspace",
-      "signInFailed": "The session could not be started."
+      "signInFailed": "The session could not be started.",
+      "removeAuth": "Remove authenticator",
+      "removeAuthFor": "Remove authenticator of {{name}}",
+      "removeAuthTitle": "Remove the authenticator of {{name}}?",
+      "removeAuthText": "{{name}} ({{email}}) is a member of {{workspace}}. Their sign-ins end, and they set a new authenticator up where a workspace requires one. Check first that it is really this person.",
+      "removeAuthDone": "Removed. The authenticator of {{name}} is gone and their sign-ins have ended.",
+      "removeAuthNone": "Had none. {{name}} has no authenticator, so nothing was changed.",
+      "removeAuthUnsure": "It is not certain whether it was removed. Try again."
     },
     "empty": {
       "templates": "No templates to show yet.",
@@ -6292,6 +6688,35 @@
         "other_format": "This build of the platform cannot run this version."
       }
     },
+    "passkeysPage": {
+      "title": "Your passkeys",
+      "intro": "A passkey signs you in without the emailed code and the authenticator.",
+      "loading": "Loading your passkeys…",
+      "failed": "Your passkeys could not be loaded.",
+      "emptyTitle": "No passkeys yet",
+      "emptyText": "You sign in with the emailed code and your authenticator.",
+      "add": "Add a passkey",
+      "addTitle": "Add a passkey",
+      "name": "Name",
+      "nameHelp": "For example the device it is on.",
+      "unnamed": "Passkey without a name",
+      "addedOn": "Added {{date}}",
+      "synced": "On several devices",
+      "local": "On one device",
+      "remove": "Remove",
+      "removeNamed": "Remove {{name}}",
+      "removeTitle": "Remove this passkey?",
+      "removeText": "{{name}} no longer signs you in. The emailed code with your authenticator always remains.",
+      "added": "The passkey was added.",
+      "removed": "The passkey was removed.",
+      "closed": "No passkey was added.",
+      "exists": "This device already has a passkey for your account.",
+      "addFailed": "The passkey could not be added. Try again.",
+      "removeFailed": "The passkey could not be removed. Try again.",
+      "unsupported": "This browser cannot use passkeys.",
+      "again": "Sign in again to do this. Adding and removing a passkey needs a sign-in from the last 15 minutes.",
+      "againButton": "Sign in again"
+    },
     "money": "Money",
     "moneyPage": {
       "title": "Money",
@@ -8851,7 +9276,8 @@
     "reasons": {
       "old": "Too old to send safely. Send it again or discard it.",
       "dependsOnRefused": "Depends on a change that was not sent.",
-      "idTaken": "A record with this id already exists, so this new record was not saved."
+      "idTaken": "A record with this id already exists, so this new record was not saved.",
+      "signIn": "Waiting to be sent. Sign in again, or choose Send again."
     }
   },
   "intake": {
@@ -9580,6 +10006,23 @@
       "people": {
         "list": "Find people"
       },
+      "personal": {
+        "admin": {
+          "reset": "Put a member's arrangement of the app back to the workspace's"
+        },
+        "layout": {
+          "change": "Change your own arrangement of the app",
+          "undo": "Undo the last change of your own arrangement",
+          "reset": "Go back to the workspace's arrangement for yourself"
+        },
+        "pages": {
+          "list": "List your own pages",
+          "get": "Show a page of your own",
+          "create": "Keep a page of your own",
+          "update": "Change a page of your own",
+          "remove": "Delete a page of your own"
+        }
+      },
       "portalDomains": {
         "list": "List portal domains",
         "remove": "Remove a portal domain",
@@ -9652,7 +10095,8 @@
         "remove": "Remove a workflow webhook"
       },
       "access": {
-        "explain": "Explain why a member can see something"
+        "explain": "Explain why a member can see something",
+        "viewers": "See who can open a record"
       },
       "dataSources": {
         "rows": "Get the rows of a data source"
@@ -9682,13 +10126,17 @@
           "disconnect": "Disconnect the Stripe account"
         }
       },
-      "personal": {
-        "pages": {
-          "list": "List your own pages",
-          "get": "Open a page of your own",
-          "create": "Keep a page of your own",
-          "update": "Change a page of your own",
-          "remove": "Delete a page of your own"
+      "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
         }
       }
     },
@@ -9966,6 +10414,19 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
+      "target": "Part of the app",
+      "arrangedMenu": "the menu",
+      "arrangedHow": "What to do",
+      "arrangedWays": {
+        "hide": "hide",
+        "show": "show",
+        "place": "place"
+      },
+      "arrangedWhat": "Entry",
+      "arrangedAfter": "Behind",
+      "arrangedFirst": "nothing, as the first",
+      "arrangedIn": "In the list",
+      "arrangedTop": "top of the menu",
       "invoice": "Invoice",
       "expectedTotal": "Total",
       "payment": "Payment",
@@ -10321,6 +10782,19 @@
       "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
       "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
       "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
+    },
+    "leads": {
+      "label": "Leads of the inbox",
+      "columns": {
+        "name": "Name",
+        "channels": "Channels",
+        "lastChannel": "Last channel",
+        "lastMessagePreview": "Last message",
+        "lastMessageAt": "Last message at",
+        "assignee": "Assigned to",
+        "unreadCount": "Unread messages",
+        "lastInboundAt": "Customer last wrote"
+      }
     }
   },
   "meetings": {
@@ -10430,7 +10904,8 @@
           "NOT_FOUND": "This connection is gone. Choose another.",
           "general": "That did not work. Try again."
         }
-      }
+      },
+      "signInOld": "This was not saved, because it needs a new sign-in. What you typed stays."
     },
     "noRight": "You may not see meetings. Ask an administrator.",
     "loadFailed": "This could not be loaded. Try again.",
@@ -13307,6 +13782,563 @@
       "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
     }
   },
+  "notifications": {
+    "menu": "Notifications",
+    "unread_one": "{{count}} notification you have not read",
+    "unread_other": "{{count}} notifications you have not read",
+    "page": {
+      "filter": "Which notifications",
+      "all": "All",
+      "unread": "Unread",
+      "markAll": "Mark all as read",
+      "new": "Unread",
+      "markRead": "Mark as read",
+      "markUnread": "Mark as unread",
+      "archive": "Archive",
+      "more": "Show more",
+      "loading": "Loading your notifications…",
+      "none": "You have no notifications.",
+      "noneUnread": "You have nothing unread.",
+      "gone": "This notification is no longer here.",
+      "loadFailed": "Your notifications could not be loaded.",
+      "offline": "You have no connection. Your notifications show when you are back online.",
+      "changeFailed": "That did not work. Try again.",
+      "retry": "Try again",
+      "formerMember": "Someone who has left"
+    }
+  },
+  "signin": {
+    "menu": "Sign-in rules",
+    "title": "Sign-in rules",
+    "help": "How people sign in to this workspace, and how long a sign-in lasts.",
+    "loading": "Loading the sign-in rules…",
+    "loadFailed": "The sign-in rules could not be loaded. Try again.",
+    "networks": "Allowed networks",
+    "default": "Nothing is set yet. What you see here holds until you save.",
+    "kept": "These rules were set earlier and stay in force. Changing them is not part of what this workspace has now, but you can loosen them.",
+    "keptReadOnly": "These rules stay in force. This workspace is read-only, so for now you can only loosen them.",
+    "defaultReadOnly": "Nothing is set. This is what holds. This workspace is read-only, so it cannot be changed now.",
+    "ssoRequired": "The people of your company's domains sign in through the company. The ways above are for everybody else.",
+    "methods": {
+      "title": "Ways to sign in",
+      "help": "A person can use every way that is switched on.",
+      "plan": "Not part of your plan.",
+      "here": "Not available here.",
+      "sso": "Your company's own sign-in is not connected."
+    },
+    "method": {
+      "email-code": "Code by email",
+      "password": "Password",
+      "passkey": "Passkey",
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "sso": "Your company's own sign-in"
+    },
+    "second": {
+      "title": "Second step",
+      "help": "After the first step, a person confirms with a code from an authenticator app. A passkey counts as both steps.",
+      "optional": "Optional",
+      "optionalHelp": "Each person decides under “Account security”.",
+      "required": "Required",
+      "requiredHelp": "Whoever has none sets one up at the next sign-in.",
+      "unavailable": "Authenticator apps are not available here."
+    },
+    "limits": {
+      "title": "How long a sign-in lasts",
+      "help": "Afterwards the person signs in again.",
+      "stay": "Offer “Stay signed in”",
+      "stayHelp": "A person can tick it on their own device when they sign in.",
+      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
+      "rememberIdleDaysHelp": "1 to 90 days.",
+      "idleMinutes": "An unused sign-in ends after",
+      "idleMinutesHelp": "15 minutes to 30 days.",
+      "absoluteHours": "Every sign-in ends after",
+      "absoluteHoursHelp": "1 hour to 90 days, counted from the moment of signing in.",
+      "unitOf": "Unit: {{label}}"
+    },
+    "unit": {
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days"
+    },
+    "part": {
+      "methods": "Ways to sign in",
+      "secondFactor": "Second step",
+      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
+      "idleMinutes": "An unused sign-in ends after",
+      "absoluteHours": "Every sign-in ends after",
+      "ssoRequired": "Sign-in through the company",
+      "limits": "How long a sign-in lasts"
+    },
+    "value": {
+      "none": "None",
+      "optional": "Optional",
+      "required": "Required",
+      "notOffered": "“Stay signed in” is not offered"
+    },
+    "problem": {
+      "no_method": "Switch on at least one way to sign in.",
+      "method_unavailable": "One of the ways that are switched on is not available here. Switch it off.",
+      "own_session": "The way you are signed in now does not fit these rules, and you would lock yourself out. Sign in the new way first, then save.",
+      "exempt_no_method": "The one member who need not sign in through the company would have no way in. Switch on another way too.",
+      "needs_second_factor": "Google and Microsoft do not work with a required second step. Switch them off, or leave the second step optional.",
+      "second_factor_unavailable": "Authenticator apps are not available here, so a second step cannot be required.",
+      "whole": "Enter a whole number.",
+      "idleMinutes": "Choose between 15 minutes and 30 days, and no longer than every sign-in lasts.",
+      "rememberIdleDays": "Choose between 1 and 90 days, and no longer than every sign-in lasts.",
+      "absoluteHours": "Choose between 1 hour and 90 days.",
+      "sso_unavailable": "Your company's own sign-in is not connected any more, so these rules cannot be saved as they are.",
+      "unknown_member": "The one member who need not sign in through the company is not in this workspace any more, so these rules cannot be saved as they are."
+    },
+    "save": "Save",
+    "question": {
+      "title": "Save these rules?",
+      "ends_one": "This ends {{count}} sign-in. The person signs in again.",
+      "ends_other": "This ends {{count}} sign-ins. The people sign in again.",
+      "endsNobody": "Nobody is signed out.",
+      "counts": "Sign-ins are counted, not people: a person with two devices counts twice.",
+      "own": "Your own sign-in stays.",
+      "unsaved": "Pages that are open in those sign-ins lose what was typed and not saved.",
+      "required": "Everybody without a second step is signed out and sets one up at the next sign-in.",
+      "requiredLater": "Whoever has no second step yet sets one up at the next sign-in.",
+      "passkeys": "Passkeys are then the only way in: members without one add it under “Account security” first."
+    },
+    "saved": {
+      "ended_one": "Saved. {{count}} sign-in was ended.",
+      "ended_other": "Saved. {{count}} sign-ins were ended.",
+      "nobody": "Saved. Nobody was signed out.",
+      "later": "Saved. The rules take effect within a few minutes.",
+      "same": "These rules hold already. Nothing was changed.",
+      "loosened": "The rules were loosened.",
+      "reload": "The rules were loosened. Open the page again to see them."
+    },
+    "conflict": {
+      "text": "Somebody else changed the rules in the meantime. Nothing of yours is saved yet. Choose again.",
+      "now": "Now: {{value}}",
+      "yours": "Your choice: {{value}}",
+      "keep": "Go on with my choice",
+      "take": "Take the rules as they are now",
+      "loosen": "Somebody else changed the rules in the meantime. These are the rules now."
+    },
+    "error": {
+      "signIn": "This was not saved, because it needs a recent sign-in. Your changes are still here.",
+      "support": "This was not saved, because the sign-in of support is too old.",
+      "forbidden": "You may not change these rules any more.",
+      "general": "That did not work. Try again.",
+      "lost": "The server did not answer. Nothing was saved, and your changes are still here. Try again.",
+      "unknown": "The server did not answer. It may have been saved all the same: save again to be sure."
+    },
+    "loosen": {
+      "action": "Loosen",
+      "named": "Loosen: {{part}}",
+      "back": "You cannot tighten this again until the rules can be changed here again.",
+      "secondFactor": {
+        "title": "Make the second step optional?",
+        "text": "Signing in then needs a second step only from people who set one up themselves."
+      },
+      "methods": {
+        "title": "Accept a code by email too?",
+        "text": "Everybody can then sign in with a code sent to their email address, beside the ways that hold now."
+      },
+      "limits": {
+        "title": "Go back to the usual limits?",
+        "text": "An unused sign-in then lasts {{idle}}, with “Stay signed in” {{remember}}, and every sign-in ends after {{absolute}}. A limit that is longer already stays."
+      },
+      "ssoRequired": {
+        "title": "No longer require the company's sign-in?",
+        "text": "The people of your company's domains can then use the other ways too."
+      },
+      "ssoEnds": "If your company's own sign-in is not part of your plan, it ends with this: whoever came in that way is signed out and signs in with a code by email.",
+      "ssoSecond": "The second step stays required, so these people then need one of their own.",
+      "reason": "Reason",
+      "reasonHelp": "The workspace reads it in its own log. At most 500 characters.",
+      "reasonRequired": "Enter a reason.",
+      "reasonTooLong": "The reason can have at most 500 characters."
+    }
+  },
+  "access": {
+    "network": {
+      "menu": "Network",
+      "title": "Network",
+      "help": "Choose the networks from which people may work.",
+      "loading": "Loading the list of networks…",
+      "loadFailed": "The list of networks could not be loaded.",
+      "blocked": "This workspace can only be used from its own networks.",
+      "address": "Your address now:",
+      "noAddress": "Your address could not be read. A list cannot be saved from here.",
+      "noAddressSave": "Remove every range to save an empty list.",
+      "addMine": "Add my address",
+      "anywhere": "People can work from anywhere.",
+      "ranges": "Allowed networks",
+      "range": "Range {{n}}",
+      "remove": "Remove range {{n}}",
+      "add": "Add a range",
+      "hint": "For example 203.0.113.0/24. A single address ends in /32.",
+      "kept": "This list applies. Your plan does not include changing it. You can remove it.",
+      "typed": "What you had typed:",
+      "removeList": "Remove the list",
+      "reason": "Reason",
+      "reasonHint": "The workspace reads this in its audit log.",
+      "saving": "Saving…",
+      "load": "Load the new list",
+      "signInAgain": "Sign in again",
+      "done": {
+        "saved": "The list is saved. It applies from the next minute on.",
+        "removed": "The list is removed.",
+        "reloaded": "The new list is loaded."
+      },
+      "problem": {
+        "invalid_cidr": "This is not a range. Write an address, a slash and a prefix, for example 203.0.113.0/24.",
+        "too_many_ranges": "A list holds at most 50 ranges. Nothing was saved.",
+        "would_lock_out": "Your own address {{address}} is in none of these ranges. Nothing was saved.",
+        "editing_locked": "Your plan does not include changing this list any more. You can remove it.",
+        "conflict": "Somebody else changed the list.",
+        "signIn": "For this change, sign in again.",
+        "forbidden": "A support session can only remove the list.",
+        "readOnly": "This workspace is read-only until it is paid. You can still remove the list.",
+        "loadFailed": "The new list could not be loaded.",
+        "failed": "The list could not be saved.",
+        "reason_required": "Write a reason.",
+        "reason_too_long": "The reason has at most 500 characters."
+      },
+      "ask": {
+        "apply": {
+          "title": "Apply this list?",
+          "text": "From the next minute on, people outside these networks cannot sign in or work, on every device, you included. Programs that use an API key of this workspace stop too, unless their addresses are in the list.",
+          "confirm": "Save and apply"
+        },
+        "empty": {
+          "title": "Remove the list?",
+          "text": "Everyone can work from anywhere again.",
+          "confirm": "Remove the list"
+        },
+        "discard": {
+          "title": "Load the new list?",
+          "text": "What you typed is lost.",
+          "confirm": "Load the new list"
+        },
+        "noNewList": "Without the feature you cannot make a new list."
+      }
+    },
+    "audit": {
+      "menu": "Audit log",
+      "title": "Audit log",
+      "help": "See who did what in this workspace, newest first.",
+      "loading": "Loading the audit log…",
+      "loadFailed": "The audit log could not be loaded.",
+      "none": "Nothing has been written to the log yet.",
+      "nonePeriod": "Nothing in this period.",
+      "noneFiltered": "Nothing matches these filters.",
+      "clear": "Clear filters",
+      "filter": "Filter",
+      "filters": "Filters",
+      "filtersHint": "Show only some of the entries.",
+      "from": "From",
+      "to": "To",
+      "who": "Person",
+      "whoHint": "Type a name",
+      "whoNone": "No member with this name.",
+      "whoChosen": "Chosen: {{name}}",
+      "whoClear": "Remove the person",
+      "actionFilter": "What happened",
+      "action": {
+        "record_create": "Record created",
+        "record_update": "Record changed",
+        "record_delete": "Record deleted",
+        "record_owner": "Owner of a record changed",
+        "records_link_prune": "Links to a deleted record removed",
+        "comment_created": "Comment written",
+        "comment_edited": "Comment changed",
+        "comment_deleted": "Comment deleted",
+        "member_add": "Member added",
+        "member_update": "Member changed",
+        "member_name": "Member entered their own name",
+        "member_remove": "Member removed",
+        "invitation_create": "Invitation sent",
+        "invitation_cancel": "Invitation cancelled",
+        "invitation_accept": "Invitation accepted",
+        "invitation_reject": "Invitation declined",
+        "roles_assign": "Roles of a member changed",
+        "org_unit_create": "Unit added",
+        "org_unit_update": "Unit changed",
+        "org_membership_set": "Units of a member set",
+        "org_member_remove": "Member taken out of the units",
+        "user_group_create": "Group added",
+        "user_group_update": "Group changed",
+        "user_group_members_set": "Members of a group set",
+        "organization_create": "Workspace created",
+        "organization_update": "Workspace changed",
+        "config_draft_apply": "Draft of the app changed",
+        "config_draft_discard": "Draft of the app discarded",
+        "config_publish": "App published",
+        "config_rollback": "App rolled back",
+        "config_convert": "Data converted for a publish",
+        "config_storage": "Storage of the data changed",
+        "config_provision": "App set up",
+        "config_upgrade": "App brought to a new version",
+        "signin_policy_set": "Sign-in rules changed",
+        "signin_sessions_ended": "Sessions ended",
+        "sso_connection_save": "Single sign-on saved",
+        "sso_connection_remove": "Single sign-on removed",
+        "sso_domain_add": "Sign-on domain added",
+        "sso_domain_remove": "Sign-on domain removed",
+        "sso_domain_verify": "Sign-on domain verified",
+        "sso_domain_unverify": "Sign-on domain no longer verified",
+        "sso_link_request": "Account link requested",
+        "sso_link_confirm": "Account link confirmed",
+        "sso_sign_in": "Signed in with single sign-on",
+        "scim_token_create": "Directory key created",
+        "scim_token_revoke": "Directory key revoked",
+        "directory_map_set": "Directory groups mapped",
+        "api_key_create": "API key created",
+        "api_key_rename": "API key renamed",
+        "api_key_revoke": "API key revoked",
+        "signin_network_set": "Allowed networks changed",
+        "staff_access_start": "Support access started",
+        "staff_access_audit_read": "Support opened the audit log",
+        "staff_access_config_read": "Support opened the app configuration",
+        "staff_access_config_write": "Support worked on the app configuration",
+        "staff_access_upgrade": "Support worked on an app update",
+        "staff_access_export": "Support opened an export of the workspace",
+        "staff_access_job_retry": "Support started a background task again",
+        "staff_access_job_discard": "Support gave up a background task",
+        "staff_access_storage_read": "Support looked at how data is stored",
+        "staff_access_totals_read": "Support looked at stored totals",
+        "staff_access_totals_write": "Support worked on stored totals",
+        "staff_access_tests_read": "Support looked at page tests",
+        "staff_access_tests_write": "Support worked on page tests",
+        "staff_access_payments_read": "Support looked at payments",
+        "staff_access_payments_write": "Support worked on payments",
+        "file_upload_start": "File upload started",
+        "file_upload_complete": "File uploaded",
+        "file_upload_fail": "File upload failed",
+        "file_scan": "File checked",
+        "file_sweep_expire": "Unfinished uploads ended",
+        "file_sweep_remove": "Unused files removed",
+        "file_sweep_rescan": "Files sent to be checked again",
+        "file_bytes_remove": "Files deleted for good",
+        "file_store": "File stored",
+        "file_system_store": "File stored by the system",
+        "file_drop": "File removed",
+        "file_keep": "File kept",
+        "file_keep_start": "Keeping of a file started",
+        "file_keep_drop": "Kept file deleted",
+        "file_keep_remove": "Infected or failed file removed",
+        "file_keep_scan": "Kept file checked",
+        "file_keep_take_back": "Kept file taken back",
+        "import_start": "Import started",
+        "import_cancel": "Import cancelled",
+        "records_import_run": "Import running",
+        "records_import_progress": "Part of an import finished",
+        "records_import_done": "Import finished",
+        "records_import_fail": "Import failed",
+        "records_import_sweep": "Old imports cleaned up",
+        "import_schedule_create": "Import schedule added",
+        "import_schedule_update": "Import schedule changed",
+        "import_schedule_pause": "Import schedule paused",
+        "import_schedule_resume": "Import schedule resumed",
+        "import_schedule_remove": "Import schedule removed",
+        "import_schedule_run_now": "Import schedule started by hand",
+        "import_schedule_arm": "Import schedule armed",
+        "import_schedule_fire": "Scheduled import run",
+        "export": "Data exported",
+        "records_exported": "Records exported",
+        "audit_export": "Audit log exported",
+        "report_export_requested": "Report export asked for",
+        "report_export_started": "Report export started",
+        "report_exported": "Report exported",
+        "report_export_failed": "Report export failed",
+        "print_requested": "Document asked for",
+        "print_render_started": "Document started",
+        "print_rendered": "Document made",
+        "print_render_failed": "Document could not be made",
+        "payments_account_connect": "Payment account connected",
+        "payments_account_disconnect": "Payment account disconnected",
+        "payments_open": "Payment opened",
+        "payments_accept": "Different amount accepted",
+        "payments_event": "Payment update received",
+        "payments_look": "Payment looked up",
+        "payments_refund": "Payment refunded",
+        "payments_refund_refused": "Refund refused",
+        "payments_refund_postpone": "Refund put off",
+        "payments_refund_unclear": "Refund unclear",
+        "payments_refund_look": "Refund looked up",
+        "payments_refund_cancelled": "Refund cancelled",
+        "payments_revive": "Payment taken up again",
+        "payments_revive_refunds": "Refunds taken up again",
+        "payments_tell": "Payment reported",
+        "billing_change": "Plan changed",
+        "settings_module_set": "Settings changed",
+        "settings_module_reset": "Settings reset",
+        "design_settings_set": "Design settings changed",
+        "device_settings_set": "Device settings changed",
+        "email_settings_set": "Email settings changed",
+        "email_domain_add": "Email domain added",
+        "email_domain_verify": "Email domain checked",
+        "email_domain_fail": "Email domain failed its check",
+        "email_domain_remove": "Email domain removed",
+        "email_sender_create": "Email sender added",
+        "email_sender_update": "Email sender changed",
+        "email_sender_remove": "Email sender removed",
+        "finance_tax_settings_set": "Tax settings changed",
+        "finance_tax_registration_create": "Tax registration added",
+        "finance_tax_registration_update": "Tax registration changed",
+        "finance_tax_registration_remove": "Tax registration removed",
+        "finance_period_lock": "Accounting period locked",
+        "finance_period_reopen": "Accounting period reopened",
+        "money_currencies_set": "Currencies changed",
+        "money_entity_create": "Legal entity added",
+        "money_entity_update": "Legal entity changed",
+        "money_entity_default": "Main legal entity changed",
+        "money_entity_archive": "Legal entity archived",
+        "money_entity_restore": "Legal entity restored",
+        "money_rate_set": "Exchange rate set",
+        "money_rate_remove": "Exchange rate removed",
+        "money_counter_raise": "Number counter raised",
+        "portal_settings_set": "Portal settings changed",
+        "assistant_settings": "Assistant settings changed",
+        "offline_settings_set": "Offline settings changed",
+        "offline_working_set_set": "Offline working set changed",
+        "offline_working_set_remove": "Offline working set removed",
+        "inbox_settings_bind": "Inbox set up",
+        "inbox_ai_settings_set": "AI reply settings changed",
+        "schedule_settings_set": "Booking settings changed",
+        "schedule_settings_bind": "Booking set up",
+        "notification_defaults_set": "Notification defaults changed",
+        "notification_prefs_set": "Notification choices changed",
+        "connection_create": "Connection added",
+        "connection_update": "Connection changed",
+        "connection_remove": "Connection removed"
+      },
+      "object": "Object",
+      "anyAction": "Everything",
+      "anyObject": "Every object",
+      "staff": "Only support staff",
+      "caption": "Entries of the audit log, newest first",
+      "time": "Time",
+      "person": "Person",
+      "what": "What happened",
+      "thing": "Object",
+      "details": "Details",
+      "show": "Details of {{what}}, {{time}}",
+      "noDetails": "No details.",
+      "loadMore": "Load more",
+      "loadingMore": "Loading more…",
+      "added_one": "{{count}} more entry.",
+      "added_other": "{{count}} more entries.",
+      "by": {
+        "system": "The system",
+        "left": "Somebody who left",
+        "member": "A member",
+        "unknown": "…",
+        "support": "Support",
+        "supportNamed": "Support: {{name}}",
+        "supportAs": "Support as {{name}}"
+      },
+      "detail": {
+        "field": "Field",
+        "old": "Before",
+        "new": "After",
+        "aField": "A field",
+        "linked": "A linked item",
+        "empty": "Empty",
+        "yes": "Yes",
+        "no": "No",
+        "changes": "Changes"
+      },
+      "problem": {
+        "invalid_date": "This is not a date.",
+        "invalid_id": "This person is not known.",
+        "invalid_value": "This value cannot be used.",
+        "other": "This filter was refused."
+      },
+      "export": {
+        "open": "Export",
+        "title": "Export the audit log",
+        "help": "Download a period as a file.",
+        "format": "Format",
+        "csv": "CSV (spreadsheet)",
+        "jsonl": "JSON lines",
+        "filtersTitle": "With these filters:",
+        "noFilters": "No other filter.",
+        "logged": "The export itself is written into the log.",
+        "download": "Download",
+        "checking": "Checking…",
+        "started": "The download has started.",
+        "needPeriod": "Choose the first and the last day.",
+        "needDay": "This is not a date.",
+        "endFirst": "The last day is before the first day.",
+        "tooLong": "At most 366 days can be exported at once.",
+        "refused": {
+          "400": "The server refused this period or one of the filters.",
+          "402": "The plan of this workspace does not allow this now.",
+          "403": "You may not export the audit log.",
+          "429": "Too many requests. Wait a minute and try again.",
+          "other": "The export could not be started. Try again."
+        }
+      },
+      "kind": {
+        "record": "Record",
+        "type": "Record type",
+        "comment": "Comment",
+        "member": "Member",
+        "invitation": "Invitation",
+        "organization": "Workspace details",
+        "user": "User account",
+        "org_unit": "Unit",
+        "user_group": "Group",
+        "config": "App configuration",
+        "signin_policy": "Sign-in rules",
+        "sso_connection": "Single sign-on",
+        "sso_domain": "Sign-on domain",
+        "sso_link": "Account link",
+        "scim_token": "Directory key",
+        "directory_group": "Directory group",
+        "directory_group_map": "Directory mapping",
+        "directory_user": "Directory member",
+        "api_key": "API key",
+        "network_policy": "Allowed networks",
+        "staff_access": "Support access",
+        "file": "File",
+        "import": "Import",
+        "import_schedule": "Import schedule",
+        "import_schedules": "Import schedules",
+        "audit": "Audit log",
+        "report_request": "Report",
+        "print_request": "Document request",
+        "print_output": "Created file",
+        "document_render": "Money document",
+        "payment": "Payment",
+        "payments": "Payments",
+        "payment_account": "Payment account",
+        "module_setting": "Settings",
+        "design_settings": "Design settings",
+        "device_settings": "Device settings",
+        "email_settings": "Email settings",
+        "email_domain": "Email domain",
+        "email_sender": "Email sender",
+        "email_message": "Email",
+        "assistant_settings": "Assistant settings",
+        "currencies": "Currencies",
+        "legal_entity": "Legal entity",
+        "exchange_rate": "Exchange rate",
+        "number_counter": "Number counter",
+        "period_lock": "Accounting period",
+        "tax_registration": "Tax registration",
+        "portal_settings": "Portal settings",
+        "portal_user": "Portal member",
+        "connection": "Connection",
+        "offline_settings": "Offline settings",
+        "offline_working_set": "Offline working set",
+        "tenant": "Workspace",
+        "inbox_channel": "Channel",
+        "inbox_settings": "Inbox settings",
+        "schedule_settings": "Booking settings",
+        "notification_defaults": "Notification defaults",
+        "notification_prefs": "Notification choices"
+      }
+    }
+  },
   "portal": {
     "unavailable": {
       "none": {
@@ -13760,6 +14792,76 @@
         "goneOrNotSetUp": "This name is not there any more, or own addresses are not set up on this platform yet.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again."
+      }
+    }
+  },
+  "audit": {
+    "entries": {
+      "label": "Audit log",
+      "columns": {
+        "at": "Time",
+        "actorUserId": "Person",
+        "staffName": "Support staff member",
+        "action": "Action",
+        "objectKind": "Kind of object",
+        "objectId": "Object",
+        "requestId": "Request"
+      },
+      "params": {
+        "staffOnly": "Only what support staff did",
+        "everyone": "Everybody"
+      }
+    }
+  },
+  "members": {
+    "all": {
+      "label": "Members",
+      "columns": {
+        "name": "Name",
+        "email": "Email",
+        "roles": "Roles",
+        "joinedAt": "Joined",
+        "directoryManaged": "Managed by the company directory"
+      }
+    },
+    "invitations": {
+      "label": "Open invitations",
+      "columns": {
+        "email": "Email",
+        "roles": "Roles",
+        "createdAt": "Sent",
+        "expiresAt": "Valid until"
+      }
+    },
+    "seats": {
+      "label": "Seats",
+      "columns": {
+        "used": "Seats in use",
+        "limit": "Seat limit"
+      }
+    }
+  },
+  "people": {
+    "all": {
+      "label": "Colleagues",
+      "columns": {
+        "name": "Name"
+      },
+      "params": {
+        "query": "Name starts with",
+        "noQuery": "Any name",
+        "ids": "Only these people",
+        "noIds": "Everybody"
+      }
+    }
+  },
+  "roles": {
+    "all": {
+      "label": "Roles",
+      "columns": {
+        "name": "Name",
+        "key": "Key",
+        "portal": "For the customer portal"
       }
     }
   }

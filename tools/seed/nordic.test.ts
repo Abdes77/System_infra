@@ -1,4 +1,4 @@
-// The workspace `nordic` of the browser suite: exactly its six keys by override, each a key the
+// The workspace `nordic` of the browser suite: exactly its seven keys by override, each a key the
 // platform knows, and a second seeding changes nothing.
 import { describe, expect, it } from 'vitest';
 import { FEATURES } from '../../packages/config/src/features.ts';
@@ -19,6 +19,7 @@ describe('seed nordic', () => {
     const wanted = {
       'org.units': true,
       'access.rules': true,
+      'access.tags': true,
       'access.explain': true,
       'signin.network': true,
       'audit.log': true,

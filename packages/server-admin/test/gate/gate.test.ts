@@ -354,6 +354,8 @@ describe('the gate', () => {
       'upgrades.plan',
       'upgrades.rollback',
       'usage.daily',
+      'views.plans.all',
+      'views.tenants.all',
     ]);
     for (const p of procedures.filter((x) => !withHandler.has(x.path))) {
       const res = await app.call(p.path, p.input);

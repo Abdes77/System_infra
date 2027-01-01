@@ -73,8 +73,7 @@ order. Several items change frozen contract files: the owner gave standing conse
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
    - (from T12G) Decide which plans hold the feature key `audit.log` (tenants' admins read and
-     export their audit log through the API; the page waits for the owner's mockups,
-     `autobuild/UI_DEFERRED.md` T12G), and how to give it to one customer meanwhile (an override in
+     export their audit log on the page `/settings/audit-log` or through the API), and how to give it to one customer meanwhile (an override in
      the admin app). Confirm with `pnpm check`.
    - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
      `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
@@ -585,8 +584,9 @@ itself.
    row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
    `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
 7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner) **Add the first
-   trial offer**, with the two variables of 6.2:
-   `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
+   trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
+   without it):
+   `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
    records. It adds only what is missing, so running it again changes nothing.
    - Confirm: it prints `seed:platform start values: trial of plan standard added`, and the admin
@@ -1120,7 +1120,7 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
-11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; the screen comes with the owner's mockups. `access.tags` does not exist yet: it comes with the deferred builder screens (`autobuild/UI_DEFERRED.md`), so there is nothing to add to a plan for it now.
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; it opens no screen yet (the page "Check access" is not built). **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
 
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
@@ -1342,8 +1342,8 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
-12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. No customer may be REQUIRED to use a second factor before the pages for renewing backup codes and for a forgotten password exist. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
-   - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.
+12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. With the key `signin.policy` a customer's administrator can REQUIRE a second step at sign-in (an authenticator app or a passkey) for everybody in the workspace, so give that key to a customer only once the version that is live has the pages for new backup codes and for a forgotten password. Both are built: new codes under "Account security", a forgotten password from the sign-in page. Good to know before a customer requires it: the workspace can then not accept Google or Microsoft; nobody is warned when their backup codes run out; and who has lost both the phone and the codes is helped by your staff, in the admin app, with "Remove authenticator" at that member. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
+   - Confirm: you signed in with each method on tenant number one, on the sign-in page.
 
 - Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
 
@@ -1387,7 +1387,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 
 12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives. The sign-in limits take the same entry (chain F repairs 3): from one client, ask for six codes for six addresses of your own at `app.` and again at `admin.` (there for staff addresses), each request with another made-up `x-forwarded-for`; right after the refusal ask once more from a second network (a phone without the Wi-Fi).
    - Confirm: the made-up value never shows, the sixth code request answers 429 on both hosts, and the one from the second network answers 200 (a 429 there means everybody counts as one client: `TRUSTED_PROXY_HOPS` is wrong); what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
-12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
+12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does. The key lists the page Network in Settings and lets its list be changed.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 
 ## Portals

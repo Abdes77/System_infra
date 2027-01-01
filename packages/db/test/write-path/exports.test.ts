@@ -61,6 +61,9 @@ const ENTRY_FUNCTIONS = [
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
   'auditPartRows',
+  // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
+  // transaction's tenant (audit log); opens nothing.
+  'auditRowStaffNames',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
@@ -85,6 +88,9 @@ const ENTRY_FUNCTIONS = [
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
   'configuredDatabaseIds',
+  // TUP1S11 (TUP5-F6): one fixed update of the one row of `personal_users` of the given user, for the
+  // tenant of the given transaction, which takes the note `gone_since` off; opens nothing.
+  'countLeavingAnew',
   // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
   // with node:crypto, the additional data); they reach no database.
   'credentialAad',

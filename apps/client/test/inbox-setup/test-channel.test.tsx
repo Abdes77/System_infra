@@ -2,9 +2,10 @@
 // secret, and the console that writes to the company as a customer would and shows the answer.
 // The API is faked at the client's link; everything above it is real.
 import { readFileSync } from 'node:fs';
+import { beginRest, endRest } from '@erp/runtime';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { queryClient } from '../../src/api';
+import { api, onAppEvent, queryClient } from '../../src/api';
 import type { PageMe } from '../../src/page-chunk';
 import { ChannelsPage, loadData } from '../../src/views/settings/inbox-setup/channels-page';
 import { SETUP_PAGES } from '../../src/views/settings/inbox-setup/routes';
@@ -690,6 +691,84 @@ describe('the console', () => {
     await wait(3_010);
     expect(lists()).toBe(3);
   });
+
+  it.each(['record', 'list'])(
+    'reads no %s between the two factors of a sign-in, and goes on after it',
+    async (at) => {
+      const events = [vi.fn(), vi.fn()];
+      const stops = [
+        onAppEvent('between-factors', events[0] as () => void),
+        onAppEvent('unauthenticated', events[1] as () => void),
+      ];
+      // With the app's own interceptors, which raise those events: the fake link alone raises none.
+      fake.intercepted = true;
+      missing = at === 'record' ? Number.POSITIVE_INFINITY : 0;
+      await open();
+      await openConsole();
+      await write();
+      await send();
+      const counted = () => (at === 'record' ? reads() : lists());
+      const name = at === 'record' ? 'records.get' : 'inbox.messages.list';
+      const given = fake.answers[name];
+      const before = counted();
+      try {
+        // The read on its way when the first factor ends the session: refused, and no press.
+        fake.answers[name] = async () => {
+          beginRest();
+          throw refusal('UNAUTHENTICATED');
+        };
+        fake.answers['inbox.test.receive'] = () => {
+          throw refusal('UNAUTHENTICATED');
+        };
+        await wait(3_010);
+        await wait(10_000);
+        expect(counted()).toBe(before + 1);
+        for (const told of events) expect(told).not.toHaveBeenCalled();
+        // The same refusal of a call somebody pressed for is told, and still ends no session.
+        const pressed = api.inbox.test.receive({ channelId: 'c1', from: 'Kim', text: 'Again' });
+        const refused = pressed.catch((error: unknown) => error);
+        await answered();
+        expect(await refused).toMatchObject({ code: 'UNAUTHENTICATED' });
+        expect(events.map((told) => told.mock.calls.length)).toEqual([1, 0]);
+        if (given) fake.answers[name] = given;
+        missing = 0;
+        await act(async () => endRest(async () => true));
+        await answered();
+        expect(counted()).toBe(before + 2);
+        expect(lines()).toEqual([[talk.who.customer, 'Hello there']]);
+        expect(drawer()?.textContent).not.toContain(words.errors.UNAUTHENTICATED);
+        // What the poll read by itself raised neither: the one event is that of the press.
+        expect(events.map((told) => told.mock.calls.length)).toEqual([1, 0]);
+      } finally {
+        await endRest(async () => true);
+        for (const stop of stops) stop();
+      }
+    },
+  );
+
+  it.each(['record', 'list'])(
+    'reads no %s that waited for the second factor once the console is closed',
+    async (at) => {
+      missing = at === 'record' ? Number.POSITIVE_INFINITY : 0;
+      await open();
+      await openConsole();
+      await write();
+      await send();
+      const counted = () => (at === 'record' ? reads() : lists());
+      try {
+        await act(async () => beginRest());
+        // The next read falls due, and waits.
+        await wait(3_010);
+        const before = counted();
+        await press(button(en.common.close));
+        await act(async () => endRest(async () => true));
+        await wait(5_000);
+        expect(counted()).toBe(before);
+      } finally {
+        await endRest(async () => true);
+      }
+    },
+  );
 
   it.each(['record', 'list'])('reads no %s after it is closed', async (at) => {
     missing = at === 'record' ? Number.POSITIVE_INFINITY : 0;

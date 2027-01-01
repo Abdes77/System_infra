@@ -2,8 +2,13 @@ import { Toaster, toast } from '@erp/ui';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { type ActionEnv, resolveOperand, runAction } from '../../src/index.ts';
-import { row } from '../data/helpers.tsx';
+import {
+  type ActionEnv,
+  createRuntimeQueryClient,
+  resolveOperand,
+  runAction,
+} from '../../src/index.ts';
+import { deferred, row } from '../data/helpers.tsx';
 import {
   button,
   click,
@@ -144,13 +149,14 @@ function mockStart(api: unknown): Start {
   return start;
 }
 
-async function mount() {
+async function mount(queryClient?: ReturnType<typeof createRuntimeQueryClient>) {
   const fake = fakeApi([row('a', { title: 'A' }, 4), row('b', { title: 'B' }, 9)]);
   app = await mountApp(
     config([actionPage(), detail], [nav('i', 'Home', 'home')]),
     '/p/home?tab=t1',
     {
       api: fake.api,
+      ...(queryClient ? { queryClient } : {}),
     },
   );
   return fake;
@@ -275,6 +281,28 @@ describe('the seven actions', () => {
     expect(start).toHaveBeenCalledTimes(1);
     await act(async () => done({ runId: 'r' }));
   });
+
+  it.each(['answer', 'refusal'])(
+    'runWorkflow tells the next person nothing of a late %s',
+    async (end) => {
+      const said = [
+        vi.spyOn(toast, 'success').mockImplementation(() => 1),
+        vi.spyOn(toast, 'error').mockImplementation(() => 1),
+      ];
+      const client = createRuntimeQueryClient();
+      const fake = await mount(client);
+      const call = deferred<{ runId: string }>();
+      mockStart(fake.api).mockImplementationOnce(() => call.promise);
+      await click(button('workflow'));
+      const me = client.getQueryData<{ user: object }>(['me']);
+      await act(async () => {
+        client.setQueryData(['me'], { ...me, user: { ...me?.user, id: 'u2' } });
+        if (end === 'answer') call.resolve({ runId: 'r' });
+        else call.reject(Object.assign(new Error('x'), { code: 'FORBIDDEN' }));
+      });
+      for (const toasted of said) expect(toasted).not.toHaveBeenCalled();
+    },
+  );
 
   it('runWorkflow without a workflowId is ignored with a warning and no call', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

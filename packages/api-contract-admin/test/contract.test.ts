@@ -25,7 +25,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, databases, design, advertisingFunds, assistantSwitch, personalSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments, automations and views', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingFunds',
@@ -69,6 +69,7 @@ describe('staff contract', () => {
         'trials',
         'upgrades',
         'usage',
+        'views',
       ].sort(),
     );
     expect(procedurePaths(adminContract)).toContain('staff.me');
@@ -91,7 +92,13 @@ describe('staff contract', () => {
     expect(json.format).toBe(1);
     expect(json.procedures.length).toBe(procedurePaths(adminContract).length);
     for (const p of json.procedures) {
-      expect(p.meta).toEqual({ feature: 'admin.core', permission: expect.any(String) });
+      // Only a view says what it does; test/views.test.ts holds the others to what they were.
+      const effect = p.path.startsWith('views.') && { effect: 'read' };
+      expect(p.meta).toEqual({
+        feature: 'admin.core',
+        permission: expect.any(String),
+        ...effect,
+      });
     }
     expect(JSON.stringify(contractToJson(adminContract))).toBe(JSON.stringify(json));
   });

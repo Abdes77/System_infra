@@ -5040,6 +5040,24 @@ export const personalUsers = tenantSchema.table(
 );
 
 /**
+ * How a user arranged the app for themselves (track TUP1, part 47, migration 4710): one row per
+ * target, `navigation` or a page id; `previous` is what undo goes back to.
+ */
+export const personalLayouts = tenantSchema.table(
+  'personal_layouts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    target: text('target').notNull(),
+    layout: jsonb('layout').notNull(),
+    previous: jsonb('previous'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.target] })],
+);
+
+/**
  * The pages users made for themselves (track TUP3, part 47, migration 4730). A statement on it
  * stands in `packages/server/src/personal/` and goes by `ownRows` or `ownColumns`.
  */
