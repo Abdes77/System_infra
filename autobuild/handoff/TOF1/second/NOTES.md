@@ -91,3 +91,10 @@ Only if S09b would wait for TOF2S09 for more than about two days. It costs one m
 - After `takeOffer`, `nextOffer` is one read of `billing.status` and only for the person who pays.
 - The mails are in S09b, so that S09c is a page only.
 - No step publishes the free version or switches `billing.offers` on: `docs/HUMAN_TODO.md` 7.TOF1-2, by staff.
+
+## To work into the brief of S09a before it starts (from the first half, 1 January 2027)
+
+The review of S02 left two points that need the answer of `signup.terms`:
+
+1. For an offer without an end, `after` must not say `read_only` as it does for every offer without a card: null, or what really follows. Otherwise the page says both that the offer has no end and what happens when the trial ends (`apps/client/src/views/signup/{terms.ts,offer-terms.tsx}`).
+2. When a visitor's code gives nothing and the plan has an offer for everyone, the answer is that offer, without saying that the code was not applied. A field that says so, without telling why (Q42.103), lets the page say it.

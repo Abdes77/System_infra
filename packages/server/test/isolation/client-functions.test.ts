@@ -146,8 +146,16 @@ const SURFACE: Record<string, Surface> = {
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
-  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two.
+  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
+  // since 4201 its own title, text and record types and the title of what follows.
   offer_get: at('CF-7'),
+  // CF-7 too: the versions of an offer, of step TOF1S06a (migration 4201; pg_temp last): the locks
+  // before a provisioning, by signup id and hostname, answering nothing; the record types of the offer
+  // in force, by tenant id; going on with the next offer by the tenant id the server passes, which the
+  // row recommends narrowing.
+  offer_family_lock: at('CF-7'),
+  tenant_offer_kinds: at('CF-7'),
+  tenant_take_offer: at('CF-7', 'recommended'),
   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
   // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
   plan_by_offer: at('CF-7'),
@@ -1276,6 +1284,18 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(await rowsOf(q, 'offer_get', ['uuid'], [w.b.ids.signupId])).toEqual([
         { offer_get: null },
       ]);
+      // The versions of an offer (migration 4201): the locks of any signup, with no answer; the record
+      // types of B's offer, null for B, who pays; and B goes on with no offer, because B pays.
+      expect(
+        await rowsOf(q, 'offer_family_lock', ['uuid', 'text'], [signupId, 'cf.erp.test']),
+      ).toEqual([{ offer_family_lock: '' }]);
+      expect(await rowsOf(q, 'tenant_offer_kinds', ['uuid'], [w.b.ids.tenantId])).toEqual([
+        { tenant_offer_kinds: null },
+      ]);
+      const take = [w.b.ids.tenantId, newId()];
+      expect((await q(callText('tenant_take_offer', ['uuid', 'uuid']), take)).message).toBe(
+        'HAS_SUBSCRIPTION',
+      );
       // The plan an offer opens (migration 5986): asked for any plan, address and signup; without an
       // offer bound to them there is no row.
       const none = ['isolation', null, w.b.ids.ownerEmail];

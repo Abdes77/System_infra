@@ -4,7 +4,16 @@
   "started_at": "2027-01-01T01:04:54Z",
   "runner": "016RdqYjrBHux3v3sK7aJboG",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TOF1S06aa",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3fcf2fce5eff0cd5840c8444539452c66d90edaa",
+    "issued": false,
+    "issued_at": "2027-01-01T03:05:49Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TOF1S06a": {
       "status": "todo",
@@ -49,8 +58,11 @@
     },
     "TOF1S06aa": {
       "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "node autobuild/steps/tof1-gate.mjs 2/6"
+      ]
     }
   },
   "known": [

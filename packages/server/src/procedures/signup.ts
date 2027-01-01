@@ -181,8 +181,11 @@ interface Sold {
   planKey: string;
   plan: PublicPlan | OfferedPlan;
   /** Null: no trial. */
-  offer: TrialOfferMatch | null;
+  offer: EndingOffer | null;
 }
+
+/** An offer with an end, the only kind a signup gets so far. */
+type EndingOffer = TrialOfferMatch & { days: number };
 
 /**
  * The plan and the seats a visitor asks for, judged as every sale is, and the offer they get with it;
@@ -203,7 +206,9 @@ async function soldTo(
   if ('refused' in judged)
     return { refused: saleIssue(judged.refused, asked.planKey !== undefined) };
   // Always asked: a plan offer and a prospect offer apply without a code.
-  const offer = await platform.trial_offer_resolve(planKey, code, email);
+  const found = await platform.trial_offer_resolve(planKey, code, email);
+  // An offer without an end is given to nobody at signup yet: `start` has no way to say it.
+  const offer = found?.days == null ? null : { ...found, days: found.days };
   return { planKey, plan: judged.plan, offer };
 }
 
@@ -334,7 +339,7 @@ async function placeOf(found: { tenantId: string | null }, host: string): Promis
 async function storeOffer(
   platform: PlatformApi,
   signupId: string,
-  offer: TrialOfferMatch,
+  offer: EndingOffer,
 ): Promise<{ days: number; cardRequired: boolean } | null> {
   try {
     await platform.signup_set_offer(signupId, offer.id);

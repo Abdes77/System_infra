@@ -42,7 +42,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S07a TOF1S06a TOF1S06b' 'TOF1S08b TOF1S07b TOF1S08a'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
+          "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S07a TOF1S06aa TOF1S06b' 'TOF1S08b TOF1S07b TOF1S08a'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
           "timeout_s": 60
         },
         {

@@ -62,6 +62,7 @@ import type {
   SqlRunner,
   StoredCheckout,
   SubscriptionSaved,
+  TakenOffer,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
@@ -102,6 +103,12 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'SIGNUP_PROVISIONED',
   'REGION_CLOSED',
   'OFFER_NOT_VALID',
+  'HAS_SUBSCRIPTION',
+  'NOT_OPEN',
+  'NO_OFFER',
+  'OFFER_CHANGED',
+  'OFFER_NEEDS_CARD',
+  'ALREADY_USED',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
   'INVALID_METER',
@@ -724,7 +731,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       if (!r) return null;
       const offer: TrialOfferMatch = {
         id: r.id as string,
-        days: r.days as number,
+        days: r.days as number | null,
         cardRequired: r.card_required as boolean,
       };
       return offer;
@@ -771,13 +778,43 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       return (r as Row).marked as boolean;
     },
     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
+      // Two statements of one read committed transaction. `provision_tenant` locks one version of the
+      // signup's offer and adds to its uses, which a trigger writes to the other versions: two of them on
+      // two versions would wait for each other. So the offer's family is locked before (the order of locks
+      // is in the header of migration 4201), and the second statement sees what the one before committed.
       return changingHosts(async () => {
-        const r = await first(
-          'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
-          [signupId, tenantId, ownerUserId, hostname],
-        );
-        return (r as Row).id as string;
+        try {
+          return await poolOf(role ?? currentDbRole(), env).begin(
+            'isolation level read committed',
+            async (tx) => {
+              await tx.unsafe('select platform_api.offer_family_lock($1::uuid, $2::text)', [
+                signupId,
+                hostname,
+              ]);
+              const [r] = await tx.unsafe(
+                'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
+                [signupId, tenantId, ownerUserId, hostname],
+              );
+              return (r as Row).id as string;
+            },
+          );
+        } catch (error) {
+          throw toPlatformError(error);
+        }
       });
+    },
+    async tenant_offer_kinds(tenantId) {
+      const r = await first('select platform_api.tenant_offer_kinds($1::uuid) as kinds', [
+        tenantId,
+      ]);
+      return ((r as Row).kinds as string[] | null) ?? null;
+    },
+    async tenant_take_offer(tenantId, versionId) {
+      const r = await first('select platform_api.tenant_take_offer($1::uuid, $2::uuid) as offer', [
+        tenantId,
+        versionId,
+      ]);
+      return (r as Row).offer as TakenOffer;
     },
     async billing_set_past_due(tenantId, since) {
       await rows('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [

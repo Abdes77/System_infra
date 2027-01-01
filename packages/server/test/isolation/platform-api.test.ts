@@ -748,7 +748,7 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
-    it("platform function offer_get: of an offer made to B's owner learns the plan's text, what is left out and two limits, never the address, and writes nothing", async () => {
+    it("platform function offer_get: of an offer made to B's owner learns the texts, what is left out, two limits and the kinds, never the address, and writes nothing", async () => {
       const offerId = newId();
       await withConn('migrator', 'platform', (c) =>
         c.query(
@@ -765,7 +765,15 @@ describe('the platform functions, as erp_client', () => {
           ]);
           expect(written(was, await writesOf(c))).toEqual([]);
           const offer = row?.offer as { plan: object };
-          expect(Object.keys(offer).sort()).toEqual(['featuresOff', 'limits', 'plan']);
+          expect(Object.keys(offer).sort()).toEqual([
+            'description',
+            'featuresOff',
+            'limits',
+            'next',
+            'plan',
+            'recordTypes',
+            'title',
+          ]);
           expect(Object.keys(offer.plan).sort()).toEqual(['description', 'limits', 'name']);
           expect(JSON.stringify(offer).toLowerCase()).not.toContain(
             w.b.ids.ownerEmail.toLowerCase(),
@@ -777,6 +785,32 @@ describe('the platform functions, as erp_client', () => {
           c.query('delete from platform.trial_offers where id = $1::uuid', [offerId]),
         );
       }
+      await bUnchanged();
+    });
+
+    it("platform functions of 4201: with B's ids learn nothing of an offer B does not have, cannot take one for B, who pays, and write nothing", async () => {
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        expect(
+          await c.query('select platform_api.offer_family_lock($1::uuid, $2::text)::text as r', [
+            w.b.ids.signupId,
+            w.b.ids.host,
+          ]),
+        ).toEqual([{ r: '' }]);
+        expect(
+          await c.query('select platform_api.tenant_offer_kinds($1::uuid) as r', [
+            w.b.ids.tenantId,
+          ]),
+        ).toEqual([{ r: null }]);
+        const take = 'select platform_api.tenant_take_offer($1::uuid, $2::uuid)';
+        for (const [tenantId, code] of [
+          [w.b.ids.tenantId, 'HAS_SUBSCRIPTION'],
+          [w.b.ids.signupId, 'TENANT_NOT_FOUND'],
+        ]) {
+          expect(await tryCall(c, take, [tenantId, newId()])).toEqual({ rows: [], code });
+        }
+        expect(written(was, await writesOf(c))).toEqual([]);
+      });
       await bUnchanged();
     });
 
