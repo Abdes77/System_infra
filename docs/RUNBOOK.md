@@ -4996,6 +4996,12 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
 
+**A deletion waits for domains** (alert `deletion_names`, or `progress.waitingFor` is `names`). The data of the workspace is deleted, but the workspace is not reported as deleted yet: domains it had connected still stand at the hosting provider. The client project takes them off once a minute and the deletion goes on by itself; it never gives up and nobody can cancel it. After 6 hours you are told. Nothing of the workspace answers on them but the page "closed".
+
+1. See which: `lifecycle.operations` shows the operation's `progress.names`.
+2. See why: the client project's log says "the hosting still holds a name of the deleted tenant" with the reason. Usual ones: the provider is down (wait); `HOSTING_API_TOKEN` is no longer valid, or `HOSTING_PROJECT_ID` or `HOSTING_PORTAL_PROJECT_ID` is missing on the client project (set it and deploy); the scheduled call of the client project does not run; the client project runs an older release than the staff project (deploy it).
+3. By hand, when the provider refuses the removal: take the name off the domains of the project in the provider's own dashboard (the client project for a workspace's name, the portal project for a portal's). Change nothing in the database. The next run finds the name gone, writes the note that keeps it from a stranger, and removes the row.
+
 **What else is kept of its domains.** For each domain of its own that was connected, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else. The name cannot be read from it without the key.
 
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:

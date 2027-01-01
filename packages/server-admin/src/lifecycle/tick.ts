@@ -103,6 +103,7 @@ export interface LifecycleTickOptions {
 export type SliceOutcome =
   | 'more'
   | 'waiting'
+  | 'holding'
   | 'done'
   | 'failed'
   | 'cancelled'
@@ -394,6 +395,14 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
         [answer.wait.toISOString()],
       );
       if (waited) return 'waiting';
+    } else if ('hold' in answer) {
+      const holds = await fenced(
+        run,
+        held,
+        'lease_until = $3::timestamptz, attempts = 0, error_code = null',
+        [answer.hold.toISOString()],
+      );
+      if (holds) return 'holding';
     } else if ('done' in answer) {
       const ok = await fenced(
         run,

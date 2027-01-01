@@ -42,7 +42,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * status says, so nothing opens then. A `running` one counts from the start of that phase already: it
  * may just stand at the line. What `check` and `retain` do (Stripe, copies of the audit log) removes nothing of the tenant.
  */
-const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or o.cursor->>'phase' in ('purge', 'platform')
+const BEGUN = `(${removalBegunSql('o')} or o.state = 'done' or o.cursor->>'phase' in ('purge', 'names', 'platform')
   or (o.cursor->>'phase' = 'objects'
       and (o.state = 'running' or o.cursor->>'filesRemoved' is not null)))`;
 

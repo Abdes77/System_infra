@@ -31,6 +31,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   billing_notices_claim_region:
     'the due billing notices of every tenant a region serves claimed once (migration 3110): takes a region and no tenant id, answers tenant id, notice key and kind',
+  hostnames_leaving:
+    'the names of its own of every workspace a region serves whose deletion waits for them (migration 2091), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
@@ -721,6 +723,12 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => sha256(newId()) },
       { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  hostnames_leaving: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 5 },
     ],
   },
   hostname_held_by_other: {

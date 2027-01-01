@@ -96,6 +96,7 @@ export {
   PLATFORM_DOMAINS,
   platformAppHost,
   platformHosts,
+  refusalApplies,
   resolveWorkspace,
   staffSettingsRefusal,
   TENANT_DOMAIN_INVALID,

@@ -395,7 +395,7 @@ export const switchedOffSql = (alias: string): string =>
 export const removalBegunSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
     and (${alias}.cursor->>'removalStartedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'platform')
+         or ${alias}.cursor->>'phase' in ('purge', 'names', 'platform')
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
 /**
@@ -408,7 +408,7 @@ export const removalBegunSql = (alias: string): string =>
 export const removalSealedSql = (alias: string): string =>
   `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
     and (${alias}.cursor->>'sealedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'platform')
+         or ${alias}.cursor->>'phase' in ('purge', 'names', 'platform')
          or ${alias}.cursor->>'filesRemoved' is not null), false)`;
 
 /** The time of the platform database, whatever this process believes. */
@@ -452,12 +452,14 @@ export interface SliceContext {
 /**
  * What a slice answers. `wait` releases the lease and puts the operation back to `queued` with
  * `not_before` = that time (T11FS05: a deletion waits while an export of its tenant runs); it is
- * not an attempt. A runner may also end its operation `done` itself, inside the transaction of
+ * not an attempt. `hold` is `wait` for an operation nothing may stop any more: it stays `running`, so
+ * that nobody cancels it, takes it over or switches it off, and its lease lasts until that time. A runner may also end its operation `done` itself, inside the transaction of
  * its last change (the deletion's certificate), and then answers `done`.
  */
 export type SliceAnswer =
   | { more: true }
   | { wait: Date }
+  | { hold: Date }
   | { done: Record<string, unknown> }
   | { cancelled: string }
   | { failed: string };
