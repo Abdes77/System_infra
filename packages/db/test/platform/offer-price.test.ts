@@ -174,8 +174,12 @@ describe('the price of a version (4240)', () => {
         from platform.trial_offers where id = $1::uuid
       on conflict (id) do update set price_id = excluded.price_id`;
     expect(await outcome(sql(again, [priced, lines.used]))).toBe('OFFER_VERSION_FIXED');
-    expect(await change(priced, 'plan_key = $2', [OTHER])).toBe('P0001 OFFER_PRICE_PLAN');
-    expect(await change(plain, 'plan_key = $2', [OTHER])).toBe('ok');
+    expect(await change(priced, 'plan_key = $2', [OTHER])).toBe(
+      '23514 OFFER_VERSION_FIXED plan_key',
+    );
+    expect(await change(plain, 'plan_key = $2', [OTHER])).toBe(
+      '23514 OFFER_VERSION_FIXED plan_key',
+    );
     // Everything that is counted or ended on a version goes on as before.
     expect(await change(priced, `uses = uses + 1, status = 'ended'`)).toBe('ok');
     expect((await api().offer_price(priced))?.id).toBe(lines.never);

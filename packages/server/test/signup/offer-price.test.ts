@@ -11,6 +11,7 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
+import { checkoutParams } from '../../src/billing/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type LinedPlan, linedPlan, retirePlans } from '../billing/price-lines.ts';
 import { type BillingRig, billingRig, ensureStandardPlan } from '../billing/support.ts';
@@ -37,16 +38,20 @@ const sql = (text: string, params: unknown[] = []) =>
 beforeAll(async () => {
   process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-offer-price-'));
   rig = await billingRig();
+  vi.stubEnv('STRIPE_SECRET_KEY', '');
+  vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
   await ensureStandardPlan();
   await ensureCrmTemplate();
 }, 60_000);
 afterEach(() => {
   over.api = {};
+  vi.restoreAllMocks();
 });
 afterAll(async () => {
   await retirePlans();
   if (savedInbox === undefined) delete process.env.FAKE_INBOX_DIR;
   else process.env.FAKE_INBOX_DIR = savedInbox;
+  vi.unstubAllEnvs();
   await rig?.close();
 });
 
@@ -370,6 +375,39 @@ describe('the price goes with the offer', () => {
     expect(said).toMatchObject({ offer: null, price: { amount: 900 } });
     const out = await ok<Started>(start(loser, ask, { seen: seenOf(said) }));
     expect(await storedOf(out.signupId)).toBe(now.id);
+  });
+});
+
+describe('a payment at a price the signup did not store', () => {
+  it.each([
+    ["the plan's price on a signup of the offer", true],
+    ["the offer's price on a signup without it", false],
+  ])('%s: not taken for it, and staff are told', async (_, byOffer) => {
+    const { p, now, own } = await priced();
+    const { ask } = await offer(p.key, { card: true, price: own });
+    const who = await visitor();
+    const { signupId } = await ok<Started>(start(who, byOffer ? ask : { planKey: p.key }));
+    const wrong = byOffer ? now : own;
+    const page = await rig.stripe.checkout.sessions.create(
+      checkoutParams({
+        signupId,
+        seats: 2,
+        email: who.email,
+        priceId: wrong.stripePriceId as string,
+        successUrl: 'https://app.test/done',
+        cancelUrl: 'https://app.test/',
+      }),
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await payCheckout(rig.mock, page.url as string);
+    expect((await platformApi().signup_get(signupId))?.status).toBe('started');
+    const key = `billing_unmatched:${page.id}`;
+    const alerts = await sql(
+      `select params ->> 'reason' as reason from platform.alerts where key = $1`,
+      [key],
+    );
+    expect(alerts).toHaveLength(1);
+    await sql('delete from platform.alerts where key = $1', [key]);
   });
 });
 
