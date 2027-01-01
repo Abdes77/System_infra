@@ -130,6 +130,64 @@ describe('the page in the preview', () => {
   });
 });
 
+describe('the page of a record in the preview', () => {
+  it('keeps its own title, which the draft may be about, and shows the record below', async () => {
+    const TYPE = '0190f200-0000-7000-8000-000000000101';
+    const NAME = '0190f200-0000-7000-8000-000000000102';
+    const ID = '0190f200-0000-7000-8000-000000000103';
+    const api = client();
+    const drawn = structuredClone(config) as unknown as { recordTypes: unknown[]; pages: object[] };
+    drawn.recordTypes = [
+      {
+        id: TYPE,
+        key: 'deal',
+        name: { en: 'Deal' },
+        pluralName: { en: 'Deals' },
+        storage: 'json',
+        labelFieldId: NAME,
+        fields: [{ id: NAME, key: 'name', type: 'text', name: { en: 'Name' }, order: 1 }],
+        access: Object.fromEntries(
+          ['create', 'read', 'update', 'delete'].map((action) => [action, { allow: true }]),
+        ),
+      },
+    ];
+    Object.assign(drawn.pages[0] as object, {
+      title: { en: 'Page of a deal' },
+      params: [{ name: 'item', type: 'id' }],
+      root: {
+        id: '0190f200-0000-7000-8000-000000000104',
+        type: 'detail',
+        v: 1,
+        settings: {
+          typeId: TYPE,
+          recordId: { var: 'page.item' },
+          sections: [{ fields: [NAME] }],
+        },
+      },
+    });
+    vi.mocked(api.config.resolved).mockResolvedValue({ version: 1, config: drawn } as never);
+    Object.assign(api.records, {
+      get: vi.fn(async () => ({
+        id: ID,
+        typeId: TYPE,
+        version: 1,
+        values: { [NAME]: 'Big deal' },
+      })),
+    });
+    mounted = mount();
+    const { host } = mounted;
+    await mounted.render(
+      <Preview api={api} registry={registry} pageId={`${PAGE}?item=${ID}`} rev={1} />,
+    );
+    await vi.waitFor(async () => {
+      await act(async () => new Promise((r) => setTimeout(r, 0)));
+      expect(host.querySelector('[data-slot="detail-block"]')?.textContent).toContain('Big deal');
+    });
+    expect(host.querySelector('h1')?.textContent).toBe('Page of a deal');
+    expect(host.querySelector('[data-slot="breadcrumb"]')).toBeNull();
+  });
+});
+
 const liveSwitch = (host: HTMLElement) => host.querySelector('[role="switch"]');
 
 describe('the preview bar', () => {

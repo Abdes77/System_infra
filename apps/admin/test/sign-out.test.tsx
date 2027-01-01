@@ -36,9 +36,11 @@ vi.mock('@orpc/client/fetch', () => ({
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8'));
 const { left } = en.auth;
 const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
-const { meQuery, queryClient } = await import('../src/api');
+const { meQuery, queryClient, signOut: leave } = await import('../src/api');
 const { router } = await import('../src/router');
 
+/** The headers of each sign-out that was sent. */
+let asked: Record<string, string>[] = [];
 let host: HTMLElement;
 let root: Root;
 
@@ -62,12 +64,15 @@ const press = async (label: string) => {
 beforeEach(async () => {
   Object.assign(fake, { signedIn: true, answers: [] });
   vi.stubGlobal('__BUILD_ID__', 'test');
-  vi.stubGlobal('fetch', async (url: string) => {
+  asked = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url !== '/api/auth/sign-out') return Response.json({ design: 'default' });
+    asked.push(init?.headers as Record<string, string>);
     const answer = fake.answers.length > 0 ? fake.answers.shift() : 200;
     if (typeof answer !== 'number') throw new TypeError('Failed to fetch');
     if (answer === 200) fake.signedIn = false;
-    return new Response('{}', { status: answer });
+    const body = answer === 409 ? '{"code":"ANOTHER_SESSION"}' : '{}';
+    return new Response(body, { status: answer });
   });
   queryClient.clear();
   host = document.createElement('div');
@@ -134,4 +139,36 @@ describe('the sign-out of the staff app', () => {
     },
     30_000,
   );
+
+  it('keeps the address of the sign-in page that the one who asked has led to meanwhile', async () => {
+    fake.answers = [503];
+    // Asked for by a page that leads on by itself, as "Sign in again" of the passkeys page does.
+    await act(async () => void leave());
+    await settle();
+    expect(host.textContent).toContain(left.title.refused);
+    // Should that page come first, once the server has said yes.
+    await act(async () => router.history.push('/login?next=passkeys'));
+    await settle();
+    expect(host.textContent).toContain(left.title.refused);
+    await press(left.again);
+    await until(() => expect(host.textContent).toContain(en.admin.signIn.sendCode));
+    expect(router.state.location.href).toBe('/login?next=passkeys');
+  }, 30_000);
+
+  // Last: the page is loaded anew then, which this environment cannot do; its modules are done with.
+  it('names the staff member of this page; for another sign-in it asks no more and draws nothing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fake.answers = [503, 409];
+    await signOut();
+    await press(left.again);
+    await settle();
+    expect(host.textContent).toBe('');
+    expect(asked).toHaveLength(2);
+    const [first, second] = asked;
+    expect(first?.['x-erp-sign-out-of']).toBe('s1');
+    expect(first).not.toHaveProperty('x-erp-sign-out-asked-ago');
+    expect(second?.['x-erp-sign-out-of']).toBe('s1');
+    expect(second?.['x-erp-sign-out-asked-ago']).toMatch(/^\d+$/);
+    expect(router.state.location.pathname).toBe('/tenants');
+  }, 30_000);
 });

@@ -241,7 +241,10 @@ describe('signup through the app', () => {
     expect(sent('signup.verify')).toEqual([{ signupId: 's1', code: '123456' }]);
     expect(window.location.pathname).toBe('/signup');
     expect(host.textContent).not.toContain(words.settingUp);
-    expect(sent('signup.status')).toEqual([]);
+    // Once, when the form opened, and not about this signup.
+    const asked = sent('signup.status');
+    expect(asked).toHaveLength(1);
+    expect(asked).not.toContainEqual({ signupId: 's1' });
     answer(undefined);
     await vi.waitFor(async () => {
       await settle();
@@ -249,7 +252,7 @@ describe('signup through the app', () => {
     });
     expect(window.location.pathname).toBe('/signup/done');
     expect(sent('signup.verify')).toHaveLength(1);
-    expect(sent('signup.status')[0]).toEqual({ signupId: 's1' });
+    expect(sent('signup.status')[1]).toEqual({ signupId: 's1' });
   });
 });
 

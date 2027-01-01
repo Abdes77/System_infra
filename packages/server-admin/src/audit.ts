@@ -105,6 +105,8 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'automations.versions',
   'automations.differences',
   'automations.events',
+  'views.plans.all',
+  'views.tenants.all',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */

@@ -18,6 +18,7 @@
     "./emails": "./src/emails/index.ts",
     "./connectors/registry": "./src/connectors/types/index.ts",
     "./finder/catalogue": "./src/finder/catalogue/index.ts",
+    "./module-views": "./src/module-views/staff.ts",
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
     "./experiments": "./src/experiments/index.ts",
@@ -96,6 +97,7 @@
     "libphonenumber-js": "catalog:",
     "music-metadata": "catalog:",
     "@erp/settings-registry": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "openid-client": "catalog:",
     "@node-saml/node-saml": "catalog:"
   },

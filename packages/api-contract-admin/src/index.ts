@@ -236,7 +236,7 @@ export {
   finderRemovalSchema,
 } from './finder.ts';
 export { STAFF_ONLY_MARKER } from './marker';
-export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
+export { ADMIN_ERRORS, type AdminMeta, adminProcedure, staffViewProcedure } from './meta.ts';
 export {
   type RecordTypeMoveItem,
   type RecordTypeMoveSettings,

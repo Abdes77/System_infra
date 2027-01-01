@@ -230,6 +230,8 @@ describe('record types and fields', () => {
       required: false,
       options: [],
       targetTypeId: '',
+      orgUnitDefault: false,
+      tags: [],
     });
     const doc = applyOps(target(EMPTY), change);
     expect(doc.objects[0]).toMatchObject({
@@ -388,6 +390,27 @@ describe('a form over what somebody else changed meanwhile', () => {
     );
     expect(out.name).toEqual({ en: 'Theirs' });
     expect(out.autoNumber).toEqual({ pattern: 'B{seq}', perFieldId: id(1) });
+  });
+
+  it('merges the tags one by one: one somebody else set, or took off, stays so', () => {
+    const merge = (mine: string[], before: string[], now: string[]) =>
+      rebased({ ...was, tags: mine }, { ...was, tags: before }, { ...was, tags: now }).tags;
+    expect(merge(['a', 'mine'], ['a'], ['a', 'theirs'])).toEqual(['a', 'theirs', 'mine']);
+    expect(merge([], ['a'], ['a', 'theirs'])).toEqual(['theirs']);
+    expect(merge(['a', 'b', 'mine'], ['a', 'b'], ['b'])).toEqual(['b', 'mine']);
+    expect(merge(['both'], [], ['both'])).toEqual(['both']);
+    expect(merge(['a'], ['a'], ['b', 'a'])).toEqual(['b', 'a']);
+  });
+
+  it('names too many tags, which two people can reach together', () => {
+    const named = { ...was, name: { en: 'A' } };
+    const tags = (n: number, letter: string) => Array.from({ length: n }, (_, i) => letter + i);
+    const joined = (mine: number) =>
+      rebased({ ...named, tags: tags(mine, 'm') }, named, { ...named, tags: tags(12, 't') });
+    expect(joined(8).tags).toHaveLength(20);
+    expect(fieldIssues(joined(8), 'edit', new Set())).toEqual([]);
+    expect(joined(9).tags).toHaveLength(21);
+    expect(fieldIssues(joined(9), 'edit', new Set())).toEqual(['tags']);
   });
 
   it('keeps the mode of a formula only with the formula it was answered for', () => {

@@ -203,6 +203,54 @@ describe('preloadStartScreen', () => {
     expect(loaded()).toEqual(['x_unused']);
   });
 
+  it('loads the code of the user’s own order with that of the blocks, only for who has one', async () => {
+    const laying = vi.fn(() => ({}));
+    vi.doMock('../../../packages/runtime/src/personal/laying.ts', laying);
+    const { reg, loaded } = registry();
+    const me = { ...ME, features: [...ME.features, 'personal.layout'] };
+    const personal = {
+      can: { layout: true, fields: false, pages: false, share: 'off' },
+      layouts: { [PAGE_ID]: { 'n1/children': { order: [], hidden: ['n2'] } } },
+      keep: [],
+      fields: [],
+      pages: [],
+    };
+    const nothing = await started({ ...RESOLVED, personal: { ...personal, layouts: {} } }, me);
+    await nothing.preloadStartScreen(reg, `/p/${PAGE_ID}`);
+    expect(laying).not.toHaveBeenCalled();
+    vi.resetModules();
+    await wipeAllDeviceCopies();
+    const arranged = await started({ ...RESOLVED, personal }, me);
+    await arranged.preloadStartScreen(reg, `/p/${PAGE_ID}`);
+    expect(laying).toHaveBeenCalledTimes(1);
+    // Which blocks are loaded follows the configuration.
+    expect(loaded().sort()).toEqual(['x_list', 'x_tabs', 'x_text']);
+    vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
+  });
+
+  it('asks for the code of the user’s own order beside the definitions of the blocks, not behind them', async () => {
+    const laying = vi.fn(() => ({}));
+    vi.doMock('../../../packages/runtime/src/personal/laying.ts', laying);
+    const device = await started(
+      {
+        ...RESOLVED,
+        personal: {
+          can: { layout: true, fields: false, pages: false, share: 'off' },
+          layouts: { navigation: { root: { order: [], hidden: ['n9'] } } },
+          keep: [],
+          fields: [],
+          pages: [],
+        },
+      },
+      { ...ME, features: [...ME.features, 'personal.layout'] },
+    );
+    const { reg } = registry();
+    // The definitions never come: the first drawing waits for both, so neither waits for the other.
+    await device.preloadStartScreen(reg, `/p/${PAGE_ID}`, new Promise(() => {}));
+    expect(laying).toHaveBeenCalledTimes(1);
+    vi.doUnmock('../../../packages/runtime/src/personal/laying.ts');
+  });
+
   it('passes over a locked page at `/`, as the way from `/` does', async () => {
     const me = {
       ...ME,

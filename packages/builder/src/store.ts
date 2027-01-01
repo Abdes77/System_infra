@@ -54,10 +54,16 @@ export interface DraftStore {
   /** The last problem, as text; cleared by the next successful call. */
   error: string | null;
   /**
-   * The issues of the last publish or change the server refused; kept after the reload, emptied
-   * by the next success.
+   * The issues of the last publish or change the server refused. They stay after the draft is
+   * loaded again and go with the next success, and when another version is published. A refusal
+   * its own caller says (`onRefused`, a proposal) is not kept here.
    */
   refused: readonly DraftIssue[];
+  /**
+   * Whether `error` is the word for `refused`: who says those issues itself leaves it out. What a
+   * workflow card says of them is never in `error`.
+   */
+  errorOfRefused: boolean;
   /**
    * The code of that refusal (for `CONFLICT` its `reason`), set and emptied with `refused`;
    * `NETWORK` when no answer came, `UNKNOWN` without a code. `draft_rev` also for a change that was
@@ -74,16 +80,22 @@ export interface DraftStore {
   /** The pages held back because an edit of theirs is invalid. */
   held: ReadonlySet<string>;
   saving: boolean;
+  /**
+   * How many times the draft was discarded. An editor that keeps something half typed of its own
+   * drops it when this grows, and shows what is stored.
+   */
+  discards: number;
   editPage(id: string, change: (body: PageBody) => PageBody | undefined, o?: EditOptions): void;
   /**
    * Sends operations on any object (navigation, record types, fields, roles, new pages) in one
    * `draftApply`, after the page edits that wait. Resolves to false when the draft refused them,
    * or one of the writes before them: they were made on what it held then. The draft is shown as
    * it is then. With `onRefused` the caller gets the error of these operations and says it itself;
-   * `error` then only says when unsent page edits went with it. When a write before them was
+   * `error` then only says when unsent page edits went with it. A caller that has no words for it
+   * answers `false`, and `error` says it as without `onRefused`. When a write before them was
    * refused, `onRefused` is not called and `error` says why.
    */
-  applyOps(ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean>;
+  applyOps(ops: DraftOp[], onRefused?: (error: unknown) => unknown): Promise<boolean>;
   /**
    * Asks the source for a proposal: sends the waiting edits, makes sure the state is the stored
    * draft, asks. A `CONFLICT` loads the draft and asks once more; any other error, and a second
@@ -99,7 +111,8 @@ export interface DraftStore {
   applyProposal(p: { ops: DraftOp[]; base: DraftState }): Promise<'applied' | 'stale' | 'refused'>;
   /**
    * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
-   * held back while the cause is invalid.
+   * held back while the cause is invalid. A refused page save and a discard forget every cause
+   * (`invalid` is empty then): an editor whose input is still on screen sets its own again.
    */
   setInvalid(source: string, invalid: boolean, pageId?: string): void;
   flush(): Promise<void>;
@@ -192,14 +205,33 @@ export function describeError(error: unknown, issueText?: IssueText): string {
   );
 }
 
+/** The issues a refusal names; none for an error of another kind. */
+export function refusalIssues(error: unknown): DraftIssue[] {
+  const issues = (error as { data?: { issues?: unknown } | null } | null)?.data?.issues;
+  if (!Array.isArray(issues)) return [];
+  return (issues as (RefusalIssue | null)[]).flatMap((i) =>
+    typeof i?.path === 'string' && typeof i.code === 'string'
+      ? [
+          {
+            path: i.path,
+            code: i.code,
+            ...(typeof i.message === 'string' ? { message: i.message } : {}),
+          },
+        ]
+      : [],
+  );
+}
+
+/** What was refused last, and the text `error` got for it. */
 interface Refusal {
   code: string | null;
   issues: readonly DraftIssue[];
+  text: string | null;
 }
 
-const NOT_REFUSED: Refusal = { code: null, issues: [] };
+const NOT_REFUSED: Refusal = { code: null, issues: [], text: null };
 /** Nobody refused it: the change stood on a draft that is gone and was not sent. */
-const MOVED: Refusal = { code: 'draft_rev', issues: [] };
+const MOVED: Refusal = { code: 'draft_rev', issues: [], text: null };
 
 /** What went wrong last: the words of the general line and what was refused, kept together. */
 interface Problem {
@@ -218,12 +250,8 @@ const NO_ANSWER_NAMES: ReadonlySet<unknown> = new Set([
 ]);
 
 /** What a refused call says: its code (a `CONFLICT`'s reason) and the issues it named. */
-function refusalOf(error: unknown): Refusal {
-  const e = error as {
-    code?: unknown;
-    name?: unknown;
-    data?: { issues?: unknown; reason?: unknown };
-  } | null;
+function refusalOf(error: unknown, text: string | null): Refusal {
+  const e = error as { code?: unknown; name?: unknown; data?: { reason?: unknown } } | null;
   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : undefined;
   const code =
     typeof e?.code === 'string'
@@ -233,7 +261,7 @@ function refusalOf(error: unknown): Refusal {
       : NO_ANSWER_NAMES.has(e?.name)
         ? 'NETWORK'
         : 'UNKNOWN';
-  return { code, issues: Array.isArray(e?.data?.issues) ? (e.data.issues as DraftIssue[]) : [] };
+  return { code, issues: refusalIssues(error), text };
 }
 
 /** Whether the source refused because the draft is another one by now. */
@@ -313,6 +341,7 @@ export function useDraftStore(
   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const [discards, setDiscards] = useState(0);
 
   const issueTextRef = useRef(issueText);
   issueTextRef.current = issueText;
@@ -334,6 +363,15 @@ export function useDraftStore(
    * no success of something asked for before takes the word of a refusal away.
    */
   const refusals = useRef(0);
+  /**
+   * Rises when a publish is refused, and again when its words are set. It holds nothing back: the
+   * draft is the one it was, so a change made meanwhile is sent.
+   */
+  const refusedPublishes = useRef(0);
+  /** Where the words of refusals stand: a success may clear them only while this is the same. */
+  const words = useCallback(() => refusals.current + refusedPublishes.current, []);
+  /** Where they stood at the last page edit: its save goes later, and is asked for by the edit. */
+  const edited = useRef(0);
   /** The pages of the flush on its way: a load may hold them before the flush has its answer. */
   const sending = useRef<ReadonlyMap<string, PageBody>>(new Map());
   const { t } = useTranslation('builder');
@@ -371,9 +409,10 @@ export function useDraftStore(
    */
   const sayRefused = useCallback((e: unknown, words?: IssueText, loaded = false) => {
     const left = onlyOthers(e, liveObjects(stateRef.current));
+    const text = left === null ? null : describeError(left, words);
     setProblem((p) => ({
-      error: left !== null ? describeError(left, words) : loaded ? p.error : null,
-      refusal: refusalOf(e),
+      error: text ?? (loaded ? p.error : null),
+      refusal: refusalOf(e, text),
     }));
   }, []);
 
@@ -425,23 +464,23 @@ export function useDraftStore(
 
   /** After a refused write: its reason is said (by `say`, when the caller does it), and the draft is shown as it is. */
   const afterRefusal = useCallback(
-    async (e: unknown, say?: (error: unknown) => void) => {
+    async (e: unknown, say?: (error: unknown) => unknown) => {
       refusals.current += 1;
-      if (say) say(e);
-      else {
+      const said = say !== undefined && say(e) !== false;
+      if (!said) {
         // The other texts speak of publishing: such a refusal is said as the server says it.
-        const said: IssueText = (issue) =>
+        sayRefused(e, (issue) =>
           ROLE_ISSUES.includes(String(issue.code))
             ? issueTextRef.current?.(issue, liveObjects(stateRef.current))
-            : undefined;
-        sayRefused(e, said);
+            : undefined,
+        );
       }
       try {
         const gone = takeIn(await sourceRef.current.load());
         refusals.current += 1;
         // The caller speaks of its own change only, as the cards speak of a workflow only, not of
         // the page edits that went.
-        if (gone) sayMoved(!say);
+        if (gone) sayMoved(!said);
       } catch {
         /* the error above stays */
       }
@@ -449,7 +488,7 @@ export function useDraftStore(
     [takeIn, sayRefused, sayMoved],
   );
 
-  /** Loads the draft; the word of a refusal after the count `since` stays. */
+  /** Loads the draft; the word of a refusal after `since` (`words`) stays. */
   const loadNew = useCallback(
     async (since: number) => {
       try {
@@ -459,8 +498,12 @@ export function useDraftStore(
         // dropped. React's development double mount starts two loads at once.
         const held = stateRef.current;
         const stale = (!held || loaded.rev >= held.rev) && takeIn(loaded);
+        // Judged against a version that is no longer the published one.
+        if (held && loaded.baseVersion !== held.baseVersion) {
+          setProblem((p) => ({ ...p, refusal: NOT_REFUSED }));
+        }
         setStatus('ready');
-        if (refusals.current === since) {
+        if (words() === since) {
           if (stale) sayMoved();
           else setError(null);
         }
@@ -469,9 +512,9 @@ export function useDraftStore(
         setStatus((s) => (s === 'loading' ? 'failed' : s));
       }
     },
-    [takeIn, setError, sayMoved],
+    [takeIn, setError, sayMoved, words],
   );
-  const reload = useCallback(() => loadNew(refusals.current), [loadNew]);
+  const reload = useCallback(() => loadNew(words()), [loadNew, words]);
 
   useEffect(() => {
     if (!preloaded) void reload();
@@ -481,8 +524,8 @@ export function useDraftStore(
   const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
     const run = chain.current.then(async () => {
-      const since = refusals.current;
       while (pendingRef.current.size > 0 && stateRef.current) {
+        const since = edited.current;
         // A held page stays pending; it goes with the flush after its edits are valid again.
         const holding = new Set(heldRef.current.values());
         const ready = [...pendingRef.current].filter((id) => !holding.has(id));
@@ -498,7 +541,7 @@ export function useDraftStore(
         sending.current = new Map(sent);
         try {
           adopt(await sourceRef.current.apply(stateRef.current, ops));
-          if (refusals.current === since) setProblem(NO_PROBLEM);
+          if (words() === since) setProblem(NO_PROBLEM);
           for (const [id, body] of sent) {
             if (!pendingRef.current.has(id) && workingRef.current.get(id) === body) {
               workingRef.current.delete(id);
@@ -518,12 +561,13 @@ export function useDraftStore(
     });
     chain.current = run.catch(() => undefined);
     return run;
-  }, [adopt, dropEdits, afterRefusal]);
+  }, [adopt, dropEdits, afterRefusal, words]);
 
   const applyOps = useCallback(
-    async (ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean> => {
+    async (ops: DraftOp[], onRefused?: (error: unknown) => unknown): Promise<boolean> => {
       if (ops.length === 0) return true;
       const since = refusals.current;
+      const said = words();
       await flush();
       const run = chain.current.then(async () => {
         const now = stateRef.current;
@@ -536,7 +580,7 @@ export function useDraftStore(
         setSaving(true);
         try {
           adopt(await sourceRef.current.apply(now, ops));
-          setProblem(NO_PROBLEM);
+          if (words() === said) setProblem(NO_PROBLEM);
           return true;
         } catch (e) {
           await afterRefusal(e, onRefused);
@@ -548,7 +592,7 @@ export function useDraftStore(
       chain.current = run.catch(() => undefined);
       return run;
     },
-    [adopt, flush, afterRefusal, sayMoved],
+    [adopt, flush, afterRefusal, sayMoved, words],
   );
 
   /** Runs `work` after every write asked for before it, and before every later one. */
@@ -603,8 +647,9 @@ export function useDraftStore(
   );
 
   const applyProposal = useCallback<DraftStore['applyProposal']>(
-    ({ ops, base }) =>
-      inTurn(async () => {
+    ({ ops, base }) => {
+      const said = words();
+      return inTurn(async () => {
         const stands = () =>
           stateRef.current === base &&
           workingRef.current.size === 0 &&
@@ -620,7 +665,7 @@ export function useDraftStore(
           // Looked at again: an edit or a load may have come in while the source was asked.
           if (!stands()) return 'stale';
           adopt(await sourceRef.current.apply(base, ops));
-          setProblem(NO_PROBLEM);
+          if (words() === said) setProblem(NO_PROBLEM);
           return 'applied';
         } catch (e) {
           const stale = isConflict(e);
@@ -631,8 +676,9 @@ export function useDraftStore(
         } finally {
           setSaving(false);
         }
-      }),
-    [adopt, inTurn, loadAgain, setError],
+      });
+    },
+    [adopt, inTurn, loadAgain, setError, words],
   );
 
   const setInvalid = useCallback(
@@ -678,24 +724,29 @@ export function useDraftStore(
       setInvalid(cause, !valid, id);
       if (!valid) return;
       pendingRef.current.add(id);
+      edited.current = words();
       const delay = options.delayMs ?? 0;
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), delay);
     },
-    [flush, setInvalid, sayMoved],
+    [flush, setInvalid, sayMoved, words],
   );
 
   const publish = useCallback(
     async (note?: string) => {
       const since = refusals.current;
+      const said = words();
       await flush();
       const now = stateRef.current;
-      // After a refusal the draft is another one than the person saw when they pressed.
+      // After a refusal the draft is another one than the person saw when they pressed, and what
+      // holds publishing was forgotten with a page save: the error stays and they decide again.
       if (!now || refusals.current !== since || invalidRef.current.size > 0) return false;
       try {
         await sourceRef.current.publish(now, note);
       } catch (e) {
+        refusedPublishes.current += 1;
         await reload();
+        refusedPublishes.current += 1;
         sayRefused(
           e,
           (issue) => issueTextRef.current?.(issue, liveObjects(stateRef.current)),
@@ -704,11 +755,11 @@ export function useDraftStore(
         return false;
       }
       // Not when a save was refused meanwhile: the word of that stays.
-      if (refusals.current === since) forgetRefusal();
-      await loadNew(since);
+      if (words() === said) forgetRefusal();
+      await loadNew(said);
       return true;
     },
-    [flush, reload, loadNew, forgetRefusal, sayRefused],
+    [flush, reload, loadNew, forgetRefusal, sayRefused, words],
   );
 
   const discard = useCallback(async () => {
@@ -716,10 +767,11 @@ export function useDraftStore(
     const now = stateRef.current;
     if (!now) return false;
     dropEdits();
-    const since = refusals.current;
+    const since = words();
     try {
       const stale = takeIn(await sourceRef.current.discard(now));
-      if (refusals.current === since) {
+      setDiscards((n) => n + 1);
+      if (words() === since) {
         setProblem(NO_PROBLEM);
         if (stale) sayMoved();
       }
@@ -729,7 +781,7 @@ export function useDraftStore(
       sayRefused(e);
       return false;
     }
-  }, [takeIn, dropEdits, reload, sayMoved, sayRefused]);
+  }, [takeIn, dropEdits, reload, sayMoved, sayRefused, words]);
 
   const objects = useMemo(
     () =>
@@ -752,6 +804,7 @@ export function useDraftStore(
     state,
     error,
     refused: refusal.issues,
+    errorOfRefused: error !== null && error === refusal.text,
     refusedCode: refusal.code,
     objects,
     pages,
@@ -759,6 +812,7 @@ export function useDraftStore(
     invalid,
     held,
     saving,
+    discards,
     editPage,
     applyOps,
     propose,

@@ -2717,8 +2717,8 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
   role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
   person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every
   host, writes the audit row and emails the person a notice. A workspace admin cannot do this. The
-  person signs in with the emailed code and may enrol again. The admin screen for this is deferred
-  (`autobuild/UI_DEFERRED.md`).
+  person signs in with the emailed code and may enrol again. In the admin app it is
+  "Remove authenticator" at the member, on the members of the workspace.
 
 ## Live updates: after a restore or failover
 
@@ -4049,21 +4049,22 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 A workspace with a saved list is reachable for its members only from the listed ranges, also when its
 plan no longer holds the feature key `signin.network` (the key only opens the editor); others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
 list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
-stop. There is no screen yet: the admin of the
-workspace calls `signin.networkGet` and `signin.networkSet` through the API.
+stop. The admin of the workspace
+keeps the list on the page `/settings/network` (Settings, Network), which calls `signin.networkGet` and
+`signin.networkSet`.
 
 ### A locked-out tenant
 
 1. Check who asks. Act only for an admin of that workspace, confirmed through a contact you already
    know (their account's address), not on an unverified message: this removes a protection.
 2. Open a support session of that admin in the staff application. It is not checked against the list.
-   There is no screen yet: in it, call `signin.networkGet`, note the ranges it shows, then
-   `signin.networkSet` with `{ cidrs: [], version, reason }`: the `version` it showed and why you do it, in
-   words the workspace may read (it stands in the workspace's own audit log, beside your name). A support
-   session can only empty the list, never save one.
-3. After at most 30 s every network is allowed, for its API keys too. The admin signs in, calls
-   `signin.networkGet`, reads the `address` it shows and saves the corrected list (a sign-in no older than
-   15 minutes). A list that does not hold the caller's own address is refused. This needs the key
+   In it, open `/settings/network` by its address, note the ranges it shows, write why you do it under "Reason", in
+   words the workspace may read (it stands in the workspace's own audit log, beside your name), and press
+   "Remove the list", and confirm. A support session can only remove the list, never save one. The same without the page:
+   `signin.networkSet` with `{ cidrs: [], version, reason }`, the `version` as `signin.networkGet` showed it.
+3. After at most 30 s every network is allowed, for its API keys too. The admin signs in, opens
+   `/settings/network`, reads the address under "Your address now" and saves the corrected list (a sign-in no older
+   than 15 minutes). A list that does not hold the caller's own address is refused. This needs the key
    `signin.network`; without it the workspace stays without a list.
 
 Switching the key off for the tenant does not help: the list stays in force.
@@ -6493,3 +6494,23 @@ The seven alerts of this brake are named in the paragraph beside `experiment_fig
 (permission `experiments.manage`). Everybody then gets the old version (`a`), also of a test whose winner is watched; a
 wanted return still happens; the days of a watch stand still. **Nothing can be started until it is on again**
 (`off: false`).
+
+## The first trial and the terms of a signup (track TOF1)
+
+**Add the first trial offer.** Once per installation, after the migrations and after a staff owner exists ("Create the first staff owner, and recover staff access"). The command needs the platform database and a tenant database URL, both as `erp_admin`; without the third variable it stops with `ADMIN_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`.
+
+```sh
+PLATFORM_DATABASE_URL='<erp_admin URL>' ADMIN_PLATFORM_DATABASE_URL='<erp_admin URL>' \
+ADMIN_TENANT_DATABASE_URL='<erp_admin URL>' pnpm seed:platform --start-values
+```
+
+It runs the ordinary seed and the start offer in one transaction and prints:
+
+- `seed:platform <n> features, plan standard, 2 staff roles`
+- `seed:platform start values: trial of plan standard added`, or `... kept` when the plan `standard` already has a plan offer in any status, an ended one too. Running it again changes nothing.
+
+**It says that there is no staff owner** (`seed:platform: a staff owner is needed first, nothing was written: ...`, exit code 1): neither the offer nor the ordinary seed was written. Create the owner with `pnpm staff:owner` (on a new database run `pnpm seed:platform` without the option once before it), then run the command again. An owner who is banned does not count.
+
+**Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. The limits and what is left out are read live, so a change of them also reaches running trials within 30 seconds. The days, limits and other values of the start offer are a first offer to test.
+
+**A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.

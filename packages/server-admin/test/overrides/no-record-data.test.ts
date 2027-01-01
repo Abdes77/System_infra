@@ -459,6 +459,9 @@ describe('no record data in a staff answer', () => {
       'automations.write': { key: 'nr.no_such', basedOn: 1, content: {} },
       'automations.putBack': { key: 'nr.no_such', number: 1, rev: 0, reason: 'sentinel test' },
       'automations.switch': { scope: 'tenant', tenantId, key: 'nr.no_such', base: true, rev: 0 },
+      // The platform's own tables; neither opens a workspace.
+      'views.tenants.all': { limit: 100 },
+      'views.plans.all': {},
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(

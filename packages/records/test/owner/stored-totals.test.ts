@@ -31,6 +31,10 @@ import {
   testTenants,
 } from '../rollup/support.ts';
 
+/** How long the wait for the other files' open transactions may take, and a hook with it. */
+const WAIT_MS = 60_000;
+const HOOK_MS = 90_000;
+
 describe.each(STORAGES)('stored totals after a hand-over, %s storage', (storage) => {
   const type = sampleType(storage);
   const tenantDb = testTenants();
@@ -53,10 +57,10 @@ describe.each(STORAGES)('stored totals after a hand-over, %s storage', (storage)
       records.push(await storeOf(db, type).create(type.id, { values: {} }));
     }
     given = records[0]?.id as string;
-    await horizonPast(db);
+    await horizonPast(db, WAIT_MS);
     id = await startRollup(db, definition(type, { dims: ['ownerId'] }));
     await buildAll(db, id, type);
-  });
+  }, HOOK_MS);
 
   it('count the records for their owner before the hand-over', async () => {
     expect(await counts(served)).toEqual([3, 0]);
@@ -83,7 +87,7 @@ describe.each(STORAGES)('stored totals after a hand-over, %s storage', (storage)
     });
 
     describe('and nothing older is open', () => {
-      beforeAll(() => horizonPast(db));
+      beforeAll(() => horizonPast(db, WAIT_MS), HOOK_MS);
 
       it('count the record for its new owner and no longer for the giver', async () => {
         expect(await runPass(db, id, type)).toBe(1);

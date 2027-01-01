@@ -10974,3 +10974,206 @@ What has to be written by the owner before the AI applies anything for prices, o
 
 **Open, all low** (`autobuild/FINDINGS.md`): TAB3-F1 to F9, TAB3-R1 to R4 and R7, TAB3-V1 and V2,
 TAB3-GATE-1 and GATE-2 (GATE-2 is a fault of `main`).
+
+## Final build, track TUI01, part B
+
+Part B built the screens of signing in and of one's own account on the server that was already there:
+no migration, no online step, no new procedure, feature key or variable. How it works:
+`docs/ARCHITECTURE.md`, "Signing in on the screen (track TUI01)".
+
+| Requirement | What was built |
+| --- | --- |
+| QU01.9 two people, one browser | signing in or out in one tab is followed by the other tabs of the address; coming back to a window asks who is signed in |
+| QU01.10 the sign-in page | the methods the workspace accepts, its logo, name and colours, "Stay signed in"; afterwards the wanted page or the workspace, never through somebody else's session unasked |
+| QU01.11 password | sign in, set and reset with an emailed code, also from inside the set-up of an authenticator |
+| QU01.12 authenticator | set up of one's own free will, removed, ten new backup codes shown once |
+| QU01.13 passkeys, Google, Microsoft | from the platform address and back into the workspace; a refusal says why |
+| QU01.14 a sign-in too old or too weak | one window over the page, also for changes waiting offline; what was typed stays |
+| QU01.15 account page | password, authenticator, backup codes, passkeys, linked accounts |
+| QU01.16 where a person is signed in | one or all other sign-ins ended; an administrator signs a member out |
+| QU01.17 sign-in rules | set, with the number of sign-ins a save ends; kept rules can be loosened without the feature |
+| QU01.18 staff | passkey sign-in and passkey page, "Remove authenticator" for a member, the header usable on a phone |
+| QU01.19 notifications | `/inbox`; the email's address opens it with the one that was meant, a push message opens the list |
+| QU01.20 record head, sign-up | a record's page names the record and its status; where signing up is switched off, `/signup` says so in plain words (to a visitor who has signed in there) |
+| QU01.21 | no page tells a stranger whether an address has an account; English and right to left, phone and desktop |
+
+Readings (TUI01S22, on main 2efc83bb8f merged). Main was merged once more afterwards, up to 07ecfa14fa
+(`autobuild/handoff/TUI01/MERGE_B7.md`), and then with chain F's bundle 23 (`MERGE_B9.md` there); only the
+lines that say so were read on that code:
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| Full `pnpm verify` | 176,279 passed, 0 failed, 92 pending, in 5,163 s | pass |
+| Tenant leaks (K1) | 0 (4,982 cases; tables 167 of 167, procedures 369 of 369, jobs 85 of 85) | pass |
+| Permission cases (K2) | 100 % (26,541 of 26,541) | pass |
+| Navigation p95 (K6, at most 150 ms) | 86.4 ms | pass |
+| First load (K6, at most 350 kB gzip; 347.96 before part B) | 343.53 kB | pass |
+| First load with main 07ecfa14fa (`autobuild/handoff/TUI01/MERGE_B7.review.md`) | 349.61 kB; main alone 348.72 | pass |
+| First load with bundle 23, which holds the cut of the shell | 324.96 kB | pass |
+| Full `pnpm verify` with main 07ecfa14fa | 181,066 passed, 0 failed, 89 pending, in 5,270 s | pass |
+| Sign-in suite, three runs in a row (at most 420 s each) | 136 passed each time, 343.1 / 350.0 / 344.0 s | pass |
+| Serious or critical accessibility findings on the new screens | 0 in what was scanned (1280 and 390 px, English and right to left); the refusal of a wrong password on the account page was scanned in the light colours only, see "Known and open" | pass, with that exception |
+| Browser suite | 290 passed in 2,232.9 s (at most 2,400) | pass |
+| Accessibility suite | 79 passed in 422.8 s | pass |
+| Installed-app suite (`pnpm test:pwa`) | 19 passed | pass |
+| Tests lost or newly skipped | none | pass |
+
+Left out, with the reason:
+
+| What | Reason |
+| --- | --- |
+| A page for a closed workspace, and its row in the picker | not built by this part. The server names closed workspaces since main was merged (`tenants.mine`); no page shows them yet |
+| Company sign-on buttons, and choosing company sign-on in the rules | TUI03. The rules page keeps the stored value and says that it holds |
+| The page `/settings/network` | TUI02; the rules page links to it once it is registered |
+| Renaming a passkey, unlinking Google or Microsoft | the server blocks these on purpose |
+| The signal between tabs in the staff console | the console asks when a page opens |
+| A notice before the sign-in of sign-up that signing up is off | it is said to signed-in people only; saying it earlier needs a new field in a contract |
+| The last page of a person whose sign-in new rules ended | nobody can tell that the same person signs in next; the question before saving says that unsaved text is lost |
+| One line for each browser in the list of sign-ins | the server's rows carry no mark of the browser |
+| A plain page for a refused hand-off | frozen contract and server code of signing in; reported to the keeper |
+| How many backup codes are left | no answer of the server says it, so nobody is told that they run out |
+
+Two points of the first plan were settled by main meanwhile and are no longer open: the place for a
+note under the sign-in card is used (`SignInNote`, `apps/client/src/app-kind.ts`), and "Shared
+screens" stands in Settings.
+
+Not verified:
+
+- Staff passkeys by hand on a local stack: a passkey is refused at `admin.localhost:3001`
+  (`docs/DECISIONS.md`, TUI01S18). The browser test maps the address; production has no ports.
+- An ended session on `/shared/<id>` in a browser: proven with the real router and client against a
+  fake server (`autobuild/handoff/TUI01/MERGE_B1.md`).
+- The texts for `method_not_allowed` and `NETWORK_NOT_ALLOWED` on the platform address: unit tests only.
+- A real device with a passkey, a real Google or Microsoft account, a real screen reader and Safari:
+  the suites use a virtual authenticator, a stand-in provider and Chromium.
+- Nothing was tried on a hosted system.
+
+Known and open:
+
+- Three low points in the server's handling of the sign-in rules, read again in the code after the
+  last merge and all still there: saved rules are applied a second time a moment later, so somebody
+  between the two steps of a sign-in just then starts again; no save is accepted while the member
+  exempt from company sign-on has left the workspace; the number of sign-ins a save would end counts
+  expired ones too (step report TUI01S17).
+- Design pack `compact-dark-topbar`, unchanged after the last merge: red text has a contrast of 4.15:1
+  on its dark ground and 3.76:1 on a card, below the 4.5 asked for. It concerns every refusal in red
+  in that pack's dark colours and belongs to the design packs.
+- A notification email also links to `/settings/notifications`, which has no page.
+
+Deploy: nothing to set. The methods beyond the emailed code stay off until the owner switches them on
+(`docs/HUMAN_TODO.md`, 12.T05-1).
+
+## Final build, track TUI02, first part
+
+Track TUI02 builds the screens on which a company decides who may see and do what. This is its first part. How it
+works: `docs/ARCHITECTURE.md`, "Who may see and do what, on screen (track TUI02)". No migration, no online step, no
+new variable.
+
+**What people get.** A feature key in brackets starts off; a line without one needs no new key.
+
+- A unit is chosen from the tree of units and shown by its name in forms, lists, details and the list's filter
+  (`org.units`).
+- In the role editor, what a role reaches is chosen in words: every record, own records or a condition, and with
+  `access.rules` also the records of one's units, with or without the units below, of colleagues, and linked records.
+  A rule the choices cannot show is said in words and kept.
+- Fields get tags, and a role hides or locks the fields with a tag (`access.tags`). Exporting is a right of its own.
+- A refusal of publishing, rolling back or giving roles is said at the role it is about.
+- Settings, Network (`signin.network`): the networks people may work from, with a warning before a list applies.
+- Settings, Audit log (`audit.log`): who did what, with filters and an export.
+- Staff see and raise "Roles per user" on a workspace's plan tab.
+
+**KPIs** (`docs/KPI_LOG.md`; 1 January 2027, code c4d9233538):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, `access.viewers` covered | 0 leaks, 5087 cases, 0 failed (`pnpm kpi:k1 --gate`) | met |
+| K2 permission matrix | 100 % | 100 %, 28115 of 28115 (`pnpm kpi:k2 --gate`) | met |
+| K6 first load and navigation | at most 350 kB and 3 kB over main; p95 at most 150 ms | 349.49 kB (main 349.11 kB); navigation p95 88.2 ms (`pnpm kpi:k6 --gate`) | met |
+| KU2a stored rules kept | 100 % of at least 40 conditions and 12 rules | 135 of 135 conditions and 18 of 18 rules unchanged (cases counted; tests green on GitHub, run 53086794187) | met |
+| KU2b nothing widens while typing | 0 of at least 25 unfinished edits | 0 of 56 unfinished edits reach the draft (same run) | met |
+| KU2c nothing given away (the pages of the first part) | 0 | 0: the 4 cases of `e2e/access-closed.spec.ts` passed (same run) | met |
+| KU2d browser time of the track's specs | at most 220 s | 195.1 s for the 8 files of the first part (durations of GitHub's browser jobs, same run); `test:e2e` stopped at 2,400 s on this machine | files met; `test:e2e` inside its limit: missed |
+| KU2e accessibility | 0 serious or critical findings | 0: `test:a11y` 85 of 85 passed on this machine | met |
+| KU2f a branch rule in few acts | at most 3 | 1 act (counted in TUI02S09); `e2e/access-scopes.spec.ts` asserts at most 3 and passed (same run) | met |
+| KU2g one page of "who can see" (server) | p95 at most 2 s | p95 577.8 ms, p50 519 ms (`tools/perf/access-viewers.ts`) | met |
+
+**Not met:**
+
+- `test:e2e` on one machine: stopped at 2,400 s (test 302 had passed in the record by then, none seen failing in its
+  end; code f5172ef4ba); the proof that every test passes is GitHub's run 53086794187 on c4d9233538: browser (1) to
+  (3), second-factor, portal and e2e green. Missed on time, never a pass; no limit was raised.
+
+A first reading of K6 navigation (p95 180.4 ms, f5172ef4ba) does not count: other checks ran on the machine beside it.
+On the quiet machine, on c4d9233538: p95 97 ms, and 88.2 ms in this step's own run.
+
+**Open, low** (`autobuild/reports/TUI02S13c.md`, for TUI02S16): an amount that can be read two ways counts as finished
+after a change of language makes it readable one way; the question before a tag is taken off a field does not name
+calculated fields that read it.
+
+**Not verified:** no real screen reader was used; nothing was deployed.
+
+**Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
+procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
+and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
+`TUI02mergea2562ec47.review.md` in the same folder).
+
+**Joined with bundle 23** (523eda7cf8) after these readings: every figure of this section was read on c4d9233538, before
+that join. Read on the joined tree: first load 323.93 kB (the bundle alone 323.6 kB); `pnpm test:pwa` 19 passed; 24
+browser tests of the roles, the audit log, the network page and their accessibility passed. The whole run of the joined
+tree is the bundle's own run on GitHub.
+
+**Joined with main** (`docs/DECISIONS.md`, "TUI02, merge of main ..."): roles for customers write their conditions
+with the condition editor, and an unfinished condition is not saved and holds publishing; a refused publish is said
+at the role. The workflow editor keeps its formula field.
+
+**Pictures** (each state at 1440 and 390 px): `autobuild/reports/TUI02-screens/`.
+
+**Screens that are code, and why** (rule 17):
+
+- NOT FROM BLOCKS: role editor, field editor, version history: editors that part 60 keeps as code
+- NOT FROM BLOCKS: members page: coded before the rule, only its refusals change here
+- NOT FROM BLOCKS: /settings/network: a list with its own guard, version and warning, which the settings registry cannot hold; part 60 converts it
+- NOT FROM BLOCKS: /settings/audit-log: the block list reads records only; part 60 converts it (audit.entries)
+- NOT FROM BLOCKS: staff app, plan tab: coded before the rule, one row added; TBLK11 converts the staff app
+
+Deploy: nothing beyond the normal release. Before customers see these screens a plan needs their keys
+(`docs/HUMAN_TODO.md`, 11.T12D-1).
+
+Not in this part: the page "Check access", the list "Who can see this?" and its button on a record. They come with the second pull request.
+
+## Final build, track TOF1
+
+First half of part 42: a signup says what it gives before anybody confirms, and the first trial can be seeded. Requirements Q42.101 to Q42.106 of `autobuild/SPEC.md`; it goes into `main` as a pull request of its own.
+
+| Step | What it built |
+| --- | --- |
+| TOF1S01a | `signup.terms`, `seen` in `signup.start`, `salePriceOf`, `platform_api.offer_get` (migration `4200`), the shared limits of tries |
+| TOF1S02 | The terms on the signup page, before any button that confirms |
+| TOF1S03 | `pnpm seed:platform --start-values`: the first trial offer (start values that staff change) |
+| TOF1S03b | One number of users for inviting and joining (`seatsInForce`); a joining that fails half-way can be repeated |
+| TOF1S04 | `e2e/signup-trial.spec.ts`: a trial without a card in the browser, with no object at the payment service |
+| TOF1S05 | Acceptance and documents |
+
+Reports and reviews: `autobuild/archive/TOF1A/reports/`.
+
+**Measurements** (on this branch with main 4321c84b0e, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` | exit 0 in 5,805 s; 4,109 test files and 184,060 tests passed, 43 files and 90 tests skipped |
+| K4, upgrade under load | 0 failed of 5,107 requests; 1,532 jobs events, 0 lost, 0 run twice |
+| K5, signup to a workspace | signup 9.77 s, provisioning 1.62 s |
+| K6, client size and navigation | navigation p95 94.9 ms; shell 349.92 kB gzip (target at most 350) |
+| `e2e/signup-trial.spec.ts` | 15.3 s, the slowest of three runs (step TOF1S04; target at most 25 s) |
+
+K1 and K2 are read by the step's gate.
+
+**Open:**
+
+- K6's shell size is 0.08 kB under its target; whatever adds to the client's shell next has no room to spare.
+- The whole browser suite is GitHub's run on the pull request. The recorded local run, from which the floor of the browser tests is raised, is owed at the close of the track.
+- Once after the release, by hand: the first trial offer (`docs/HUMAN_TODO.md`, item 7.TOF1-1).
+- A live call at the payment service: only the stand-in was used.
+- `seen` does not carry the card rule, the limits or what an offer leaves out; a change of those under the same offer id is not noticed until the second half gives every change a new id.
+
+**Second half: S06 to S10, not built** (versions of offers, kinds of record and enforced amounts, the staff's offer page and the free version, signup without an end, the next offer). Its plan is under `autobuild/handoff/TOF1/second/`.

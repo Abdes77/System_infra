@@ -9,4 +9,11 @@ defineRules('access', {
     words: ['permission', 'rights', 'hidden', 'roles', 'why'],
     grounds: 'overflow',
   },
+  // Names members beside a record; which of them see it can hang on records the answer does not name.
+  viewers: {
+    class: 'read',
+    about: 'Lists the members with whether each can see one record, and the roles that give it.',
+    words: ['permission', 'rights', 'who', 'people', 'roles', 'visible'],
+    grounds: 'overflow',
+  },
 });

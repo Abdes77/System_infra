@@ -42,3 +42,29 @@ export function BrandWordmark({ name, className }: { name: string; className?: s
     </span>
   );
 }
+
+/**
+ * Whose sign-in page this is, above the card of `AuthLayout`: the logo and the name side by side, a
+ * long name on several lines, never cut. Without a logo the platform's symbol stands there. Beside
+ * a logo that carries the name as its text, the name is not read aloud a second time.
+ */
+export function AuthBrand({ name, logoUrl }: { name: string; logoUrl?: string | null }) {
+  return (
+    <span
+      data-slot="auth-brand"
+      className="inline-flex max-w-full min-w-0 items-center justify-center gap-3"
+    >
+      {logoUrl ? (
+        <img src={logoUrl} alt={name} className="h-10 w-auto max-w-40 shrink-0 object-contain" />
+      ) : (
+        <BrandMark className="h-10 w-12" />
+      )}
+      <span
+        aria-hidden={logoUrl ? true : undefined}
+        className="min-w-0 text-[2.125rem] leading-none font-bold tracking-[-0.035em] text-balance break-words"
+      >
+        {name}
+      </span>
+    </span>
+  );
+}

@@ -297,6 +297,9 @@ async function close(): Promise<void> {
   host.remove();
   client.clear();
   mounted = null;
+  // The app may still be loading a chunk. After `vi.resetModules` it would load the next app's
+  // `api.ts` beside it, and the module runner then gives one of the two an `api.ts` without values.
+  await vi.dynamicImportSettled();
 }
 
 afterEach(async () => {

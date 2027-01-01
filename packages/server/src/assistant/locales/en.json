@@ -306,6 +306,23 @@
       "people": {
         "list": "Find people"
       },
+      "personal": {
+        "admin": {
+          "reset": "Put a member's arrangement of the app back to the workspace's"
+        },
+        "layout": {
+          "change": "Change your own arrangement of the app",
+          "undo": "Undo the last change of your own arrangement",
+          "reset": "Go back to the workspace's arrangement for yourself"
+        },
+        "pages": {
+          "list": "List your own pages",
+          "get": "Show a page of your own",
+          "create": "Keep a page of your own",
+          "update": "Change a page of your own",
+          "remove": "Delete a page of your own"
+        }
+      },
       "portalDomains": {
         "list": "List portal domains",
         "remove": "Remove a portal domain",
@@ -378,7 +395,8 @@
         "remove": "Remove a workflow webhook"
       },
       "access": {
-        "explain": "Explain why a member can see something"
+        "explain": "Explain why a member can see something",
+        "viewers": "See who can open a record"
       },
       "dataSources": {
         "rows": "Get the rows of a data source"
@@ -408,13 +426,17 @@
           "disconnect": "Disconnect the Stripe account"
         }
       },
-      "personal": {
-        "pages": {
-          "list": "List your own pages",
-          "get": "Open a page of your own",
-          "create": "Keep a page of your own",
-          "update": "Change a page of your own",
-          "remove": "Delete a page of your own"
+      "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
         }
       }
     },
@@ -692,6 +714,19 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
+      "target": "Part of the app",
+      "arrangedMenu": "the menu",
+      "arrangedHow": "What to do",
+      "arrangedWays": {
+        "hide": "hide",
+        "show": "show",
+        "place": "place"
+      },
+      "arrangedWhat": "Entry",
+      "arrangedAfter": "Behind",
+      "arrangedFirst": "nothing, as the first",
+      "arrangedIn": "In the list",
+      "arrangedTop": "top of the menu",
       "invoice": "Invoice",
       "expectedTotal": "Total",
       "payment": "Payment",

@@ -26,16 +26,18 @@ vi.mock('../src/api', () => ({
   signInWithCode: vi.fn(),
   emitAppEvent: vi.fn(),
   signOut: vi.fn(),
+  forgetFetched: () => {},
+  // The other tabs: none here (signup-accounts.test.tsx has them).
+  sessionSignal: async () => ({ onSession: () => () => {} }),
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code,
   needsSecondFactor: () => false,
 }));
 const app = vi.hoisted(() => ({ env: 'production' }));
-vi.mock('../src/views/login', () => ({
+vi.mock('../src/views/show-switch', () => ({
   get showSwitch() {
     return app.env;
   },
 }));
-vi.mock('../src/views/root', () => ({ forgetFetched: () => {} }));
 vi.mock('../src/host', () => ({ isAppHost: () => true, redeemUrl: (url: string) => url }));
 vi.mock('@tanstack/react-router', () => {
   const router = { history: { replace: () => {} } };
@@ -496,8 +498,11 @@ describe('when the terms are asked', () => {
   it('self-signup that is off closes the form', async () => {
     stub.terms.mockRejectedValue(refused('signup', 'self_signup_off'));
     await open();
+    // The sentence stands in place of the form (signup-off.test.tsx), and takes the focus.
     expect(alerts()).toEqual([tx('selfSignupOff')]);
-    expect(submit().disabled).toBe(true);
+    expect(host.querySelector('form, input')).toBeNull();
+    expect(document.activeElement?.textContent).toBe(tx('selfSignupOff'));
+    expect(stub.terms).toHaveBeenCalledTimes(1);
   });
 
   it('not at every key: once the entries have rested', async () => {

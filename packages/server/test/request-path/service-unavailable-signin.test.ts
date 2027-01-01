@@ -315,7 +315,11 @@ describe('the hand-off to a workspace (tenancy §6.3; review of the merge of mai
     );
     const signedIn = await testApp({ auth }).fetch(redeem(first.token));
     expect(signedIn.status, await signedIn.clone().text()).toBe(302);
-    expect(signedIn.headers.getSetCookie().length).toBe(1);
+    // The session, and the name of the browser's sign-in (SR-6), which opens nothing.
+    expect(signedIn.headers.getSetCookie().map((c) => c.split('=')[0])).toEqual([
+      expect.stringMatching(/session_token$/),
+      expect.stringMatching(/erp\.browser$/),
+    ]);
 
     // The token is spent and then the connection is lost: the same address never works again, so
     // this is no "try again in a minute".
