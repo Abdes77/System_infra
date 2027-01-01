@@ -159,3 +159,9 @@ Both parts with their repairs, and main up to 76bcacd23a (reports `TS6D-merge-ma
 | red without its guard | take-over of a deletion at its line (2 rows), a late row handed on twice, the second question of the drop of a month: each exit 1, as wanted |
 
 GitHub's run 53061867617 on 1bc44a173a: 12 of 14 test, static and browser jobs green, two red by the time limit of three cases. Cause, and what was done: `autobuild/FINDINGS.md`, TS6D-F4.
+
+Full `pnpm verify` on a60780c5d7, 1 January 2027, to its end in 4,055 s: typecheck, lint, check and 3,953 test files passed (42 skipped), 178,314 tests passed (92 skipped). The first try on 56ce363388 ended at lint after two minutes: one test was not formatted.
+
+The gate judges the plan entry as it was issued: the stricter one (acc34cc5bd) was committed 49 seconds after the issue, and the gate does not take a plan changed inside a step. Its checks were run by hand on a60780c5d7, each exit 0; its two longer test lists are in the full verify.
+
+Verify: exit 0
