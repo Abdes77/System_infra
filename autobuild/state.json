@@ -39,7 +39,8 @@
     },
     "TWS8S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TWS8S06": {
       "status": "todo",
@@ -55,20 +56,28 @@
     },
     "TWS8S02m": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "TWS8S01a",
-    "TWS8S01b",
     "TWS8S03",
-    "TWS8S02",
-    "TWS8S04",
     "TWS8S05",
+    "TWS8S02m",
+    "TWS8S04",
     "TWS8S06",
     "TWS8S07",
     "TWS8S08"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T21:37:22Z"
+  "runner_started_at": "2026-12-31T21:37:22Z",
+  "last_failure": {
+    "id": "TWS8S05",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS8S05.md) says:\nEverything of the step is built, and every test of \"Done when\" passes. What is missing is one entry in a file this step may not change: `node tools/verify.mjs --only check`, which the gate runs, is red without it.\n\n**What is wrong, and the change that is needed.** The brief asks for `registerRecordReaction('sites.entries.forget', async () => false)`. The check `assistant-actions` and docs/HOWTO.md (\"Tell the assistant that something reacts to a save\", point 3) ask that a file with such an answer stands in `NEVER_REACTS` of `tools/checks/assistant-actions.mjs`. `tools/checks` is under \"Do not change\", so I did not touch it, and I did not word the reaction so that the check no longer sees it. The entry goes below the one for `packages/server/src/sites/jobs.ts`:\n\n```js\n  // Empties a deleted record out of what strangers sent to the websites (TWS8); as above.\n  'packages/server/src/sites/entries/clean-job.ts': ['record.deleted'],\n```\n\nTried on a copy of the check outside `tools/`, since removed: `assistant-actions ok: 364 procedures have a row, 16 files say whether they react to a save`. It is the only failure of `pnpm check`. The HOWTO asks for an independent review of that entry; the",
+    "log": null,
+    "at": "2027-01-01T07:16:03Z"
+  }
 }
