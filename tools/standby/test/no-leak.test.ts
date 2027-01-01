@@ -615,6 +615,7 @@ describe('no secret in the output or the state file of the hosting stages of sta
         ['TENANT_DATABASE_URL_B', 'sb'],
       ]) {
         values[`SWITCH_${target}_${name}`] = url(`erp_${target.toLowerCase()}`, 3, db);
+        values[`SWITCH_ADMIN_OPS_${name}`] = url('erp_ops', 3, db);
       }
     }
     return env({

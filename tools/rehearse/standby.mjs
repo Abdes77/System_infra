@@ -127,7 +127,10 @@ export function apiEnvOf(cluster) {
   return { ...envOf(cluster), DISPATCH_TENANT_DATABASE_URL: cluster.url('erp', 'dispatch') };
 }
 
-/** The SWITCH_ values (design 2.8) that point the targets `client` and `admin` at `cluster`. */
+/**
+ * The SWITCH_ values (design 2.8) that point the targets `client` and `admin` at `cluster`, those of
+ * `erp_ops` for `admin` included.
+ */
 export function switchVars(cluster) {
   const out = {};
   for (const target of TARGET_NAMES) {
@@ -135,6 +138,9 @@ export function switchVars(cluster) {
     for (const name of ['PLATFORM_DATABASE_URL', 'TENANT_DATABASE_URL']) {
       out[`SWITCH_${target.toUpperCase()}_${name}`] = url;
     }
+  }
+  for (const name of ['OPS_PLATFORM_DATABASE_URL', 'OPS_TENANT_DATABASE_URL']) {
+    out[`SWITCH_ADMIN_${name}`] = cluster.url('erp', 'ops');
   }
   return out;
 }
@@ -150,12 +156,15 @@ export function standbyVarsOf(primary, standby) {
 
 /**
  * The function of the driver `local`: the target's new values become this process's
- * `<TARGET>_<VARIABLE>` (CLIENT_PLATFORM_DATABASE_URL …), the form `loadDbEnv` prefers.
+ * `<TARGET>_<VARIABLE>` (CLIENT_PLATFORM_DATABASE_URL …), the form `loadDbEnv` prefers; an address
+ * of `erp_ops` keeps its own name (OPS_TENANT_DATABASE_URL …), the only one it is read by.
  */
 export function repointer(env = process.env) {
   return async (target, variables) => {
     const prefix = target.name.toUpperCase().replaceAll('-', '_');
-    for (const [name, value] of Object.entries(variables)) env[`${prefix}_${name}`] = value;
+    for (const [name, value] of Object.entries(variables)) {
+      env[name.startsWith('OPS_') ? name : `${prefix}_${name}`] = value;
+    }
   };
 }
 
@@ -590,7 +599,8 @@ async function run(ctx) {
     check(
       'the driver local pointed the API at B',
       process.env.CLIENT_TENANT_DATABASE_URL === b.url('erp', 'client') &&
-        process.env.ADMIN_PLATFORM_DATABASE_URL === b.url('erp', 'admin'),
+        process.env.ADMIN_PLATFORM_DATABASE_URL === b.url('erp', 'admin') &&
+        process.env.OPS_TENANT_DATABASE_URL === b.url('erp', 'ops'),
     );
     try {
       const sessionB = await signInAs(EMAIL, HOST);

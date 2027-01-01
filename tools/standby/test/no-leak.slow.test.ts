@@ -36,6 +36,7 @@ function env(overrides: Record<string, string> = {}): Record<string, string> {
   for (const target of ['client', 'admin']) {
     for (const name of ['PLATFORM_DATABASE_URL', 'TENANT_DATABASE_URL']) {
       values[`SWITCH_${target.toUpperCase()}_${name}`] = p.b.url('erp', target);
+      values[`SWITCH_ADMIN_OPS_${name}`] = p.b.url('erp', 'ops');
     }
   }
   return {

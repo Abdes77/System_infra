@@ -14,6 +14,13 @@
 // (`loadDbEnv`). `<domain>` in `healthUrl` is `APP_DOMAIN`. `prepareHosting` refuses, before stage 1,
 // every target whose values are not all there, naming the missing variables (never a value).
 //
+// `opsVariables` (the target `admin` alone, whose host does the background work of the staff side) are
+// the addresses of `erp_ops`, with new values from `SWITCH_ADMIN_OPS_*` in the same way. They go along
+// all or none (`opsValues`): a part of them is refused; none is refused before a planned switch unless
+// `SWITCH_ADMIN_OPS=none` says that this host has none, and a disaster switch goes on without them and
+// its report names the addresses that still lead to the old primary (`opsLeft`). Each must connect as
+// `erp_ops`, and no plain variable may.
+//
 // Drivers, each `{ apply(target, variables, { region, log }) }`:
 //   vercel  Vercel's REST API with VERCEL_TOKEN and VERCEL_ORG_ID (the deploy secrets of part 1; the
 //           team id is the `teamId` of every call): each variable upserted for the production target
@@ -66,24 +73,63 @@ export const DEFAULT_HOSTING_WAITS = Object.freeze({
 const DOMAIN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?$/i;
 const COMMIT = /^[0-9a-f]{7,40}$/;
 
-/** A connection of a role that a hosting project never gets: those the fence lets in. */
-const PRIVILEGED_URL = new RegExp(`://(${FENCE_ALLOWED.join('|')})[:@]`, 'i');
+/** The login role of the background work of the staff side (docs/contracts/tenancy.md 4.1). */
+const OPS_ROLE = 'erp_ops';
+/** The roles no plain variable may connect as: those the fence lets in, and erp_ops. */
+const NOT_PLAIN = Object.freeze([...FENCE_ALLOWED, OPS_ROLE]);
+const NOT_PLAIN_URL = new RegExp(`://(${NOT_PLAIN.join('|')})[:@]`, 'i');
 
 /**
- * The role of FENCE_ALLOWED that `value` connects as, or undefined: the name as the URL writes it, as
- * the driver reads it (percent-decoded), or a `user` of the query, which the driver sends instead.
+ * Every name `value` could connect as: the name as the driver reads it (percent-decoded), and each
+ * `user` of the query, which the driver sends instead. Empty for what is no URL or does not decode.
  */
-function privilegedRole(value) {
-  const names = [PRIVILEGED_URL.exec(value)?.[1]];
+function namesOf(value) {
   try {
     const parsed = new URL(value);
-    names.push(parsed.searchParams.get('user'), decodeURIComponent(parsed.username));
+    return [decodeURIComponent(parsed.username), ...parsed.searchParams.getAll('user')];
   } catch {
-    // Not a URL, or a name that does not decode: the text as it is written was looked at.
+    return [];
   }
-  return names
-    .map((name) => (typeof name === 'string' ? name.toLowerCase() : ''))
-    .find((name) => FENCE_ALLOWED.includes(name));
+}
+
+/** The role of NOT_PLAIN that `value` connects as, or undefined; the text as it is written counts too. */
+function notPlainRole(value) {
+  return [NOT_PLAIN_URL.exec(value)?.[1] ?? '', ...namesOf(value)]
+    .map((name) => name.toLowerCase())
+    .find((name) => NOT_PLAIN.includes(name));
+}
+
+/** Whether `value` is a PostgreSQL URL that connects as erp_ops and as nobody else. */
+function connectsAsOps(value) {
+  const names = namesOf(value);
+  return (
+    /^postgres(ql)?:\/\//i.test(value) &&
+    names.length > 0 &&
+    names.every((name) => name === OPS_ROLE)
+  );
+}
+
+/** The address variables of erp_ops: `OPS_*DATABASE_URL*`, with the prefix a target or a switch adds. */
+export const OPS_URL = /^(?:[A-Z0-9_]+_)?OPS_[A-Z0-9_]*DATABASE_URL(?:_[A-Z0-9_]+)?$/;
+const OPS_VARIABLE = /^OPS_[A-Z0-9_]*DATABASE_URL(?:_\*|_[A-Z0-9_]+)?$/;
+/** The one target with `opsVariables`: its host runs the background work of the staff side. */
+const OPS_TARGET = 'admin';
+
+/** Refuses `opsVariables` anywhere but at `admin`, and an address of erp_ops among the plain ones. */
+function checkOpsVariables(targets) {
+  for (const t of targets) {
+    const plain = t.variables.find((v) => OPS_VARIABLE.test(v));
+    if (plain) throw refuse(`the target "${t.name}" lists ${plain} outside opsVariables`);
+    if (t.opsVariables === undefined) continue;
+    if (t.name !== OPS_TARGET) {
+      throw refuse(`the target "${t.name}" has opsVariables; only "${OPS_TARGET}" may`);
+    }
+    const list = t.opsVariables;
+    const good = (v) => typeof v === 'string' && OPS_VARIABLE.test(v);
+    if (!Array.isArray(list) || list.length === 0 || !list.every(good)) {
+      throw refuse(`the opsVariables of "${t.name}" are not a list of OPS_ address variables`);
+    }
+  }
 }
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
@@ -92,6 +138,52 @@ const upper = (name) => name.toUpperCase().replaceAll('-', '_');
 /** The variable that holds the new value of `variable` for the target `name`. */
 export function switchVariable(name, variable) {
   return `SWITCH_${upper(name)}_${variable}`;
+}
+
+/** The names of `list`, each `<NAME>_*` written out for the tenant database ids `ids`. */
+function expand(list, ids) {
+  const names = list.flatMap((v) => {
+    const wild = WILDCARD.exec(v);
+    return wild ? ids.map((id) => `${wild[1]}_${id}`) : [v];
+  });
+  return [...new Set(names)];
+}
+
+/**
+ * The new values of the `opsVariables` of `target`: `{ values, missing, left }`. `missing` holds the
+ * names of the values a switch is refused for; `left` the variables a disaster switch leaves as they
+ * are. Refuses a value that does not connect as erp_ops.
+ */
+function opsValues(target, env, { ids, mode, log }) {
+  const names = expand(target.opsVariables ?? [], ids);
+  if (names.length === 0) return { values: {}, missing: [], left: [] };
+  const from = (name) => switchVariable(target.name, name);
+  const values = Object.fromEntries(names.map((name) => [name, text(env[from(name)])]));
+  const given = names.filter((name) => values[name] !== '');
+  const flag = switchVariable(target.name, 'OPS');
+  const said = text(env[flag]);
+  if (said !== '' && said !== 'none') throw refuse(`${flag} is neither empty nor "none"`);
+  if (said === 'none') {
+    if (given.length > 0) {
+      throw refuse(`${flag} is "none", but ${given.map(from).join(', ')} is set`);
+    }
+    log(`hosting ${target.name}: its host has no address of ${OPS_ROLE} (${flag} is "none")`);
+    return { values: {}, missing: [], left: [] };
+  }
+  for (const name of given) {
+    if (!connectsAsOps(values[name])) {
+      throw refuse(`${from(name)} does not connect as ${OPS_ROLE}; nothing was changed`);
+    }
+  }
+  if (given.length === names.length) return { values, missing: [], left: [] };
+  const missing = names.filter((name) => values[name] === '');
+  if (given.length > 0 || mode === 'planned') {
+    return { values: {}, missing: missing.map(from), left: [], none: given.length === 0 && flag };
+  }
+  log(
+    `hosting ${target.name}: no new value for ${names.join(', ')}; where its host has them they still lead to the old primary`,
+  );
+  return { values: {}, missing: [], left: names };
 }
 
 /** The tenant database ids of `env` besides `main`, as in `TENANT_DATABASE_URL_<ID>`. */
@@ -110,19 +202,27 @@ function tenantIds(env) {
 }
 
 /**
- * The targets of a run, ready for the stages: `{ targets, region, notSwitched }`, each target
+ * The targets of a run, ready for the stages: `{ targets, region, notSwitched, opsLeft }`, each target
  * `{ name, driver, project, projectId, region, hostingRegion, optional, healthUrl, variables }` with
  * `variables` the new values by variable name. `notSwitched` holds, by name, why an `optional`
- * target is left out (its `project` variable is empty); `log` gets one line for each.
+ * target is left out (its `project` variable is empty); `log` gets one line for each. The new values
+ * of `opsVariables` are among `variables`; `opsLeft` holds, by target name, those a disaster switch
+ * (`mode`; without one the rules of a planned switch hold) leaves on the old primary.
  * `driver` (`--driver`) replaces every target's driver; `local` is the caller's function of the
  * driver `local`. Refuses (StandbyError, names only) a bad driver, a `local` driver without a caller,
- * a value that connects as erp_replicator, erp_migrator or erp_backup,
+ * a plain value that connects as erp_replicator, erp_migrator, erp_backup or erp_ops, an address of
+ * erp_ops that connects as anybody else or is there without the others,
  * and every value a target needs but `env` lacks: the SWITCH_ values, APP_DOMAIN for `<domain>`, and
  * for the driver `vercel` VERCEL_TOKEN, VERCEL_ORG_ID, the project's variable and, unless the target
  * has a `hostingRegion`, STANDBY_HOSTING_REGION (three letters and a digit).
  */
-export function prepareHosting(targets, env, { driver, local, log = () => {} } = {}) {
+export function prepareHosting(
+  targets,
+  env,
+  { driver, local, log = () => {}, mode = 'planned' } = {},
+) {
   checkTargets(targets);
+  checkOpsVariables(targets);
   if (driver !== undefined && !DRIVERS.includes(driver)) {
     const shown = /^[a-z]{1,10}$/.test(driver) ? `"${driver}" ` : '';
     throw refuse(`--driver ${shown}is not one of ${DRIVERS.join(', ')}`);
@@ -141,8 +241,11 @@ export function prepareHosting(targets, env, { driver, local, log = () => {} } =
         '(the tests and the rehearsal); from the command line use --driver vercel or --driver manual',
     );
   }
-  const ids = kept.some((t) => t.variables.some((v) => WILDCARD.test(v))) ? tenantIds(env) : [];
+  const wild = (t) => [...t.variables, ...(t.opsVariables ?? [])].some((v) => WILDCARD.test(v));
+  const ids = kept.some(wild) ? tenantIds(env) : [];
   const missing = [];
+  const opsLeft = {};
+  let noneHint = '';
   const need = (name) => {
     const value = text(env[name]);
     if (value === '' && !missing.includes(name)) missing.push(name);
@@ -150,21 +253,27 @@ export function prepareHosting(targets, env, { driver, local, log = () => {} } =
   };
   const region = text(env.STANDBY_HOSTING_REGION);
   const prepared = kept.map((t, i) => {
-    const names = t.variables.flatMap((v) => {
-      const wild = WILDCARD.exec(v);
-      return wild ? ids.map((id) => `${wild[1]}_${id}`) : [v];
-    });
     const variables = {};
-    for (const name of [...new Set(names)]) {
+    for (const name of expand(t.variables, ids)) {
       const from = switchVariable(t.name, name);
       variables[name] = need(from);
-      const role = privilegedRole(variables[name]);
+      const role = notPlainRole(variables[name]);
+      if (role === OPS_ROLE) {
+        throw refuse(
+          `${from} connects as ${role}, which only the OPS_ addresses do; nothing was changed`,
+        );
+      }
       if (role) {
         throw refuse(
           `${from} connects as ${role}; a hosting project gets the application roles only, nothing was changed`,
         );
       }
     }
+    const ops = opsValues(t, env, { ids, mode, log });
+    Object.assign(variables, ops.values);
+    missing.push(...ops.missing);
+    if (ops.left.length > 0) opsLeft[t.name] = ops.left;
+    if (ops.none) noneHint = ` (a host without any address of ${OPS_ROLE}: set ${ops.none}=none)`;
     let healthUrl = t.healthUrl;
     if (healthUrl.includes('<domain>')) {
       const domain = need('APP_DOMAIN');
@@ -185,14 +294,16 @@ export function prepareHosting(targets, env, { driver, local, log = () => {} } =
     return out;
   });
   if (missing.length > 0) {
-    throw refuse(`these variables are not set: ${missing.join(', ')}; nothing was changed`);
+    throw refuse(
+      `these variables are not set: ${missing.join(', ')}${noneHint}; nothing was changed`,
+    );
   }
   if (region !== '' && !REGION.test(region)) {
     throw refuse(
       'STANDBY_HOSTING_REGION is not a hosting region (three lowercase letters and a digit, such as lhr1)',
     );
   }
-  return { targets: prepared, region: region || undefined, notSwitched };
+  return { targets: prepared, region: region || undefined, notSwitched, opsLeft };
 }
 
 // ---------- running a command ----------

@@ -74,7 +74,8 @@ const RESULTS: Record<string, unknown> = {
 function stages(over: Record<string, StageFn> = {}) {
   const calls: string[] = [];
   const contexts: Ctx[] = [];
-  const stageFns: Record<string, StageFn> = {};
+  // The look at both sides of every pair before stage 1 of a planned switch (reach.slow.test.ts).
+  const stageFns: Record<string, StageFn> = { states: async () => undefined };
   for (const id of Object.keys(RESULTS)) {
     stageFns[id] = async (pair, ctx) => {
       calls.push(`${id}:${pair.name}`);

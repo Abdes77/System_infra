@@ -2,7 +2,10 @@
 // turns an empty, migrated database into a fenced standby that streams its primary by logical
 // replication. In this order, per pair:
 //   1. roles (`checkPairRoles`, design 2.3) and the publishable tables (KSB4), for every pair first;
-//   2. the standby's applied migrations include every one of the primary's (`meta.schema_migrations`);
+//   2. the standby's applied migrations include every one of the primary's (`meta.schema_migrations`),
+//      and the same role holds the staff rights on both sides (`assertPairStates` of
+//      tools/db/ops-reach.mjs: the record of it is not copied, so a pair made unlike stays so), for
+//      every pair first too;
 //   3. the standby URL and the replicator URL reach one database (`assertSameDatabase`); the guard: the standby's `standby.state.role` is `none` and it holds no row in
 //      `platform.tenants` nor in any table of schema `tenant` (counted as erp_replicator, which
 //      bypasses row security; erp_migrator would count no tenant row), or `--rebuild` on a database
@@ -28,6 +31,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkOptions } from '../backup/args.mjs';
+import { assertPairStates } from '../db/ops-reach.mjs';
 import { loadStandbyConfig, requireSource, StandbyConfigError } from './config.mjs';
 import { endApplicationBackends, fenceDatabase, stopBeats } from './fence.mjs';
 import { waitFor } from './pg-local.mjs';
@@ -411,7 +415,6 @@ async function initPair(pair, { rebuild, log, timeoutMs, clean }) {
   const standby = connectDb(pair.standbyUrl, 'erp-standby-init');
   const replicator = connectDb(pair.replicatorUrl, 'erp-standby-init');
   try {
-    await assertMigrations(pair, primary, standby);
     const [own] = await primary`select role from standby.state where id = 1`;
     if (own?.role === 'standby') {
       throw new StandbyError(
@@ -475,7 +478,8 @@ async function initPair(pair, { rebuild, log, timeoutMs, clean }) {
 
 /**
  * Sets up the standbys of `config` (all pairs, or those of `names`) in design 2.9's order. Roles,
- * sources and publishable tables are checked for every pair before any pair changes. Returns
+ * sources, publishable tables, migrations and the state of both sides (which role holds the staff
+ * rights) are checked for every pair before any pair changes. Returns
  * `[{ name, outcome }]`, outcome `created`, `rebuilt` or `unchanged`. Throws a StandbyError with a
  * clean message.
  */
@@ -492,12 +496,15 @@ export async function standbyInit(
     if (items.length > 0) throw new StandbyRoleError(items);
     for (const pair of pairs) {
       const primary = connectDb(pair.primaryUrl, 'erp-standby-init');
+      const standby = connectDb(pair.standbyUrl, 'erp-standby-init');
       try {
         await assertPublishable(primary);
+        await assertMigrations(pair, primary, standby);
       } finally {
-        await closeDb(primary);
+        await Promise.all([closeDb(primary), closeDb(standby)]);
       }
     }
+    await assertPairStates(pairs);
     const out = [];
     for (const pair of pairs) {
       const log2 = (line) => log(clean(line));
