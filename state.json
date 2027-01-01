@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T01:40:01.055Z",
+   "beat": "2027-01-01T02:20:58.284Z",
    "slots": 26,
-   "read": 1335
+   "read": 1339
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11254,6 +11254,14 @@
    "scope": "all",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER (T15I, invoices; both are built with a default and change nothing until invoicing is switched on). C15I-1: in which language should an invoice to a customer abroad explain why it has no VAT? (a) the seller's language for customers in the seller's own country, English for everybody else (built, suggested); (b) always the customer's language. C15I-2: a credit note gives back all the money of an invoice but leaves a little VAT open (only possible with a discount at another VAT rate): may the invoice be closed? (a) no, the software says what is missing (suggested; chain F builds this as a small follow-up before invoicing is switched on); (b) yes, without a word (as built today)."
+  },
+  {
+   "n": 1339,
+   "at": "2027-01-01T02:20:58.284Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: REPAIRS 17 ARE READY AND TAKEN: fd31f72db4 (on main 07ecfa14fa; 26,699 permission cases and the whole suite green, three rounds of independent review), a condition for going live. Bundle 3 now waits only for repairs 15 (and 19, if it comes in time). NUMBERS TAKEN, all LOW, older than these repairs, no condition: PD-F7 to PD-F10 (publishing of rights; steps by message only, kept by repairs 17; built in the account's next week)."
   }
  ],
  "parts": {
