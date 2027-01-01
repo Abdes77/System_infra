@@ -6,6 +6,10 @@
 //   left); and every page of the example sites in each of their languages.
 // - Each page three times: 390 px wide, the same with the menu open, and 1,280 px wide, under the
 //   headers of the design (no style or script inside a page), with reduced motion.
+// - The question on visits is in every page, hidden; on the page without a section of each showcase
+//   and the front page of each example site in each language it is shown, as the script would: 390 px
+//   and 1,280 px wide, "Choose" closed and open. So is the page `/_s/c` of each showcase. There is no
+//   reading when it cannot be seen, or when its three buttons differ in size or line.
 // - Rules: all of axe-core with every impact, `minor` too, also those it has switched off or calls
 //   experimental (`target-size`, a paragraph that poses as a heading, …). Two kinds are left out:
 //   `color-contrast-enhanced` (7:1, level AAA; our colours promise 4.5:1, level AA) and the rules
@@ -43,6 +47,10 @@ const OPTIONS = {
   rules: Object.fromEntries(SWITCHED_ON.map((id) => [id, { enabled: true }])),
 };
 export const STATES = ['390 px', '390 px with the menu open', '1,280 px'];
+const WIDTHS = [
+  [390, 844, STATES[0]],
+  [1280, 800, STATES[2]],
+];
 const PAGES_AT_ONCE = 3;
 const LANGUAGES = ['en', 'ar'];
 
@@ -91,7 +99,8 @@ function notVisited(parts, groups, scans) {
  * - `groups`: the showcases; each must show every variant.
  * - `scans`: one for each page and state: `{ group, address, state, sections: [{ id, part, variant
  *   }] (what the page should show), seen: [id] (what it showed), violations, incomplete }`, the
- *   last two as axe gives them. `group` is null for a page of an example site.
+ *   last two as axe gives them. `group` is null for a page of an example site, `question` true where
+ *   the question on visits is shown.
  */
 export function judge({ parts, groups, scans, seconds, frame = false }) {
   if (!frame) mustHaveParts(parts);
@@ -119,6 +128,7 @@ export function judge({ parts, groups, scans, seconds, frame = false }) {
       }
     }
   }
+  const asked = new Set(scans.filter((scan) => scan.question).map(({ address }) => address)).size;
   const pages = new Set(scans.map(({ address }) => address)).size;
   const variants = parts.reduce((sum, part) => sum + part.variants.length, 0);
   const open = [...undecided.values()].reduce((sum, some) => sum + some, 0);
@@ -126,6 +136,9 @@ export function judge({ parts, groups, scans, seconds, frame = false }) {
     `${pages} pages, each at 390 px, with the menu open and at 1,280 px`,
     frame ? 'the frame alone' : `${parts.length} parts, ${variants} variants`,
     ...(missing > 0 ? [`${missing} times a part, a variant or a section was not visited`] : []),
+    ...(asked > 0
+      ? [`the question on visits on ${asked} pages, at both widths, "Choose" closed and open`]
+      : []),
     `incomplete ${open}${open > 0 ? ` (${listed(undecided)})` : ''}`,
     ...(reasons.size > 0 ? [`contrast undecided for ${listed(reasons)}`] : []),
     `${Math.round(seconds)} s`,
@@ -152,9 +165,45 @@ async function openMenu(page, address) {
   }
 }
 
+/** Runs in the page: shows the question as the script would, and every sentence that waits in it. */
+const showQuestion = () => {
+  for (const element of document.querySelectorAll('.visits, [data-say]')) element.hidden = false;
+};
+
+/** Runs in the page: the places of the three buttons, each as `[top, width, height]`. */
+const buttonPlaces = () =>
+  [...document.querySelectorAll('.visits-buttons > form > button, .visits-buttons summary')].map(
+    (button) => {
+      const { top, width, height } = button.getBoundingClientRect();
+      return [top, width, height].map(Math.round);
+    },
+  );
+
+/** The question of one page, at both widths, "Choose" closed and open. */
+async function questionStates(page, { url, path: address }, scan) {
+  for (const [width, height, state] of WIDTHS) {
+    await page.setViewportSize({ width, height });
+    await page.goto(url, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready.then(() => null));
+    await page.evaluate(showQuestion);
+    for (const open of [false, true]) {
+      if (open) await page.locator('.visits-buttons summary').click();
+      const places = await page.evaluate(buttonPlaces);
+      const alike = places.every((place) => String(place) === String(places[0]));
+      if (places.length !== 3 || places[0][1] === 0 || !alike) {
+        throw new Error(`the buttons of ${address}, ${state}, are not alike: ${places.join('; ')}`);
+      }
+      if (open !== (await page.locator('.visits-choice button').isVisible())) {
+        throw new Error(`"Choose" of ${address}, ${state}, does not open and close`);
+      }
+      await scan(`${state}, the question${open ? ' with "Choose" open' : ''}`);
+    }
+  }
+}
+
 /** One page in its three states. A page that did not arrive whole is no page to judge. */
 async function scanPage(AxeBuilder, page, job, broken) {
-  const { group, url, path: address, page: wanted, menu } = job;
+  const { group, url, path: address, page: wanted, menu, question = false } = job;
   const sections = wanted.sections.map(({ id, part, variant }) => ({ id, part, variant }));
   const scans = [];
   const mustBeWhole = () => {
@@ -166,12 +215,14 @@ async function scanPage(AxeBuilder, page, job, broken) {
     const { violations, incomplete } = await new AxeBuilder({ page }).options(OPTIONS).analyze();
     // Pictures further down arrive while it reads.
     mustBeWhole();
-    scans.push({ group, address, state, sections, seen, violations, incomplete });
+    scans.push({ group, address, state, sections, seen, violations, incomplete, question });
   };
-  for (const [width, height, state] of [
-    [390, 844, STATES[0]],
-    [1280, 800, STATES[2]],
-  ]) {
+  broken.length = 0;
+  if (question) {
+    await questionStates(page, job, scan);
+    return scans;
+  }
+  for (const [width, height, state] of WIDTHS) {
     broken.length = 0;
     await page.setViewportSize({ width, height });
     await page.goto(url, { waitUntil: 'load' });
@@ -212,6 +263,8 @@ async function scanAll(browser, jobs) {
   return scans;
 }
 
+const NO_SECTION = { sections: [] };
+
 const withoutSections = (doc, pages = doc.pages) => ({
   ...doc,
   pages: pages.map((page) => ({ ...page, sections: [] })),
@@ -219,7 +272,7 @@ const withoutSections = (doc, pages = doc.pages) => ({
 
 /** `measure` over the sources given, for a trial with other parts; `faults` are not printed. */
 export async function measureSite(site, { root, frame = false }) {
-  const { PARTS, EXAMPLE_SITES, SHOWCASE_DESIGNS, showcaseSite } = site;
+  const { PARTS, EXAMPLE_SITES, SHOWCASE_DESIGNS, showcaseSite, renderConsentPage } = site;
   if (!frame) mustHaveParts(PARTS);
   const start = performance.now();
   return running(async (defer) => {
@@ -228,8 +281,11 @@ export async function measureSite(site, { root, frame = false }) {
     const server = await startServer(defer, { root, site, browser, script });
     const jobs = [];
     const add = async (group, given) => {
-      const pages = await server.add(given);
+      const pages = await server.add({ ...given, visits: 'on' });
       jobs.push(...pages.map((page) => ({ ...page, group, menu: given.doc.nav.length > 0 })));
+      const fronts = pages.filter(({ page }) => page.path === '/');
+      if (fronts.length === 0) throw new Error(`${given.key} has no front page`);
+      jobs.push(...fronts.map((page) => ({ ...page, page: NO_SECTION, group, question: true })));
     };
     const groups = [];
     for (const [i, design] of SHOWCASE_DESIGNS.entries()) {
@@ -240,13 +296,20 @@ export async function measureSite(site, { root, frame = false }) {
         const key = `design-${i + 1}-${language}`;
         const shown = frame ? withoutSections(doc, doc.pages.slice(0, 1)) : doc;
         await add(group, { key, doc: shown, data, languages: [language] });
+        const base = server.baseOf(key, (page, other) => `/${other}/${page}`, 'on');
+        const path = base.own('c');
+        const state = { answer: null, today: '20270101', signal: true };
+        const html = renderConsentPage({ doc: shown, language, base, ...state });
+        const url = await server.show({ base, design, images: [], path, html });
+        jobs.push({ url, path, page: NO_SECTION, group, question: true });
       }
     }
     for (const { key, doc } of EXAMPLE_SITES) {
       await add(null, { key, doc: frame ? withoutSections(doc) : doc });
     }
     const scans = await scanAll(browser, jobs);
-    if (scans.length !== jobs.length * STATES.length) throw new Error('a page was not scanned');
+    const wanted = jobs.reduce((sum, { question }) => sum + (question ? 4 : STATES.length), 0);
+    if (scans.length !== wanted) throw new Error('a page was not scanned');
     const seconds = (performance.now() - start) / 1000;
     return judge({ parts: PARTS, groups, scans, seconds, frame });
   });

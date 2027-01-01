@@ -3,9 +3,9 @@
 // what of it is kept in memory. Whether the site may be shown was decided before (serve.ts).
 //
 // A kept page is handed to everybody, so all it was made of is in its key: tenant, site, version,
-// page, language, mode, main address, the parts switched on; for one with a loader also what the
-// loader could tell of the site. The rest is the same for the whole process: the parts, the script,
-// the settings of the domain.
+// page, language, mode, main address, what it says about keeping visits, the parts switched on; for
+// one with a loader also what the loader could tell of the site. The rest is the same for the whole
+// process: the parts, the script, the settings of the domain.
 import { createHash } from 'node:crypto';
 import { getTenantDb } from '@erp/db';
 import {
@@ -23,7 +23,7 @@ import { contentPolicy, KEPT_HEADERS, keptAnswer, notFound, sentOn } from './hea
 import type { SiteRef } from './host.ts';
 import { type SiteLoader, siteLoader } from './loaders.ts';
 import { pickerSet, pickVersion } from './pick.ts';
-import { type LiveSite, type ShownSite, siteMode } from './serve.ts';
+import { type LiveSite, type OpenSite, type ShownSite, siteMode } from './serve.ts';
 import { WAITS_FOR_STAFF } from './store.ts';
 import { visitorOf } from './visitor.ts';
 
@@ -38,6 +38,18 @@ export const SITE_LOADER_WAIT_MS = 3_000;
 
 /** Where a part finds `siteMode` in its data (Q45.115); no loader can have this name. */
 export const SITE_MODE_KEY = 'site.mode';
+
+/** The feature that keeps the visits of a website. */
+export const SITES_TRACKING_FEATURE = 'sites.tracking';
+
+/**
+ * What the pages of a site say about keeping visits (Q45.318). In the mode `pages` nothing new is
+ * kept, and an answer can still be taken back. A preview never asks for this.
+ */
+export function visitsOf(site: OpenSite): SiteBase['visits'] {
+  if (!site.features.has(SITES_TRACKING_FEATURE)) return null;
+  return siteMode(site) === 'pages' ? 'link' : 'on';
+}
 
 /** What this file reads of a part. */
 export type SitePart = Pick<PartDef<unknown>, 'key' | 'feature' | 'data'>;
@@ -325,8 +337,9 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
     // A loader gets the site by its main address: the page is one for all its addresses.
     const asked: LiveSite = { ...site, host: site.mainHost, versionId: chosen.versionId };
     const hashes = { style: chosen.style, script: deps.script };
+    const visits = visitsOf(site);
     const make = (): Promise<MadePage> =>
-      makePage(making, asked, chosen.doc, there, siteBase(asked, chosen.doc, hashes));
+      makePage(making, asked, chosen.doc, there, siteBase(asked, chosen.doc, hashes, visits));
 
     if (!chosen.keep || wanted.some(({ loader }) => loader?.live)) {
       return { page: await make(), keep: false };
@@ -340,6 +353,7 @@ export function sitePages(deps: SitePagesDeps): (c: Context, site: LiveSite) => 
       there.language,
       siteMode(site),
       site.mainHost,
+      visits,
       deps.parts
         .filter((part) => part.feature !== null && site.features.has(part.feature))
         .map((part) => part.key),

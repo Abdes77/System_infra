@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS3S03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2632e33090f3f06ee3b4beb6325ce065338595fb",
+    "issued": false,
+    "issued_at": "2027-01-01T02:56:08Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TWS3S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS3S04": {
       "status": "todo",
@@ -123,6 +132,5 @@
     "TWS3S21"
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
-  "runner_started_at": "2026-12-31T22:08:35Z",
-  "reason": "the plan changes after S02"
+  "runner_started_at": "2026-12-31T22:08:35Z"
 }

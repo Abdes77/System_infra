@@ -67,7 +67,13 @@ export type { PartDef, PartRenderInput, PartSite, SiteBase, TextSlot } from './p
 export { definePart } from './part.ts';
 export { PARTS } from './parts/index.ts';
 export { pictureWidths, SITE_IMAGE_WIDTHS } from './pictures.ts';
-export { renderPage, type SiteData } from './render/page.tsx';
+export { ConsentForm, type ConsentState, type DoorAsks } from './render/consent.tsx';
+export {
+  type ConsentPageInput,
+  renderConsentPage,
+  renderPage,
+  type SiteData,
+} from './render/page.tsx';
 export {
   ANSWER_COOKIE,
   type Answer,

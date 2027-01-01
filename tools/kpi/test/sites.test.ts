@@ -218,6 +218,19 @@ describe('the judge of KWS2', () => {
     });
   });
 
+  it('says on how many pages the question on visits was shown, and judges it as strictly', () => {
+    const [one] = scans() as [Scan];
+    const shown = (state: string, violations: Result[] = []) => ({
+      ...{ ...one, address: '/a/_s/c', sections: [], seen: [], question: true },
+      ...{ state, violations },
+    });
+    const all = [...scans(), shown('390 px, the question'), shown('1,280 px, the question')];
+    expect(judged(all)).toMatchObject({ value: 0, pass: true });
+    expect(judged(all).detail).toContain('; the question on visits on 1 pages, at both widths, ');
+    const bad = [...all, shown('390 px, the question', [result('minor')])];
+    expect(judged(bad)).toMatchObject({ value: 1, pass: false });
+  });
+
   it('says for what reasons a contrast was not decided', () => {
     const all = scans();
     const open = result('serious', 3, 'color-contrast');
@@ -414,6 +427,7 @@ describe('the eyes of KWS3', () => {
     image: (id, width) => own(`image/${id}/${width}`),
     page: (key, language) => `https://site.example.com/${language}/${key}`,
     own,
+    visits: null,
     preview: false,
     footerSlot: null,
   };

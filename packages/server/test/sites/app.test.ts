@@ -8,18 +8,21 @@ import { readFileSync } from 'node:fs';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
-import { PARTS, renderPage, type SiteDoc, type SiteSection } from '@erp/site';
+import { PARTS, renderConsentPage, renderPage, type SiteDoc, type SiteSection } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { findPage, pagePath, siteOrigin } from '../../src/sites/addresses.ts';
+import { findPage, pagePath, siteBase, siteOrigin } from '../../src/sites/addresses.ts';
 import { createSiteApp } from '../../src/sites/app.ts';
+import { DOOR_FIELDS } from '../../src/sites/door/index.ts';
 import { registerSiteLoader } from '../../src/sites/loaders.ts';
 import { SITE_LOADER_WAIT_MS, type SitePart } from '../../src/sites/pages.ts';
 import { setVersionPicker } from '../../src/sites/pick.ts';
+import { siteRoutes } from '../../src/sites/routes.ts';
 import type { LiveSite } from '../../src/sites/serve.ts';
 import {
   ask,
   example,
   headersOf,
+  linkTo,
   type Online,
   onlineSite,
   ownName,
@@ -263,6 +266,61 @@ describe('a part switched off', () => {
 
     await setFeatures(t.tenantId, { [PART]: true });
     expect(await (await ask(newApp(parts), url)).text()).toBe(whole);
+  });
+});
+
+describe('the question on visits', () => {
+  it('is in every page with the feature, the same for everybody, and never in a preview', async () => {
+    const { doc, host, t, versionId } = sites.consultancy;
+    const routes = siteRoutes();
+    const appNow = () => createSiteApp({ routes, now: stillClock().now });
+    const text = async (path: string, init: RequestInit = {}) => {
+      const answer = await ask(appNow(), `https://${host}${path}`, init);
+      expect(answer.status, path).toBe(200);
+      return { html: await answer.text(), headers: headersOf(answer) };
+    };
+    const { html: before } = await text('/legal');
+    expect(before).not.toMatch(/visits|_s\/c\b/);
+    await setFeatures(t.tenantId, { 'sites.tracking': true });
+    try {
+      for (const { path } of doc.pages) {
+        const { html } = await text(path);
+        expect(html.match(/<section class="visits on-surface" hidden=""/g), path).toHaveLength(1);
+        expect(html).toMatch(/id="visits-link" href="\/_s\/c"/);
+        expect(html).toMatch(/<script src="\/_s\/script\/[^"]+" defer="">/);
+      }
+      const plain = await text('/legal');
+      const cookie = '__Host-vs_c=1.20270101.all.yes; __Host-vs_v=x';
+      const known = await text('/legal', { headers: { cookie, 'sec-gpc': '1' } });
+      expect(known).toEqual(plain);
+      expect(plain.headers).not.toHaveProperty('set-cookie');
+      const token = await linkTo(t, versionId);
+      const preview = await text(`/_s/preview/${token}/legal`);
+      expect(preview.html).toContain('part-legal');
+      expect(preview.html).not.toMatch(/visits|_s\/c\b/);
+    } finally {
+      await setFeatures(t.tenantId, { 'sites.tracking': false });
+    }
+    expect((await text('/legal')).html).toBe(before);
+  });
+
+  it('sends the fields the door reads', () => {
+    const { doc, host: mainHost, versionId } = sites.consultancy;
+    const base = siteBase({ mainHost, versionId }, doc, { style: 's', script: 's' }, 'on');
+    const named = (ticket?: string) => {
+      const place = { versionId, pageKey: 'home', sectionId: 'consent' };
+      const body = { what: ['none'] };
+      const html = renderConsentPage({
+        ...{ doc, base, language: 'en', answer: null, today: '20270101', signal: false },
+        ...(ticket ? { asks: { why: 'confirm', ticket, place, body } } : {}),
+      });
+      const [form = ''] = html.match(/<form.*?<\/form>/s) ?? [];
+      return [...form.matchAll(/<input[^>]* name="(_[^"]*)"/g)].map(([, name]) => name).sort();
+    };
+    const { ticket, proof, ...page } = DOOR_FIELDS;
+    expect(named()).toEqual(Object.values(page).sort());
+    expect(named('t')).toEqual([...Object.values(page), ticket].sort());
+    expect(proof).toBe('_proof');
   });
 });
 

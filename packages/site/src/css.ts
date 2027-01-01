@@ -57,6 +57,11 @@ const SPACES = new Map<unknown, string>([
 //
 // The headings of a page from right to left have higher lines: Arabic letters with their marks reach
 // further up and down than Latin ones, and two lines would touch.
+//
+// The question on visits (`visits`, render/consent.tsx) lies over the lower edge of the window and, at
+// the end of the page, above the footer, which it never covers; what gets the focus is scrolled out
+// from under it. Its three buttons are as wide as each other; on one line, what "Choose" opens
+// reaches back under the other two. It has no `display`, or `hidden` would not hide it.
 const BASE = `
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -120,6 +125,27 @@ line-height:1.25;text-align:center;text-decoration:none}
 .site-footer{position:relative;z-index:1;display:grid;gap:var(--space);
 padding-block:calc(var(--space)*2);background:var(--page);
 padding-inline:max(var(--gutter),calc((100% - var(--wide))/2));border-block-start:1px solid var(--line)}
+.visits{position:sticky;z-index:2;inset-block-end:0;max-block-size:75vh;overflow:auto;
+padding-block:var(--space);padding-inline:max(var(--gutter),calc((100% - var(--wide))/2));
+border-block-start:2px solid var(--line)}
+html:has(.visits:not([hidden])){scroll-padding-block-end:75vh}
+.visits h2{font-size:1.25rem}
+.visits>*+*,.visits-form>*+*,.visits-page>form>*+*{margin-block-start:.5rem}
+.visits p{max-inline-size:60rem;font-size:.9375rem;line-height:1.4}
+.visits-page p{max-inline-size:44rem}
+.visits-buttons{display:grid;align-items:start;gap:.5rem;max-inline-size:30rem}
+.visits-buttons>form{display:contents}
+:is(.visits,.visits-page) .action{padding-inline:.25rem;font-family:inherit;font-size:1rem;
+cursor:pointer}
+.visits-buttons summary{display:flex;list-style:none}
+.visits-buttons summary::-webkit-details-marker{display:none}
+.visits-choice label{display:flex;align-items:center;gap:.75rem;min-block-size:44px}
+.visits-choice input{flex:none;inline-size:1.5rem;block-size:1.5rem;margin:0}
+.visits-choice .action,.visits-page>form .action{padding-inline:1.25rem}
+@media (min-width:20rem){
+.visits-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}
+.visits-choice{inline-size:calc(300% + 1rem);margin-inline-start:calc(-200% - 1rem)}
+}
 @media (min-width:48rem){
 .menu-wide{display:flex}
 .menu-narrow{display:none}
