@@ -4417,8 +4417,13 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   joined. The request starts one pass, waits up to 8 seconds for all and answers how each ended, in the order
   asked; what a failed, expired or interrupted one means is the caller's. `task_pending` names the first task
   alone. A repeated call finds the others by their own question, the one of the first task's request before
-  any other, makes none, and is `NOT_FOUND` when one is gone. A repeat that leaves out tenants after the first is
-  answered for those it names, all of them tasks of the same staff member.
+  any other, makes none, and is `NOT_FOUND` when one is gone. So each tenant is answered by its own question: a
+  repeat that leaves out tenants after the first is answered for those it names, and one that adds a tenant only
+  when the same staff member has a kept answer to that very question from another call.
+  A task that ends while an equal call joins it is joined as it ended. A call whose first task was joined from an
+  earlier call gets, when repeated, that call's task for each tenant that has one, also where it made a newer one
+  itself: the rows cannot tell the two calls apart. For a read that is an answer a few minutes older; a kind that
+  writes must not let a second call begin while tasks of an earlier one are open.
 - **The runner** (`runner.ts`) claims by a lease of 60 seconds and only what this host reaches. Before the
   work: the row against its audit row (staff member, kind, tenant, hash of the input), the tenant of the
   input, the staff member's permission now, no running deletion, the tenant's log row
@@ -4474,7 +4479,9 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   given, or is the error of the first line whose task failed. A pass takes its tasks one after the other, the
   oldest first, so a comparison of many tenants holds up the staff tasks asked for after it, and one that
   takes longer than the 2 minutes the page repeats (500 tenants at more than 0.24 seconds each) ends there
-  with `task_pending`.
+  with `task_pending`. Making the tasks costs about two round trips to the platform database for each tenant
+  before the wait begins (11 s for 500 tenants at 11 ms a round trip, measured), and a hosted request ends after
+  30 s: so a comparison of 500 tenants needs a platform database nearer than about 20 ms.
 - **A tenant's words** may stand in the input and the result of a task until they are cleared, and in no
   error: issues name places, and a share that is no version's is sent as `#<n>` and named again in the
   answer. `packages/server-admin/test/staff-tasks/words.test.ts` plants a word and reads every table of

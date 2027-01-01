@@ -243,6 +243,23 @@ describe('advertisingFunds.funds.compare', () => {
     expect(await tasks()).toHaveLength(3);
   });
 
+  it('a repeat that names fewer tenants, or one more that was answered elsewhere: each line by its own question', async () => {
+    const given = [0, 1, 2].map((i) => line(place(i)));
+    const more = line(place(3));
+    expect((await ask(given)).status).toBe(200);
+    expect((await ask([more])).status).toBe(200);
+    const made = (await tasks()).map(({ id }) => id);
+    const first = String(made[0]);
+    for (const named of [[0], [0, 2], [0, 1, 2, 3]]) {
+      const lines = named.map((i) => [...given, more][i] as Line);
+      expect(await ask(lines, first)).toMatchObject({
+        status: 200,
+        data: { lines: lines.map((one, k) => answered(one, place(named[k] ?? 0).spent)) },
+      });
+    }
+    expect((await tasks()).map(({ id }) => id)).toEqual(made);
+  });
+
   it('a repeat takes the task of its own call before a newer one of the same question', async () => {
     const given = [line(place(1)), line(place(3))];
     expect((await ask(given)).status).toBe(200);
@@ -303,14 +320,46 @@ describe('advertisingFunds.funds.compare', () => {
     expect(await tasks()).toHaveLength(1_500);
   });
 
-  it('one that is overdue is not joined, and the attempt that met it leaves nothing', async () => {
+  it('one that is overdue is not joined, nor an older one that ended; the attempt that met it leaves nothing', async () => {
+    const [ended = ''] = await queued([line(place(2))]);
+    await t.pass();
     const [old = ''] = await queued([line(place(2))]);
     await t.age(old, 11);
     expect((await ask(places.map((one) => line(one)))).status).toBe(200);
     const made = await tasks();
-    expect(made).toHaveLength(5);
+    expect(made).toHaveLength(6);
     expect(made[0]).toMatchObject({ id: old, state: 'expired' });
-    expect((await audits()).filter((action) => action === 'staff_task.queued')).toHaveLength(5);
+    expect(made[1]).toMatchObject({ id: ended, state: 'done' });
+    expect((await audits()).filter((action) => action === 'staff_task.queued')).toHaveLength(6);
+  });
+
+  it('a task that ends while an equal call joins it is joined all the same', async () => {
+    const [ending = ''] = await queued([line(place(1))]);
+    // It ends between the insert that met it open and the look for the open ones. What an attempt does
+    // is undone with it, so each further attempt would meet the same.
+    await t.sql(
+      `create function platform.test_ends() returns trigger language plpgsql as
+       $f$ begin
+         update platform.staff_tenant_tasks set state = 'done', result = '{}', finished_at = now()
+          where id = '${ending}';
+         return null;
+       end $f$`,
+    );
+    await t.sql(
+      `create trigger test_ends after insert on platform.staff_tenant_tasks
+       for each statement execute function platform.test_ends()`,
+    );
+    let ids: string[];
+    try {
+      ids = await queued(places.map((one) => line(one)));
+    } finally {
+      await t.sql('drop trigger test_ends on platform.staff_tenant_tasks');
+      await t.sql('drop function platform.test_ends()');
+    }
+    expect(ids[1]).toBe(ending);
+    expect(await t.row(ending)).toMatchObject({ state: 'done' });
+    expect((await tasks()).map(({ id }) => id).sort()).toEqual([...ids].sort());
+    expect(await audits()).toEqual(Array.from({ length: 4 }, () => 'staff_task.queued'));
   });
 
   it('a deletion of the last tenant runs: refused, and nothing for anybody', async () => {

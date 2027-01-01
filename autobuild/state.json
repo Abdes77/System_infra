@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": {
-    "id": "T12HS08d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2497b7ea4561187668cde21a3a1824890dd7a16e",
-    "issued": false,
-    "issued_at": "2027-01-01T15:36:49Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -243,15 +234,25 @@
       ]
     },
     "T12HS08d": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "f66b448b5319a19488249ccae286cacafffa07e7",
           "at": "2027-01-01T16:12:30Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: docs/ARCHITECTURE.md (M), docs/DECISIONS.md (M), packages/server-admin/src/staff-tasks/store.ts (M), packages/server-admin/test/staff-tasks/compare.test.ts (M)",
+          "at": "2027-01-01T16:28:54Z"
         }
-      }
+      },
+      "done_at": "2027-01-01T16:28:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS11b": {
       "status": "todo",
@@ -297,5 +298,6 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "reason": "notes for T12HS10 and T12HS17, then the whole verify on the head of T12HS08d"
 }

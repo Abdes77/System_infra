@@ -213,23 +213,29 @@ export async function queueTasks(
       ],
     );
     const made = new Set(inserted.map(({ id }) => id));
-    // Those that are open already; one that is overdue is no task to join.
-    const open =
+    // One that was not made met an open task. Of the tasks of its question that is the open one, else the
+    // one that ended last: it ended since the insert, and is joined as it is. One that is overdue, or
+    // expired since, is no task to join, and no older one stands in for it.
+    const met =
       made.size === rows.length
         ? []
-        : await tx.query<{ n: number; id: string }>(
-            `select q.n::int as n, t.id::text as id
+        : await tx.query<{ n: number; id: string; joins: boolean }>(
+            `select distinct on (q.n) q.n::int as n, t.id::text as id,
+                    (t.state in ('done', 'failed')
+                     or (t.state in ('queued', 'running')
+                         and (t.created_at >= now() - interval '10 minutes'
+                              or coalesce(t.lease_until >= now(), false)))) as joins
                from unnest($3::uuid[], $4::text[]) with ordinality as q(tenant_id, input_hash, n)
                join platform.staff_tenant_tasks t
                  on t.tenant_id is not distinct from q.tenant_id and t.input_hash = q.input_hash
               where t.kind = $1 and t.staff_id = $2::uuid
-                and (t.created_at >= now() - interval '10 minutes' or t.lease_until >= now())
-                and t.state in ('queued', 'running')`,
+              order by q.n, t.finished_at desc nulls first`,
             [kind, staffId, tenants, hashes],
           );
-    const joined = new Map(open.map(({ n, id }) => [n - 1, id]));
+    const joined = new Map(met.filter(({ joins }) => joins).map(({ n, id }) => [n - 1, id]));
     const ids = rows.map(({ id }, i) => (made.has(id) ? id : joined.get(i)));
     if (!ids.every((id) => id !== undefined)) throw new NotAllMadeError();
+    // One after the other: sent at once on this one connection they took twice as long (measured).
     for (const { id, auditId, tenantId, input } of rows) {
       if (!made.has(id)) continue;
       await staffAudit(
@@ -253,7 +259,7 @@ export async function queueTasks(
     } catch (error) {
       if (!(error instanceof NotAllMadeError)) throw error;
     }
-    // One ended just now, or is overdue and ends here: the next turn makes a new one.
+    // One is overdue and ends here, or is gone: the next turn makes a new one.
     await tidyTasks([]);
   }
   throw new Error('the staff tasks of a call could be neither made nor joined');
