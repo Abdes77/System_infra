@@ -8,6 +8,41 @@ export const formSamples: readonly FormContent[] = [
       ar: 'تكفي جملتان أو ثلاث، وسنسألكم عن الباقي حين نتحدث.',
     },
     message: true,
+    questions: [
+      {
+        kind: 'text',
+        label: { en: 'Which street is it?', ar: 'في أي شارع؟' },
+        required: true,
+        options: null,
+      },
+      {
+        kind: 'longText',
+        label: { en: 'What has happened so far?', ar: 'ماذا حدث حتى الآن؟' },
+        required: false,
+        options: null,
+      },
+      {
+        kind: 'choice',
+        label: { en: 'What is it about?', ar: 'ما موضوع الطلب؟' },
+        required: true,
+        options: [
+          { en: 'A repair', ar: 'إصلاح' },
+          { en: 'Something new', ar: 'عمل جديد' },
+        ],
+      },
+      {
+        kind: 'yesNo',
+        label: { en: 'Is it urgent?', ar: 'هل الأمر مستعجل؟' },
+        required: false,
+        options: null,
+      },
+      {
+        kind: 'date',
+        label: { en: 'Which day suits you?', ar: 'أي يوم يناسبكم؟' },
+        required: false,
+        options: null,
+      },
+    ],
     button: { en: 'Send the enquiry', ar: 'إرسال الطلب' },
     thanks: {
       en: 'Thank you. Your enquiry has reached us.',
@@ -18,6 +53,7 @@ export const formSamples: readonly FormContent[] = [
     title: { en: 'Shall we call you?', ar: 'هل نتصل بكم؟' },
     intro: null,
     message: false,
+    questions: [],
     button: { en: 'Call me', ar: 'اتصلوا بي' },
     thanks: null,
   },

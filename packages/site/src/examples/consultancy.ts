@@ -393,6 +393,7 @@ export const consultancy: SiteDoc = {
               sv: 'Vad är det för byggnad, hur stor är den och varför tänker du på den just nu?',
             },
             message: true,
+            questions: [],
             button: { en: 'Send to the office', sv: 'Skicka till kontoret' },
             thanks: {
               en: 'Thank you. Your message has reached the office, and one of the four of us will read it.',

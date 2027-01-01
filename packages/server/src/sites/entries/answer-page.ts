@@ -76,7 +76,14 @@ export function anyForm(page: SitePage): SiteSection {
     const form = formOf(section);
     if (form) return form.section;
   }
-  const content: FormContent = { title: {}, intro: null, message: false, button: {}, thanks: null };
+  const content: FormContent = {
+    title: {},
+    intro: null,
+    message: false,
+    questions: [],
+    button: {},
+    thanks: null,
+  };
   return { id: 'form', part: 'form', variant: 'simple', facts: [], content };
 }
 

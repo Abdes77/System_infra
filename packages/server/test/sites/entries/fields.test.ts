@@ -1,6 +1,13 @@
 // What a person typed, judged (track TWS8, step S01b; packages/server/src/sites/entries/fields.ts):
 // every field wrong in every way there is, and that the entry's own writer takes whatever passes.
-import { FORM_ERROR_CODES, FORM_FIELDS, FORM_LIMITS, type FormField, isBlank } from '@erp/site';
+import {
+  FORM_ERROR_CODES,
+  FORM_FIELDS,
+  FORM_LIMITS,
+  type FormField,
+  type FormQuestion,
+  isBlank,
+} from '@erp/site';
 import { describe, expect, it } from 'vitest';
 import { answersText } from '../../../src/sites/entries/answers.ts';
 import { readFields, typedValues } from '../../../src/sites/entries/fields.ts';
@@ -22,6 +29,21 @@ const errorsOf = (over: Partial<Record<FormField, string>>): string[] => {
 
 const OVERRIDE = '\u202e';
 const MARKS = `a${'\u0301'.repeat(9)}`;
+
+/** What, the field and what was sent for it, the code; the questions are those of `asking`. */
+const wrongAnswers: [string, [FormField, string], string][] = [
+  ['a short answer too long', ['q1', 'x'.repeat(201)], 'too_long'],
+  ['a short answer with a line', ['q1', 'a\nb'], 'bad_text'],
+  ['a long answer too long', ['q2', 'x'.repeat(601)], 'too_long'],
+  ['a long answer that turns', ['q2', `x${OVERRIDE}`], 'bad_text'],
+  ['a choice that is not offered', ['q3', '3'], 'bad_choice'],
+  ['a choice by its words', ['q3', 'A roof'], 'bad_choice'],
+  ['a number written otherwise', ['q3', '01'], 'bad_choice'],
+  ['a yes of another kind', ['q4', 'on'], 'bad_choice'],
+  ['a day that does not exist', ['q5', '2027-02-30'], 'bad_date'],
+  ['a day written otherwise', ['q5', '28/02/2027'], 'bad_date'],
+  ['a day with a time', ['q5', '2027-02-28T10:00:00Z'], 'bad_date'],
+];
 
 describe('typedValues', () => {
   it('takes the fields of this form alone, the first of several, with LF as the end of a line', () => {
@@ -121,7 +143,8 @@ describe('readFields', () => {
   });
 
   it('meets every code of the part, and knows no other', () => {
-    const met = new Set(wrong.flatMap(([, , all]) => all.map((one) => one.split(' ')[1])));
+    const all = [...wrong.map(([, , codes]) => codes), ...wrongAnswers.map(([, , code]) => [code])];
+    const met = new Set(all.flat().map((one) => one.split(' ').at(-1)));
     expect([...met].sort()).toEqual([...FORM_ERROR_CODES].sort());
   });
 
@@ -147,6 +170,82 @@ describe('readFields', () => {
       if (!read.ok) throw new Error(JSON.stringify(read.errors));
       expect(() => answersText(read.person, read.answers)).not.toThrow();
     }
-    expect(FORM_FIELDS).toEqual(Object.keys(GOOD));
+    // Every field of every form; the questions `q1` to `q8` are the company's own, below.
+    expect(FORM_FIELDS.filter((name) => !/^q/.test(name))).toEqual(Object.keys(GOOD));
+  });
+});
+
+const word = (en: string, sv: string) => ({ en, sv });
+const ask = (kind: FormQuestion['kind'], required = false): FormQuestion => ({
+  kind,
+  label: word(`${kind}?`, `${kind} på svenska?`),
+  required,
+  options: kind === 'choice' ? [word('A roof', 'Ett tak'), word('A door', 'En dörr')] : null,
+});
+const KINDS = ['text', 'longText', 'choice', 'yesNo', 'date'] as const;
+const asking = (required = false) => ({
+  message: true,
+  questions: KINDS.map((kind) => ask(kind, required)),
+});
+const SWEDISH = { language: 'sv', languages: ['en', 'sv'] };
+const ANSWERS = { q1: ' Street 1 ', q2: 'One\nTwo', q3: '1', q4: 'no', q5: '2027-02-28' };
+
+describe('a company’s own questions', () => {
+  it('are stored by their kind under the words the page showed', () => {
+    const read = readFields(asking(true), { ...GOOD, ...ANSWERS }, SWEDISH);
+    expect(read.ok && read.answers).toEqual([
+      { label: 'text på svenska?', kind: 'text', value: 'Street 1' },
+      { label: 'longText på svenska?', kind: 'longText', value: 'One\nTwo' },
+      { label: 'choice på svenska?', kind: 'choice', value: 'Ett tak' },
+      { label: 'yesNo på svenska?', kind: 'yesNo', value: false },
+      { label: 'date på svenska?', kind: 'date', value: '2027-02-28' },
+      { label: 'message', kind: 'message', value: GOOD.message },
+    ]);
+    if (read.ok) expect(() => answersText(read.person, read.answers)).not.toThrow();
+  });
+
+  it('that need no answer and have none are not stored; those that must are asked for', () => {
+    const none = { q1: ' ', q2: '', q4: '\u200b' };
+    expect(readFields(asking(), { ...GOOD, ...none })).toMatchObject({
+      ok: true,
+      answers: [{ kind: 'message' }],
+    });
+    const read = readFields(asking(true), { ...GOOD, ...none });
+    expect(!read.ok && read.errors).toEqual(
+      ['q1', 'q2', 'q3', 'q4', 'q5'].map((field) => ({ field, code: 'required' })),
+    );
+  });
+
+  it('are taken from the body only as far as the form has them', () => {
+    const body = { q1: ['a\r\nb'], q2: ['c'], q3: ['d'] };
+    expect(typedValues({ message: false, questions: [ask('longText')] }, body)).toEqual({
+      q1: 'a\nb',
+    });
+  });
+
+  it.each(wrongAnswers)('%s', (_what, [field, value], code) => {
+    const read = readFields(asking(), { ...GOOD, [field]: value }, SWEDISH);
+    expect(!read.ok && read.errors).toEqual([{ field, code }]);
+  });
+
+  it('store the words of the chosen number in the language shown, else in the default one', () => {
+    const stored = (language: string, q3: string) => {
+      const read = readFields(asking(), { ...GOOD, q3 }, { ...SWEDISH, language });
+      return read.ok && read.answers[0]?.value;
+    };
+    expect(stored('sv', '2')).toBe('En dörr');
+    expect(stored('en', '2')).toBe('A door');
+    expect(stored('de', '1')).toBe('A roof');
+  });
+
+  it('with every answer full still fit the entry', () => {
+    const questions = Array.from({ length: 8 }, () => ask('longText'));
+    const values = Object.fromEntries(questions.map((_, at) => [`q${at + 1}`, 'ä'.repeat(600)]));
+    const read = readFields(
+      { message: true, questions },
+      { ...GOOD, ...values, message: 'ä'.repeat(FORM_LIMITS.message) },
+    );
+    if (!read.ok) throw new Error(JSON.stringify(read.errors));
+    expect(() => answersText(read.person, read.answers)).not.toThrow();
   });
 });

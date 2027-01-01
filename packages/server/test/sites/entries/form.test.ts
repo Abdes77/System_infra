@@ -18,7 +18,7 @@ import { type DoorDeps, DoorUnavailable, type TicketPlace } from '../../../src/s
 import { formRoutes } from '../../../src/sites/entries/form.ts';
 import { PREVIEW_PATH } from '../../../src/sites/preview.ts';
 import { registerSites } from '../../../src/sites/register.ts';
-import { siteRoutes } from '../../../src/sites/routes.ts';
+import { siteRoutes, TICKET_LIMIT } from '../../../src/sites/routes.ts';
 import { FAKE_VISITOR_HEADER, fakeVisitors } from '../../../src/sites/testing.ts';
 import { inboxTenant } from '../../inbox/support.ts';
 import { countStatements } from '../../support/statements.ts';
@@ -270,7 +270,9 @@ describe('without script', () => {
     const question = await pageOf(asked);
     expect(question.html).toContain('<html lang="sv"');
     expect(question.h1).toHaveLength(1);
-    expect(question.text).toContain('Inget har skickats än');
+    expect(question.text).toContain(
+      'Kontrollera det du skrev och tryck på knappen för att skicka det.',
+    );
     expect(question.form?.fields).toEqual({
       ...placed(placeOf(at)),
       ...ALVA,
@@ -451,7 +453,7 @@ describe('once', () => {
     const asked = await post(at, { ...fields, message: corrected });
     expect(asked.status).toBe(200);
     const question = await pageOf(asked);
-    expect(question.text).toContain('Nothing has been sent yet');
+    expect(question.text).toContain('Check what you wrote and press the button to send it.');
     expect(question.form?.fields).toMatchObject({ ...ALVA, message: corrected });
     expect(await entriesOf(at)).toHaveLength(1);
     clock.ahead += 3_000;
@@ -476,7 +478,7 @@ describe('once', () => {
     const pressed = await press(at, late);
     expect(pressed.status).toBe(200);
     const question = await pageOf(pressed);
-    expect(question.text).toContain('Nothing has been sent yet');
+    expect(question.text).toContain('Check what you wrote and press the button to send it.');
     expect(question.form?.fields).toMatchObject({ ...ALVA, message });
     expect(await entriesOf(at)).toHaveLength(1);
     clock.ahead += 3_000;
@@ -564,7 +566,9 @@ describe('the place', () => {
     const before = (await entriesOf(here)).length;
     const fields = { ...placed(placeOf(here)), ...ALVA, _ticket: ticket(sibling, placeOf(here)) };
     const answer = await post(here, fields);
-    expect((await pageOf(answer)).text).toContain('Nothing has been sent yet');
+    expect((await pageOf(answer)).text).toContain(
+      'Check what you wrote and press the button to send it.',
+    );
     expect(await entriesOf(here)).toHaveLength(before);
   });
 });
@@ -968,5 +972,98 @@ describe('hostile words', () => {
     const scripts = DomUtils.getElementsByTagName('script', root);
     expect(scripts.every((e) => !DomUtils.textContent(e).includes('alert'))).toBe(true);
     expect(page.html).not.toContain('<img src=x');
+  });
+});
+
+describe('a company’s own questions', () => {
+  const words = (en: string, sv: string) => ({ en, sv });
+  const asked = () =>
+    site((doc) => {
+      formIn(doc).content.questions = [
+        {
+          kind: 'choice',
+          label: words('About', 'Gäller'),
+          required: true,
+          options: [words('A roof', 'Ett tak'), words('A door', 'En dörr')],
+        },
+        { kind: 'yesNo', label: words('Urgent?', 'Bråttom?'), required: false, options: null },
+      ];
+    });
+
+  it('the chosen number is stored as the words of the page it was sent from', async () => {
+    const at = await asked();
+    const fields = { ...placed(placeOf(at)), ...ALVA, q1: '2', q2: 'yes' };
+    const answer = await post(
+      at,
+      { ...fields, _ticket: ticket(at) },
+      { accept: SCRIPT, referer: `https://${at.host}/sv/contact` },
+    );
+    expect([answer.status, await answer.json()]).toEqual([200, { state: 'sent' }]);
+    const [entry] = await entriesOf(at);
+    expect(entry?.answers.items).toEqual([
+      { label: 'Gäller', kind: 'choice', value: 'En dörr' },
+      { label: 'Bråttom?', kind: 'yesNo', value: true },
+      { label: 'message', kind: 'message', value: ALVA.message },
+    ]);
+  });
+
+  it('a number the version shown does not have is refused beside the field', async () => {
+    const at = await asked();
+    for (const q1 of ['3', 'A roof', '']) {
+      const fields = { ...placed(placeOf(at)), ...ALVA, q1, _ticket: ticket(at) };
+      const answer = await post(at, fields, { accept: SCRIPT });
+      expect(answer.status).toBe(422);
+      expect(await answer.json()).toEqual({
+        state: 'errors',
+        errors: [{ field: 'q1', code: q1 === '' ? 'required' : 'bad_choice' }],
+      });
+    }
+    expect(await entriesOf(at)).toEqual([]);
+  });
+
+  it('a version that no longer offers it judges what its own page sends', async () => {
+    const at = await asked();
+    const doc = example('consultancy');
+    const later = await putVersion(at.t, at.siteId, doc, { number: 2, live: false });
+    // The later version has no question: nothing of `q1` is looked at there.
+    const place = placeOf(at, { versionId: later.versionId });
+    await isSent(
+      await post(at, { ...placed(place), ...ALVA, q1: '1', _ticket: ticket(at, place) }),
+    );
+    const [entry] = await entriesOf(at);
+    expect(entry?.answers.items).toEqual([
+      { label: 'message', kind: 'message', value: ALVA.message },
+    ]);
+  });
+});
+
+describe('the limit of the route', () => {
+  it('is that of the ticket route: then 429, no statement and no page', async () => {
+    const at = await site();
+    const own = newApp();
+    const send = (address: string) =>
+      ask(own, `https://${at.host}/_s/form`, {
+        method: 'POST',
+        headers: {
+          accept: BROWSER,
+          origin: `https://${at.host}`,
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-forwarded-for': address,
+        },
+        body: new URLSearchParams({ ...placed(placeOf(at)), ...ALVA }).toString(),
+      });
+    for (let sent = 0; sent < TICKET_LIMIT.max; sent += 1) {
+      expect((await send('10.9.9.9')).status).toBe(200);
+    }
+    let over: Response | undefined;
+    const statements = await countStatements(async () => {
+      over = await send('10.9.9.9');
+    });
+    expect(over?.status).toBe(429);
+    expect(over?.headers.has('retry-after')).toBe(true);
+    expect(await over?.text()).not.toContain('<');
+    expect(statements).toEqual(await countStatements(async () => {}));
+    // Another address is not held, and neither is the person who sends and corrects a few times.
+    expect((await send('10.9.9.10')).status).toBe(200);
   });
 });

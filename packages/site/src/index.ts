@@ -71,7 +71,10 @@ export {
   type FormAnswer,
   type FormContent,
   formFieldsOf,
+  formLimit,
+  questionOf,
 } from './parts/form/index.tsx';
+export { choicesOf, type FormQuestion, wordsIn } from './parts/form/questions.ts';
 export {
   FORM_EITHER,
   FORM_ERROR_CODES,

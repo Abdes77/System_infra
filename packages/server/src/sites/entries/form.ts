@@ -31,6 +31,7 @@ import {
 import { lineOf } from '../door/rules.ts';
 import { notFound, plainAnswer } from '../headers.ts';
 import type { SiteRef } from '../host.ts';
+import { TICKET_LIMIT } from '../routes.ts';
 import type { LiveSite, SiteRoute } from '../serve.ts';
 import { visitorOf } from '../visitor.ts';
 import {
@@ -208,7 +209,13 @@ async function send(request: Request, site: LiveSite, deps: DoorDeps): Promise<R
   const place = await formPlace(site, ticket);
   if (place === null) return notFound(false);
 
-  const fields = readFields(place.content, typedValues(place.content, body));
+  const landingUrl = sentFrom(request, site, body);
+  // Made before the change: nothing after it may turn what was stored into an error.
+  const language = wordsOf(request, place.doc, landingUrl)?.language ?? '';
+  const fields = readFields(place.content, typedValues(place.content, body), {
+    language,
+    languages: place.doc.languages,
+  });
   const page = wantsPage(request);
   if (!fields.ok) {
     const { errors } = fields;
@@ -219,9 +226,6 @@ async function send(request: Request, site: LiveSite, deps: DoorDeps): Promise<R
   }
 
   const visitor = await visitorOf(request, ref);
-  const landingUrl = sentFrom(request, site, body);
-  // Made before the change: nothing after it may turn what was stored into an error.
-  const language = wordsOf(request, place.doc, landingUrl)?.language ?? '';
   const done = page
     ? new Response(null, {
         status: 303,
@@ -249,6 +253,8 @@ export const formRoutes = (deps: { door?: DoorDeps } = {}): readonly SiteRoute[]
     path: FORM_PATH,
     needs: 'live',
     feature: FORMS_FEATURE,
+    // The ticket route's: one address sends to one host no more often than it asks for tickets.
+    limit: TICKET_LIMIT,
     handle: (request, site) => send(request, site as LiveSite, deps.door ?? {}),
   },
   {

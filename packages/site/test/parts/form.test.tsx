@@ -33,6 +33,7 @@ import {
   testBase,
   words,
 } from '../render/read.ts';
+import { CONTENT, formPage, QUESTIONS } from '../support/form-page.ts';
 import { longest } from '../support/part-page.ts';
 import { FULL_LEGAL } from './page-with.ts';
 
@@ -44,6 +45,7 @@ const content: FormContent = {
   title: { en: 'Write to us', sv: 'Skriv till oss', ar: 'اكتبوا إلينا' },
   intro: { en: 'Two sentences will do.', sv: 'Två meningar räcker.', ar: 'تكفي جملتان.' },
   message: true,
+  questions: [],
   button: { en: 'Send it', sv: 'Skicka det', ar: 'أرسلوها' },
   thanks: { en: 'It is here.', sv: 'Det är framme.', ar: 'وصلت.' },
 };
@@ -60,6 +62,9 @@ const answer = {
   place: { versionId: 'version-7', pageKey: 'other', sectionId: 'elsewhere' },
   from: `${ORIGIN}/contact?utm_source=a&b="c"`,
 } satisfies FormAnswer;
+
+/** The fields of `content`, which asks no question of its own. */
+const PLAIN = ['name', 'email', 'phone', 'message'] as const;
 
 interface Given {
   content?: unknown;
@@ -157,7 +162,7 @@ describe('the ordinary form', () => {
 
   it('says what a browser may fill in, and what must be', () => {
     const { section } = page();
-    const said = FORM_FIELDS.map((name) => {
+    const said = PLAIN.map((name) => {
       const { type, autocomplete, required } = field(section, name).attribs;
       return [name, type, autocomplete, required !== undefined];
     });
@@ -178,7 +183,9 @@ describe('the ordinary form', () => {
     const without = { ...content, message: false };
     expect(names(page({ content: without }).section)).toEqual(['_more', 'name', 'email', 'phone']);
     expect(formFieldsOf(without)).toEqual(['name', 'email', 'phone']);
-    expect(formFieldsOf(content)).toEqual(FORM_FIELDS);
+    expect(formFieldsOf(content)).toEqual(PLAIN);
+    const eight = Array.from({ length: 8 }, () => QUESTIONS[0] as (typeof QUESTIONS)[number]);
+    expect(formFieldsOf({ message: true, questions: eight })).toEqual(FORM_FIELDS);
     // Nor does an answer bring it back.
     const errors = [{ field: 'message', code: 'too_long' }];
     const { section } = page({ content: without, answer: { ...answer, state: 'errors', errors } });
@@ -206,7 +213,7 @@ describe('the ordinary form', () => {
 
   it('from right to left keeps the order of an e-mail address and a number', () => {
     const { section } = page({ language: 'ar' });
-    const dirs = FORM_FIELDS.map((name) => field(section, name).attribs.dir);
+    const dirs = PLAIN.map((name) => field(section, name).attribs.dir);
     expect(dirs).toEqual([undefined, 'ltr', 'ltr', undefined]);
   });
 
@@ -371,7 +378,7 @@ describe('the answer `confirm`', () => {
   it.each(LANGUAGES)('shows what was typed once more, with the ticket, in %s', (language) => {
     const { section } = page({ language, answer });
     expect(words(byClass('notice', section)[0])).toBe(CATALOGS[language]['form.confirm']);
-    for (const name of FORM_FIELDS) {
+    for (const name of PLAIN) {
       expect(typedIn(field(section, name))).toBe(answer.values[name]);
       expect(field(section, name).attribs).not.toHaveProperty('aria-invalid');
     }
@@ -457,7 +464,8 @@ describe('the answer `errors`', () => {
       expect(new Set(said).size).toBe(FORM_ERROR_CODES.length);
       for (const text of said) expect(text).not.toMatch(/^$|[{}]/);
     }
-    expect(Object.keys(FORM_LIMITS)).toEqual([...FORM_FIELDS]);
+    // Every field has its longest value: those of all forms here, a question by its kind.
+    expect(Object.keys(FORM_LIMITS)).toEqual(FORM_FIELDS.filter((name) => !/^q/.test(name)));
   });
 
   it('without an error the form knows is the page that asks once more', () => {
@@ -530,7 +538,7 @@ describe('hostile values', () => {
     for (const language of LANGUAGES) {
       for (const state of ['confirm', 'errors']) {
         const { html, section } = page({ language, answer: spoilt(value, state) });
-        for (const name of FORM_FIELDS) expect(typedIn(field(section, name))).toBe(shown);
+        for (const name of PLAIN) expect(typedIn(field(section, name))).toBe(shown);
         expect(new Set(Object.values(hidden(section)))).toEqual(new Set([shown]));
         // Elements and attributes are those of harmless words.
         expect(shape(html)).toEqual(shape(page({ language, answer: spoilt('a', state) }).html));
@@ -612,4 +620,242 @@ it('two forms on one page share no id', () => {
   const ids = all('*', read(html)).flatMap((e) => e.attribs.id ?? []);
   expect(ids.length).toBeGreaterThan(20);
   expect(new Set(ids).size).toBe(ids.length);
+});
+
+describe('a company’s own questions', () => {
+  const ordinary = (language: Language, variant = 'simple') => {
+    const root = read(formPage(language, { variant }));
+    const [section] = byClass('part-form', one('main', root));
+    return section as Element;
+  };
+  const labelled = (section: Element, name: string) => {
+    const control = [
+      ...all('input', section),
+      ...all('textarea', section),
+      ...all('select', section),
+    ].find((e) => e.attribs.name === name) as Element;
+    const label = all('label', section).find((e) => e.attribs.for === control.attribs.id);
+    return { control, label: words(label as Element) };
+  };
+
+  it.each(LANGUAGES)('are q1 to q8 in the order of the document, by kind, in %s', (language) => {
+    const section = ordinary(language);
+    const optional = (label: string) =>
+      CATALOGS[language]['form.optional'].replace('{label}', label);
+    const kinds = ['input text', 'textarea ', 'select ', 'select ', 'input date'];
+    QUESTIONS.forEach((question, at) => {
+      const { control, label } = labelled(section, `q${at + 1}`);
+      expect(`${control.name} ${control.attribs.type ?? ''}`).toBe(kinds[at]);
+      const asked = question.label[language] ?? '';
+      expect(label).toBe(question.required ? asked : optional(asked));
+      expect('required' in control.attribs).toBe(question.required);
+    });
+    const [choice, yesNo] = all('select', section);
+    const offered = (select: Element) =>
+      all('option', select).map((e) => [e.attribs.value, words(e)]);
+    const catalog = CATALOGS[language];
+    const roof = QUESTIONS[2]?.options?.map((option) => option[language]) ?? [];
+    expect(offered(choice as Element)).toEqual([
+      ['', catalog['form.choose']],
+      ...roof.map((words, at) => [String(at + 1), words]),
+    ]);
+    expect(offered(yesNo as Element)).toEqual([
+      ['', catalog['form.choose']],
+      ['yes', catalog['form.yes']],
+      ['no', catalog['form.no']],
+    ]);
+  });
+
+  it('is written from right to left in Arabic, a day from left to right', () => {
+    const root = read(formPage('ar'));
+    expect(one('html', root).attribs.dir).toBe('rtl');
+    expect(all('input', root).find((e) => e.attribs.type === 'date')?.attribs.dir).toBe('ltr');
+  });
+
+  it.each(['simple', 'card'])('stand in the look %s', (variant) => {
+    const section = ordinary('en', variant);
+    expect(section.attribs.class).toContain(`v-${variant}`);
+    expect(all('select', section)).toHaveLength(2);
+  });
+
+  it.each(LANGUAGES)('have each error with its words beside them, in %s', (language) => {
+    const errors = [
+      { field: 'q1', code: 'required' },
+      { field: 'q2', code: 'too_long' },
+      { field: 'q3', code: 'bad_choice' },
+      { field: 'q4', code: 'bad_choice' },
+      { field: 'q5', code: 'bad_date' },
+    ] as const;
+    const values = { q1: '', q3: 'Gone', q5: '2027-13-40' };
+    const answered = { state: 'errors' as const, errors, values, ticket: 't' };
+    const root = read(formPage(language, { answer: answered }));
+    const catalog = CATALOGS[language];
+    const said = [
+      catalog['form.error.required'],
+      catalog['form.error.tooLong'].replace('{max}', '600'),
+      catalog['form.error.choice'],
+      catalog['form.error.choice'],
+      catalog['form.error.date'],
+    ];
+    errors.forEach(({ field }, at) => {
+      const { control } = labelled(root as unknown as Element, field);
+      expect(control.attribs['aria-invalid']).toBe('true');
+      const beside = byId(root as unknown as Element, control.attribs['aria-describedby']);
+      expect(words(beside as Element)).toBe(said[at]);
+      expect(beside?.parent).toBe(control.parent);
+    });
+    // A choice that is gone is not chosen for the person.
+    const chosen = all('option', root).filter((e) => 'selected' in e.attribs);
+    expect(chosen.map((e) => e.attribs.value)).toEqual(['']);
+  });
+
+  it('keeps what was chosen on the page that asks once more', () => {
+    const values = { q3: '2', q4: 'no', q2: 'One\nTwo' };
+    const root = read(formPage('en', { answer: { state: 'confirm', values, ticket: 't' } }));
+    const chosen = all('option', root).filter((e) => 'selected' in e.attribs);
+    expect(chosen.map((e) => e.attribs.value)).toEqual(['2', 'no']);
+    expect(words(all('textarea', root)[0] as Element)).toContain('One');
+  });
+
+  const question = { kind: 'text', label: { en: 'Which?' }, required: false, options: null };
+  const two = [{ en: 'A' }, { en: 'B' }];
+  const refused = (questions: unknown[]) => {
+    const read = form.schema.safeParse({ ...CONTENT, questions });
+    return read.success ? [] : read.error.issues.map((issue) => issue.message);
+  };
+
+  it('are at most eight, with 2 to 12 options for a choice and only there', () => {
+    expect(refused(Array.from({ length: 8 }, () => question))).toEqual([]);
+    expect(refused(Array.from({ length: 9 }, () => question))).not.toEqual([]);
+    const choice = { ...question, kind: 'choice' };
+    expect(refused([{ ...choice, options: two }])).toEqual([]);
+    for (const options of [null, [], [two[0]], Array.from({ length: 13 }, () => two[0])]) {
+      expect(refused([{ ...choice, options }])).not.toEqual([]);
+    }
+    for (const kind of ['text', 'longText', 'yesNo', 'date']) {
+      expect(refused([{ ...question, kind, options: two }])).toEqual(['bad_value']);
+    }
+    for (const kind of ['password', 'file', 'card', 'number']) {
+      expect(refused([{ ...question, kind }])).not.toEqual([]);
+    }
+  });
+
+  it.each([
+    'Your password',
+    'PASS-WORD',
+    'What is your PIN?',
+    'Card number',
+    'Credit card',
+    'CVC',
+    'Social Security number',
+    'Your national insurance number',
+    'Passport number',
+    'Upload a photo',
+    'Attach your drawing',
+    'Lösenordet till nätverket',
+    'Ditt personnummer',
+    'Kortnumret',
+    'Kreditkortsuppgifter',
+    'Bifoga en bild',
+    'Ladda upp ritningen',
+    'كلمة المرور',
+    'ما كَلِمَةُ السِّرّ؟',
+    'رقم البطاقة',
+    'رقم الهوية الوطنية',
+    'أرفق صورة',
+    'Card numbers',
+    'Bankkortsnummer',
+    'Betalkortsnummer',
+    'Kontokortsnummer',
+    'رقم بطاقتك',
+    'أرقام البطاقة',
+    'رقم هويتك',
+    'رقم الهويه',
+    'رقــم البِطَاقَة',
+    'الباسورد',
+    'الرمز السري',
+    'كلمه مرورك',
+    'pass\u00adword',
+    'ｐａｓｓｗｏｒｄ',
+  ])('refuses a question, and an option, that asks: %s', (words) => {
+    for (const language of LANGUAGES) {
+      expect(refused([{ ...question, label: { [language]: words } }])).toEqual([
+        'form_question_forbidden',
+      ]);
+      const options = [two[0], { [language]: words }];
+      expect(refused([{ ...question, kind: 'choice', options }])).toEqual([
+        'form_question_forbidden',
+      ]);
+    }
+  });
+
+  it.each([
+    'Which street is it?',
+    'How many guests?',
+    'Your spinning wheel',
+    'A shipping address',
+    'Do you have a passage to the garden?',
+    'Vilken dag passar?',
+    'Har ni ett körkort?',
+    'كم عدد الضيوف؟',
+    'هل توجد مرافق قريبة؟',
+    'Do you need an entrance without a passcode?',
+    'Do you want a lock with a PIN?',
+    'Shall we install a password manager?',
+    'Gift card number',
+    'Loyalty card number',
+    'Medlemskortnummer',
+    'رقم بطاقة الهدية',
+  ])('takes an ordinary one: %s', (words) => {
+    expect(refused([{ ...question, label: { en: words } }])).toEqual([]);
+  });
+
+  it('draws no form at all for a document with such a question', () => {
+    const questions = [{ ...question, label: { en: 'Password' } }] as FormContent['questions'];
+    const root = read(formPage('en', { content: { ...CONTENT, questions } }));
+    expect(all('form', root)).toEqual([]);
+  });
+});
+
+describe('the privacy text', () => {
+  const privacy = (language: Language, withForm: boolean) => {
+    const [example] = EXAMPLE_SITES;
+    if (example === undefined) throw new Error('no example');
+    const doc = structuredClone(example.doc);
+    doc.languages = [language];
+    doc.legal = FULL_LEGAL;
+    for (const one of doc.pages) {
+      one.sections = one.sections.filter(({ part }) => withForm || part !== 'form');
+    }
+    const key = doc.pages.find((p) => p.sections.some((s) => s.variant === 'privacy'))?.key;
+    const html = renderPage({
+      doc,
+      pageKey: key as string,
+      language,
+      data: {},
+      base: testBase(),
+    });
+    return words(one('main', read(html)));
+  };
+
+  it.each(LANGUAGES)('speaks of the form when the site has one, in %s', (language) => {
+    const catalog = CATALOGS[language];
+    const keys = ['legal.form.stored', 'legal.form.use', 'legal.form.keep'] as const;
+    for (const key of keys) {
+      expect(privacy(language, true)).toContain(catalog[key]);
+      expect(privacy(language, false)).not.toContain(catalog[key]);
+    }
+    const erase = catalog['legal.form.erase'].replace('{email}', FULL_LEGAL.email);
+    expect(privacy(language, true)).toContain(erase);
+  });
+});
+
+describe('the page that asks once more', () => {
+  it('says what to do, which is true also of words that were sent before', () => {
+    expect(LANGUAGES.map((language) => CATALOGS[language]['form.confirm'])).toEqual([
+      'Check what you wrote and press the button to send it.',
+      'Kontrollera det du skrev och tryck på knappen för att skicka det.',
+      'راجعوا ما كتبتم ثم اضغطوا على الزر لإرساله.',
+    ]);
+  });
 });
