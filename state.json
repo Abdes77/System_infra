@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T13:39:50.029Z",
+   "beat": "2027-01-01T13:44:37.556Z",
    "slots": 27,
-   "read": 1487
+   "read": 1488
   }
  },
  "homes": {
@@ -12415,6 +12415,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, FOR WHOEVER PUTS ANYTHING ONLINE (993, 1462): DEPLOY CONDITION: platform 5990 to 5999 and TUI26's 6002 (not in main yet, this evening) go to a database IN ONE GO, before a job that sends mail runs between them; where 5990 and later are already applied (the test app), leave lifecycle mails off or wait with new ends until 6002 is there: without it a late end of an old unpaid subscription starts the end of a workspace a second time. TUI26: S07 closed (own review found no fault in the product), S08 and 6005 (phase 'names') are being built; one landing for all."
+  },
+  {
+   "n": 1488,
+   "at": "2027-01-01T13:44:37.556Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: T12I has reserved platform 1240 to 1246 and tenant 1240 to 1249. It plans the shared piece of TSAL0, TPREP1 and TWRK1 (tenant.redactions, redactLater, the register of erasers, the lock between an erasure and a restore) in their exact form, because it lands first; 5208 stays free. Whoever builds one of these three later keeps main's and adds its own line."
   }
  ],
  "parts": {
