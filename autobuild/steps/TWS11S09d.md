@@ -9,6 +9,7 @@ The model gets a list of facts "already known (do not repeat them)" (`knownFacts
 1. The facts that came from the page being read, or that it says (`says` of its row, S09), are left out of the list; every other fact stays in it, in the same order and under the same limit (`MAX_KNOWN_SENT`), so that the freed places are used.
 2. The model may now give an unchanged fact of the page again. Follow what the storing does with it: it must stay ONE fact, with its id, and never overwrite, double or bring back what a person edited, answered, made internal or archived. Look at a fact given again in other words, too. Repair in `extract.ts` what does not hold.
 3. A page that is read for the first time gets the same list as before, and no more is sent to the model than before: the list carries category and title only.
+4. **A page that gives its place away (TWS11-S09c-4).** After a restore a public page can wait for its confirmation with facts, page rows and profile values. When every place is taken, `addPublicPage` (`packages/server/src/knowledge/public-pages.ts`) deletes such a page's row alone: its facts and values stay and no page is left to decline. Take back what it gave (`dropPublicReading`) before its row is deleted; a proposal that was never read gives its place as before.
 
 ## Read
 
@@ -16,7 +17,8 @@ The model gets a list of facts "already known (do not repeat them)" (`knownFacts
 
 ## Owns
 
-- `extract.ts`; `model.ts` only where the sentence about the known facts needs it (then its version, as the file says); their tests; `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`; the state of part (b) in the finding's row
+- for item 4 `public-pages.ts` (`addPublicPage` only) and a case in `packages/server/test/knowledge/public-pages.test.ts`
+- `extract.ts`; `model.ts` only where the sentence about the known facts needs it (then its version, as the file says); their tests; `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`; the state of part (b) of TWS11-S09-1 and of TWS11-S09c-4 in `autobuild/FINDINGS.md`
 
 ## Do not change
 
@@ -31,6 +33,7 @@ The model gets a list of facts "already known (do not repeat them)" (`knownFacts
   - a fact of the page that a person edited, answered, made internal or archived stays as it is
   - a fact of another page stays in the list; more facts than the limit: the list is full
   - another tenant's facts are never in the list
+  - item 4: the facts, values and page rows of a page that was read go with it, those of other pages and of a person stay; a mere proposal as before
 - typecheck, lint and check exit 0
 
 ## For the reviewer
