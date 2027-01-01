@@ -143,15 +143,19 @@ export async function sendCode(email: string): Promise<boolean> {
 
 /**
  * Signs in with the emailed code. `authenticator`: the account has an authenticator, whose code
- * comes next. `enrol`: it has none yet and must set one up. `refused`: the code was not accepted.
+ * comes next. `enrol`: it has none yet and must set one up. `closed`: it has none and the time to set
+ * one up is over. `refused`: the code was not accepted.
  */
 export async function verifyEmailCode(
   email: string,
   otp: string,
-): Promise<'authenticator' | 'enrol' | 'refused'> {
+): Promise<'authenticator' | 'enrol' | 'closed' | 'refused'> {
   const res = await post('/api/auth/sign-in/email-otp', { email, otp });
-  if (!res.ok) return 'refused';
-  const body = (await res.json().catch(() => null)) as { twoFactorRedirect?: boolean } | null;
+  const body = (await res.json().catch(() => null)) as {
+    twoFactorRedirect?: boolean;
+    code?: unknown;
+  } | null;
+  if (!res.ok) return body?.code === 'ENROLMENT_CLOSED' ? 'closed' : 'refused';
   return body?.twoFactorRedirect === true ? 'authenticator' : 'enrol';
 }
 

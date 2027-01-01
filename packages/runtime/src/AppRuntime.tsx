@@ -55,6 +55,8 @@ export interface AppRuntimeProps {
   queryClient?: QueryClient;
   /** A start from the device copy (`bootDevice`); passed to `RuntimeDataProvider`. */
   device?: DeviceBoot;
+  /** The builder's preview as oneself (`BlockRuntime.building`); off everywhere else. */
+  building?: boolean;
   /** Offline use of this device (`startOffline`); passed to `RuntimeDataProvider`. */
   offline?: OfflineRuntime;
 }
@@ -167,6 +169,7 @@ export function AppRuntime({
   fallback = null,
   queryClient,
   device,
+  building = false,
   offline,
 }: AppRuntimeProps) {
   const [browserHref, browserNavigate] = useBrowserLocation();
@@ -190,6 +193,7 @@ export function AppRuntime({
         fallback={fallback}
         extension={extension}
         dependentsOf={dependentsOf}
+        building={building}
         recordTypes={recordTypes}
         {...(config.views ? { views: config.views } : {})}
         {...(config.dataSources ? { dataSources: config.dataSources } : {})}

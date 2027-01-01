@@ -72,7 +72,8 @@ vi.mock('../src/api', async () => {
         sessionsEnd: (input: unknown) => stub.sessionsEnd(input),
       },
       members: {
-        setRoles: () => stub.setRoles(),
+        setRoles: (input: unknown) => stub.setRoles(input),
+        remove: async () => ({ userId: 'u2' }),
         list: async () => ({
           members: stub.members,
           invitations: [],
@@ -145,6 +146,55 @@ it('offers only the roles of members, in the invitation and in the dialog', asyn
 
 it('still names a portal role a member holds', () => {
   expect(host.querySelector('[data-slot="member-roles"]')?.textContent).toBe('Viewer, Customer');
+});
+
+const pressed = async (name: string) => {
+  const button = [...document.querySelectorAll('button')].find((b) => b.textContent === name);
+  await act(async () => button?.click());
+  for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+};
+const dialogText = () => document.querySelector('[data-slot="dialog-content"]')?.textContent ?? '';
+
+it('leaves a portal role an old row holds out of what the next save sends', async () => {
+  stub.setRoles.mockResolvedValue({ userId: 'u2', roleIds: ['r-viewer'] });
+  await pressed(en.shell.members.changeRoles);
+  // Nothing was touched, and the save is open all the same.
+  await pressed(en.shell.members.saveRoles);
+  expect(stub.setRoles).toHaveBeenLastCalledWith({ userId: 'u2', roleIds: ['r-viewer'] });
+});
+
+it('says that a role for customers cannot be given to a colleague', async () => {
+  stub.setRoles.mockRejectedValue(
+    Object.assign(new Error('no'), {
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'roleIds', code: 'portal_role' }] },
+    }),
+  );
+  await pressed(en.shell.members.changeRoles);
+  await pressed(en.shell.members.saveRoles);
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    en.shell.members.errors.portalRole,
+  );
+});
+
+const links = en.shell.members.removeLinks.replace('{{name}}', 'Bea');
+
+it('does not speak of public links without portal.links', async () => {
+  await pressed(en.shell.members.remove);
+  expect(dialogText()).toContain('Remove Bea?');
+  expect(dialogText()).not.toContain(links);
+});
+
+it('says that the public links a removed member made end, with portal.links', async () => {
+  await act(async () => {
+    queryClient.setQueryData(['me'], {
+      user: { id: 'u1' },
+      features: ['portal.links'],
+      grants: { manageMembers: true },
+    });
+  });
+  await pressed(en.shell.members.remove);
+  expect(dialogText()).toContain(links);
 });
 
 it('a change that fails after somebody else signed in puts no listing of the first back', async () => {

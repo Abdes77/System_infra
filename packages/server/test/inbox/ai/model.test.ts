@@ -20,6 +20,7 @@ import type { TurnAction } from '../../../src/inbox/ai/contract.ts';
 import {
   INBOX_MAX_STEPS,
   InboxAiLimitError,
+  InboxAiPausedError,
   inboxModelHooks,
   inboxModelTurn,
 } from '../../../src/inbox/ai/model.ts';
@@ -92,6 +93,7 @@ let written: UsageItem[][];
 let limit: number | undefined;
 let limits: Record<string, number>;
 let billingState: string;
+let stage: string | undefined;
 
 // This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
 const hooksBefore = { ...inboxModelHooks };
@@ -104,6 +106,7 @@ beforeEach(() => {
   limit = undefined;
   limits = {};
   billingState = 'active';
+  stage = undefined;
   inboxModelHooks.writeUsage = async (batch) => {
     written.push(batch);
   };
@@ -111,7 +114,7 @@ beforeEach(() => {
     get: async () =>
       ({
         limits: { ...limits, ...(limit === undefined ? {} : { aiRequests: limit }) },
-        billing: { state: billingState },
+        billing: { state: billingState, stage },
       }) as unknown as TenantState,
   };
 });
@@ -444,5 +447,46 @@ describe('the stand-in without a key', () => {
     expect(other.text.length).toBeGreaterThan(0);
     expect(other.toolCalls).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('the stage of an account that does not pay (E1-F4)', () => {
+  const chat = (tenantId: string) =>
+    inboxModelTurn({
+      ...{ tenantId, task: 'inbox.reply', channelKind: 'widget', system: 'You answer.' },
+      ...{ messages, tools: turnTools([]) },
+    });
+
+  it.each(['restricted', 'shut'])(
+    '%s: the model is not asked and nothing is counted',
+    async (at) => {
+      const model = new MockLanguageModelV4({ doGenerate: async () => textStep('Hello.') });
+      modelHooks.languageModel = model;
+      const tenantId = newId();
+      limit = 2;
+      stage = at;
+      for (let n = 0; n < 3; n += 1) {
+        const refused = await chat(tenantId).catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(InboxAiPausedError);
+        expect(refused).toMatchObject({ code: 'account_paused' });
+      }
+      expect(model.doGenerateCalls).toHaveLength(0);
+      expect(written).toEqual([]);
+      // Open again: the day's two requests and the chats' one are all still there.
+      stage = 'ok';
+      await expect(chat(tenantId)).resolves.toMatchObject({ text: 'Hello.' });
+      await expect(chat(tenantId)).rejects.toBeInstanceOf(InboxAiLimitError);
+      await expect(turn(tenantId)).resolves.toMatchObject({ text: 'Hello.' });
+      await expect(turn(tenantId)).rejects.toBeInstanceOf(InboxAiLimitError);
+    },
+  );
+
+  it.each(['ok', 'past_due'])('%s: the model answers and the turn is counted', async (at) => {
+    const model = new MockLanguageModelV4({ doGenerate: async () => textStep('Hello.') });
+    modelHooks.languageModel = model;
+    stage = at;
+    await expect(turn(newId())).resolves.toMatchObject({ text: 'Hello.' });
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(written).toHaveLength(1);
   });
 });

@@ -1,7 +1,8 @@
 // `exportReport` and `buildPrint`'s root `report` (step T10BS04; design part 10, 2.25, 4.3
 // "Server"): a report page built as the person who asked, through the fake renderer. The PDF holds
-// the person's data only (a hidden measure is empty, with its notice); the stored variables and
-// the initial period of `report.params` decide the range; the paper is the `report.export`
+// the person's data only (a hidden measure or column is not there, and nothing says so; step
+// TUI10S04); the stored variables decide the range, and the initial period of `report.params` where
+// the request sent neither of its two (empty ones sent are "All time"); the paper is the `report.export`
 // block's; a screen block is left out and counted; a list stops at 1,000 rows; a tiny deadline is
 // `report_too_large`; a removed member, a missing page and a tenant without `reports.pages` fail;
 // a ranged table reads its range in the person's time zone; people are named in a person
@@ -129,12 +130,17 @@ describe('exportReport: a PDF as the person who asked', () => {
     expect(result.notices.map((n) => n.key)).not.toContain('reports:notice.hidden');
   });
 
-  it('leaves a measure and a column the person may not see empty, with the notice', async () => {
+  it('has no measure and no column the person may not see, and no word of them', async () => {
     const { result, html } = await exported(ws.members.limited.userId);
+    // The heading of the measure and of the column stand for who may read the amount.
+    const { html: whole } = await exported(ws.members.admin.userId);
+    expect(whole).toContain('Sum of Amount');
+    expect(html).not.toContain('Amount');
     expect(html).toContain(`${MARK} Alpha`);
     expect(html).not.toContain('1,234.50');
     expect(html).not.toContain('100.00');
-    expect(result.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+    // The screen block is counted for both alike, the hidden field in no notice.
+    expect(result.notices).toEqual([{ key: 'reports:notice.leftOut', count: 1 }]);
   });
 
   it('applies the initial period when the variables are unset, and the stored ones otherwise', async () => {
@@ -148,6 +154,28 @@ describe('exportReport: a PDF as the person who asked', () => {
     });
     expect(stored.html).toContain('Won');
     expect(stored.html).not.toContain('Lead');
+  });
+
+  it('is all time for empty variables that were sent, and open at one end for one date', async () => {
+    const { userId } = ws.members.admin;
+    /** The two dates of the parameters and whether each deal's stage is in the ranged table. */
+    const seen = async (vars: Record<string, string | null>) => {
+      const { html } = await exported(userId, { vars });
+      const table = html.slice(html.indexOf('By stage'), html.indexOf('By owner'));
+      return { lead: table.includes('Lead'), won: table.includes('Won'), html };
+    };
+    const all = await seen({ from: null, to: null });
+    expect(all).toMatchObject({ lead: true, won: true });
+    expect(all.html).not.toContain(`Jan 1, ${year}`);
+    // Beta closed in 2020, Alpha this year.
+    expect(await seen({ from: '2021-01-01', to: null })).toMatchObject({ lead: true, won: false });
+    expect(await seen({ to: '2020-12-31' })).toMatchObject({ lead: false, won: true });
+    // Nothing sent, or only another variable: the initial period, this year.
+    for (const vars of [{}, { owner: null }]) {
+      const started = await seen(vars);
+      expect(started).toMatchObject({ lead: true, won: false });
+      expect(started.html).toContain(`Jan 1, ${year}`);
+    }
   });
 
   it('stops a list at 1,000 rows and says so', async () => {

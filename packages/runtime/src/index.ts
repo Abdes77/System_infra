@@ -48,6 +48,7 @@ export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
 export * from './offline-app/index.ts';
+export { type OwnPageEntry, ownPageHref, ownPageIdOf, withOwnPages } from './personal/pages.ts';
 export * from './print/index.ts';
 /** Draws a screen of the assistant, showing only; its code is loaded with the first one drawn. */
 export const AnswerScreen = lazy(() => import('./render/AnswerScreen.tsx'));

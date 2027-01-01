@@ -4,6 +4,7 @@
 // packages/server/src/auth, packages/server/src/billing and packages/server-admin/src/auth may
 // import it (`pnpm check`, auth-imports). Only the admin role has any privilege on these tables.
 
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -51,6 +52,8 @@ export const user = staffSchema.table(
     banExpires: at('ban_expires'),
     /** The staff role, a key of `staff.roles`. */
     roleKey: text('role_key').references(() => roles.key),
+    /** Until when the emailed code alone may lead to enrolling an authenticator (migration 1290). */
+    enrolUntil: at('enrol_until').default(sql`now() + interval '3 days'`),
   },
   (t) => [index('user_role_key_idx').on(t.roleKey)],
 );

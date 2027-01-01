@@ -1,0 +1,3 @@
+pnpm verify on 8e2130ce0 (merge c4da0cdb7 of main 8bd90d915): exit 0 in 3120 s, ended Fri Dec 25 06:08:57 UTC 2026
+ Test Files  2562 passed | 34 skipped (2596)
+      Tests  113461 passed | 63 skipped (113524)

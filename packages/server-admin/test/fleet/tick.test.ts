@@ -5,7 +5,7 @@
 // timers (a fake tick, no database work). Every tick passes `parts` and the file's own prefix.
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminApp, fleetCronBudgetMs } from '../../src/app.ts';
 import type { runMonthlyCredits } from '../../src/credits/run.ts';
 import { readCursor } from '../../src/fleet/cursors.ts';
@@ -22,6 +22,7 @@ import {
   sweepPart,
   withFleetTicks,
 } from '../../src/fleet/tick.ts';
+import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -36,6 +37,17 @@ afterAll(async () => {
 vi.mock('@erp/db/queue', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db/queue')>();
   return { ...real, dispatchConfigured: () => false };
+});
+
+// Nor does any part or gate of this file ask a queue: the staff process reads them without that URL
+// since TS6BS14c.
+beforeAll(() => {
+  setJobsQueueOpener(async () => {
+    throw new Error('no queue is asked in this file');
+  });
+});
+afterAll(() => {
+  setJobsQueueOpener(null);
 });
 
 const PREFIX = `t11d_tick${newId().replaceAll('-', '').slice(-10)}`;

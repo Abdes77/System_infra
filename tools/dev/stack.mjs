@@ -1,7 +1,8 @@
-// pnpm dev:stack [--target dev|e2e] [--no-seed]: the whole product on *.localhost: the platform on app.localhost,
-//   the workspaces on <name>.ws.localhost (TENANT_DOMAIN).
+// pnpm dev:stack [--target dev|e2e] [--no-seed] [--portal]: the whole product on *.localhost: the
+//   platform on app.localhost, the workspaces on <name>.ws.localhost (TENANT_DOMAIN).
 //   client API 3100, client app 3000 (/api goes to the API), admin API 3101, admin app 3001,
-//   the portal API 3102 (apps/portal/server, PORTAL_DOMAIN portal.localhost:3002; no portal app yet),
+//   the portal API 3102 (apps/portal/server), the portal app 3002 on <name>.portal.localhost
+//   (PORTAL_DOMAIN; target dev always, target e2e only with --portal, which `pnpm test:portal` gives),
 //   the Stripe stand-in 12111 (tools/stripe-mock: Checkout and portal pages, signed webhooks to
 //   the client API as app.<domain>), the PDF renderer stand-in 3120 (tools/print/renderer.mjs:
 //   Gotenberg's HTML route printed with the local Chromium; PDF_RENDERER_URL points every API at it),
@@ -48,7 +49,7 @@ if (options.regions) {
 
 // `preview` (`--client preview`): serve a production build of the client app (service worker
 // included) instead of the development server; `pnpm test:pwa` runs on it.
-const { target, seed, preview } = options;
+const { target, seed, preview, portal } = options;
 
 const env = {
   ...process.env,
@@ -56,7 +57,7 @@ const env = {
   APP_DOMAIN: `localhost:${PORTS.clientApp}`,
   TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
   // The member API and the portal API build invitation links from the same portal domain.
-  PORTAL_DOMAIN: 'portal.localhost:3002',
+  PORTAL_DOMAIN: `portal.localhost:${PORTS.portalApp}`,
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
@@ -121,6 +122,8 @@ if (seed) {
   // A database made before the tenant domain gets its `<name>.ws.localhost` rows (step 0100).
   step(['db:online', '--target', target]);
   step(['seed', '--target', target]);
+  // The demonstration portal, for a developer only: no suite's seed holds it (tools/seed/portal.mjs).
+  if (target === 'dev') step(['seed:portal', '--target', target]);
 }
 
 const group = processGroup({ ended: () => stop(1) });
@@ -192,7 +195,15 @@ try {
     String(PORTS.adminApp),
     String(PORTS.adminApi),
   ]);
-  await ready(PORTS.adminApp, '/');
+  if (portal) {
+    start('portal app', 'node', [
+      'tools/dev/vite-app.mjs',
+      'portal',
+      String(PORTS.portalApp),
+      String(PORTS.portalApi),
+    ]);
+  }
+  await Promise.all([ready(PORTS.adminApp, '/'), portal && ready(PORTS.portalApp, '/')]);
   start(
     'client app',
     'node',
@@ -207,9 +218,15 @@ try {
       : ['tools/dev/vite-app.mjs', 'client', String(PORTS.clientApp), String(PORTS.clientApi)],
   );
   await ready(PORTS.clientApp, '/api/health');
+  const portals = portal ? `  portals http://<name>.${env.PORTAL_DOMAIN}` : '';
   console.log(
-    `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}`,
+    `dev:stack ready (${target}): http://acme.ws.localhost:${PORTS.clientApp}  admin http://localhost:${PORTS.adminApp}${portals}`,
   );
+  if (seed && target === 'dev') {
+    console.log(
+      `dev:stack: the demonstration portal http://nordic.${env.PORTAL_DOMAIN} (anna@alpha.test, bo@beta.test)`,
+    );
+  }
 } catch (error) {
   console.error(`dev:stack: ${error instanceof Error ? error.message : error}`);
   stop(1);
