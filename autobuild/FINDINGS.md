@@ -1092,3 +1092,9 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2027-01-01 (chain E, review owed on Fable, sso-scim): **SSOSCIM-R1** (company sign-on and directory; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/sso-scim.md`.
 
 - 2027-01-01 (chain E, review owed on Fable, sso-scim): **SSOSCIM-R2, R3, R4** (missing tests of company sign-on and the directory; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/sso-scim.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, workflows): **WF-3** (workflows, rights inside one workspace; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, workflows): **WF-1, WF-2** (workflows; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, workflows): **WF-4** (a missing test of workflows; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.

@@ -9,6 +9,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 Sorted on 31 December 2026 for the lines of chains A, B and E: 272 rows are closed and taken off, each with its evidence in `autobuild/reports/fable-owed/SORT.md`; 248 are still owed and are worked off by chain E.
 
+Done on Fable on 2027-01-01 and taken off the list: 17 rows, workflows, for permissions and isolation (`autobuild/reports/fable-owed/workflows.md`). No stranger and no other company can start or feed a run, and nobody decides an approval who may not. WF-3 medium, WF-1, WF-2 and WF-4 low (open). 33 planted faults: 30 red, 2 held by a second check, 1 green (WF-4).
+
 Done on Fable on 2027-01-01 and taken off the list: 17 rows, company sign-on (OpenID Connect, SAML) and the directory feed (SCIM) (`autobuild/reports/fable-owed/sso-scim.md`). Sound, and the tests can be believed: 151 planted faults, 139 red. SSOSCIM-R1 to R4, all low (open; three are missing tests). One row stays on the list for the rest of its merge.
 
 Done on Fable on 2027-01-01 and taken off the list: 10 rows, restore and deletion of a company (`autobuild/reports/fable-owed/restore-deletion.md`). Isolation, sign-in and permissions hold. RD-1 medium, RD-2 low (open). 28 planted faults, 25 red; the 3 others are held by a second guard.
@@ -48,8 +50,6 @@ Done on 23 December 2026 and taken off the list: the design review of part 45 (`
 | T15V | T15VS07 | review of the harden step of both adapters (network boundary carrying the key), done on Opus at high | commits `6f5bce906b90`, review commit of T15VS07 |
 | TOBS | TOBS03 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md`. **Read in part on Fable; left: A in part: K1 cases not rerun** |
 | TOBS | TOBS04 | independent review (section 12, tenant isolation) done on Opus; Fable second look owed | `autobuild/archive/TOBS/FABLE_OWED.md`. **Read in part on Fable; left: A in part: oRPC interceptor not read** |
-| T08C | T08CS08 | second look at `workflows.check` (done on Opus at high) | `autobuild/archive/T08C/FABLE_OWED.md`. **Read in part on Fable; left: B did not judge again (order 449); TUI05-fable-1 review read the draft rules of workflows.check only** |
-| T08C | T08CS09 | second look at the hardening pass (done on Opus at high) | `autobuild/archive/T08C/FABLE_OWED.md` |
 | T15X | plan review | completeness critic of the plan done on Opus (Fable reviews wait for the owner); no step of the track changes isolation, sign-in or permissions | `autobuild/archive/T15X/FABLE_OWED.md` |
 | T10A | T10AS05 | independent review (section 12) done on Opus at high; Fable second look owed: the job `print.render` and `print.outputs.cleanup`: the job acts as the person, one tenant per statement, nothing removed that is attached | `git log --oneline --grep '^T10AS05'`: 98892bc8, 11687f37. **Read in part on Fable; left: F: job files print.render/outputs.cleanup not read line by line, tests run** |
 | T02B | T02BS20 | Independent review (isolation hardening of the whole track: attack cases, K1 self-test, tool env isolation) (done on Opus at high) | commits 28fa363..abfea3c. **Read in part on Fable; left: the env isolation of the measuring and rehearsal tools; the self-test leak that drops a policy, not run** |
@@ -60,21 +60,6 @@ Done on 23 December 2026 and taken off the list: the design review of part 45 (`
 | TINB | TINBS10 | independent review of the webhook route (mapping to the tenant, signature before write) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md. **Read in part on Fable; left: D: routes/inbox-hooks.ts 81-365 (Meta units) not read** |
 | TINB | TINBS12 | independent review of the sweeper, the route reconcile and the received notification (isolation, routes) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md. **Read in part on Fable; left: D: bodies of inbox/sweep.ts and routes.ts not read** |
 | TINB | TINBS14 | independent whole-track isolation review (design 6 and 13 L7) done on Opus at high; Fable second look owed | autobuild/archive/TINB/FABLE_OWED.md. **Read in part on Fable; left: D: stands on the lines above; signals.ts, sweep/routes bodies, hooks 81-365 unread** |
-| T08E | T08ES01 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES03 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES04 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES05 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES06 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES07 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md`. **Read in part on Fable; left: B: decision only; escalation and the approval step not judged** |
-| T08E | T08ES08 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES09 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES10 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES20 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES21 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES13 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES14 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES15 | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
-| T08E | T08ES18b | second look (review done on Opus at high by an agent that did not see the work) | `autobuild/archive/T08E/FABLE_OWED.md` |
 | T19A | T19AS10 | independent review of `platform_api.script_run_target` and `scripts_of_tenant` (trust of the tenant id, no code returned, grants) and the frozen change to `docs/contracts/tenancy.md` §3 done on Opus at high; Fable second look owed | commits: see step |
 | T19A | T19AS09 | independent review of the script tables (`tenant.script_invocations` protected with `tenant_id` first, no client reach to `platform.script*`, restore kinds; tenant isolation) done on Opus at high; Fable second look owed | commits: see step |
 | TOAU | TOAUS01 | independent review of integration_oauth and platform_api.oauth_state_put/peek/take (tenant isolation) done on Opus at high; Fable second look owed | autobuild/archive/TOAU/FABLE_OWED.md. **Read in part on Fable; left: C partly: SQL function bodies not read** |
