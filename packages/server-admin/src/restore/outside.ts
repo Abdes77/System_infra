@@ -45,6 +45,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.tenant_domains': { treatment: 'keep', reason: 'DNS and certificates are outside facts' },
   'platform.portal_domains': { treatment: 'keep', reason: 'portal names: DNS, certificates and the hosting project are outside facts' },
   'platform.hostname_holds': { treatment: 'keep', reason: 'who held a name last is an outside fact, as DNS is; the row outlives its tenant on purpose, without the tenant id' },
+  'platform.hosting_calls': { treatment: 'keep', reason: 'calls to the hosting that are under way: an outside fact that runs out in minutes' },
   'platform.site_domains': { treatment: 'keep', reason: 'website names: DNS, certificates and the hosting project are outside facts' },
   'platform.site_states': { treatment: 'keep', reason: 'a copy for the list of staff of website rows a restore keeps too; the jobs `sites.state` and `sites.states` write the live state again' },
   'platform.site_reports': { treatment: 'keep', reason: 'what visitors reported to staff and what staff made of it: a record of the outside world' },

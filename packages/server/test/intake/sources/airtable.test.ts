@@ -586,8 +586,13 @@ describe('rows', () => {
     };
     // The first one also pays for what is made once.
     await cost(8);
-    const short = await cost(8);
-    const long = await cost(8_000);
+    // A busy machine adds to one reading: the least of three short ones, and of up to three long ones while
+    // they are over the limit.
+    const short = Math.min(await cost(8), await cost(8), await cost(8));
+    let long = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < 3 && long - short >= 1_000; round += 1) {
+      long = Math.min(long, await cost(8_000));
+    }
     expect(long - short).toBeLessThan(1_000);
   });
 

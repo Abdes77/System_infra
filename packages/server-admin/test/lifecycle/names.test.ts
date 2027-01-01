@@ -2,7 +2,7 @@
 // hosting before the deletion removes the rows that name them (chain E, DOM-D1). The staff process has
 // no access to the hosting: the deletion holds in its phase `names`, and the client's job
 // `domain-release` takes them off. The hosting is the mock; nothing leaves the process.
-import { platformApi } from '@erp/db';
+import { PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import {
@@ -41,6 +41,21 @@ import {
   stubStores,
   unique,
 } from './delete-support.ts';
+
+/** What marks a name as looked at; it is the real one unless a case lets it fail. */
+const marking = vi.hoisted(() => vi.fn());
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  const platformApi: typeof real.platformApi = (...args) => {
+    const api = real.platformApi(...args);
+    const domain_check_record: typeof api.domain_check_record = async (...given) => {
+      await marking();
+      return api.domain_check_record(...given);
+    };
+    return { ...api, domain_check_record };
+  };
+  return { ...real, platformApi };
+});
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -369,6 +384,37 @@ describe('a deletion and the names the workspace connected', () => {
     expect(await look(id)).toBe('done');
   });
 
+  it('a name that cannot be marked as looked at is told in the log, one that is gone is not', async () => {
+    const { tenantId } = await newTenant('names');
+    const name = await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const told = () =>
+      log.mock.calls.filter(([text]) => String(text).includes('marked as looked at'));
+    const fails = () =>
+      runNow(tenantId, async () => {
+        await pass(tenantId, DOMAIN_RELEASE_LEASE_SECONDS);
+        throw new Error('no answer');
+      });
+    marking.mockClear();
+    try {
+      marking.mockRejectedValueOnce(new PlatformApiError('DOMAIN_NOT_FOUND'));
+      await expect(fails()).rejects.toMatchObject({ cause: { message: 'no answer' } });
+      expect(told()).toHaveLength(0);
+      marking.mockRejectedValueOnce(new Error('the database is away'));
+      await expect(fails()).rejects.toMatchObject({ cause: { message: 'no answer' } });
+      expect(told()).toHaveLength(1);
+      expect(marking).toHaveBeenCalledTimes(2);
+    } finally {
+      marking.mockReset();
+      log.mockRestore();
+    }
+    expect(await rowsNamed(name)).toBe(1);
+    await quietly(() => runNow(tenantId, removeDomain));
+    expect(await look(id)).toBe('done');
+  });
+
   it('a removal that took longer than its lease ends no row, also when another run has the name by then', async () => {
     const { tenantId } = await newTenant('names');
     const name = await connect(tenantId, 'client');
@@ -452,6 +498,22 @@ describe('a deletion and the names the workspace connected', () => {
       });
     await expect(platformApi('admin').hostname_release_begin(any, newId(), 60)).rejects.toThrow();
     await expect(platformApi('admin').hostname_release_end(any, newId())).rejects.toThrow();
+  });
+
+  it('takes the notes of calls to the hosting that ran out with it, and a standing one loses its id', async () => {
+    const { tenantId } = await newTenant('names');
+    const at = `${unique('note')}.example.test`;
+    await rows(
+      `insert into platform.hosting_calls (id, tenant_id, hostname, until)
+       select gen_random_uuid(), $1::uuid, $2, clock_timestamp() + make_interval(secs => x)
+         from unnest('{-1,300}'::int[]) x`,
+      [tenantId, at],
+    );
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    expect(await look(id)).toBe('done');
+    const left = 'select tenant_id from platform.hosting_calls where hostname = $1';
+    expect(await rows(left, [at])).toEqual([{ tenant_id: null }]);
+    await rows('delete from platform.hosting_calls where hostname = $1', [at]);
   });
 
   it('cannot be cancelled, taken over or opened again while it holds', async () => {
