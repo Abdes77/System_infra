@@ -1,4 +1,4 @@
-STATUS: IN PROGRESS
+STATUS: DONE
 
 # TOF1S09c · `/billing` offers to go on
 
@@ -23,9 +23,17 @@ Existing code: none was searched for; the section is made of the parts of this p
 
 ## Runs
 
-RUNS_TABLE
+**The gate**, the short commands of the step, on the pushed commit `3be854475c4646983ebb3269e7624e9f42bff614`; every one exit 0. After it only `autobuild/reports` changed (`git diff --name-only 3be854475c`), and `main` was not merged in between (order 1454).
 
-- **In a real browser, once:** a workspace on a first offer with an open invitation, its offer over, read-only; both ways on; the invitation revoked and the next offer taken by the keyboard alone; the workspace open without a reload. At 360 px wide, in English and in the right-to-left test language: no page and no question scrolls sideways, and the accessibility rules find nothing. Passed. The pictures were looked at. Run again after the repairs of the review.
+| Command | Test files | Tests |
+|---|---|---|
+| `pnpm test apps/` | 236 passed (236) | 7547 passed (7547) |
+| `pnpm test packages/i18n/ packages/ui/ packages/blocks/ packages/blocks-staff/ packages/builder/ packages/runtime/ packages/site/` | 570 passed (570) | 12920 passed (12920) |
+| `pnpm test:e2e` with `plan-and-settings`, `nonpayment`, `seats`, `plan-prices`, `a11y/client` | 5 | 16 passed (16) |
+
+- **Typecheck, lint and the checks** (`node tools/verify.mjs --only typecheck`, `lint`, `check`): exit 0 each on that commit, and again with the reports as they are now.
+
+- **In a real browser, once:** a workspace on a first offer with an open invitation, its offer over, read-only; both ways on; the invitation revoked and the next offer taken by the keyboard alone; the workspace open without a reload. At 360 px wide, in English and in the right-to-left test language: no page and no question scrolls sideways, and the accessibility rules find nothing. Passed. The pictures were looked at. Run again after the repairs of the review, on the commit of the gate: passed.
 
 ## Done when
 

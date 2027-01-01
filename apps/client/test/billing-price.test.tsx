@@ -219,6 +219,85 @@ describe('the price a company keeps', () => {
   });
 });
 
+describe('a plan without a price: nothing that can only fail', () => {
+  const priceless = (over: object = {}) => unpaid({ noPrice: true, ...over });
+
+  it('with the choice of plans: another plan is chosen and paid for', async () => {
+    stub['billing.status'].mockResolvedValue(priceless({ plan: { key: 'small', name: 'Small' } }));
+    stub['billing.plans'].mockResolvedValue({
+      ...plansOf(null),
+      current: { planKey: 'small', seats: null, state: 'trialing' },
+    });
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(card('team')).toContain(perSeat(2000));
+    expect(text()).not.toContain(en.billing.page.planWriteStop);
+  });
+
+  it('the plans could not be read: "Try again", and no "Add payment"', async () => {
+    stub['billing.status'].mockResolvedValue(priceless());
+    stub['billing.plans'].mockRejectedValue(new Error('away'));
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(button(en.billing.page.tryAgain)).toBeDefined();
+  });
+
+  it('without the choice of plans: whom to write to, and no button that pays', async () => {
+    features = ['core'];
+    stub['billing.status'].mockResolvedValue(priceless());
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(slot('billing-no-price')?.textContent).toBe(en.billing.page.planWriteStop);
+    expect(text()).not.toContain(en.billing.page.changeWrite);
+    expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('the mark comes while the form is open: the form goes, and the keyboard is at the heading', async () => {
+    features = ['core'];
+    stub['billing.status'].mockResolvedValue(unpaid());
+    await open();
+    await click(button(en.billing.page.addPayment));
+    expect(document.activeElement).toBe(field());
+    stub['billing.status'].mockResolvedValue(priceless());
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['billing-status'] });
+    });
+    await settle();
+    expect(slot('billing-no-price')).not.toBeNull();
+    expect(document.activeElement?.id).toBe('billing-title');
+  });
+
+  const day = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+  it.each([
+    ['a trial that ended', { state: 'restricted', stage: 'restricted', trialEndsAt: day(-1) }],
+    ['an offer without an end', { state: 'active', trialEndsAt: null, readOnlyAt: null }],
+    ['over and still open', { state: 'active', portal: true, trialEndsAt: null, endsAt: day(5) }],
+    ['a debt', { state: 'past_due', portal: true, trialEndsAt: null, pastDueSince: day(-3) }],
+  ])('%s: a true sentence and a way on, with and without the choice of plans', async (_, over) => {
+    stub['billing.status'].mockResolvedValue(priceless(over));
+    stub['billing.plans'].mockResolvedValue(plansOf(null));
+    features = ['core'];
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(slot('billing-no-price')?.textContent).toMatch(/write to us/);
+    page?.unmount();
+    queryClient.clear();
+    features = ['core', 'billing.self_service'];
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(slot('billing-no-price')).toBeNull();
+    expect(button(en.billing.page.continue)).toBeDefined();
+  });
+
+  it('a price that is only not known now: the page is as it was', async () => {
+    features = ['core'];
+    stub['billing.status'].mockResolvedValue(unpaid());
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeDefined();
+    expect(slot('billing-no-price')).toBeNull();
+  });
+});
+
 describe('beside the button that pays, with the choice of plans', () => {
   beforeEach(() => {
     stub['billing.plans'].mockResolvedValue(plansOf(null));

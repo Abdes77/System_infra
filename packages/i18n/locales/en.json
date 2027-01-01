@@ -3240,6 +3240,8 @@
       "payHere": "On the payment page you change how you pay.",
       "payHereToo": "Change the payment details that are already there. This starts nothing new.",
       "changeWrite": "To change the plan or to stop, write to us.",
+      "planWrite": "For a paid plan, write to us.",
+      "planWriteStop": "For a paid plan, or to stop, write to us.",
       "stopWrite": "To stop, write to us.",
       "addPayment": "Add payment",
       "seatsField": "Seats",
@@ -3248,6 +3250,7 @@
       "paysNow": "Paying now starts your plan today; the remaining trial days end.",
       "paysPlan": "Adding payment starts a paid plan for this workspace.",
       "noPortal": "There is no payment page for this workspace yet. Add payment to set one up.",
+      "noPortalOnly": "There is no payment page for this workspace yet.",
       "received": "Payment received. This page follows within a minute.",
       "stateTrial": "Your workspace is in a free trial.",
       "stateTrialEnded": "The trial has ended. You can still read everything; changes cannot be saved until payment is added.",
@@ -3386,10 +3389,10 @@
       "nothingToEnd": "No subscription is running that could be ended.",
       "endChanged": "The subscription changed in the meantime. Look at what is shown about it now.",
       "alreadyEnded": "The subscription is already over. To go on, buy a new plan.",
-      "offerNotOpen": "This offer cannot be taken at this time. You can buy a paid plan.",
-      "offerNone": "There is no offer to go on with any more. You can buy a paid plan.",
+      "offerNotOpen": "This offer cannot be taken at this time. The way to a paid plan is on this page.",
+      "offerNone": "There is no offer to go on with any more. The way to a paid plan is on this page.",
       "offerChanged": "The offer has changed. Read what it is now and decide again.",
-      "offerUsed": "You had this offer before or have it in another workspace, so it cannot be taken here. You can buy a paid plan."
+      "offerUsed": "You had this offer before or have it in another workspace, so it cannot be taken here. The way to a paid plan is on this page."
     },
     "links": {
       "label": "Plan pages",

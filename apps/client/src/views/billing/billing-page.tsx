@@ -274,7 +274,21 @@ function Payment({
   const mayPay =
     !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
   // With the plan cards, "Continue to payment" stands there; without their answer, the button.
-  const canAdd = mayPay && (!selfService || plansFailed);
+  // A plan without a price cannot be paid for: with the choice of plans that stands in its place.
+  const priceless = status.noPrice === true;
+  const canAdd = mayPay && !priceless && (!selfService || plansFailed);
+  // The button, or the form with the keyboard in it, went because there is no price: on at the heading.
+  const payWorked = useRef(false);
+  const addShown = useRef(false);
+  useEffect(() => {
+    const left = addShown.current && !canAdd;
+    addShown.current = canAdd;
+    if (!left || !priceless || !payWorked.current) return;
+    const active = document.activeElement;
+    if (!active?.isConnected || active === document.body) {
+      document.getElementById('billing-title')?.focus();
+    }
+  }, [canAdd, priceless]);
   // While a payment may be under way only a known subscription can be changed, nothing new paid.
   const choosing = selfService && !processing && (subscribed || (!held && !paid));
   // The payment page is offered where there is something to manage there.
@@ -297,6 +311,8 @@ function Payment({
     (debtFirst || (!canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null))));
   // Whoever ends here, or has, needs no letter to stop.
   const stopsHere = endableOf(status) || cancelledOf(status);
+  /** Access is over or ends by itself: other sentences say what to do. */
+  const isOver = endedOf(status) !== null || status.payOpensDays !== undefined;
   const problem = invalid ?? (paid ? undefined : refusal);
   const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
   // While a payment page is on its way, "Cancel" could not stop it.
@@ -392,7 +408,13 @@ function Payment({
       ) : null}
       {portalMissing && !processing ? (
         <p role="status" className="m-0 text-sm">
-          {t(selfService && !plansFailed ? 'change.noPortal' : 'page.noPortal')}
+          {t(
+            selfService && !plansFailed
+              ? 'change.noPortal'
+              : priceless
+                ? 'page.noPortalOnly'
+                : 'page.noPortal',
+          )}
         </p>
       ) : null}
       {paid ? (
@@ -449,6 +471,9 @@ function Payment({
                 max={SEATS_MAX}
                 className="w-32"
                 value={seats}
+                onFocus={() => {
+                  payWorked.current = true;
+                }}
                 aria-invalid={seatsWrong || undefined}
                 aria-describedby={problem ? 'billing-seats-problem' : undefined}
                 onChange={(event) => setSeats(event.target.value)}
@@ -491,6 +516,9 @@ function Payment({
                     .filter(Boolean)
                     .join(' ') || undefined
                 }
+                onFocus={() => {
+                  payWorked.current = true;
+                }}
                 onClick={start}
               >
                 {t('page.addPayment')}
@@ -523,9 +551,11 @@ function Payment({
           heading={planHeading}
         />
       ) : null}
-      {endedOf(status) !== null ||
-      status.payOpensDays !== undefined ||
-      (stopsHere && selfService) ? null : (
+      {mayPay && priceless && !selfService ? (
+        <p className="m-0 text-sm" data-slot="billing-no-price">
+          {t(stopsHere || isOver ? 'page.planWrite' : 'page.planWriteStop')}
+        </p>
+      ) : isOver || (stopsHere && selfService) ? null : (
         <p className="m-0 text-sm text-muted-foreground">
           {t(stopsHere ? 'page.changeOnly' : selfService ? 'page.stopWrite' : 'page.changeWrite')}
         </p>

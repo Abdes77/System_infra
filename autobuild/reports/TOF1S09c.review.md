@@ -36,6 +36,15 @@ The repairs of the first look hold, apart from these, two of them new with the r
 | NOTE 5, 6, 8, 9 | The question changed while it was open; "You are now on" outlived its state; a slow reading was started over; a test that asked too little | Repaired |
 | NOTE 7 | A click on empty space counts as a lost keyboard | Mostly repaired: this part forgets it once the keyboard goes elsewhere on purpose |
 
-## Open, not of this step
+## The commit after it: a plan without a price
 
-On a plan without a price "Add payment" is there and ends in "This plan cannot be paid for at the moment. Write to us." The start values of `pnpm seed:platform --start-values` hold such a plan. Nobody is left without a way, but the button promises more than it does: for the chain's session to decide (a plan for the free version that can be changed by the customer, or a page that knows of it).
+Chain E's session decided the point that was open here (1 January 2027): no button that can only fail, and a free version that leads to a paid plan. The start values are the first machine's. Here `billing.status` says `noPrice: true` to the billing user of a plan without a price, and `/billing` has the choice of plans, or whom to write to, in place of "Add payment". A short look at `0bd06248f8`: no MUST. The mark is never said of a plan that can be paid for, nor to anybody else; `toPay` is as it was; no failure reaches `billing.status`.
+
+| | Finding | What was done |
+|---|---|---|
+| SHOULD 1 | "No price" cost two requests to the payment service at every reading | One, and the answer is kept for 30 seconds for the page alone; a sale always asks anew |
+| SHOULD 2 | The form or the button that goes took the keyboard with it | On to the heading, with a test |
+| NOTE 3, 4, 6, 7 | Words of the contract; two sentences that named a button or a purchase that is not there; tests for one state only | Repaired |
+| NOTE 5 | With the choice of plans and no plan to choose, "Continue to payment" stays and says so when pressed | Left: as before this step |
+
+In a browser, once, against the stand-in: a trial that ended, on to an offer without an end on a plan without a price, from there to a paid plan. Passed.
