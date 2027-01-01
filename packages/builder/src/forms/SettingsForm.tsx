@@ -21,6 +21,7 @@ import {
   TypeScopeProvider,
   useErrors,
   useFieldTypes,
+  useLookups,
   usePlaceScope,
   useTypeScope,
 } from './context.tsx';
@@ -36,18 +37,24 @@ import {
   PagePicker,
   RecordPanelListPicker,
   RecordTypePicker,
+  reachedType,
+  ViaPicker,
   ViewPicker,
 } from './pickers.tsx';
 import {
   defaultValueOf,
   itemsOf,
   labelTail,
+  memberOf,
   operandBranches,
   type Path,
   propertiesOf,
   type Schema,
   typeOf,
+  type Union,
+  unionOf,
   widgetOf,
+  withKind,
 } from './schema.ts';
 
 /**
@@ -58,7 +65,16 @@ export const STANDARD_FIELD_TYPES: Readonly<Record<string, readonly FieldTypeKey
   columnFieldId: ['choice'],
   sumFieldId: ['money'],
   measureField: ['number', 'money'],
+  // The parameter bar leaves out a choice whose field has no options.
+  'records:report.params.settings.items.fieldId': ['choice', 'multiChoice'],
 };
+
+/**
+ * The settings of the report blocks by which the store groups, sorts, bounds and totals: a field
+ * that is calculated when shown does not exist for it (records.md, `unknown_field`). The columns of
+ * a report list are a list of fields, which are only shown, and the bar asks for no totals.
+ */
+const ASKED_OF_THE_STORE = /^records:report\.(?!params\.)/;
 
 /** Field settings, by the tail of their `x-label`, that the server sorts, groups or totals by. */
 const QUERIED: ReadonlySet<string> = new Set([
@@ -191,8 +207,6 @@ function Node(props: NodeProps) {
     path,
     ['expression', 'operand', 'action', 'dataSource'].includes(String(schema['x-widget'])),
   );
-  const typeScope = useTypeScope();
-  const placeScope = usePlaceScope();
   const fieldTypes = useFieldTypes();
   const widget = widgetOf(schema);
   const errorId = `${id}-errors`;
@@ -339,7 +353,7 @@ function Node(props: NodeProps) {
           optional={!required}
           types={fieldTypesOf()}
           system={systemFields(schema)}
-          queryable={queryable}
+          queryable={queryable || ASKED_OF_THE_STORE.test(String(schema['x-label']))}
           value={typeof value === 'string' ? value : undefined}
           onChange={onChange}
         />
@@ -347,6 +361,19 @@ function Node(props: NodeProps) {
       break;
     case 'fieldList': {
       composite = true;
+      if (labelTail(schema) === 'via') {
+        control = (
+          <ViaPicker
+            label={label}
+            errors={errors}
+            value={Array.isArray(value) ? (value as string[]) : []}
+            // No step is no member, as the settings are stored.
+            onChange={(v) => onChange(v.length === 0 && !required ? undefined : v)}
+            {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
+          />
+        );
+        break;
+      }
       const items =
         widgetOf(schema) === 'fieldList' && typeOf(schema) === 'array'
           ? itemsOf(schema)
@@ -413,36 +440,18 @@ function Node(props: NodeProps) {
         />
       );
       break;
-    case 'object': {
+    case 'object':
       composite = true;
-      const own = asObject(value);
-      const scope = typeof own.typeId === 'string' ? own.typeId : typeScope;
       control = (
         <Group label={props.bare ? undefined : label} errors={errors}>
-          <TypeScopeProvider value={scope}>
-            {propertiesOf(schema).map((p) => (
-              <Node
-                key={p.name}
-                schema={p.schema}
-                name={p.name}
-                path={[...path, p.name]}
-                value={own[p.name]}
-                required={p.required}
-                onChange={(v) => {
-                  const next = { ...own };
-                  if (v === undefined) delete next[p.name];
-                  else next[p.name] = v;
-                  onChange(next);
-                }}
-              />
-            ))}
-          </TypeScopeProvider>
+          <Members of={propertiesOf(schema)} path={path} value={value} onChange={onChange} />
         </Group>
       );
-      const place = typeof own.on === 'string' ? own.on : placeScope;
-      control = <PlaceScopeProvider value={place}>{control}</PlaceScopeProvider>;
       break;
-    }
+    case 'union':
+      composite = true;
+      control = <UnionNode {...props} label={label} errors={errors} />;
+      break;
     case 'list': {
       composite = true;
       const items = itemsOf(schema) as Schema;
@@ -453,6 +462,7 @@ function Node(props: NodeProps) {
           items={Array.isArray(value) ? value : []}
           onChange={onChange}
           makeItem={() => defaultValueOf(items)}
+          wrap={widgetOf(items) === 'union' || widgetOf(items) === 'object'}
           {...(typeof schema.minItems === 'number' ? { min: schema.minItems } : {})}
           {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
           renderItem={(item, i, onItem) => (
@@ -483,6 +493,122 @@ function Node(props: NodeProps) {
     <Row label={label} htmlFor={id} errors={own ? [] : errors} errorId={errorId}>
       {control}
     </Row>
+  );
+}
+
+/**
+ * The field of an object that goes through references (`via` beside `fieldId`) is one of the type
+ * those reach, not of the type around the form.
+ */
+function ThroughScope({
+  name,
+  of,
+  via,
+  children,
+}: {
+  name: string;
+  of: ReturnType<typeof propertiesOf>;
+  via: unknown;
+  children: ReactNode;
+}) {
+  const scope = useTypeScope();
+  const { recordTypes } = useLookups();
+  if (name !== 'fieldId' || !of.some((p) => p.name === 'via')) return children;
+  const reached = reachedType(recordTypes, scope, Array.isArray(via) ? (via as string[]) : []);
+  return <TypeScopeProvider value={reached}>{children}</TypeScopeProvider>;
+}
+
+/** The editors of an object's properties; the type and the place it names hold for those inside. */
+function Members({
+  of,
+  path,
+  value,
+  onChange,
+}: Pick<NodeProps, 'path' | 'value' | 'onChange'> & { of: ReturnType<typeof propertiesOf> }) {
+  const typeScope = useTypeScope();
+  const placeScope = usePlaceScope();
+  const own = asObject(value);
+  return (
+    <PlaceScopeProvider value={typeof own.on === 'string' ? own.on : placeScope}>
+      <TypeScopeProvider value={typeof own.typeId === 'string' ? own.typeId : typeScope}>
+        {of.map((p) => (
+          <ThroughScope key={p.name} name={p.name} of={of} via={own.via}>
+            <Node
+              schema={p.schema}
+              name={p.name}
+              path={[...path, p.name]}
+              value={own[p.name]}
+              required={p.required}
+              onChange={(v) => {
+                const next = { ...own };
+                if (v === undefined) delete next[p.name];
+                else next[p.name] = v;
+                onChange(next);
+              }}
+            />
+          </ThroughScope>
+        ))}
+      </TypeScopeProvider>
+    </PlaceScopeProvider>
+  );
+}
+
+/** A union of objects one member tells apart: a select of the kinds, then the chosen one's fields. */
+function UnionNode({
+  schema,
+  path,
+  value,
+  onChange,
+  required,
+  bare,
+  label,
+  errors,
+}: NodeProps & { label: string; errors: readonly string[] }) {
+  const { t } = useTranslation('builder');
+  const labelOf = useLabelOf();
+  const id = useId();
+  const union = unionOf(schema) as Union;
+  const { by, kinds } = union;
+  const kindErrors = useErrors([...path, by]);
+  const own = asObject(value);
+  const kind = typeof own[by] === 'string' ? own[by] : '';
+  const chosen = kinds.find((k) => k.kind === kind);
+  const kindLabel = labelOf(memberOf((chosen ?? kinds[0])?.schema ?? {}, by) ?? {}, by);
+  return (
+    <Group label={bare ? undefined : label} errors={errors}>
+      <Row label={kindLabel} htmlFor={id} errors={kindErrors} errorId={`${id}-errors`}>
+        <select
+          id={id}
+          aria-invalid={kindErrors.length > 0 || undefined}
+          aria-describedby={kindErrors.length > 0 ? `${id}-errors` : undefined}
+          className={selectClass}
+          value={kind}
+          onChange={(e) =>
+            onChange(e.target.value === '' ? undefined : withKind(union, own, e.target.value))
+          }
+        >
+          {kind === '' || !required ? (
+            <option value="">{t(required ? 'forms.choose' : 'forms.none')}</option>
+          ) : null}
+          {kind !== '' && !chosen ? (
+            <option value={kind}>{t('forms.unknownOption', { id: kind })}</option>
+          ) : null}
+          {kinds.map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {t(`forms.union.${k.kind}`, { defaultValue: k.kind })}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {chosen ? (
+        <Members
+          of={propertiesOf(chosen.schema).filter((p) => p.name !== by)}
+          path={path}
+          value={own}
+          onChange={onChange}
+        />
+      ) : null}
+    </Group>
   );
 }
 
@@ -561,6 +687,8 @@ export function SettingsForm({
   const schema = useMemo(() => settingsJsonSchema(def) as Schema, [def]);
   const errors = useMemo(() => errorMap(def.settings.safeParse(value).error), [def, value]);
   const types = useMemo(() => ({ ...STANDARD_FIELD_TYPES, ...fieldTypes }), [fieldTypes]);
+  // A block without a record type of its own picks from the one around it (a template's).
+  const outer = useTypeScope();
   const sourceId = typeof value.dataSourceId === 'string' ? value.dataSourceId : undefined;
   const properties = propertiesOf(schema);
   const viewOf = (id: unknown) => lookups.views?.find((v) => v.id === id);
@@ -587,20 +715,21 @@ export function SettingsForm({
   const hidden = (p: { name: string; schema: Schema }) =>
     widgetOf(p.schema) === 'view' && lookups.views === undefined && value[p.name] === undefined;
   const fields = (
-    <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : undefined}>
+    <TypeScopeProvider value={typeof value.typeId === 'string' ? value.typeId : outer}>
       {properties.map((p) =>
         hidden(p) ? null : supplies(view, p.schema) ? (
           <FromView key={p.name} schema={p.schema} name={p.name} />
         ) : (
-          <Node
-            key={p.name}
-            schema={p.schema}
-            name={p.name}
-            path={[p.name]}
-            value={value[p.name]}
-            required={p.required}
-            onChange={(v) => change(p.name, v)}
-          />
+          <ThroughScope key={p.name} name={p.name} of={properties} via={value.via}>
+            <Node
+              schema={p.schema}
+              name={p.name}
+              path={[p.name]}
+              value={value[p.name]}
+              required={p.required}
+              onChange={(v) => change(p.name, v)}
+            />
+          </ThroughScope>
         ),
       )}
     </TypeScopeProvider>

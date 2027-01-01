@@ -4,6 +4,16 @@ import { computedModes } from '@erp/records/model';
 import { useRef } from 'react';
 import type { FormLookups } from '../forms/index.ts';
 import type { DraftState } from '../source.ts';
+import { type WorkflowButtonChoice, workflowButtonChoices } from '../workflow-editor/button.ts';
+
+/** The button workflows of every record type and of none, each once, by key then id. */
+function workflowsOf(objects: readonly LiveObject[]): WorkflowButtonChoice[] {
+  const types = objects.flatMap((o) => (o.kind === 'record_type' ? [o.id] : []));
+  const all = [undefined, ...types].flatMap((type) => workflowButtonChoices(objects, type));
+  return [...new Map(all.map((w) => [w.id, w])).values()].sort(
+    (a, b) => a.key.localeCompare(b.key) || a.id.localeCompare(b.id),
+  );
+}
 
 export interface LookupOptions {
   /** By field id, how each computed field is calculated (`draftModes`). */
@@ -45,6 +55,7 @@ export function lookupsOf(
 ): FormLookups {
   const fields = objects.flatMap((o) => (o.kind === 'field' ? [o] : []));
   return {
+    workflows: workflowsOf(objects),
     recordTypes: objects.flatMap((o) =>
       o.kind === 'record_type'
         ? [
@@ -59,6 +70,7 @@ export function lookupsOf(
                   type: f.body.type,
                   name: f.body.name,
                   options: f.body.options,
+                  targetTypeId: f.body.targetTypeId,
                   mode: modes?.get(f.id),
                   indexed: f.body.indexed === true,
                 })),

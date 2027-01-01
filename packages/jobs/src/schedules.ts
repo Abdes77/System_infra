@@ -13,7 +13,6 @@ import {
   servesDatabase,
   sweepLocalTenants,
 } from '@erp/db';
-
 import type { Queue, QueueJobData, QueueSchedule } from '@erp/db/queue';
 import { accountDecision, accountOpen, goesOn, jobFeatures } from './account.ts';
 import { accountOf, registeredSchedules, type ScheduleDef } from './registry.ts';
@@ -151,15 +150,18 @@ interface ScheduledTenant {
 }
 
 /**
- * The active tenants whose database is `databaseId`, walked in pages, with their features, then,
- * `withClosed`, its closed ones that still settle. Each is looked at again: an active one that was
- * closed, or one that moved to another database, after its page was read is left out.
+ * The tenants whose database is `databaseId`: the active ones, walked in pages, with their features,
+ * then, `withClosed`, its closed ones that still settle; none when another region's deployment
+ * serves that database (docs/design/part-31.md 2.19). Each is looked at again: an active one that
+ * was closed, or one that moved to another database, after its page was read is left out.
  */
 async function tenantsOf(
   databaseId: string,
   only: ReadonlySet<string> | null,
   withClosed: boolean,
 ): Promise<ScheduledTenant[]> {
+  // The functions of the pages name tenants by their database and know no region.
+  if (!(await servesDatabase(databaseId))) return [];
   const api = platformApi();
   const active = await walk(api, databaseId, only, tenantPage, 'active');
   if (!withClosed) return active;
@@ -251,6 +253,8 @@ export async function runSchedules(
   // the claim comes last (review G, G5). A claim before the read lost the run when the platform
   // was away at that moment: the schedule had moved on a whole interval, a daily job a day.
   const due = await queue.dueSchedules([...byName.keys()]);
+  // A schedule claimed for a database this deployment does not serve would be lost for its tenants: it
+  // stays due. So it does while the list of the regions cannot be read, which rejects here.
   if (due.length === 0 || !(await servesDatabase(queue.databaseId))) return counts;
   const tenants = await tenantsOf(
     queue.databaseId,
