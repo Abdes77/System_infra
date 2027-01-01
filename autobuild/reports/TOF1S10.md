@@ -40,3 +40,33 @@ Offers of any kind work, on the server and in a browser. A customer who pays, or
 - **Documents:** `docs/ARCHITECTURE.md` ("Offers: versions, kinds, no end"), `docs/RUNBOOK.md` (what an offer can be, what a company at a limit sees, how to switch offers off), `docs/HOWTO.md` ("Add a limit an offer can hold"), `docs/THREAT_MODEL.md`, `docs/BUILD_REPORT.md`. Sentences of the first half that were no longer true are put right: members of `signup.terms` that "are not sent yet", "to change one company, use its overrides", functions "without a caller".
 - **`autobuild/steps/tof1-whole.mjs`** asks GitHub for the whole run.
 
+## Readings on the joined tree
+
+Main a87690a442 (TOF2 and TWS1 repairs 1) and the two test files of keeper-71 and keeper-72 are in it. 4 processors, nothing beside each run, unless it is said.
+
+- Whole runs: GitHub's on the head of pull request 386; the line stands in `autobuild/reports/TOF1B-whole-runs.md`. No whole run here (board orders 995, 1031 and 1454).
+- Here: typecheck, lint and check exit 0. 574 test files of the database's platform functions, the server's billing, signup, offers, limits, imports, isolation and shell, the staff server's offers, plans, prices, closing and companies, and both apps: 19,451 of 19,454 passed; the three of `packages/db/test/workspace-names-held.test.ts` need the plan `standard`, which a database made minutes before did not have yet, and passed once it was there.
+- K4: exit 0, 0 failed of 5,115 requests; 1,534 job events, 0 lost, 0 run twice; the migrations of this half applied under load.
+- K5: exit 0, signup 11.62 s, provisioning 2.18 s.
+- K6: exit 0 at the second run, navigation p95 88.6 ms, shell 328.34 kB. The first run was red and gave no reading: right after the seed the totals of the page "Quotes" were still "Being calculated again" after 10 s. The store of totals is not this track's, and no file of it is changed.
+- KPIs: K1 0 leaks in 5,807 cases; K2 28,434 of 28,434; KOF1 p95 30.7 ms with kinds and 30.8 ms without; KOF2 p95 3.9 ms, 529 records where 549 is the bound; TOF2-KOF3 200 of 200. KOF2 was 6.2 ms once, while the worker of TOF1-F6 took a processor beside it; both rows stand in `docs/KPI_LOG.md`. K3 and K7 were not run: no step touched what they measure, and KOF1 is the measure of the list.
+- Browser time: 18.1 s for `e2e/offers.spec.ts` (at most 25).
+- Accessibility: `pnpm accept:run --only test:a11y` was stopped at its 566 s, twice, when the 88th test was done (TUI02-P2-1: the suite has no room). The five tests behind it passed by themselves. What the first 87 said is not in the record, so GitHub's run is the proof. Its failed record is not kept in `docs/acceptance/suites.json`; main's stands there.
+- Floor: `node tools/accept/run.mjs --floor` names `test:e2e` and nothing else. No number is changed.
+
+## For the release
+
+- Deploy: platform migrations 4201, 4202, 4203 and 5998 before the new servers; `pnpm seed:platform` for the new feature key; by hand `docs/HUMAN_TODO.md` 7.TOF1-3 before the release, then 7.TOF1-1 and, when it is wanted, 7.TOF1-2.
+- Deleted files: none.
+- Not verified: a payment at the live service; the time the migrations take on the real database.
+- For the chain session: merge only after the green run on the final head. In plain words: a customer notices nothing until staff publish an offer. Then a visitor can start on it, without an end if staff wish, for the kinds and amounts it names; whoever pays goes on with the next offer by themselves. What the owner may want to change: the amounts and kinds of the free version, and whether it is published at all.
+
+## Deviations
+
+- Small changes of test files and documents were made by short scripts, where the brief says Edit and Write.
+- The step was built, joined and measured in one tree with the repairs of its review; its review looked three times.
+
+## Changed tests
+
+The tests each step changed stand in its own report. This step: `e2e/offers.spec.ts` (the third offer; the brief asks for it), `packages/server/test/signup/start-values.test.ts` (makes the features of its paid plan itself, so that it also holds on a new database), and the cases added with the review's repairs (`TOF1S10.review.md`). The two files of keeper-71 and keeper-72 are chain F's.
+

@@ -11203,6 +11203,26 @@ TOF1S06aa to TOF1S10. Requirements Q42.104 and Q42.107 to Q42.114 (`autobuild/sp
 | TOF1S09c | The same on `/billing`, with making room first |
 | TOF1S10 | Acceptance, the third offer in the browser, the documents and the required review |
 
+**Measurements** (on this branch with main a87690a442, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` and the browser suites | GitHub's run on the head of the pull request (`autobuild/reports/TOF1B-whole-runs.md`) |
+| K1, K2 | 0 leaks in 5,807 cases; 28,434 of 28,434 |
+| K4, upgrade under load | 0 failed of 5,115 requests; 1,534 job events, 0 lost, 0 run twice; `4201` to `4203` and `5998` applied under load |
+| K5, signup to a workspace | signup 11.62 s, provisioning 2.18 s |
+| K6, client size and navigation | navigation p95 88.6 ms; shell 328.34 kB gzip (target at most 350; main 328.17) |
+| KOF1, a list for a company with an offer of kinds | p95 30.7 ms with kinds, 30.8 ms without |
+| KOF2, the exact number of records | p95 3.9 ms at 5,000 records (target at most 5); 50 creates at once at 499 of 500: 529 records, the bound is 549 |
+| `e2e/offers.spec.ts` | 18.1 s (target at most 25) |
+| `pnpm test:a11y` | not read whole on this machine: stopped at its 566 s twice while the 88th test was done, as in track TUI02; the files behind it, run by themselves, 5 of 5 passed. GitHub's browser jobs hold the whole folder |
+
+**Open:**
+
+- `docs/HUMAN_TODO.md`, items 7.TOF1-1 to 7.TOF1-3; 7.TOF1-3 comes before the release.
+- The findings TOF1-F3 to TOF1-F6 (`autobuild/FINDINGS.md`).
+- A live call at the payment service: only the stand-in was used.
+
 ## Final build, track TUI02, second part
 
 The second part of track TUI02 adds the answer to two questions of an admin: what may this person see and do, and who can
