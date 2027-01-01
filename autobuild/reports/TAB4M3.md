@@ -2,7 +2,7 @@ STATUS: DONE
 
 # TAB4M3: on the merged code of track TAB3
 
-Verify: runs, the session records its end here
+Verify: exit 0 in 4958 s
 
 needs TAB2 TAB3: answers once bundle 23 is in `main`. Run today it exits 1 with "TAB3 is not merged: the head 3a8c164740… holds no run of TAB3", because that run is archived. The check is not changed and not worked around (autobuild/steps/TAB4-session.md, list 12).
 
