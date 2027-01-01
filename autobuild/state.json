@@ -6,11 +6,13 @@
   "lean": false,
   "current": {
     "id": "TADAS04d",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 3,
     "base": "8dd496b5a877f1ef4777f005eb28d0df81a0de4b",
-    "issued": true,
-    "issued_at": "2027-01-01T00:05:24Z"
+    "issued": false,
+    "issued_at": "2027-01-01T00:36:32Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADAS02a": {
@@ -83,7 +85,12 @@
     },
     "TADAS04d": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 3,
+      "flaky_checks": [
+        "pnpm exec vitest run packages/server/ --shard=2/6",
+        "pnpm exec vitest run packages/server/ --shard=5/6",
+        "pnpm exec vitest run packages/server/ --shard=6/6"
+      ]
     },
     "TADAS05": {
       "status": "todo",
@@ -253,5 +260,13 @@
   ],
   "watchdog": "trig_01EoyAMjG9GjTwJSVq29mkMg",
   "runner_started_at": "2026-12-22T23:27:59Z",
-  "taken_over_at": "2026-12-31T21:41:35Z"
+  "taken_over_at": "2026-12-31T21:41:35Z",
+  "last_failure": {
+    "id": "TADAS04d",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The agent changed files it must not touch: autobuild/steps/tada-checks.mjs (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit e3c06d43fe30ec26b837f9994e50aed239474a50 (git show e3c06d43fe30ec26b837f9994e50aed239474a50:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2027-01-01T00:36:32Z"
+  }
 }

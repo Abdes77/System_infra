@@ -7,7 +7,7 @@ import type { Actor, JsonObject, TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import { KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
-import { defaultEntity, ensureDefaultEntity } from '@erp/records/entities';
+import { defaultEntity } from '@erp/records/entities';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   brandsIn,
@@ -42,9 +42,9 @@ import {
 } from '../../../src/advertising/planner/runs.ts';
 import { patchPlannerState, readPlannerState } from '../../../src/advertising/planner/state.ts';
 import { findTrade } from '../../../src/advertising/planner/trades.ts';
-import { asMigrator, type KnowledgeTenant, knowledgeTenant } from '../../knowledge/support.ts';
+import type { KnowledgeTenant } from '../../knowledge/support.ts';
 import { type BusinessCase, businessCases, caseFiles, readCase } from './cases/load.ts';
-import { addFacts, addPages, addSourceRow } from './support.ts';
+import { type Stored, storeBusiness, withIds } from './support.ts';
 
 const actor: Actor = { userId: null, staffId: null, requestId: 'planner-free-half-test' };
 const at = (seconds: number) =>
@@ -55,39 +55,9 @@ afterAll(async () => {
   for (const tenantId of tenants) await purgeTenant(tenantId);
 }, 60_000);
 
-/** The case with the ids its facts have in the database, wherever it names one. */
-function withIds(one: BusinessCase, ids = new Map(one.facts.map(({ id }) => [id, newId()]))) {
-  const idOf = (id: string) => ids.get(id) ?? '';
-  const { offer, quotes } = one.expected;
-  return {
-    ...one,
-    facts: one.facts.map((fact) => ({ ...fact, id: idOf(fact.id) })),
-    expected: {
-      ...one.expected,
-      offer: offer && { ...offer, factId: idOf(offer.factId) },
-      quotes: quotes.map((quote) => ({ ...quote, factId: idOf(quote.factId) })),
-    },
-  };
-}
-
-type Stored = Pick<BusinessCase, 'entity' | 'website' | 'pages' | 'facts'>;
-async function store({ entity, website, pages, facts }: Stored): Promise<KnowledgeTenant> {
-  const t = await knowledgeTenant('adfre');
+async function store(one: Stored): Promise<KnowledgeTenant> {
+  const t = await storeBusiness('adfre', one);
   tenants.push(t.tenantId);
-  const sourceId = await addSourceRow(t.db, new URL(website ?? '').hostname);
-  await addPages(
-    t.db,
-    sourceId,
-    pages.map((url) => [url, 'read']),
-  );
-  await addFacts(t.db, sourceId, facts);
-  const { id } = await ensureDefaultEntity(t.db, t.actor(), { name: entity?.name ?? '' });
-  await asMigrator(
-    t,
-    `update tenant.legal_entities set name = $3, legal_name = $4, country = $5, address = $6::jsonb
-      where tenant_id = $1::uuid and id = $2::uuid`,
-    [id, entity?.name, entity?.legalName, entity?.country, JSON.stringify(entity?.address)],
-  );
   return t;
 }
 

@@ -164,8 +164,8 @@ describe('imports of the planner', () => {
 
   it('accepts what is allowed', () => {
     const allowed: [file: string, source: string][] = [
-      ['knowledge.ts', "import { listItems } from '../../knowledge/items.ts';"],
-      ['knowledge.ts', "import type { KnowledgeSource } from '../../knowledge/sources.ts';"],
+      ['knowledge.ts', "import { readKnowledge } from '../../knowledge/index.ts';"],
+      ['knowledge.ts', "import type { KnowledgeAnswer } from '../../knowledge/index.ts';"],
       ['a.ts', "import { KNOWLEDGE_CATEGORIES } from '@erp/knowledge';"],
       ['a.ts', "import { readBusiness } from './knowledge.ts';"],
       ['a.ts', "export * from './knowledge.ts';"],

@@ -121,6 +121,11 @@ describe('what may stay', () => {
     }
   });
 
+  it('an own name that begins with an accent counts inside a word, where the accent belongs', () => {
+    expect(inClaim('We like S\u0301ana Prieto a lot')).toBe(true);
+    expect(inClaim('We like S\u0301ana Prieto a lot', '\u0301ana Prieto')).toBe(false);
+  });
+
   it.each([...phrases.knownPlaces.words, ...phrases.reviewSites.words])('%s', (name) => {
     expect(inClaim(`we are known ${name} wide`)).toBe(false);
   });

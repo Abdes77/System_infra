@@ -317,6 +317,16 @@ describe('"Tightened", point 3: what is no claim at all', () => {
   });
 });
 
+describe('a currency sign of two code units', () => {
+  it('three blanks before its number, still is a price, which takes the whole fact along', () => {
+    const text = 'We are fully licensed. Taps \u{1E2FF}   50';
+    expect(numbersIn(text).map(({ kind }) => kind)).toEqual(['price']);
+    // As with "$": the short form of the licence, and the price only with all that stands beside it.
+    expect(proves(text)).toEqual(['We are fully licensed', text]);
+    expect(proves(text.replace('\u{1E2FF}', '$'))).toHaveLength(2);
+  });
+});
+
 describe('matching', () => {
   const has = (entry: string, text: string) =>
     finder(/[%#$/]/.test(entry) ? { words: [], signs: [entry] } : { words: [entry], signs: [] })(

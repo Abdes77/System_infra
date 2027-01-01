@@ -4,8 +4,9 @@ import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { readBusiness } from '../../../src/advertising/planner/knowledge.ts';
+import { factsMayLeave, readBusiness } from '../../../src/advertising/planner/knowledge.ts';
 import { archiveItem, createItem } from '../../../src/knowledge/items.ts';
+import type { AiSends } from '../../../src/knowledge/settings.ts';
 import {
   inChange,
   type KnowledgeTenant,
@@ -185,6 +186,29 @@ describe('readBusiness', () => {
     await setAiSends(t, 'off');
     expect(await readBusiness(t.db, { categories: EVERY })).toEqual(NOTHING);
     await purgeTenant(t.tenantId);
+  });
+
+  it.each([
+    [null, true],
+    ['public', true],
+    ['all', true],
+    ['off', false],
+    ['some', false],
+  ])('says whether facts may leave at all: ai.sends %s, %s', async (sends, leaves) => {
+    const t = await knowledgeTenant('adknm');
+    // The last one is none of the three words: then nothing leaves.
+    if (sends !== null) await setAiSends(t, sends as AiSends);
+    expect(await factsMayLeave(t.db)).toBe(leaves);
+    await purgeTenant(t.tenantId);
+  });
+
+  it('says that none may leave when knowledge.core is off or the tenant is unknown', async () => {
+    const off = await createTestTenant();
+    const db = getTenantDb(off.tenantId);
+    await setAiSends({ db }, 'all');
+    expect(await factsMayLeave(db)).toBe(false);
+    await purgeTenant(off.tenantId);
+    expect(await factsMayLeave({ tenantId: newId() } as TenantDb)).toBe(false);
   });
 
   it('gives nothing when knowledge.core is off', async () => {

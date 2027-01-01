@@ -541,7 +541,7 @@ export function replacer(pieces: readonly string[]): Replacer {
   for (const piece of all) {
     const code = piece.charCodeAt(0);
     const parts = piece.split(/\s+/);
-    const opens = goesOnAt(piece, 0);
+    const opens = /^[\p{L}\p{N}]/u.test(piece);
     if (!opens) isAtWords = false;
     if (parts[0]?.length === 1) begins.fill(1);
     else begins[pairOf(code, piece.charCodeAt(1))] = 1;
@@ -794,7 +794,7 @@ export function numbersIn(raw: string): NumberIn[] {
     const before = raw.slice(Math.max(0, from - 12), from);
     const price =
       (isBefore && MONEY_AFTER.test(after)) ||
-      (MAY_COUNT_BEHIND.test(before.slice(-4)) && MONEY_BEFORE.test(before));
+      (MAY_COUNT_BEHIND.test(before.slice(-5)) && MONEY_BEFORE.test(before));
     return { from, to, kind: price ? 'price' : 'plain' };
   });
 }

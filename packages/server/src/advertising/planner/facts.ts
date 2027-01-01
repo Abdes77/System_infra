@@ -174,13 +174,13 @@ export function brandsIn(facts: readonly BusinessFact[], names: readonly string[
 
 const LONGEST_WHAT = 2000;
 
-/** At most `LONGEST_WHAT` characters, cut where a word ends. */
-function cut(text: string): string {
-  if (text.length <= LONGEST_WHAT) return text;
-  const head = text.slice(0, LONGEST_WHAT + 1);
+/** At most `most` characters, cut where a word ends. */
+export function cutAtWord(text: string, most: number): string {
+  if (text.length <= most) return text;
+  const head = text.slice(0, most + 1);
   const end = head.search(/(?<!\s)\s+\S*$/);
   // One word longer than all of it: cut inside, but never inside a character.
-  return end > 0 ? head.slice(0, end) : head.slice(0, LONGEST_WHAT).replace(/[\ud800-\udbff]$/, '');
+  return end > 0 ? head.slice(0, end) : head.slice(0, most).replace(/[\ud800-\udbff]$/, '');
 }
 
 /**
@@ -220,7 +220,7 @@ export function whatOf(
   add(titles, '', ', ');
   add(contents, '. ', ' ');
 
-  const value = cut(joined);
+  const value = cutAtWord(joined, LONGEST_WHAT);
   if (value === '') return null;
   const used = starts.filter(({ from }) => from < value.length).map(({ id }) => id);
   return { value, factIds: [...new Set(used)] };

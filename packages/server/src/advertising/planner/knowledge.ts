@@ -50,3 +50,12 @@ export const readBusiness: ReadBusiness = async (db, input) => {
     pages: [...pages],
   };
 };
+
+/**
+ * May facts leave for an AI now? No when `readBusiness` would give nothing whatever the tenant holds:
+ * `ai.sends` is `off`, `knowledge.core` is off or the tenant's state is unknown. For a request made
+ * of words that were stored earlier. No fact is read: the profile is an object, if an empty one,
+ * whenever this reader may have anything, and null when it may not; it is not handed on.
+ */
+export const factsMayLeave = async (db: TenantDb): Promise<boolean> =>
+  (await readKnowledge(db, advertisingReader, { profile: true })).profile !== null;

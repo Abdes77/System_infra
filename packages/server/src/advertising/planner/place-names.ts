@@ -13,7 +13,7 @@ export interface Place {
 type Kind = 'regions' | 'cities';
 
 /** Countries whose local name of a city is the English one. */
-const ENGLISH_SPEAKING = new Set(['US', 'GB', 'IE', 'CA', 'AU', 'NZ']);
+export const ENGLISH_SPEAKING: ReadonlySet<string> = new Set(['US', 'GB', 'IE', 'CA', 'AU', 'NZ']);
 /** A city name that holds one of these is a Spanish name, not an English one. */
 const SPANISH = [
   'nueva',

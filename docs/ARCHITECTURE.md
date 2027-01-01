@@ -45,7 +45,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/posts` | posting on a company's channels without database or network: rules per network, kinds, counting and fitting, the check, states, slots, the wire's contract and pretended networks (track TPO9, "Posts on channels" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
-| `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
+| `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (only `server` imports it) |
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/market` | the pure rules of the market: the four documents, what free text may not hold, matching, auctions, states, the fee, the terms and the lists (track TSHO18, "The pure rules of the market" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
@@ -112,7 +112,7 @@ blocks        -> ui, i18n, records (/expr, /model, /formula without /formula/ser
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print, automations (track TSI1)
-              + tax (T15T), einvoice (T15X), ads-text (TADW)
+              + tax (T15T), einvoice (T15X), ads-text (TADW), ads (TADA)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
               + intake (TIMPL1; the format of learned import profiles)
 api-contract-admin -> api-contract, config, module-registry
@@ -242,9 +242,9 @@ Further rules, each enforced by a check in `pnpm verify`:
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADB; TADB2 lets `server`
   import it); its runtime dependencies are `@noble/hashes`, `csv-parse`, `fflate` and `libphonenumber-js`.
 - `packages/ads` imports only `@erp/money` and `@erp/workflow/canonical` of the workspace (beside `zod`, `@noble/hashes`
-  and `get-east-asian-width`); no package may import it yet, only `apps/client` and `apps/admin` through the loops of
+  and `get-east-asian-width`); of the packages only `server` may import it (track TADA), beside `apps/client` and `apps/admin` through the loops of
   `.dependency-cruiser.cjs` (track TADK); like purchasing it may import `@erp/script-sdk` types through the loop, and
-  `packages/ads/test/imports.test.ts` keeps `src` to these; the server core (TADS) lets `server` import it.
+  `packages/ads/test/imports.test.ts` keeps `src` to these.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -17440,8 +17440,9 @@ model.
 
 The planner turns what a tenant's knowledge base says into an advertising plan. Built so far (23 and
 24 December 2026) is the half that needs no other advertising track: its tables, how it reads facts,
-and the store of its runs. Nothing calls it yet: there is no job, no procedure, no request to a model
-and no feature key. All of it is in `packages/server/src/advertising/planner/`;
+and the store of its runs. Since 1 January 2027 it also makes the
+brief, with types of `packages/ads`. Nothing calls it yet: there is no job, no procedure, no request to a
+model and no feature key. All of it is in `packages/server/src/advertising/planner/`;
 `test/advertising/planner/free-half.test.ts` runs it as one piece on the database.
 
 **Tables**
@@ -17479,7 +17480,8 @@ The stores know no stage, cause or wait by name and read no clock: every functio
 **How facts are read.** `knowledge.ts` (`readBusiness`) is the only file that reads the knowledge base;
 `imports.test.ts` holds that. It asks `readKnowledge` as `advertisingReader`: the active facts with audience
 `public` in display order, the website and the pages that were read, and nothing while `knowledge.core` is
-off or `ai.sends` is `off`. All else is pure and works by word lists
+off or `ai.sends` is `off`. `factsMayLeave` there says whether any fact may leave by the same rules, for a request
+made of words that were stored earlier. All else is pure and works by word lists
 (`trades.json`, `words/*.json`), without a model. Where a rule cannot decide, the answer is the safe one:
 
 - `vocabulary.ts`: every word of our own lists with a number, by which a list asks for a word of a text.
@@ -17499,8 +17501,24 @@ The caller gives the business's own names: those of the entity as they are writt
 which alone leaves out a name of more than 40 characters and a second way to write one. The city of
 the address is among them for `whatOf` and for texts of `services`, and nowhere else; `known`, for services and areas, is `smallWordsOf` over all facts.
 
-**What waits.** The brief and its places (TADAS04d) need TADK, TADS and TADW. After it come what is
-missing (TADAS05), platforms and money (TADAS06 to 07c), the requests to the AI (TADAS08, 09b), causes
-and the job (TADAS10c, 10d), launch, stop and refresh (TADAS11a to 12c) and the procedures of staff
-(TADAS13). The briefs are `autobuild/steps/TADAS*.md`; `autobuild/reports/TADAS00.md` lists what in them
+**The brief.** `brief.ts` (`gather`) makes of these facts, the default entity, the trade of the inbox settings
+and what staff set one `GatheredBrief`: the `AdBrief`, each value with its source and the ids of its facts, and
+numbered lists of services, pages and facts about the area. It asks no model and nobody, reads no record and
+writes nothing.
+
+- `factsFor` is the one place facts come in; a second source is added behind it.
+- The facts are sorted once (a person's first, then by their words, never by id), so the same facts give the
+  same brief and the same `hash`, whatever their ids and order.
+- No text of a fact leaves without `persons.ts`; each one stands beside the id of its fact.
+- The result is under 128 KiB as JSON: fixed numbers of entries and characters, and a budget of bytes that
+  the lists share. What did not fit is counted in `leftOut`.
+- `places.ts`: the address, then the areas an AI named. An area counts only when its quotation stands in the
+  fact outside every sentence that holds a person, and `quoteHolds` accepts it for the whole fact; then every
+  name gets its English form, or the place is dropped and noted in `leftOut.places`.
+- `index.ts` gives `gatherBrief` and `readBusiness` to other parts. `gatherBrief` needs no run, no key and no
+  model; the areas of the last run are judged again by today's facts.
+
+**What waits.** The requests to the AI (TADAS08, 09b), what is missing (TADAS05), platforms and money
+(TADAS06 to 07c), causes and the job (TADAS10c, 10d), launch, stop and refresh (TADAS11a to 12c) and the
+procedures of staff (TADAS13). All but TADAS08 need TADS. The briefs are `autobuild/steps/TADAS*.md`; `autobuild/reports/TADAS00.md` lists what in them
 no longer fits the code.
