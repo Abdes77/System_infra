@@ -1105,6 +1105,62 @@ that touches the code named, which repairs the cause with a test and never loose
   4. packages/server 1,060 (954, in 370 of 1,695 files; most TS2322 and TS2345), folder by folder with an `include` that grows.
   An error is repaired in the test's types, never by `any` or a comment that silences it.
 
+- 2026-12-31 (chain E, review owed on Fable, access-policy): **AP-F1** (permissions inside one workspace; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/access-policy.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, signin): **SI-1** (sign-in, authenticator enrolment; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signin.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, signin): **SI-2** (staff sign-in; severity low if the design's choice is accepted; read; open: to be accepted in the threat model or changed; owner: chain E). Report: `autobuild/reports/fable-owed/signin.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-F1** (publishing a configuration, rights inside one workspace; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-F2, PD-F3, PD-F4** (the same area; severity low; reproduced at the check; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-F5, PD-F6** (the same area; severity low; read; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, publish-delegation): **PD-T1** (a missing test in the same area; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/publish-delegation.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, billing): **BIL-1** (billing; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, billing): **BIL-2** (billing; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, billing): **BIL-3, BIL-4** (missing tests of the payment events; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/billing.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, portal): **P-1** (portal domains, availability; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/portal.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, portal): **P-2** (portal domains, availability; severity low; read; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/portal.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, request-limits-records): **RLR-1** (billing state; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/request-limits-records.md`.
+
+- 2026-12-31 (chain E, review owed on Fable, request-limits-records): **RLR-2, RLR-3, RLR-4, RLR-5** (missing tests: change feed, revert of the record layout, database URL readers, the isolation suite's reading of answers; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/request-limits-records.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, signup-rest): **SR-1** (sessions; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signup-rest.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, signup-rest): **SR-2** (sign-up; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signup-rest.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, signup-rest): **SR-3** (staff procedures for plans; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signup-rest.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, signup-rest): **SR-4, SR-5** (missing tests of sign-up; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/signup-rest.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, restore-deletion): **RD-1** (restore of a company; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/restore-deletion.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, restore-deletion): **RD-2** (restore of a company; severity low; reproduced at unit level; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/restore-deletion.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, sso-scim): **SSOSCIM-R1** (company sign-on and directory; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/sso-scim.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, sso-scim): **SSOSCIM-R2, R3, R4** (missing tests of company sign-on and the directory; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/sso-scim.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, workflows): **WF-3** (workflows, rights inside one workspace; severity medium; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, workflows): **WF-1, WF-2** (workflows; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, workflows): **WF-4** (a missing test of workflows; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/workflows.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, logs-staff): **LS-1** (staff side; severity low; reproduced; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/logs-staff.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, logs-staff): **LS-2** (staff side; severity low; read; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/logs-staff.md`.
+
+- 2027-01-01 (chain E, review owed on Fable, logs-staff): **LS-3, LS-4** (missing tests of the staff side; the code is right today; severity low; open; owner: chain E, which starts the repair). Report: `autobuild/reports/fable-owed/logs-staff.md`.
+
 - 31 Dec 2026 (chain F, keeper; closes the lines of T07D close, T13F, T20C-F1, TIMPK-F1 and TS9A-F3 about it): the lock probe of `packages/server/test/connectors/call.test.ts` (40P01, 55P03) asked for whole tables of the shared test database. It is now `call-locks.test.ts`, on a database of its own. Provoked with a session that holds the shared table: the old case red (55P03), the new one green.
 - 2026-12-31 (track TS6B, closing) (TS6B-F33, for TS6D): `purgeTenantBatch` (packages/db/src/purge.ts) always empties the database `platform.tenants.database_id` names (cached up to 60 s). A move that empties its source or an aborted target with it would delete live rows. Nothing calls it so today. Before Q30.57: a form that names the database and refuses the tenant's current one.
 - 2026-12-31 (track TS6B, closing) (TS6B-F34, for TS6D): The phase of the generated tables reads each tenant's `database_id` once at its start; a tenant moved while it runs can have `ddl_pending` cleared at its old database. Read, not reproduced.
