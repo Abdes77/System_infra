@@ -278,16 +278,17 @@ const fieldList = (ids: readonly string[]): string => JSON.stringify(ids);
  * `lockDrafts`, which takes the document of a line first.
  */
 async function liveRow(
-  tx: SqlRunner,
+  tx: SqlRunner & { tenantId: string },
   from: RecordTypeDef,
   id: string,
   lock: boolean,
 ): Promise<RawRow | null> {
   const [raw] = await tx.query<RawRow & Record<string, unknown>>(
     `select ${rowColumns(from)} from ${tableOf(from)} r
-     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null${notFixed(from)}
+     where r.type_id = $1::uuid and r.id = $2::uuid and r.deleted_at is null
+       and r.tenant_id = $3::uuid${notFixed(from)}
      ${lock ? 'for update of r' : ''}`,
-    [from.id, id],
+    [from.id, id, tx.tenantId],
   );
   return raw ?? null;
 }
