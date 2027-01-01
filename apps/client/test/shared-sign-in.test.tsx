@@ -1,4 +1,5 @@
-// The way back to a shared screen (`/shared/<id>`) after a sign-in, and only to it: `sharedNext` in
+// The way back to a shared screen (`/shared/<id>`) or the payment page (`/billing`, where the mails about
+// a payment lead) after a sign-in, and only to them once there was a session: `sharedNext` in
 // `src/next-path.ts`, the guard of the pages (`authRoute`) and the listener of `unauthenticated`
 // (`views/root.tsx`), which keep the page in the history entry (`keepWanted` of `src/api.ts`). The
 // real client router of `src/router.tsx` is rendered with the real shell and the real API client;
@@ -701,5 +702,73 @@ describe('back to the shared screen after sign-in', () => {
     await app.signIn();
     await until(() => expect(app.at()).toBe(to));
     expect(fake.asked).toEqual(to === SHARED ? [ID, ID] : [ID]);
+  });
+});
+
+describe('back to the payment page after sign-in', () => {
+  /** The session of `u1` is over when a link of the workspace leads to the payment page. */
+  const openedByLink = async (link = '/billing') => {
+    fake.session = 'full';
+    const app = await open('/');
+    fake.session = 'none';
+    const { queryClient, meQuery } = await import('../src/api.ts');
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: meQuery().queryKey, refetchType: 'none' });
+    });
+    await app.go(link);
+    return app;
+  };
+
+  it.each(['/billing', '/billing?checkout=done'])(
+    'the link of a mail, %s, in a new page: it is kept as it is for whoever signs in',
+    async (path) => {
+      const app = await open(path);
+      atSignIn(app, path);
+      await app.signIn();
+      await until(() => expect(app.at()).toBe(path));
+      expect(app.visited).not.toContain('/');
+    },
+  );
+
+  it.each([
+    ['its person', () => ME, '/billing'],
+    ['somebody else', () => OTHER, '/'],
+  ])('the session had ended: %s', async (_, who, to) => {
+    const app = await openedByLink();
+    atSignIn(app, '/billing', 'u1');
+    app.visited.length = 0;
+    fake.me = who();
+    await app.signIn();
+    await until(() => expect(app.at()).toBe(to));
+    expect(app.visited.filter((href) => href === '/billing')).toHaveLength(to === '/' ? 0 : 1);
+  });
+
+  it('once there was a session what stands behind it is not taken along', async () => {
+    const app = await openedByLink('/billing?checkout=done&next=//evil.example#x');
+    atSignIn(app, '/billing', 'u1');
+  });
+
+  it.each(['/billing/', '/billing/x', '/BILLING'])(
+    'once there was a session %s, which only looks like it, is not kept',
+    async (path) => {
+      const app = await openedByLink(path);
+      await until(() => atSignIn(app));
+    },
+  );
+
+  it('written with an escape the router reads it as the payment page: what is kept is that constant', async () => {
+    const app = await openedByLink('/%62illing?next=//evil.example');
+    atSignIn(app, '/billing', 'u1');
+  });
+
+  it('after a sign-out nobody is led there', async () => {
+    fake.session = 'full';
+    const app = await open('/');
+    await app.signOut();
+    await until(() => atSignIn(app));
+    await app.go('/billing');
+    await until(() => atSignIn(app));
+    await app.signIn();
+    await until(() => expect(app.at()).toBe('/'));
   });
 });
