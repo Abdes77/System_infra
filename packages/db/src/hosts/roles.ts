@@ -172,19 +172,33 @@ export interface LoginFacts {
   memberOf: string[];
 }
 
-/** Asks the connection `sql` whom it logged in as, from the catalog of its server. */
-export async function readLogin(sql: Sql): Promise<LoginFacts> {
+/**
+ * Asks the connection `sql` whom it logged in as, from the catalog of its server. With `role` the facts
+ * of that role instead, as a login of its own would give them (undefined when it does not exist): for
+ * a database that refuses its login now.
+ */
+export async function readLogin(sql: Sql): Promise<LoginFacts>;
+export async function readLogin(
+  sql: Sql | TransactionSql,
+  role: string,
+): Promise<LoginFacts | undefined>;
+export async function readLogin(
+  sql: Sql | TransactionSql,
+  role: string | null = null,
+): Promise<LoginFacts | undefined> {
   const [row] = await sql.unsafe(
-    `select current_user::text as "user", session_user::text as "sessionUser",
+    `select coalesce($1::text, current_user::text) as "user",
+            coalesce($1::text, session_user::text) as "sessionUser",
             r.rolsuper as superuser, r.rolbypassrls as "bypassRls",
             r.rolcreaterole as "createRole", r.rolcreatedb as "createDb",
             r.rolreplication as replication,
             array(select g.rolname::text from pg_catalog.pg_auth_members m
                     join pg_catalog.pg_roles g on g.oid = m.roleid
                    where m.member = r.oid order by 1) as "memberOf"
-       from pg_catalog.pg_roles r where r.rolname = current_user`,
+       from pg_catalog.pg_roles r where r.rolname = coalesce($1::text, current_user::text)`,
+    [role],
   );
-  return row as unknown as LoginFacts;
+  return row as unknown as LoginFacts | undefined;
 }
 
 /**

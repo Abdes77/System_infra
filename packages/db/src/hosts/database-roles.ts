@@ -19,7 +19,10 @@ export interface DatabaseRole {
   memberOf: readonly string[];
   /** False when a database may do without it. */
   required: boolean;
-  /** What a login may have beside its line once its database has a standby; nothing makes or asks for it. */
+  /**
+   * What a login may have beside its line once its database has a standby (a row in
+   * `platform.database_standbys`); nothing makes or asks for it.
+   */
   withStandby?: { replication?: boolean; memberOf?: readonly string[] };
 }
 
@@ -61,8 +64,8 @@ export const DATABASE_ROLES: readonly DatabaseRole[] = [
 /**
  * `erp_replicator`, which copies a database to its standby (docs/design/part-31.md 2.3) and sees past
  * row security. Apart from `DATABASE_ROLES`, so that no database gets it without a standby: nothing
- * here makes it. Its credential stands in the registry only for a database that has a standby, and the
- * gate compares its login with this line. The rights are those both sides of a pair need
+ * here makes it. Its credential stands in the registry only for a database that has a standby: without a
+ * row in `platform.database_standbys` the gate refuses it, with one it compares its login with this line. The rights are those both sides of a pair need
  * (`ROLE_REQUIREMENTS` of tools/standby/roles.mjs), because the sides change places at a switch.
  */
 export const REPLICATOR_ROLE: DatabaseRole = {

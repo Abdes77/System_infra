@@ -34,7 +34,7 @@ import {
   readDatabaseIdentity,
   readMigrationFiles,
 } from './migrate.ts';
-import { assertSafeDbRoleAt } from './role-safety.ts';
+import { assertSafeDbRoleAt, unsafeRoleReason } from './role-safety.ts';
 import {
   credentialAad,
   type KeyRings,
@@ -53,6 +53,15 @@ export interface CredentialRef {
   id: string;
   role: string;
 }
+
+/** A credential the gate looks at: one of the registry, or with `standby` one of the standby's. */
+interface Looked extends CredentialRef {
+  standby?: boolean;
+}
+
+/** How a message names it. */
+const nameOf = ({ id, role, standby }: Looked): string =>
+  `the ${standby ? 'standby ' : ''}${role} credential of ${id}`;
 
 /** The columns `setDatabase` may change; the limits are whole numbers as decimal strings. */
 export interface DatabaseChanges {
@@ -257,6 +266,19 @@ function refuseUrl(url: string, credential: string): void {
   if (problem !== null) throw new DatabasesError(`${credential} ${problem}`);
 }
 
+/**
+ * The rule of a credential's URL for those of the standby of `id`, which stand in the registry after a
+ * switch: when one is sealed (standby-registry.ts), and before it changes places. No login here, so a
+ * text that is no URL is refused too. Throws `DatabasesError` naming the id, the role and the rule.
+ */
+export function requireStandbyUrls(id: string, urls: Iterable<readonly [string, string]>): void {
+  for (const [role, url] of urls) {
+    const credential = nameOf({ id, role, standby: true });
+    if (parsedUrl(url) === null) throw new DatabasesError(`${credential} is not a database URL`);
+    refuseUrl(url, credential);
+  }
+}
+
 /** Runs `look` on a connection to `url` as the migrator of `id`; an error is one fixed sentence. */
 async function asMigrator<T>(
   id: string,
@@ -369,18 +391,61 @@ async function besideMigrator<T>(
 }
 
 /**
+ * Whether `id` has a standby: a row in `platform.database_standbys` (migration 3105), whatever its
+ * state. A `retired` one counts, because giving a standby up takes neither the replicator's credential
+ * out of the registry nor the migrator out of `pg_signal_backend`.
+ */
+async function hasStandby(sql: Queryable, id: string): Promise<boolean> {
+  // As `hasRegions`: a statement on a missing table would end the caller's transaction.
+  const [table] = await sql.unsafe(
+    `select pg_catalog.to_regclass('platform.database_standbys') is not null as present`,
+  );
+  if (table?.present !== true) return false;
+  const rows = await sql.unsafe('select 1 from platform.database_standbys where database_id = $1', [
+    id,
+  ]);
+  return rows.length > 0;
+}
+
+/** What the gate compares a login with. */
+interface Allowed {
+  /** Whether the database has a standby: only then `REPLICATOR_ROLE` and `withStandby` count. */
+  standby: boolean;
+  lines?: readonly DatabaseRole[] | undefined;
+}
+
+/**
+ * How `login` differs from the line of `role` in `DATABASE_ROLES` (or from `REPLICATOR_ROLE`), as the
+ * end of a sentence, or null. A role without a line may be nothing.
+ */
+function lineProblem(login: LoginFacts, role: string, { standby, lines }: Allowed): string | null {
+  const line = [...(lines ?? DATABASE_ROLES), REPLICATOR_ROLE].find((l) => l.credential === role);
+  const none = { bypassRls: false, memberOf: [] };
+  const withStandby = loginProblem(login, line ?? none);
+  const { bypassRls, memberOf } = line === REPLICATOR_ROLE ? none : (line ?? none);
+  const problem = standby ? withStandby : loginProblem(login, { bypassRls, memberOf });
+  if (problem === null) return null;
+  const sentence =
+    problem === 'member'
+      ? 'logs in as a role that is a member of a role it must not be in'
+      : 'logs in as a role with an attribute it must not have';
+  return withStandby === null ? `${sentence} while the database has no standby` : sentence;
+}
+
+/**
  * Logs in with the credential `url` of `(id, role)`. Refuses a role that is not safe, one that is
  * not `erp_<role>` for the server itself (the URL's text does not decide it), and one that differs
- * from its line in `DATABASE_ROLES`, or from `REPLICATOR_ROLE`. Answers whether it reached the database in which `key` is locked:
+ * from its line (`lineProblem`). Answers whether it reached the database in which `key` is locked:
  * an own id does not tell that, because the same id can be another platform's.
  */
 async function checkLogin(
-  { id, role }: CredentialRef,
+  ref: Looked,
   url: string,
   key: LockKey | null,
-  lines: readonly DatabaseRole[] = DATABASE_ROLES,
+  allowed: Allowed,
 ): Promise<boolean> {
-  const credential = `the ${role} credential of ${id}`;
+  const { role } = ref;
+  const credential = nameOf(ref);
   const unchecked = `${credential} could not be checked`;
   // The driver takes a list of servers that is no URL here, so nothing could be said about it.
   if (parsedUrl(url) === null) throw new DatabasesError(unchecked);
@@ -425,29 +490,44 @@ async function checkLogin(
     throw new DatabasesError(`${credential} logs in as a role that is not safe (not erp_${role})`);
   }
   refuseUrl(url, credential);
-  const problem = loginProblem(
-    login,
-    [...lines, REPLICATOR_ROLE].find((line) => line.credential === role) ?? {
-      bypassRls: false,
-      memberOf: [],
-    },
-  );
-  if (problem !== null) {
-    throw new DatabasesError(
-      `${credential} logs in as a role ${
-        problem === 'member'
-          ? 'that is a member of a role it must not be in'
-          : 'with an attribute it must not have'
-      }`,
-    );
-  }
+  const problem = lineProblem(login, role, allowed);
+  if (problem !== null) throw new DatabasesError(`${credential} ${problem}`);
   return here;
 }
 
-const elsewhere = ({ id, role }: CredentialRef): DatabasesError =>
-  new DatabasesError(
-    `the ${role} credential of ${id} reaches another database than its migrator credential`,
+const elsewhere = (ref: Looked): DatabasesError =>
+  new DatabasesError(`${nameOf(ref)} reaches another database than its migrator credential`);
+
+/** `checkLogin` for a migrator's credential, which must reach a database that says it is `id`. */
+async function requireOwnLogin(ref: Looked, url: string, allowed: Allowed): Promise<void> {
+  await checkLogin(ref, url, null, allowed);
+  const { databaseId } = await asMigrator(ref.id, url, (tenantSql) =>
+    readDatabaseIdentity(tenantSql),
   );
+  requireOwnId(ref.id, databaseId);
+}
+
+/**
+ * `checkLogin` for each of `refs`, none a migrator's, one after the other: each must reach the database
+ * that `migrator` reaches. `urlOf` gives its URL when its turn comes, or null to pass over it.
+ */
+async function requireLoginsBeside(
+  id: string,
+  migrator: string,
+  refs: readonly Looked[],
+  urlOf: (ref: Looked) => Promise<string | null>,
+  allowed: Allowed,
+): Promise<void> {
+  await besideMigrator(id, migrator, async (key) => {
+    const astray: Looked[] = [];
+    for (const ref of refs) {
+      const url = await urlOf(ref);
+      if (url !== null && !(await checkLogin(ref, url, key, allowed))) astray.push(ref);
+    }
+    // After all of them: which role a credential logs in as is said before where it leads.
+    if (astray[0] !== undefined) throw elsewhere(astray[0]);
+  });
+}
 
 /**
  * The other half of the gate (finding TS6A-F1): every stored credential of `id` but the migrator's
@@ -474,17 +554,72 @@ export async function requireSafeRoles(
     ...APP_ROLES.filter((role) => stored.includes(role)),
     ...stored.filter((role) => !isAppRole(role)),
   ];
-  await besideMigrator(id, await migratorUrl(sql, id, ctx), async (key) => {
-    const astray: string[] = [];
-    for (const role of roles) {
-      const url = await openCredential(sql, { id, role }, ctx);
-      if (url === null) continue;
-      rememberPasswords(url, ctx.secrets);
-      if (!(await checkLogin({ id, role }, url, key, ctx.roles))) astray.push(role);
+  const urlOf = async (ref: CredentialRef): Promise<string | null> => {
+    const url = await openCredential(sql, ref, ctx);
+    if (url !== null) rememberPasswords(url, ctx.secrets);
+    return url;
+  };
+  await requireLoginsBeside(
+    id,
+    await migratorUrl(sql, id, ctx),
+    roles.map((role) => ({ id, role })),
+    urlOf,
+    { standby: await hasStandby(sql, id), lines: ctx.roles },
+  );
+}
+
+/**
+ * The gate for the credentials `urls` of the standby of `id`, by role, before they take the place of the
+ * registry's (tools/standby/swap.mjs): each passes the look `replaceCredential` gives one of a database
+ * in use, the migrator's first. The standby must be open: a closed one refuses the application roles,
+ * and is asked about them beforehand with `standbyRoleProblems`.
+ */
+export async function requireStandbyLogins(
+  id: string,
+  urls: ReadonlyMap<string, string>,
+): Promise<void> {
+  requireStandbyUrls(id, urls);
+  const refs = [...urls.keys()].map((role): Looked => ({ id, role, standby: true }));
+  const migrator = urls.get('migrator');
+  if (migrator === undefined) {
+    throw new DatabasesError(`${nameOf({ id, role: 'migrator', standby: true })} is missing`);
+  }
+  const allowed = { standby: true };
+  await requireOwnLogin({ id, role: 'migrator', standby: true }, migrator, allowed);
+  await requireLoginsBeside(
+    id,
+    migrator,
+    refs.filter((ref) => ref.role !== 'migrator'),
+    async ({ role }) => urls.get(role) ?? null,
+    allowed,
+  );
+}
+
+/**
+ * What the gate would say of the login roles of `roles` (`client`, ...) at a standby that still refuses
+ * them, read from its catalog over `sql`, the migrator's connection there: `{ role, problem }` for
+ * each that is wrong, `problem` the end of a sentence. Whom a login really is, and where it leads, only
+ * the login tells (`requireStandbyLogins`).
+ */
+export async function standbyRoleProblems(
+  sql: Queryable,
+  roles: readonly string[],
+): Promise<{ role: string; problem: string }[]> {
+  const out: { role: string; problem: string }[] = [];
+  for (const role of roles) {
+    const login = await readLogin(sql, `erp_${role}`);
+    if (!login) {
+      out.push({ role, problem: 'logs in as a role that does not exist' });
+      continue;
     }
-    // After all of them: which role a credential logs in as is said before where it leads.
-    if (astray[0] !== undefined) throw elsewhere({ id, role: astray[0] });
-  });
+    const reason = isAppRole(role) ? await unsafeRoleReason(sql, `erp_${role}`, role) : null;
+    const problem =
+      reason === null
+        ? lineProblem(login, role, { standby: true })
+        : `logs in as a role that is not safe (${reason})`;
+    if (problem !== null) out.push({ role, problem });
+  }
+  return out;
 }
 
 /** The states whose databases serve tenants. */
@@ -695,17 +830,13 @@ export async function replaceCredential(
   const before = await readSubject(sql, id);
   if (!before) throw unknownDatabase(id);
   const looked = inUse(before.state);
-  if (looked && role === 'migrator') {
-    await checkLogin(ref, url, null, ctx.roles);
-    const { databaseId } = await asMigrator(id, url, (tenantSql) =>
-      readDatabaseIdentity(tenantSql),
-    );
-    requireOwnId(id, databaseId);
-  } else if (looked) {
-    const here = await besideMigrator(id, await migratorUrl(sql, id, ctx), (key) =>
-      checkLogin(ref, url, key, ctx.roles),
-    );
-    if (!here) throw elsewhere(ref);
+  if (looked) {
+    const allowed = { standby: await hasStandby(sql, id), lines: ctx.roles };
+    if (role === 'migrator') await requireOwnLogin(ref, url, allowed);
+    else {
+      const migrator = await migratorUrl(sql, id, ctx);
+      await requireLoginsBeside(id, migrator, [ref], async () => url, allowed);
+    }
   }
   return await within(sql, async (tx) => {
     const now = await readSubject(tx, id, true);

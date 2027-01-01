@@ -42,7 +42,7 @@ const K1 = ring('k1');
 const K2 = ring('k2');
 const MARKER = `marker${randomBytes(6).toString('hex')}`;
 const url = (role: string, db = 'erp_b') =>
-  `postgres://erp_${role}:${MARKER}@db.example.test:5432/${db}`;
+  `postgres://erp_${role}:${MARKER}@db.example.test:5432/${db}?sslmode=verify-full`;
 
 const open = (role: DbRole, db?: string) =>
   postgres(platformUrlFor(role, db).toString(), { max: 1, onnotice: () => {} });
@@ -122,6 +122,37 @@ describe('a sealed standby credential', () => {
     expect(await setStandbyCredential(sql, { id: b, role: 'migrator' }, next, both)).toBe('k2');
     expect(await openStandbyCredential(sql, { id: b, role: 'migrator' }, K2)).toBe(next);
     expect((await sealedOf('standby_credentials', b, 'migrator')).key_id).toBe('k2');
+  });
+
+  it('must have a URL the registry would take, because a switch puts it there (finding TS7C-merge-2 M2)', async () => {
+    const b = id();
+    await saveStandby(sql, { id: b, ...local });
+    const ref = { id: b, role: 'client' };
+    const plain = url('client').split('?')[0] as string;
+    const parameters =
+      'may have no parameter but sslmode, channel_binding and connect_timeout, each once';
+    for (const [bad, rule] of [
+      [plain, 'must have sslmode=verify-full, because its server is not this machine'],
+      [
+        `${plain}?sslmode=require`,
+        'must have sslmode=verify-full, because its server is not this machine',
+      ],
+      [`${url('client')}&user=erp_migrator`, parameters],
+      [`${url('client')}&options=-c%20role%3Derp_client`, parameters],
+      [`${url('client')}&sslmode=verify-full`, parameters],
+      [`nowhere ${MARKER}`, 'is not a database URL'],
+    ] as const) {
+      expect(await refusal(setStandbyCredential(sql, ref, bad, K1))).toBe(
+        `the standby client credential of ${b} ${rule}`,
+      );
+    }
+    expect((await openCredentials(sql, b, K1, 'standby_credentials')).size).toBe(0);
+    // This machine needs no certificate, as for a credential of the registry; the parameters count here too.
+    const here = `postgres://erp_client:${MARKER}@127.0.0.1:5432/erp_b`;
+    expect(await setStandbyCredential(sql, ref, here, K1)).toBe('k1');
+    expect(await refusal(setStandbyCredential(sql, ref, `${here}?user=erp_admin`, K1))).toContain(
+      parameters,
+    );
   });
 
   it('does not open as a registry credential, nor a registry value as a standby one', async () => {

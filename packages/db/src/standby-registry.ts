@@ -10,6 +10,7 @@
 // No message thrown here holds a URL, a password, a sealed value or a key: ids and role names only.
 import type postgres from 'postgres';
 import { DbEnvError } from './env.ts';
+import { DatabasesError, requireStandbyUrls } from './registry-write.ts';
 import {
   credentialAad,
   type KeyRings,
@@ -191,8 +192,9 @@ export async function retireStandby(
 }
 
 /**
- * Seals `url` (already checked by the caller) under the first key of the role's ring and stores it
- * for `(id, role)`.
+ * Seals `url` under the first key of the role's ring and stores it for `(id, role)`. Its URL must
+ * pass the rule of a registry credential (`requireStandbyUrls`), because a switch puts it there; the
+ * login is looked at then, because a standby refuses the application roles until it is opened.
  * Returns the key id used. The standby must have its row.
  */
 export async function setStandbyCredential(
@@ -201,6 +203,13 @@ export async function setStandbyCredential(
   url: string,
   rings: Rings,
 ): Promise<string> {
+  try {
+    requireStandbyUrls(id, [[role, url]]);
+  } catch (e) {
+    // The message names the id, the role and the rule only.
+    if (e instanceof DatabasesError) throw new StandbyRegistryError(e.message);
+    throw e;
+  }
   const keys = keysOf(role, rings);
   const first = keys[0];
   if (!first) throw new StandbyRegistryError(noKeys(role));
