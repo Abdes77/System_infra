@@ -158,6 +158,8 @@ export interface ShownPrice {
   interval: 'month' | 'year';
   /** `unspecified`: only a price without a line, whose tax nobody set. */
   tax: 'exclusive' | 'inclusive' | 'unspecified';
+  /** `unitAmount` is rounded up, so no total is said (`priceView`); never of a line, which is exact. */
+  rounded?: true;
   /** Who sells; null for a price without a line. */
   seller: { key: string; name: string } | null;
 }

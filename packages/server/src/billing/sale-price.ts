@@ -2,7 +2,7 @@
 // it, `signup.start` compares it with what was seen and stores the line it came from (Q42.206). Which
 // price it is, is decided in ./prices.ts.
 import type { PlanPrice } from '@erp/db';
-import { fromStripe, StripeCurrencyError } from '../adapters/stripe-decimals.ts';
+import { fromStripe, StripeCurrencyError, toStripe } from '../adapters/stripe-decimals.ts';
 import type { priceObjectOf } from './checkout.ts';
 import { chargedPrice, type PriceChoice, salePrice } from './prices.ts';
 import { stripeClient } from './stripe.ts';
@@ -16,6 +16,20 @@ export interface SalePrice {
   interval: 'month' | 'year';
   /** Whether `amount` holds the tax; `unspecified`: the price does not say. */
   tax: SaleTax;
+  /** As `PriceView.rounded`. */
+  rounded?: true;
+}
+
+/** A price per user as a page says it. */
+export interface PriceView {
+  unitAmount: number;
+  currency: string;
+  interval: 'month' | 'year';
+  /**
+   * `unitAmount` is rounded up: Stripe charges a part of our smallest unit (2990.50 HUF). It is then the
+   * amount of no number of users, so no total is said: the payment page shows what is charged.
+   */
+  rounded?: true;
 }
 
 const INTERVALS = ['month', 'year'] as const;
@@ -23,22 +37,25 @@ const TAX_SAID = ['exclusive', 'inclusive'] as const;
 
 /**
  * The price of a plan as `billing.plans` gives it, in the minor units of `@erp/money`; null
- * without a monthly or yearly price, or in a currency of which the amount cannot be said (logged
+ * without a monthly or yearly price, for one that divides the number of users (`transform_quantity`: no
+ * amount per user is true), or in a currency of which the amount cannot be said (logged
  * with the plan's key, so staff can tell it from a plan without a price).
  */
 export function priceView(
   planKey: string,
   price: Awaited<ReturnType<typeof priceObjectOf>>,
-): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
+): PriceView | null {
   const recurring = price?.recurring;
   if (!price || price.unit_amount === null || !recurring || recurring.interval_count !== 1) {
     return null;
   }
+  if (price.transform_quantity) return null;
   const interval = INTERVALS.find((i) => i === recurring.interval);
   if (!interval) return null;
   try {
     const unitAmount = fromStripe(price.unit_amount, price.currency, 'up');
-    return { unitAmount, currency: price.currency, interval };
+    const exact = toStripe(unitAmount, price.currency) === price.unit_amount;
+    return { unitAmount, currency: price.currency, interval, ...(exact ? {} : { rounded: true }) };
   } catch (error) {
     if (!(error instanceof StripeCurrencyError)) throw error;
     console.error(`billing: the plan ${planKey} is shown without a price: ${error.message}`);
@@ -74,8 +91,8 @@ export async function saleOf(planKey: string, deps: BillingDeps = {}): Promise<S
   const view = priceView(planKey, charged);
   if (!view) return { choice, price: null };
   const tax = TAX_SAID.find((said) => said === charged.tax_behavior) ?? 'unspecified';
-  const { unitAmount, currency, interval } = view;
-  return { choice, price: { amount: unitAmount, currency, interval, tax } };
+  const { unitAmount, ...rest } = view;
+  return { choice, price: { amount: unitAmount, ...rest, tax } };
 }
 
 /**

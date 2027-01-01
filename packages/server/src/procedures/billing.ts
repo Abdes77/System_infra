@@ -163,7 +163,8 @@ async function toPay(t: TenantContext, used: number) {
     if ('refused' in judged) return null;
     const nobody: Paying = { tenantId, seats: null, present: null, unread: null };
     const shown = await within(TO_PAY_WAIT_MS, priceToShow(nobody, judged.plan.key));
-    if (!shown?.price) return null;
+    // A rounded amount times the users is not what the payment page asks for.
+    if (!shown?.price || shown.price.rounded) return null;
     const { unitAmount, currency, interval, tax, seller } = shown.price;
     return {
       unitAmount,

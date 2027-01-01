@@ -315,6 +315,36 @@ describe('billing.status: what is to pay', () => {
     expect(await asked(c, p.key, 1)).toBe(1200);
   });
 
+  it('an amount we can only say rounded up, or one that divides the users: none is said, the payment page tells it', async () => {
+    const [fraction, divided] = [
+      await plan({ unitAmount: 299_050 }),
+      await plan({ unitAmount: 1000 }),
+    ];
+    const keyed = (key: string) =>
+      [...rig.mock.state.prices.values()].find((price) => price.lookup_key === key) as object;
+    Object.assign(keyed(fraction.key), { currency: 'huf' });
+    Object.assign(keyed(divided.key), { transform_quantity: { divide_by: 10, round: 'up' } });
+    for (const { key } of [fraction, divided]) {
+      const c = await company(key);
+      await grantSelfService(c.tenantId);
+      const said = await c.status();
+      expect(said).toMatchObject({ plan: { key }, subscribed: false });
+      expect(said).not.toHaveProperty('toPay');
+      // One user of 2990.50 HUF is told as 2991, never less than is charged; of ten users' price, nothing.
+      const price = key === fraction.key ? { unitAmount: 2991, currency: 'huf' } : null;
+      expect((await listed(c, key))?.price ?? null).toEqual(
+        price && expect.objectContaining(price),
+      );
+      expect(await listed(c, key)).not.toHaveProperty('price.rounded');
+    }
+    // A whole amount of the same currency is said, in our units.
+    Object.assign(keyed(fraction.key), { unit_amount: 299_000 });
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6 * 60_000);
+    const whole = await company(fraction.key);
+    await whole.join();
+    expect((await whole.status()).toPay).toMatchObject({ unitAmount: 2990, seats: 2, total: 5980 });
+  });
+
   it('is for the billing user alone, signed in by themselves', async () => {
     const p = await plan();
     const c = await company(p.key, await p.sell({ amountMinor: 900 }));

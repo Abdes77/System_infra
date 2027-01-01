@@ -32,6 +32,10 @@ STATUS: DONE
 - The cases are in `held-price.test.ts` and `module.test.ts`; `procedures.test.ts` passes unchanged.
 - `billing.plans` first answered without a price when Stripe was silent about a lookup key; the review changed that back: the whole answer fails then, as before this step.
 
+## TOF2S08a: no total that is not exact
+
+A point of the review, cured on the word of the chain session. A price by lookup key can have parts of a unit we do not keep (2990.50 HUF). `priceView` marks it `rounded`: the amount per user is told rounded up, as before, but `signup.terms` gives no total and `billing.status` no `toPay`. No amount at all, which was the first idea, would have taken such a plan off sale, because a signup whose page showed no price is refused. A price that divides the number of users has no true amount per user and is told as none. An archived or differing line beside "Pay" stays for S09: the answer does not know it without a request.
+
 Deploy: nothing to run. No migration, no variable. The new fields are optional: an older page ignores them.
 
 Not verified: nothing was asked of Stripe itself. The pages show none of the new fields yet (S09).

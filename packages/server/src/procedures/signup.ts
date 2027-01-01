@@ -503,9 +503,14 @@ export const signup = {
       plan: { key: planKey, name: said.name, description: said.description },
       offer: offer && shown && offerTerms(offer, shown, seats),
       ...(choice?.by === 'line' ? { seller: choice.line.sellerName } : {}),
-      price,
+      price: price && {
+        amount: price.amount,
+        currency: price.currency,
+        interval: price.interval,
+        tax: price.tax,
+      },
       seats,
-      total: price && price.amount * seats,
+      total: price && !price.rounded ? price.amount * seats : null,
       ...(away ? { priceUnknown: true as const } : {}),
       after: offer && { kind: offer.cardRequired ? 'charged' : 'read_only' },
     };

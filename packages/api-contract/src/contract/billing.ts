@@ -94,7 +94,7 @@ export const billingStatusSchema = z.object({
    * What `billing.checkout` would sell now for the plan of the workspace: the price it holds since its
    * signup, else the one of now. Given to the billing user, signed in by themselves, of a workspace
    * without a current subscription; absent when nothing would be sold, or when the price cannot be said
-   * quickly. It is shown, never sent back.
+   * quickly or exactly. It is shown, never sent back.
    */
   toPay: z
     .object({
