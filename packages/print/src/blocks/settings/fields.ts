@@ -1,6 +1,7 @@
 // Settings of `print.fields`: 1 to 30 fields in 1 to 3 columns (design part 10, section 4.2).
 import { z } from 'zod';
-import { fieldPath, labeller, type PrintSettingsDef, parseWith } from './common.ts';
+import { labeller, type PrintSettingsDef, parseWith } from './common.ts';
+import { fieldPath } from './parts.ts';
 
 const label = labeller('print.fields');
 

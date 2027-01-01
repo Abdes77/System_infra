@@ -25,7 +25,8 @@ export type StaffChangeRefusal =
   | 'last_manager'
   | 'own_account'
   | 'unknown_role'
-  | 'email_taken';
+  | 'email_taken'
+  | 'already_enrolled';
 
 /** The shape of a staff role key: a lower-case letter, then 1 to 39 of `a-z`, `0-9`, `_`, `-`. */
 export const STAFF_ROLE_KEY = /^[a-z][a-z0-9_-]{1,39}$/;

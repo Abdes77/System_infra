@@ -5,7 +5,8 @@
 // timers (a fake tick, no database work). Every tick passes `parts` and the file's own prefix.
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { settleReports } from '@erp/jobs';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminApp, fleetCronBudgetMs } from '../../src/app.ts';
 import type { runMonthlyCredits } from '../../src/credits/run.ts';
 import { readCursor } from '../../src/fleet/cursors.ts';
@@ -22,6 +23,7 @@ import {
   sweepPart,
   withFleetTicks,
 } from '../../src/fleet/tick.ts';
+import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -36,6 +38,17 @@ afterAll(async () => {
 vi.mock('@erp/db/queue', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db/queue')>();
   return { ...real, dispatchConfigured: () => false };
+});
+
+// Nor does any part or gate of this file ask a queue: the staff process reads them without that URL
+// since TS6BS14c.
+beforeAll(() => {
+  setJobsQueueOpener(async () => {
+    throw new Error('no queue is asked in this file');
+  });
+});
+afterAll(() => {
+  setJobsQueueOpener(null);
 });
 
 const PREFIX = `t11d_tick${newId().replaceAll('-', '').slice(-10)}`;
@@ -179,6 +192,12 @@ describe('a part that throws', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const next = vi.fn(async () => ({ ran: true, units: 2 }));
     const secret = `tenant ${newId()} is secret`;
+    const sent: string[] = [];
+    vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/1');
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: unknown }) => {
+      sent.push(String(init?.body));
+      return new Response(null, { status: 200 });
+    });
     const summary = await runFleetTick({
       budgetMs: 10_000,
       cursorPrefix: PREFIX,
@@ -197,7 +216,14 @@ describe('a part that throws', () => {
         },
         { name: 'sweep', run: next },
       ],
+    }).finally(async () => {
+      await settleReports();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
     });
+    expect(sent.join()).toContain('fleet tick: rules failed');
+    expect(sent.join()).toContain('fleet tick: health failed');
+    expect(sent.join()).not.toContain(secret);
     expect(summary.errors).toEqual(['rules:E_RULE_DOWN', 'health:TypeError']);
     expect(next).toHaveBeenCalledTimes(1);
     expect(summary.parts.sweep).toEqual({ ran: true, units: 2 });

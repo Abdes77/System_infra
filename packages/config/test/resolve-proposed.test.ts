@@ -227,6 +227,9 @@ const pageOf = (c: ResolvedConfig, pageId: string) => {
   };
 };
 
+/** `pageOf` of a page whose list lost every column: the list went too (§5.9), so there is none. */
+const NOTHING = { columns: undefined, figures: [], formulas: [] };
+
 const VIEW_BODY = { name: { en: 'View' }, typeId: ITEM, columns: [NAME] };
 /** `page` of the list of names, with a block only ROLE sees. */
 function limitedBlock(objectId: string): ConfigObject {
@@ -438,12 +441,12 @@ describe('resolveProposed answers as the server would for the proposal (QU05.83)
       figures: [DRAFT_NAME],
       formulas: ['x_draft_name'],
     });
-    expect(pageOf(draftOnly.got, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
+    expect(pageOf(draftOnly.got, ROLE_PAGE)).toEqual(NOTHING);
     expect(draftOnly.got.recordTypes).toEqual(draftOnly.wanted.recordTypes);
-    // A hidden one, opened by the role of the draft: the block stays, no field of it is named.
+    // A hidden one, opened by the role of the draft: no field of it is named, and its list goes.
     const hidden = propose([add(page(ROLE_PAGE, OTHER, [OTHER_NAME], ['x_other_name']))]);
     same(hidden);
-    expect(pageOf(hidden.got, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
+    expect(pageOf(hidden.got, ROLE_PAGE)).toEqual(NOTHING);
     expect(JSON.stringify(hidden.got)).not.toContain(OTHER_NAME);
   });
 
@@ -545,7 +548,7 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
     // With no type to read, the proposal gives none.
     const none = propose(asked, {}, { drawn: { ...drawn, recordTypes: [], pages: [] } }).got;
     expect(none.recordTypes).toEqual([]);
-    expect(pageOf(none, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
+    expect(pageOf(none, ROLE_PAGE)).toEqual(NOTHING);
   });
 
   it('draws no field and no view of the proposal for a person who may not publish, as the server', () => {
@@ -560,7 +563,7 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
       figures: [NAME],
       formulas: ['x_name'],
     });
-    expect(pageOf(got, id(53))).toEqual({ columns: [], figures: [], formulas: [] });
+    expect(pageOf(got, id(53))).toEqual(NOTHING);
   });
 
   it('takes a key on a page as no proof for an id, where the draft gave a hidden field another key', () => {
@@ -593,7 +596,7 @@ describe('a proposal never widens what the person sees (QU05.83)', () => {
     const draft = [...DRAFT.filter((o) => o.id !== PAGE_2), tricky];
     const r = propose([add(page(ROLE_PAGE, OTHER, [OTHER_NAME], ['x_other_name']))], { draft });
     expect(JSON.stringify(r.drawn.pages)).toContain(OTHER_NAME);
-    expect(pageOf(r.got, ROLE_PAGE)).toEqual({ columns: [], figures: [], formulas: [] });
+    expect(pageOf(r.got, ROLE_PAGE)).toEqual(NOTHING);
   });
 
   // Second review: what an independent generator found (every kind of object, any id for any kind).

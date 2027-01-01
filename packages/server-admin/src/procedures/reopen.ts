@@ -17,10 +17,15 @@
 // (`endDeletions`): the automatic one that waits for its day, and one that staff asked for. Its notice
 // to the customer is not taken back here (docs/RUNBOOK.md); a later closing makes a new one with a new
 // notice. The retention row and an export under way stay as they are.
+//
+// The closing set the subscriptions to end with their paid period. That is taken back after the commit
+// (../lifecycle/closing.ts), so that no closed workspace is ever charged; it is asked for in the transaction,
+// and what Stripe does not do at once the hourly part does. The answer says what became of them.
 import { authDb, type SqlRunner } from '@erp/db';
 import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
 import { NOT_CLOSED } from '../lifecycle/auto.ts';
+import { askForTakingBack, subscriptionAfterOpening } from '../lifecycle/closing.ts';
 import { removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { impl } from './base.ts';
@@ -91,17 +96,21 @@ async function endDeletions(tx: SqlRunner, tenantId: string): Promise<string | n
 /**
  * The events that waited when the tenant was closed: the queue skipped their jobs, so they are sent
  * again, as after a restore. The workspace is open whatever comes of it; `pnpm jobs:rebuild` repeats it.
+ * Each role on its own: the client role is refused (`WRONG_REGION`) for a workspace another region
+ * serves, and the staff events of that one are sent all the same.
  */
-async function sendWaitingEvents(tenantId: string): Promise<void> {
-  try {
-    await rebuildPointers({ tenantId, role: 'client' });
-    await rebuildPointers({ tenantId, role: 'admin', topics: 'staff' });
-  } catch (error) {
-    const code = (error as { code?: unknown } | null)?.code;
-    console.error('tenants.reopen_events_failed', {
-      tenantId,
-      code: typeof code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error',
-    });
+export async function sendWaitingEvents(tenantId: string): Promise<void> {
+  for (const role of ['client', 'admin'] as const) {
+    try {
+      await rebuildPointers({ tenantId, role, ...(role === 'admin' ? { topics: 'staff' } : {}) });
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      console.error('tenants.reopen_events_failed', {
+        tenantId,
+        role,
+        code: typeof code === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error',
+      });
+    }
   }
 }
 
@@ -204,6 +213,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     // whether one has begun meanwhile: that one is not ended, and nothing of the opening stays.
     const endedDeletion = await endDeletions(tx, input.tenantId);
     if (await removalBegun(tx, input.tenantId)) conflict(errors, 'deletion_started');
+    await askForTakingBack(tx, input.tenantId, context.staff.staffId);
     await context.audit.record(tx, {
       target: `tenant:${input.tenantId}`,
       detail: {
@@ -217,11 +227,16 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     return tenant;
   });
   await sendWaitingEvents(input.tenantId);
+  const subscription = await subscriptionAfterOpening(
+    input.tenantId.toLowerCase(),
+    context.staff.staffId,
+  );
   return {
     id: input.tenantId.toLowerCase(),
     name: opened.name,
     subdomain: opened.subdomain,
     status: 'active' as const,
     planKey: opened.plan_key,
+    ...(subscription ? { subscription } : {}),
   };
 });

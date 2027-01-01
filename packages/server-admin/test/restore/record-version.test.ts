@@ -17,13 +17,14 @@
 //   without a restore (the control) and refused after one: what it was based on is gone;
 // - W: a write is under way when the swap begins; its version counts too;
 // - G: rows the product deletes for good (a schedule of imports, a project of the intake, a section
-//   of the playbook, a website source), which leave no version in their table: they come back above it too.
+//   of the playbook, a website source, a page somebody made for themselves), which leave no version
+//   in their table: they come back above it too.
 // - S: settings rows with a fixed key, made after the point, which the restore takes away and
 //   somebody makes again; and a website source whose removal named no version.
 // Three captures (tag `admin-restore-record-version`), dropped in `afterAll`.
 import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commitChange, getTenantDb } from '@erp/db';
+import { commitChange, getTenantDb, personalUser } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import {
@@ -41,11 +42,17 @@ import { removeRegistration } from '../../../server/src/finance/registrations.ts
 import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
 import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
 import { removeProject } from '../../../server/src/intake/store.ts';
+import { InvoicingConflict } from '../../../server/src/invoicing/errors.ts';
+import {
+  invoicingSettingsOf,
+  setInvoicingSettings,
+} from '../../../server/src/invoicing/settings.ts';
 import { runIntakeSweep } from '../../../server/src/jobs/intake-sweep.ts';
 import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
 import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
 import { removeSource } from '../../../server/src/knowledge/sources.ts';
+import { removeOwnPage } from '../../../server/src/personal/pages.ts';
 import {
   readScheduleSettings,
   ScheduleSettingsConflictError,
@@ -243,8 +250,11 @@ let w: Case;
 let g: RestoreTestTenant;
 let s: RestoreTestTenant;
 const oldSource = newId();
+/** A legal entity S has at the point. */
+const entityOfS = newId();
 const [scheduleId, sourceId, registrationId, entityOfG] = [newId(), newId(), newId(), newId()];
 const projectId = newId();
+const pageId = newId();
 /** G's rows as a client may hold them: table, version and content. */
 const removable = (): Promise<Record<string, unknown>[]> =>
   onTenant(g.tenantId, (q) =>
@@ -257,6 +267,8 @@ const removable = (): Promise<Record<string, unknown>[]> =>
          from tenant.knowledge_playbook_overrides where tenant_id = $1::uuid
        union all select 'knowledge_sources', version::int, status
          from tenant.knowledge_sources where tenant_id = $1::uuid
+       union all select 'personal_pages', version::int, title
+         from tenant.personal_pages where tenant_id = $1::uuid
        union all select 'tax_registrations', version::int, vat_number
          from tenant.tax_registrations where tenant_id = $1::uuid
        order by 1`,
@@ -300,6 +312,16 @@ async function seedRemovable(): Promise<void> {
        values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', 'SE556000000001', '2026-01-01')`,
       [g.tenantId, registrationId, entityOfG],
     );
+    await q(
+      `insert into tenant.personal_users (tenant_id, user_id, has_pages)
+       values ($1::uuid, $2::uuid, true)`,
+      [g.tenantId, g.ownerId],
+    );
+    await q(
+      `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
+       values ($1::uuid, $2::uuid, $3::uuid, 'at the point', '{}', 0, $4::uuid)`,
+      [g.tenantId, pageId, g.ownerId, newId()],
+    );
     // Deleted below by nobody's change: only the snapshot knows its version.
     await q(
       `insert into tenant.user_groups (tenant_id, id, key, name, version)
@@ -329,6 +351,7 @@ async function changeAndRemove(): Promise<void> {
     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
     { id: registrationId },
   );
+  await removeOwnPage(db, actor, personalUser(g.tenantId, g.ownerId), pageId);
 }
 
 /** One change of S's website source with its audit entry, as the product writes them. */
@@ -378,6 +401,13 @@ beforeAll(async () => {
   s = others.pop() as RestoreTestTenant;
   g = others.pop() as RestoreTestTenant;
   await seedRemovable();
+  await onTenant(s.tenantId, (q) =>
+    q(
+      `insert into tenant.legal_entities (tenant_id, id, code, base_currency, is_default)
+       values ($1::uuid, $2::uuid, 'ESINV', 'SEK', false)`,
+      [s.tenantId, entityOfS],
+    ),
+  );
   await sourceEntry(
     'knowledge.source.add',
     `insert into tenant.knowledge_sources (tenant_id, id, kind, url, host, status)
@@ -685,7 +715,22 @@ describe('a save with a version read before a tenant restore', () => {
           { expectedVersion },
         );
       expect((await profile('made after the point', null)).version).toBe(1);
+      const invoicing = (paymentTermsDays: number, expectedVersion: number) =>
+        setInvoicingSettings(
+          { db, actor: settingsActor(), tenant: { id: s.tenantId, name: 'S' }, limits: {} },
+          { legalEntityId: entityOfS, expectedVersion, patch: { paymentTermsDays } },
+        );
+      const { updatedAt: _, ...unsaved } = await invoicingSettingsOf(db, entityOfS);
+      expect(unsaved.version).toBe(0);
+      const heldInvoicing = await invoicing(45, 0);
+      expect(heldInvoicing.version).toBe(1);
       const given = await restoreTo(s, point);
+      // The defaults again, at a version above the one held.
+      expect(await invoicingSettingsOf(db, entityOfS)).toMatchObject({ ...unsaved, version: 2 });
+      expect(given.invoicing_settings).toBe(2);
+      expect((await invoicing(60, 2)).version).toBe(3);
+      await expect(invoicing(10, heldInvoicing.version)).rejects.toBeInstanceOf(InvoicingConflict);
+      expect((await invoicingSettingsOf(db, entityOfS)).paymentTermsDays).toBe(60);
       // The profile says nothing, above the version held; neither that one nor "none" saves.
       expect(await readProfile(db)).toEqual({ version: 2, profile: {} });
       expect(given.knowledge_profile).toBe(2);

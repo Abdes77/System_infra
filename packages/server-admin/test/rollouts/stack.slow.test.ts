@@ -45,6 +45,7 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { addRolloutStaff } from './staff.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11e_stack_${SUFFIX}`;
@@ -227,6 +228,7 @@ async function tenant(templateId: string): Promise<string> {
 }
 
 beforeAll(async () => {
+  await addRolloutStaff(maker.staffId);
   vi.stubEnv('CRON_SECRET', SECRET);
   scratch = await scratchQueue();
   await withConn('admin', 'platform', async (conn: SqlRunner) => {

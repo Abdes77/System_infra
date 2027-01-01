@@ -6,9 +6,8 @@
 // For one page: one query on `platform.usage_daily` (7- and 30-day sums, the latest value of each
 // metric, the last day with `api_calls`) beside the tenants' creation day and database; the open
 // job failures of the page's tenants with one grouped count per tenant database
-// (`failures.openCounts` through the staff process's one queue opener, connected as
-// `erp_dispatch`; without the dispatch URL nothing is opened and the failures count 0); the
-// published configuration version and pins through `getPublished(getTenantDb(id))` and
+// (`failures.openCounts` through the staff process's one reader of the queues, by the reach of the
+// database); the published configuration version and pins through `getPublished(getTenantDb(id))` and
 // the limits through `platformApi('admin').tenant_runtime(id)`, exactly as `tenants.get` reads
 // them, up to 8 tenants at once; the keys of the pinned templates in one query; then one upsert.
 //
@@ -34,7 +33,7 @@ import {
   type TenantDb,
   TenantReachOffError,
 } from '@erp/db';
-import { dispatchConfigured, type Queue } from '@erp/db/queue';
+import type { QueueReader } from '@erp/db/queue-figures';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import { claimPage, databaseCursor } from './cursors.ts';
 import { type HealthReason, type HealthState, healthOf } from './rules.ts';
@@ -73,7 +72,7 @@ export interface TenantHealth {
 /** Seams of the health pass; the product uses `getTenantDb(id)` and `jobsQueueOf`. */
 export interface HealthDeps {
   tenantDb?: (tenantId: string) => TenantDb;
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
   /** The databases whose tenants are walked; default every one with an active tenant. */
   databaseIds?: readonly string[];
   /** Default `tenantReach`; with `databaseIds` and `tenantDb` every one is walked. */
@@ -206,11 +205,10 @@ async function readTenant(
  */
 async function openFailures(
   rows: readonly UsageRow[],
-  queueOf: ((databaseId: string) => Promise<Queue>) | null,
+  queueOf: (databaseId: string) => Promise<QueueReader>,
 ): Promise<{ counts: Map<string, number>; failed: Set<string> }> {
   const counts = new Map<string, number>();
   const failed = new Set<string>();
-  if (!queueOf) return { counts, failed };
   const byDatabase = new Map<string, string[]>();
   for (const r of rows) {
     const ids = byDatabase.get(r.database_id) ?? [];
@@ -243,7 +241,7 @@ export async function refreshHealthPage(
   if (tenantIds.length === 0) return { refreshed: 0, unreadable: 0 };
   const deps = opts.deps ?? {};
   const tenantDb = deps.tenantDb ?? ((id: string) => getTenantDb(id));
-  const queueOf = deps.queueOf ?? (dispatchConfigured() ? jobsQueueOf : null);
+  const queueOf = deps.queueOf ?? jobsQueueOf;
   const today = dayOf(opts.now);
   const db = authDb('admin');
 

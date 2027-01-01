@@ -2,7 +2,7 @@
 // (orchestrator, rescue of T11AS02)"). Parts are made and old outbox days dropped only by the database
 // owner (`pnpm db:migrate`, `pnpm db:parts`); this only watches them. The admin cron route runs it after
 // its drain and the staff worker after each of its lifecycle ticks (`runLifecycleWorkerTick`). Once per
-// hour per id of `platform.databases` (job cursor `lifecycle.parts:<id>` holding the UTC hour, taken in
+// hour per database in use (`servedDatabaseIds`; job cursor `lifecycle.parts:<id>` holding the UTC hour, taken in
 // one statement right before the read, so two processes never both look) it reads `datedPartsStatus` as
 // the role the database is reached by (T12H; read only: no DDL, no definer function of its own), writes
 // one log line `lifecycle.parts` (the database id, the ends, the estimates, the warnings; no tenant data)
@@ -13,7 +13,6 @@
 // environment are looked at: any other id is skipped with that reason and stays due as well. It stops when
 // its time is spent; the next call goes on.
 import {
-  authDb,
   type DatedPartStatus,
   type DatedPartsWarning,
   datedPartsDatabaseIds,
@@ -23,6 +22,7 @@ import {
   TenantReachOffError,
 } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
+import { servedDatabaseIds } from '../fleet/databases.ts';
 import { EVERY_REACHED, type ReachOf, unreachedIn, unreachedOf } from '../fleet/unreached.ts';
 
 /** The command a warning names. */
@@ -31,7 +31,7 @@ export const PARTS_COMMAND =
 
 /** Test seams of the hourly look; every one defaults to the real thing. */
 export interface CronPartsSeams {
-  /** The ids of `platform.databases`; default: read as `erp_admin`. */
+  /** The databases to look at; default: `platformDatabaseIds`. */
   databaseIds?: () => Promise<readonly string[]>;
   /** The tenant database ids in service; default: `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;
@@ -73,13 +73,8 @@ export const hourOf = (t: Date): string => t.toISOString().slice(0, 13);
 /** The job cursor of one database. */
 export const partsCursor = (databaseId: string): string => `lifecycle.parts:${databaseId}`;
 
-/** The ids of `platform.databases`, read as `erp_admin` (also the archive runs', `archive.ts`). */
-export async function platformDatabaseIds(): Promise<string[]> {
-  const rows = await authDb('admin').query<{ id: string }>(
-    'select id from platform.databases order by id',
-  );
-  return rows.map((r) => String(r.id));
-}
+/** The databases in use: the list of the hourly look and of the archive runs (`archive.ts`). */
+export const platformDatabaseIds = (): Promise<string[]> => servedDatabaseIds();
 
 /**
  * Moves the cursor of a database to `hour`, in one statement; false when another process was there

@@ -10,7 +10,7 @@ import { sessionAccount } from './who';
 /** Stands in the sentence of the catalog for the address, which is an element of its own. */
 const SLOT = '\uFFFC';
 
-/** Ends this session, for another sign-in. No answer to the sign-out is said; the button stays. */
+/** Ends this session, for another sign-in. A sign-out nobody confirmed covers the page (Root). */
 export function SignOut({
   onSignedOut,
   quiet = false,

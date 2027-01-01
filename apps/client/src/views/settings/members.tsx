@@ -2,7 +2,7 @@
 // used and the limit. Only for a user who holds `manageMembers`; everyone else gets the
 // not-found page. Data comes only from `api.members.*`; every change is shown at once and put
 // back when the API refuses it.
-import { isMemberRole } from '@erp/config';
+import { isMemberRole, isPortalRole } from '@erp/config';
 import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import {
@@ -69,7 +69,9 @@ export const MEMBER_PROBLEMS = {
   'VALIDATION:user_is_already_a_member_of_this_organization': 'alreadyMember',
   'VALIDATION:invalid_email': 'invalidEmail',
   'VALIDATION:unknown_role': 'unknownRole',
+  'VALIDATION:portal_role': 'portalRole',
   'VALIDATION:self': 'self',
+  'VALIDATION:exceeds_own_rights': 'exceeds',
 } as const;
 
 /** The text of a refused change; the seats read 0 when the answer does not name them. */
@@ -355,7 +357,12 @@ export function MembersPage() {
                           onClick={() => {
                             setNotice(null);
                             setEditing(m);
-                            setEditRoles(m.roleIds);
+                            // An old row may hold a portal role: the next save drops it.
+                            setEditRoles(
+                              m.roleIds.filter(
+                                (id) => !roles.some((r) => r.id === id && isPortalRole(r)),
+                              ),
+                            );
                           }}
                         >
                           {t('members.changeRoles')}
@@ -496,6 +503,11 @@ export function MembersPage() {
             </DialogTitle>
             <DialogDescription>
               {t('members.removeText', { name: removing?.name || removing?.email })}
+              {me.data.features.includes('portal.links') ? (
+                <span className="block">
+                  {t('members.removeLinks', { name: removing?.name || removing?.email })}
+                </span>
+              ) : null}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

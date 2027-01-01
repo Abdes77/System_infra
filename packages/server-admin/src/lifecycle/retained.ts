@@ -40,7 +40,10 @@ export interface RetainedTable {
   at: string;
   /** Its `uuid` column that orders rows of the same time. */
   id: string;
-  /** Its `timestamptz` column that every write of a row sets, also one in place (`kept-tables.ts`). */
+  /**
+   * Its `timestamptz` column that every change of a row sets, also one in place (`kept-tables.ts`); null
+   * while there was none. A new row needs no value in it: the number of rows tells of that.
+   */
   changed: string;
   /** Books: the years count as those of a posted document (`countedFrom` of `documents.ts`). */
   books?: true;
@@ -48,16 +51,28 @@ export interface RetainedTable {
 
 const ADS_BOOKS = { at: 'created_at', id: 'id', changed: 'updated_at', books: true } as const;
 /**
- * The plain tables a deletion keeps besides the audit log and the posted documents: our own books of the
- * advertising money customers paid in advance (track TADY), which no invoice at Stripe replaces: what of each
- * payment was media, fee and tax, what it was spent on, what went back and what was lost. The ledger names the
- * charge and the refund of a row, and only those tables name the invoice and the credit note at Stripe. Settling
- * comes before the line, so they are written as they end.
+ * The plain tables a deletion keeps besides the audit log and the posted documents.
+ *
+ * Our own books of the advertising money customers paid in advance (track TADY), which no invoice at Stripe
+ * replaces: what of each payment was media, fee and tax, what it was spent on, what went back and what was
+ * lost. The ledger names the charge and the refund of a row, and only those tables name the invoice and the
+ * credit note at Stripe. Settling comes before the line, so they are written as they end.
+ *
+ * The payments of the tenant's invoices (track T15I), voided ones too. A void is the one change migration 1520
+ * lets happen to a payment, once, and `created_at` would miss it.
  */
 export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
   { kind: 'adsfunds', table: 'ads_funds', ...ADS_BOOKS },
   { kind: 'adscharges', table: 'ads_charges', ...ADS_BOOKS },
   { kind: 'adsrefunds', table: 'ads_refunds', ...ADS_BOOKS },
+  {
+    kind: 'payments',
+    table: 'invoicing_payments',
+    at: 'created_at',
+    id: 'id',
+    changed: 'voided_at',
+    books: true,
+  },
 ];
 
 /** Where a page stopped: the time of its last row (ISO UTC, in microseconds) and its id. */

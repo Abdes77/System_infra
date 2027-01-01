@@ -110,6 +110,12 @@ export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProp
       : []),
     'less',
   ];
+  // Also without the page: one about nothing but such a type is left out, and this says why.
+  const unreadNotes = unread.map((entry) => (
+    <p key={entry.id} data-note="unread" className="m-0 text-sm text-muted-foreground">
+      {sentence('assist.preview.unread', { name: calledHere(entry) })}
+    </p>
+  ));
   return (
     <div data-slot="assist-page" className="flex min-w-0 flex-col gap-3">
       {pages.length > 1 ? (
@@ -130,20 +136,19 @@ export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProp
         </div>
       ) : null}
       {now?.hidden ? (
-        <p role="status" data-slot="assist-no-page" className="m-0 text-sm text-muted-foreground">
-          {page
-            ? off
-              ? sentence('assist.issue.feature_off', { name: calledHere(page) })
-              : t('assist.preview.hidden')
-            : t('assist.preview.none')}
-        </p>
+        <>
+          <p role="status" data-slot="assist-no-page" className="m-0 text-sm text-muted-foreground">
+            {page
+              ? off
+                ? sentence('assist.issue.feature_off', { name: calledHere(page) })
+                : t('assist.preview.hidden')
+              : t('assist.preview.none')}
+          </p>
+          {unreadNotes}
+        </>
       ) : (
         <>
-          {unread.map((entry) => (
-            <p key={entry.id} data-note="unread" className="m-0 text-sm text-muted-foreground">
-              {sentence('assist.preview.unread', { name: calledHere(entry) })}
-            </p>
-          ))}
+          {unreadNotes}
           {notes.map((note) => (
             <p key={note} data-note={note} className="m-0 text-sm text-muted-foreground">
               {t(`assist.preview.${note}`)}

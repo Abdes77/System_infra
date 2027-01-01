@@ -89,8 +89,8 @@ const MOVE_NOTES = ['record_type_move_dirty'];
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
-/** Who has a personal layer (part 47): the archive tells nobody of a colleague's. */
-const MEMBERS_OWN = ['personal_users'];
+/** Who has a personal layer, and their own pages (part 47): the archive tells nobody of a colleague's. */
+const MEMBERS_OWN = ['personal_users', 'personal_pages'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -358,9 +358,16 @@ describe('tenant export and deletion', () => {
   // The deletion cancels the tenant's subscriptions first (T06BS10): a Stripe stand-in answers;
   // the planted subscription ids are unknown to it, so each is `not_found` and the deletion goes on.
   let mock: StripeMock;
+  let knowCustomer: (tenant: Tenant) => void;
 
   beforeAll(async () => {
     mock = await startStripeMock({ port: 0 });
+    // Closing asks Stripe about the subscription; that it has none is only believed of a customer it knows.
+    knowCustomer = ({ stripeCustomerId: id }) =>
+      void (mock.state as unknown as { customers: Map<string, unknown> }).customers.set(id, {
+        id,
+        object: 'customer',
+      });
     vi.stubEnv('STRIPE_SECRET_KEY', '');
     vi.stubEnv('STRIPE_MOCK_URL', mock.url);
     vi.stubEnv('FILES_S3_BUCKET', '');
@@ -637,6 +644,7 @@ describe('tenant export and deletion', () => {
     const active = await del(owner, a.tenantId, a.subdomain);
     expect(active.status).toBe(422);
     expect(active.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
+    knowCustomer(a);
     expect((await app.call('tenants.close', { tenantId: a.tenantId }, owner.cookie)).status).toBe(
       200,
     );
@@ -664,6 +672,7 @@ describe('tenant export and deletion', () => {
         bytes: new TextEncoder().encode('kept'),
         contentType: 'text/plain',
       });
+      knowCustomer(far);
       const closed = await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie);
       expect(closed.status).toBe(200);
       before = await tenantCounts(far.tenantId);
@@ -681,13 +690,14 @@ describe('tenant export and deletion', () => {
       'refuses to export or delete a tenant another region serves, before anything is written: %s',
       async (region) => {
         await inRegion(region);
-        const deletions = `platform.tenant_operations where kind = 'delete' and tenant_id = $1::uuid`;
-        const asked = await platformCount(deletions, far.tenantId);
+        // Of either kind; the runner's part below leaves two in the first round.
+        const operations = 'platform.tenant_operations where tenant_id = $1::uuid';
+        const asked = await platformCount(operations, far.tenantId);
         const refused = await del(owner, far.tenantId, far.subdomain);
         expect(refused.status).toBe(409);
         expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
         // Refused by the procedure itself, not by the runner of an operation it wrote first.
-        expect(await platformCount(deletions, far.tenantId)).toBe(asked);
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
         const archive = await exportOf(owner, far.tenantId);
         expect(archive.status).toBe(409);
         expect(archive.headers.get('content-disposition')).toBeNull();
@@ -700,6 +710,8 @@ describe('tenant export and deletion', () => {
         for (const action of ['tenants.delete', 'tenants.export']) {
           expect(await auditRows(action, far.tenantId)).toEqual([]);
         }
+        // No operation either, which the lifecycle tick would take up.
+        expect(await platformCount(operations, far.tenantId)).toBe(asked);
         const subscriptions = 'auth.subscription where reference_id = $1::uuid';
         expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
         // An operation made in another way (a tool, a release from before) ends the same in its runner.

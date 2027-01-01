@@ -118,6 +118,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_index_v2",
   "USAGE on schema jobs",
   "INSERT on jobs.due",
+  "EXECUTE on jobs.readiness_figures",
   "SELECT, INSERT, UPDATE, DELETE on tenant.jobs_done",
   "USAGE on schema storage",
   "USAGE on schema hosting",
@@ -304,10 +305,13 @@
   "SELECT, INSERT on tenant.document_renders",
   "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screens",
   "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings",
+  "SELECT, INSERT, UPDATE on tenant.invoicing_payments",
   "SELECT, INSERT, UPDATE, DELETE on tenant.automation_units",
   "EXECUTE on platform_api.automation_state",
   "EXECUTE on platform_api.automation_content",
   "EXECUTE on platform_api.automation_totals_put",
   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.personal_pages",
   "EXECUTE on platform_api.personal_switch"
 ]

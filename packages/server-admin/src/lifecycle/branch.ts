@@ -145,9 +145,19 @@ const isBranchState = (
   typeof state.databaseId === 'string' &&
   DATABASE_ID.test(state.databaseId);
 
-/** The key of a ref's snapshot in this process: its branch and endpoint ids. */
+/** Refuses a reference kept in a cursor that is not of the export itself. */
+function ownExport(ref: RestoreSourceRef, operationId: string): void {
+  if (ref.runId !== operationId) {
+    throw new RestoreSourceError('source_refused', 'the reference is of another export');
+  }
+}
+
+/** The key of a ref's snapshot in this process: its export, and its branch and endpoint ids. */
 const refKey = (ref: RestoreSourceRef): string =>
-  JSON.stringify(Object.entries(ref.ids ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+  JSON.stringify([
+    ref.runId,
+    Object.entries(ref.ids ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)),
+  ]);
 
 /** The database id of a tenant, live. */
 async function databaseIdOfTenant(tenantId: string): Promise<string | null> {
@@ -228,10 +238,11 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
       }
     },
 
-    tenantDb(tenantId, state): Pick<TenantDb, 'read'> {
+    tenantDb(tenantId, state, operationId): Pick<TenantDb, 'read'> {
       if (!isBranchState(state)) return getTenantDb(tenantId);
       return {
         async read(fn) {
+          if (state.ref) ownExport(state.ref, operationId);
           const override = (await overridesOf(state))[state.databaseId];
           if (!override) {
             throw new RestoreSourceError('source_unavailable', 'the export branch has no database');
@@ -259,6 +270,7 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
       }
       // Deletes the branches; an absent branch is done (safe to call twice).
       if (kept?.ref && kept.ready === true) {
+        ownExport(kept.ref, operationId);
         await exportNeon(envOf(), options).close(kept.ref);
       } else if (kept || envOf().NEON_API_KEY?.trim()) {
         // The source phase never finished: its cursor may name no branch, or not every one.

@@ -12,12 +12,13 @@
 // `LOOK_COUNTS_MS`, read every workspace and found nothing. Until then, and when the client does not
 // answer, the rule throws, and the engine then opens nothing and resolves nothing: so a database that
 // no host reaches (T12H) is never a "none".
-import { getTenantDb, platformApi, staffDatabaseIds, TenantReachOffError } from '@erp/db';
+import { getTenantDb, platformApi, TenantReachOffError } from '@erp/db';
 import { answersWithin } from '@erp/jobs';
 import { hasUnmetRule } from '@erp/server/auth';
 import { type AlertRule, defineAlertRule } from './alerts.ts';
 import { askClientMethods } from './client-methods.ts';
 import { databaseCursor, readCursors, updateCursor } from './cursors.ts';
+import { servedDatabaseIds } from './databases.ts';
 
 const CODE = 'signin_rule_unmet';
 /** How long one evaluation reads workspaces, after the client answered. */
@@ -109,7 +110,8 @@ const readsUnmet = (tenantId: string, deployed: readonly string[]): Promise<bool
 
 export function signinRuleUnmetRule(seams: SigninRuleSeams = {}): AlertRule {
   const deployedNow = seams.deployed ?? clientMethods;
-  const databases = seams.databases ?? (() => staffDatabaseIds());
+  // Every database in use: one without a usable credential is not left out, its workspaces are unread.
+  const databases = seams.databases ?? (() => servedDatabaseIds());
   const tenants =
     seams.tenants ??
     ((id, after, limit) => platformApi('admin').database_tenants(id, after, limit));

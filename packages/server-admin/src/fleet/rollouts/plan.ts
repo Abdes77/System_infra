@@ -35,7 +35,8 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { STAFF_FEATURE } from '@erp/server';
-import { planTenantUpgrade, type TenantUpgradePlan } from '../../config/upgrade.ts';
+import { planTenantUpgrade, type TenantUpgradePlan, withNotices } from '../../config/upgrade.ts';
+import type { RoleConditionNotice } from '../../config/upgrade-check.ts';
 import { mapLimit } from '../health.ts';
 import { fleetErrorCode } from '../tick.ts';
 import { type LeftOut, type ReachOf, unreachedOf } from '../unreached.ts';
@@ -118,6 +119,12 @@ export interface Rollout {
 
 /** Candidates per planning page. */
 export const ROLLOUT_PLAN_PAGE = 50;
+/**
+ * The pause reason when the person the rollout runs for is no longer staff, or may not run upgrades any
+ * more: nothing is written in their name. Whoever resumes it is the person from then on.
+ */
+export const STARTER_GONE = 'starter_gone';
+
 /** Tenants planned or applied at once. */
 export const ROLLOUT_CONCURRENCY = 4;
 
@@ -388,13 +395,40 @@ export interface RolloutTargetSummary {
   merged: number;
 }
 
+/**
+ * What `rollout_targets.summary` holds: the counts and, only when the upgrade or the rollback
+ * written last has some, its notices (`roleConditionNotices`, TUI04S01e), without names.
+ */
+export type StoredTargetSummary = Partial<RolloutTargetSummary> & {
+  notices?: RoleConditionNotice[];
+};
+
+/**
+ * The notices as a target keeps them: an API key or a webhook by its kind and id. Its name is a
+ * member's own words, and the row outlives the tenant (migration 1115), so it stays out.
+ */
+export const storedNotices = (notices: readonly RoleConditionNotice[]): RoleConditionNotice[] =>
+  notices.map((n) =>
+    n.acting === undefined ? n : { ...n, acting: { kind: n.acting.kind, id: n.acting.id } },
+  );
+
+/**
+ * The SQL of `summary` with the notices of the parameter `param` (JSON text) in place of those it
+ * holds: an empty list leaves none, null (nobody knows) keeps them.
+ */
+export const summaryWithNotices = (param: string): string => `case
+         when ${param}::text is null then summary
+         when ${param}::text = '[]' then summary - 'notices'
+         else coalesce(summary, '{}'::jsonb) || jsonb_build_object('notices', ${param}::text::jsonb)
+       end`;
+
 /** What one candidate comes to; `null` is no row (the tenant does not pin the template). */
 interface Outcome {
   tenant_id: string;
   state: 'planned' | 'blocked' | 'skipped';
   wave: number | null;
   from_version: number | null;
-  summary: RolloutTargetSummary | null;
+  summary: StoredTargetSummary | null;
   issues: unknown[] | null;
   error_code: string | null;
 }
@@ -477,7 +511,7 @@ async function planCandidate(tenantId: string, target: ConfigLayer): Promise<Out
     if (issues.length > 0) return row(tenantId, 'blocked', { from_version: from, issues });
     return row(tenantId, 'planned', {
       from_version: from,
-      summary: summaryOf(planned.plan.items),
+      summary: { ...summaryOf(planned.plan.items), ...withNotices(storedNotices(planned.notices)) },
       wave: runtime.features.includes(STAFF_FEATURE) ? 0 : null,
     });
   } catch (error) {

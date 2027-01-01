@@ -21,6 +21,7 @@ export * from './contract.ts';
 export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
 export {
   addedTypeIds,
+  arrivingRoleIds,
   type RoleDelegationInput,
   type RoleDelegationIssue,
   roleDelegationIssues,
@@ -76,6 +77,7 @@ export {
   rebasePatch,
 } from './merge.ts';
 export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
+export { hasNewSteps, withNewSteps } from './new-step-ops.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { appIds } from './personal/ids.ts';
 export { PERSONAL_LIMITS } from './personal/limits.ts';
@@ -113,6 +115,7 @@ export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
 export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,
+  PERSON_FIELD,
   resetWorkflowCheckCache,
   WORKFLOW_CHECK_CACHE_MAX,
   WORKFLOW_PURPOSE_RULES,
@@ -122,4 +125,10 @@ export {
   workflowFormulaEnv,
   workflowFormulaIssues,
   workflowFormulaReads,
+  workflowPersonReads,
 } from './workflow-check.ts';
+export {
+  DEFAULT_WORKFLOW_LIMITS,
+  WORKFLOW_LIMIT_KEYS,
+  type WorkflowLimits,
+} from './workflow-limits.ts';

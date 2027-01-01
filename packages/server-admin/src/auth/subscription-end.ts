@@ -3,7 +3,7 @@
 // folders may name the `auth` tables; a subscription's `reference_id` is the tenant id. Read from our own
 // rows, which the events of Stripe keep; Stripe is not asked.
 import type { SubscriptionEnd } from '@erp/api-contract-admin';
-import { authDb } from '@erp/db';
+import { authDb, type SqlRunner } from '@erp/db';
 
 /** As `SEATED_STATUSES` of the client server: the statuses of a subscription that is current. */
 const CURRENT: ReadonlySet<string> = new Set(['active', 'trialing', 'past_due']);
@@ -40,4 +40,38 @@ export async function subscriptionEnd(tenantId: string): Promise<SubscriptionEnd
   }
   if (rows.length === 0 || rows.some((row) => row.status !== 'canceled')) return undefined;
   return { ended: true, at: latest(rows.map((row) => row.over_at)) };
+}
+
+/**
+ * True of a subscription `s` that goes on being charged, or would once a debt of it is paid: current or
+ * `unpaid`, without an end. One of ours with a day of its own at Stripe counts too: our row has no place for it.
+ */
+const CHARGES = `(s.status in ('active', 'trialing', 'past_due', 'unpaid')
+  and not coalesce(s.cancel_at_period_end, false)
+  and coalesce(s.stripe_subscription_id, '') <> '')`;
+
+/** The Stripe ids of the tenant's subscriptions that go on being charged. */
+export async function chargingSubscriptions(conn: SqlRunner, tenantId: string): Promise<string[]> {
+  const rows = await conn.query<{ id: string }>(
+    `select s.stripe_subscription_id as id from auth.subscription s
+      where s.reference_id = $1::uuid and ${CHARGES} order by s.id`,
+    [tenantId],
+  );
+  return rows.map((row) => row.id);
+}
+
+/** Closed tenants with a subscription that goes on being charged, and how many (`tenantIds`: a seam). */
+export async function closedAndCharged(
+  conn: SqlRunner,
+  tenantIds: readonly string[] | null,
+): Promise<{ tenantId: string; subscriptions: number }[]> {
+  const rows = await conn.query<{ id: string; n: number }>(
+    `select t.id::text as id, count(*)::int as n
+       from platform.tenants t join auth.subscription s on s.reference_id = t.id
+      where t.status = 'closed' and ${CHARGES}
+        and ($1::uuid[] is null or t.id = any($1::uuid[]))
+      group by t.id order by t.id`,
+    [tenantIds],
+  );
+  return rows.map((row) => ({ tenantId: row.id, subscriptions: row.n }));
 }

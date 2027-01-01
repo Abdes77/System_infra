@@ -16,6 +16,7 @@ import { UnknownDatabaseError } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { closeTenantUnless } from '../../src/purge.ts';
+import { queueReader, readinessFigures } from '../../src/queue-figures.ts';
 import { tenantReach } from '../../src/reach.ts';
 import {
   databaseUrl,
@@ -468,6 +469,24 @@ async function rotatedWarmPool(role: 'client' | 'admin' = 'client'): Promise<Sql
 }
 
 describe('a rotated password of a warm sealed pool (review)', () => {
+  it("the reader of the queue's figures asks once more on the refetched credential (TS6BS14c)", async () => {
+    // The login that rotates here is a member of `erp_client`, not `erp_client` itself, so the figures
+    // are refused by its name. The name comes from the function's answer, so it was asked and answered
+    // on the refetched credential; a password still refused would end as 28P01.
+    const roles = [
+      ['client', () => readinessFigures(ROT, { env }), 'QUEUE_FIGURES_LOGIN'],
+      ['admin', () => queueReader(ROT, { env }).failures.openCounts([newId()]), null],
+    ] as const;
+    for (const [role, read, refusal] of roles) {
+      const warm = await rotatedWarmPool(role);
+      const { outcome, lines } = await refetches<unknown>(read);
+      if (refusal === null) expect(outcome.status, role).toBe('fulfilled');
+      else expect(outcome, role).toMatchObject({ status: 'rejected', reason: { code: refusal } });
+      expect(lines).toEqual([`db.credential_refetch ${JSON.stringify({ databaseId: ROT, role })}`]);
+      expect(await openTenantPool(ROT, role, env)).not.toBe(warm);
+    }
+  });
+
   it('lets every concurrent transaction refused with 28P01 run once on the refetched credential', async () => {
     const tenantId = await rotTenant();
     const warm = await rotatedWarmPool();

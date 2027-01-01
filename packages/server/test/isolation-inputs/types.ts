@@ -257,6 +257,10 @@ export interface TenantIds {
   sharedScreenMailId: string;
   /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
   sharedScreenCopyId: string;
+  /** A page the owner made for themselves (`tenant.personal_pages`, part 47); its title and screen carry the sentinel. */
+  personalPageId: string;
+  /** A second such page of the owner, which a call may remove. */
+  sparePersonalPageId: string;
   /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
@@ -296,6 +300,18 @@ export interface TenantIds {
    * plain SQL (the entity has no country pack yet); its VAT number is the sentinel.
    */
   taxRegistrationId: string;
+  /**
+   * A draft invoice of `entityId` with one line, to a person (T15IS04); the buyer's name and the
+   * line's text carry the sentinel. It is calculated once the entity has its country pack.
+   */
+  invoiceId: string;
+  /**
+   * A posted invoice of `entityId` with one line (T15IS09), brought there with plain SQL as the
+   * entity has no country pack; the buyer's name and the line's text carry the sentinel.
+   */
+  postedInvoiceId: string;
+  /** A payment of `postedInvoiceId` (T15IS10); its reference and its note carry the sentinel. */
+  invoicePaymentId: string;
   /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
@@ -379,6 +395,8 @@ export interface PlatformArg {
     | 'bigint'
     | 'jsonb'
     | 'timestamptz'
+    | 'timestamptz[]'
+    | 'float8'
     | 'boolean'
     | 'date';
   /** The value of a valid call as the tenant whose ids are given. */

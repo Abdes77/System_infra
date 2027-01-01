@@ -94,6 +94,7 @@ export {
   askText,
   type MockFixture,
   type MockStep,
+  type ModelFile,
   type ModelMessage,
   type ModelStepsInput,
   type ModelStepsResult,

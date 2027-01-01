@@ -6,9 +6,9 @@
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
 //   check    look 1 (`mayDelete`), before anything is done: the tenant row is gone and a certificate
-//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; served by
-//            another region than the control plane's: `failed` `other_region`; an open
-//            restore run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
+//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; served
+//            by another region than the control plane's: `failed` `other_region`; an open restore
+//            run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
 //            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
 //            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
 //            7 days since its notice, are not over: wait; one whose tenant has a posted financial
@@ -22,7 +22,7 @@
 //   Each slice in `retain` and `documents` asks `mayDelete` again and ends early. The look that decides is
 //   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
 //   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
-//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `posted_documents`, `restore_open`). After the mark it
+//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `other_region`, `posted_documents`, `restore_open`). After the mark it
 //   runs to its end, whatever the status, the key or the retention say (`pastLine`); only right there,
 //   before its first removal, it may still go back, wait or end: a refund that is open, a posted document
 //   or a kept row that is not written, or a closing that failed (below).
@@ -32,7 +32,8 @@
 //            `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in
 //            `platform.retained_archives` (`writeRetainedFile`), kept for the years staff have
 //            set by then (`correctExpiry`); then each table of `RETAINED_ON_DELETION`, whole, the same way
-//            under its own kind. The tenant still takes writes, so the standing of these tables is read
+//            under its own kind, only that the years of books count as those of the posted documents
+//            (`books`, `countedFrom`). The tenant still takes writes, so the standing of these tables is read
 //            before the first row and compared in the transaction that ends the writes (`kept-tables.ts`):
 //            another one undoes the closing, and they are written once more to files of their own
 //            (`-rows-2`, ...; the last pass holds every row), KEPT_ROWS_PASSES times in a row at most,
@@ -108,7 +109,7 @@
 // and takes the mark back, as a posted document does, but the deletion waits, and goes on from `retain`;
 // documents that changed meanwhile are written anew. Only when an earlier deletion closed the tenant's
 // database for good, so that no refund can be settled any more, does it go on; it then says how many were
-// open (`refundsUnsettled`: progress, result and the staff audit row).
+// open (`refundsUnsettled`: progress, result and the staff audit row). Its cursor says that it did (`sealedAt`).
 // Advertising money (track TADY, `open-funds.ts`): no deletion, automatic or of staff, removes a tenant whose
 // prepaid money is not settled, and none cancels its subscriptions before. In `check` it settles it: collection
 // ends, open invoices are voided, what is left goes back; a slice at a time, an hour between two. Until that is done
@@ -191,10 +192,10 @@ import {
 } from './open-funds.ts';
 import {
   DELETE_REFUND_WAIT_MS,
-  earlierRemoval,
   openRefunds,
   openRefundsOf,
   sealedByDeletion,
+  sealedOnce,
 } from './open-refunds.ts';
 import {
   type ClaimedOperation,
@@ -653,6 +654,12 @@ interface DeleteCursor {
   acceptLostFiles?: LostFilesAccepted;
   /** When `beginRemoval` let the removal begin, ISO UTC on the database's clock; null before. */
   removalStartedAt: string | null;
+  /**
+   * When this deletion closed the tenant's database for good, ISO UTC on the database's clock: saved
+   * right before the closing commits, and taken back once the tenant is found open after all. Absent:
+   * it never did, or the database was closed already and by no deletion.
+   */
+  sealedAt?: string;
   filesRemoved: number | null;
   /** What the deletion waits for now (`open-refunds.ts`); null when it does not. */
   waiting: RefundWait | FundsWait | null;
@@ -747,6 +754,7 @@ function cursorOf(
     closing: c.closing ?? null,
     ...(c.acceptLostFiles ? { acceptLostFiles: c.acceptLostFiles } : {}),
     removalStartedAt: c.removalStartedAt ?? null,
+    ...(typeof c.sealedAt === 'string' ? { sealedAt: c.sealedAt } : {}),
     filesRemoved: c.filesRemoved ?? null,
     waiting: c.waiting ?? null,
     ...(typeof c.refundsUnsettled === 'number' ? { refundsUnsettled: c.refundsUnsettled } : {}),
@@ -926,9 +934,9 @@ export type DeletionLook =
         | typeof SWITCHED_OFF
         | typeof EXTENDED
         | typeof NOT_DUE
+        | typeof OTHER_REGION
         | typeof POSTED_DOCUMENTS
-        | 'restore_open'
-        | typeof OTHER_REGION;
+        | 'restore_open';
       tenant: DeletionTenant | null;
       until: Date | null;
     };
@@ -936,7 +944,8 @@ export type DeletionLook =
 /**
  * The one question whether `operation` may delete its tenant now, `now` being the database's time.
  * For every deletion: the tenant is closed, still under `closing` (the closing the deletion was made
- * for; one without a date that was dated since is the same), and has no open restore run. An
+ * for; one without a date that was dated since is the same), is served by the control plane's region
+ * (`servedElsewhere`), and has no open restore run. An
  * automatic one also asks: closed when it was made, not marked paused, its key on and not switched off
  * since it was made, its day reached, its `not_before` reached and its notice sent NOTICE_LEAD_DAYS ago
  * (only a notice that went out counts), and no posted financial document: `posted` says whether there is one, read
@@ -1174,7 +1183,8 @@ type LastLook =
  * a deletion stands, so a refund that is still open then is counted and holds nothing
  * (`refundsUnsettled`), and so does money (`fundsUnsettled`). `TenantNotClosedError`: it failed, and the tenant is proven to be open.
  * `stillHeld` runs last before the commit and throws when this runner no longer holds the operation: then
- * nothing is closed.
+ * nothing is closed. It is told whether a deletion closes the database with it (`byUs`): not when the
+ * database was closed already and by none (a move). The answer's `wasOpen`: writes were still let in.
  */
 async function endWritesUnless(
   tenantId: string,
@@ -1185,14 +1195,18 @@ async function endWritesUnless(
     now: Date;
     documents: DocumentsCursor;
     unchanged: (tx: Pick<TenantReadTx, 'query' | 'tenantId'>) => Promise<boolean>;
-    stillHeld: () => Promise<void>;
+    stillHeld: (byUs: boolean) => Promise<void>;
   },
-): Promise<LastLook & { unsettled: number; fundsLeft: FundsNotSettledReason | null }> {
+): Promise<
+  LastLook & { unsettled: number; fundsLeft: FundsNotSettledReason | null; wasOpen: boolean }
+> {
   let found: LastLook = { kept: null };
+  let open = false;
   let unsettled = 0;
   let fundsLeft: FundsNotSettledReason | null = null;
   await closeTenantUnless(tenantId, async (tx, wasOpen) => {
     found = { kept: null };
+    open = wasOpen;
     unsettled = 0;
     fundsLeft = null;
     if (o.automatic && (await anyPostedDocuments(tx))) {
@@ -1219,10 +1233,10 @@ async function endWritesUnless(
     }
     unsettled = refunds;
     fundsLeft = reason;
-    await o.stillHeld();
+    await o.stillHeld(wasOpen || o.sealed);
     return false;
   });
-  return { ...(found as LastLook), unsettled, fundsLeft };
+  return { ...(found as LastLook), unsettled, fundsLeft, wasOpen: open };
 }
 
 /** Whether a deletion of an earlier release, past its line, is about to remove documents nobody wrote. */
@@ -1303,7 +1317,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         ? (await ctx.databaseNow()).getTime() - Date.parse(c.fundsSettledAt)
         : Number.NaN;
       if (age >= 0 && age < FUNDS_FRESH_MS) return null;
-      if (await sealedByDeletion(tenantId, operation.id)) return null;
+      if (await sealedByDeletion(tenantId)) return null;
       if (!(await mayHaveFunds(tenantId))) return null;
       const sliceMs = ctx.left() - FUNDS_RESERVE_MS;
       if (sliceMs < FUNDS_LEAST_MS) {
@@ -1484,7 +1498,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // Before anything is changed at Stripe: a tenant that waits may still be opened again.
           const refunds = await openRefundsOf(tenantId);
-          if (refunds > 0 && !(await sealedByDeletion(tenantId, operation.id))) {
+          if (refunds > 0 && !(await sealedByDeletion(tenantId))) {
             return waitForRefunds(refunds);
           }
           if (c.waiting?.for === 'refunds') c.waiting = null;
@@ -1535,7 +1549,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (c.waiting) {
             // It waited at the line: asked before the tables are written once more.
             const refunds = await openRefundsOf(tenantId);
-            if (refunds > 0 && !(await sealedByDeletion(tenantId, operation.id))) {
+            if (refunds > 0 && !(await sealedByDeletion(tenantId))) {
               return waitForRefunds(refunds);
             }
             const funds = c.waiting.for === 'advertising' ? await holdForFunds() : null;
@@ -1593,8 +1607,6 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             await enter('documents');
             break;
           }
-          // Whether this deletion came to its line in an earlier slice: it may have closed the tenant.
-          const resumed = c.removalStartedAt !== null;
           // Before the count below is saved: that alone would read as past the line.
           if (!pastLine(c)) {
             // Stripe once more, unless it was asked a moment ago: a payment nobody was told of.
@@ -1614,12 +1626,13 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           if (c.filesRemoved === null && c.documents) {
             let last: Awaited<ReturnType<typeof endWritesUnless>>;
+            const at = await ctx.databaseNow();
             try {
               last = await endWritesUnless(tenantId, {
                 automatic: isAutomatic(operation),
-                sealed: resumed || (await earlierRemoval(tenantId, operation.id)),
+                sealed: await sealedOnce(tenantId),
                 funds: cancelSubscriptions,
-                now: await ctx.databaseNow(),
+                now: at,
                 documents: c.documents,
                 unchanged: async (tx) =>
                   sameStanding(
@@ -1627,13 +1640,17 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                     c.keep?.standing ?? null,
                     await standingOf(tx, retainedTables),
                   ),
-                stillHeld: saveInTime,
+                stillHeld: async (byUs) => {
+                  if (byUs) c.sealedAt ??= at.toISOString();
+                  await saveInTime();
+                },
               });
             } catch (error) {
               // Any other error may hide a closing that was committed: the mark stays.
               if (!(error instanceof TenantNotClosedError)) throw error;
               // Proven open, nothing removed: the next try asks everything anew at the line.
               c.removalStartedAt = null;
+              delete c.sealedAt;
               await save();
               throw error.cause;
             }
@@ -1641,6 +1658,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               // Something came or changed since the look at the line. Nothing was removed and nothing is
               // closed: without its mark the deletion never came to the line. It ends, or comes here again.
               c.removalStartedAt = null;
+              // Closed before this look by a deletion, it still is.
+              if (last.wasOpen) delete c.sealedAt;
               if (last.kept === 'refunds') {
                 // Settling them changes the rows that are kept: they are written once more after it.
                 keepAgain(1);

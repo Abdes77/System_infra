@@ -1,0 +1,154 @@
+{
+  "title": { "en": "Report" },
+  "feature": "reports.pages",
+  "params": [],
+  "vars": [
+    { "name": "from", "type": "date", "initial": "2030-01-16" },
+    { "name": "to", "type": "date", "initial": "2030-01-30" },
+    { "name": "status", "type": "text" }
+  ],
+  "root": {
+    "id": "01a2c202-6b68-771f-bc88-646872d1c15b",
+    "type": "text",
+    "v": 1,
+    "settings": {
+      "text": { "en": "The items by status, as the PDF and the spreadsheet show them." }
+    },
+    "children": [
+      {
+        "id": "01a2c36f-f85c-753d-9551-8a1ae9742447",
+        "type": "report.params",
+        "v": 1,
+        "settings": {
+          "items": [
+            {
+              "kind": "period",
+              "fromVar": "from",
+              "toVar": "to",
+              "initial": "none",
+              "label": { "en": "Due" }
+            },
+            {
+              "kind": "choice",
+              "var": "status",
+              "typeId": "$id:x_item",
+              "fieldId": "$id:x_status",
+              "label": { "en": "Status" }
+            }
+          ]
+        }
+      },
+      {
+        "id": "01a2c202-6b68-7720-8854-87026b7d7fbb",
+        "type": "report.table",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "or",
+              "args": [
+                { "op": "empty", "arg": { "var": "vars.status" } },
+                {
+                  "op": "eq",
+                  "left": { "field": "$id:x_status" },
+                  "right": { "var": "vars.status" }
+                }
+              ]
+            }
+          },
+          "groupBy": { "field": "$id:x_status" },
+          "measures": [
+            { "key": "items", "fn": "count", "label": { "en": "Items" } },
+            { "key": "quantity", "fn": "sum", "field": "$id:x_quantity" },
+            { "key": "price", "fn": "sum", "field": "$id:x_price" }
+          ],
+          "calculated": [
+            {
+              "key": "each",
+              "label": { "en": "Price per item" },
+              "formula": "ROUND(price / items, 2)",
+              "format": "money"
+            }
+          ],
+          "totalRow": true,
+          "sort": { "by": "price", "dir": "desc" },
+          "limit": 100,
+          "title": { "en": "Items by status" }
+        }
+      },
+      {
+        "id": "01a2c4d0-1a10-7c21-9a31-5b6c7d8e9f10",
+        "type": "report.compare",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "dateFieldId": "$id:x_due",
+          "fromVar": "from",
+          "toVar": "to",
+          "measure": { "fn": "sum", "field": "$id:x_price" },
+          "compareWith": "previousPeriod",
+          "label": { "en": "Price of the items due" }
+        }
+      },
+      {
+        "id": "01a2c4d0-1a10-7c22-8b42-6c7d8e9f0a21",
+        "type": "report.pivot",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
+          "rows": { "field": "$id:x_status" },
+          "columns": { "field": "$id:x_due", "period": "week" },
+          "measure": { "fn": "sum", "field": "$id:x_price" },
+          "rowTotals": true,
+          "columnTotals": true,
+          "maxColumns": 2,
+          "title": { "en": "Price by status and week due" }
+        }
+      },
+      {
+        "id": "01a2c5a1-3c20-7d31-8c53-7d8e9f0a1b32",
+        "type": "report.chart",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
+          "groupBy": { "field": "$id:x_due", "period": "week" },
+          "seriesBy": { "field": "$id:x_status" },
+          "measure": { "fn": "sum", "field": "$id:x_price" },
+          "kind": "stackedBar",
+          "title": { "en": "Price by week due and status" }
+        }
+      },
+      {
+        "id": "01a2c5a1-3c20-7d32-9d64-8e9f0a1b2c43",
+        "type": "report.list",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
+          "sort": [{ "field": "$id:x_due", "dir": "asc" }],
+          "columns": [
+            "$id:x_title",
+            "$id:x_status",
+            "$id:x_due",
+            "$id:x_price",
+            "$id:x_parent",
+            "$id:x_owner"
+          ],
+          "limit": 10,
+          "title": { "en": "Items due" }
+        }
+      },
+      {
+        "id": "01a2c36f-f85c-753e-9198-c461193c63a5",
+        "type": "report.export",
+        "v": 1,
+        "settings": { "formats": ["pdf", "xlsx"], "paper": "A4" }
+      }
+    ]
+  }
+}

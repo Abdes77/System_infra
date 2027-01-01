@@ -504,7 +504,9 @@ with no notice):
    exclusive lock is granted every write that began before the flip has ended, and every later
    write sees `read_only` and is refused. Reads go on. A deletion past its line sets the same state
    for good (part 11, 2.10): the move refuses a tenant for which `removalBegun` holds, asked under
-   `lockTenant`, and one whose source is `read_only` already; it never takes that state over.
+   `lockTenant`, and one whose source is `read_only` already; it never takes that state over. A
+   deletion relies on it: what it may pass over in a database that one closed for good
+   (`removalSealedSql`) it would pass over in the window of a move too.
 2. **Final round** of 2.20, up to the source's current transaction number.
 3. **Verify.** For every copied table, on both sides in parallel (four connections each): per
    bucket (`hashtextextended(<primary key as text>, 0) & (B-1)`, `B` = 64, or 1,024 above

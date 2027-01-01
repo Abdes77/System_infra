@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { type ProblemMap, problemOf } from '@erp/ui/problem';
 import { describe, expect, it } from 'vitest';
 import { CONNECTION_PROBLEMS, connectionProblem } from '../src/views/settings/connections';
-import { DOMAIN_PROBLEMS } from '../src/views/settings/domain';
+import { DOMAIN_PROBLEMS } from '../src/views/settings/domain-page';
 import { EMAIL_PROBLEMS, emailProblem, isStale } from '../src/views/settings/email/common';
 import { GROUP_PROBLEMS } from '../src/views/settings/groups';
 import { MEMBER_ORG_PROBLEMS } from '../src/views/settings/member-org';
@@ -45,6 +45,7 @@ const PAGES: Page[] = [
       ['VALIDATION:out_of_range', 'errors.out_of_range'],
       ['VALIDATION:invalid_code', 'errors.invalid_code'],
       ['VALIDATION:invalid_name', 'errors.invalid_name'],
+      ['VALIDATION:exceeds_own_rights', 'errors.exceeds_own_rights'],
       ['NOT_FOUND', 'errors.generic'],
     ],
   },
@@ -64,7 +65,9 @@ const PAGES: Page[] = [
       ['VALIDATION:user_is_already_a_member_of_this_organization', 'alreadyMember'],
       ['VALIDATION:invalid_email', 'invalidEmail'],
       ['VALIDATION:unknown_role', 'unknownRole'],
+      ['VALIDATION:portal_role', 'portalRole'],
       ['VALIDATION:self', 'self'],
+      ['VALIDATION:exceeds_own_rights', 'exceeds'],
       ['VALIDATION:rate_limited', 'generic'],
       ['VALIDATION:last_admin', 'generic'],
       ['CONFLICT', 'generic'],
@@ -102,6 +105,7 @@ const PAGES: Page[] = [
       ['VALIDATION:invalid_name', 'invalid_name'],
       ['VALIDATION:archived_group', 'archived_group'],
       ['VALIDATION:out_of_range', 'out_of_range'],
+      ['VALIDATION:exceeds_own_rights', 'exceeds_own_rights'],
       ['FORBIDDEN', 'generic'],
     ],
   },
@@ -117,6 +121,7 @@ const PAGES: Page[] = [
       ['VALIDATION:archived_org_unit', 'archived_org_unit'],
       ['VALIDATION:archived_group', 'archived_group'],
       ['VALIDATION:out_of_range', 'out_of_range'],
+      ['VALIDATION:exceeds_own_rights', 'exceeds_own_rights'],
       ['CONFLICT', 'generic'],
       ['FORBIDDEN', 'generic'],
     ],

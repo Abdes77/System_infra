@@ -28,8 +28,8 @@
     "reason": "the hosted staff API's own cron route (T12HS07a): POST to /api/internal/cron?only=staff-tasks at the configured address of the staff host (ADMIN_HOST or APP_DOMAIN, the operator's environment), https only, with the cron secret and no tenant data; the gate would refuse it, because it is the platform's own host; neither a request nor a tenant setting chooses the host; redirects are not followed"
   },
   {
-    "file": "packages/server-admin/src/restore/neon.ts",
-    "reason": "Neon API (TRST1S04, restore source): branches, endpoints and projects at the fixed vendor host console.neon.tech (or the operator's NEON_API_URL, environment) with the platform's own key, only in the Authorization header to that host; redirects are refused; no tenant setting chooses the host"
+    "file": "packages/db/src/hosts/neon-api.ts",
+    "reason": "Neon API (TRST1S04, restore source; and database projects (track TS6B)): branches, endpoints and projects at the fixed vendor host console.neon.tech (or the operator's NEON_API_URL, environment) with the platform's own key, only in the Authorization header to that host; redirects are refused; no tenant setting chooses the host"
   },
   {
     "file": "packages/server/src/adapters/fx.ts",

@@ -72,7 +72,7 @@ const DIRECT =
   /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|tenantIsOpen)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|tenantIsOpen|loadConfigInput|openQueue|hasFunds|settleFundsForDeletion|forgetPersonal)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|tenantIsOpen|loadConfigInput|openQueue|queueReader|openTenantPool|hasFunds|settleFundsForDeletion|forgetPersonal)\b/;
 
 // ---------- the source guard ----------
 
@@ -308,7 +308,7 @@ const ENTRIES: readonly Entry[] = [
     expression: "const asRequest: OpenTenant = (tenantId) => getTenantDb(tenantId, 'admin');",
     kind: 'own-change',
     reason:
-      'tenantEntry: requestRun and cancelRun (tenantRestore.preview, start, cancel) commit the tenant change with the staff id before anything of the tenant is read',
+      'tenantEntry: requestRun and cancelRun (tenantRestore.preview, start, cancel) commit the tenant change with the staff id before anything of the tenant is read; the look of a start at the log is inside that change, and its refusal is logged as the end of the run',
   },
   {
     file: 'restore/engine.ts',
@@ -333,6 +333,12 @@ const ENTRIES: readonly Entry[] = [
     expression: 'const db = getTenantDb(run.tenantId);',
     kind: 'exempt',
     reason: `swappingPhase: ${PHASE}`,
+  },
+  {
+    file: 'restore/swap.ts',
+    expression: "return await getTenantDb(run.tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `decideSwap, the run's own lock and entry, called by the phases and the end of a run: ${PHASE}`,
   },
   {
     file: 'restore/stage.ts',
@@ -420,22 +426,11 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'procedures/jobs.ts',
-    expression: 'const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId });',
+    expression:
+      'const productOpener: JobsQueueOpener = async (databaseId) => queueReader(databaseId);',
     kind: 'exempt',
     reason:
-      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; what jobs.retry and jobs.discard change in the tenant is a staff task (staff-tasks/kinds/jobs.ts)",
-  },
-  {
-    file: 'procedures/jobs.ts',
-    expression: '/** Opens the queue of one tenant database; the product opens `openQueue`',
-    kind: 'comment',
-    reason: 'a comment of the opener of the queues; opens nothing',
-  },
-  {
-    file: 'procedures/jobs.ts',
-    expression: "* product's `openQueue`; `null` restores the product opener.",
-    kind: 'comment',
-    reason: 'a comment of the test seam of the queues; opens nothing',
+      "the job queue of a whole tenant database by the reach of the database, through the functions `jobs.staff_*`, which reach the queue's tables and no tenant row; what jobs.retry and jobs.discard change in the tenant is a staff task (staff-tasks/kinds/jobs.ts)",
   },
   {
     file: 'experiments/staff-read.ts',
@@ -468,6 +463,13 @@ const ENTRIES: readonly Entry[] = [
     expression: 'getTenantDb(tenantId),',
     kind: 'logged',
     reason: `the work of payments.refunds.cancel, which cancelRefund does on this database ${TASK}`,
+  },
+  {
+    file: 'automations/queue-results.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason:
+      'queueJob of the automations part of the fleet tick (worker or cron, no staff request): asks whether an event of the job automations.results waits, and writes one, a change that logs itself',
   },
   {
     file: 'experiments/close.ts',

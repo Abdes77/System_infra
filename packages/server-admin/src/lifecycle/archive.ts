@@ -3,8 +3,8 @@
 // each database is reached by (T12H) and never drops anything. Of a database that this process does not
 // reach nothing is read and no run is claimed; the tick names it. Three parts:
 //
-//   archiveRuns     hourly (LIFECYCLE_HOURLY), on a claim per database: for each id of
-//                   `platform.databases` that is in service and reached from here, one
+//   archiveRuns     hourly (LIFECYCLE_HOURLY), on a claim per database: for each database in use
+//                   (`servedDatabaseIds`) that is reached from here, one
 //                   `platform.archive_runs` row (`queued`) per month part of the
 //                   audit log that ended more than ARCHIVE_AFTER_MONTHS ago.
 //   archiveSlice    every tick (LIFECYCLE_PER_TICK): one slice of one open run. It copies the
@@ -124,7 +124,7 @@ const AUDIT_PARENT = AUDIT_TABLES[0];
 
 /** Test seams; every one defaults to the real thing. */
 export interface ArchiveSeams {
-  /** The ids of `platform.databases`. */
+  /** The databases in use; default `platformDatabaseIds` (`servedDatabaseIds`). */
   databaseIds?: () => Promise<readonly string[]>;
   /** The tenant database ids in service; default `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;

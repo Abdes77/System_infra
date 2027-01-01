@@ -27,6 +27,7 @@ import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { intake } from './intake/index.ts';
+import { invoicing } from './invoicing.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -37,6 +38,7 @@ import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
+import { pages as ownPages } from './personal/pages.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalLinks } from './portal-links.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
@@ -80,6 +82,7 @@ export const contract = {
   screens: { ...screens, ...sharedScreens },
   domains,
   people,
+  personal: { pages: ownPages },
   notifications,
   push,
   comments,
@@ -105,6 +108,7 @@ export const contract = {
   files,
   assistantFiles,
   inbox,
+  invoicing,
   limits,
   schedule,
   knowledge,

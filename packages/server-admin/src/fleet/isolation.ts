@@ -1,6 +1,6 @@
 // The hourly isolation check (track T11D, docs/design/part-11.md section 2.22, Q11.46,
 // autobuild/steps/T11D-contract.md section 6): `probeIsolation` of `@erp/db` (T11B), as the role each
-// database is reached by (T12H), over every database of `platform.databases`, one row of
+// database is reached by (T12H), over every database in use (`servedDatabaseIds`), one row of
 // `platform.isolation_checks` per run, and `isolation_defect` evaluated for those databases at once, so
 // a defect opens its alert in the same run.
 //
@@ -18,6 +18,7 @@ import { newId } from '@erp/db/id';
 import { ISOLATION_DEFECT_RULE } from './alert-rules.ts';
 import { type AlertDeps, evaluateRules } from './alerts.ts';
 import { databaseCursor, giveBackSlot, releaseLease, takeLease } from './cursors.ts';
+import { servedDatabaseIds } from './databases.ts';
 import {
   type FleetPart,
   type FleetPartReport,
@@ -59,7 +60,7 @@ export interface IsolationCheck {
 
 export interface RunIsolationCheckOptions {
   now: Date;
-  /** Default: every id of `platform.databases`. */
+  /** Default: the databases in use (`servedDatabaseIds`). */
   databaseIds?: string[];
   /** Default `fleet`. */
   cursorPrefix?: string;
@@ -106,14 +107,6 @@ async function probeOne(probe: typeof probeIsolation, id: string): Promise<Isola
   } catch (error) {
     return { id, relations: 0, defects: [], error: codeOf(fleetErrorCode(error)) };
   }
-}
-
-/** The databases the check is about: every id of the registry. */
-export async function isolationDatabaseIds(): Promise<string[]> {
-  const rows = await authDb('admin').query<{ id: string }>(
-    'select id from platform.databases order by id',
-  );
-  return rows.map((r) => r.id);
 }
 
 /** Runs `fn` as the one check of `prefix`, or throws `IsolationRunningError`. */
@@ -181,7 +174,7 @@ export function runIsolationCheck(opts: RunIsolationCheckOptions): Promise<Isola
   const probe = opts.probe ?? seam?.probe ?? probeIsolation;
   const deps = opts.deps ?? seam?.deps;
   return underLease(opts.cursorPrefix ?? seam?.cursorPrefix ?? 'fleet', opts.now, async () => {
-    const ids = opts.databaseIds ?? seam?.databaseIds ?? (await isolationDatabaseIds());
+    const ids = opts.databaseIds ?? seam?.databaseIds ?? (await servedDatabaseIds());
     const { check, all } = await checkDatabases(ids, { now: opts.now, probe, deps });
     return { ...check, ok: check.ok && !all.some(isOff), databases: all };
   });
@@ -223,7 +216,7 @@ export function isolationPart(deps: IsolationPartDeps = {}): FleetPart {
       const reachOf = deps.reachOf ?? (own.probe && own.databaseIds ? EVERY_REACHED : undefined);
       const name = `${ctx.cursorPrefix}.isolation`;
       const hour = hourOf(ctx.now);
-      const ids = own.databaseIds ?? (await isolationDatabaseIds());
+      const ids = own.databaseIds ?? (await servedDatabaseIds());
       const due = await databasesDue(name, hour, ids, { reachOf, leftOut: ctx.leftOut });
       if (due.length === 0) return { ran: false, units: 0 };
       if (ctx.left() < ISOLATION_MIN_LEFT_MS) {

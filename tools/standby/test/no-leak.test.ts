@@ -77,6 +77,7 @@ function env(
     SWITCH_CLIENT_PLATFORM_DATABASE_URL: url('erp_client', 3, 'sp'),
     SWITCH_ADMIN_SECRET: `sw-${MARKER}`,
     VERCEL_TOKEN: `vt-${MARKER}`,
+    DATABASE_DISPATCH_SECRET_KEYS: `k2:${MARKER}`,
     ...overrides,
   };
 }

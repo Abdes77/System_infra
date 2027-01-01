@@ -48,7 +48,7 @@ const parts = vi.hoisted(() => ({
 }));
 vi.mock('@erp/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@erp/db')>()),
-  datedPartsDatabaseIds: () => parts.configured,
+  datedPartsDatabaseIds: async () => parts.configured,
   datedPartsStatus: async (id: string) => parts.rows.get(id) ?? [],
 }));
 
@@ -190,6 +190,9 @@ describe('the rules of the data lifecycle', () => {
         ['deletion_advertising', 'warning', 'tenant', 3600],
         ['deletion_stuck', 'warning', 'tenant', 3600],
         ['deletion_undone', 'critical', 'tenant', 3600],
+        ['restore_source_refused', 'critical', 'tenant', 300],
+        ['billing_closed_charged', 'critical', 'tenant', 300],
+        ['billing_end_left', 'warning', 'tenant', 3600],
       ],
     );
   });
@@ -445,14 +448,14 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these ten rules after those of T11D (five),
+    // The default `rules` part of the fleet tick runs these fourteen rules after those of T11D (five),
     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
-    // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing
-    // figures of track TAB2, the foreign advertising account of track TADH, the two of the
-    // advertising money (track TADY), and the three of the reach of the staff side (T12HS04b). Five of
-    // these 31 have a claim per database (T12HS04c) and none here: they are not about tenants, which
-    // this tick is limited to.
+    // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the
+    // staff without an authenticator (keeper repairs 16), the missing figures of track TAB2, the foreign
+    // advertising account of track TADH, the two of the advertising money (track TADY), and the three
+    // of the reach of the staff side (T12HS04b). Five of these 35 have a claim per database (T12HS04c)
+    // and none here: they are not about tenants, which this tick is limited to.
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,
@@ -460,7 +463,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(26);
+    expect(report?.units).toBe(30);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
@@ -554,9 +557,13 @@ describe('the rules of the data lifecycle', () => {
     const running = await closed(100);
     await operation(running, 'delete', 'running');
 
+    // Served by another region: it gets no automatic deletion, whoever could be told (TS7B-F4).
+    const far = await closed(100);
+    await sql(`update platform.tenants set region = 'na' where id = $1`, [far]);
+
     const tenantIds = [
       ...[untold, early, noKey, told, longer, active],
-      ...[held, asked, noticed, waiting, running],
+      ...[held, asked, noticed, waiting, running, far],
     ];
     const conditions = await DELETION_UNTOLD_RULE.evaluate({ now: NOW, tenantIds });
     expect(conditions.map((c) => c.subjectId)).toEqual([untold, waiting].sort());

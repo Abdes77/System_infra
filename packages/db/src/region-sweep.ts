@@ -25,7 +25,9 @@ import {
   knownDatabaseRegion,
   listDatabases,
   tenantDatabaseIds,
+  unlistedRegion,
 } from './registry.ts';
+import type { CheckedKind } from './role-check.ts';
 import { scrubUrlText } from './url-scrub.ts';
 
 export interface SweepLocalTenantsOptions {
@@ -85,8 +87,8 @@ export function errorFields(error: unknown): { code?: string; message: string } 
 }
 
 /**
- * Whether `APP_REGION` is unfit: such a process serves no database, and one line says why (for the
- * lists of this package).
+ * Whether `APP_REGION` is unfit: such a process serves no database, and one line says why. For the
+ * lists of this package (queue.ts).
  */
 export function servesNone(env?: Env): boolean {
   const problem = appRegionProblem(env);
@@ -145,15 +147,21 @@ function servedByMemory(
   });
 }
 
-/** Whether this deployment serves `databaseId`, which its environment names. */
+/**
+ * Whether this deployment serves `databaseId`, which its environment names. An id no list names is
+ * the control plane's own (TS7BS12) unless its row says another region: a retired database whose
+ * queue only a dispatch URL still names (finding TS7B-F5). A regional deployment serves none of
+ * them, a retired one of its own region neither.
+ */
 async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<boolean> {
   try {
     return servingRegion(await databaseRegion(databaseId, role, env)) === appRegion(env);
   } catch (error) {
-    // Without a row it belongs to the control plane's deployment (TS7BS12).
-    if (error instanceof UnknownDatabaseError) return !isRegionalDeployment(env);
-    throw error;
+    if (!(error instanceof UnknownDatabaseError)) throw error;
   }
+  if (isRegionalDeployment(env)) return false;
+  const region = await unlistedRegion(databaseId, role, env);
+  return region === undefined || servingRegion(region) === appRegion(env);
 }
 
 /**
@@ -183,41 +191,27 @@ async function keepServed(ids: readonly string[], role: DbRole, env?: Env): Prom
   return served;
 }
 
-/** For a caller that must come to an end: how long the list may take, and why it was not read. */
-export interface ListWait {
-  /** After it the list counts as one that cannot be read, with a NoAnswerError. Default: no limit. */
-  limitMs?: number;
-  onListFailed?: (error: unknown) => void;
-}
-
-const waited = <T>({ limitMs }: ListWait, read: Promise<T>): Promise<T> =>
-  limitMs === undefined ? read : answerWithin(limitMs, read);
-
 /**
  * Those of `ids`, database ids the environment names, that this deployment's region serves, in
  * their order; when the list of `role` cannot be read (`listFailed`) those known to be its own
  * without it (`servedByMemory`), none when `APP_REGION` is unfit. For the lists of this package
- * (queue.ts, role-safety.ts). `keepUndecided` is the role check's: with an unreadable list the
- * control plane also checks the role on a database nothing is known of, so that a database that is
- * its own is never used unchecked.
+ * (queue.ts).
  */
 export async function servedIds(
   ids: readonly string[],
   role: DbRole,
   env?: Env,
-  opts: { keepUndecided?: boolean } & ListWait = {},
 ): Promise<string[]> {
   if (servesNone(env)) return [];
   try {
-    return await waited(opts, keepServed(ids, role, env));
+    return await keepServed(ids, role, env);
   } catch (error) {
-    opts.onListFailed?.(error);
     listFailed(role, error);
-    return servedByMemory(ids, role, error, env, opts.keepUndecided);
+    return servedByMemory(ids, role, error, env);
   }
 }
 
-export interface LocalDatabaseIdsOptions extends ListWait {
+export interface LocalDatabaseIdsOptions {
   /** Default: the process role; every role but the staff side's gets only the databases of its region. */
   role?: DbRole;
   env?: Env;
@@ -240,6 +234,49 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
   const role = opts.role ?? currentDbRole();
   const { env } = opts;
   if (isStaffSide(role)) return tenantDatabaseIds({ role, env });
+  return servedRegistryIds(role, env);
+}
+
+/** For a caller that must come to an end: how long the list may take, and why it was not read. */
+export interface ListWait {
+  /** After it the list counts as one that cannot be read, with a NoAnswerError. Default: no limit. */
+  limitMs?: number;
+  onListFailed?: (error: unknown) => void;
+}
+
+const waited = <T>({ limitMs }: ListWait, read: Promise<T>): Promise<T> =>
+  limitMs === undefined ? read : answerWithin(limitMs, read);
+
+/**
+ * The databases whose login role the role check looks at (role-safety.ts): `localDatabaseIds`, but
+ * with an unreadable list the control plane keeps every id its environment names and knows nothing
+ * of (`servedByMemory`), so that a database that is its own is never used unchecked; and as
+ * `admin` or `ops`, whose databases of the environment are all checked anyway, a credential that does not
+ * open or a list that cannot be read is one line too: neither may keep the staff side from starting.
+ * What a list that did not come in time means is the caller's to say (`wait`).
+ */
+export async function roleCheckIds(
+  role: CheckedKind,
+  env: Env,
+  wait: ListWait = {},
+): Promise<string[]> {
+  if (!isStaffSide(role)) return servedRegistryIds(role, env, { undecided: true, ...wait });
+  try {
+    const onUnopened = (id: string): void => credentialUnopened(role, id);
+    return await waited(wait, tenantDatabaseIds({ role, env, onUnopened }));
+  } catch (error) {
+    wait.onListFailed?.(error);
+    listFailed(role, error);
+    return configuredDatabaseIds(env, role);
+  }
+}
+
+/** `localDatabaseIds` of a role that is split by region; `undecided` as for `servedByMemory`. */
+async function servedRegistryIds(
+  role: DbRole,
+  env?: Env,
+  { undecided, ...wait }: { undecided?: boolean } & ListWait = {},
+): Promise<string[]> {
   if (servesNone(env)) return [];
   const own = configuredDatabaseIds(env, role);
   const onUnopened = (id: string): void => credentialUnopened(role, id);
@@ -254,10 +291,10 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
     return [...ids].sort();
   };
   try {
-    return await waited(opts, read());
+    return await waited(wait, read());
   } catch (error) {
-    opts.onListFailed?.(error);
+    wait.onListFailed?.(error);
     listFailed(role, error);
-    return servedByMemory(own, role, error, env).sort();
+    return servedByMemory(own, role, error, env, undecided).sort();
   }
 }

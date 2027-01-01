@@ -322,4 +322,36 @@ describe('signin_rule_unmet', () => {
       ended: { found: 0, unread: false },
     });
   });
+
+  it('a database in use without a credential is looked at: its workspace is unread, so "none" is not said', async () => {
+    const away = `signin_away_${SUFFIX}`;
+    const { tenantId } = await createTestTenant();
+    await sql(
+      `insert into platform.databases (id, region, kind, host, state, accepts_new)
+       values ($1, 'eu', 'shared', 'local', 'active', false)`,
+      [away],
+    );
+    try {
+      await sql('update platform.tenants set database_id = $2 where id = $1::uuid', [
+        tenantId,
+        away,
+      ]);
+      const looked: string[] = [];
+      const evaluate = signinRuleUnmetRule({
+        deployed: async () => ['password'],
+        // The rule's own list of databases; of its workspaces only the one of this case.
+        tenants: async (id, after) => {
+          looked.push(id);
+          return id === away && after === null ? [tenantId] : [];
+        },
+        cursor: cursor(),
+        budgetMs: 60_000,
+      }).evaluate({ now: NOW });
+      await expect(evaluate).rejects.toThrow(/not every workspace/);
+      expect(looked).toContain(away);
+    } finally {
+      await sql(`update platform.tenants set database_id = 'main' where id = $1::uuid`, [tenantId]);
+      await sql('delete from platform.databases where id = $1', [away]);
+    }
+  });
 });

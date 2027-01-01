@@ -72,6 +72,10 @@
       "title": "People cannot sign in: a saved sign-in rule cannot be met",
       "body": "At least {{count}} workspaces have a saved sign-in rule that asks for a way to sign in, or a second factor, that the client app does not offer now. The rule stays in force, so people of these workspaces cannot sign in. Run pnpm signin:rules with the client project's list of methods to see which workspaces they are, then put the method back or loosen the rule with the workspace, as docs/RUNBOOK.md says."
     },
+    "staff_not_enrolled": {
+      "title": "A staff member has no authenticator",
+      "body": "The staff member {{staffId}} has had no authenticator for more than a day. Until one is set up, whoever reads that person's mail can sign in as them and set one up; three days after they were added this stops by itself. The page Users of the admin app shows who it is. Ask the person to sign in and set it up, open the setup again there if the three days are over, or disable the account."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
@@ -92,9 +96,17 @@
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
     },
+    "rollout_starter_gone": {
+      "title": "An upgrade in waves stopped: its person is no longer staff",
+      "body": "Rollout {{rolloutId}} stopped because the staff member it runs for was disabled or may not run upgrades any more. No more tenants are upgraded until you act. Open the rollout in the admin app: whoever resumes it is the person it runs for from then on, or cancel it."
+    },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
       "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored: put the file back and ask for the deletion again, or, when it is lost for good, ask with a written reason and the number of lost files (acceptLostFiles). The operation's progress says how many are missing (documentFilesMissing) and altered (documentFilesAltered), of how many (documentFilesInAll); when all are missing, the file storage set up here is most likely the wrong one. no_file_store: the file storage is not set up; set it up and ask again. documents_incomplete: posted documents changed while they were being kept, or a finished file is not what was written; ask again. With these four nothing was deleted, unless the operation shows removalStartedAt; the steps are in docs/RUNBOOK.md, \"Posted documents of a deleted tenant\". snapshot_live_refused: what an export opened as its copy of the database is a live database; check the Neon projects in the settings. Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
+    },
+    "restore_source_refused": {
+      "title": "A restore named a copy that is not its own",
+      "body": "Restore run {{runId}} of tenant {{tenantId}} holds a reference to a database copy that it did not make. Nothing was read from that copy and nothing of it was deleted. The program never writes such a reference, so somebody or something changed the row of the run. Do not start the restore again. Look at who wrote to the platform database, and at the run's own copy, which may still be there. What to do: docs/RUNBOOK.md, \"A restore that names a copy that is not its own\". The alert closes by itself 7 days after the run ended."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",
@@ -151,6 +163,14 @@
     "database_unreached": {
       "title": "No staff host reaches database {{databaseId}}",
       "body": "No host of the staff side has reported lately that it reaches tenant database {{databaseId}}. Its deletions, exports, upgrades and other staff work wait until one does. What the host that looked last found: {{reason}}. missing: the role erp_ops or the record of its rights is not in the database. unsafe: the role or the login of its address is not the plain erp_ops. incomplete: erp_ops lacks a right or has one too many; run pnpm db:migrate for the database. no_credential: this host has no working address of erp_ops for the database; set the OPS_* addresses. other_database: an address leads to another database. no_answer: the database did not answer. asleep: the database slept and has not been looked at since. not_noted: that host reaches the database but could not report it; check the platform address among its OPS_* settings. The alert closes by itself when a host reaches the database again."
+    },
+    "billing_closed_charged": {
+      "title": "A closed workspace is still charged",
+      "body": "Tenant {{tenantId}} is closed, but its subscriptions at Stripe that go on being charged number {{subscriptions}}. The customer pays for a workspace nobody can open and cannot stop it. Set the subscription in Stripe to end with its period. What to do: docs/RUNBOOK.md, \"A closed workspace is still charged\"."
+    },
+    "billing_end_left": {
+      "title": "An open workspace is about to lose its subscription",
+      "body": "Tenant {{tenantId}} is open, but the end that a closing set on its subscription at Stripe could not be taken back for more than two hours. The system tries again every hour. If it stays, the subscription ends with its period. What to do: docs/RUNBOOK.md, \"An opened workspace whose subscription still ends\"."
     }
   },
   "reasons": {
