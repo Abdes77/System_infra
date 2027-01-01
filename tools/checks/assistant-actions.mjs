@@ -72,6 +72,8 @@ const NEVER_REACTS = {
   'packages/server/src/jobs/record-jobs.ts': ['record.deleted'],
   // Empties a deleted record out of the outcomes of the websites (TWS1); as above.
   'packages/server/src/sites/jobs.ts': ['record.deleted'],
+  // Empties a deleted record out of what strangers sent to the websites (TWS8); as above.
+  'packages/server/src/sites/entries/clean-job.ts': ['record.deleted'],
   // Write computed values and totals, which nobody is told of, without a version or a record event.
   'packages/server/src/jobs/formula-recompute.ts': ['formula.values.changed', 'record.*'],
   'packages/server/src/jobs/totals-check.ts': [],
