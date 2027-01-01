@@ -219,11 +219,20 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
   site_approvals: 'tenant_id id site_id version_id sha256 decision purpose feedback user_id at',
+  site_consents:
+    'tenant_id id site_id visitor_id at basis statistics marketing wording language country',
+  site_days: 'tenant_id site_id day version_id page_key kind ref n',
   site_flags: 'tenant_id id site_id version_id codes source at',
   site_images: 'tenant_id id site_id sha256 width height sizes source source_url created_at',
   site_outcomes:
     'tenant_id id site_id version_id page_key section_id via source_id kind at visitor_id type_id record_id lead_type_id lead_record_id amount_minor currency landing consent state customer_at customer_minor customer_currency',
+  site_steps:
+    'tenant_id id kind source_id subject_id site_id visitor_id visit_id version_id at amount_minor currency',
   site_versions: 'tenant_id id site_id number origin doc sha256 based_on created_at created_by',
+  site_visitors:
+    'tenant_id id site_id basis scripted marketing landing referrer_host landed_at country stage skipped created_at',
+  site_visits:
+    'tenant_id id site_id visitor_id started_at ended_at pages first_page version_id landing_page landing counted utm platform channel referrer_host outcome',
   sites:
     'tenant_id id name status live_approval_id previous_approval_id stopped_code rev created_at updated_at created_by updated_by',
   sso_connections:
@@ -292,6 +301,7 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
   { table: 'schedule_calendly', column: 'signing_box', reason: 'sealed signing key' },
   { table: 'scim_tokens', column: 'token_hash', reason: 'hash of a directory token' },
   { table: 'script_invocations', column: 'token_hash', reason: 'hash of the token of a run' },
+  { table: 'site_visitors', column: 'token_hash', reason: 'hash of the token of a visitor' },
   { table: 'sso_connections', column: 'oidc_client_secret', reason: 'sealed client secret' },
   { table: 'sso_link_codes', column: 'code_hash', reason: 'hash of a one-time code' },
   { table: 'webhook_endpoints', column: 'secret_box', reason: 'sealed signing secrets' },

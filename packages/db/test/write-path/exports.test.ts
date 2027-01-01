@@ -1,6 +1,7 @@
 // One way to change tenant data (docs/contracts/tenancy.md §5.1): `commitChange` is the only
 // export of @erp/db that leads to a writable tenant transaction for a caller's code; beside it the
-// outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements,
+// outbox-only transactions (`markEventDone`, `settleEvents`, `failEvent`) run fixed statements, as
+// does `insertBeacon`, which adds page views of websites to one working table,
 // and `writeEvent`, `writeAuditEntry`, `writePointer` and `recordEventDone` only add statements to a transaction
 // the caller already holds. The test lists what the package exports and scans its source, so a
 // new export or a second place that opens a transaction fails.
@@ -119,6 +120,10 @@ const ENTRY_FUNCTIONS = [
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
   'hostChanges',
+  // TWS3S02 (Q45.305, tenancy.md 5.1): page views of websites, one constant insert into
+  // `tenant.site_beacons` in a transaction of its own, without audit row and event; it takes rows
+  // and answers a number: no callback, and no transaction handed out.
+  'insertBeacon',
   // TS7AS08 (part 31, 2.10): a pure check of an error the driver raised (a refused or lost
   // connection, not one inside a started transaction); it reaches no database.
   'isDbUnavailable',
@@ -505,6 +510,13 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(writable).toEqual(['tenant-db.ts']);
     const callers = files.filter((f) => /runWriteTransaction/.test(source(f))).sort();
     expect(callers).toEqual(['tenant-db.ts', 'write-path.ts']);
+    // Inside write-path.ts: `commitChange`, `runOutboxTransaction` and, with one constant statement,
+    // `insertBeacon` (TWS3S02).
+    const opened = source('write-path.ts').match(/\brunWriteTransaction(?:<[^>]*>)?\(.*/g) ?? [];
+    expect(opened).toHaveLength(3);
+    expect(opened.filter((line) => line.includes('(db, fn)'))).toHaveLength(1);
+    const beacons = files.filter((f) => /\binto\s+tenant\.site_beacons\b/.test(source(f)));
+    expect(beacons).toEqual(['site-beacons.ts']);
     const outboxCallers = files.filter((f) => /runOutboxTransaction/.test(source(f))).sort();
     expect(outboxCallers).toEqual(['outbox.ts', 'write-path.ts']);
     expect(Object.keys(tenantDb)).toContain('runWriteTransaction');

@@ -87,6 +87,8 @@ const MOVE_NOTES = ['record_type_move_dirty'];
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
 /** The hashes of private links to a website's version (TWS1, `transient`): left out too. */
 const PREVIEWS = ['site_previews'];
+/** Page views not yet made visits of (TWS3, `transient`): working rows of at most 25 hours. */
+const BEACONS = ['site_beacons'];
 /** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
 const SPEAKERS_OWN = ['voice_recordings'];
 /** Who has a personal layer (part 47): the archive tells nobody of a colleague's. */
@@ -447,6 +449,7 @@ describe('tenant export and deletion', () => {
       ...SPEAKERS_OWN,
       ...MEMBERS_OWN,
       ...PREVIEWS,
+      ...BEACONS,
       UNUSED[layout],
     ];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);

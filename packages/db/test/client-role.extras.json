@@ -320,5 +320,11 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.site_previews",
   "SELECT, INSERT, UPDATE, DELETE on tenant.site_outcomes",
   "SELECT, INSERT, UPDATE, DELETE on tenant.site_images",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.site_flags"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_flags",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_visitors",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_consents",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_beacons",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_visits",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_days",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.site_steps"
 ]
