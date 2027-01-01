@@ -46,6 +46,19 @@ export const inFourteenDays = (at: Date | null): boolean =>
 const minus = (columns: string[]): string =>
   columns.map((c) => `${c} = ${c} - make_interval(secs => $2::float8)`).join(', ');
 
+/** A subscription as Stripe says it, `days` later: each of its times lies that much further back. */
+export function subscriptionAged(said: unknown, days: number): void {
+  const sub = said as Record<string, unknown> & Pick<Held, 'items'>;
+  const seconds = Math.round(days * 86_400);
+  for (const at of ['cancel_at', 'canceled_at', 'ended_at', 'trial_start', 'trial_end']) {
+    if (typeof sub[at] === 'number') sub[at] -= seconds;
+  }
+  for (const item of sub.items.data) {
+    item.current_period_start -= seconds;
+    item.current_period_end -= seconds;
+  }
+}
+
 /** `days` go by for a workspace: everything known of it, here and at the stand-in, lies that much further back. */
 export async function daysPass(
   rig: BillingRig,
@@ -82,13 +95,7 @@ export async function daysPass(
   for (const id of ids) {
     const sub = rig.mock.state.subscriptions.get(id) as Record<string, unknown> | undefined;
     if (!sub) continue;
-    for (const at of ['cancel_at', 'canceled_at', 'ended_at', 'trial_start', 'trial_end']) {
-      if (typeof sub[at] === 'number') sub[at] -= seconds;
-    }
-    for (const item of atStripe(rig, id).items.data) {
-      item.current_period_start -= seconds;
-      item.current_period_end -= seconds;
-    }
+    subscriptionAged(sub, days);
   }
   for (const invoice of rig.mock.state.invoices.values()) {
     if (!ids.includes(subscriptionOfInvoice(invoice as never) ?? '')) continue;

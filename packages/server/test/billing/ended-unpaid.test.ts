@@ -34,6 +34,7 @@ import {
   inFourteenDays,
   rowOf,
   stateOf,
+  subscriptionAged,
 } from './ended-support.ts';
 import {
   type BillingRig,
@@ -88,6 +89,14 @@ async function givenUp({ old = true } = {}) {
   });
   expect(await clockOf(t.tenantId)).toBeNull();
   expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+  // The days pass for an event that is told later, or again, as well: Stripe repeats it with the times it
+  // had. Unmoved, it would say that the subscription ended now.
+  const made: ReturnType<typeof buildEvent>[] = [];
+  const event = (type: string) => {
+    const one = buildEvent(type, sub);
+    made.push(one);
+    return one;
+  };
   return {
     tenantId: t.tenantId,
     email: t.ownerEmail,
@@ -98,13 +107,16 @@ async function givenUp({ old = true } = {}) {
     ends: (mark: { cancel_at_period_end?: boolean; cancel_at?: number } = {}) => {
       const at = Math.floor(Date.now() / 1000);
       Object.assign(sub, { status: 'canceled', canceled_at: at, ended_at: at, ...mark });
-      return buildEvent('customer.subscription.deleted', sub);
+      return event('customer.subscription.deleted');
     },
     /** The subscription at Stripe, changed there; nothing is told. */
     atStripe: (change: Record<string, unknown>) => void Object.assign(sub, change),
     /** `customer.subscription.updated`, an event of its own each time. */
-    updated: () => buildEvent('customer.subscription.updated', sub),
-    passes: (days: number) => daysPass(rig, t.tenantId, ids, days),
+    updated: () => event('customer.subscription.updated'),
+    passes: async (days: number) => {
+      await daysPass(rig, t.tenantId, ids, days);
+      for (const one of made) subscriptionAged(one.data.object, days);
+    },
   };
 }
 
