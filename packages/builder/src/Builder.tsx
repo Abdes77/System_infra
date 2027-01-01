@@ -12,12 +12,16 @@ import { useAssist } from './assist/entry.tsx';
 import { BuilderProvider } from './context.tsx';
 import { IssueText } from './datasource-editor/IssueText.tsx';
 import { FormulaToolsProvider } from './formulas/tools.tsx';
+import { rolePickerRoles } from './portal-notes.tsx';
 import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.tsx';
-import { rolesOf } from './roles-editor/model.ts';
+import { builderRegistry } from './print/registry.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
 import { objectName, publishIssueText, useDraftStore } from './store.ts';
 import { themeColorsOf } from './theme-editor/model.ts';
+import { DraftProblems, otherDraftIssues } from './workflow-editor/DraftProblems.tsx';
+import { PublishRefusal } from './workflow-editor/PublishRefusal.tsx';
+import { isPublishRefusal } from './workflow-editor/right-words.ts';
 
 export interface BuilderProps {
   api: BuilderApi;
@@ -61,10 +65,19 @@ export function Builder({
       (id) => objectName(objects, id, i18n.language),
     ),
   );
+  // The given blocks and the inner blocks of a template, for the editors and the preview.
+  const blocks = useMemo(() => builderRegistry(registry, features), [registry, features]);
   const [pageId, setPageId] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState('');
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');
   const [previewing, setPreviewing] = useState(false);
+  const [openWorkflowId, setOpenWorkflowId] = useState<string | null>(null);
+  const openWorkflow = (id: string | null) => {
+    setOpenWorkflowId(id);
+    if (id === null) return;
+    setSectionKey('workflows');
+    setPreviewing(false);
+  };
   const previewApi = useMemo(
     () => givenPreviewApi ?? previewApiFor?.({}),
     [givenPreviewApi, previewApiFor],
@@ -98,13 +111,12 @@ export function Builder({
   );
   const section = shown.find((s) => s.key === sectionKey) ?? shown[0];
   // The draft's roles, for "View as" in the preview.
-  const draftRoles = useMemo(
-    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
-    [store.objects],
-  );
+  const draftRoles = useMemo(() => rolePickerRoles(store.objects), [store.objects]);
   // The colours of the draft's theme, for the preview.
   const themeColors = useMemo(() => themeColorsOf(store.objects), [store.objects]);
   const publishes = state ? mayPublish(state.grants) : false;
+  // The problems of workflows are said by name in their own list.
+  const otherIssues = otherDraftIssues(state?.issues ?? [], store.objects);
   const blocked = store.invalid.size > 0;
   const canPublish =
     state?.open === true && !store.saving && !blocked && (state?.issues.length ?? 0) === 0;
@@ -131,6 +143,8 @@ export function Builder({
   // replace what the proposal changes on that page, and nobody publishes past what they read.
   const proposed = assist.proposal !== null;
   const inPreview = previewing && !proposed;
+  // Then what the section says of a refusal itself is not seen, so the builder says it.
+  const sectionAway = previewing || proposed;
 
   if (store.status === 'loading') {
     return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
@@ -149,15 +163,19 @@ export function Builder({
         store,
         api,
         source: own,
-        registry,
+        registry: blocks,
         previewApi,
         features,
         pageId,
         setPageId,
+        openWorkflowId,
+        openWorkflow,
         newBlockType,
         setNewBlockType,
         keyPrefix: own.keyPrefix,
         viewsNote,
+        locked: proposed,
+        errorSaid: assist.saysError,
       }}
     >
       <FormulaToolsProvider>
@@ -228,7 +246,14 @@ export function Builder({
             </nav>
           ) : null}
 
-          {store.error && !assist.saysError ? (
+          {section?.key === 'versions' && !sectionAway ? null : (
+            <PublishRefusal refused={store.refused} />
+          )}
+          {store.error &&
+          !assist.saysError &&
+          (sectionAway ||
+            section?.key !== 'workflows' ||
+            isPublishRefusal(store.refused, store.objects)) ? (
             <p role="alert" data-slot="builder-error" className="text-sm text-destructive">
               {store.error}
             </p>
@@ -238,11 +263,12 @@ export function Builder({
               {t('invalidSettings')}
             </p>
           ) : null}
-          {state.issues.length > 0 ? (
+          <DraftProblems />
+          {otherIssues.length > 0 ? (
             <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
               <p className="m-0 font-medium">{t('issuesTitle')}</p>
               <ul className="m-0 list-disc ps-5">
-                {state.issues.map((i) => (
+                {otherIssues.map((i) => (
                   <li key={`${i.path}:${i.code}`}>
                     <IssueText issue={i} objects={store.objects} />
                   </li>
@@ -258,7 +284,7 @@ export function Builder({
               api={previewApi}
               apiFor={previewApiFor}
               canGoLive={publishes}
-              registry={registry}
+              registry={blocks}
               pageId={pageId}
               rev={state.rev}
               features={features}

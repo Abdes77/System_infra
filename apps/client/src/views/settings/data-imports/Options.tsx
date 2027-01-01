@@ -4,12 +4,12 @@
 import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES } from '@erp/money';
 import { Label } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { errorCode, queryClient } from '../../../api';
 import type { OwnWork } from '../../../own-api';
 import { contextQuery } from '../currencies/queries';
-import { SELECT_CLASS } from '../parts/controls';
 import { countryOptions, currencyOptions, type Option, timeZoneOptions } from '../parts/countries';
 import { FormDrawer } from '../parts/FormDrawer';
 import { type Options, type Project, projectKey } from './queries';

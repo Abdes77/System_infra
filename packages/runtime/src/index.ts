@@ -50,6 +50,7 @@ export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
 export * from './offline-app/index.ts';
+export { type OwnPageEntry, ownPageHref, ownPageIdOf, withOwnPages } from './personal/pages.ts';
 export * from './print/index.ts';
 /** Draws a screen of the assistant, showing only; its code is loaded with the first one drawn. */
 export const AnswerScreen = lazy(() => import('./render/AnswerScreen.tsx'));
@@ -74,6 +75,7 @@ export { ModalHost } from './render/ModalHost.tsx';
 export { initialVars } from './render/OpenPageProvider.tsx';
 export { PageNotFound, PageView, type PageViewProps } from './render/PageView.tsx';
 export { actionTargets, openablePages } from './render/reach.ts';
+export { type RecordPage, type RecordPageSource, recordPageOf } from './render/record-page.ts';
 /** "Share" beside a screen of the assistant, with its form; loaded with the first one drawn. */
 export const ShareScreen = lazy(() => import('./share/ShareScreen.tsx'));
 

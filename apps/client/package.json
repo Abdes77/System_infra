@@ -21,6 +21,7 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",

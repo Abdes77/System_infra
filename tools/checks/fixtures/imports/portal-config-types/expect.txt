@@ -1,0 +1,1 @@
+apps/portal/src/index.ts -> packages/config/src/design/schema.ts: portal-config-types

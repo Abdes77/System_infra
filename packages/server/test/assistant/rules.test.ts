@@ -314,6 +314,14 @@ describe('the grounds of the rows of files and inbox', () => {
     expect(groundsOf('inbox.leads.list', { items, nextCursor: cursor(R3) })).toBe('overflow');
     expect(groundsOf('inbox.leads.list', { items: [], nextCursor: cursor(R3) })).toBe('overflow');
     expect(groundsOf('inbox.leads.list', { items: [], nextCursor: null })).toEqual({});
+    // A suggestion names both its leads.
+    const pair = {
+      leads: [
+        { typeId: A, id: R1 },
+        { typeId: A, id: R3 },
+      ],
+    };
+    expect(groundsOf('inbox.leads.suggestions.list', { items: [pair] })).toEqual({ [A]: [R1, R3] });
   });
 
   // Messages name their conversation without its type, a call's path and a sent message can hold
@@ -321,6 +329,7 @@ describe('the grounds of the rows of files and inbox', () => {
   it('are overflow where the output does not name every record', () => {
     for (const path of [
       'inbox.messages.list',
+      'inbox.leads.assessment.get',
       'inbox.leads.timeline',
       'connections.calls',
       'emailLog.list',
@@ -364,6 +373,8 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       'importSchedules.list',
       'inbox.conversations.replyOptions',
       'money.numbering.list',
+      'personal.pages.get',
+      'personal.pages.list',
       'screens.check',
       'screens.sharedList',
       'webhooks.deliveries',
@@ -418,6 +429,8 @@ describe('the rows whose second call does more than the first', () => {
       'inbox.channels.verify',
       'inbox.conversations.release',
       'inbox.conversations.takeOver',
+      // costs AI tokens, and counts against the day
+      'inbox.leads.assessNow',
       'inbox.leads.markRead',
       'inbox.messages.retry',
       'inbox.test.receive',
@@ -499,6 +512,17 @@ describe('the rows whose second call does more than the first', () => {
     }
     expect(ruleOf('payments.account.disconnect')?.class).toBe('always');
     expect(ruleOf('knowledge.profile.update')?.class).toBe('always');
+  });
+
+  // No card can show whether two leads are one person, and a merge is not undone.
+  it('leave the merging of leads to people', () => {
+    for (const path of ['inbox.leads.merge', 'inbox.leads.suggestions.accept']) {
+      expect(ruleOf(path), path).toEqual({
+        class: 'never',
+        why: 'It joins two customers for good; no card here can show whether they are one person.',
+      });
+    }
+    expect(ruleOf('inbox.leads.suggestions.dismiss')?.class).toBe('always');
   });
 
   // The handler refuses a report's file (`report_not_attachable`).

@@ -67,6 +67,7 @@ import {
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
 import {
+  authenticatorNotice,
   gateSession,
   guardBodies,
   guardPasskey,
@@ -94,7 +95,7 @@ import { deployedMethods } from './signin-methods.ts';
 // A cycle (./signin-providers.ts reads LOCAL_ENVS of this file): both sides read the other's
 // exports only inside functions, never while the modules load.
 import { oauthProviders } from './signin-providers.ts';
-import { widenTwoFactorAfter } from './two-factor.ts';
+import { settlingTwoFactor, widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
 import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
 
@@ -993,7 +994,21 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       }),
       billingPlugin(deps.billing),
       // Design 2.10: the authenticator; its sign-in challenge also runs after the emailed code.
-      widenTwoFactorAfter(twoFactor({ issuer: 'ERP', allowPasswordless: true }), SIGN_IN_CODE_PATH),
+      // Its mark on the person follows the authenticator whatever fails (`settlingTwoFactor`).
+      settlingTwoFactor(
+        widenTwoFactorAfter(
+          twoFactor({ issuer: 'ERP', allowPasswordless: true }),
+          SIGN_IN_CODE_PATH,
+        ),
+        (ctx: SecondFactorHookContext) =>
+          authenticatorNotice(
+            ctx,
+            ctx.context?.session?.user?.email,
+            'authenticator-removed',
+            sendNotice,
+            tenantOf,
+          ),
+      ),
       // Design 2.11: passkeys of the platform address. `rpID` and `origin` are fixed because the
       // instance answers any host (library fact L2), and user verification is required at
       // registration and sign-in (L3), so a passkey counts as both factors. The column

@@ -165,8 +165,12 @@ describe('fourteen months', () => {
     expect(await newInvoices()).toEqual([['paid', 67_400, 10_110]]);
   });
 
-  it('7, June: the renewal for July is declined, four times', async () => {
+  it('7, June: until the renewal nothing is asked for', async () => {
     await quietly('2027-06');
+    expect(await newInvoices()).toEqual([]);
+  });
+
+  it('7, June: the renewal for July is declined, four times', async () => {
     // 990 − 24 × 30 = 270 are left, 186 are needed, 84 are carried.
     for (const day of ['2027-06-26', '2027-06-28', '2027-06-30']) {
       await nextPayment({ fail: 'card_declined' });

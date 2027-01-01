@@ -158,7 +158,9 @@ describe('the classification of the contract', () => {
       settings.module.list
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       schedule.calendars.list
-      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search knowledge.profile.get
+      inbox.ai.settings.get inbox.leads.settings.get inbox.leads.assessment.get
+      inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
+      knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalLinks.options portalLinks.list portalDomains.list
       signin.policyGet signin.account
       signin.devices signin.networkGet signin.ssoList signin.scimTokens signin.directoryGroups
@@ -175,7 +177,8 @@ describe('the classification of the contract', () => {
       finance.periods.list
       voice.recordingList
       payments.account.get
-      screens.sharedGet screens.sharedList`.split(/\s+/);
+      screens.sharedGet screens.sharedList
+      personal.pages.list personal.pages.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
@@ -184,6 +187,7 @@ describe('the classification of the contract', () => {
       'ai.converse',
       'billing.change',
       'billing.checkout',
+      'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
       'voice.speak',

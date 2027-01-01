@@ -33,6 +33,7 @@ export const NAMESPACES = [
   'dataImports',
   'assistant',
   'staffws',
+  'workflowEditor',
   'sharing',
   'channels',
 ] as const;

@@ -48,7 +48,7 @@ const parts = vi.hoisted(() => ({
 }));
 vi.mock('@erp/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@erp/db')>()),
-  datedPartsDatabaseIds: () => parts.configured,
+  datedPartsDatabaseIds: async () => parts.configured,
   datedPartsStatus: async (id: string) => parts.rows.get(id) ?? [],
 }));
 
@@ -273,6 +273,41 @@ describe('the rules of the data lifecycle', () => {
     expect(body).not.toContain('start the operation again');
   });
 
+  it.each([
+    [
+      'document_file_missing',
+      /put the file back .* or, when it is lost for good, ask with a written reason and the number of lost files .* when all are missing, .* the wrong one/,
+    ],
+    [
+      'document_file_altered',
+      /put the file back .* or, when it is lost for good, ask with a written reason and the number of lost files .* when all are missing, .* the wrong one/,
+    ],
+    ['no_file_store', /no_file_store: the file storage is not set up; set it up and ask again/],
+    ['documents_incomplete', /documents_incomplete: .*; ask again/],
+  ])('lifecycle_failed: names %s as itself and says what to do', async (code, what) => {
+    const t = tenant();
+    const words = 'nobody has a copy of this file';
+    const id = await operation(t, 'delete', 'failed', {
+      finishedAt: at(-DAY),
+      errorCode: code,
+      requestedBy: newId(),
+      cursor: { acceptLostFiles: { reason: words, files: 1, by: null } },
+    });
+    const conditions = await LIFECYCLE_FAILED_RULE.evaluate({ now: NOW, tenantIds: [t] });
+    expect(conditions).toEqual([
+      {
+        key: `lifecycle_failed:${id}`,
+        subjectId: id,
+        params: { kind: 'delete', tenantId: t, code },
+      },
+    ]);
+    expectText(LIFECYCLE_FAILED_RULE, conditions[0]?.params ?? {});
+    const { body } = alertText('lifecycle_failed', { kind: 'delete', tenantId: t, code });
+    expect(body).toContain(`failed with the code ${code} `);
+    expect(body).toMatch(what);
+    expect(body).toContain('"Posted documents of a deleted tenant"');
+  });
+
   it('lifecycle_failed: a deletion that failed past its first removal stays until a later one is done', async () => {
     const [half, old, before, exported] = [tenant(), tenant(), tenant(), tenant()];
     const failed = { finishedAt: at(-90 * DAY), errorCode: 'store_failed' };
@@ -413,8 +448,8 @@ describe('the rules of the data lifecycle', () => {
     // The default `rules` part of the fleet tick runs these ten rules after those of T11D (five),
     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
-    // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the missing
-    // figures of track TAB2, the foreign advertising account of track TADH and the two of the
+    // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the
+    // staff without an authenticator (keeper repairs 16), the missing figures of track TAB2, the foreign advertising account of track TADH and the two of the
     // advertising money (track TADY).
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
@@ -423,7 +458,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(28);
+    expect(report?.units).toBe(29);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
@@ -517,9 +552,13 @@ describe('the rules of the data lifecycle', () => {
     const running = await closed(100);
     await operation(running, 'delete', 'running');
 
+    // Served by another region: it gets no automatic deletion, whoever could be told (TS7B-F4).
+    const far = await closed(100);
+    await sql(`update platform.tenants set region = 'na' where id = $1`, [far]);
+
     const tenantIds = [
       ...[untold, early, noKey, told, longer, active],
-      ...[held, asked, noticed, waiting, running],
+      ...[held, asked, noticed, waiting, running, far],
     ];
     const conditions = await DELETION_UNTOLD_RULE.evaluate({ now: NOW, tenantIds });
     expect(conditions.map((c) => c.subjectId)).toEqual([untold, waiting].sort());

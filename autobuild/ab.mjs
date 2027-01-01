@@ -318,14 +318,15 @@ function wholeHistory(commits) {
 // is what merging it into `base` gives by itself, `files` are those it changed, `clash` those it
 // changed in conflict with this branch, for which there is no such answer, `came` the commits of it
 // that this branch got. When the merge itself was such a conflict, somebody had to settle it: the
-// merge commit then is the answer, and the file is named in `settled` for the gate to report. (Put
-// back, it would lose the default branch's side, such as its entries in a manifest every track
-// writes to, and the builder could not repair that.) Null when nothing came. The files of `files` have to look as in `tree`: an
-// edit in the merge commit, a merge that drops one side (-s ours) or an edit after it is not what
+// merge commit then is the answer, with what later merges changed in it without a conflict, and the
+// file is named in `settled` for the gate to report. `gone` are the files it took away; those of the run itself, named by
+// `run`, are not taken away by it. (Put back, a settled file would lose the default branch's side, such
+// as its entries in a manifest every track writes to, and the builder could not repair that.) Null when
+// nothing came. The files of `files` have to look as in `tree`: an edit in the merge commit, a merge that drops one side (-s ours) or an edit after it is not what
 // the default branch gave.
 // The remote is asked only when there is something to decide: a file `differs`, or a merge was made
 // (it may have dropped a side, which no file shows).
-function fromMain(base, paths, known, differs) {
+function fromMain(base, paths, known, differs, run = []) {
   if (!base || !paths.length || !isRepo()) return null;
   if (differs && git('rev-parse', '-q', '--verify', 'MERGE_HEAD').status === 0) throw new Error('a merge is not finished in this checkout. Finish it with "git commit" or give it up with "git merge --abort", then run the gate again.');
   if (head() === base || !(differs || git('rev-list', '--merges', '-1', `${base}..HEAD`).stdout.trim())) return null;
@@ -343,27 +344,38 @@ function fromMain(base, paths, known, differs) {
     conflicts.push(...names.filter(Boolean));
     tree = must(git(...AS_SCRIPT, 'commit-tree', merged, '-p', tree, '-p', c, '-m', 'autobuild: what the default branch gave'), 'commit-tree').trim();
   }
-  const all = protectDiff(paths, base, tree);
+  // Another run may have stood at the paths of this one in the default branch, and been archived there:
+  // git follows such a move without a conflict. The files of a run are never taken away from outside.
+  const gone = new Set(must(git('diff-tree', '-r', '-z', '--name-only', '--no-renames', '--diff-filter=D', base, tree), 'diff-tree').split('\0').filter(Boolean));
+  const all = protectDiff(paths, base, tree).filter((f) => !(run.includes(f) && gone.has(f)));
   let clash = all.filter((f) => conflicts.includes(f));
   const settled = [];
-  const merges = clash.length ? must(git('rev-list', '--first-parent', '--merges', '--parents', `${base}..HEAD`), 'rev-list').split('\n').filter(Boolean) : [];
+  const merges = clash.length ? must(git('rev-list', '--reverse', '--first-parent', '--merges', '--parents', `${base}..HEAD`), 'rev-list').split('\n').filter(Boolean) : [];
+  // Oldest first: what somebody settled in one merge is what the next one goes on from. An edit made
+  // between the two is not in it, nor one made in the second where that was no conflict. Where the next
+  // one had to be a conflict and was none, an edit had hidden it: there is no answer any more.
+  const hidden = [];
   for (const line of merges) {
     const [m, ours, ...theirs] = line.split(' ');
     if (theirs.length !== 1 || !came.some((c) => git('merge-base', '--is-ancestor', theirs[0], c).status === 0)) continue;
-    const [, ...names] = must(git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', ours, theirs[0]), 'merge-tree').split('\0');
-    const here = clash.filter((f) => names.includes(f) && !GUARDED(f));
-    if (!here.length) continue;
-    tree = overlay(tree, m, here);
-    settled.push(...here);
-    clash = clash.filter((f) => !here.includes(f));
+    const from = settled.length ? must(git(...AS_SCRIPT, 'commit-tree', overlay(ours, tree, settled), '-p', ours, '-m', 'autobuild: as it was settled'), 'commit-tree').trim() : ours;
+    const [merged, ...names] = must(git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', from, theirs[0]), 'merge-tree').split('\0');
+    const real = settled.length ? must(git('merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', ours, theirs[0]), 'merge-tree').split('\0').slice(1) : names;
+    hidden.push(...settled.filter((f) => names.includes(f) && !real.includes(f) && !hidden.includes(f)));
+    const here = clash.filter((f) => names.includes(f) && !GUARDED(f) && !hidden.includes(f));
+    const on = settled.filter((f) => !here.includes(f) && !hidden.includes(f));
+    if (on.length) tree = overlay(tree, merged, on);
+    if (here.length) tree = overlay(tree, m, here);
+    settled.push(...here.filter((f) => !settled.includes(f)));
   }
-  return { tree, came, files: new Set(all.filter((f) => !clash.includes(f))), clash, settled };
+  clash = clash.filter((f) => !settled.includes(f) || hidden.includes(f));
+  return { tree, came, files: new Set(all.filter((f) => !clash.includes(f))), clash, settled: settled.filter((f) => !hidden.includes(f)), hidden, gone };
 }
 // The files of the run itself, which nobody settles for the script.
 const GUARDED = (f) => f.startsWith(`${AB}/`) || Object.values(AGENTS).includes(f);
 const AS_SCRIPT = ['-c', 'user.name=autobuild', '-c', 'user.email=autobuild@localhost'];
 // A file in conflict that was taken over from the default branch as it is there.
-const takenOver = (f, after, main) => main.clash.includes(f) && main.came.some((c) => !protectDiff([f], c, after).length);
+const takenOver = (f, after, main) => main.clash.includes(f) && !main.hidden.includes(f) && main.came.some((c) => !protectDiff([f], c, after).length);
 // The files that are not as they were in `before` or, where the default branch changed them, not as
 // it gave them.
 function notAsGiven(paths, before, after, main) {
@@ -662,6 +674,18 @@ function guardArmed() {
 function issuedAt(g) {
   try { const c = JSON.parse(g.state).current; return (c.phase === 'review' ? c.built : c.base) || null; } catch { return null; }
 }
+const absent = (f) => { try { fs.lstatSync(f); return false; } catch { return true; } };
+// Files of other runs in the archive that a merge left with something else than the default branch has:
+// git followed the move of a run's files there, and wrote those of this run over them.
+function overwritten(main) {
+  if (!main || !guardFiles().some((f) => main.gone.has(f))) return [];
+  const there = `${AB}/archive`;
+  const now = protectTree([there], { ignored: false, lost: [] });
+  const of = (c) => git('ls-tree', '-r', '-z', '--name-only', c, '--', there).stdout.split('\0').filter(Boolean);
+  const at = main.came.map((c) => ({ had: of(c), other: protectDiff([there], c, now) }));
+  // Not where it is as one of them has it: main itself changed it between the two.
+  return [...new Set(at.flatMap((c) => c.other.filter((f) => c.had.includes(f))))].filter((f) => at.every((c) => !c.had.includes(f) || c.other.includes(f))).sort();
+}
 // Returns the files an agent must not change and did, after putting them back, and where what they
 // held before is `saved`. What came from the default branch by a merge is not the agent's work and
 // stays, except the state, which is always the one of this run.
@@ -670,6 +694,7 @@ function checkGuard() {
   if (!g || !g.files) return { changed: [] };
   const differs = Object.keys(g.files).filter((f) => sha(read(f)) !== g.files[f]);
   const state = differs.includes(P.state);
+  const noState = absent(P.state);
   if (!isRepo()) {
     const copy = `${P.logs}/state.replaced.json`;
     if (state) { writeFile(copy, read(P.state) || ''); writeFile(P.state, g.state); }
@@ -697,12 +722,16 @@ function checkGuard() {
     return { after, lost: lost.filter(judged), files: notAsGiven(all, before, after, main).filter(judged) };
   };
   let seen = look(null);
-  const main = fromMain(base, all, g.origin, state || seen.files.length + seen.lost.length > 0);
+  const main = fromMain(base, all, g.origin, state || seen.files.length + seen.lost.length > 0, guarded);
   if (main) seen = look(main);
+  // A file of this run that such a move took away is put back without blaming the agent.
+  const away = main ? guarded.filter((f) => f !== P.state && main.gone.has(f) && absent(f)) : [];
+  if (away.length) { protectRestore(away, before); for (const f of away) differs.splice(differs.indexOf(f), 1); seen = look(main); }
   const { after, lost, files } = seen;
   const clash = main ? main.clash.filter((f) => !guarded.includes(f) && !takenOver(f, after, main)) : [];
   const settled = main ? main.settled : [];
-  if (!state && !lost.length && !files.length && !clash.length) return { changed: [], settled };
+  const over = overwritten(main);
+  if (!state && !lost.length && !files.length && !clash.length) return { changed: [], settled, over };
 
   let saved = null;
   if (state || files.length || lost.length) {
@@ -723,13 +752,13 @@ function checkGuard() {
   if (main) protectRestore(files.filter((f) => main.files.has(f)), main.tree);
   const left = look(main);
   const changed = files.filter((f) => guarded.includes(f));
-  if (state && !(main && (main.files.has(P.state) || main.clash.includes(P.state)))) changed.push(P.state);
+  if (state && !(main && (main.files.has(P.state) || main.clash.includes(P.state) || (noState && main.gone.has(P.state))))) changed.push(P.state);
   // Paths the step was told to leave alone, typically tests written by an earlier, stronger step.
   const mine = [...new Set([...lost, ...files.filter((f) => !guarded.includes(f))])];
   if (mine.length) changed.push(`${some(mine)} (protected for this step: make the code satisfy these files instead of changing them)`);
   if (clash.length) changed.push(`${some(clash)} (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator)`);
   if (left.files.length || left.lost.length) changed.push(`${some([...new Set([...left.lost, ...left.files])])} (protected as well, and could not be put back: undo that change yourself)`);
-  return { changed, saved, settled };
+  return { changed, saved, settled, over, stateGone: noState };
 }
 
 // ---------- commands: validate, init, replan ----------
@@ -1120,7 +1149,7 @@ function reviewedProtected(step, c) {
   const after = protectTree(step.protect, { ignored: false, lost });
   // Without an answer of the remote the files of the default branch are named too: too many, not too few.
   let main = null;
-  try { main = fromMain(built, step.protect, (readJSON(GUARD) || {}).origin, lost.length + protectDiff(step.protect, built, after).length > 0); } catch { /* named below */ }
+  try { main = fromMain(built, step.protect, (readJSON(GUARD) || {}).origin, lost.length + protectDiff(step.protect, built, after).length > 0, Object.keys((readJSON(GUARD) || {}).files || {})); } catch { /* named below */ }
   return [...new Set([...lost, ...notAsGiven(step.protect, built, after, main), ...(main ? [...main.clash, ...main.settled] : [])])].sort();
 }
 
@@ -1150,7 +1179,7 @@ function finalize(plan, s, step, review, strict = true) {
     return s.current.phase === 'build' ? fail(plan, s, step, msg, null) : failReview(plan, s, step, msg, null);
   }
   const prog = counts(plan, s);
-  const res = { result: 'pass', id: step.id, done: true, review, review_changed_protected: touched.length ? touched : undefined, merge_settled_protected: x.merge_settled_protected, accepted_origin: x.accepted_origin, progress: `${prog.done} of ${prog.total} steps done`, push: push(s), then: `${ME} next` };
+  const res = { result: 'pass', id: step.id, done: true, review, review_changed_protected: touched.length ? touched : undefined, merge_settled_protected: x.merge_settled_protected, archive_overwritten: x.archive_overwritten, archive_note: x.archive_overwritten ? 'A merge of the default branch wrote files of this run over the archive of another run. Put them back from the default branch before this branch lands: git checkout <default branch> -- <files>.' : undefined, accepted_origin: x.accepted_origin, progress: `${prog.done} of ${prog.total} steps done`, push: push(s), then: `${ME} next` };
   if (step.kind === 'integrate') {
     res.milestone_closed = `Read the section "Plan changes needed" in ${P.reports}/${step.id}.md. If it lists any, amend the upcoming steps and run "${ME} replan"; otherwise run "${ME} next".`;
     delete res.then;
@@ -1194,13 +1223,15 @@ async function cmdGate(args) {
   let tampered = [];
   let kept = '';
   let settled = [];
+  let over = [];
   try {
     if (guardArmed() && !busy) {
-      const { changed, saved, settled: byMerge = [] } = checkGuard();
+      const { changed, saved, settled: byMerge = [], over: overs = [], stateGone } = checkGuard();
+      over = overs;
       tampered = changed;
       settled = byMerge;
       if (saved) kept = `What they held is saved in ${saved}.`;
-      if (saved && !changed.length) console.error(`The default branch brought its own ${P.state}; the state of this run was put back. ${kept}`);
+      if (saved && !changed.length) console.error(stateGone ? `The default branch had moved ${P.state} of another run away; the state of this run was put back.` : `The default branch brought its own ${P.state}; the state of this run was put back. ${kept}`);
     }
   } catch (e) {
     die(`The protected files could not be judged, so the step was not: ${e.message}`, { hint: 'Nothing was decided and no file was changed. Run the same gate command again; when it goes on, repair what the message names.' });
@@ -1217,7 +1248,8 @@ async function cmdGate(args) {
   if (!c.issued) die('The next action has not been issued yet. Run next, start the agent it describes, then gate.');
   if (accepted) st(s, c.id).accepted_origin = accepted;
   if (settled.length && c.phase === 'build') st(s, c.id).merge_settled_protected = settled;
-  if (accepted || settled.length) saveState(s);
+  if (over.length && c.phase === 'build') st(s, c.id).archive_overwritten = over;
+  if (accepted || settled.length || over.length) saveState(s);
   const step = plan.steps[stepIndex(plan, c.id)];
   if (!step) die(`Step ${c.id} is not in ${P.plan} any more (the default branch may have brought another plan). Run "${ME} next": it drops the step and goes on.`);
   const key = gateKey(c);
@@ -1364,7 +1396,7 @@ function cmdStatus(json, remote) {
     for (const p of plan.steps.filter((x) => x.milestone === m.id)) {
       const x = s.steps[p.id] || { status: 'todo' };
       const mark = { done: 'x', blocked: '!', skipped: '-', todo: ' ' }[x.status] || ' ';
-      console.log(`  [${mark}] ${p.id.padEnd(6)} ${p.model}/${p.effort}`.padEnd(30) + ` ${p.title}${x.attempts > 1 ? ` (${x.attempts} attempts)` : ''}${x.review === 'dropped' ? ' (not reviewed)' : ''}${(x.review_changed_protected || []).length ? ` (review changed protected: ${some(x.review_changed_protected, 3)})` : ''}${(x.merge_settled_protected || []).length ? ` (conflict in protected settled in a merge: ${some(x.merge_settled_protected, 3)})` : ''}${x.reason ? ` — ${x.reason}` : ''}`);
+      console.log(`  [${mark}] ${p.id.padEnd(6)} ${p.model}/${p.effort}`.padEnd(30) + ` ${p.title}${x.attempts > 1 ? ` (${x.attempts} attempts)` : ''}${x.review === 'dropped' ? ' (not reviewed)' : ''}${(x.review_changed_protected || []).length ? ` (review changed protected: ${some(x.review_changed_protected, 3)})` : ''}${(x.merge_settled_protected || []).length ? ` (conflict in protected settled in a merge: ${some(x.merge_settled_protected, 3)})` : ''}${(x.archive_overwritten || []).length ? ` (written over the archive of another run: ${some(x.archive_overwritten, 3)})` : ''}${x.reason ? ` — ${x.reason}` : ''}`);
     }
   }
 }

@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-30T16:48:07Z",
+  "runner": "016RdqYm3qYGMJYfM52ALCAM",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUP3S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T17:05:07Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUP3S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T19:23:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP3S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:44:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP3S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T16:32:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP3S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T16:56:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUP3S06": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T18:58:47Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP3S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:38:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUP3S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T22:09:36Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUP3S01",
+    "TUP3S02",
+    "TUP3S03",
+    "TUP3S04",
+    "TUP3S05",
+    "TUP3S06",
+    "TUP3S07",
+    "TUP3S08"
+  ],
+  "watchdog": "trig_012FL7xbY5rH9crTrCJ7VcFw",
+  "runner_started_at": "2026-12-30T16:48:09Z",
+  "taken_over_at": "2026-12-31T13:20:54Z",
+  "finished_at": "2026-12-31T22:09:44Z"
+}

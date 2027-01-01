@@ -22,16 +22,15 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { usePhone, useReturnFocus } from '@erp/ui/page-parts';
+import { issuesOf } from '@erp/ui/problem';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { errorCode, queryClient } from '../../../api';
 import type { OwnWork } from '../../../own-api';
-import { usePhone } from '../parts/controls';
 import { FormDrawer } from '../parts/FormDrawer';
 import { PageFrame, type PageState } from '../parts/PageFrame';
-import { issuesOf } from '../parts/problem';
-import { useReturnFocus } from '../parts/return-focus';
 import {
   chosen,
   type OptionField,

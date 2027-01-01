@@ -6,9 +6,9 @@
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
 //   check    look 1 (`mayDelete`), before anything is done: the tenant row is gone and a certificate
-//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; served by
-//            another region than the control plane's: `failed` `other_region`; an open
-//            restore run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
+//            exists: `done`; reopened, or closed again since: `cancelled` `not_closed`; served
+//            by another region than the control plane's: `failed` `other_region`; an open restore
+//            run: `failed` `restore_open`; an automatic deletion (T11FS06) whose key is or was
 //            off: marked `progress.paused` and put back to wait (the hourly part replaces it); one
 //            whose day staff moved by more than 7 days: `cancelled` `extended`; one whose day, or the
 //            7 days since its notice, are not over: wait; one whose tenant has a posted financial
@@ -22,7 +22,7 @@
 //   Each slice in `retain` and `documents` asks `mayDelete` again and ends early. The look that decides is
 //   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
 //   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
-//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `posted_documents`, `restore_open`). After the mark it
+//   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `other_region`, `posted_documents`, `restore_open`). After the mark it
 //   runs to its end, whatever the status, the key or the retention say (`pastLine`); only right there,
 //   before its first removal, it may still go back, wait or end: a refund that is open, a posted document
 //   or a kept row that is not written, or a closing that failed (below).
@@ -98,6 +98,8 @@
 // release that is past the line without having written them ends the same way while there are any.
 // What neither can see: an
 // invoice kept as an ordinary record of a type the customer made.
+// A stored file that is lost for good ends every such deletion until staff ask with `acceptLostFiles`
+// (`cursor.acceptLostFiles`; `documents.ts` says what it covers).
 // Refunds (track TWS9-F1, `open-refunds.ts`): no deletion, automatic or of staff, removes a tenant while
 // a refund of its payments was asked for and nobody knows what became of it. It waits, an hour at a time,
 // with the number and the beginning in its progress; staff see them, are alarmed after 30 days
@@ -201,6 +203,7 @@ import {
   keyOffSinceSql,
   LifecycleError,
   type LifecycleRunner,
+  type LostFilesAccepted,
   NOT_CLOSED,
   NOT_DUE,
   type Operation,
@@ -216,9 +219,9 @@ import {
 import { type OpsStore, opsStore } from './ops-store.ts';
 import {
   AUDIT_ROW_SOURCE,
-  abortRetainedFile,
   correctExpiry,
   expiresAfter,
+  leaveRetainedFile,
   monthOf,
   newRetainedFile,
   RETAINED_ON_DELETION,
@@ -229,7 +232,6 @@ import {
   type RetainedTable,
   type RetainedWindow,
   readRetainedRows,
-  registerRetainedFile,
   tableRowSource,
   writeRetainedFile,
 } from './retained.ts';
@@ -619,6 +621,8 @@ interface RetainedEntry {
   rows: number;
   bytes: number;
   sha256: string;
+  /** How many of the stored files in it staff gave up (`documents.ts`); absent: none. */
+  lost?: number;
 }
 
 /** The deletion's cursor (`platform.tenant_operations.cursor`). */
@@ -644,6 +648,8 @@ interface DeleteCursor {
    * Null in cursors of an earlier release.
    */
   closing: DeletionClosing | null;
+  /** What the request it runs for said of files that are lost for good (`tenants.delete`); absent: nothing. */
+  acceptLostFiles?: LostFilesAccepted;
   /** When `beginRemoval` let the removal begin, ISO UTC on the database's clock; null before. */
   removalStartedAt: string | null;
   filesRemoved: number | null;
@@ -738,6 +744,7 @@ function cursorOf(
     retained: Array.isArray(c.retained) ? c.retained : [],
     documents: c.documents ?? null,
     closing: c.closing ?? null,
+    ...(c.acceptLostFiles ? { acceptLostFiles: c.acceptLostFiles } : {}),
     removalStartedAt: c.removalStartedAt ?? null,
     filesRemoved: c.filesRemoved ?? null,
     waiting: c.waiting ?? null,
@@ -800,6 +807,7 @@ function resultOf(c: {
   filesRemoved: number;
   retained: readonly { rows: number }[];
   revenue?: RevenueOutcome | undefined;
+  filesLost?: number | undefined;
   refundsUnsettled?: number | undefined;
   fundsUnsettled?: FundsNotSettledReason | undefined;
 }): Record<string, unknown> {
@@ -809,6 +817,7 @@ function resultOf(c: {
     filesRemoved: c.filesRemoved,
     retainedFiles: c.retained.length,
     retainedRows: sum(c.retained.map((f) => f.rows)),
+    ...(c.filesLost ? { documentFilesLost: c.filesLost } : {}),
     ...(c.revenue ? { revenue: c.revenue } : {}),
     ...(c.refundsUnsettled ? { refundsUnsettled: c.refundsUnsettled } : {}),
     ...(c.fundsUnsettled ? { fundsUnsettled: c.fundsUnsettled } : {}),
@@ -903,9 +912,9 @@ export type DeletionLook =
         | typeof SWITCHED_OFF
         | typeof EXTENDED
         | typeof NOT_DUE
+        | typeof OTHER_REGION
         | typeof POSTED_DOCUMENTS
-        | 'restore_open'
-        | typeof OTHER_REGION;
+        | 'restore_open';
       tenant: DeletionTenant | null;
       until: Date | null;
     };
@@ -913,7 +922,8 @@ export type DeletionLook =
 /**
  * The one question whether `operation` may delete its tenant now, `now` being the database's time.
  * For every deletion: the tenant is closed, still under `closing` (the closing the deletion was made
- * for; one without a date that was dated since is the same), and has no open restore run. An
+ * for; one without a date that was dated since is the same), is served by the control plane's region
+ * (`servedElsewhere`), and has no open restore run. An
  * automatic one also asks: closed when it was made, not marked paused, its key on and not switched off
  * since it was made, its day reached, its `not_before` reached and its notice sent NOTICE_LEAD_DAYS ago
  * (only a notice that went out counts), and no posted financial document: `posted` says whether there is one, read
@@ -1097,7 +1107,7 @@ async function readCertificate(tenantId: string): Promise<CertificateRow | null>
 interface Removed {
   rows: Record<string, number>;
   filesRemoved: number;
-  retained: { key: string; rows: number; bytes: number; sha256: string }[];
+  retained: Omit<RetainedEntry, 'kind'>[];
 }
 
 /**
@@ -1120,9 +1130,7 @@ async function removedInAll(operation: Operation, c: DeleteCursor): Promise<Remo
   for (const one of [...earlier.map((e) => cursorOf(e.cursor ?? {})), c]) {
     for (const [table, n] of Object.entries(one.rows)) rows[table] = (rows[table] ?? 0) + n;
     if (one !== c) filesRemoved += Math.min(one.filesRemoved ?? 0, one.rows.file_objects ?? 0);
-    for (const f of one.retained) {
-      retained.set(f.key, { key: f.key, rows: f.rows, bytes: f.bytes, sha256: f.sha256 });
-    }
+    for (const { kind: _, ...file } of one.retained) retained.set(file.key, file);
   }
   return { rows, filesRemoved, retained: [...retained.values()] };
 }
@@ -1302,8 +1310,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       await options.afterPhase?.(phase, operation.id);
     };
 
-    const keptFile = (f: RetainedFile) => {
-      c.retained.push({ key: f.key, kind: f.kind, rows: f.rows, bytes: f.bytes, sha256: f.sha256 });
+    const keptFile = ({ key, kind, rows, bytes, sha256 }: RetainedFile, lost = 0) => {
+      c.retained.push({ key, kind, rows, bytes, sha256, ...(lost > 0 ? { lost } : {}) });
     };
 
     /** Writes the sources of `run` to their monthly files; true once every source is written. */
@@ -1528,6 +1536,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               operationId: operation.id,
               years: c.keepYears,
               cursor: c.documents,
+              accepted: c.acceptLostFiles ?? null,
               room,
               save,
               registered: keptFile,
@@ -1770,6 +1779,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           const removed = await removedInAll(operation, c);
           const result = resultOf({
             ...removed,
+            filesLost: c.documents?.lost,
             revenue: c.revenue.outcome,
             refundsUnsettled: c.refundsUnsettled,
             fundsUnsettled: c.fundsUnsettled,
@@ -1865,14 +1875,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     if (!store) return;
     const c = cursorOf(row.cursor ?? {});
     for (const file of [c.retain.file, c.keep?.run.file, c.documents?.file, c.purge?.tail.file]) {
-      if (!file) continue;
-      if (file.writer && (await store.stat(file.key))) {
-        // Finished before the stop: registered, so it expires like the others.
-        const kept = await registerRetainedFile(operation.tenantId, file, null, undefined, store);
-        await correctExpiry(operation.tenantId, kept);
-      } else {
-        await abortRetainedFile(store, file);
-      }
+      if (file) await leaveRetainedFile(store, operation.tenantId, file);
     }
   }
 

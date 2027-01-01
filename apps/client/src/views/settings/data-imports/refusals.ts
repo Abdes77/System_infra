@@ -12,8 +12,8 @@ import type {
   INTAKE_SOURCE_CODES,
   INTAKE_VALIDATION_CODES,
 } from '@erp/api-contract/intake-codes';
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { errorCode, limitsRefusalOf, limitsTextKey } from '../../../api';
-import { conflictReason, issuesOf } from '../parts/problem';
 
 /** Catalog keys, each with its namespace. */
 export interface Refusal {

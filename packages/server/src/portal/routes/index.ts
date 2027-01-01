@@ -7,6 +7,7 @@ import { getTenantDb } from '@erp/db';
 import type { Hono } from 'hono';
 import { readFile } from '../../adapters/files.ts';
 import { brandingOf } from '../../branding.ts';
+import { designChoiceOf } from '../../design-choice.ts';
 import type { AppEnv } from '../../middleware/context.ts';
 import { errorResponse } from '../../middleware/errors.ts';
 import { fileAnswer, PUBLIC_FILE_KINDS } from '../../routes/files.ts';
@@ -48,9 +49,10 @@ export const portalHealthRoute: PortalRouteModule = {
 
 /**
  * `GET /api/portal/bootstrap`: what the portal page shows before sign-in: the tenant's name and
- * colours (`brandingOf`, as the member host shows them), the portal's title, the logo's address,
- * whether "stay signed in" is offered and whether the workspace is shut. Never stored by a cache
- * without asking again (`no-cache`).
+ * colours (`brandingOf`, as the member host shows them), its design pack and fixed mode
+ * (`designChoiceOf`, as `/api/branding/colors` answers them; the tenant's state is the one the gate
+ * read), the portal's title, the logo's address, whether "stay signed in" is offered and whether the
+ * workspace is shut. Never stored by a cache without asking again (`no-cache`).
  */
 export const portalBootstrapRoute: PortalRouteModule = {
   name: 'bootstrap',
@@ -61,12 +63,15 @@ export const portalBootstrapRoute: PortalRouteModule = {
       if (!tenant) return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
       const settings = c.get('portalSettings');
       const branding = await brandingOf(tenant);
+      const { design, mode } = await designChoiceOf(tenant, { get: async () => c.get('runtime') });
       return c.json(
         {
           name: branding.name,
           title: settings.title,
           logoUrl: branding.logoFileId !== undefined ? PORTAL_LOGO_PATH : null,
           colors: branding.colors,
+          design,
+          mode,
           remember: settings.rememberDays !== null,
           locked: c.get('stage') === 'shut',
         },

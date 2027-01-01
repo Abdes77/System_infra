@@ -2,7 +2,7 @@
 // restoring is switched off, the moment, the preview and the report, by the page's address against
 // the faked staff API; the changes once more on the real client (board order 160).
 import type { AuditEntry, RestoreRunDetail } from '@erp/api-contract-admin';
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { lastKnownRuns } from '../src/views/care/restore/last-known';
 import { bothZones, browserZone, typedMoment } from '../src/views/care/restore/moment';
@@ -14,14 +14,18 @@ import {
   click,
   dialog,
   dialogs,
+  endCase,
   field,
   i18n,
+  later,
+  loadStaff,
   mount,
   refusal,
   refusalAt,
   renderStaff,
   renderStaffOverFetch,
   settle,
+  slowly,
   staffApi,
   tx,
   type,
@@ -42,8 +46,9 @@ vi.mock('@orpc/client', async (actual) => {
 let page: { host: HTMLElement; unmount: () => Promise<void> } | null = null;
 
 afterEach(async () => {
-  await page?.unmount();
+  await endCase();
   page = null;
+  vi.useRealTimers();
   vi.restoreAllMocks();
   fake.real = false;
 });
@@ -52,6 +57,7 @@ const T1 = '11111111-1111-4111-8111-111111111111';
 const TYPE = '22222222-2222-4222-8222-222222222222';
 const OWNER = ['tenants.read', 'tenants.restore', 'plans.write', 'audit.read', 'config.edit'];
 const ADDRESS = `/tenants/${T1}?tab=restore`;
+await loadStaff(ADDRESS);
 
 const TENANT = {
   id: T1,
@@ -696,6 +702,7 @@ describe('the preview', () => {
 
 describe('the run of the address', () => {
   it('reads an open run again and shows its report once it is done', async () => {
+    slowly();
     const { staff } = await open(`${ADDRESS}&run=run-1`, OWNER, {
       ...answersOf(true),
       'tenantRestore.get': run({ state: 'counting', report: { keepLive: {} } }),
@@ -708,8 +715,7 @@ describe('the run of the address', () => {
     expect(document.querySelector('[data-slot="restore-report"]')).toBeNull();
     staff.answers['tenantRestore.get'] = run({ report: { keepLive: { audit_log: 3 } } });
     staff.answers['tenantRestore.list'] = list(summary('done', 'run-1'));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 3200)));
-    await settle();
+    await later(3_200);
     expect(document.querySelector('[data-slot="restore-report"]')).not.toBeNull();
     // The switch heard of the end.
     await until(() => button(document.body, tx('restore.switch.stop')));
@@ -764,12 +770,13 @@ describe('the run of the address', () => {
     ['VALIDATION', 1],
     ['INTERNAL_SERVER_ERROR', 2],
   ])('after %s reads the run %i time(s)', async (code, reads) => {
+    slowly();
     const { staff } = await open(`${ADDRESS}&run=gone`, OWNER, {
       ...answersOf(true),
       'tenantRestore.get': refusal(code),
     });
     await until(() => expect(text()).toContain(tx('restore.run.failed')));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 3200)));
+    await later(3_200);
     expect(staff.count('tenantRestore.get')).toBe(reads);
   });
 
@@ -965,6 +972,83 @@ describe('the report', () => {
     expect(summaries).toEqual([report('more', 2), report('more', 3)]);
     expect(document.querySelectorAll('[data-table]')).toHaveLength(13);
     expect(document.querySelectorAll('[data-access="membersRemoved"] li')).toHaveLength(12);
+  });
+});
+
+describe('a case that ran into its time limit', () => {
+  const OVER = 'this case is over';
+
+  // As the limit leaves it: the body goes on, and `afterEach` runs beside it.
+  async function body() {
+    slowly();
+    await open(ADDRESS, OWNER, answersOf(true));
+    for (;;) await later(1);
+  }
+
+  it.each([
+    ['is loading', () => true],
+    ['is half drawn', () => document.body.childElementCount > 0],
+    ['lets time pass', () => page !== null],
+  ])('leaves no page behind when it %s, and the next page is whole', async (_, reached) => {
+    const over = expect(body()).rejects.toThrow(OVER);
+    while (!reached()) await new Promise((resolve) => setTimeout(resolve, 0));
+    await endCase();
+    await over;
+    expect(document.body.childElementCount).toBe(0);
+    vi.useRealTimers();
+    await open(ADDRESS, OWNER, answersOf(true));
+    expect(document.querySelectorAll('[data-care-page="care-page:restore"]')).toHaveLength(1);
+  });
+
+  it('leaves nothing of a page whose first drawing it had just begun', async () => {
+    const over = expect(mount(<p>late</p>)).rejects.toThrow(OVER);
+    await endCase();
+    await over;
+    expect(document.body.childElementCount).toBe(0);
+  });
+
+  it('leaves nothing of a page that it was taking away itself', async () => {
+    const gone = vi.fn();
+    const own = await mount(<p>first</p>, gone);
+    await Promise.all([own.unmount(), endCase()]);
+    expect(document.body.childElementCount).toBe(0);
+    expect(gone).toHaveBeenCalledTimes(1);
+  });
+
+  it('says that a page failed as it went, once, and leaves neither it nor the one before', async () => {
+    function Fails() {
+      useEffect(
+        () => () => {
+          throw new Error('failed as it went');
+        },
+        [],
+      );
+      return null;
+    }
+    await mount(<p>first</p>);
+    await mount(<Fails />);
+    await expect(endCase()).rejects.toThrow('failed as it went');
+    expect(document.body.childElementCount).toBe(0);
+    await endCase();
+  });
+
+  it('is stopped by the `unmount` of a page that is long gone', async () => {
+    const before = await mount(<p>first</p>);
+    await before.unmount();
+    let steps = 0;
+    const over = expect(
+      (async () => {
+        for (;;) {
+          await settle(1);
+          steps += 1;
+        }
+      })(),
+    ).rejects.toThrow(OVER);
+    await before.unmount();
+    await over;
+    const then = steps;
+    await settle();
+    expect(steps).toBe(then);
   });
 });
 

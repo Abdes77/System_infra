@@ -68,7 +68,18 @@ import { countFailedAsk, countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+// The page of the chat, for every member; first in the user menu.
+registerShellEntries({
+  key: 'chat',
+  place: 'user',
+  labelKey: 'shell:chat.menu',
+  opens: { route: '/chat' },
+  feature: 'ai.chat',
+  order: 5,
+});
 
 /** The loop moved to `../ai/loop.ts`; these names stay importable from here. */
 export {

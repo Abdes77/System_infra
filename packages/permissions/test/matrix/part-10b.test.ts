@@ -9,7 +9,8 @@
 //   the client API (`testApp().as(...)`), so the zod schema with `thenBy` and the person's store
 //   answer, refusals as the API answers them;
 // - spreadsheet: `exportReport` on a stored `report` output of the person, the bytes unzipped
-//   with `fflate` and the sheet read back (`readXlsx`).
+//   with `fflate` and the sheet read back (`readXlsx`). The pages have a `report.export`, as a page
+//   with export buttons does, so a page whose one block is gone for the person is still a report.
 // Records are made through a `systemPolicy()` store (tests may). Every case asserts the absence
 // of the markers only a forbidden row, the deleted record, the other storage or a hidden field
 // holds. How a case runs is in `part-10b-run.ts`.

@@ -1,7 +1,7 @@
 // What the roles editor decides, apart from the screen: how a rule reads as a choice, the
 // changes a choice makes to a role's rules, and the draft operations that create and change
 // roles. Pure. The formats are those of docs/contracts/permissions.md §1.
-import type { DraftOp, LiveObject, LocalizedText, RoleBody } from '@erp/config';
+import type { DraftOp, LiveObject, LocalizedText, RoleAudience, RoleBody } from '@erp/config';
 import { GRANT_KEYS, type GrantKey, KEY_PATTERN, TENANT_KEY_PREFIX } from '@erp/config';
 import type { Expr } from '@erp/records/expr';
 
@@ -78,7 +78,7 @@ function tidy(rule: TypeRule): TypeRule | undefined {
 }
 
 /** Replaces the rule of one type; a rule that allows and hides nothing removes the entry. */
-function withType(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
+export function withType(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
   const { [typeId]: _old, ...rest } = rules;
   const kept = tidy(next);
   return kept ? { ...rest, [typeId]: kept } : rest;
@@ -224,9 +224,12 @@ export function roleKey(
   return KEY_PATTERN.test(key) ? key : `${prefix}role_${id.replaceAll('-', '').slice(-8)}`;
 }
 
-/** A new role: no grants and no rules, until the editor gives it some. */
+/**
+ * A new role: no grants and no rules, until the editor gives it some. A role for the customers of
+ * the portal says so (`audience`); one for members has no such member, as before.
+ */
 export function addRoleOps(
-  input: { id: string; name: LocalizedText },
+  input: { id: string; name: LocalizedText; audience?: RoleAudience },
   taken: ReadonlySet<string>,
   prefix: string = TENANT_KEY_PREFIX,
 ): DraftOp[] {
@@ -237,7 +240,12 @@ export function addRoleOps(
         id: input.id,
         kind: 'role',
         key: roleKey(input.name, input.id, taken, prefix),
-        body: { name: input.name, grants: {}, rules: {} },
+        body: {
+          name: input.name,
+          ...(input.audience === 'portal' ? { audience: input.audience } : {}),
+          grants: {},
+          rules: {},
+        },
       },
     },
   ];

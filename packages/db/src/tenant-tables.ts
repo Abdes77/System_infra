@@ -10,7 +10,8 @@
  * - `keep`: never rewound, the live rows stay as they are;
  * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
  *   larger of live and snapshot;
- * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
+ * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's; left
+ *   as it is where `rule_of_restore` says so;
  * - `transient`: neither copied nor exported, and never emptied: the live rows stay where they are.
  *   The run's own working rows, rows derived from the records that are built again after the run,
  *   and working rows that can be read again from their source. A table of the last sort needs a
@@ -67,6 +68,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_settings: { restore: 'restore' },
   inbox_threads: { restore: 'restore' },
   inbox_lead_state: { restore: 'restore' },
+  // TINB4 (3630): derived from the lead records, as `inbox_lead_state`.
+  inbox_lead_assessments: { restore: 'restore' },
+  inbox_merge_suggestions: { restore: 'restore' },
   module_settings: { restore: 'restore' },
   // TKNW: the knowledge sources and facts are the tenant's configuration and data; the crawl's
   // frontier is derived from them (a restored page with a stale hash is only read again).
@@ -119,6 +123,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
   // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
   personal_users: { restore: 'restore' },
+  // TUP3: the pages users made for themselves. A restore gives each a version above every one it
+  // had; erasures are run again and the sweep takes away what people who left had, as above.
+  personal_pages: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -183,6 +190,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   script_invocations: { restore: 'keep' },
   // Model calls already made and paid (TINB3, 3621): never rewound, like `inbox_messages`.
   inbox_ai_turns: { restore: 'keep' },
+  // TINB4 (3632): it names identities, which stay live; a new decision replaces what a restore left.
+  inbox_identity_confirmations: { restore: 'keep' },
   // T20A: the portal's settings (on/off, session limits: a security setting), its users (personal
   // data; a disabled or removed portal user must not come back), their codes and sessions.
   portal_settings: { restore: 'keep' },
@@ -302,11 +311,14 @@ export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
 /**
  * The personal tables (part 47) no export of a workspace holds. `personal_users` says who has a
  * layer of their own and of which parts, and whoever gets the file must not learn that of a
- * colleague. The file's manifest names the table as left out, which tells of nobody. A later table
+ * colleague. `personal_pages` holds the pages people made for themselves: whoever gets the file must
+ * not learn of a colleague's pages either, and a page holds a layout and the person's own texts, no
+ * data of the company (docs/OPEN_QUESTIONS.md C47-7, a default). The file's manifest names both
+ * tables as left out, the same for every workspace, which tells of nobody. A later table
  * `personal_*` is decided by the track that makes it: a member's own fields belong in the full
  * export by default (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
  */
-export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users'];
+export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users', 'personal_pages'];
 
 const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
 

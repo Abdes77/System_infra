@@ -6,7 +6,9 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./document": "./src/document/index.ts",
     "./markdown": "./src/blocks/text/markdown-view.tsx",
+    "./template-parts": "./src/template-parts/index.ts",
     "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
   },
   "scripts": {
@@ -15,9 +17,11 @@
   "dependencies": {
     "@dnd-kit/core": "catalog:",
     "@erp/config": "workspace:*",
+    "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/money": "workspace:*",
+    "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/ui": "workspace:*",
     "@tanstack/react-table": "catalog:",
@@ -30,6 +34,7 @@
   "devDependencies": {
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "fast-check": "catalog:",
     "react-dom": "catalog:",
     "typescript": "catalog:"
   }

@@ -75,7 +75,7 @@ describe('the parts of the browser suite on GitHub', () => {
       .filter(
         (file) =>
           /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file) &&
-          !/^(?:pwa|perf|second-factor)\//.test(file),
+          !/^(?:pwa|perf|second-factor|portal)\//.test(file),
       )
       .map((file) => `e2e/${file}`)
       .sort();
@@ -117,7 +117,10 @@ describe('partOf', () => {
 
 describe('the command', () => {
   // Each is refused before anything starts; `--list` keeps a broken refusal from starting the suite.
-  it.each([[], ['4/3'], ['0/3'], ['1/0'], ['3'], ['1/3x'], ['1/99'], ['1/3', '--grep=a']])(
+  // One part more than there are files: a part would be empty (and from 100 parts on the number
+  // itself is refused).
+  const tooMany = `1/${specFiles().length + 1}`;
+  it.each([[], ['4/3'], ['0/3'], ['1/0'], ['3'], ['1/3x'], [tooMany], ['1/3', '--grep=a']])(
     'refuses "%s %s"',
     (...args) => {
       const { status, stderr } = spawnSync('node', [tool, ...args.filter(Boolean), '--list'], {

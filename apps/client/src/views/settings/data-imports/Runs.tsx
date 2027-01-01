@@ -3,8 +3,8 @@
 import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { cn, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
+import { usePhone } from '@erp/ui/page-parts';
 import { useEffect, useId, useRef } from 'react';
-import { usePhone } from '../parts/controls';
 import type { Run } from './queries';
 import { refusalOf, said } from './refusals';
 

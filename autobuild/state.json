@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T23:12:35Z",
   "runner": "01LiNex3PPTn2e8ALapL5EPs",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPSCS05",
+    "phase": "build",
+    "attempt": 1,
+    "base": "80d34de0b4f270d2180e55ad49bd13c7f22686de",
+    "issued": true,
+    "issued_at": "2027-01-01T02:28:17Z"
+  },
   "steps": {
     "TIMPSCS01": {
       "status": "done",
@@ -41,7 +48,7 @@
     },
     "TIMPSCS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPSCS06a": {
       "status": "todo",
@@ -83,5 +90,6 @@
   ],
   "watchdog": "trig_01MKAKAArJomwF9JFQYmTkXg",
   "runner_started_at": "2026-12-29T23:12:45Z",
-  "taken_over_at": "2026-12-31T21:40:23Z"
+  "taken_over_at": "2026-12-31T21:40:23Z",
+  "reason": "merging the newer main, then briefs and gates by order 1263"
 }

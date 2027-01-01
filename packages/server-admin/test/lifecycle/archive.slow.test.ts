@@ -89,13 +89,20 @@ const runOf = (k: number) =>
   );
 
 let hour = 0;
+/**
+ * The ticks' clock: `hour` hours on from now, or from two days before the month ends when that is
+ * earlier. It stays in the month of the database's clock, by which `pnpm db:parts` counts back; in
+ * the next month one part more would be due to the tick and `too_recent` to the drop.
+ */
+const tickTime = () =>
+  new Date(Math.min(now.getTime(), monthStart(1).getTime() - 48 * 3_600_000) + hour * 3_600_000);
 /** Ticks with the real parts, each an hour after the one before, until no run is open. */
 async function copyAll(): Promise<void> {
   for (let i = 0; i < 20; i++) {
     hour += 1;
     const summary = await runLifecycleTick({
       budgetMs: 20_000,
-      now: new Date(now.getTime() + hour * 3_600_000),
+      now: tickTime(),
       seams: { runners: {}, perTick: [archiveSlice], hourly: { archiveRuns } },
     });
     expect(summary.errors).toEqual({});
@@ -264,8 +271,11 @@ describe('old audit months leave the database into retained files (T11FS09)', ()
     expect(await dbParts()).toEqual({ code: 0, lines: [line(-15, 'dropped 3 rows')] });
     expect(runOf(-15)).toMatchObject({ state: 'done', code: null, finished: true });
     expect(attached(-15)).toBe(false);
-    expect(await retainedLines(keyOf(a, -15))).toEqual(rows);
-    const files = (await registered(a)).filter((f) => f.object_key === keyOf(a, -15));
+    // The second copy has a name of its own, and the first one is gone.
+    const second = keyOf(a, -15).replace('-archive', '-archive-2');
+    expect(await retainedLines(second)).toEqual(rows);
+    await expect(retainedLines(keyOf(a, -15))).rejects.toThrow('no retained file');
+    const files = (await registered(a)).filter((f) => f.object_key === second);
     expect(files.map((f) => Number(f.rows))).toEqual([3]);
     await expectAllForced((text) => mig.unsafe(text) as Promise<unknown[]>);
   }, 60_000);
