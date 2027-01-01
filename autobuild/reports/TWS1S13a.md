@@ -1,4 +1,4 @@
-STATUS: BLOCKED
+STATUS: DONE
 
 Step TWS1S13a, 1 January 2027. Head measured: de0a27dde6a987f2389b0d04044e0538bd83745a (pushed, draft pull request 359). Nothing but this report was written. The whole verify is GitHub's complete run on exactly that head (first item below), which was then merged as it was: main 5a021f0f7d. The line was added by the track session after the run had ended. Before the gate main, keeper 61 (seven test files) and the short gate of order 1454 (`autobuild/ab.mjs`, its test, PLANNING.md) came in: no code of the product differs from the head measured.
 
@@ -57,10 +57,18 @@ For the gate:
 
 - None of this step's own checks. Not run, as the brief says: `pnpm verify` here, `pnpm test:e2e`, `pnpm accept:run`, every `kpi:` command and `tools/kpi/sites.mjs`. No command was refused.
 
-## Why it is blocked
+## test:e2e: missed on time, proven by GitHub
+
+The step was reported BLOCKED for this and its gate changed by `replan`; the record in docs/acceptance/suites.json is `fail` and stays so.
 
 Every check of the gate passed but the last. `pnpm accept:run --only test:e2e --strict` was **missed on time**: stopped at its 2,400 s in both runs of the gate (the gate repeats a red check by itself), records of 1 January 2027, 13:34 and 14:14 UTC, both `fail`. First run: the recorded end reaches test 247 of 297 and shows no failure; whether one failed earlier cannot be seen from it. Second run: its recorded end names no test (its last mail, 20 seconds before the end, is of `e2e/nonpayment.spec.ts`, which comes soon after test 247); `.tmp/test-results` held no folder of a failed test. (Tried beside it: with this Playwright a failed test leaves its folder with `error-context.md` also when the run is stopped.) So no failed test is known.
 
 Ruling of the chain session, 1 January 2027, 14:03 UTC, in its words: "If it stops on time again with no failure in what it recorded: YES, close S13a on GitHub's browser jobs, as order 1186 rules for every closing track. [...] it covers that one line only: report BLOCKED with my words, take `pnpm accept:run --only test:e2e --strict` out of S13a's gate by replan, touch nothing else; the record keeps `fail`, "missed on time" with both readings, never a pass."
 
 Proof of the browser tests: GitHub run 53133594869, jobs browser (1), (2) and (3) green on de0a27dde6. The product code of this branch is the same: `git diff --name-only de0a27dde6 HEAD` names `autobuild/PLANNING.md`, `autobuild/ab.mjs`, its test `tools/autobuild/ab-not-repeated.test.ts`, one brief, and keeper 61's seven test files, nothing else. The next landing's whole run is a second proof; its number is added when it is there.
+
+## Readings of the first gate (on main 5a021f0f7d with keeper 61)
+
+- KWS4 0 of 31,926 pages without a yes; KWS5 p95 4.5 ms known and 19.1 ms new pages, 0 errors, at most 4 connections; KWS6 at most 77.9 s of the allowed 90; K1 0 leaks in 5,604 cases; K2 28,214 of 28,214; K4 0 of 6,314 requests failed.
+- KWS7, bundle half: passed, but it says little from here on: it compares with main, and this track is in main now (0 feature keys since, 0 files differ). The reading that counts is the one of S11b.
+- K4's answers were slow during the upgrade, p50 14.1 s and 19.5 s today; earlier readings in docs/KPI_LOG.md run from 0.1 s to 18.1 s. K4 has no target for that. Main before and after this track is compared on one machine after this step, before S13b; the chain session gets the result.

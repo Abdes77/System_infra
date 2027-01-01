@@ -12,18 +12,19 @@
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 2232.9,
-    "at": "2026-12-31T23:06:39.137Z",
+    "result": "fail",
+    "exitCode": null,
+    "seconds": 2400,
+    "at": "2027-01-01T14:14:22.739Z",
     "counts": {
-      "passed": 290,
+      "passed": 0,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "  ✓  285 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (7.8s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n  ✓  286 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (2.9s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce39-0577-702e-9f7c-fd7813040ddb\",\"key\":\"db.concurrent\"}\n  ✓  287 [chromium] › e2e/code-reader.spec.ts:155:1 › reads a code from the camera under the hosted headers (2.3s)\n  ✓  288 [chromium] › e2e/code-reader.spec.ts:255:1 › the pretended camera shows a picture, and is refused where the header closes it (830ms)\n  ✓  289 [chromium] › e2e/code-reader.spec.ts:300:3 › on a phone › says what is wrong, takes a typed code, and fits in both directions (2.3s)\n  ✓  290 [chromium] › e2e/code-reader.spec.ts:375:1 › only a page of our own origin gets the camera (585ms)\n\n  290 passed (36.9m)"
+    "timedOut": true,
+    "tail": "[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d199-2515-74f9-ba24-160fdf59729b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d199-2515-74f9-ba24-160fdf59729b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d199-2515-74f9-ba24-160fdf59729b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d199-2515-74f9-ba24-160fdf59729b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d199-2515-74f9-ba24-160fdf59729b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d199-2515-74f9-ba24-160fdf59729b\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2d175-8b8d-75ee-a60e-cb400b542840\",\"key\":\"db.concurrent\"}\n ELIFECYCLE  Command failed.\n\ntimed out after 2400 s"
   },
   {
     "id": "test:a11y",
