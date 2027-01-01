@@ -105,6 +105,12 @@ const opened = async (tenantId: string) => {
   expect(res.status, JSON.stringify(res.data)).toBe(200);
   return (res.data as { subscription?: string }).subscription;
 };
+/** What `tenants.get` says of the subscription. */
+const said = async (tenantId: string) => {
+  const res = await call('tenants.get', { tenantId });
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return (res.data as { billing: { subscription?: Record<string, unknown> } }).billing.subscription;
+};
 const reasonOf = (res: { status: number; data: unknown }) => {
   expect(res.status, JSON.stringify(res.data)).toBe(409);
   return (res.data as { data: { reason: string; fields?: string[] } }).data;
@@ -682,13 +688,36 @@ describe('opening again', () => {
     const sub = await buy(id);
     await close(id);
     fault = () => 'down';
+    expect(await said(id)).toMatchObject({ ended: false, at: expect.any(String) });
+    expect(await said(id)).not.toHaveProperty('closing');
     expect(await opened(id)).toBe('pending');
     expect(await statusOf(id)).toBe('active');
     expect(await endLeft(id)).toHaveLength(1);
+    // Nobody cancelled it: staff are told whose end this may be.
+    expect(await said(id)).toMatchObject({ ended: false, cancelled: false, closing: true });
     fault = () => undefined;
     await hourly(id);
     expect(ends(sub)).toBe(false);
     expect(await endLeft(id)).toEqual([]);
+    expect(await said(id)).toBeUndefined();
+  });
+
+  it('Stripe does not answer, and the customer had cancelled: his end is called his once that is known', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    at(sub).cancel_at_period_end = true;
+    await sql(
+      `update auth.subscription set cancel_at_period_end = true where stripe_subscription_id = $1`,
+      [sub],
+    );
+    await close(id);
+    fault = () => 'down';
+    expect(await opened(id)).toBe('pending');
+    expect(await said(id)).toMatchObject({ closing: true });
+    fault = () => undefined;
+    await hourly(id);
+    expect(ends(sub)).toBe(true);
+    expect(await said(id)).toMatchObject({ ended: false, closing: false });
   });
 
   it('closed again while Stripe is asked: the end is set again', async () => {
@@ -779,6 +808,19 @@ describe('an older subscription that is `unpaid`', () => {
     const { sub } = await owing(id);
     await close(id);
     await mock.endPeriod(sub);
+    expect(await opened(id)).toBe('ended');
+  });
+
+  it('left beside one that our rows call over, and Stripe is silent: over, not set to end', async () => {
+    const id = await workspace();
+    const { sub } = await owing(id);
+    await close(id);
+    await sql(
+      `update auth.subscription set status = 'canceled', ended_at = now(), period_end = now()
+        where stripe_subscription_id = $1`,
+      [sub],
+    );
+    fault = () => 'down';
     expect(await opened(id)).toBe('ended');
   });
 

@@ -124,17 +124,38 @@ describe('a deletion and the names the workspace connected', () => {
     expect(await progressOf(id)).toMatchObject({ phase: 'names' });
     expect(await endOf({ id: tenantId, status: 'closed' })).not.toHaveProperty('keep');
 
-    // One that failed is followed by another, whose day staff have to see; and the mark alone removed nothing.
+    // One that failed is followed by another, whose day staff have to see, but what is left is not kept whole:
+    // no day it is kept until. The mark alone removed nothing, in one that runs and in one that failed.
     const as = (state: string, cursor: Record<string, unknown>) =>
       rows(
         `update platform.tenant_operations set state = $2, cursor = $3::text::jsonb where id = $1::uuid`,
         [id, state, JSON.stringify(cursor)],
       );
     const removalStartedAt = new Date().toISOString();
-    await as('failed', { phase: 'objects', removalStartedAt, filesRemoved: 1 });
-    expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
-    await as('running', { phase: 'objects', removalStartedAt });
-    expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
+    for (const cursor of [{ phase: 'objects', filesRemoved: 1 }, { phase: 'purge' }]) {
+      await as('failed', { ...cursor, removalStartedAt });
+      expect((await endOf({ id: tenantId, status: 'closed' })).keep).toEqual({
+        ...said.keep,
+        until: null,
+        pending: null,
+      });
+    }
+    // The next one waits for its day, and that is said.
+    const next = await createOperation(tenantId, 'delete', {
+      requestedBy: crypto.randomUUID(),
+      notBefore: new Date(Date.now() + 86_400_000),
+    });
+    expect((await endOf({ id: tenantId, status: 'closed' })).keep).toMatchObject({
+      until: null,
+      pending: expect.any(String),
+    });
+    await rows(`delete from platform.tenant_operations where id = $1::uuid returning id`, [
+      next.id,
+    ]);
+    for (const state of ['failed', 'running']) {
+      await as(state, { phase: 'objects', removalStartedAt });
+      expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
+    }
   });
 
   it('leaves no name at the hosting, and keeps the note of each connected one', async () => {

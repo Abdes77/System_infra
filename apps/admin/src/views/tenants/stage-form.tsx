@@ -387,12 +387,13 @@ export function StageForm({
   };
   /**
    * Of a subscription that is over or set to end: the two fixed dates can only end access later. Of one
-   * that waits for its notice (`held`) they do the opposite: a date ends the waiting.
+   * that waits for its notice (`held`) they do the opposite: a date ends the waiting. Nothing is said while
+   * its end may be the closing's, which is taken back.
    */
   const subscription = opened.billing.subscription;
   const endNote = subscription?.held
     ? t('billingTab.heldEnd')
-    : subscription?.ownUntil
+    : subscription?.ownUntil && !subscription.closing
       ? t('billingTab.laterEnd', { date: when(subscription.ownUntil) })
       : undefined;
   const lockAt = lockDay(opened.billing);

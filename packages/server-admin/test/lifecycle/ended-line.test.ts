@@ -16,6 +16,7 @@ import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { rowCounts } from '../../../db/test/lifecycle/support.ts';
 import { createTenantCheckout, WorkspaceClosedError } from '../../../server/src/billing/index.ts';
 import '../../src/index.ts';
+import { DELETION_SUBSCRIPTION_RULE } from '../../src/lifecycle/alert-rules.ts';
 import {
   createDeleteRunner,
   DELETE_PAGE_WAIT_MS,
@@ -599,6 +600,152 @@ describe('a subscription left unpaid whose debt was paid, and the event is not h
   });
 });
 
+describe('what is left at Stripe, once the data is gone', () => {
+  /** A name of its own, which the deletion holds for; taken off again by `gone`. */
+  const named = async (w: World) => {
+    const hostname = `${unique('left')}.example.test`;
+    await sql(
+      `insert into platform.tenant_domains (hostname, tenant_id, kind, status, requested_at)
+       values ($1, $2::uuid, 'custom', 'active', now())`,
+      [hostname, w.id],
+    );
+    return () => sql('delete from platform.tenant_domains where hostname = $1', [hostname]);
+  };
+  const stateOf = (left: string) => mock.state.subscriptions.get(left).status;
+  const cancels = (left: string) =>
+    asked.filter((line) => line.startsWith(`DELETE /v1/subscriptions/${left}`)).length;
+  const refuseToEnd = (left: string) => {
+    watch = (method, path) =>
+      method === 'DELETE' && path.startsWith(`/v1/subscriptions/${left}`) ? 'down' : undefined;
+  };
+  /** Its rows are gone, the deletion runs on, and nothing was given back. */
+  const expectHolds = async (w: World, progress: Record<string, unknown>) => {
+    const op = await row(w);
+    expect(op).toMatchObject({ state: 'running', error_code: null });
+    expect(op.progress).toMatchObject({ removalStartedAt: expect.any(String), ...progress });
+    expect((await rowCounts('tenant', w.id, ['file_objects'])).file_objects).toBe(0);
+    expect((await standing(w.id))?.status).toBe('closed');
+  };
+  const expectCertified = async (w: World, left: string) => {
+    await expectGone(w);
+    const [certificate] = await sql<{ ids: string[] }>(
+      `select stripe->'subscriptionIds' as ids from platform.deletion_certificates
+        where tenant_id = $1::uuid`,
+      [w.id],
+    );
+    expect(certificate?.ids).toContain(left);
+    expect(certificate?.ids).toHaveLength(2);
+  };
+
+  it('is cancelled after the rows and before it holds for the names, once', async () => {
+    const { w, left } = await withLeft('unpaid');
+    const gone = await named(w);
+    await go(
+      w,
+      {
+        releaseNames: true,
+        async afterPhase(next) {
+          if (next === 'platform') expect(stateOf(left)).toBe('unpaid');
+        },
+      },
+      1,
+    );
+    await expectHolds(w, { phase: 'names', waitingFor: 'names' });
+    expect(stateOf(left)).toBe('canceled');
+    // The event is not here: our row still says `unpaid`, and Stripe is not asked again for it.
+    await go(w, { releaseNames: true }, 3);
+    await gone();
+    await go(w, { releaseNames: true });
+    expect(cancels(left)).toBe(1);
+    await expectCertified(w, left);
+  });
+
+  it('a stop between the two: the next try cancels it, also in a deletion that holds already', async () => {
+    const { w, left } = await withLeft('unpaid');
+    const gone = await named(w);
+    await go(
+      w,
+      { releaseNames: true, ...stopAt('names', async () => expect(stateOf(left)).toBe('unpaid')) },
+      1,
+    );
+    expect(stateOf(left)).toBe('unpaid');
+    // As one of an earlier release left it: it holds for the names and never asked Stripe.
+    await sql(
+      `update platform.tenant_operations
+          set cursor = cursor || jsonb_build_object('waiting', jsonb_build_object(
+                'for', 'names', 'names', '[]'::jsonb, 'since', to_jsonb(now()))),
+              error_code = null, attempts = 0, lease_until = null
+        where id = $1::uuid`,
+      [w.opId],
+    );
+    await go(w, { releaseNames: true }, 1);
+    await expectHolds(w, { phase: 'names', waitingFor: 'names' });
+    expect(stateOf(left)).toBe('canceled');
+    await gone();
+    await go(w, { releaseNames: true });
+    await expectCertified(w, left);
+  });
+
+  it('Stripe is silent: it holds however often, the names go on leaving, staff hear of it, and it ends', async () => {
+    const { w, left } = await withLeft('unpaid');
+    const gone = await named(w);
+    refuseToEnd(left);
+    await go(w, { releaseNames: true }, 12);
+    await expectHolds(w, { phase: 'names', waitingFor: 'names', stripeSubscriptionId: left });
+    const since = Date.parse(String((await row(w)).progress.stripeSince));
+    // The names are gone, Stripe is still silent: it holds all the same, and never fails.
+    await gone();
+    await go(w, { releaseNames: true }, 12);
+    await expectHolds(w, { phase: 'platform', stripeSubscriptionId: left });
+    expect(Date.parse(String((await row(w)).progress.stripeSince))).toBe(since);
+    expect(stateOf(left)).toBe('unpaid');
+    const alarm = (ms: number) =>
+      DELETION_SUBSCRIPTION_RULE.evaluate({ now: new Date(since + ms), tenantIds: [w.id] });
+    expect(await alarm(6 * HOUR - 60_000)).toEqual([]);
+    expect(await alarm(6 * HOUR + 60_000)).toEqual([
+      {
+        key: `deletion_subscription:${w.id}`,
+        subjectId: w.id,
+        params: { tenantId: w.id },
+      },
+    ]);
+    watch = () => undefined;
+    await go(w, { releaseNames: true });
+    expect(stateOf(left)).toBe('canceled');
+    await expectCertified(w, left);
+    expect((await row(w)).progress).not.toHaveProperty('stripeSince');
+    expect(await alarm(6 * HOUR + 60_000)).toEqual([]);
+  });
+
+  it('one that Stripe refuses keeps no other from its end', async () => {
+    const { w, left } = await withLeft('unpaid');
+    const other = await pay(await page(w));
+    await sql(
+      `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, period_end)
+       values (gen_random_uuid(), 'standard', $1::uuid, $2, 'unpaid', now() - interval '99 days')`,
+      [w.id, other],
+    );
+    mock.state.subscriptions.get(other).status = 'unpaid';
+    refuseToEnd(left);
+    await go(w, {}, 2);
+    await expectHolds(w, { phase: 'platform', stripeSubscriptionId: left });
+    expect([stateOf(left), stateOf(other)]).toEqual(['unpaid', 'canceled']);
+    watch = () => undefined;
+    await go(w);
+    await expectGone(w);
+    expect([cancels(left), cancels(other)]).toEqual([1, 1]);
+  });
+
+  it('without cancelling nothing is asked of Stripe, and it ends', async () => {
+    const { w, left } = await withLeft('unpaid');
+    asked = [];
+    await go(w, { cancelSubscriptions: false });
+    await expectCertified(w, left);
+    expect(asked).toEqual([]);
+    expect(stateOf(left)).toBe('unpaid');
+  });
+});
+
 describe('a debt paid while the tries go on past the line, and the event is not here', () => {
   const silent = (left: string) => {
     watch = (method, path) =>
@@ -715,6 +862,64 @@ describe('a debt paid while the tries go on past the line, and the event is not 
     await go(w);
     await expectWaits(w);
     expect((await row(w)).cursor).not.toHaveProperty('sealedAt');
+  });
+});
+
+describe('what staff do and read beside the line', () => {
+  /** The audit rows of the line itself, in order: a closing by staff is another action. */
+  const noted = async (w: World) =>
+    (
+      await sql<{ action: string }>(
+        `select action from platform.staff_audit
+          where target = 'tenant:' || $1::text and staff_id is null and action like 'lifecycle.%'
+          order by at, id`,
+        [w.id],
+      )
+    ).map((r) => r.action);
+  const ahead = () => new Date(Date.now() + 20 * 24 * HOUR).toISOString();
+  const dated = (w: World) =>
+    [
+      ['overrides.setStage', { tenantId: w.id, shutUntil: ahead(), reason: 'asked for' }],
+      ['overrides.setGrace', { tenantId: w.id, shutUntil: ahead() }],
+      ['overrides.setGrace', { tenantId: w.id, graceUntil: ahead() }],
+    ] as const;
+
+  it('a later end given after the line is refused, and nothing is saved', async () => {
+    const w = await shut();
+    const seen: unknown[] = [];
+    await go(w, {
+      async afterLine() {
+        for (const [procedure, input] of dated(w)) {
+          const res = await app.call(procedure, input, owner.cookie);
+          seen.push([res.status, res.data]);
+        }
+        // What is no date is saved as ever.
+        const days = await app.call(
+          'overrides.setGrace',
+          { tenantId: w.id, shutDays: 40 },
+          owner.cookie,
+        );
+        expect(days.status).toBe(200);
+      },
+    });
+    const refused = (path: string) => [
+      422,
+      expect.objectContaining({ data: { issues: [{ path, code: 'deletion_started' }] } }),
+    ];
+    expect(seen).toEqual([refused('shutUntil'), refused('shutUntil'), refused('graceUntil')]);
+    await expectGone(w);
+    expect(await noted(w)).toEqual(['lifecycle.line_closed', 'lifecycle.delete']);
+  });
+
+  it('before the line, and once the workspace is given back, it is taken; both turns are noted', async () => {
+    const w = await shut();
+    await go(w, { afterLine: () => void says.away.add(w.id) });
+    says.away.clear();
+    expect(await standing(w.id)).toMatchObject({ status: 'active', state: 'shut' });
+    expect(await noted(w)).toEqual(['lifecycle.line_closed', 'lifecycle.given_back']);
+    const [[procedure, input]] = dated(w);
+    expect((await app.call(procedure, input, owner.cookie)).status).toBe(200);
+    expect(await standing(w.id)).toMatchObject({ status: 'active', state: 'active' });
   });
 });
 
