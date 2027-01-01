@@ -33,9 +33,10 @@ import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
 export { registerPlatformStop } from './connected.ts';
 export { sendDiscovery, signedInAccounts } from './discovery.ts';
+export type { FakeAt } from './fake.ts';
 export { managerOf, platformAvailable, setFakeWire } from './fake.ts';
 export { sendManager } from './managed.ts';
-export { noteRate } from './pacing.ts';
+export { ADS_APP_RATE, noteRate } from './pacing.ts';
 
 /** Who an account is reached through. The row is TADS's `ads_accounts`; TADH takes it as a value. */
 export interface AccountRef {

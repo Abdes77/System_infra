@@ -1135,8 +1135,8 @@ describe('with a row of our manager', () => {
         code: 'faked',
       });
       expect(fake.mock.calls).toEqual([
-        [platform, READS[platform].request],
-        [platform, request],
+        [platform, READS[platform].request, { asPage: null }],
+        [platform, request, { asPage: null }],
       ]);
       nothingSent();
     });

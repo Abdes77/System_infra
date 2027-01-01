@@ -40,7 +40,7 @@ export async function sendAsPage(
   source: TokenSource,
   pageId: string,
 ): Promise<SendAnswer> {
-  const faked = fakeAnswer(call.platform, call.request);
+  const faked = fakeAnswer(call.platform, call.request, { asPage: pageId });
   if (faked !== null) return faked;
   const read = await exchange({ ...call, request: tokenRead(pageId), cost: 1 }, source);
   const token = await pageToken(read.answer, pageId, call);

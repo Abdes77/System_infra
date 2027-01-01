@@ -23,6 +23,7 @@ export {
   startFundsPort,
 } from './advertising/funds/index.ts';
 export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';
+export { ADS_APP_RATE } from './advertising/transport/index.ts';
 export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,

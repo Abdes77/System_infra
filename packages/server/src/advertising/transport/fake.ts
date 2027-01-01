@@ -13,7 +13,12 @@ import {
 } from './platforms.ts';
 import type { AdsPlatform, WireRequest } from './wire-types.ts';
 
-type FakeWire = (platform: AdsPlatform, request: WireRequest) => Promise<SendAnswer>;
+/** As whom the door would have sent it. Never a token, never a secret. */
+export interface FakeAt {
+  asPage: string | null;
+}
+
+type FakeWire = (platform: AdsPlatform, request: WireRequest, at: FakeAt) => Promise<SendAnswer>;
 
 let seam: FakeWire | null = null;
 
@@ -24,7 +29,7 @@ const current = (): FakeWire | null => (inTest() ? seam : null);
 
 /** Tests: answers per request; may lose an answer after running it. */
 export function setFakeWire(
-  fake: ((platform: AdsPlatform, request: WireRequest) => Promise<SendAnswer>) | null,
+  fake: ((platform: AdsPlatform, request: WireRequest, at: FakeAt) => Promise<SendAnswer>) | null,
 ): void {
   if (!inTest()) throw new Error('setFakeWire: only with APP_ENV=test');
   seam = fake;
@@ -38,18 +43,20 @@ export function setFakeWire(
 export function fakeAnswer(
   platform: BuiltAdsPlatform,
   request: WireRequest,
+  at: FakeAt = { asPage: null },
 ): Promise<SendAnswer> | null {
   const fake = current();
-  return fake === null ? null : ask(fake, platform, request);
+  return fake === null ? null : ask(fake, platform, request, Object.freeze({ asPage: at.asPage }));
 }
 
 async function ask(
   fake: FakeWire,
   platform: BuiltAdsPlatform,
   request: WireRequest,
+  at: FakeAt,
 ): Promise<SendAnswer> {
   try {
-    return await fake(platform, request);
+    return await fake(platform, request, at);
   } catch {
     return { kind: 'lost', code: 'fake' };
   }

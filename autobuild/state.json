@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01LiNex2ioFBhMon6ZMmSUqo",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADRS06a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1e66d6da90a019c3e910b841254e92480d6877f5",
+    "issued": false,
+    "issued_at": "2026-12-31T21:43:07Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -88,7 +97,7 @@
     },
     "TADRS06a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADRS12a": {
       "status": "todo",
@@ -254,6 +263,5 @@
   ],
   "watchdog": "trig_01M8dscGRRD7n4Kf3tjeMgsw",
   "runner_started_at": "2026-12-25T02:14:59Z",
-  "taken_over_at": "2026-12-31T21:42:54Z",
-  "reason": "rest until the chain session wakes the track (week's usage), after the review of TADRS02e"
+  "taken_over_at": "2026-12-31T21:42:54Z"
 }

@@ -4,13 +4,16 @@
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
-import { fakeManager } from '../../../src/advertising/transport/fake.ts';
+import { fakeAnswer, fakeManager } from '../../../src/advertising/transport/fake.ts';
 import {
+  type FakeAt,
   platformAvailable,
   registerPlatformStop,
   type SendAnswer,
   sendDiscovery,
+  sendManager,
   sendWire,
   sendWireAsPage,
   setFakeWire,
@@ -18,7 +21,7 @@ import {
 import { setPaceScopeForTests } from '../../../src/advertising/transport/pacing.ts';
 import { ADS_PLATFORMS } from '../../../src/advertising/transport/platforms.ts';
 import type { AdsPlatform, WireRequest } from '../../../src/advertising/transport/wire-types.ts';
-import { SAMPLES } from './requests.ts';
+import { SAMPLES, type Sample } from './requests.ts';
 import {
   type AdsTenant,
   adsTenant,
@@ -26,10 +29,12 @@ import {
   discoveryFor,
   discoveryRequest,
   inputFor,
+  MANAGERS,
   PLATFORMS,
   type Platforms,
   READS,
   rowOf,
+  sampleInput,
   signIn,
   startPlatforms,
   stubAds,
@@ -90,6 +95,23 @@ const nothingSent = () => expect([world.api.length, world.tokens.length]).toEqua
 const wire = (platform: (typeof PLATFORMS)[number], of = tenant) =>
   sendWire(inputFor(of, rowOf(platform, newId())));
 
+/** A manager sample as TADM hands it in, at the made-up manager of a fake. */
+function managerInput(of: AdsTenant, sample: Sample): Parameters<typeof sendManager>[0] {
+  const { platform } = sample;
+  const manager = `fake-manager-${platform}`;
+  const ours = (text: string) => text.replaceAll(MANAGERS[platform], manager);
+  const id = sample.target ?? sample.identities[0];
+  const said = sample.accountOf === 'throws' ? null : sample.accountOf;
+  return {
+    platform,
+    tenantId: of.tenantId,
+    hosts: ADS_PLATFORMS[platform].hosts,
+    request: JSON.parse(ours(JSON.stringify(sample.request))) as WireRequest,
+    accountOf: () => (said === null ? null : ours(said)),
+    ...(id === undefined ? {} : { target: { id, owned: async (asked: string) => asked === id } }),
+  };
+}
+
 describe('while it is set', () => {
   it.each(PLATFORMS)(
     '%s: it answers both doors with the request as it was built, without a credential',
@@ -98,8 +120,8 @@ describe('while it is set', () => {
       expect(await wire(platform)).toEqual(answered);
       expect(await sendDiscovery(discoveryFor(tenant, platform, newId()))).toEqual(answered);
       expect(fake.mock.calls).toEqual([
-        [platform, READS[platform].request],
-        [platform, discoveryRequest(platform)],
+        [platform, READS[platform].request, { asPage: null }],
+        [platform, discoveryRequest(platform), { asPage: null }],
       ]);
       nothingSent();
     },
@@ -112,7 +134,7 @@ describe('while it is set', () => {
     const row = rowOf('meta', newId());
     const input = { ...inputFor(tenant, row, { objects }), pageId: '555000111' };
     expect(await sendWireAsPage(input)).toEqual(answered);
-    expect(fake.mock.calls).toEqual([['meta', request]]);
+    expect(fake.mock.calls).toEqual([['meta', request, { asPage: '555000111' }]]);
     // Its checks come first, as at every door.
     expect(await sendWireAsPage({ ...input, pageId: externalId })).toEqual(
       refused('wrong_account'),
@@ -259,6 +281,176 @@ describe('the checks before the credential still run', () => {
       TypeError,
     );
     notAsked();
+  });
+});
+
+describe('the third argument: as whom it would be sent', () => {
+  const PAGE = '555000111';
+  type Seen = { platform: AdsPlatform; request: WireRequest; at: FakeAt };
+  let seen: Seen[];
+  /** Keeps what it was given, as a stand-in that reads the argument does. */
+  const reading = async (platform: AdsPlatform, request: WireRequest, at: FakeAt) => {
+    seen.push({ platform, request, at });
+    return answered;
+  };
+  beforeEach(() => {
+    seen = [];
+  });
+
+  const pageCall = (of = tenant, change: Partial<Parameters<typeof sendWireAsPage>[0]> = {}) => ({
+    ...inputFor(of, rowOf('meta', newId()), {
+      objects: { ids: [PAGE], owned: async () => true },
+    }),
+    pageId: PAGE,
+    ...change,
+  });
+
+  it('is null at every door but the Page’s, which gives the Page’s id', async () => {
+    setFakeWire(reading);
+    let release = async () => {};
+    try {
+      // No manager row of another file: our manager is then the made-up one.
+      release = await withManagerRows();
+      await wire('meta');
+      await sendDiscovery(discoveryFor(tenant, 'meta', newId()));
+      const operator = SAMPLES.meta.find((s) => s.kind === 'manager');
+      if (operator === undefined) throw new Error('no manager sample');
+      await sendManager(managerInput(tenant, operator));
+      await sendWireAsPage(pageCall());
+    } finally {
+      await release();
+    }
+    expect(seen.map((s) => s.at)).toEqual([
+      { asPage: null },
+      { asPage: null },
+      { asPage: null },
+      { asPage: PAGE },
+    ]);
+    nothingSent();
+  }, 60_000);
+
+  it('a fake that changes it changes nothing for the next request', async () => {
+    const given: FakeAt[] = [];
+    setFakeWire(async (_platform, _request, at) => {
+      given.push(at);
+      (at as { asPage: string | null }).asPage = '1';
+      return answered;
+    });
+    // The object is frozen: the write throws, so this fake "lost" its answer.
+    const lost = { kind: 'lost', code: 'fake' };
+    expect(await sendWireAsPage(pageCall())).toEqual(lost);
+    expect(await wire('meta')).toEqual(lost);
+    expect(await wire('meta')).toEqual(lost);
+    expect(given).toEqual([{ asPage: PAGE }, { asPage: null }, { asPage: null }]);
+    expect(new Set(given).size).toBe(3);
+    expect(given.every((at) => Object.isFrozen(at))).toBe(true);
+  });
+
+  it('holds nothing but the id, whatever stands beside it', async () => {
+    setFakeWire(reading);
+    const at = { asPage: PAGE, token: '{{secret:oauthAccessToken}}' };
+    await fakeAnswer('meta', READS.meta.request, at);
+    await fakeAnswer('meta', READS.meta.request);
+    expect(seen.map((s) => s.at)).toStrictEqual([{ asPage: PAGE }, { asPage: null }]);
+  });
+
+  it('a Page call that is refused before the fake never shows an id', async () => {
+    setFakeWire(reading);
+    const off = await adsTenant({ 'advertising.meta': false });
+    expect(await sendWireAsPage(pageCall(off))).toEqual(refused('feature_off'));
+    for (const change of [
+      { pageId: '999' },
+      { pageId: 'me' },
+      { objects: { ids: [PAGE], owned: async () => false } },
+      { accountOf: () => '1' },
+    ])
+      expect(await sendWireAsPage(pageCall(tenant, change))).toEqual(refused('wrong_account'));
+    registerPlatformStop(async () => true);
+    expect(await sendWireAsPage(pageCall())).toEqual(refused('platform_stopped', 60_000));
+    expect(seen).toEqual([]);
+    nothingSent();
+  });
+
+  describe('every sample of requests.ts', () => {
+    let release = async () => {};
+    beforeAll(async () => {
+      release = await withManagerRows();
+    }, 60_000);
+    afterAll(async () => {
+      await release();
+    });
+
+    /** The answer, or the text of what was thrown. */
+    const outcome = (sent: Promise<SendAnswer>) =>
+      sent.catch((error: Error) => `${error.name}: ${error.message}`);
+
+    /**
+     * Each sample as its binding hands it in, its first swapped form, and at Meta each as a Page
+     * call, one after another, in a workspace of its own.
+     */
+    async function run(platform: (typeof PLATFORMS)[number], reads: boolean) {
+      const t = await adsTenant();
+      const passed: [AdsPlatform, WireRequest][] = [];
+      const ats: FakeAt[] = [];
+      setFakeWire(
+        reads
+          ? async (of, request, at) => {
+              passed.push([of, request]);
+              ats.push(at);
+              return { ...answered };
+            }
+          : async (of, request) => {
+              passed.push([of, request]);
+              return { ...answered };
+            },
+      );
+      const outcomes: unknown[] = [];
+      const pages: (string | null)[] = [];
+      for (const sample of SAMPLES[platform]) {
+        const row = rowOf(platform, newId(), {
+          externalId: sample.account,
+          parentExternalId: sample.manager,
+        });
+        const forms = [sample.request, ...sample.swapped.slice(0, 1).map((s) => s.request)];
+        for (const request of forms) {
+          const one = { ...sample, request };
+          const before = passed.length;
+          outcomes.push(
+            await outcome(
+              one.kind === 'manager'
+                ? sendManager(managerInput(t, one))
+                : sendWire(sampleInput(t, row, one)),
+            ),
+          );
+          if (passed.length > before) pages.push(null);
+          if (platform !== 'meta' || one.kind === 'manager') continue;
+          const pageId = [...one.objects, ...one.identities].find((id) => /^\d+$/.test(id));
+          if (pageId === undefined) continue;
+          const after = passed.length;
+          outcomes.push(await outcome(sendWireAsPage({ ...sampleInput(t, row, one), pageId })));
+          if (passed.length > after) pages.push(pageId);
+        }
+      }
+      return { outcomes, passed, ats, pages, alarms: await alarmsOf(t.tenantId) };
+    }
+
+    it.each(PLATFORMS)(
+      '%s: the same with a fake that reads the argument as with one that does not',
+      async (platform) => {
+        const without = await run(platform, false);
+        const withIt = await run(platform, true);
+        expect(withIt.outcomes).toEqual(without.outcomes);
+        expect(withIt.passed).toEqual(without.passed);
+        expect(withIt.alarms).toEqual(without.alarms);
+        expect(without.alarms[platform]).toBeGreaterThan(0);
+        expect(withIt.passed.length).toBeGreaterThan(10);
+        expect(withIt.ats).toStrictEqual(withIt.pages.map((asPage) => ({ asPage })));
+        if (platform === 'meta') expect(withIt.pages.some((page) => page !== null)).toBe(true);
+        expect(JSON.stringify(withIt.ats)).not.toContain('secret');
+        nothingSent();
+      },
+      60_000,
+    );
   });
 });
 
