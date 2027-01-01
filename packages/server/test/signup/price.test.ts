@@ -113,7 +113,10 @@ const keyed = (planKey: string) => {
   if (!found) throw new Error(`no price of ${planKey}`);
   return found as { id: string; tax_behavior?: string | null };
 };
-/** Staff take the price of the lookup key over, in one transaction as `adoptPrice` does it. */
+/**
+ * Staff take the price of the lookup key over: the line, its Stripe price, in use, and given to the
+ * signups there are. Each call here ends before the next begins; the takeover of staff is not built yet.
+ */
 async function takeOver(p: LinedPlan, amountMinor: number): Promise<PlanPrice> {
   const line = await p.draft({ amountMinor });
   await withConn('admin', 'platform', (c) =>
@@ -247,6 +250,20 @@ function afterWritten(work: () => Promise<unknown>): void {
       const made = await api.signup_create(input);
       await work();
       return made;
+    },
+  };
+}
+
+/**
+ * Runs `work` right before the signup is written: after the price was read and compared. What staff do
+ * here, `plan_price_hold_started` included, finds no signup of this visitor yet.
+ */
+function beforeWritten(work: () => Promise<unknown>): void {
+  const api = platformApi();
+  over.api = {
+    signup_create: async (input: Parameters<typeof api.signup_create>[0]) => {
+      await work();
+      return api.signup_create(input);
     },
   };
 }
@@ -430,6 +447,30 @@ describe('a change between the comparison and the storing', () => {
     expect(status).toEqual({ status: 'started', host: null, handoffUrl: null });
   });
 
+  it('the page asks again with the same entries, the subdomain too, and gets the new price', async () => {
+    const { p, dearer } = await priced();
+    const who = await visitor();
+    const subdomain = unique('p');
+    const seen = seenOf(await terms(who, p.key));
+    afterWritten(() => p.use(dearer));
+    expect(await refusedWith(start(who, p.key, { seen, subdomain }))).toEqual(CHANGED);
+    over.api = {};
+    const now = await terms(who, p.key);
+    expect(now).toMatchObject({ price: { amount: 1200 }, total: 2400 });
+    const out = await started(start(who, p.key, { seen: seenOf(now), subdomain }));
+    expect(await storedOf(out.signupId)).toBe(dearer.id);
+    expect(pageOf(out.checkoutUrl)).toEqual({ amount: 1200, seats: 2 });
+    // The one left behind holds nothing and has no payment page.
+    const rows = await sql(
+      `select s.price_id::text as price,
+              (select count(*)::int from platform.signup_checkouts c
+                where c.signup_id = s.id and c.session_id is not null) as pages
+         from platform.signups s where s.email = $1 and s.id <> $2::uuid`,
+      [who.email, out.signupId],
+    );
+    expect(rows).toEqual([{ price: null, pages: 0 }]);
+  });
+
   it('the price is read once: one question to our lines and one to the payment service', async () => {
     const { p } = await priced();
     const who = await visitor();
@@ -495,6 +536,70 @@ describe('a price by lookup key that staff take over', () => {
     });
     expect(await refusedWith(start(who, p.key, { seen }))).toEqual(CHANGED);
     expect(await readFakeInboxSince(who.email, since)).toEqual([]);
+  });
+
+  it('before the signup is written, at the same terms: the line is stored, and kept when the price changes', async () => {
+    const p = await sold();
+    const who = await visitor();
+    const seen = seenOf(await terms(who, p.key));
+    let line: PlanPrice | undefined;
+    // The takeover is over, and gave its line to the signups there were, before this one exists.
+    beforeWritten(async () => {
+      line = await takeOver(p, 1000);
+    });
+    const out = await started(start(who, p.key, { seen }));
+    over.api = {};
+    expect(line).toBeDefined();
+    expect(await storedOf(out.signupId)).toBe(line?.id);
+    expect(pageOf(out.checkoutUrl).amount).toBe(1000);
+    await p.sell({ amountMinor: 1300 });
+    expect(await storedOf(out.signupId)).toBe(line?.id);
+  });
+
+  it.each([
+    ['no offer', null],
+    ['a trial with a card', true],
+    ['a trial without a card', false],
+  ] as const)(
+    '%s: before the signup is written, and another price right after it: terms_changed, never the new price',
+    async (_, card) => {
+      const p = await sold();
+      if (card !== null) await offerOf(p.key, card);
+      const who = await visitor();
+      const seen = seenOf(await terms(who, p.key));
+      expect(seen.amount).toBe(1000);
+      const since = Date.now();
+      const before = await leftBy(who, p.key, since);
+      let dearer: PlanPrice | undefined;
+      beforeWritten(async () => {
+        await takeOver(p, 1000);
+        dearer = await p.sell({ amountMinor: 1300 });
+      });
+      expect(await refusedWith(start(who, p.key, { seen }))).toEqual(CHANGED);
+      over.api = {};
+      // No funnel event, no offer used, no payment page, no customer, no mail; and no price on what is left.
+      expect(await leftBy(who, p.key, since)).toEqual(before);
+      // They read the terms again: those are stored and charged.
+      const now = await terms(who, p.key);
+      expect(now.price?.amount).toBe(1300);
+      const out = await started(start(who, p.key, { seen: seenOf(now) }));
+      expect(await storedOf(out.signupId)).toBe(dearer?.id);
+      if (card !== false) expect(pageOf(out.checkoutUrl).amount).toBe(1300);
+    },
+  );
+
+  it('before the signup is written: who sends nothing they saw gets the line of now', async () => {
+    const p = await sold();
+    const who = await visitor();
+    let dearer: PlanPrice | undefined;
+    beforeWritten(async () => {
+      await takeOver(p, 1000);
+      dearer = await p.sell({ amountMinor: 1300 });
+    });
+    const out = await started(start(who, p.key));
+    over.api = {};
+    expect(await storedOf(out.signupId)).toBe(dearer?.id);
+    expect(pageOf(out.checkoutUrl).amount).toBe(1300);
   });
 
   it('between the storing and the payment page, and another price after it: what was shown is charged', async () => {
@@ -589,6 +694,17 @@ describe('the payment service is away', () => {
 });
 
 describe('a price at Stripe that is not what our line says', () => {
+  it('who has to pay is refused before anything is written, with what they saw or without', async () => {
+    const p = await plan();
+    await p.sell({ amountMinor: 900, unlike: { unit_amount: 950 } });
+    const who = await visitor();
+    const seen = seenOf(await terms(who, p.key));
+    const noPrice = [{ path: 'planKey', code: 'no_price' }];
+    expect(await refusedWith(start(who, p.key))).toEqual(noPrice);
+    expect(await refusedWith(start(who, p.key, { seen }))).toEqual(noPrice);
+    expect(await sql('select 1 from platform.signups where email = $1', [who.email])).toEqual([]);
+  });
+
   it('is neither told nor sold, and a trial without a card is promised none', async () => {
     const p = await plan();
     await p.sell({ amountMinor: 900, unlike: { unit_amount: 950 } });
