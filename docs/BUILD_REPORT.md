@@ -10899,6 +10899,8 @@ worse: the tool said "above level". It was measured again with five rounds at cl
 
 Then `main` 20ffb91152 was merged (1 January 2027) and measured again: K1 0 leaks in 5,097 cases (tables 169 of 169,
 procedures 374 of 374, jobs 85 of 85); K2 26,699 of 26,699; K4 0 failed of 5,598, no job lost or twice. All met.
+
+Joined with bundle 23 (523eda7cf8, 1 January 2027), read again: K1 0 leaks in 5,198 cases (tables 172 of 172, procedures 388 of 388, jobs 87 of 87); K2 28,214 of 28,214; K4 0 failed of 5,772, no job lost or twice. All met. Of 15,277 tests around the join 15,274 passed, one was skipped and two failed (`packages/server-admin/test/lifecycle/refunds.test.ts`); the same two fail on the bundle without this track, and the keeper repairs them. The whole verify and the browser suite are the bundle's own run.
 `pnpm verify` on that code (24a75c38ef): exit 0 in 5,777 s, 181,800 tests passed, 89 skipped.
 
 The three rounds before said "above level" (17,812 against 14,872 ms, on the code before the merge), the five after it "at
