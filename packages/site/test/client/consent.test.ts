@@ -532,6 +532,52 @@ describe('the signal of the browser', () => {
     expect(next.visible).toEqual([]);
   });
 
+  it('that only scripts see: a yes by hand says so and holds, a refusal says nothing of it', async () => {
+    const browser = new Browser({ signal: true });
+    browser.silent = true;
+    const signals = () =>
+      browser.log
+        .filter(({ address }) => address === '/_s/c')
+        .map(({ body }) => new URLSearchParams(body).get('signal'));
+    const tab = await open(browser);
+    for (const [what, kept] of [
+      ['all', `1.${TODAY}.all.over`],
+      ['none', `1.${TODAY}.none.no`],
+      ['chosen', `1.${TODAY}.stats.over`],
+    ] as const) {
+      tab.openByLink();
+      if (what === 'chosen') tab.tick('stats');
+      tab.press(what);
+      await pass(4_200);
+      expect([tab.visible, browser.answer]).toEqual([null, kept]);
+    }
+    expect(signals()).toEqual(['1', null, '1']);
+    // The next page goes on with it and takes nothing back.
+    const before = browser.events.length;
+    await open(browser);
+    await pass(5_000);
+    expect(browser.events.slice(before)).toEqual(['view']);
+    expect([signals().length, browser.answer]).toEqual([3, `1.${TODAY}.stats.over`]);
+  });
+
+  it('that only scripts see is told by the form too when it goes the ordinary way', async () => {
+    const { crypto } = globalThis;
+    vi.stubGlobal('crypto', { ...crypto, subtle: undefined });
+    try {
+      const tab = await open(new Browser({ signal: true }));
+      tab.openByLink();
+      for (const what of ['all', 'none']) {
+        tab.press(what);
+        await settle();
+      }
+      const form = `language=en&_version=${VERSION}&_page=home&_section=consent&_more=`;
+      expect(tab.plain).toEqual([`${form}&what=all&signal=1`, `${form}&what=none`]);
+      expect(tab.page.querySelectorAll('input[name="signal"]').length).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('takes a yes from before it back, once and not again', async () => {
     const browser = new Browser({ signal: true, cookie: `1.${TODAY}.all.yes` });
     await open(browser);

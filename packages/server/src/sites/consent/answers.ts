@@ -24,6 +24,7 @@ import { type Answer, WORDING } from '@erp/site';
 import { countDoor, type DoorDeps, type SiteRef, type Ticket } from '../door/index.ts';
 import { senderOf } from '../door/sender.ts';
 import { cutLanding, LANDING_MAX, type SiteVisitor } from '../visitor.ts';
+import { referrerHost } from '../visits/message.ts';
 import { addConsent, TRIES, takeBack, withTries } from './back.ts';
 import { consentGiven } from './given.ts';
 import { type Basis, tokenHash, visitorToken } from './visitors.ts';
@@ -146,28 +147,18 @@ export const answerOf = (row: { basis: Basis; marketing: boolean }, day: string)
 /** In place of the host, which a page does not send. */
 const HERE = 'https://site.invalid';
 
-function urlOf(text: string | null, base?: string): URL | null {
-  if (text === null) return null;
+/** The landing address as it may be stored: whole only with advertising; null for another site's. */
+function landingOf(from: string | null, marketing: boolean): string | null {
+  if (from === null) return null;
+  let url: URL;
   try {
-    return new URL(text, base);
+    url = new URL(from, HERE);
   } catch {
     return null;
   }
-}
-
-/** The landing address as it may be stored: whole only with advertising; null for another site's. */
-function landingOf(from: string | null, marketing: boolean): string | null {
-  const url = urlOf(from, HERE);
-  if (url === null || url.origin !== HERE) return null;
+  if (url.origin !== HERE) return null;
   const whole = `/${url.pathname.replace(/^\/+/, '')}${url.search}`;
   return marketing && whole.length <= LANDING_MAX ? whole : cutLanding(whole);
-}
-
-/** The host of the address that led here, or null; the site's own is none. */
-function referrerHost(ref: string | null, own: string): string | null {
-  const url = urlOf(ref);
-  if (url === null || (url.protocol !== 'https:' && url.protocol !== 'http:')) return null;
-  return url.hostname === own || url.hostname.length > 253 ? null : url.hostname;
 }
 
 type Row = { id: string; basis: Basis; marketing: boolean; landing: string | null };
@@ -229,7 +220,7 @@ async function add(tx: TenantWriteTx, input: GivenAnswer, basis: Basis): Promise
       input.scripted,
       marketing,
       landing,
-      referrerHost(ref, site.host),
+      referrerHost(ref, [site.host]),
       now,
       input.country,
     ],

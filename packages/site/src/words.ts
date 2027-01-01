@@ -8,6 +8,8 @@
 export const ANSWER_COOKIE = '__Host-vs_c';
 /** Who the visitor is; only the server reads it. */
 export const VISITOR_COOKIE = '__Host-vs_v';
+/** The section named with every answer: the place the door wants, which no document has. */
+export const ANSWER_SECTION = 'consent';
 /** Raised when the text of the question changes its meaning. */
 export const WORDING = 1;
 
@@ -52,8 +54,8 @@ export const BEACON = Object.freeze({
   refsPerPageDay: 200,
 });
 
-/** The day from which a yes, or "not asked", no longer holds. */
-const YES_DAYS = 365;
+/** The day from which a yes, or "not asked", no longer holds; its cookies last as long. */
+export const YES_DAYS = 365;
 /** The day from which somebody who refused may be asked again. */
 const REFUSAL_DAYS = 183;
 /** How far a yes may lie ahead of today: the clocks of a browser and a server differ. */

@@ -10,12 +10,14 @@
 import { getTenantDb, isDbUnavailable, TenantBusyError } from '@erp/db';
 import {
   ANSWER_COOKIE,
+  ANSWER_SECTION,
   type Answer,
   type DoorAsks,
   readAnswer,
   standing,
   VISITOR_COOKIE,
   writeAnswer,
+  YES_DAYS,
 } from '@erp/site';
 import { serialize } from 'hono/utils/cookie';
 import { clientIp } from '../../middleware/client-ip.ts';
@@ -38,6 +40,7 @@ import { notFound, plainAnswer } from '../headers.ts';
 import { mayBeShown, visitsOf } from '../pages.ts';
 import { TICKET_LIMIT } from '../routes.ts';
 import type { LiveSite, SiteRoute } from '../serve.ts';
+import { only } from '../visits/message.ts';
 import {
   dayOf,
   type GivenAnswer,
@@ -53,10 +56,8 @@ import { type ConsentView, consentPages, languageIn } from './page.ts';
 import { holderOf, tokenOf } from './visitors.ts';
 
 const PATH = '/_s/c';
-/** The section of the place of every answer. */
-const SECTION = 'consent';
 const DAY_SECONDS = 86_400;
-const YES_SECONDS = 365 * DAY_SECONDS;
+const YES_SECONDS = YES_DAYS * DAY_SECONDS;
 /** The longest a browser keeps a cookie. */
 const REFUSAL_SECONDS = 400 * DAY_SECONDS;
 
@@ -68,10 +69,6 @@ function ruleOf(name: string): DoorRule {
 const FIRST = ruleOf('consent');
 const BACK = ruleOf('consent-back');
 const UNASKED = ruleOf('unasked');
-
-/** The value of a field sent exactly once. */
-const only = (body: FormValues, name: string): string | null =>
-  body[name]?.length === 1 ? (body[name][0] ?? null) : null;
 
 /** What is wished; `unasked` is sent by the script alone, where nobody is asked. */
 type Wish = Answer['what'] | 'unasked';
@@ -87,11 +84,15 @@ function wishOf(body: FormValues, rule: DoorRule): Wish | null {
   return only(body, 'ads') === '1' ? 'all' : 'stats';
 }
 
-/** What the answer rests on; a yes by hand wins over the signal of the browser, nothing else does. */
-function basisOf(wish: Wish, signal: boolean): GivenAnswer['basis'] {
-  if (signal) return wish === 'none' || wish === 'unasked' ? 'signal' : 'yes_over_signal';
-  if (wish === 'unasked') return 'not_asked';
-  return wish === 'none' ? 'no' : 'yes';
+/**
+ * What the answer rests on; a yes by hand wins over the signal of the browser, nothing else does.
+ * `told`: the page's script saw the signal, which a browser may set without the header. It counts for
+ * such a yes alone: a refusal, and "not asked", are what they are without it.
+ */
+function basisOf(wish: Wish, signal: boolean, told: boolean): GivenAnswer['basis'] {
+  if (wish === 'none') return signal ? 'signal' : 'no';
+  if (wish === 'unasked') return signal ? 'signal' : 'not_asked';
+  return signal || told ? 'yes_over_signal' : 'yes';
 }
 
 /**
@@ -106,7 +107,7 @@ const ENDED: readonly unknown[] = [
   'TRANSACTION_TIMEOUT',
   'NO_ANSWER',
 ];
-const notDone = (error: unknown): boolean =>
+export const notDone = (error: unknown): boolean =>
   error instanceof TenantBusyError ||
   isDbUnavailable(error) ||
   ENDED.includes((error as { code?: unknown } | null)?.code);
@@ -153,7 +154,7 @@ export function consentRoutes(
   /** Whether a yes may belong there: to a page of a version visitors may see. */
   async function stands(site: LiveSite, place: TicketPlace): Promise<boolean> {
     const { versionId, pageKey, sectionId } = place;
-    if (sectionId !== SECTION) return false;
+    if (sectionId !== ANSWER_SECTION) return false;
     if (versionId !== site.versionId && !(await mayBeShown(site, versionId))) return false;
     const doc = await pages.docOf(site, versionId);
     return doc?.pages.some(({ key }) => key === pageKey) ?? false;
@@ -168,7 +169,7 @@ export function consentRoutes(
     at: Date,
   ): Promise<GivenState | { state: 'stands' }> {
     const { ticket, body, suspect } = sent;
-    const basis = basisOf(wish, refusesBySignal(request));
+    const basis = basisOf(wish, refusesBySignal(request), only(body, 'signal') === '1');
     const refusal = basis === 'no' || basis === 'signal';
     const visitor = await holderOf(request, site);
     if (visitor !== null && wish === 'unasked' && refusal && visitor.basis === 'yes_over_signal') {

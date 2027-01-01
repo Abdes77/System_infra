@@ -76,6 +76,7 @@ export {
 } from './render/page.tsx';
 export {
   ANSWER_COOKIE,
+  ANSWER_SECTION,
   type Answer,
   BEACON,
   type Channel,
@@ -88,4 +89,5 @@ export {
   VISITOR_COOKIE,
   WORDING,
   writeAnswer,
+  YES_DAYS,
 } from './words.ts';

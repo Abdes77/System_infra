@@ -245,6 +245,38 @@ describe('POST /_s/c', () => {
     });
   });
 
+  it('a signal only the script saw marks a yes by hand, and changes nothing else', async () => {
+    const cases: [Record<string, string>, [string, string, string]][] = [
+      [{ what: 'all' }, ['all', 'over', 'yes_over_signal']],
+      [{ what: 'chosen', stats: '1' }, ['stats', 'over', 'yes_over_signal']],
+      // No refusal becomes anything else, nor does it say what the browser did not.
+      [{ what: 'none' }, ['none', 'no', 'no']],
+      [{ what: 'chosen', ads: '1' }, ['none', 'no', 'no']],
+      [{ what: 'chosen' }, ['none', 'no', 'no']],
+      [{ what: 'unasked' }, ['all', 'unasked', 'not_asked']],
+    ];
+    for (const [fields, [what, basis, stored]] of cases) {
+      const label = JSON.stringify(fields);
+      const browser = new Browser(newStand(), site, { country: 'US' });
+      const before = await all();
+      const response = await browser.send({ ...fields, signal: '1' });
+      const yes = what !== 'none';
+      expect(await told(response), label).toEqual([200, { do: yes ? 'track' : 'quiet' }]);
+      expect(response.headers.getSetCookie(), label).toEqual(cookiesOf(what, basis, browser.token));
+      expect((await visitorsAt(site)).length, label).toBe(before[0].length + (yes ? 1 : 0));
+      expect((await consentsAt(site)).at(-1), label).toMatchObject({
+        basis: stored,
+        statistics: yes,
+      });
+    }
+    // Any other value says nothing.
+    for (const signal of ['', '0', 'true']) {
+      const browser = new Browser(newStand(), site);
+      await browser.send({ what: 'all', signal });
+      expect((await consentsAt(site)).at(-1)?.basis, signal).toBe('yes');
+    }
+  });
+
   it('on an own domain that reaches us directly nobody is asked either', async () => {
     const other = await newSite();
     const host = await nameSite(other.t.tenantId, other.siteId, ownName(), 'custom');

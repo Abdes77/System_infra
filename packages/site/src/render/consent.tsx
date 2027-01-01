@@ -10,7 +10,7 @@
 // whose fields are those of the contract, so that they can also be sent the ordinary way.
 import type { ReactElement, ReactNode } from 'react';
 import type { SiteTextKey } from '../text.ts';
-import { type Answer, standing } from '../words.ts';
+import { ANSWER_SECTION, type Answer, standing } from '../words.ts';
 import { CatalogText, type KitInput } from './kit.tsx';
 
 /** What the door gave with a question of its own (`Confirm` of packages/server/src/sites/door). */
@@ -48,11 +48,8 @@ export interface ConsentState {
   asks?: DoorAsks | undefined;
 }
 
-/** The section of the place of an answer. */
-const SECTION = 'consent';
-
 /** The fields of an answer, as they come back in the door's question: the same words, no other. */
-const ANSWER_FIELDS = ['what', 'stats', 'ads', 'language', 'fresh', 'from', 'ref'];
+const ANSWER_FIELDS = ['what', 'stats', 'ads', 'signal', 'language', 'fresh', 'from', 'ref'];
 
 /** The address of `/_s/c`; in another language than the site's first one it says which. */
 export function consentAddress({ base, site }: KitInput, language: string): string {
@@ -110,7 +107,7 @@ export function ConsentForm(props: {
 }): ReactElement {
   const { input, answer, privacy = null, pageKey = input.page.key, ticket } = props;
   const { base, language } = input;
-  const place = { versionId: base.version ?? '', pageKey, sectionId: SECTION };
+  const place = { versionId: base.version ?? '', pageKey, sectionId: ANSWER_SECTION };
   const said = answer?.basis === 'yes' || answer?.basis === 'over' ? answer.what : 'none';
   const form = (children: ReactNode) => (
     <form method="post" action={base.own('c')}>

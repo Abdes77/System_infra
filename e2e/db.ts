@@ -827,9 +827,43 @@ export async function removeRecordsStarting(
   );
 }
 
+/** What is kept of the visitors of a website (track TWS3); nobody else names a row of these. */
+const VISIT_TABLES = [
+  'site_beacons',
+  'site_visits',
+  'site_days',
+  'site_steps',
+  'site_consents',
+  'site_visitors',
+] as const;
+
+/** A row of one of them as JSON, by the names of its columns. */
+export type VisitRow = Record<string, unknown>;
+
+/** Every row that is kept of the visitors of a website, by table. */
+export async function visitRows(
+  subdomain: string,
+  siteId: string,
+): Promise<Record<(typeof VISIT_TABLES)[number], VisitRow[]>> {
+  const tenantId = await tenantIdOf(subdomain);
+  return withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const found = {} as Record<(typeof VISIT_TABLES)[number], VisitRow[]>;
+      for (const table of VISIT_TABLES) {
+        const rows = await tx<{ row: VisitRow }[]>`
+          select to_jsonb(t) as row from ${tx(`tenant.${table}`)} t
+           where t.tenant_id = ${tenantId}::uuid and t.site_id = ${siteId}::uuid`;
+        found[table] = rows.map(({ row }) => row);
+      }
+      return found;
+    }),
+  );
+}
+
 /**
  * Takes the website called `name` out of the workspace again, with its versions, decisions, private
- * links, pictures and address, and the uploads called `upload`: no procedure deletes a website.
+ * links, pictures, visits and address, and the uploads called `upload`: no procedure deletes a website.
  * Nothing happens when there is none.
  */
 export async function removeSite(subdomain: string, name: string, upload: string): Promise<void> {
@@ -853,7 +887,8 @@ export async function removeSite(subdomain: string, name: string, upload: string
          where p.tenant_id = ${tenantId}::uuid and v.tenant_id = p.tenant_id
            and v.id = p.version_id and v.site_id = any(${ids}::uuid[])`;
       // In the order of the foreign keys.
-      for (const table of ['site_images', 'site_flags', 'site_approvals', 'site_versions']) {
+      const tables = ['site_images', 'site_flags', 'site_approvals', 'site_versions'];
+      for (const table of [...VISIT_TABLES, ...tables]) {
         await tx`
           delete from ${tx(`tenant.${table}`)}
            where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])`;

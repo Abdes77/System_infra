@@ -40,8 +40,10 @@ export async function pass(ms: number): Promise<void> {
 /** What a browser shares between its tabs, and the server behind it. */
 export class Browser {
   cookies = new Map<string, string>();
-  /** `navigator.globalPrivacyControl`, and with it the header. */
+  /** `navigator.globalPrivacyControl`, and with it the header unless `silent`. */
   signal = false;
+  /** Only scripts see the signal, as an extension may have it: no header tells the server. */
+  silent = false;
   /** What `where` says; `ask` and `track` also say what the law here is. */
   where = 'ask';
   /** Takes the place of the server's answer to a request, or adds a wait before it. */
@@ -123,13 +125,15 @@ export class Browser {
     const chosen = sent.get('stats') !== '1' ? 'none' : sent.get('ads') === '1' ? 'all' : 'stats';
     const wish = what === 'chosen' ? chosen : what === 'unasked' ? 'all' : what;
     const refusal = { response: json({ do: 'quiet' }), set: `1.${TODAY}.none.no` };
-    if (wish === 'none' || (automatic && this.signal)) {
+    const header = this.signal && !this.silent;
+    if (wish === 'none' || (automatic && header)) {
       this.refuse();
       return refusal;
     }
     if (automatic && this.where !== 'track') return { response: json({ do: 'ask' }, 409) };
     if (token !== undefined && !this.visitors.has(token)) return refusal;
-    const basis = automatic ? 'unasked' : this.signal ? 'over' : 'yes';
+    const over = header || sent.get('signal') === '1';
+    const basis = automatic ? 'unasked' : over ? 'over' : 'yes';
     ticket.first ??= token ?? this.visitor();
     return { response: json({ do: 'track' }), set: `1.${TODAY}.${wish}.${basis} ${ticket.first}` };
   }

@@ -306,6 +306,7 @@ describe('the page /_s/c', () => {
     const body = {
       what: ['chosen'],
       stats: ['1'],
+      signal: ['1'],
       language: ['en'],
       from: ['/a?b="><script>'],
       other: ['not ours'],
@@ -315,6 +316,7 @@ describe('the page /_s/c', () => {
     expect(all('input', main).map(field)).toEqual([
       ['hidden', 'what', 'chosen'],
       ['hidden', 'stats', '1'],
+      ['hidden', 'signal', '1'],
       ['hidden', 'language', 'en'],
       ['hidden', 'from', '/a?b="><script>'],
       ['hidden', '_ticket', 't"1'],

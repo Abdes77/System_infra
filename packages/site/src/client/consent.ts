@@ -8,7 +8,14 @@
 // wait, was about may be over when it arrives: the cookie and the signal are read again each time.
 import { type DoorAnswer, type DoorClient, doorClient } from './ticket.ts';
 import { type PageWindow, sourceOf, teller } from './visit.ts';
-import { type Answer, readAnswer, type Standing, standing, writeAnswer } from './words.ts';
+import {
+  ANSWER_SECTION,
+  type Answer,
+  readAnswer,
+  type Standing,
+  standing,
+  writeAnswer,
+} from './words.ts';
 
 const WHERE = '/_s/where';
 const ADDRESS = '/_s/c';
@@ -91,7 +98,7 @@ export function visits(section: HTMLElement): void {
       client = doorClient({
         action: automatic ? `${ADDRESS}?for=unasked` : ADDRESS,
         door,
-        place: { versionId: version, pageKey: key, sectionId: 'consent' },
+        place: { versionId: version, pageKey: key, sectionId: ANSWER_SECTION },
         fetch: async (input, init) => {
           if (init?.method !== 'POST') return view.fetch(input, init);
           if (!holds()) throw new Error('the answer is out of date');
@@ -227,6 +234,9 @@ export function visits(section: HTMLElement): void {
   let paused = false;
 
   const answer = async (form: HTMLFormElement, what: string): Promise<void> => {
+    // The server may not hear of the signal: an extension can set it for scripts alone. A yes says
+    // itself that it was given in spite of it, else the next page would take it back.
+    const over = read().signal;
     const ticked = (name: string): boolean =>
       what === 'chosen' &&
       form.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.checked === true;
@@ -235,7 +245,7 @@ export function visits(section: HTMLElement): void {
     // Advertising without statistics counts as neither.
     const some = ads ? 'all' : 'stats';
     const wish: Wish = what === 'all' ? 'all' : stats ? some : 'none';
-    const name = [what, stats, ads].join();
+    const name = [what, stats, ads, over].join();
     if (saving === name) return;
     saving = name;
     turn += 1;
@@ -244,6 +254,7 @@ export function visits(section: HTMLElement): void {
       const values = fieldsOf(what, wish);
       if (stats) values.set('stats', '1');
       if (ads) values.set('ads', '1');
+      if (over && wish !== 'none') values.set('signal', '1');
       tried = { name, values };
     }
     const { values } = tried;
@@ -282,18 +293,23 @@ export function visits(section: HTMLElement): void {
     if (mine !== turn) return;
     saving = undefined;
     if (plain) {
-      // The button is no part of a form that a script sends.
-      const button = page.createElement('input');
-      button.type = 'hidden';
-      button.name = 'what';
-      button.value = what;
-      form.append(button);
+      // The button is no part of a form that a script sends, and the form knows of no signal.
+      const added = [['what', what], ...(values.has('signal') ? [['signal', '1']] : [])].map(
+        ([field = '', value = '']) => {
+          const input = page.createElement('input');
+          input.type = 'hidden';
+          input.name = field;
+          input.value = value;
+          return input;
+        },
+      );
+      form.append(...added);
       form.submit();
-      button.remove();
+      for (const input of added) input.remove();
       return;
     }
-    // Only what the browser now holds was saved; and a yes only when this page may go by it: the
-    // server may not have heard of the signal, and the next page would take it back.
+    // Only what the browser now holds was saved; and a yes only when this page may go by it: a device
+    // whose clock is wrong by a year, or a signal that came meanwhile, would end it on the next page.
     const { answer: kept, now } = read();
     const saved = kept?.what === wish && (wish === 'none' || now === 'track');
     if (!saved || said !== (wish === 'none' ? 'quiet' : 'track')) {

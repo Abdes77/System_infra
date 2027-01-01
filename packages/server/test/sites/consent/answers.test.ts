@@ -167,6 +167,10 @@ describe('a new visitor', () => {
       [`https://${site.host}/kontakt`, null],
       ['android-app://com.example', null],
       ['not an address', null],
+      // No address of anybody's network is kept, not even as the one that led here.
+      ['http://192.0.2.7:8080/list', null],
+      ['http://[2001:db8::7]/list', null],
+      ['http://3221225991/list', null],
       [`https://${'a'.repeat(260)}.example.test/`, null],
     ];
     for (const [from, host] of cases) {

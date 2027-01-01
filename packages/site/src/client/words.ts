@@ -2,6 +2,7 @@
 // says why the script comes to them through the name of the package.
 export {
   ANSWER_COOKIE,
+  ANSWER_SECTION,
   type Answer,
   BEACON,
   type Channel,

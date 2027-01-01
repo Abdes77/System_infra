@@ -1,6 +1,7 @@
 // Who a website's visitor is, and what of a visit may be written down (track TWS1,
-// docs/design/part-45.md 7; autobuild/SPEC.md "Where the track starts"). Until TWS3 sets a reader
-// everybody is `null`. The two setters and the list are called in register.ts only.
+// docs/design/part-45.md 7; autobuild/SPEC.md "Where the track starts"). The two setters and the list
+// are called in register.ts only, with what `consent/` knows of a visitor (track TWS3); in a process
+// that did not register the websites nobody is a visitor.
 import type { TenantWriteTx } from '@erp/db';
 import type { SiteRef } from './host.ts';
 import { keyedList } from './keyed.ts';
@@ -78,7 +79,7 @@ function sealed(trace: VisitorTrace): VisitorTrace {
 }
 
 const nobody: typeof visitorOf = async () => null;
-/** Nobody has a visitor id yet: one that comes all the same is a visitor who is gone. */
+/** Before anything is set nobody has a visitor id: one that comes all the same is of one who is gone. */
 const noVisitors: typeof visitorNow = async (_tx, _siteId, trace) =>
   trace.visitorId === null
     ? trace
@@ -92,7 +93,7 @@ export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor 
   return reader(request, site);
 }
 
-/** Sets who reads the visitor of a request (TWS3). */
+/** Sets who reads the visitor of a request. */
 export function setVisitorReader(read: typeof visitorOf): void {
   reader = read;
 }
@@ -113,7 +114,7 @@ export async function visitorNow(
   return sealed(await check(tx, siteId, trace));
 }
 
-/** Sets who looks at the visitor's row, under its lock (TWS3). */
+/** Sets who looks at the visitor's row, under its lock. */
 export function setVisitorNow(now: typeof visitorNow): void {
   check = now;
 }

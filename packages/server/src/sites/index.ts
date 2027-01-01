@@ -8,13 +8,12 @@
 // the member path (`auth/`, `billing/`, `procedures/`).
 export { createSiteApp, type SiteApp } from './app.ts';
 export { SITE_ASSET_FILES, type SiteAssets, siteAssets } from './assets.ts';
-export { type GivenAnswer, type GivenState, giveAnswer } from './consent/answers.ts';
 export { type OnTakenBack, onTakenBack, takeBack } from './consent/back.ts';
 export { forgetVisitorsOf } from './consent/forget.ts';
 export { type OnConsent, onConsent } from './consent/given.ts';
-export { asksHere, refusesBySignal } from './consent/here.ts';
+export { asksHere } from './consent/here.ts';
 export { consentRoutes } from './consent/routes.ts';
-export { standingOf, type VisitorStanding, visitorToken } from './consent/visitors.ts';
+export { standingOf, visitorToken } from './consent/visitors.ts';
 export {
   claimSiteSubdomain,
   releaseSiteSubdomain,
@@ -144,7 +143,6 @@ export {
   visitorOf,
 } from './visitor.ts';
 export { type FoldedView, type OnVisitsFolded, onVisitsFolded } from './visits/folded.ts';
-export { type BeaconMessage, readMessage } from './visits/message.ts';
 export { visitRoutes } from './visits/route.ts';
 export {
   recordSiteStep,

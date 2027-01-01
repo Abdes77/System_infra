@@ -8,12 +8,12 @@
 // networks around it and of the site, each counted only while the one before holds, all in this
 // process (the address stands in memory only); the message; `insertBeacon`, which looks at the
 // visitor's row again under its lock.
-import { getTenantDb, insertBeacon, isDbUnavailable, TenantBusyError } from '@erp/db';
+import { getTenantDb, insertBeacon, TenantBusyError } from '@erp/db';
 import { BEACON } from '@erp/site';
 import { clientIp } from '../../middleware/client-ip.ts';
 import { createMemoryRateLimiter } from '../../middleware/route-limiter.ts';
 import { refusalOf } from '../consent/answers.ts';
-import { withCookies } from '../consent/routes.ts';
+import { notDone, withCookies } from '../consent/routes.ts';
 import { standingOf } from '../consent/visitors.ts';
 import { isFormPost, isFromHost, readForm } from '../door/request.ts';
 import { senderOf } from '../door/sender.ts';
@@ -31,21 +31,6 @@ const BODY_MS = 5_000;
  * each host; `room` counts it for the site, which may have several names.
  */
 const ADDRESS_LIMIT = { windowSeconds: 60, max: 600 } as const;
-
-/**
- * The database ended the change, for another one or for the time it took: nothing of it was done. Of
- * one that fell silent in the middle (`NO_ANSWER`) nobody knows, and the script does not send it again.
- */
-const ENDED: readonly unknown[] = [
-  '40P01',
-  '40001',
-  '55P03',
-  '57014',
-  'TRANSACTION_TIMEOUT',
-  'NO_ANSWER',
-];
-const notDone = (error: unknown): boolean =>
-  isDbUnavailable(error) || ENDED.includes((error as { code?: unknown } | null)?.code);
 
 const bare = (status: number): Response =>
   new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -139,7 +124,8 @@ export function visitRoutes(
           // The company's cap on database work: a page view is not worth waiting for.
           if (error instanceof TenantBusyError) return taken();
           if (!notDone(error)) throw error;
-          // A database that does not answer is never "gone": no cookie changes.
+          // A database that does not answer is never "gone": no cookie changes, and the script does not
+          // send the message again.
           console.error('sites.visit_undone', { siteId: site.siteId, error: kindOf(error) });
           return bare(503);
         }

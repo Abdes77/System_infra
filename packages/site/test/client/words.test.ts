@@ -36,6 +36,7 @@ describe('the file', () => {
     expect(site).toMatchObject({ ...door });
     expect({ ...door }).toEqual({
       ANSWER_COOKIE: NAME,
+      ANSWER_SECTION: 'consent',
       VISITOR_COOKIE: '__Host-vs_v',
       WORDING: 1,
       BEACON,

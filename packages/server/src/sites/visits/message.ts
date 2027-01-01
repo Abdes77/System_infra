@@ -27,11 +27,14 @@ const VERSION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const PATH_AND_QUERY = /^\/(?![/\\])[\x21\x22\x24-\x7e]*$/;
 
 /** The value of a field sent exactly once. */
-const only = (body: FormValues, name: string): string | null =>
+export const only = (body: FormValues, name: string): string | null =>
   body[name]?.length === 1 ? (body[name][0] ?? null) : null;
 
-/** The host name of the referring address; null for none, for an address and for a site's own. */
-function referrer(ref: string | null, own: readonly string[]): string | null {
+/**
+ * The host name of the referring address, which is all that is ever kept of it; null for none, for an
+ * IP address and for a name of the site's own.
+ */
+export function referrerHost(ref: string | null, own: readonly string[]): string | null {
   if (ref === null) return null;
   let url: URL;
   try {
@@ -65,7 +68,7 @@ export function readMessage(
 
   const sent = only(body, 'from');
   const from = sent === null || sent.includes('\0') || /\p{Surrogate}/u.test(sent) ? null : sent;
-  const ref = referrer(only(body, 'ref'), visitor.hosts);
+  const ref = referrerHost(only(body, 'ref'), visitor.hosts);
   const cut = cutLanding(from);
   if (cut === null && ref === null) return message;
   message.cut = { from: cut, ref };
