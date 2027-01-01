@@ -118,10 +118,23 @@ describe('a deletion and the names the workspace connected', () => {
     const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
     const said = await endOf({ id: tenantId, status: 'closed' });
     expect(said.keep).toMatchObject({ days: expect.any(Number), until: expect.any(String) });
+    const kept = { keep: { days: said.keep?.days, until: said.keep?.until } };
 
     expect(await look(id)).toBe('running');
     expect(await progressOf(id)).toMatchObject({ phase: 'names' });
     expect(await endOf({ id: tenantId, status: 'closed' })).not.toHaveProperty('keep');
+
+    // One that failed is followed by another, whose day staff have to see; and the mark alone removed nothing.
+    const as = (state: string, cursor: Record<string, unknown>) =>
+      rows(
+        `update platform.tenant_operations set state = $2, cursor = $3::text::jsonb where id = $1::uuid`,
+        [id, state, JSON.stringify(cursor)],
+      );
+    const removalStartedAt = new Date().toISOString();
+    await as('failed', { phase: 'objects', removalStartedAt, filesRemoved: 1 });
+    expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
+    await as('running', { phase: 'objects', removalStartedAt });
+    expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
   });
 
   it('leaves no name at the hosting, and keeps the note of each connected one', async () => {
