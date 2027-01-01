@@ -322,10 +322,18 @@ describe('a visit', () => {
       await takeBack(tx, { siteId: site.siteId, visitorId: who, all: true });
     });
     await entered;
-    expect(await cleanVisits(context(t), { now })).toEqual({
+    // Also when what is held fills the whole slice: it is not asked for again at once.
+    for (const most of [1, 1_000]) {
+      expect(await cleanVisits(context(t), { now, most })).toEqual({
+        again: { afterSeconds: 60, loop: true },
+      });
+    }
+    expect(await count('site_visits')).toBe(1);
+    // So is the visitor, whose own time is over by this clock.
+    expect(await cleanVisits(context(t), { now: new Date(T0 + 400 * DAY) })).toEqual({
       again: { afterSeconds: 60, loop: true },
     });
-    expect(await count('site_visits')).toBe(1);
+    expect(await count('site_visitors')).toBe(1);
     release();
     await withdrawal;
     expect(await cleanVisits(context(t), { now })).toBeUndefined();
@@ -347,11 +355,13 @@ describe('a visitor who is gone by age', () => {
     await outcome(who, T0 + 200 * DAY);
     const sale = await outcome(who, T0 + 300 * DAY);
     const signup = await step(who, led, T0 + 300 * DAY);
+    // He or she is on the website at this very moment.
+    await view(who, end - MINUTE);
     const [soldWas, signupWas] = [
       await row('site_outcomes', sale),
       await row('site_steps', signup),
     ];
-    const places = ['site_consents', 'site_outcomes', 'site_steps', 'site_visits'];
+    const places = ['beacons', 'consents', 'outcomes', 'steps', 'visits'].map((n) => `site_${n}`);
     expect(await placesOf({ t }, who)).toEqual(
       [...places.map((table) => `${table}.visitor_id`), 'site_visitors.id'].sort(),
     );

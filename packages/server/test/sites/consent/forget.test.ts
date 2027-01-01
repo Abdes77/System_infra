@@ -92,6 +92,12 @@ const PROOF = {
 const nowhere = async (visitorId: string) =>
   expect(await placesOf(site, visitorId)).toEqual(['site_consents.visitor_id']);
 
+/** As `nowhere`, whether or not there was a proof. */
+const nowhereButProof = async (visitorId: string) =>
+  expect(
+    (await placesOf(site, visitorId)).filter((place) => place !== 'site_consents.visitor_id'),
+  ).toEqual([]);
+
 const TABLES = ['beacons', 'consents', 'outcomes', 'steps', 'visitors', 'visits'];
 const everything = async (t = site.t): Promise<unknown[]> =>
   Promise.all(
@@ -332,10 +338,43 @@ describe('at the same moment', () => {
         takeBack(tx, { siteId: site.siteId, visitorId: one.id, all: true }),
       );
       for (const { id } of [one, two]) {
-        expect((await placesOf(site, id)).filter((p) => p !== 'site_consents.visitor_id')).toEqual(
-          [],
-        );
+        await nowhereButProof(id);
       }
+    }
+  }, 30_000);
+
+  it('they come while the cleaning removes the same visitors by their age: no circle, and nothing is left', async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const [one, two] = [await busyVisitor(site), await busyVisitor(site)];
+      const lead = leadOf(one);
+      await setLead(two.booking, lead);
+      const others = [
+        () => erase(lead),
+        () => forget(leadOf(two)),
+        () => inChange(site.t, (tx) => forgetOutcomeRecord(tx, lead.typeId, lead.recordId)),
+        () =>
+          inChange(site.t, (tx) =>
+            takeBack(tx, { siteId: site.siteId, visitorId: two.id, all: true }),
+          ),
+        () => foldBeacons(context(site.t)),
+      ];
+      let started: Promise<unknown>[] = [];
+      // They start when it holds its first visitor or outcome, and it is slow from then on.
+      const slow = context(site.t, async (run, text) => {
+        const rows = await run();
+        if (
+          started.length === 0 &&
+          /from tenant\.site_(outcomes|visitors)\s.*for update/s.test(text)
+        )
+          started = others.map((other) => other());
+        if (started.length > 0) await new Promise((resolve) => setTimeout(resolve, 30));
+        return rows;
+      });
+      // By this clock both are due.
+      await cleanVisits(slow, { now: new Date(Date.now() + 401 * 86_400_000) });
+      expect(started).toHaveLength(others.length);
+      await Promise.all(started);
+      for (const { id } of [one, two]) await nowhereButProof(id);
     }
   }, 30_000);
 

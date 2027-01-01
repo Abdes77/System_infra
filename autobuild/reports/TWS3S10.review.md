@@ -30,3 +30,5 @@ No frozen contract file was changed, by the step or by this review. None of the 
 - Broken on purpose and put back, each red in one case: `markVisitOutcome` writing over an outcome (the one the builder had not run against its new case), the job's lock shared instead of alone, and the 30 minutes missing in `markVisit`.
 
 Not run: `pnpm verify` as a whole and the list under "After the review" (the orchestrator's), the other packages' tests the builder names, and the builder's other broken-on-purpose changes.
+
+Verify: exit 0, code 8e9e013f8148e88c, 5930 s, 2027-01-01 19:12 UTC, 1 commands of the brief

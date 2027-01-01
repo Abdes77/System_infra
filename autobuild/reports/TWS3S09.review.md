@@ -32,3 +32,5 @@ On the final code unless it says otherwise, each with exit 0:
 - The builder's measurements (5,000 companies, 1,000 rows of 300 visitors, a million dropped page views) were not repeated. The new cases were not run against the builder's code.
 
 Not run: `pnpm verify` as a whole and the list under "After the review", which belong to the orchestrator.
+
+Verify: exit 0, code 8e9e013f8148e88c, 5930 s, 2027-01-01 19:12 UTC, 1 commands of the brief
