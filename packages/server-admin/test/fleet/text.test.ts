@@ -62,6 +62,7 @@ const RULES: Record<string, Record<string, string | number>> = {
   billing_closed_charged: { tenantId: TENANT, subscriptions: 2 },
   billing_end_left: { tenantId: TENANT },
   signin_rule_unmet: { count: 3 },
+  staff_not_enrolled: { staffId: TENANT },
   database_last_open: { databaseId: 'main', reason: 'bytes', percent: 93 },
   experiment_figures_missing: { test: TENANT, count: 21, percent: 2.1 },
 };

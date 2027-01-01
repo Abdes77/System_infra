@@ -41,8 +41,11 @@ export const advertisingManagerCredentialInputSchema = z.strictObject({
   platform: advertisingManagerPlatformSchema,
   /** Our manager account at the platform. */
   externalId: accountId,
-  /** The account that pays, where the platform has one of its own. */
-  billingId: accountId.nullable(),
+  /**
+   * Who pays for the accounts below it, where the platform has that: a payment portfolio at TikTok; at
+   * Meta `group:<digits>` for one invoice group, any other text for our credit line without a group.
+   */
+  billingId: z.union([accountId, z.string().regex(/^group:[1-9][0-9]{0,19}$/)]).nullable(),
   /**
    * The platform's long-lived credential: a refresh token (Google, Microsoft, LinkedIn) or the
    * token without an end (Meta, TikTok). Printable ASCII, the characters RFC 6749 allows in a token.
