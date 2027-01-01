@@ -376,6 +376,17 @@ describe('the rules', () => {
       ],
       ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
       [
+        'ads_pace_near',
+        'warning',
+        'platform',
+        300,
+        {
+          platform: ['tiktok', 'google', 'microsoft', 'linkedin', 'meta'],
+          percent: 'count',
+          tenantRequests: 'count',
+        },
+      ],
+      [
         'ads_wrong_account',
         'critical',
         'tenant',
@@ -596,7 +607,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 17 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 18 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

@@ -2599,6 +2599,12 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   per connector. Look at the vendor's status page; if it works for others, look whether its token address moved
   (`tokenUrl` of the connector) or our outgoing calls are blocked. No customer signs in again. It resolves with the
   first renewal that works.
+- `ads_pace_near` (warning): in the last 50 full minutes our requests to one advertising platform used at
+  least 80 % of what requests that are not for safety may use (64 % of `ADS_APP_RATE` over 3,000 seconds).
+  It is our own pace, not the platform's limit for a day. Look which platform it names, ask that platform
+  for a higher limit, and raise `ADS_APP_RATE` (`packages/server/src/advertising/transport/pacing.ts`) by a
+  commit. Until then changes and pauses go first and readings come later. It resolves when the share is
+  below that again.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or
