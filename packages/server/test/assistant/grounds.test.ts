@@ -8,9 +8,12 @@
 // The known case (docs/DECISIONS.md, TAS8S03): the value of a link field is the id of another
 // record whose type the output does not say. Such an id may stay unnamed only there, in a record
 // that is named itself; the last case prints how many it found.
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { subscribe as listen, unsubscribe as unlisten } from 'node:diagnostics_channel';
 import dns from 'node:dns';
 import { Resolver } from 'node:dns/promises';
 import { once } from 'node:events';
+import http from 'node:http';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { applyDraftOps, publish } from '@erp/config/server';
@@ -597,13 +600,26 @@ describe('every read row against a network that lets nothing out', () => {
       .filter((value) => /^postgres(ql)?:\/\//.test(value ?? ''))
       .map((value) => new URL(value as string));
     const databases = new Set(urls.map(({ port }) => port || '5432'));
-    let at = '';
-    const asked = new Map<string, string[]>();
-    const note = (what: string) => asked.set(at, [...(asked.get(at) ?? []), what]);
+    // Of the row that began it, not of the one that runs by then: `billing.plans` asks for the price of
+    // each plan side by side and ends with the first failure, while the other questions still set out.
+    const began = new AsyncLocalStorage<string>();
+    const asked: { row: string; what: string; stack: string }[] = [];
+    const note = (what: string) => {
+      const row = began.getStore() ?? 'outside every row';
+      const frames = (new Error().stack ?? '').split('\n').slice(2);
+      asked.push({ row, what, stack: frames.filter((f) => !f.includes('node:')).join('\n') });
+    };
+    const askedBy = (row: string) => asked.filter((a) => a.row === row).map((a) => a.what);
     vi.stubGlobal('fetch', async (input: string | URL | Request) => {
       note(`fetch ${new URL(input instanceof Request ? input.url : input).host}`);
       throw new TypeError('fetch failed');
     });
+    // A request over a connection that is open already opens none.
+    const overHttp = (message: unknown) => {
+      const { request } = message as { request: http.ClientRequest };
+      note(`http ${request.getHeader('host')}`);
+    };
+    listen('http.client.request.created', overHttp);
     // Every client that is not `fetch` opens its connections through this one method.
     const connect = net.Socket.prototype.connect;
     const spy = vi.spyOn(net.Socket.prototype, 'connect').mockImplementation(function (
@@ -624,32 +640,55 @@ describe('every read row against a network that lets nothing out', () => {
     const refusedRows: string[] = [];
     try {
       const ctx = await contextOf(w.a.owner, w.a.ids.host);
-      // The stand-in holds both ways out.
-      at = 'itself';
-      await expect(fetch('https://example.com/')).rejects.toThrow('fetch failed');
-      await expect(once(net.connect(443, 'example.com'), 'connect')).rejects.toThrow('no network');
-      await expect(dns.promises.resolveTxt('example.com')).rejects.toThrow('no network');
-      await expect(new Resolver().resolveMx('example.com')).rejects.toThrow('no network');
+      // The stand-in sees every way out, and refuses all but a connection that is open already.
+      await began.run('itself', async () => {
+        await expect(fetch('https://example.com/')).rejects.toThrow('fetch failed');
+        await expect(once(net.connect(443, 'example.com'), 'connect')).rejects.toThrow(
+          'no network',
+        );
+        await expect(once(http.get('http://example.com/'), 'response')).rejects.toThrow(
+          'Socket is closed',
+        );
+        await expect(dns.promises.resolveTxt('example.com')).rejects.toThrow('no network');
+        await expect(new Resolver().resolveMx('example.com')).rejects.toThrow('no network');
+      });
+      // One that is over before its request sets out: the request is still its own.
+      let setOut = () => {};
+      const gate = new Promise<void>((resolve) => {
+        setOut = resolve;
+      });
+      const late = began.run('one that is over', () =>
+        gate.then(() => fetch('https://late.example.com/')).catch(() => {}),
+      );
       for (const { path } of READS) {
-        at = path;
         const report = () => {};
-        const result = await runAction(ctx, path, inputOf(path), 'none', { report });
+        const result = await began.run(path, async () => {
+          setOut();
+          await late;
+          return runAction(ctx, path, inputOf(path), 'none', { report });
+        });
         if (!result.ok) refusedRows.push(path);
       }
     } finally {
+      unlisten('http.client.request.created', overHttp);
       unwatch();
       spy.mockRestore();
       watchRequests();
     }
-    expect(asked.get('itself')).toEqual([
+    expect(askedBy('itself')).toEqual([
       'fetch example.com',
       'connect example.com:443',
+      'connect example.com:80',
+      'http example.com',
       'dns example.com',
       'dns example.com',
     ]);
-    asked.delete('itself');
+    expect(askedBy('one that is over')).toEqual(['fetch late.example.com']);
     const billing = ['billing.plans', 'billing.status'];
-    expect([...asked.keys()].filter((path) => !billing.includes(path))).toEqual([]);
+    const known = ['itself', 'one that is over', ...billing];
+    // Each with where it came from, for whoever reads a red run.
+    const others = asked.filter(({ row }) => !known.includes(row));
+    expect(others.map(({ row, what, stack }) => `${row}: ${what}\n${stack}`)).toEqual([]);
     // Every other one reached its end without a network.
     expect(refusedRows.filter((path) => !billing.includes(path))).toEqual([]);
     for (const path of billing) expect(offeredAction(path)?.input ?? null, path).toBeNull();
