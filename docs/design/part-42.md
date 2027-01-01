@@ -183,7 +183,7 @@ The signup stores the version (`signups.trial_offer_id`, there today) and, with 
 | --- | --- | --- |
 | Offer | for whoever names no code, plan `standard` | code `start-free`, plan `limited`, **draft** until staff publish it |
 | Length, card | 14 days, none | no end, none |
-| Features | the plan's without `domains.custom` | the plan's: `core`, `records.csv`, `records.search` (so no AI) |
+| Features | the plan's without `domains.custom` | the plan's: `core`, `billing.self_service` (whoever pays chooses a paid plan by themselves), `records.csv`, `records.search` (so no AI) |
 | Limits | `seats` 10, `records.count` 10,000 and the present guards | `limits.enforce_quotas` 1, `seats` 2, `records.count` 500, `storage.bytes` 1 GiB, `email.external` 0, `ai.tokens_month` 0 |
 | Kinds of record | all | `contact`, `task` |
 | After it | the free version, once it is published; else read-only | nothing: it goes on |

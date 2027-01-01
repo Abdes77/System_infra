@@ -597,7 +597,8 @@ itself.
      offers on `/trials`, the second with the word "Draft"; staff change the values there.
 7.TOF1-2 (staff, in the admin app, only when you want a free version; nothing happens by itself)
    **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
-   tasks, no AI and no mail to outside addresses. It can be published once the release with "offers
+   tasks, no AI and no mail to outside addresses. Whoever pays for such a company sees your public
+   plans with their prices on `/billing` and can buy one without asking you. It can be published once the release with "offers
    without an end" is live; until then the page refuses an offer without a number of days.
    1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
       what you like, and press "Publish". Its link can then be copied from its row.

@@ -384,7 +384,9 @@ describe('seed:platform --start-values', () => {
       const made = await draftPlan();
       expect(made?.plan).toMatchObject({ name: 'Limited', public: false, limits: {}, sort: 0 });
       expect(made?.plan.status).toBe('active');
-      expect(made?.features).toEqual(['core', 'records.csv', 'records.search']);
+      expect(made?.features).toEqual([
+        ...['billing.self_service', 'core', 'records.csv', 'records.search'],
+      ]);
 
       const [draft, ...more] = await coded();
       expect(more).toEqual([]);

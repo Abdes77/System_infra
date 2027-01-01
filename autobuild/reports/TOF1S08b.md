@@ -84,3 +84,7 @@ START_PLANS, START_OFFERS            // the only place of these values
 seedStartPlans(tx, plans)            // 'added' | 'kept' per plan
 seedStartOffers(tx, offers, newId)   // the same per offer, or { noOwner: true }
 ```
+
+## Added after the join with S09c: a company on the free version chooses its plan itself
+
+Decided by the chain session on 1 January 2027: the plan `limited` has `billing.self_service`. What the feature opens was looked at first (`docs/DECISIONS.md`): three procedures for the billing user alone, and nothing else. `signup/start-values.test.ts` has a case for it: the draft is published, a company signs up on it, reads the plans with their prices, cannot choose its own, cannot change what it has not bought, and gets to the payment page of a paid plan. `tools/seed/start-values.test.ts` names one feature more. `typecheck`, `lint` and `check` 0; the tests of the signup, the seed, the offers and the change of plans: 45 files, 774 passed.

@@ -141,8 +141,8 @@ async function visitor() {
   return { email, call };
 }
 
-/** Signs up on this file's plan without a card and answers the founder on their new workspace. */
-async function foundWorkspace() {
+/** Signs up without a card, on this file's plan or with a code, and answers the founder on their new workspace. */
+async function foundWorkspace(asked: { planKey: string; offer?: string } = { planKey: PLAN }) {
   const { email, call } = await visitor();
   const since = Date.now();
   const subdomain = unique('s');
@@ -150,10 +150,13 @@ async function foundWorkspace() {
     workspaceName: 'Start Values Ltd',
     subdomain,
     seats: 2,
-    planKey: PLAN,
+    ...asked,
   });
   expect(started.status, JSON.stringify(started.data)).toBe(200);
-  expect(started.data).toMatchObject({ trial: { days: 14, cardRequired: false }, verify: true });
+  expect(started.data).toMatchObject({ trial: { cardRequired: false }, verify: true });
+  // Without days: no end.
+  const { days } = (started.data as { trial: { days?: number } }).trial;
+  expect(days).toBe(asked.offer ? undefined : 14);
   const signupId = (started.data as { signupId: string }).signupId;
   const code = (await readFakeInboxSince(email, since)).at(-1)?.subject.match(/\b(\d{6})\b/)?.[1];
   expect((await call('signup.verify', { signupId, code })).data).toEqual({ ok: true });
@@ -250,6 +253,55 @@ describe('the draft of the start values', () => {
       await expect(api.signup_set_offer(signupId, id)).rejects.toMatchObject({
         code: 'OFFER_NOT_VALID',
       });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'once published, whoever pays for a company on it chooses a paid plan by themselves',
+    async () => {
+      // As staff publish it; the order of the cases matters: the one above needs the draft.
+      await withConn('migrator', 'platform', (c) =>
+        c.query(`update platform.trial_offers set status = 'active' where code = $1`, [DRAFT_CODE]),
+      );
+      const { founder } = await foundWorkspace({ planKey: DRAFT_PLAN, offer: DRAFT_CODE });
+      const me = (await founder.call('me.get')).data as { features: string[] };
+      const [plan] = START_PLANS;
+      expect([...me.features].sort()).toEqual([...(plan?.features ?? [])].sort());
+
+      // The plans that are sold, with their prices, and the own one, which has none.
+      const listed = await founder.call('billing.plans');
+      expect(listed.status, JSON.stringify(listed.data)).toBe(200);
+      const { current, plans } = listed.data as {
+        current: unknown;
+        plans: { key: string; price: unknown }[];
+      };
+      expect(current).toEqual({ planKey: DRAFT_PLAN, seats: null, state: 'active' });
+      const priceOf = (key: string) => plans.find((one) => one.key === key)?.price;
+      expect(priceOf(PLAN)).toMatchObject({ unitAmount: 1500, interval: 'month' });
+      expect(priceOf(DRAFT_PLAN)).toBeNull();
+
+      // Nothing can be changed before there is a subscription, and the own plan is not for sale.
+      const terms = { planKey: PLAN, seats: 2 };
+      for (const [procedure, input] of [
+        ['billing.preview', terms],
+        ['billing.change', { ...terms, prorationDate: 1 }],
+      ] as const) {
+        const refused = await founder.call(procedure, input);
+        expect([refused.status, JSON.stringify(refused.data)], procedure).toEqual([
+          422,
+          expect.stringContaining('no_subscription'),
+        ]);
+      }
+      const own = await founder.call('billing.checkout', { ...terms, planKey: DRAFT_PLAN });
+      expect([own.status, JSON.stringify(own.data)]).toEqual([
+        422,
+        expect.stringContaining('no_price'),
+      ]);
+
+      const checkout = await founder.call('billing.checkout', terms);
+      expect(checkout.status, JSON.stringify(checkout.data)).toBe(200);
+      expect((checkout.data as { url: string }).url).toMatch(/\/checkout\/cs_/);
     },
     TIMEOUT,
   );
