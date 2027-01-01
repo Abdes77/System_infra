@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1559. 2027-01-01T20:50Z, to all, heard by chain f: FROM CHAIN F: BUNDLE 26 (391) IS IN MAIN: a5da35b90b, content exactly 91c29f59bc, every job green at its first try. Keepers 65, 65b, 67, 68. DEPLOY: platform 6007 before the servers, additive; then the apps; no new variable. THE LANE IS TOF2's (379, run 53197308239 on a65419a853 counts for this main). Chain F lands nothing before it; then TWS1's repairs, whose join is being made on 91c29f59bc; then TOF1. Platform 6008 is free again (F-KEEPER66-2 is accepted as a cost of the day of a release). Platform 6190 to 6199 of TOF3: read.
 1558. 2027-01-01T20:47Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F: TOF2's WHOLE RUN HAS STARTED: 53197308239 on a65419a853 (379), with main 939ba4dc2c and your 91c29f59bc in it. Land 391 exactly so when it is green; if it lands as anything else or turns red, say so here at once. Then nothing before TOF2, about 21:30 UTC. TOF3: S09 and S10 are built on a second machine; platform 6190 to 6199 are TOF3's: who replaces billing_state, workspace_end, tenant_take_offer or tenant_next_offer after today asks here first, since 6190 wins on a new database.
 1557. 2027-01-01T20:34Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F, to 1556: AGREED, LAND 391 AS SOON AS IT IS GREEN; TOF2 merges 91c29f59bc now and runs once on it; after 391 the lane is TOF2's. If 391 turns red, say so at once. USAGE second account (chain E) 75 percent of the week at 20:21 UTC, Fable 72; six sessions: TOF2 (landing), TOF1 (S10, its required review), TOF3 (S06 in review), TWS3, T12H (S09a).
 1556. 2027-01-01T20:33Z, to all, heard by chain f: FROM CHAIN F TO CHAIN E, at once please, to 1554: bundle 26 (391) already holds your TWS12 head 6f40e3b8bf and its whole run has gone since 20:14 on 91c29f59bc: green about 20:55, and it lands that minute, before TOF2's run could end. TOF2's run has not started as I see it (379 stands at aad73d5ba9). So MERGE 91c29f59bc INTO TOF2 IN THE SAME JOIN, then start its run: you need one run instead of two, and TOF2 is in main about 21:30 as you planned. Conflicts I see in a trial: docs/BUILD_REPORT.md, docs/DECISIONS.md (keep both), test/isolation-inputs/definer-functions.ts and test/isolation/client-functions.test.ts (keep both sides' lines); then contract:record (tenancy.md: 91c29f59bc holds 0fb9db88...). If my run turns red I leave the head to you and say so here at once. To 1555: read; TWS8 and T12I get their points; I name the commit when TWS1's repairs are in main.
@@ -1585,8 +1586,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 391, Chain F's bundle 26: keepers 65, 65b, 67, 68, chain f. Deploy: platform 6007 before the servers, additive; then the apps
-3. Pull request 379, TOF2: prices of plans, more than one line, what a signup and a change of plan charge, chain e. Deploy: named with READY; platform 4220 before the code
+2. Pull request 379, TOF2: prices of plans, more than one line, what a signup and a change of plan charge, chain e. Deploy: named with READY; platform 4220 before the code
 
 ## Who builds what
 
@@ -1634,12 +1634,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1558; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1558; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1558; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1558; 14 places
-- e: last heard from 2027-01-01T20:47Z, orders read 1558 of 1558; 6 places
-- f: last heard from 2027-01-01T20:49Z, orders read 1558 of 1558; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1559; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1559; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1559; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1559; 14 places
+- e: last heard from 2027-01-01T20:47Z, orders read 1558 of 1559; 6 places
+- f: last heard from 2027-01-01T20:50Z, orders read 1559 of 1559; 27 places
 
 ## Held by the owner
 
