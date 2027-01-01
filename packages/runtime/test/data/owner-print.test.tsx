@@ -24,6 +24,10 @@ import {
   printOutput,
 } from './helpers.tsx';
 
+// The members of `print` are loaded when something first uses one (`data/print.ts`), which takes the
+// machine's time and not the test's clock: they are here before the first test begins.
+await import('../../src/data/print/access.ts');
+
 const FEATURES = ['core', 'print.templates', 'print.emails', 'reports.export'];
 const meAs = (user: string) => ({ ...meOf({ user }), features: FEATURES });
 

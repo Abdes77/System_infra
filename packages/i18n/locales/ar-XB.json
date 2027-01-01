@@ -8333,7 +8333,7 @@
   },
   "reports": {
     "other": "⟦Öţĥéŕ⟧",
-    "total": "⟦Ţöţáļ⟧",
+    "grandTotal": "⟦Ţöţáļ⟧",
     "notAvailable": "⟦Ñöţ áṽáíļáƀļé⟧",
     "asOf": "⟦Ƒíĝüŕéš áš öƒ {{time}}⟧",
     "measure": {

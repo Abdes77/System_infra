@@ -422,7 +422,7 @@ describe('a report page of a member from whom fields are hidden', () => {
   });
 
   it('the name of a record is no text of the catalog: placeholders in it stay as they are', async () => {
-    const name = '$t(reports:total) {{series}} {= 1 } </title><b>x</b>';
+    const name = '$t(reports:grandTotal) {{series}} {= 1 } </title><b>x</b>';
     const settings = {
       ...byStage,
       seriesBy: { field: D.name },
