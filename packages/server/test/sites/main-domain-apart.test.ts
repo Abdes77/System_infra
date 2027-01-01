@@ -3,7 +3,8 @@
 // For a browser the three are one site, so `SameSite` cookies travel from a page there to the other two.
 // Here is what still keeps them apart, read from real answers:
 //   (a) no cookie of the client app, the portal, a sign-in of any kind, the hand-over or the staff
-//       console names a `Domain`, and no source could make one that does;
+//       console names a `Domain`, and no source could make one that does; no passkey is for the main
+//       domain;
 //   (b) a request with the origin of the main domain that is to change something is refused by each
 //       API, with a valid session too, and no procedure that changes something answers to `GET`;
 //   (c) no answer lets a page of the main domain read it;
@@ -20,6 +21,7 @@ import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { adminContract } from '../../../api-contract-admin/src/index.ts';
 import { createAdminApp } from '../../../server-admin/src/app.ts';
 import { changesSomething } from '../../../server-admin/src/audit.ts';
+import { staffPasskeyRpId } from '../../../server-admin/src/auth/index.ts';
 import { totpCode } from '../../../server-admin/src/auth/totp.ts';
 import {
   cookiesOf,
@@ -30,7 +32,9 @@ import {
 } from '../../../server-admin/src/testing.ts';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { passkeyRpId } from '../../src/auth/instance.ts';
 import { PORTAL_DOMAINS, requestDomainOn, WORKSPACE_DOMAINS } from '../../src/custom-domains.ts';
+import { ORIGIN_EXEMPT_ROUTES } from '../../src/middleware/common.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { PORTAL_COOKIE } from '../../src/portal/session.ts';
 import {
@@ -42,6 +46,7 @@ import { siteDomainsOn } from '../../src/sites/domains.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { BASE_SITE_ROUTES } from '../../src/sites/routes.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
+import { SAML_ACS_PATH } from '../../src/sso/saml.ts';
 import { portalApp, seedPortalUser, seedTenant, testApp } from '../../src/testing.ts';
 import { Jar, socialSetup } from '../auth/social-support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
@@ -388,6 +393,12 @@ describe('(a) no cookie is shared with the main domain', () => {
   });
 });
 
+describe('(a) no passkey is for the main domain', () => {
+  it('each is bound to its own host: a page may ask for those of its own name and of the ones above it', () => {
+    expect([passkeyRpId(), staffPasskeyRpId()]).toEqual([APP, ADMIN]);
+  });
+});
+
 describe('(b) a page of the main domain changes nothing', () => {
   const handoff = () => ({ json: { tenantId: workspace.tenantId } });
   const nobody = '0190f200-0000-7000-8000-00000000c0de';
@@ -431,6 +442,32 @@ describe('(b) a page of the main domain changes nothing', () => {
       });
       expect((await client.fetch(sent)).status, type).toBe(403);
     }
+  });
+
+  it('the one sign-in answer that may come from another page signs nobody in without its proof', async () => {
+    // Beside the two routes of the website chat (below), the only one the origin check lets through.
+    expect([...ORIGIN_EXEMPT_ROUTES]).toEqual([`POST ${SAML_ACS_PATH}`]);
+    const side = { ...sides.workspace, cookie: await codeSignIn('client', workspace.host) };
+    for (const origin of ORIGINS) {
+      const res = await client.fetch(
+        new Request(`https://${side.host}${SAML_ACS_PATH}`, {
+          method: 'POST',
+          redirect: 'manual',
+          headers: {
+            cookie: side.cookie,
+            origin,
+            'content-type': 'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({ SAMLResponse: btoa('<Response/>'), RelayState: 'x' }),
+        }),
+      );
+      expect(res.status, origin).toBe(302);
+      expect(res.headers.get('location'), origin).toBe('/login?error=saml_unsolicited');
+      const set = res.headers.getSetCookie().filter((line) => line.includes('session_token'));
+      expect(set, origin).toEqual([]);
+    }
+    const still = await client.fetch(request(side, 'GET', '/api/auth/get-session', null));
+    expect(await still.json()).toMatchObject({ user: { email } });
   });
 
   /** Every method the procedures of a contract name; undefined where one names none. */

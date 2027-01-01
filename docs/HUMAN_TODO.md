@@ -1705,7 +1705,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the link in a test order's mail opens the order.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
-12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyre.ai` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched. **Not before the repair of SR-7 (sign-in, medium) is in `main`.** The staff project needs `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID` for it; without them the answer is `hosting_unavailable`.
+12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyre.ai` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched. **Not before the repairs of SR-7 and SR-8 (sign-in) are in `main`.** The staff project needs `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID` for it; without them the answer is `hosting_unavailable`.
    - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
 
 ## Part 47: each user's own app

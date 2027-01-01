@@ -5,5 +5,8 @@
  "last": "TWS12S04",
  "base": "52a1f55e65b6cdaa68eb8fb4fa3db229dd8f7368",
  "code": "c18433095013a52d6fbc8caa",
- "paid": null
+ "paid": {
+  "file": "autobuild/handoff/TWS12/runs/TWS12S04.verify.json",
+  "code": "bc1a4a8c292b596b6867bdc5"
+ }
 }
