@@ -292,20 +292,24 @@ describe('auditLineText', () => {
       JSON.stringify({ ...good, object_id: 'secret-value', action: null }),
       JSON.stringify({ ...good, object_id: 'secret-value', tenant_id: a.tenantId }),
       `${lines[0]},${lines[0]}`,
+      // Nested deeper than PostgreSQL reads JSON.
+      `{"object_id": "secret-value", "detail": ${'['.repeat(50_000)}${']'.repeat(50_000)}}`,
     ];
     for (const line of bad) {
       const error: Error = await client(b, (tx) => auditLineText(tx, [line])).then(
         () => new Error('was taken'),
         (e) => e,
       );
-      expect(error.message, line).toMatch(/^auditLineText: (a )?line .*is no audit row/);
+      expect(error.message, line.slice(0, 200)).toMatch(
+        /^auditLineText: (a )?line .*is no audit row/,
+      );
       expect(error.cause).toBeUndefined();
       expect(JSON.stringify([error.message, error.stack, error])).not.toContain('secret-value');
     }
   });
 });
 
-describe('auditRowsAfter with 200,000 rows of one tenant', () => {
+describe('auditRowsAfter and auditRowsByIds with 200,000 rows of one tenant', () => {
   const ROWS = 200_000;
   const LIMIT = 5_000;
   let t: TestTenant;
@@ -335,12 +339,13 @@ describe('auditRowsAfter with 200,000 rows of one tenant', () => {
     'Node Type': string;
     'Relation Name'?: string;
     'Index Cond'?: string;
+    'Recheck Cond'?: string;
     'Actual Rows': number;
     'Actual Loops': number;
     Plans?: PlanNode[];
   }
-  /** Every node of the plan that the statement of `auditRowsAfter` ran with, as `erp_client`. */
-  async function planOf(afterId: string | null): Promise<PlanNode[]> {
+  /** Every node of the plan that the statement of `read` ran with, as `erp_client`. */
+  async function planOf(read: (tx: LogTx) => Promise<unknown>): Promise<PlanNode[]> {
     const nodes: PlanNode[] = [];
     await client(t, async (tx) => {
       const [who] = await tx.query<{ name: string }>('select current_user::text as name');
@@ -361,7 +366,7 @@ describe('auditRowsAfter with 200,000 rows of one tenant', () => {
           return [] as R[];
         },
       };
-      await auditRowsAfter(explained, { afterId, limit: LIMIT });
+      await read(explained);
     });
     return nodes;
   }
@@ -372,7 +377,7 @@ describe('auditRowsAfter with 200,000 rows of one tenant', () => {
   async function readsByTheKey() {
     await analyze();
     for (const afterId of [null, middle]) {
-      const nodes = await planOf(afterId);
+      const nodes = await planOf((tx) => auditRowsAfter(tx, { afterId, limit: LIMIT }));
       // A table or part without a row of the tenant may be read in any way: there is nothing to sort.
       const reads = nodes.filter(
         (n) => n['Relation Name']?.startsWith('audit_log') && n['Actual Rows'] > 0,
@@ -392,6 +397,37 @@ describe('auditRowsAfter with 200,000 rows of one tenant', () => {
       const page = await client(t, (tx) => auditRowsAfter(tx, { afterId, limit: LIMIT }));
       expect(page.length).toBe(LIMIT);
     }
+    await idsByTheKey();
+  }
+
+  /**
+   * Ids from all over the log: a few are read by the key, and the planner knows the list, so that
+   * it may hash 5,000 of them. Were the list a subselect (a function scan), a tenant the statistics
+   * do not know yet would have every row compared with every id: seconds instead of milliseconds.
+   */
+  async function idsByTheKey() {
+    const ids = (
+      await asOwner<{ id: string }>(
+        t,
+        `select distinct id::text as id
+           from (select id, object_id from ${OLD} where tenant_id = $1::uuid
+                 union all select id, object_id from ${V2} where tenant_id = $1::uuid) s
+          where object_id::int % ${ROWS / LIMIT} = 0`,
+        [t.tenantId],
+      )
+    ).map((r) => r.id);
+    expect(ids.length).toBe(LIMIT);
+    const all = await planOf((tx) => auditRowsByIds(tx, ids));
+    const few = await planOf((tx) => auditRowsByIds(tx, ids.slice(0, 50)));
+    for (const nodes of [all, few]) {
+      expect(nodes.map((n) => n['Node Type'])).not.toContain('Function Scan');
+    }
+    const reads = few.filter((n) => n['Relation Name']?.startsWith('audit_log'));
+    const found = reads.filter((n) => n['Actual Rows'] > 0);
+    expect(found.length).toBeGreaterThan(0);
+    for (const read of found)
+      expect(read['Index Cond'] ?? read['Recheck Cond']).toContain('id = ANY');
+    expect((await client(t, (tx) => auditRowsByIds(tx, ids))).length).toBe(LIMIT);
   }
 
   it('reads by the key before, during and after the switch', async () => {

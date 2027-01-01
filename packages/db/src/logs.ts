@@ -365,10 +365,13 @@ export async function auditRowsAfter(
   return (await tx.query(auditRowsText(where), params)).map(auditRowTextOf);
 }
 
-const AUDIT_ROWS_BY_IDS = auditRowsText(
-  (alias) =>
-    `${alias}.id = any (array(select value::uuid from jsonb_array_elements_text($3::jsonb)))`,
-);
+/**
+ * The list is a parameter of its own, not a subselect: PostgreSQL then knows it when it plans. It
+ * reads each id by the key, or, where its statistics do not know the tenant yet, the tenant's rows
+ * with each looked up in a hash of the list; against a subselect it would compare every row with
+ * every id.
+ */
+const AUDIT_ROWS_BY_IDS = auditRowsText((alias) => `${alias}.id = any ($3::uuid[])`);
 
 /**
  * The audit rows with the given ids (at most 5,000) of the transaction's tenant as texts, from
@@ -378,7 +381,7 @@ export async function auditRowsByIds(tx: LogTx, ids: readonly string[]): Promise
   atMost(ids, 'auditRowsByIds', 'ids');
   for (const id of ids) uuidOf(id, 'auditRowsByIds: an audit id');
   if (ids.length === 0) return [];
-  const rows = await tx.query(AUDIT_ROWS_BY_IDS, [tx.tenantId, ids.length, JSON.stringify(ids)]);
+  const rows = await tx.query(AUDIT_ROWS_BY_IDS, [tx.tenantId, ids.length, ids]);
   return rows.map(auditRowTextOf);
 }
 
@@ -412,8 +415,11 @@ export async function auditLineText(tx: LogTx, lines: readonly string[]): Promis
   try {
     rows = await tx.query(AUDIT_LINES, [tx.tenantId, JSON.stringify(lines)]);
   } catch (error) {
-    // Class 22, "data exception": the server's own message quotes the line.
-    if (!isPostgresError(error) || !error.code.startsWith('22')) throw error;
+    // Class 22, "data exception": the server's own message quotes the line. 54001: JSON nested
+    // deeper than PostgreSQL reads, so no row of a table ever gave this line.
+    if (!isPostgresError(error) || !(error.code.startsWith('22') || error.code === '54001')) {
+      throw error;
+    }
     throw new TypeError(`auditLineText: a line is no audit row (${error.code})`);
   }
   const bad = rows.findIndex((row) => row.whole !== true);

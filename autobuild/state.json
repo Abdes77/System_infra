@@ -4,51 +4,32 @@
   "started_at": "2027-01-01T14:27:18Z",
   "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
-  "current": {
-    "id": "T12IS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "837aab9c96be253207e6a14eda834da163c5993a",
-    "issued": true,
-    "issued_at": "2027-01-01T16:52:43Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "6231bb768381941c84b58360cab4c3f5c09790be",
-    "tested": {
-      "commit": "6231bb768381941c84b58360cab4c3f5c09790be",
-      "cmds": [
-        "head -n 1 autobuild/reports/T12IS01.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS01.md || exit 1; done",
-        "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/db/test/audit-chain/hash.test.ts && test -f packages/db/test/audit-chain/rows.test.ts && pnpm test packages/db/test/audit-chain/hash.test.ts packages/db/test/audit-chain/rows.test.ts",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/logs",
-        "node tools/verify.mjs --only typecheck",
-        "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12"
-      ]
-    }
-  },
+  "current": null,
   "steps": {
     "T12IS01": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
           "tests_passed_on": "6231bb768381941c84b58360cab4c3f5c09790be",
           "at": "2027-01-01T16:52:39Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: autobuild/handoff/T12I/CONDITIONS.md (M), packages/db/src/audit-chain.ts (M), packages/db/src/logs.ts (M), packages/db/test/audit-chain/hash.test.ts (M), packages/db/test/audit-chain/rows.test.ts (M)",
+          "at": "2027-01-01T19:00:32Z"
         }
-      }
+      },
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
+        "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12"
+      ],
+      "done_at": "2027-01-01T19:00:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12IS02": {
       "status": "todo",

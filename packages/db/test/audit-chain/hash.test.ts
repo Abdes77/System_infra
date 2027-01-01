@@ -193,3 +193,13 @@ it('refuses a hash or a salt that is not 32 bytes and a seq that is no bigint of
     expect(() => chainHash({ ...entry, seq })).toThrow(RangeError);
   }
 });
+
+it('refuses an id that is undefined, such as a misspelt column, instead of hashing it as null', () => {
+  const missing = undefined as unknown as string;
+  for (const key of ['id', 'actorUserId', 'actorStaffId'] as const) {
+    expect(() => metaHash({ ...ROW, [key]: missing })).toThrow(TypeError);
+  }
+  for (const key of ['auditId', 'redactionId', 'walkId'] as const) {
+    expect(() => chainHash({ ...redaction, [key]: missing })).toThrow(TypeError);
+  }
+});

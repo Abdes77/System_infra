@@ -77,8 +77,9 @@ function hashOf(parts: readonly (Uint8Array | null)[]): Buffer {
 
 const text = (value: string | null): Buffer | null =>
   value === null ? null : Buffer.from(value, 'utf8');
-/** An id is hashed as its lower-case text. */
-const idText = (value: string | null): Buffer | null => text(value?.toLowerCase() ?? null);
+/** An id is hashed as its lower-case text. Like `text`, it throws on undefined: that is no null. */
+const idText = (value: string | null): Buffer | null =>
+  value === null ? null : text(value.toLowerCase());
 
 function bytes32(value: Uint8Array, what: string): Uint8Array {
   if (!(value instanceof Uint8Array) || value.byteLength !== HASH_BYTES) {
