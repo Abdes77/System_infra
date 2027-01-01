@@ -78,7 +78,7 @@ const shownFor = (answer: SignOutAnswer): State =>
 export const stillSignedIn = (): boolean => leaving.running !== null;
 
 /** Loads the start page in the place of this one, which cannot be gone back to. */
-function loadAnew(): void {
+export function loadAnew(): void {
   // Kept whole by the browser all the same, and shown again: loaded then.
   window.addEventListener('pageshow', (event) => event.persisted && window.location.reload());
   window.location.replace('/');
@@ -95,7 +95,7 @@ export function untilSignedOut(
   ask: () => Promise<SignOutAnswer>,
   first: SignOutAnswer,
   drop: () => unknown,
-  anew: () => void = loadAnew,
+  anew: () => unknown = loadAnew,
 ): Promise<void> {
   leaving.running ??= (async () => {
     let answer = first;
@@ -110,7 +110,9 @@ export function untilSignedOut(
     }
     if (answer === 'other') {
       show('other');
-      anew();
+      // `running` is set first: nothing is asked for from here on.
+      await null;
+      await anew();
       return new Promise<never>(() => {});
     }
     try {
@@ -128,10 +130,12 @@ export function untilSignedOut(
  * the page knows it), and, from the second try on, none that began after the first.
  */
 export function signOutOf(userId: string | undefined): () => Record<string, string> {
-  let since: number | null = null;
+  let since: { date: number; run: number } | null = null;
   return () => {
-    const ago = since === null ? null : Math.max(0, Date.now() - since);
-    since ??= Date.now();
+    const now = { date: Date.now(), run: performance.now() };
+    // The longer of the two: a clock that was set back, or one that stood still while the device slept.
+    const ago = since && Math.round(Math.max(now.date - since.date, now.run - since.run));
+    since ??= now;
     return {
       ...(userId ? { 'x-erp-sign-out-of': userId } : {}),
       ...(ago === null ? {} : { 'x-erp-sign-out-asked-ago': String(ago) }),

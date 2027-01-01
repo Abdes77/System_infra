@@ -212,7 +212,8 @@ describe('signing out', () => {
     expect(await rawRows()).toEqual({ profiles: [], entries: [] });
   });
 
-  it('names the person of this page, and for another sign-in leaves what the device keeps', async () => {
+  it('names the person of this page, and for another sign-in wipes only what is theirs', async () => {
+    await seedProfile(PROFILE);
     await seedProfile('t1:u2');
     const asked = vi.fn(
       async (_url: string, _init?: RequestInit) =>
@@ -227,13 +228,14 @@ describe('signing out', () => {
     queryClient.setQueryData(['billing', 'kept'], 'of the person');
     const ended = vi.fn();
     void signOut().then(ended, ended);
-    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await vi.waitFor(async () => expect(await listDeviceProfiles()).toHaveLength(1));
     await turns();
     expect(asked.mock.calls.map(([, init]) => init?.headers)).toMatchObject([
       { 'x-erp-sign-out-of': ME.user.id },
     ]);
     expect(queryClient.getQueryData(['billing', 'kept'])).toBeUndefined();
-    expect((await rawRows()).profiles).toHaveLength(1);
+    expect((await listDeviceProfiles()).map(({ profile }) => profile)).toEqual(['t1:u2']);
+    expect((await rawRows()).entries).toHaveLength(1);
     expect(ended).not.toHaveBeenCalled();
   });
 

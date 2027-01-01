@@ -227,6 +227,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   TSI1; section "Versions of automations on the server (track TSI1)").
 - `packages/experiment-rules` imports `@erp/ads-signals` only (`compareRates`, in `src/rates.ts`); no app and
   no package imports it yet, and its `test/imports.test.ts` keeps `src` to its own files and that one (track TAB7).
+  Track TAB3 lets `server-admin` import it: first for the stories of the guard in `test/experiments/guard`.
+  Track TAB3 since: `server` and `server-admin` import it in their product code (section "Tests of everything: limits, applying and going back (track TAB3)").
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
   `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
   loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
@@ -4264,8 +4266,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
 | `payments_read` | `refunds.open` of `payments` |
 | `payments_write` | `refunds.cancel` of `payments` |
-| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
-| `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
+| `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast`, `applies.list` with a tenant |
+| `tests_write` | `experiments.create`, `start`, `setShares`, `stop`, `decide`, `undo` with a tenant |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -8332,7 +8334,9 @@ reached every workspace, so silence neither opens nor resolves the alert.
 Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
 `verdicts` goes over the open tests at most every five minutes and works a verdict out only where the totals, the
 whole days, `complete`, the dropped versions or `rev` changed (cursor `<prefix>.experiments.verdicts`). `due-units`
-begins no slice with less time left than the longest slice of the tick took, so the verdicts get the rest. One more rule
+begins no slice with less time left than the longest slice of the tick took, so the verdicts get the rest. Both run
+before `recheck` and `watch`, which decide on them, and leave those at least 2 seconds of the budget (`leaving` in
+`experiments/tick.ts`); the returns that are wanted come before both. One more rule
 stands beside those above: `experiment_figures_missing` (warning, platform, hourly: more than 2 % of the results of
 an open test never came; key `experiment_figures_missing:<test id>`).
 
@@ -8345,6 +8349,34 @@ run of the process; no answer in what others left of the time is not a failure, 
 one test at once, for a kind that handed in totals, and answers its report.
 A run commits each change with `commitChange`, not `ctx.commit`, which would record the event of the run done with the
 first change: the retry of a step that failed, and the run `again` asks for, would be skipped (`tenant-tick.ts`).
+The step runs after `returns` and before `recheck` and `watch`. `tickTenantTest` lets the watch look at the test too,
+unless its kind watches itself or a staff member asks.
+
+**Deciding by the figures** (track TAB3, `verdictOfTest` and `tenantVerdictOfTest`). Whoever applies a version, and the
+watch, read the verdict from the stored totals as of their own time, never from a kept event `verdict`
+(`reportToDecide`, `tenantReportToDecide`: the report, and the split counts that no tick has kept yet). An apply reads
+it in its own transaction, over its own connection. The watch first keeps a verdict that may move the test
+(`keepVerdict`), so that the report of the ended test tells why it ended. Totals that the rules refuse are an error:
+nothing moves and the test is not confirmed. A start on the platform gets its forecast from its caller
+(`forecastAhead`), who reads it before the transaction, because that one may not wait for a second connection.
+
+**What a kind does when a version comes into use** (track TAB3, `ApplyFns`). `apply` is told in `replaces` what the engine
+found in use (version `a`; null without a test). The kind locks its thing, compares once more and throws
+`changed_since` when it is another one: the lock of the subject does not hold up somebody who changes the thing
+without it, or by another subject that is the same thing. Any other code of the engine that a kind throws out of
+`apply`, `undo` or `finish` is reported as a failure of the kind and never read as a lost race.
+
+**When a watch may end** (track TAB3, rule `mayFinish`). A winner stays in use for good only when its test was checked
+against the list of limits as it is now; until then the look changes nothing and nobody confirms the test. A
+transaction of the platform's tick waits 2 seconds for a lock at most (`tickTransaction`), so a row that a frozen
+process holds keeps its own test from moving and no other.
+When the 14 days are over and the winner is in use no more, because somebody put something else there by hand
+(`endOverHand`), the test ends as `stopped`, code `undo_blocked`: that stays, `finish` is not called, staff are told.
+Whether the winner is still in use says the kind's `current`: after an `apply` it must answer the `ref` and the
+`content` the test holds for that version, as it does for version `a` at a start. A kind that words what it applied
+differently has every watch end so, and `finish` is never called for it.
+For 10 seconds after `finish` another process or a page may still come with version `a`. What a page may give ends with
+the confirmation of the watch, when that is over before the 10 seconds of the answer.
 
 **Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
 `experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so
@@ -11087,6 +11119,9 @@ line, the version to be given is checked against the limits; if refused, `a` is 
 refused too nothing is given (`none`). The first refusal is reported as `touch`. A member that is missing or of
 another type than the contract says ends at the version in use.
 
+Since track TAB3: while a winner is in use and watched, an `a` that a limit refuses is replaced by that winner, when the
+limits allow the winner the very act; only if they do not is nothing given.
+
 The next move (`move.ts`) takes the first line that fits: a return code returns, in every state and before any
 other member is looked at; switched off, stay. A winner that waits for staff ends as declined after 30 days and
 nothing else moves it. While the winner is watched: refusals that count as a touch return it; so does a worse
@@ -11118,7 +11153,7 @@ How it is proven:
 - `node tools/kpi/experiment-rules.mjs` (`--gate`; rows, limits and seed in `tools/kpi/experiment-rules/`):
   KTB5 measures with real chance how often `verdictOf` is wrong, how often it finds a version half again as good,
   and how true the lead is; KTB6 plays 100,000 random histories and lets a judge hold each event against the
-  rules of design 5.7 (1, 2, 4, 5, 7, 8 and the guard's part of 3). `--plant all` shows that each of 24 planted
+  rules of design 5.7 (1, 2, 4, 5, 7, 8 and the guard's part of 3). `--plant all` shows that each of 27 planted
   faults is found, and `--fault half-bound` that a bound half as wide fails.
 
 To add a case: put `name`, `why` (section and line of the rule), `input` and `expect` into the file of its group
@@ -12725,6 +12760,14 @@ access to a tenant database"): when that row cannot be written, no record of a l
 no notification sent; a move that is refused after the tenant was opened leaves its row. The tenant's
 log shows the staff member's display name beside both rows. The list over all tenants reads
 `platform.experiment_index`, which holds ids and codes only, so it leaves no such record. Nobody who decides trusts an index row: the tenant's own rows are the truth.
+
+**Staff and the guard** (track TAB3, `procedures/experiments.ts`). `experiments.kinds.list`, `limits.get`,
+`limits.history` and `applies.list` need `experiments.read`; `kinds.setMode`, `decide` and `undo` need
+`experiments.manage`; `limits.save` alone needs `experiments.limits`. The handlers hold no rule: they
+call `experiments/policy.ts`, `apply.ts` and the tenant home. `applies.list`, `decide` and `undo` with a
+tenant write the record of the look before they read or move anything, like the other looks. A
+`CONFLICT` of `start`, `decide` and `limits.save` carries more than its reason: the `codes`, `rev` and
+`amounts` staff send back as `confirm`, the `version` a limit stopped, the `breaks` of a list.
 
 **The import rule.** Check `experiments-imports` lists who may import `@erp/server/experiments`; a
 procedure of a page is never added. The rule `experiment-units-only-guard` keeps `units.ts` to
@@ -18431,3 +18474,96 @@ Restored to before the proposal there is no set-up, and the way begins anew. Bet
 - TIMPVW fills `tenant.intake_source_info`, which this track reads and only its tests write.
 - TIMPCW writes what is answered as `no_setting_yet` (address, language, fiscal year).
 - The screens (`autobuild/archive/TIMPC/reports/TIMPCS09.md`). The whole way of a client without them is proven by KIMP44 (`packages/server/test/intake/setup.test.ts`, `setup-back.test.ts`; with record types the template has, `setup-existing.test.ts`).
+
+## Tests of everything: limits, applying and going back (track TAB3)
+
+The brake of the engine (design part 43): a version is checked before it acts, a winner waits for staff or is put into
+use, and the version before comes back by itself. All conditions of the rules are in `packages/experiment-rules`; the
+homes feed them and do what they say. No real kind is registered yet, so nothing of this acts for anybody. The
+arithmetic, the two homes and the figures have their own sections ("... the arithmetic (track TAB7)", "Tests of
+everything (track TAB1)", "Figures of tests and revenue (track TAB2)").
+
+**The way of one act** (`armFor` for things of the platform, `tenantArmFor` and `tenantArmsFor` for a tenant's own;
+`guard-run.ts`). Read: the open test of the subject, mode, limits and switch of the kind, and whether the caller takes
+part. Guard: `chooseVersion`. Draw: the unit gets its version, noted before the answer (a tenant's answer only names
+it). Check: `checkFacts` with the facts the kind says for the act; `heldTo` says which version is held to a staff limit
+without a value (`a` and a watched winner are not). Touch: a refusal is reported (`reportTouch`) before the answer. A
+`never` limit drops a challenger, or wants the return of a watched winner; a `most` limit is counted and judged by the
+watch. The answer comes within 1.5 seconds. What cannot be read pauses the test, so `a` is given (the last 0.4 seconds
+are kept for it); with `fresh` (every act with money) `none` is given. A kind this process does not know gives `none`
+(`none_allowed`); nothing in use gives `none` (`no_test`). A kind that watches itself has only its version in use
+given here. Both functions that ask for one act open changes of their own and are never called inside a transaction. A
+page draws among `allowed` with `pageArm`; `allowed` may come without `a`, when a limit stops it and the watched winner
+stands in.
+
+**Modes and who may apply** (`modeInForce`, `applyRefusal`). `staff_first` or `ai_applies`, stored for a kind or for a
+family (`platform.experiment_kinds`); a kind that `follows` another uses that one's. Nothing stored: `ai_applies` for
+the family `automation`, else `staff_first`; while the list is not complete always `staff_first`. A key `automation:...`
+belongs to the family `automation`. Staff may always apply. Anybody else needs `ai_applies`, a complete list and the
+server's own verdict `winner` for that version with leads that agree; only a kind that watches itself, with a `share`
+or `rate` goal, may do without. A winner that waits is left to staff whatever the mode says by then.
+
+**The list of limits** has one writer (`packages/server-admin/src/experiments/policy.ts`: `saveLimits`, `setMode`).
+`rev` of a row is what a writer must have seen (`changed_since` otherwise); `limitsRev` counts the saved lists, each
+kept with who and why in `platform.experiment_limit_history`. A save confirms the whole list. It is refused when what
+is in use would break it (`in_use_breaks`), asked for every act a limit of the kind names, not only its `acts`; a kind
+of the platform needs `subjects` for that. A value is not removed while a test of the kind is open (`in_test`). A test
+keeps the `limitsRev` it was checked against: until the step `recheck` has checked it against the newest list, the
+guard pauses it (`a`). The lists of a kind of the tenants are checked against their tests by their own processes.
+
+**The start** (`startGate`, `stageGate`). Refused: a kind with an act that no limit names (`no_guard`), a switched-off
+test (`switched_off`), a version `a` that is not what is in use (`changed_since`), a version that breaks a limit in the
+act `use`, and for the AI the engine's two limits (`engineLimitsHold`: the challengers' share of a stage and the open
+tests, at most). A kind with `confirmsMissing` answers `limits_missing` with `codes`, `rev` and `amounts` until staff
+send them back (`Confirm`, with `Confirm.amounts`; other amounts than those of the draft now are `changed_since` or
+`limits_missing`).
+
+**Apply, watch, undo.** All transactions take their locks in one order: `lockSubject`, the test's row, the rows of the
+list, the record of the apply, then what the kind locks. On the platform they are one transaction of the caller (a
+staff request, or `tickTransaction` of the tick): the kind's `apply` or `undo`, the record in
+`platform.experiment_applies`, the move and its event. In a tenant they are one `commitChange` (`commitMove`): kind,
+record, move, event, audit row and outbox entry; mode and limits are read from the platform, another database, once the
+locks are held. `undo` compares what is in use with what was applied, inside a savepoint: something else gives
+`changed_since`, nothing changes, and the record says so. A stop of a watched winner takes it back first; one with the
+outcome `applied` keeps it and calls `finish`. An apply or undo beside an open test of the subject that is not its own
+is `in_test`. The watch (`watch.ts` and `tenant-watch.ts`, `lookAtTest`) asks `nextMove` what an open test does next:
+drop, wait for staff, apply for the AI, return, warn or end. Only a test it looked at is confirmed (`watched_until`,
+60 minutes on the platform, 180 in a tenant); without that everybody gets the old version. What the kind's `apply` and the
+rule `mayFinish` hold to stands in the paragraphs "What a kind does when a version comes into use" and "When a watch may
+end" (section "The fleet tick, health and alerts").
+
+**The ticks**, in the order of `PLATFORM_TICK_STEPS`: `returns`, `closing`, `due-units`, `verdicts`, `recheck`,
+`watch`, `purge-units`, `upkeep`, `mend-index`; of `TENANT_TICK_STEPS`: `returns`, `figures`, `recheck`, `watch`,
+`resend-index`, `purge-units`. `due-units`, `verdicts` and `figures` are TAB2's: a wanted return needs no figure and
+comes first, the figures come before `recheck` and `watch` so that the watch decides on the newest of them, and
+they leave those their share of the time.
+
+**Where the figures come in.** An apply asks `verdictOfTest` (platform, over its transaction `tx`) or
+`tenantVerdictOfTest` (tenant, over the tenant's database), with the caller's `now`; the watch asks `keptVerdictOf`,
+or `keptTenantVerdictOf`. No caller hands a verdict over. An apply that hears by then that the figures or the mode
+changed (`no_winner`, `leads_differ`, `staff_first`) writes nothing and the next look decides anew; the test stays
+confirmed.
+
+**Tables** (migrations 4320 to 4329 and 4380).
+
+| Table | Restore | When a tenant is deleted |
+| --- | --- | --- |
+| `platform.experiment_kinds`, `experiment_limit_history` | not rewound: name no tenant | untouched |
+| `platform.experiment_applies` | not rewound: names no tenant | untouched |
+| `platform.experiment_touches` | `keep` | its rows are deleted |
+| `tenant.experiment_applies` | `keep` | purged with the tenant's tables |
+
+`return_wanted` stands on both `experiments` tables (4323, 4324). A process of a tenant reaches the lists and the
+counts only through `platform_api.experiment_policy`, `experiment_touch_counts` and `experiment_touch`.
+
+**What staff can and cannot see of a tenant's tests in the alerts.** The seven rules read platform tables only: the
+index row (state, outcome without its code), the counted refusals and two reserved codes `engine.worse` and
+`engine.undo_blocked`. A tenant's words name the test by id, the tenant in the details; never a kind, subject, name or
+limit. Its events and `watched_until` lie in the tenant, so a tenant's silent watch raises no alert; `jobs_failing`
+speaks only from 20 open failures over all tenants on.
+
+**Measurements** (`tools/kpi/experiments.mjs`, `tools/kpi/experiment-rules.mjs`; rows in `docs/KPI_LOG.md`), readings
+of the acceptance of this track: KTB1 0 units changed; KTB2 0 lost, doubled or split; KTB3 0.9999; KTB4 9.39 ms;
+KTB4-tick 1,864.52 ms of 2,000; KTB6 0 of 100,000 broken; KTB7 0 of 1,000 histories with database, two ticks, kills and
+stored figures broken; KTB8 0.9939 of its target in the record (a touch reaches
+everybody within 9.94 s, 0.03 s with `fresh`); KTB9 0 challengers too late after a switch or the loss of the database.

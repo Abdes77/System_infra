@@ -1894,6 +1894,45 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The brake of the test engine (TAB3S02a). The policy of a kind is platform data of no tenant.
+  // An entry with an argument must swap an id, so the kind is `k1-<tenant id>`, as the preset name
+  // above; no kind can have such a name (its check allows no `-`), so each call answers the family
+  // rows only, which name no tenant.
+  experiment_policy: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The refusals of a tenant's test (TAB3S02a): the world plants for each tenant one row, its test
+  // the id of the tenant's record. B's tenant id with A's test and A's tenant id with B's test
+  // answer no row; only the pair that belongs together answers.
+  experiment_touch_counts: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', 'tenantId'] },
+      { type: 'date', value: () => '2000-01-01' },
+    ],
+  },
+  // A refused act of a tenant's test (TAB3S02c, migration 4323). The staff index holds each tenant's
+  // test, its id the tenant's record: B's tenant id with A's test, and A's with B's test, are
+  // TEST_TAKEN, and so is A's with B's tenant id as the test; an id of B that names no tenant is
+  // TENANT_NOT_FOUND, one that names no test is counted as A's own. With a tenant the call moves no
+  // test, so `never` changes nothing of B's.
+  experiment_touch: {
+    args: [
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+      { type: 'text', value: () => 'b' },
+      { type: 'text', value: () => 'floor' },
+      { type: 'boolean', value: () => true },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
   // `ready`. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an id of B that
   // names no tenant answers nothing.

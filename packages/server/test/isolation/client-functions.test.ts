@@ -369,6 +369,13 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the brake of the test engine, track TAB3 (migration 4321; pg_temp last): the stored
+  // modes and limits of a kind, platform data of no tenant, and the refusal counts of one test by
+  // the tenant id the server passes; and the report of a refused act (migration 4323), which counts
+  // it for the tenant id the server passes, or takes a version of a platform test out of use.
+  experiment_policy: at('CF-8'),
+  experiment_touch_counts: at('CF-8'),
+  experiment_touch: at('CF-8'),
   // CF-8 too: the advertising fee of a plan, track TADY (migration 4106; pg_temp last): platform
   // data of no tenant, read by plan key; no tenant id, no write.
   ads_fee_of: at('CF-8'),

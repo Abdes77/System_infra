@@ -111,6 +111,8 @@
 // documents that changed meanwhile are written anew. Only when an earlier deletion closed the tenant's
 // database for good, so that no refund can be settled any more, does it go on; it then says how many were
 // open (`refundsUnsettled`: progress, result and the staff audit row). Its cursor says that it did (`sealedAt`).
+// A tenant that somebody else holds closed (a move) is waited for like an open one while a refund is open, and
+// only without one does its deletion end `not_closed_for_deletion`.
 // Advertising money (track TADY, `open-funds.ts`): no deletion, automatic or of staff, removes a tenant whose
 // prepaid money is not settled, and none cancels its subscriptions before. In `check` it settles it: collection
 // ends, open invoices are voided, what is left goes back; a slice at a time, an hour between two. Until that is done
@@ -501,10 +503,11 @@ export async function deleteTenant(
       'update platform.revenue_entries set tenant_id = null where tenant_id = $1::uuid',
       [tenantId],
     );
-    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. The
-    // lock above waited for an `experiment_index_put` that was under way and holds off every later
-    // one, which then finds no tenant: an index row written in the meantime is seen here and goes too.
-    for (const table of ['experiment_index', 'experiment_switches']) {
+    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, and the refused
+    // acts, with and without a test (TAB3S02a); no foreign key. The lock above waited for an
+    // `experiment_index_put` or an `experiment_touch` that was under way and holds off every later
+    // one, which then finds no tenant: a row written in the meantime is seen here and goes too.
+    for (const table of ['experiment_index', 'experiment_switches', 'experiment_touches']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
     // Advertising pacing and alarms (TADHS06): no foreign key. After the tenant's own row, whose
@@ -1649,7 +1652,20 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               c.removalStartedAt = null;
               delete c.sealedAt;
               await save();
-              throw closedByOthers ? error : error.cause;
+              if (!closedByOthers) throw error.cause;
+              // Refused before the last look could ask for refunds. One that is open is waited for
+              // whoever holds the tenant: no deletion closed it, so a refund can still be settled.
+              const refunds = await openRefundsOf(tenantId);
+              if (refunds === 0) {
+                if (c.waiting) {
+                  c.waiting = null;
+                  await save();
+                }
+                throw error;
+              }
+              // Settling them changes the rows that are kept: they are written once more after it.
+              keepAgain(1);
+              return waitForRefunds(refunds);
             }
             if (last.kept !== null) {
               // Something came or changed since the look at the line. Nothing was removed and nothing is

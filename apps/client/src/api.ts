@@ -15,13 +15,13 @@ import {
   wipeOnUnauthenticated,
 } from '@erp/runtime';
 import { errorCode } from '@erp/ui/problem';
-import { askSignOut, signOutOf, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
+import { askSignOut, loadAnew, signOutOf, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
 import { type ModuleCall, withCall } from './module-call';
-import { offlineView } from './offline-view';
+import { offlineView, profileOf } from './offline-view';
 
 export type AppEventName =
   | 'refresh-required'
@@ -461,13 +461,16 @@ export function forgetSignup(): void {
   }
 }
 
-/** Everything of the person in this browser goes: the cache, and all this address keeps on the device. */
-async function dropKept(): Promise<void> {
+/**
+ * Everything of the person in this browser goes: the cache, and all this address keeps on the device;
+ * with `profile` only that one's part of it.
+ */
+async function dropKept(profile?: string): Promise<void> {
   queryClient.clear();
   forgetSignup();
   emitAppEvent('signed-out');
   // The binding first: what it is still writing would land after the wipe.
-  await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
+  await bounded(Promise.resolve(offlineView().ending?.ended).then(() => wipeOnSignOut(profile)));
 }
 
 /**
@@ -481,24 +484,25 @@ async function dropKept(): Promise<void> {
  */
 export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
   // Whom this page shows, and so whom the press is about; unknown at the platform address.
-  const who = ownerOf(queryClient)?.user.id;
+  const who = ownerOf(queryClient);
   const view = offlineView();
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
-  const which = signOutOf(who);
+  const which = signOutOf(who?.user.id);
   const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal, which()));
   const answer = await ask();
   endOwnWork();
-  // Not this person's sign-in: then what the device keeps may not be theirs either, and stays.
+  // Another sign-in: what this person left on the device goes, and what is not theirs stays.
   if (answer === 'other') {
-    queryClient.clear();
-    forgetSignup();
-    await untilSignedOut(ask, answer, dropKept);
+    await untilSignedOut(ask, answer, dropKept, async () => {
+      await dropKept(who ? profileOf(who) : '');
+      loadAnew();
+    });
   }
   // First the cover, so that no page of the person asks anew for what is dropped.
-  const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, dropKept);
+  const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, () => dropKept());
   await dropKept();
   await left;
   return true;

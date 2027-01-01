@@ -4,8 +4,8 @@
 //
 // - a sign-out is never refused for a count of requests (`SIGN_OUT_UNCOUNTED` in `customRules`): one
 //   count for each client address would let anybody behind the same address make the server refuse
-//   everybody's. There is nothing to count: without a session cookie this server signed the library
-//   answers without a statement, and with one the request ends that session;
+//   everybody's. Without a session cookie this server signed the library answers without a statement;
+//   with one the request ends that session, or costs its owner one read of it (409 below);
 // - the session is ended here, before the library, whose own route logs a failed deletion and answers
 //   with success all the same. Here the failure is the answer (500, or 503 by ./unavailable.ts), and
 //   the cookie stays, so the page can say so and try again;
