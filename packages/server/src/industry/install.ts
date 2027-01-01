@@ -549,8 +549,10 @@ export async function carryOn(run: Running, taken: IndustryChange): Promise<Inst
  * than the member may give (`exceeds_own_rights`) or that comes back while a key, an address or the like
  * still names it and the member does not cover it (`role_still_assigned`); `ConfigConflictError`
  * `stale_base` when another version was published, after which the same command may be sent with the
- * newer `expectedVersion`; `InstallConflictError`. What members still held of a role that comes back is
- * taken off (`revoked`), and given again only when `roles` names it.
+ * newer `expectedVersion` until the job ends it, 60 seconds after it was first sent: from then on it
+ * answers a `ValidationError` with that code and a new `commandId` is needed; `InstallConflictError`.
+ * What members still held of a role that comes back is taken off (`revoked`), and given again only when
+ * `roles` names it.
  *
  * A repair adds, raises and activates in one version, keeps what members held, and can always be sent
  * again: until its version is live it is planned anew with what is given now, and no other version that

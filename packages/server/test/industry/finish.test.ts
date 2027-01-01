@@ -177,6 +177,23 @@ describe('a stop', () => {
     });
   });
 
+  it('kill: a run that is cut off gives the next person nothing, and the job ends it', async () => {
+    const [whole, w] = await Promise.all([workspace(), workspace()]);
+    await installLayers(commandOf(whole));
+    const cut = new AbortController();
+    at('person', 1, async () => cut.abort(new Error('cut off')));
+    await expect(installLayers(commandOf(w), { signal: cut.signal })).rejects.toThrow('cut off');
+    setInstallSeam(null);
+    // One of the two admins has the roles by then, and nobody after them.
+    const given = (await changesOf(w)).map(({ state, answer }) => [
+      state,
+      (answer as Awaited<ReturnType<typeof installLayers>>).given.length,
+    ]);
+    expect(given).toEqual([['written', 1]]);
+    await later(w);
+    expect(await endOf(w)).toEqual(await endOf(whole));
+  });
+
   it('kill: the same command is sent again while the job runs, and there is one end', async () => {
     const [whole, w] = await Promise.all([workspace(), workspace()]);
     await installLayers(commandOf(whole));

@@ -4,17 +4,7 @@
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "016RdqYja3wKntmV6897EPSm",
   "lean": true,
-  "current": {
-    "id": "TIP8S09b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "00d5a776d71b78867f3cf3f6f873dae256e2e5c5",
-    "issued": false,
-    "issued_at": "2027-01-01T00:01:14Z",
-    "top": true,
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP8S01": {
       "status": "done",
@@ -94,10 +84,14 @@
       "review": "applied"
     },
     "TIP8S09b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
       "rescued": true,
-      "retried": true
+      "retried": true,
+      "done_at": "2027-01-01T01:39:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP8S10": {
       "status": "todo",
@@ -183,13 +177,5 @@
   ],
   "watchdog": "trig_01Uugqn1KA1HvW6ncxhHZvbt",
   "runner_started_at": "2026-12-29T22:42:25Z",
-  "taken_over_at": "2026-12-31T22:19:51Z",
-  "last_failure": {
-    "id": "TIP8S09b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIP8S09b.md) says:\nThe step is built and its own checks pass. What is missing is a whole `pnpm verify` with exit 0. The one whole run ended with exit 1, with one red file that this step does not touch: `packages/server-admin/test/lifecycle/archive.test.ts`. That file failed alone as well, and for that case the brief says: the report ends with `STATUS: BLOCKED`.\n\n**What unblocks it:** one more whole `pnpm verify`, not running that file in the last hour of a month (UTC). No change of code is needed for it. One of the three allowed runs is used.\n\n**The cause is the clock.** The test takes the time of its start as `NOW` and runs the hourly part again at `NOW` plus one hour, expecting no new month to be due. From 23:00 UTC on the last day of a month, that second time lies in the next month, a second old month becomes due, and three cases fail. The evidence:\n\n| when (UTC) | what | result |\n|---|---|---|\n| 31 December 2026, run begun 22:34, the file's turn after 23:00 by its error | whole `pnpm verify` | 3 cases of this file red, `3895` files passed |\n| 31 December 2026, 23:44 | the file alone | the same 3 cases red, 15 passed |\n| 1 January 2027, 00:00 | the same file alone, nothing changed | 18 of 18 passe",
-    "log": null,
-    "at": "2027-01-01T00:01:05Z"
-  }
+  "taken_over_at": "2026-12-31T22:19:51Z"
 }

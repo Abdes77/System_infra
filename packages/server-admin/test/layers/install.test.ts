@@ -2,10 +2,12 @@
 // install, each once per command and with its reason (Q48.807; docs/design/part-48.md D5).
 import { authDb, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setInstallSeam } from '../../../server/src/industry/install.ts';
 import {
   ALPHA_ADMIN,
   alpha,
+  at,
   base,
   beta,
   changesOf,
@@ -44,6 +46,7 @@ beforeEach(async () => {
   // The staff API runs in the role `admin`.
   setDbRole('admin');
 });
+afterEach(() => setInstallSeam(null));
 afterAll(async () => {
   setDbRole('client');
   await purgeWorkspaces();
@@ -132,6 +135,19 @@ describe('overrides', () => {
     await install(command({ add: pins(beta), expectedVersion: 2, overrides }));
     expect(await overrideOf()).toBe(true);
     expect(await auditOf()).toHaveLength(2);
+  });
+
+  it('override: after a stop behind the version the same command gives it', async () => {
+    const input = command({ overrides });
+    at('written');
+    await expect(install(input)).rejects.toThrow('stopped');
+    setInstallSeam(null);
+    expect(await versionsOf(w)).toEqual([2, 1]);
+    expect(await overrideOf()).toBeNull();
+    const answer = await install(input);
+    expect(answer).toMatchObject({ version: 2, overrides: [{ feature: FEATURE, given: true }] });
+    expect(await versionsOf(w)).toEqual([2, 1]);
+    expect(await overrideOf()).toBe(true);
   });
 
   it('override: without the right to give features, or without a reason, nothing is installed', async () => {
