@@ -323,7 +323,7 @@ describe('the rules of the data lifecycle', () => {
       tenantId: t,
       code: 'not_closed_for_deletion',
     });
-    expect(body).toMatch(/not_closed_for_deletion: .*held closed for another reason/);
+    expect(body).toMatch(/not_closed_for_deletion: .*no deletion closed the tenant there/);
     expect(body).toContain('"A tenant that its database does not let go"');
   });
 

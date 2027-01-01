@@ -415,5 +415,7 @@ export type PlatformInputs = Record<string, PlatformEntry>;
  */
 export interface DefinerEntry {
   args: PlatformArg[];
+  /** Runs before the calls of the function in the same session, so that the valid one ends well. */
+  first?: { sql: string; params: string[] };
 }
 export type DefinerInputs = Record<string, DefinerEntry>;

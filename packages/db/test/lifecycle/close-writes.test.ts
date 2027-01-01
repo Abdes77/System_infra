@@ -59,7 +59,7 @@ describe('closeTenantToChanges', () => {
     expect(await getTenantDb(a, 'admin').read((tx) => tx.query('select 1 as one'))).toHaveLength(1);
   });
 
-  it('leaves every other state as it is', async () => {
+  it('leaves every other state as it is, and says that it did not close the tenant', async () => {
     for (const [state, movedTo] of [
       ['moved', 'elsewhere'],
       ['incoming', null],
@@ -67,7 +67,9 @@ describe('closeTenantToChanges', () => {
     ] as const) {
       await setState(a, state, movedTo);
       const before = await row(a);
-      expect(await closeTenantToChanges(a)).toBe(false);
+      await expect(closeTenantToChanges(a)).rejects.toMatchObject({
+        code: 'not_closed_for_deletion',
+      });
       expect(await row(a)).toEqual(before);
     }
   });

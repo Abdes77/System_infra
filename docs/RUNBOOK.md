@@ -4811,14 +4811,19 @@ Retained files of the failed run stay registered (`lifecycle.archives` lists the
 
 Nobody else finishes it: with the automatic deletion off for the tenant nothing starts by itself. The alert `lifecycle_failed` stays open until a later deletion is done, whoever asked for it.
 
-**A tenant that its database does not let go** (`errorCode` `not_closed_for_deletion`). The tenant's database lets rows go only of a tenant that a deletion closed there. Its row is `read_only`, but not by a deletion: a move is under way, or somebody set it by hand. Nothing was removed, unless `progress.removalStartedAt` is there. Read the row as `erp_migrator` on that tenant database:
+**A tenant that its database does not let go** (`errorCode` `not_closed_for_deletion`). The tenant's database lets rows go only of a tenant that a deletion closed there. Its row says something else. Nothing was removed, unless `progress.removalStartedAt` is there. Read the row as `erp_migrator` on that tenant database:
 
 ```
 select set_config('app.tenant_id', '<tenant id>', false);
 select state, closed_for, changed_at from hosting.tenants where tenant_id = '<tenant id>';
 ```
 
-Is a move of the tenant under way, wait until it has ended and ask for the deletion again. Is none under way, take the row away with `select hosting.set_state('<tenant id>', null, null);` and ask for the deletion again: it closes the tenant anew by itself. Never write `closed_for` by hand.
+- `read_only` with an empty `closed_for`, or `incoming`: a move is under way, or somebody set it by hand. Wait until the move has ended and ask for the deletion again. Is none under way, take the row away with `select hosting.set_state('<tenant id>', null, null);` and ask again: the deletion closes the tenant anew by itself.
+- `moved`: the tenant left this database. Never take the row away: it refuses requests that still come here. Compare `platform.tenants.database_id` with `moved_to`, correct what the platform says, and ask again.
+- `restored`: this is a restored copy, not the database the tenant works in. Correct `platform.tenants.database_id` and ask again.
+- `active`, no row, or `read_only` with `deletion`: the tenant was opened while the deletion ran. Ask again.
+
+Never write `closed_for` by hand.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
 

@@ -4,9 +4,10 @@
 -- tenant's row of `hosting.tenants` (3001), which no app role can write: `closed_for` says why the tenant
 -- takes no writes. `read_only` alone does not, for a move passes through that state with live rows.
 --
---   - `tenant_fn.close_tenant_writes` (1136) writes `closed_for = 'deletion'` with its `read_only`. A row that is
---     `read_only` for another reason it refuses (`not_closed_for_deletion`): such a tenant cannot be
---     emptied, and its deletion learns so before it removes the first file. Every other row stays as it is.
+--   - `tenant_fn.close_tenant_writes` (1136) writes `closed_for = 'deletion'` with its `read_only`, and
+--     answers false where that stands already. Any other row it leaves as it is and refuses
+--     (`not_closed_for_deletion`): `read_only` for another reason, `incoming`, `moved`, `restored`. Such a
+--     tenant cannot be emptied, and its deletion learns so before it removes the first file.
 --   - `hosting.set_state`, the owner's, takes `closed_for` away: who opens, moves or restores the tenant
 --     ends the proof with it.
 --   - `tenant_fn.purge_tenant_batch` (1135) and `tenant_fn.purge_tenant` (0003, 0090) go on only for a row that is
@@ -16,7 +17,7 @@
 --   - A session of the owner (a seed, the clean-up of tests, a tool of a move) is not asked: it may write the
 --     row itself.
 --
--- The functions are replaced with the same signature, owner and grants. The release that runs while this
+-- The functions are replaced with the same signature and owner; their grants are repeated at the end. The release that runs while this
 -- file is applied closes a tenant before it removes anything, so its deletions go on.
 
 alter table hosting.tenants
@@ -81,8 +82,8 @@ begin
   get diagnostics v_count = row_count;
   if v_count = 0 then
     perform 1 from hosting.tenants t
-      where t.tenant_id = p_tenant_id and t.state = 'read_only' and t.closed_for is null;
-    if found then
+      where t.tenant_id = p_tenant_id and t.state = 'read_only' and t.closed_for = 'deletion';
+    if not found then
       raise exception 'not_closed_for_deletion';
     end if;
   end if;
@@ -214,3 +215,13 @@ begin
   perform set_config('app.tenant_id', prior, true);
 end
 $fn$;
+
+revoke all on function tenant_fn.close_tenant_writes(pg_catalog.uuid) from public;
+revoke all on function hosting.set_state(pg_catalog.uuid, pg_catalog.text, pg_catalog.text) from public;
+revoke all on function tenant_fn.purge_tenant_batch(pg_catalog.uuid, pg_catalog.text, pg_catalog.int4)
+  from public;
+revoke all on function tenant_fn.purge_tenant(pg_catalog.uuid) from public;
+grant execute on function
+  tenant_fn.close_tenant_writes(pg_catalog.uuid),
+  tenant_fn.purge_tenant_batch(pg_catalog.uuid, pg_catalog.text, pg_catalog.int4),
+  tenant_fn.purge_tenant(pg_catalog.uuid) to erp_admin;

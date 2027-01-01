@@ -390,11 +390,21 @@ describe('the line, held at the lock', () => {
       );
       await go(w);
       await expectEnd(w, 'failed', 'not_closed_for_deletion');
-      // The direct call as well: no file and no row goes.
-      await expect(
-        deleteTenant(w.id, undefined, { cancelSubscriptions: false }),
-      ).rejects.toMatchObject({ code: 'not_closed_for_deletion' });
-      await expectUntouched(w);
+      // The direct call as well, whatever else the database says: no file and no row goes.
+      for (const [other, to] of [
+        ['read_only', null],
+        ['incoming', null],
+        ['restored', null],
+        ['moved', 'elsewhere'],
+      ]) {
+        await inTenant(w.id, (q) =>
+          q('select hosting.set_state($1::uuid, $2, $3)', [w.id, other, to]),
+        );
+        await expect(
+          deleteTenant(w.id, undefined, { cancelSubscriptions: false }),
+        ).rejects.toMatchObject({ code: 'not_closed_for_deletion' });
+        await expectUntouched(w);
+      }
       await inTenant(w.id, (q) => q('select hosting.set_state($1::uuid, null, null)', [w.id]));
       await deleteTenant(w.id, undefined, { cancelSubscriptions: false });
       expect(await platformCount('platform.tenants where id = $1::uuid', w.id)).toBe(0);

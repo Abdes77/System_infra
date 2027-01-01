@@ -559,7 +559,7 @@ describe('the lock order of dropArchivedPartOn', () => {
       const part = monthName(-20);
       const staff = db.connect('admin');
       const staffPid = await pidOf(staff);
-      // A tenant without a row: a deletion locks the parent and every part all the same.
+      // A tenant that is closed and has no row in the table: a deletion locks the parent and every part all the same.
       const gone = newId();
       await staff.unsafe('select tenant_fn.close_tenant_writes($1::uuid)', [gone]);
       const purge = (): Promise<unknown> =>
