@@ -266,3 +266,12 @@ Deploy lines so far:
 - **Handed over to chain E** (orders 1420, 1426, 1439): TOF1 second half from 0a5353a019, TOF2 from 9435fa900e (goes on in pull request 379). TWS8 follows after its step S05 (second machine closed at 7fc089a13f).
 - **Stays with chain F**: TWS1's S13a and landing (bundle 25), TUI26 S04b, TUI02's closing commit, the keeper (keeper-59: role check and customers' names).
 - Archived: TOF1 (both), TOF2, TUI01, TWS8's second machine.
+
+## 1 January 2027, 16:50 UTC
+
+- **In main since 10:25 UTC**: TUI26 S04b (346, 19a0e5aa2d), TWS1 with keeper 59 and 60 (359, 5a021f0f7d), chain E's bundle 7 with keeper 61 to 63 (385, a068347301), bundle 25 = keeper 64, 66 and TUI02's closing (387, 282592bbb6), TUI26's last part with TWS1's closing (389, 13f5841fd8). Deploy lines: board orders 1519 and 1527, and 1523 for a database that has platform 5999 without 6002.
+- **Finished as tracks**: TUI02 (first part; the second is chain E's), TUI26, TWS1.
+- **At work**: keeper (session_016RdqYh7ZvFBkoArRX4FGS3: keeper-65 with platform 6007, then keeper-67, a restore's locks); TWS1's repairs 1 after its required Fable review (session_016RdqYjYvDoenFRKhqWD1aQ, a condition before `sites.core` is switched on; tenant 4509, platform 6009; part of it waits for TWS12 in main); TWS8 (session_016RdqYim9eZ7KapTjECMe5V, tenant 3817 and 4510); T12I (session_016RdqYm2SDPA5s9njGuXcLq, branch claude/final-build-t12i-f, S01 to S03b before T12H is in main); T12H's second machine (session_016RdqYmAB42PU3Am5LzSZvD, branch claude/final-build-t12h-e-2, S15c and S16a, joined by chain E's T12H).
+- **Landing order**: TWS12 (chain E), then keeper-65 and 67 with two lines of TUI26's documents, then TWS1's repairs.
+- **Numbers**: platform 6008 is kept for the cost of `billing_notices_take` (F-KEEPER66-2); next free platform 6010, tenant 6008. `tenant_fn.rule_of_restore`: orders 1517, 1518, 1524.
+- Private points wait with the chain session and go to the next session by message.
