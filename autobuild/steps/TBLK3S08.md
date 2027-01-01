@@ -15,11 +15,11 @@ While `blocks.general` is off for a workspace, the server refuses a draft that g
 
 ## Owns
 
-- packages/server/src/operation-actions.ts (new); one rule in packages/server/src/config-edit-rules.ts with its words; packages/server/test/procedures/{operation-actions.test.ts,builder-operations.test.ts} (new); cases for the staff ways beside packages/server-admin/test/overrides/publish-check.test.ts; one line in docs/HOWTO.md, "Name a module's view or operation"; docs/DECISIONS.md
+- packages/server/src/operation-actions.ts (new); one rule in packages/server/src/config-edit-rules.ts with its words; packages/server/test/procedures/{operation-actions.test.ts,builder-operations.test.ts} (new); cases for the staff ways beside packages/server-admin/test/overrides/publish-check.test.ts; one line in docs/HOWTO.md, "Name a module's view or operation"; docs/DECISIONS.md; for TBLK3-F1 only: packages/config/src/format/schema.ts and a new test file in packages/config/test/format/
 
 ## Do not change
 
-- packages/config/**, packages/blocks/**, packages/runtime/src/**, packages/builder/**; packages/server/src/procedures/**; any other rule of config-edit-rules.ts. **packages/server/src/general-blocks.ts belongs to TBLK4**, whose step S07b writes the same key's rule for the blocks: if it is in the tree, its call and ours stand beside each other; nothing of ours goes into that file, and nothing waits for it.
+- packages/config/** beyond TBLK3-F1, packages/blocks/**, packages/runtime/src/**, packages/builder/**; packages/server/src/procedures/**; any other rule of config-edit-rules.ts. **packages/server/src/general-blocks.ts belongs to TBLK4**, whose step S07b writes the same key's rule for the blocks: if it is in the tree, its call and ours stand beside each other; nothing of ours goes into that file, and nothing waits for it.
 
 ## Interfaces
 
@@ -59,7 +59,13 @@ A way by which a workspace's own people can gain the action without the key, and
 
 **Rollback and templates: the choice.** Two rules exist. `access.rules` governs access, so a rollback is judged (`ACCESS_FEATURES`, `rollbackFeatureIssues`). `records.formulas` governs what a plan offers, so publishing, a rollback and a template are not. `blocks.general` is of the second sort: it gives nobody a right, what a rollback brings back was allowed when it was written, and while the key is off it is not drawn. So a rollback, a publish and a template pass, and `rollbackFeatureIssues` stays as it is. TBLK4's rule for the blocks does the same; the only difference is what counts as held (above). Write the choice, its reason and that difference into docs/DECISIONS.md and the report (`Choice:`), for the reviewer to judge.
 
+## TBLK3-F1
+
+Configuration format, severity low; ordered by the chain session on 31 December 2026. What it is stands in the prompt of the builder and of the reviewer, never in a file, a commit or a test's title beyond number, area and severity, until the repair is in main. The repair is one shared check, used by the actions of today and by `runOperation`. Saving refuses; **reading never does**: a stored configuration still opens, and templates, gallery and seeds are searched first. A format clause that changes gets its record line (docs/HOWTO.md, "How to change a frozen contract"). If refusing on save and opening on read cannot both hold by one small change, the step stops this part, reports it and builds the rest.
+
 ## Done when
+
+- TBLK3-F1: a test for each member concerned, one that a stored document still opens, one that every old document parses to the same bytes
 
 - operation-actions.test.ts: every shape of a page (nested, slots, several events, malformed nodes, no body, another kind), held and new as above, 1,000 random pairs of pages against a slow plain count
 - builder-operations.test.ts through `builder.draftApply` in both storages, with the key off: `add`, `update`, `restore`, `remove` and a patch entry; a change split over two operations; an id removed and added again; a copy; another event; another operation at the same place; a page that holds one and changes its title, another block, the action's args, and takes it away. With the key on all pass. And: published with the key on, key off, then rollback, then publish: as chosen; the page still opens, and in packages/runtime the button is not drawn (by the name of the case in can.test.tsx)
@@ -75,7 +81,7 @@ NOT FROM BLOCKS: none: no screen.
 ## Commands
 
 `bash autobuild/steps/tblk3.sh static`: typecheck, lint and check, whole, at the same time (about four minutes, less when only few packages changed).
-`bash autobuild/steps/tblk3.sh tests packages/server/test/procedures packages/server/test/ai packages/server/test/permissions packages/server-admin/test/overrides packages/server-admin/test/templates packages/server-admin/test/views`: the suites nearest to the change. All tests of packages/server, packages/server-admin and the apps that use them are in the whole run the gate of the review asks for.
+`bash autobuild/steps/tblk3.sh tests packages/config packages/server/test/procedures packages/server/test/ai packages/server/test/permissions packages/server-admin/test/overrides packages/server-admin/test/templates packages/server-admin/test/views`: the suites nearest to the change. All tests of packages/server, packages/server-admin and the apps that use them are in the whole run the gate of the review asks for.
 While you build, run only this step's own test files (`pnpm test <file>`); before the report both commands above, one after the other, and every command under "Done when" once more. Give long calls `timeout: 600000`. `tests` takes about 14 minutes, longer than one call may: `bash autobuild/steps/tblk3.sh run tests 'bash autobuild/steps/tblk3.sh tests <the paths above>'`, given again until it shows `RUN-END`; the same for anything else that takes over nine minutes.
 Never at the same time: `static`, `tests`, a browser suite, `pnpm bundle:report` and a kpi command; they share four CPUs, the test database, ports or `apps/client/dist`. PostgreSQL down: `pg_ctlcluster 16 main start`.
 A script you write to check something ends within about a minute, unless a sound result needs longer (say why). Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
