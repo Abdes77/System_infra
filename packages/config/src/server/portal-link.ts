@@ -435,14 +435,15 @@ async function throughRole(
   // record of the linked type stays visible; the hiding before `resolvedFor`, or the configuration
   // names the fields, and before `effectivePolicy` (the store's), or what reads them stays.
   const user = { id: link.id, portalRecord: recordId };
-  const ofRole = withinKinds(buildAccessPolicy(held, user), schema, recordTypes);
+  const ofRole = buildAccessPolicy(held, user);
   const restricted = restrictRecord(ofRole, typeId, recordId);
   const taken = await stillRefused(
     restricted,
     schema,
     ruleAllows({ schema, policy: ofRole }, link.id),
   );
-  const reachable = closeUnreachable(taken, facts.links);
+  // After `stillRefused`, which asks the store of the rules as the role has them.
+  const reachable = closeUnreachable(withinKinds(taken, schema, recordTypes), facts.links);
   const hidden = hideFields(reachable, facts.memberFields);
   const policy = readOnlyPolicy(portalPolicy(hidden, schema, storedReadsOf(live, schema)));
 

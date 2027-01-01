@@ -33,6 +33,7 @@
 import {
   type Actor,
   commitChange,
+  ForbiddenError,
   getTenantDb,
   type TenantDb,
   type TenantReadTx,
@@ -176,6 +177,8 @@ interface Scope {
   db: TenantDb;
   store: RecordStore;
   bindings: ScheduleBindings;
+  /** Whether the tenant's offer has bookings (`ScheduleRecords.offered`). */
+  offered: boolean;
   /** Runs first in the transaction of the store's next write; set only by `writeRecord`. */
   guard: { check: ((tx: TenantWriteTx) => Promise<void>) | null };
 }
@@ -400,6 +403,9 @@ async function created(scope: Scope, invitee: CalendlyInvitee): Promise<Calendly
 
   const first = await holdOfInvitee(scope.db, invitee.uri);
   if (first) return repeat(scope, invitee, first);
+  // The offer has no bookings: refused before a hold takes the time. Calendly sends it again for a
+  // day, so a tenant that has them by then gets the booking.
+  if (!scope.offered) throw new ForbiddenError();
 
   const typeId = scope.bindings.schedule_booking.typeId;
   const hold: HoldRow = {
@@ -523,11 +529,11 @@ export async function applyCalendlyDelivery(
 ): Promise<CalendlyOutcome> {
   if (delivery.kind === 'ignored') return 'ignored';
   const guard: Scope['guard'] = { check: null };
-  const { store, bindings } = await scheduleRecords(tenantId, {
+  const { store, bindings, offered } = await scheduleRecords(tenantId, {
     ...options,
     beforeWrite: async (tx) => guard.check?.(tx),
   });
-  const scope: Scope = { db: getTenantDb(tenantId), store, bindings, guard };
+  const scope: Scope = { db: getTenantDb(tenantId), store, bindings, offered, guard };
   return delivery.event === 'invitee.created'
     ? created(scope, delivery.invitee)
     : canceled(scope, delivery.invitee);

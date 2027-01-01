@@ -49,6 +49,8 @@ export interface ScheduleRecords {
   store: RecordStore;
   /** The binding the store was built for; frozen. */
   bindings: ScheduleBindings;
+  /** Whether the tenant's offer has bookings; without them the store refuses to add or change one. */
+  offered: boolean;
 }
 
 export interface ScheduleRecordsOptions {
@@ -78,10 +80,11 @@ export async function scheduleRecords(
       : new ScheduleBindingError('schedule_not_bound');
   }
   const bindings = freezeDeep(structuredClone(state.bindings));
+  const policy = await withinOffer(tenantId, systemPolicy(), schema);
   const inner = createRecordStore({
     db,
     schema,
-    policy: await withinOffer(tenantId, systemPolicy(), schema),
+    policy,
     actor: { userId: null, staffId: null, requestId: 'schedule' },
     ...(options.now ? { now: options.now } : {}),
     ...(options.beforeWrite ? { beforeWrite: options.beforeWrite } : {}),
@@ -91,5 +94,7 @@ export async function scheduleRecords(
     SCHEDULE_TYPE_KEYS.map((key) => bindings[key].typeId),
     (typeId) => new ScheduleTypeNotBoundError(typeId),
   );
-  return { store, bindings };
+  const { typeId } = bindings.schedule_booking;
+  const entry = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
+  return { store, bindings, offered: entry?.create.allow === true };
 }

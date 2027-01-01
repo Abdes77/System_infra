@@ -27,8 +27,13 @@ import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { PORTAL_LINK_HEADER } from '../../src/portal/rate.ts';
 import { newPortalToken } from '../../src/portal/session.ts';
+import {
+  applyCalendlyDelivery,
+  parseCalendlyDelivery,
+} from '../../src/schedule/calendly-events.ts';
 import { scheduleRecords } from '../../src/schedule/records.ts';
 import { portalApp, portalSignIn, seedPortalUser, signInAs, testApp } from '../../src/testing.ts';
+import { principalOf } from '../../src/workflows/principal.ts';
 import { startRun } from '../../src/workflows/runs.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { contextOf } from '../ai/actions-support.ts';
@@ -63,7 +68,8 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
-import { scheduleTenant } from '../schedule/support.ts';
+import { calendlyInviteeDelivery } from '../schedule/calendly-fixtures.ts';
+import { holdsOf, scheduleTenant } from '../schedule/support.ts';
 import { offerOf, onKinds, putOn } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -253,6 +259,40 @@ describe('a record of a third kind is refused', () => {
     expect(ok.data.created).toBe(1);
   });
 
+  it('for an import that was started before the offer, when its job runs', async () => {
+    const api = as(ws.members.admin);
+    await putOn(ws.tenantId, null);
+    const res = await answer<{ importId: string }>(
+      api.call('records.importStart', {
+        typeId: DEAL,
+        mode: 'create',
+        csv: 'name,stage\r\nStarted before,lead\r\n',
+      }),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    await onKinds(ws.tenantId, KINDS);
+    await addsNoDeal(async () => {
+      await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+    });
+    const state = await answer<{ status: string; created: number }>(
+      api.call('records.importStatus', { importId: res.data.importId }),
+    );
+    expect(state.data.created).toBe(0);
+    expect(['queued', 'running']).not.toContain(state.data.status);
+  });
+
+  it('for a workflow that runs as the person who started it', async () => {
+    const acting = { kind: 'user', userId: ws.members.admin.userId, roleId: null } as const;
+    const { store } = await principalOf(ws.db, acting, 'offer-kinds-test');
+    await addsNoDeal(async () => {
+      const made = store.create(DEAL, { values: dealValues('As a person') as never });
+      await expect(made).rejects.toBeInstanceOf(ForbiddenError);
+    });
+    expect((await store.create(CONTACT, { values: { [LAST_NAME]: 'As a person' } })).version).toBe(
+      1,
+    );
+  });
+
   it('for a workflow: the run ends with the reason, and is not tried again', async () => {
     const run = async (workflowId: string) => {
       const started = await startRun(
@@ -297,18 +337,18 @@ describe('a record of a third kind is refused', () => {
         { id: newId(), name: 'propose_create', input: { typeId, values } } as never,
         { made: [], max: 3, workflows: false },
       );
+    const perform = (typeId: string, values: Record<string, string>) =>
+      performAction(ctx, newId(), { kind: 'create', typeId, recordId: newId(), values });
     await addsNoDeal(async () => {
       const { result, draft } = await propose(DEAL, dealValues('Proposed'));
       expect(result.output).toMatchObject({ error: 'forbidden' });
       expect(draft).toBeUndefined();
-      await expect(
-        performAction(
-          ctx,
-          { kind: 'create', typeId: DEAL, recordId: newId(), values: dealValues('Old') } as never,
-          newId(),
-        ),
-      ).rejects.toMatchObject({ name: 'ProposalRefusal', code: 'forbidden' });
+      await expect(perform(DEAL, dealValues('Old'))).rejects.toMatchObject({
+        name: 'ProposalRefusal',
+        code: 'forbidden',
+      });
     });
+    expect(await perform(CONTACT, { [LAST_NAME]: 'Old' })).toMatchObject({ version: 1 });
     expect((await propose(CONTACT, { [LAST_NAME]: 'Proposed' })).draft).toBeDefined();
   });
 
@@ -443,6 +483,29 @@ describe('what the company has stays', () => {
     expect(published.status, JSON.stringify(published.data)).toBe(200);
   });
 
+  it('a link rule that asks for the right to change a quote admits nothing; the plain right stays', async () => {
+    // The CRM role "Sales" removes its own lines of a quote it may change, "Admin" every line.
+    const { sales, admin } = ws.members;
+    const quoteType = objectOf('record_type', 'quote').id;
+    const lineType = objectOf('record_type', 'quote_line').id;
+    const lineField = (key: string) => objectOf('field', key, lineType).id;
+    await putOn(ws.tenantId, null);
+    const quote = await (await contextOf(ws, sales)).store.create(quoteType, { values: {} });
+    const line = await (await contextOf(ws, sales)).store.create(lineType, {
+      values: {
+        [lineField('quote')]: quote.id,
+        [lineField('product')]: 'Engine',
+        [lineField('quantity')]: 1,
+        [lineField('unit_price')]: { amount: 100, currency: 'EUR' },
+      },
+    });
+    const removes = async (member: Member) =>
+      (await contextOf(ws, member)).store.allows(lineType, 'delete', line.id);
+    expect([await removes(sales), await removes(admin)]).toEqual([true, true]);
+    await onKinds(ws.tenantId, KINDS);
+    expect([await removes(sales), await removes(admin)]).toEqual([false, true]);
+  });
+
   it('the explanation of a right shows the narrowed one and names no refused role', async () => {
     const member = ws.members.sales;
     const asker = await contextOf(ws, ws.members.admin, ['core']);
@@ -545,12 +608,31 @@ describe('the two stores that write as the system', () => {
     const kept = await book();
     await onKinds(t.tenantId, KINDS);
     await expect(book()).rejects.toBeInstanceOf(ForbiddenError);
-    const { store, bindings } = await scheduleRecords(t.tenantId);
+    // A delivery of Calendly is refused before a hold takes the time, each time it is sent.
+    const delivery = parseCalendlyDelivery(
+      calendlyInviteeDelivery({
+        event: 'invitee.created',
+        inviteeUuid: newId(),
+        eventUuid: newId(),
+        start: '2031-04-01T15:00:00.000000Z',
+        end: '2031-04-01T15:30:00.000000Z',
+      }),
+    );
+    if (!delivery) throw new Error('the delivery does not parse');
+    for (let sent = 0; sent < 2; sent++) {
+      await expect(applyCalendlyDelivery(t.tenantId, delivery)).rejects.toBeInstanceOf(
+        ForbiddenError,
+      );
+      expect(await holdsOf(t.tenantId)).toEqual([]);
+    }
+    const { store, bindings, offered } = await scheduleRecords(t.tenantId);
+    expect(offered).toBe(false);
     const { typeId } = bindings.schedule_booking;
     expect((await store.get(typeId, kept.id))?.id).toBe(kept.id);
     await store.remove(typeId, kept.id, { expectedVersion: kept.version });
     await onKinds(t.tenantId, [...KINDS, 'schedule_booking']);
     expect((await book()).typeId).toBe(typeId);
+    expect(await applyCalendlyDelivery(t.tenantId, delivery)).toBe('booked');
   });
 });
 
