@@ -16,7 +16,7 @@ afterAll(async () => {
 });
 
 const driver = vi.hoisted(() => ({
-  /** The clients of tenant databases made (platform-api.ts makes its own without `types`). */
+  /** The clients of tenant databases made (`madeByTenantDb` of recording.ts). */
   made: [] as { login: string; database: string }[],
   /** The database of every client made, whoever made it. */
   every: [] as string[],
@@ -34,45 +34,53 @@ const driver = vi.hoisted(() => ({
 
 vi.mock('postgres', async (importOriginal) => {
   const actual = await importOriginal<typeof import('postgres')>();
+  const { madeByTenantDb } = await import('./recording.ts');
   type Fn = (...args: unknown[]) => unknown;
   const real = actual.default as unknown as Fn;
   const recording = (...args: unknown[]): unknown => {
-    const sql = real(...args) as { unsafe: Fn };
+    const sql = real(...args) as { unsafe: Fn; reserve: () => Promise<{ unsafe: Fn }> };
     if (typeof args[0] !== 'string') return sql;
     const url = new URL(args[0]);
     const login = url.username;
     driver.every.push(url.pathname.slice(1));
-    // A tenant pool, not a platform client (always of 4 connections) or a check's.
-    const options = args[1] as { idle_timeout?: number; max?: number } | undefined;
-    if (options?.idle_timeout !== undefined && options.max !== 4) {
+    if (madeByTenantDb()) {
       driver.made.push({ login, database: url.pathname.slice(1) });
     }
-    const unsafe = sql.unsafe;
-    sql.unsafe = (...unsafeArgs: unknown[]) => {
-      if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
-        driver.lists.push(login);
-        if (driver.listFails) return Promise.reject(driver.listFails());
-        const { listHeld } = driver;
-        driver.listHeld = null;
-        if (listHeld) {
-          return Promise.resolve(unsafe(...unsafeArgs)).then((rows) => {
-            listHeld.found();
-            return listHeld.held.then(() => rows);
-          });
+    const watched =
+      (unsafe: Fn): Fn =>
+      (...unsafeArgs) => {
+        if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
+          driver.lists.push(login);
+          if (driver.listFails) return Promise.reject(driver.listFails());
+          const { listHeld } = driver;
+          driver.listHeld = null;
+          if (listHeld) {
+            return Promise.resolve(unsafe(...unsafeArgs)).then((rows) => {
+              listHeld.found();
+              return listHeld.held.then(() => rows);
+            });
+          }
         }
-      }
-      if (driver.credential && String(unsafeArgs[0]).includes('platform_api.database_endpoint')) {
-        const { asked, held } = driver.credential;
-        driver.credential = null;
-        asked();
-        return held.then(() => unsafe(...unsafeArgs));
-      }
-      if (driver.proof && unsafeArgs[0] === 'select 1') {
-        const { asked, held } = driver.proof;
-        asked();
-        return held.then(() => unsafe(...unsafeArgs));
-      }
-      return unsafe(...unsafeArgs);
+        if (driver.credential && String(unsafeArgs[0]).includes('platform_api.database_endpoint')) {
+          const { asked, held } = driver.credential;
+          driver.credential = null;
+          asked();
+          return held.then(() => unsafe(...unsafeArgs));
+        }
+        if (driver.proof && unsafeArgs[0] === 'select 1') {
+          const { asked, held } = driver.proof;
+          asked();
+          return held.then(() => unsafe(...unsafeArgs));
+        }
+        return unsafe(...unsafeArgs);
+      };
+    sql.unsafe = watched(sql.unsafe);
+    // A statement with a limit goes on a connection of its own.
+    const reserve = sql.reserve;
+    sql.reserve = () => {
+      const lease = reserve() as Promise<{ unsafe: Fn }> & { cancel(): Promise<void> };
+      const own = lease.then((conn) => Object.assign(conn, { unsafe: watched(conn.unsafe) }));
+      return Object.assign(own, { cancel: () => lease.cancel() });
     };
     return sql;
   };
@@ -245,6 +253,15 @@ describe('a client process', () => {
       await wrongRegion(expireFeed('old'), 'old', 'na');
       // Remembered from here on, as the region of a listed one.
       expect(() => tenantPool('old', 'client')).toThrow(WrongRegionError);
+      // Its id does not come back in `eu` in another case, which the code takes for the same (3115).
+      const again = regions.sql(
+        'platform',
+        `insert into platform.databases (id, region, kind, host, state)
+         values ('Old', 'eu', 'shared', 'local', 'active')`,
+      );
+      await expect(again).rejects.toMatchObject({ code: '23514' });
+      resetRegistryCaches();
+      await wrongRegion(expireFeed('old'), 'old', 'na');
       resetRegistryCaches();
       expect(await localDatabaseIds()).toEqual(['main']);
       expect(driver.made).toEqual([]);

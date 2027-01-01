@@ -8,7 +8,7 @@
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type; acme also has sales2@acme.test
 //                 (for tests that change roles), names for all of these but the administrator
-//                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
+//                 (`PEOPLE`), branding (logo and two colours) and a working
 //                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
 //                 generic records
 //   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
@@ -17,6 +17,9 @@
 //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
 //                 `core` and `org.units`, not public) without an override: the browser tests that
 //                 need a workspace without a feature sign in here (e2e/README.md)
+//   flows         the same users and records as globex without an override: the workspace of the
+//                 browser tests of the workflows, which get their keys from tools/e2e/reset.mjs;
+//                 sales@ and viewer@ have a name (`PEOPLE`)
 //   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
 //   fjord         CRM, users as globex, for the browser tests of the AI chat: the keys of
 //                 FJORD_FEATURES by override and the button workflow "Close the task"
@@ -60,13 +63,16 @@ const LOGO_PNG = Buffer.from(
   'base64',
 );
 const ACME_COLORS = { primary: '#0f766e', accent: '#f59e0b' };
-// The made-up names of acme's members. Every other user has none, as after a sign-up by email; nor
-// has admin@acme.test, who owns the generic records: `e2e/rtl.spec.ts` takes a name that no record
-// holds for a text that was not translated.
+// The made-up names of acme's members and of two of flows. Every other user has none, as after a
+// sign-up by email; nor has admin@acme.test, who owns the generic records: `e2e/rtl.spec.ts` takes a
+// name that no record holds for a text that was not translated.
 const PEOPLE = {
   'sales@acme.test': 'Marcus Feld',
   'viewer@acme.test': 'Priya Raman',
   'sales2@acme.test': 'Elena Duarte',
+  // A workflow asks a person who is found by name.
+  'sales@flows.test': 'Tomas Berg',
+  'viewer@flows.test': 'Ines Falk',
 };
 
 /** The features `nordic` has by override; no plan is asked for them. */
@@ -524,6 +530,7 @@ async function main({ storage, target }) {
   const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']], { first: acmeInbox });
   const globex = await seedCrmTenant('globex', []);
   await seedCrmTenant('basic', [], { planKey: BASIC_PLAN.key });
+  await seedCrmTenant('flows', []);
 
   // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
   const acmeRef = await platform.resolve_host(hostOf('acme'));

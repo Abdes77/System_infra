@@ -4,12 +4,14 @@
 // role when it is null), so the standby switch-over (tools/standby/switch.mjs,
 // docs/design/part-31.md 2.7) checks the application roles of a database it opens with the same
 // query over its own connection.
-import type { UnsafeDbRoleReason } from './contract.ts';
+import type { DatabaseEntry, UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
 import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
-import { errorFields, localDatabaseIds, servedIds } from './region-sweep.ts';
-import { appRegionProblem, isRegionalDeployment } from './regions.ts';
-import { databaseUrl } from './registry.ts';
+import { answerWithin, NoAnswerError } from './no-answer.ts';
+import { isPostgresError } from './pg-error.ts';
+import { errorFields, type ListWait, roleCheckIds } from './region-sweep.ts';
+import { appRegionProblem } from './regions.ts';
+import { databaseUrl, listDatabases } from './registry.ts';
 import { unsafeReason } from './role-check.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
@@ -39,9 +41,15 @@ const LAST_WORD_MS = 500;
 /**
  * Looks at every database, side by side. An unsafe role is told although another database cannot be
  * reached or hangs, in whatever order; only when none is unsafe is an error told, the first in the
- * order of `looks`. What still runs then is dropped with its connection.
+ * order of `looks`, then of `later`. What still runs then is dropped with its connection.
+ *
+ * `later`: the databases that are known only once the list was read. The first ones do not wait for
+ * it, so a platform that does not answer costs its wait once, not once more for the list.
  */
-async function lookAll(looks: readonly Look[]): Promise<void> {
+async function lookAll(
+  looks: readonly Look[],
+  later: Promise<readonly Look[]> = Promise.resolve([]),
+): Promise<void> {
   const found = new Set<UnsafeDbRoleReason>();
   const errors: { error: unknown }[] = [];
   const stop = new AbortController();
@@ -52,18 +60,30 @@ async function lookAll(looks: readonly Look[]): Promise<void> {
       timer ??= setTimeout(resolve, REST_MS);
     };
   });
-  const all = Promise.all(
-    looks.map(async (look, i) => {
-      try {
-        const reason = await look(stop.signal);
-        if (!reason) return;
-        found.add(reason);
-      } catch (error) {
-        errors[i] = { error };
-      }
+  const run = async (look: Look, i: number): Promise<void> => {
+    // Nothing is opened any more once the answer stands.
+    if (stop.signal.aborted) return;
+    try {
+      const reason = await look(stop.signal);
+      if (!reason) return;
+      found.add(reason);
+    } catch (error) {
+      errors[i] = { error };
+    }
+    hurry();
+  };
+  const runLater = async (): Promise<void> => {
+    let rest: readonly Look[];
+    try {
+      rest = await later;
+    } catch (error) {
+      errors[looks.length] = { error };
       hurry();
-    }),
-  );
+      return;
+    }
+    await Promise.all(rest.map((look, i) => run(look, looks.length + i)));
+  };
+  const all = Promise.all([...looks.map(run), runLater()]);
   await Promise.race([all, inAHurry]);
   clearTimeout(timer);
   const failed = errors.find((e) => e !== undefined);
@@ -80,11 +100,25 @@ async function lookAll(looks: readonly Look[]): Promise<void> {
   if (failed) throw failed.error;
 }
 
+/**
+ * How long a database that the environment names may take for the check, and before it the list of
+ * databases. One that goes silent after the sign-in never answers, and every later caller would share
+ * that one wait: the check must end, with an error, so that a later call looks again. The list and the
+ * credentials are asked for the whole process (registry.ts); one of those that never came is asked
+ * again once `PENDING_SHARE_MS` is over.
+ */
+const CHECK_MS = 10_000;
+
 const lookAt =
   (kind: 'client' | 'admin') =>
   (url: string): Look =>
   (signal) =>
-    unsafeReason(url, kind, undefined, signal);
+    unsafeReason(url, kind, CHECK_MS, signal);
+
+/** Each URL once, in order. */
+const distinct = (named: readonly (readonly [string, string])[]): string[] => [
+  ...new Set(named.map(([, url]) => url)),
+];
 
 /** The same reason whichever database is checked first: the most serious one wins. */
 function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {
@@ -100,51 +134,99 @@ function refuse(found: ReadonlySet<UnsafeDbRoleReason>): void {
 const REGISTRY_CHECK_MS = 3000;
 
 /**
- * The check of the client: the platform connection and each tenant database the environment names,
- * except one whose listed region another deployment serves, which the guard of tenant-db.ts refuses
- * to the client anyway. An `APP_REGION` that is unfit leaves none out: nothing tells whose they are.
- * Nor does the control plane leave out one it knows nothing of while the list cannot be read.
- * A regional deployment names no tenant URL, so there the client's sealed credential of each
- * database it serves is checked too; one that cannot be reached is logged only.
+ * How long after its last write a dedicated database still counts as in use here, in milliseconds.
+ * An idle one suspends itself after five minutes without a query (Neon, hosts/neon.ts) and would be
+ * woken by this check, which every new process and every look at the health routes makes.
  */
-async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promise<void> {
-  const named = Object.keys(tenantUrls);
-  const local = isRegionalDeployment(env)
-    ? await localDatabaseIds({ role: 'client', env })
-    : await servedIds(named, 'client', env, { keepUndecided: true });
-  const own = Object.entries(tenantUrls)
-    .filter(([id]) => local.includes(id) || appRegionProblem(env) !== null)
-    .map(([, url]) => url);
+const IN_USE_MS = 300_000;
+
+/**
+ * `ids` without the dedicated databases of `listed` nobody wrote to lately (`touched_at`, touch.ts):
+ * they are asleep or about to be. One that is used again is touched, and the next check looks at it.
+ */
+function withoutIdle(ids: readonly string[], listed: readonly DatabaseEntry[]): string[] {
+  const now = Date.now();
+  const idle = listed.filter(
+    (entry) =>
+      entry.kind === 'dedicated' &&
+      !(entry.touchedAt && Math.abs(now - entry.touchedAt.getTime()) < IN_USE_MS),
+  );
+  return ids.filter((id) => !idle.some((entry) => entry.id === id));
+}
+
+/**
+ * The platform connection; each tenant database the environment names (for the client except one
+ * whose listed region another deployment serves, which the guard of tenant-db.ts refuses it anyway);
+ * and by its sealed credential each database only the registry knows, of the regions served here,
+ * for staff of all (`roleCheckIds`).
+ *
+ * An unsafe role on any of them refuses the process, on one of the registry with a line that names
+ * the database: taking that one out of service (`disabled`) ends the refusal. Only of the registry's
+ * may one fail to answer: that is one log line, and so is a list that cannot be read. An
+ * `APP_REGION` that is unfit leaves out none that is named: nothing tells whose they are.
+ *
+ * A list that is not there in time is not taken for an unreadable one alone: what it names is not
+ * known, so the check refuses, after it looked at what the environment names. A credential that the
+ * platform never answers for refuses as the list does: the role in it was not seen.
+ */
+async function checkAll(
+  kind: 'client' | 'admin',
+  { platformUrl, tenantUrls }: DbEnv,
+  env: Env,
+): Promise<void> {
+  const own = Object.entries(tenantUrls).filter(([, url]) => url !== platformUrl);
   const listed =
     (id: string): Look =>
     async (signal) => {
       let url = '';
       try {
-        url = await databaseUrl(id, 'client', env);
-        return await unsafeReason(url, 'client', REGISTRY_CHECK_MS, signal);
+        url = await answerWithin(REGISTRY_CHECK_MS, databaseUrl(id, kind, env));
+        const reason = await unsafeReason(url, kind, REGISTRY_CHECK_MS, signal);
+        if (reason) console.error(`db.role_unsafe ${JSON.stringify({ id, reason })}`);
+        return reason;
       } catch (error) {
+        if (url === '' && error instanceof NoAnswerError) throw error;
         console.error(
           `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
         );
         return null;
       }
     };
-  await lookAll([
-    ...[...new Set([platformUrl, ...own])].map(lookAt('client')),
-    ...local.filter((id) => !named.includes(id)).map(listed),
-  ]);
+  const lookUp = async (): Promise<Look[]> => {
+    const late: Look[] = [];
+    const wait: ListWait = {
+      limitMs: CHECK_MS,
+      onListFailed: (error) => {
+        if (error instanceof NoAnswerError) late.push(() => Promise.reject(error));
+      },
+    };
+    // The one question that `roleCheckIds` asks too; a list that cannot be read leaves nothing out.
+    const list = answerWithin(CHECK_MS, listDatabases({ role: kind, env })).catch(() => []);
+    const ids = await roleCheckIds(kind, env, wait);
+    // Which of the named ones are the client's to look at is known only now.
+    const named = own.filter(([id]) => ids.includes(id) || appRegionProblem(env) !== null);
+    const others = ids.filter((id) => !Object.hasOwn(tenantUrls, id));
+    return [
+      ...late,
+      ...(kind === 'client' ? distinct(named).map(lookAt(kind)) : []),
+      ...(others.length > 0 ? withoutIdle(others, await list) : []).map(listed),
+    ];
+  };
+  await lookAll(
+    [platformUrl, ...(kind === 'admin' ? distinct(own) : [])].map(lookAt(kind)),
+    lookUp(),
+  );
 }
 
 /**
  * Rejects with UnsafeDbRoleError when the role of `kind` connects as a superuser, has
  * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
- * `platform` or `staff`. Checks the platform connection and every tenant connection of the
- * environment; for the client those its region serves, and in a regional deployment also the
- * registry's (`checkClient`). The environment is read at call time. Nothing is remembered once a
- * check has finished.
+ * `platform` or `staff`. Checks the platform connection, every tenant connection of the environment
+ * and the registry's databases, for the client those its region serves (`checkAll`). The
+ * environment is read at call time. Nothing is remembered once a check has finished.
  */
 export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
-  // A copy: the check of the client reads it again after its first wait.
+  // A copy: the check reads it again after its first wait.
   const env: Env = { ...process.env };
   let urls: DbEnv;
   try {
@@ -152,16 +234,34 @@ export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
   } catch (error) {
     return Promise.reject(error);
   }
-  const all = [...new Set([urls.platformUrl, ...Object.values(urls.tenantUrls)])];
+  const all = [urls.platformUrl, ...Object.values(urls.tenantUrls)];
   const key = [kind, env.APP_REGION, env.DATABASE_SECRET_KEYS, ...all].join('\n');
   let pending = running.get(key);
   if (!pending) {
-    const work = kind === 'client' ? checkClient(urls, env) : lookAll(all.map(lookAt(kind)));
-    const started = work.finally(() => {
+    const started = checkAll(kind, urls, env).finally(() => {
       if (running.get(key) === started) running.delete(key);
     });
     running.set(key, started);
     pending = started;
   }
   return pending;
+}
+
+/**
+ * The check of `assertSafeDbRole` on the given URLs of a `kind` role, for a database that is not
+ * in the environment yet. Rejects with UnsafeDbRoleError; with a fixed sentence when a URL could
+ * not be checked, because the error of a malformed URL holds the URL and its password.
+ */
+export async function assertSafeDbRoleAt(
+  kind: 'client' | 'admin',
+  urls: readonly string[],
+): Promise<void> {
+  if (urls.length === 0) throw new Error('no database URL to check the login role at');
+  try {
+    await lookAll([...new Set(urls)].map(lookAt(kind)));
+  } catch (error) {
+    if (error instanceof UnsafeDbRoleError) throw error;
+    const state = isPostgresError(error) ? ` (SQLSTATE ${error.code})` : '';
+    throw new Error(`the login role of a database URL could not be checked${state}`);
+  }
 }

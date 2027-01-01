@@ -68,7 +68,7 @@ export function compareNeeds(
 }
 
 /** One line of the comparison: a number, or the amounts of one currency. */
-interface Slot {
+export interface Slot {
   currency: string | undefined;
   now: number | null;
   before: number | null;
@@ -93,8 +93,10 @@ function slotsOf(m: MeasureColumn, current: unknown, earlier: unknown): Slot[] {
   const num = (v: unknown): number | null =>
     typeof v === 'number' && Number.isFinite(v) ? v : null;
   if (isMoneyList(current) || isMoneyList(earlier)) {
+    // A currency without records sums to 0; it has no average (as a number's `avg` is null then).
+    const none = m.measure.fn === 'avg' ? null : 0;
     const amount = (v: unknown, c: string): number | null =>
-      isMoneyList(v) ? (v.find((x) => x.currency === c)?.amount ?? 0) : null;
+      isMoneyList(v) ? (v.find((x) => x.currency === c)?.amount ?? none) : null;
     const currencies = currenciesOf([current, earlier]);
     if (currencies.length > 0) {
       return currencies.map((c) => make(c, amount(current, c), amount(earlier, c)));
@@ -106,14 +108,14 @@ function slotsOf(m: MeasureColumn, current: unknown, earlier: unknown): Slot[] {
 const firstValue = (result: { groups: { values: PrintMeasureValue[] }[] } | null) =>
   result?.groups[0]?.values[0];
 
-interface CompareModel {
+export interface CompareModel {
   label: string;
   measure: MeasureColumn;
   slots: Slot[];
   computedAt: string | undefined;
 }
 
-function compareModel(settings: CompareSettings, ctx: PrintCtx): CompareModel {
+export function compareModel(settings: CompareSettings, ctx: PrintCtx): CompareModel {
   const needs = compareNeeds(settings, ctx.scope, ctxEnv(ctx));
   const current = needs ? ctx.totals(needs.current) : null;
   const earlier = needs ? ctx.totals(needs.earlier) : null;
@@ -141,7 +143,7 @@ function numberText(ctx: PrintCtx, settings: CompareSettings, m: MeasureColumn, 
   return ctx.format({ type: 'number' }, value);
 }
 
-function printCompare(settings: CompareSettings, ctx: PrintCtx): DocNode {
+export function printCompare(settings: CompareSettings, ctx: PrintCtx): DocNode {
   const model = compareModel(settings, ctx);
   const m = model.measure;
   const empty = ctx.format({ type: 'number' }, null);

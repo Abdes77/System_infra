@@ -359,8 +359,9 @@ export function staysInAccount(
   if (isDownloadHost(platform, host)) return true;
   if (host === 'www.linkedin.com') return knowsHeaders();
   try {
-    const { ids, strange } = named(platform, request);
-    if (strange) return false;
+    const { ids, payers, strange } = named(platform, request);
+    // Who pays for an account below our manager is no tenant's to say.
+    if (strange || payers.length > 0) return false;
     if (!vouched && ids.some(({ role }) => role === 'object' || role === 'identity')) return false;
     if (!knowsHeaders()) return false;
     const query = queryMembers(at.query).map(

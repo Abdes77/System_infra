@@ -193,6 +193,7 @@ afterEach(async () => {
   vi.useRealTimers();
   await Promise.all(workers.splice(0).map((w) => w.stop()));
   seen.queueOf = null;
+  registry.setRegistryClock();
   db.setDbRole('client');
   await testing.withConn('migrator', 'platform', (c) =>
     c.query(`delete from platform.job_cursors where name like 'jobs.serves:%'`),
@@ -213,8 +214,11 @@ describe('the drain pass over the registry', () => {
     // The environment names it too: without a list nobody knows whether it may be served.
     at.nameInEnvironment('t1', trap.url);
     try {
+      // Queued by a process that read the list, which then expires; one that never read any is the
+      // last case of 'the platform does not answer'.
+      await enqueue(inMain, 'drain-main');
+      registry.setRegistryClock(() => Date.now() + registry.REGISTRY_LIST_TTL_MS);
       await at.withoutList(async () => {
-        await enqueue(inMain, 'drain-main');
         expect(await drain()).toMatchObject({ ran: true, failed: 0 });
         expect(seen.begun.map((b) => b.id)).toEqual(['main']);
         expect(listErrors('drain.error')).toHaveLength(1);
@@ -232,6 +236,81 @@ describe('the drain pass over the registry', () => {
     } finally {
       at.nameInEnvironment('t1', null);
       await at.forget('t1');
+    }
+  });
+});
+
+describe('without the key ring of the queue (TS6BS14d)', () => {
+  it('registry-no-ring: the pass and the worker serve what the environment names, and say once which others they leave out', async () => {
+    const QUEUE_RING = 'DATABASE_DISPATCH_SECRET_KEYS';
+    const held = String(process.env[QUEUE_RING]);
+    const trap = await at.trap();
+    const named = await at.trap();
+    await at.register('t2', { url: trap.url });
+    await at.register('t3', { url: trap.url });
+    // `t2` has a variable, as a hosted database has while no worker is hosted.
+    at.nameInEnvironment('t2', named.url);
+    try {
+      for (const [value, code] of [
+        [undefined, 'NO_KEY_RING'],
+        ['k1:broken', 'BAD_KEY_RING'],
+      ] as const) {
+        vi.stubEnv(QUEUE_RING, value);
+        registry.resetRegistryCaches();
+        lines.length = 0;
+        seen.begun.length = 0;
+        expect(await drain()).toMatchObject({ ran: true });
+        await drain();
+        const worker = await start({ queues: ['bulk'] });
+        await until('main is open', () => opened('main') === 1);
+        await worker.stop();
+        expect([...new Set(seen.begun.map((b) => b.id))].sort()).toEqual(['main', 't2']);
+        const told = lines.filter((l) => l.startsWith('db.credential_unusable '));
+        expect(told).toHaveLength(1);
+        expect(told[0]).toContain(`"code":"${code}"`);
+        expect(told[0]).toContain(QUEUE_RING);
+        expect(told[0]).toMatch(/"ids":\[[^\]]*"t3"[^\]]*\]/);
+        expect(told[0]).not.toContain('"t2"');
+      }
+      expect(trap.count()).toBe(0);
+      expect(named.count()).toBeGreaterThan(0);
+    } finally {
+      vi.stubEnv(QUEUE_RING, held);
+      at.nameInEnvironment('t2', null);
+      await at.forget('t2');
+      await at.forget('t3');
+    }
+  });
+});
+
+describe('the last list of a drain pass', () => {
+  it('registry-drain: is served for 15 minutes while no new one can be read, then main alone', async () => {
+    const { LAST_LIST_MAX_AGE_MS } = await import('../src/drain.ts');
+    // Which queues a pass begins is all that counts: none is opened, and each says a worker lives.
+    seen.queueOf = async () => ({ ...idleQueue(), liveWorker: async () => true });
+    await at.register('t3');
+    // The environment names it too, and still only a list says that it may be served.
+    at.nameInEnvironment('t3', 'postgres://erp_dispatch:none@127.0.0.1:1/none');
+    const read = Date.now();
+    /** The databases a pass begins `ms` after the list was read. */
+    const served = async (ms: number) => {
+      seen.begun.length = 0;
+      await drain({ now: new Date(read + ms) });
+      return seen.begun.map((b) => b.id).sort();
+    };
+    try {
+      expect(await served(0)).toEqual(['main', 't3']);
+      registry.resetRegistryCaches();
+      await at.withoutList(async () => {
+        expect(await served(LAST_LIST_MAX_AGE_MS - 1)).toEqual(['main', 't3']);
+        expect(await served(LAST_LIST_MAX_AGE_MS)).toEqual(['main']);
+        expect(listErrors('drain.error')).toHaveLength(2);
+      });
+      // A list that answers is served at once.
+      expect(await served(LAST_LIST_MAX_AGE_MS)).toEqual(['main', 't3']);
+    } finally {
+      at.nameInEnvironment('t3', null);
+      await at.forget('t3');
     }
   });
 });
@@ -477,14 +556,44 @@ describe('the platform does not answer', () => {
 
   it('registry-down: at the start main opens and runs jobs, the others open once a list answers', async () => {
     await at.register(Y);
+    // Queued by a process that read the list, as in 'registry-drain' above.
+    await enqueue(inMain, 'start-main');
     await at.withoutList(async () => {
-      await enqueue(inMain, 'start-main');
       await start();
       await until('main runs its job', () => ran('start-main').length > 0);
       expect([opened('main'), begun(Y)]).toEqual([1, 0]);
     });
     await until('y is open', () => opened(Y) === 1);
     expect(begun('main')).toBe(1);
+  });
+
+  it('registry-down: a process that never read a list runs the jobs of main too, but reaches no tenant data of another database until one answers', async () => {
+    await at.register(Y);
+    const tenant = await tenantIn(Y);
+    await enqueue(inMain, 'cold-main');
+    await enqueue(tenant, 'cold-y');
+    // As a process that has just started. `main` alone is known without a list to be the control
+    // plane's own (`databaseRegion` in packages/db/src/registry.ts).
+    registry.resetRegistryCaches();
+    const nameIn = (of: TestTenant) =>
+      db
+        .getTenantDb(of.tenantId)
+        .read((tx) => tx.query<{ name: string }>('select current_database()::text as name'));
+    await at.withoutList(async () => {
+      await start();
+      await until('main runs its job', () => ran('cold-main').length > 0);
+      await until('the list failed again', () => listErrors().length >= 4);
+      expect([opened('main'), begun(Y)]).toEqual([1, 0]);
+      expect(await nameIn(inMain)).toEqual([{ name: at.names.main }]);
+      await expect(nameIn(tenant)).rejects.toMatchObject({ code: '42501' });
+      expect(ran('cold-y')).toEqual([]);
+    });
+    await until('the job of y runs', () => ran('cold-y').length > 0);
+    expect(ran('cold-y')).toEqual([at.names.y]);
+    // At the first try: the failing list cost the job of main no attempt.
+    expect(ran('cold-main')).toEqual([at.names.main]);
+    expect(lines.filter((l) => l.startsWith('job.failed '))).toEqual([]);
+    expect(await nameIn(tenant)).toEqual([{ name: at.names.y }]);
   });
 });
 

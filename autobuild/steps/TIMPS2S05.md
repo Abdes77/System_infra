@@ -63,6 +63,12 @@ and must be able to run twice; `every-procedure.ts` then makes cases 1 and 16.
 
 **`undo-start.test.ts`**: every row of the table above, each leaving a set `preview_run_id` as it was; a start clears it, and it is still null after the undo stopped after its first commit (failed, and cancelled); when `intake.load.start` is in the tree, that old preview is refused there as `run_active` while the undo runs and as `preview_outdated` after it stopped, else the report names this case as owed to the merge with TIMPS; two starts at once: one wins; a sweep between start and job; the start after a failed and a cancelled undo; a project closed; `kept` over several pages with hidden ones, a type gone, two rows of one record; `runs.cancel` of an undo queues `intake.undo`.
 
+## From the steps before
+
+- No procedure may answer `undo_command_id` (`undoCommandId`), in `intake.undo.*` or any other: an owner who knows it can send a save of their own with it. A test here holds it for every answer of the intake procedures that shows a run or its ledger.
+- `newer_run` is the only thing that keeps the undo of an older load from deleting a record a later load changed under the same source key (review of S03). Nothing may start the job past that refusal.
+- Main was merged before this step: `versionOfCommand` takes `userId: null` for a write without a user.
+
 ## Done when
 
 - `node autobuild/steps/timps2-gate.mjs beside packages/server/test/intake/undo-start.test.ts packages/server/test/intake/sweep.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/server-admin/test/restore/intake-undo.test.ts packages/api-contract/test` exits 0

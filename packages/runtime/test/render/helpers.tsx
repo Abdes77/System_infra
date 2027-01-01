@@ -16,6 +16,7 @@ import type {
   ResolvedPage,
 } from '@erp/config';
 import { I18nextProvider, initI18n } from '@erp/i18n';
+import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useCallback, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { vi } from 'vitest';
@@ -187,6 +188,8 @@ export interface MountedApp {
   href(): string;
   /** Changes the address from outside (the user's back button, a typed URL). */
   go(href: string): Promise<void>;
+  /** Another configuration while the app is open, as after a publish. */
+  configure(next: ResolvedConfig): Promise<void>;
   unmount(): Promise<void>;
 }
 
@@ -206,6 +209,7 @@ export async function mountApp(
     api?: RuntimeApi;
     children?: ReactNode;
     registry?: BlockRegistry;
+    queryClient?: QueryClient;
     /** Draws something around the whole runtime, its drawer and window included. */
     around?: (app: ReactNode) => ReactNode;
   } = {},
@@ -219,7 +223,10 @@ export async function mountApp(
   let current = href;
   let setHref: (href: string) => void = () => {};
 
+  let setConfig: (next: ResolvedConfig) => void = () => {};
   function Harness() {
+    const [shown, setShown] = useState(cfg);
+    setConfig = setShown;
     const [location, setLocation] = useState(href);
     setHref = setLocation;
     current = location;
@@ -229,12 +236,13 @@ export async function mountApp(
     }, []);
     const app = (
       <AppRuntime
-        config={cfg}
+        config={shown}
         registry={registry}
         api={api}
         location={location}
         navigate={go}
         fallback={<p>loading</p>}
+        {...(options.queryClient ? { queryClient: options.queryClient } : {})}
       >
         {options.children}
       </AppRuntime>
@@ -252,6 +260,10 @@ export async function mountApp(
     href: () => current,
     async go(to) {
       await act(async () => setHref(to));
+      await settle();
+    },
+    async configure(next) {
+      await act(async () => setConfig(next));
       await settle();
     },
     async unmount() {

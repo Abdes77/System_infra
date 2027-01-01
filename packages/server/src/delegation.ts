@@ -5,7 +5,13 @@
 // directory's groups and a token of the directory feed (./procedures/signin-sso.ts).
 // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
 import { effectiveConfig, isMemberRole, isPortalRole, type RoleAudience } from '@erp/config';
-import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
+import {
+  holdPublishedVersion,
+  loadConfigInput,
+  publishedVersionIn,
+  rolesOf,
+  toSchemaView,
+} from '@erp/config/server';
 import { AUDIT_LOG_SOURCE, type TenantDb, type TenantWriteTx, type ValidationIssue } from '@erp/db';
 import { covers, grantsOf } from '@erp/permissions';
 import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
@@ -24,6 +30,8 @@ export interface Delegation {
    * portal role, which no member holds.
    */
   managers: readonly string[];
+  /** The ids of the live roles a member may hold. */
+  memberRoles: ReadonlySet<string>;
   /** The ids of the live portal roles (design part 20, 2.10): no member is given one. */
   portalRoles: ReadonlySet<string>;
   /**
@@ -50,8 +58,10 @@ type Published = Awaited<ReturnType<typeof loadConfigInput>>;
  */
 const delegations = new WeakMap<Published, Delegation>();
 
-export async function delegationOf(tenantId: string): Promise<Delegation> {
-  const loaded = await loadConfigInput(tenantId);
+export const delegationOf = async (tenantId: string): Promise<Delegation> =>
+  ruleOf(await loadConfigInput(tenantId));
+
+function ruleOf(loaded: Published): Delegation {
   let delegation = delegations.get(loaded);
   if (!delegation) {
     delegation = delegationIn(loaded);
@@ -85,7 +95,7 @@ function delegationIn(loaded: Published): Delegation {
   const liveIds = live.map((o) => o.id);
   const roles = rolesOf(effective, liveIds, schemaOf, 'any');
   const portalRoles = frozenSet(live.filter((o) => isPortalRole(o.body)).map((o) => o.id));
-  const memberRoles = new Set(live.filter((o) => isMemberRole(o.body)).map((o) => o.id));
+  const memberRoles = frozenSet(live.filter((o) => isMemberRole(o.body)).map((o) => o.id));
   const rolesFor = (ids: ReadonlySet<string>) =>
     new Map(roles.filter((r) => ids.has(r.id)).map((r) => [r.id, r]));
   const byAudience = { members: rolesFor(memberRoles), portal: rolesFor(portalRoles) };
@@ -95,6 +105,7 @@ function delegationIn(loaded: Published): Delegation {
   return Object.freeze<Delegation>({
     version: loaded.version,
     managers: Object.freeze(managers),
+    memberRoles,
     portalRoles,
     uncovered(actorRoleIds, { before, after }, audience = 'members') {
       const actorRoles = actorRoleIds.flatMap((id) => byAudience.members.get(id) ?? []);
@@ -176,19 +187,12 @@ export async function rolesHeldSince(
 }
 
 /**
- * The delegation rule and what the member `userId` does not cover of a change of members' roles, by
- * the roles they hold now (`Delegation.uncovered`).
+ * The delegation rule and what one member does not cover of a change of members' roles, by the
+ * roles they hold (`Delegation.uncovered`).
  */
-export async function coverageOf(
-  db: TenantDb,
-  userId: string,
-): Promise<{
+export interface Coverage {
   delegation: Delegation;
   uncovered(change: { before: readonly string[]; after: readonly string[] }): ValidationIssue[];
-}> {
-  const delegation = await delegationOf(db.tenantId);
-  const held = await getUserRoleIds(db, userId);
-  return { delegation, uncovered: (change) => delegation.uncovered(held, change) };
 }
 
 /** A publish came between the reads of a role write and its lock. */
@@ -209,15 +213,65 @@ export async function withDelegation<T>(
     stillPublished: (change: Pick<RoleChange, 'tx'>) => Promise<void>,
   ) => Promise<T>,
 ): Promise<T> {
+  return untilSettled(tenantId, (stack) =>
+    write(ruleOf(stack), async ({ tx }) => {
+      if ((await publishedVersionIn(tx)) !== stack.version) throw new ConfigMoved();
+    }),
+  );
+}
+
+/** Runs `write` with the published stack, again while it ends with `ConfigMoved`. */
+async function untilSettled<T>(
+  tenantId: string,
+  write: (stack: Published) => Promise<T>,
+): Promise<T> {
   for (let attempt = 1; attempt <= PUBLISH_TRIES; attempt += 1) {
-    const delegation = await delegationOf(tenantId);
+    const stack = await loadConfigInput(tenantId);
     try {
-      return await write(delegation, async ({ tx }) => {
-        if ((await publishedVersionIn(tx)) !== delegation.version) throw new ConfigMoved();
-      });
+      return await write(stack);
     } catch (error) {
       if (!(error instanceof ConfigMoved)) throw error;
     }
   }
   throw new Error('the configuration kept changing while roles were written');
 }
+
+/**
+ * Runs a write that stores a role id for others to act with (a webhook endpoint, the default roles
+ * of a sign-on connection, the map of the directory's groups), judged by the published stack, which
+ * is loaded before its transaction. `write` awaits `hold` there before it writes: a publish that
+ * comes then waits until the write has ended, and when one came since the stack was loaded nothing
+ * is written and `write` runs again with the new one. Not for a write that takes the lock of role
+ * assignments: a publish takes that one after the version (`withDelegation`).
+ */
+export const holdingPublished = <T>(
+  tenantId: string,
+  write: (stack: Published, hold: (tx: TenantWriteTx) => Promise<void>) => Promise<T>,
+): Promise<T> =>
+  untilSettled(tenantId, (stack) =>
+    write(stack, async (tx) => {
+      if ((await holdPublishedVersion(tx)) !== stack.version) throw new ConfigMoved();
+    }),
+  );
+
+/**
+ * `holdingPublished` for what the member `userId` covers. `write` gets their coverage by the roles
+ * they held before, for a refusal ahead of the transaction, and `inside`, which it awaits there
+ * before it writes and which decides: by the roles they hold there, on the version held.
+ */
+export const withCoverage = <T>(
+  db: TenantDb,
+  userId: string,
+  write: (before: Coverage, inside: (tx: TenantWriteTx) => Promise<Coverage>) => Promise<T>,
+): Promise<T> =>
+  holdingPublished(db.tenantId, async (stack, hold) => {
+    const delegation = ruleOf(stack);
+    const by = (held: readonly string[]): Coverage => ({
+      delegation,
+      uncovered: (change) => delegation.uncovered(held, change),
+    });
+    return write(by(await getUserRoleIds(db, userId)), async (tx) => {
+      await hold(tx);
+      return by(await memberRoleIdsIn(tx, userId));
+    });
+  });

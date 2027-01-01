@@ -185,6 +185,8 @@ describe('the size and the time of the body', () => {
   it('holds a few kB for a body of three bytes that then waits, not the whole limit (TWS18-F3)', async () => {
     setFlagsFromString('--expose-gc');
     const collect = runInNewContext('gc') as () => void;
+    // The flag is the whole process's: a later file of this worker would run with it too.
+    setFlagsFromString('--no-expose-gc');
     const waiting = 300;
     const requests = Array.from({ length: waiting }, () =>
       post(streamOf((n) => (n === 0 ? letters(3) : new Promise(() => {}))).stream),

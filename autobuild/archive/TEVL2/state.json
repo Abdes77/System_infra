@@ -1,0 +1,148 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T21:43:07Z",
+  "runner": "016RdqYk63yCG3QakfXSwUQs",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TEVL2S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T23:10:44Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVL2S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:09:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVL2S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T01:08:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVL2S03b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T03:33:20Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVL2S04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:39:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVL2S04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:49:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVL2S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T06:58:39Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVL2S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:09:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVL2S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TEVL2S08": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "skipped_checks": [
+        {
+          "cmd": "pnpm ai:eval:inbox --live --out .tmp/tevl2-live",
+          "missing": [
+            "ANTHROPIC_API_KEY",
+            "AI_MODEL"
+          ]
+        }
+      ],
+      "done_at": "2026-12-25T16:16:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVL2S09": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "done_at": "2026-12-25T19:38:43Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVL2S05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:33:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TEVL2S07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:25:32Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TEVL2S07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:40:31Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TEVL2S01",
+    "TEVL2S02",
+    "TEVL2S03a",
+    "TEVL2S03b",
+    "TEVL2S04a",
+    "TEVL2S04b",
+    "TEVL2S05",
+    "TEVL2S05b",
+    "TEVL2S06",
+    "TEVL2S07a",
+    "TEVL2S07b",
+    "TEVL2S08",
+    "TEVL2S09"
+  ],
+  "watchdog": "trig_011KcgedAFLmPHMFhjWfGixf",
+  "runner_started_at": "2026-12-22T21:43:09Z",
+  "taken_over_at": "2026-12-24T23:14:43Z",
+  "finished_at": "2026-12-25T19:39:01Z"
+}
