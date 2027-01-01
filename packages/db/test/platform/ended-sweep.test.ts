@@ -18,9 +18,12 @@ import {
   type Sub,
   save,
   seed,
+  seedStored,
   stored,
+  storedFor,
   sub,
   type Time,
+  undone,
   type World,
   world,
 } from './ended-support.ts';
@@ -1174,8 +1177,10 @@ describe('how the sweep finds its workspaces (migration 6004)', () => {
               );
               states.push(state);
             }
-    await rolledBack(async (c) => {
-      for (let n = 0; n < worlds.length; n += 1000) await seed(c, worlds.slice(n, n + 1000));
+    // Stored, and each pair of calls in a short transaction: one that writes for long holds up the change
+    // feed of every database of the server (F-KEEPER57-1).
+    await storedFor(async (c) => {
+      await seedStored(c, worlds);
       await c.query(
         `update platform.tenant_billing b set state = x.state
            from unnest($1::uuid[], $2::text[]) x(id, state) where b.tenant_id = x.id`,
@@ -1185,7 +1190,8 @@ describe('how the sweep finds its workspaces (migration 6004)', () => {
       await c.query('delete from platform.tenant_billing where tenant_id = any($1::uuid[])', [
         worlds.filter((_, n) => n % 50 === 49).map((w) => w.id),
       ]);
-      await oldBody(c, '5991_workspace_end_sweep.sql', 'billing_advance', 'sweep_before');
+      await oldBody(c, '5991_workspace_end_sweep.sql', 'billing_advance', 'ended_cost');
+      await c.query('analyze platform.tenants, platform.tenant_billing, auth.subscription');
       const done = async (schema: string, limit: number) => {
         await c.query('savepoint one');
         const moved = await c.query(`select * from ${schema}.billing_advance($1::int)`, [limit]);
@@ -1198,9 +1204,31 @@ describe('how the sweep finds its workspaces (migration 6004)', () => {
         return { moved, left };
       };
       for (const limit of [BIG, 100, 0]) {
-        const before = await done('sweep_before', limit);
-        expect(await done('platform_api', limit)).toEqual(before);
+        const { before, after } = await undone(c, async () => ({
+          before: await done('ended_cost', limit),
+          after: await done('platform_api', limit),
+        }));
+        expect(after).toEqual(before);
         if (limit === BIG) {
+          // A hold keeps an ended workspace open, for both bodies: of those with nothing but their end,
+          // each one that has a hold, and none of the others.
+          const over = worlds.filter(
+            (w) =>
+              w.subs.length > 0 &&
+              w.subs.every((s) => s.status === 'canceled') &&
+              [w.since, w.trialEnds, w.closedAt, w.shut].every((at) => at === null),
+          );
+          const open = (rows: typeof before.left) => {
+            const states = new Map(rows.map((row) => [row.tenant_id, row.state]));
+            return over
+              .filter((w) => states.has(w.id) && states.get(w.id) !== 'shut')
+              .map((w) => w.id);
+          };
+          const held = over.filter((w) => w.hold).map((w) => w.id);
+          expect(held.length).toBeGreaterThan(0);
+          expect(held.length).toBeLessThan(over.length);
+          expect(open(before.left)).toEqual(held);
+          expect(open(after.left)).toEqual(held);
           expect(new Set(before.moved.map((m) => `${m.from_state} ${m.to_state}`)).size).toBe(30);
           expect(before.moved.length).toBeLessThan(worlds.length);
         }
