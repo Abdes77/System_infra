@@ -5752,7 +5752,7 @@
           "button": "Stop the website",
           "change": "Change the reason of the stop",
           "title": "Stop this website?",
-          "text": "It goes off the web within 90 seconds, whatever the company's bill. Its admins are told the reason you choose, and nobody of the company can put it online again. This stops this website alone: the company can make another one, also at the same address. To prevent that, switch off the feature sites.core on the company's page, under Plan.",
+          "text": "It goes off the web within 90 seconds, whatever the company's bill. Its admins are told the reason you choose, and nobody of the company can put it online again.",
           "titleAgain": "Change why it is stopped?",
           "textAgain": "It stays off the web. With another reason the admins are told the new one; with the same reason nothing changes and nobody is told.",
           "code": "Reason the company is told",

@@ -97,12 +97,7 @@ function foldText(shown: string, plain: boolean = PLAIN.test(shown)): string {
   return folded.includes('i') ? folded.replaceAll('i', 'l') : folded;
 }
 
-const asLetters = (word: string): string => word.replace(/[013457]/g, (d) => LEET[d] ?? d);
-
-/**
- * `53b`, `731a`: where somebody lives or works. It is read as a brand in digits (`53B Bank`) only
- * where something beside it goes with a false page (`brandsIn`, `readLabel`).
- */
+/** `53b`, `731a`: where somebody lives or works, and no brand written in digits. */
 const HOUSE_NUMBER = /^\d{2,4}[a-e]$/;
 
 /** The digits of a word that has letters, as the letters they stand for; not of a house number. */
@@ -117,7 +112,9 @@ function unleet(word: string): string {
     else if (c < 0x80) letters = true;
     else other = true;
   }
-  return digits && (letters || (other && /\p{L}/u.test(word))) ? asLetters(word) : word;
+  return digits && (letters || (other && /\p{L}/u.test(word)))
+    ? word.replace(/[013457]/g, (d) => LEET[d] ?? d)
+    : word;
 }
 
 const ARTICLES = ['وال', 'بال', 'فال', 'كال', 'لل', 'ال'];
@@ -607,16 +604,10 @@ function gluedBrand(word: string): Brand | null {
   return longest === undefined ? null : (brandsByWord.get(longest) ?? null);
 }
 
-/** The brand that a house number is when its digits are read as letters: `53b` is `seb`. */
-const brandInNumber = (word: string): Brand | undefined =>
-  HOUSE_NUMBER.test(word) ? brandsByWord.get(asLetters(word)) : undefined;
-
 interface Named {
   brand: Brand;
   from: number;
   to: number;
-  /** It is written as a house number: one unless a word that goes with a brand stands beside it. */
-  number?: true;
 }
 /**
  * Every brand in the words, also one in two words (`Swed bank`) or glued to another; with `where`,
@@ -645,8 +636,6 @@ function brandsIn(
     const two =
       next === undefined || length > longestBrand ? undefined : brandsByWord.get(word + next);
     if (two && !two.common) named.push({ brand: two, from: i, to: i + 2 });
-    const number = brandInNumber(word);
-    if (number) named.push({ brand: number, from: i, to: i + 1, number: true });
     const one =
       word.length < 3 || notBrands.has(word)
         ? null
@@ -681,22 +670,17 @@ const LEGAL_FORMS = new Set(
     .map((word) => foldText(word)),
 );
 
-/** Whether the word `i` makes a house number a brand: `Bank`, `Log in`, not `AB` or `Welcome to`. */
-const goesWithBrand = (words: readonly Word[], covered: Covered, i: number): boolean =>
-  !LEGAL_FORMS.has(words[i]?.word ?? '') && covered(i, 'service', 'weak') && !covered(i, 'self');
-
 /** The brand a name of a site or a company takes for its own. */
 function brandOfName(name: string): Found[] {
   const words = plainWordsAt(name);
   const hits = hitsIn(words);
   const covered = coveredBy(words, hits);
-  return brandsIn(words, hits).flatMap(({ brand, from, to, number }) => {
+  return brandsIn(words, hits).flatMap(({ brand, from, to }) => {
     const rest = range(0, words.length).filter((i) => i < from || i >= to);
     const only = rest.every(
       (i) => LEGAL_FORMS.has((words[i] as Word).word) || covered(i, 'service', 'weak', 'small'),
     );
     const partner = covered(to, 'partner');
-    if (number && !(only && rest.some((i) => goesWithBrand(words, covered, i)))) return [];
     return only || (!brand.common && !partner)
       ? [{ kind: 'brand' as const, what: brand.name, text: () => cut(shownForm(name)) }]
       : [];
@@ -727,21 +711,19 @@ function brandOfTitle(given: Read, first: boolean): Found[] {
     // The first part is the whole title; the others stand one behind the other.
     while (next < named.length && (named[next] as Named).from < start) next++;
     for (let n = next; n < named.length; n++) {
-      const { brand, from, to, number } = named[n] as Named;
+      const { brand, from, to } = named[n] as Named;
       if (from >= end) break;
       if (to > end) continue;
       let only = true;
       let strong = false;
-      let goes = false;
       let rest = 0;
       for (let i = start; i < end && only; i++) {
         if (i >= from && i < to) continue;
         rest++;
         if (covered(i, 'service', 'self')) strong = true;
         else only = covered(i, 'weak', 'small');
-        goes ||= goesWithBrand(words, covered, i);
       }
-      if (!only || (number && !goes)) continue;
+      if (!only) continue;
       const alone = first && end - start === words.length && !(brand.common && rest === 0);
       if (alone || (strong && (!brand.method || first))) {
         return [{ kind: 'brand', what: brand.name, text: () => cut(title.shown) }];
@@ -762,14 +744,11 @@ function brandSaid(sentence: Sentence, warns: boolean): Found[] {
   const near = brandsIn(words, hits, where).filter(({ from }) => where.has(from));
   if (near.length === 0) return [];
   const covered = coveredBy(words, hits);
-  return near.flatMap(({ brand, from, to, number }) => {
+  return near.flatMap(({ brand, from, to }) => {
     if (!starts.has(from) && !(starts.has(from - 1) && covered(from - 1, 'small'))) return [];
     const ends = to >= words.length || sentence.clause[to] !== sentence.clause[from];
     const goes = covered(to, 'service', 'weak');
-    const honest =
-      covered(to, 'partner') ||
-      sentence.question ||
-      (number === true && !goesWithBrand(words, covered, to));
+    const honest = covered(to, 'partner') || sentence.question;
     return !honest && (ends || goes || !brand.common)
       ? [{ kind: 'brand' as const, what: brand.name, text: () => sentence.cut(from) }]
       : [];
@@ -833,11 +812,8 @@ function oneApart(a: string, b: string): boolean {
 interface Label {
   /** Whether it holds a word that goes with a false page. */
   suspicious: boolean;
-  /**
-   * The brands its parts look like; `enough`: also when the brand is a common word. `number`: the
-   * whole label is a house number, and a brand only beside one that is suspicious.
-   */
-  brands: { brand: Brand; exact: boolean; enough: boolean; number?: true }[];
+  /** The brands its parts look like; `enough`: also when the brand is a common word. */
+  brands: { brand: Brand; exact: boolean; enough: boolean }[];
 }
 const NOTHING: Label = { suspicious: false, brands: [] };
 function readLabel(label: string): Label {
@@ -848,8 +824,6 @@ function readLabel(label: string): Label {
   const asWritten = (part: string): boolean =>
     written.split('-').some((piece) => piece.replaceAll('i', 'l') === part);
   const read: Label = { suspicious: false, brands: [] };
-  const number = pieces.length === 1 ? brandInNumber(pieces[0] as string) : undefined;
-  if (number) read.brands.push({ brand: number, exact: true, enough: false, number: true });
   for (const piece of pieces.length > 1 ? [...pieces, pieces.join('')] : pieces) {
     // No brand has fewer letters, and no such word counts.
     if (piece.length < 3) continue;
@@ -872,9 +846,8 @@ function looksLike(host: string): boolean {
   const suspicious = read.some((label) => label.suspicious);
   return read.some(({ brands }) =>
     brands.some(
-      ({ brand, exact, enough, number }) =>
-        (number ? suspicious : !brand.common || enough || (suspicious && exact)) &&
-        !isBrandsOwn(host, brand),
+      ({ brand, exact, enough }) =>
+        (!brand.common || enough || (suspicious && exact)) && !isBrandsOwn(host, brand),
     ),
   );
 }
