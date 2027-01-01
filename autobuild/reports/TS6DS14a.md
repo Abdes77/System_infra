@@ -206,8 +206,8 @@ its own between its commit and our hook, as before this step (members and audit 
 
 ## Repairs of the last look
 
-Review of `7003c29280`: approved without a MUST. Written while the machine was taken: **nothing of this section was run**, no format,
-typecheck, lint or test. The commands are below.
+Review of `7003c29280`: approved without a MUST. Written without a run, then run on `claude/final-build-ts6d-f` on top of
+`da76e7fe56` (this work with main merged); the results are at the end of the section.
 
 - **SHOULD 2, a late row written twice.** By reading, the sequence of the review does not come about in the code as it is: a connection lost
   once a transaction has begun, at its commit too, is marked by `transactionOn` (`markInTransaction`, `packages/db/src/tenant-db.ts`), and
@@ -215,9 +215,15 @@ typecheck, lint or test. The commands are below.
   the failure. What `tryLater` does let through is certain: a refusal of `hosting.enter`, no place, a wait for the locks that ended, the
   time limit (rolled back), a connection that could not be opened. So no condition was changed; the rule is now written at `tryLater` and
   `writeLate`, and the log line of a kept write that ends so says "may have been written or not" instead of "was not written". What was
-  missing is the proof: a case takes the workspaces' connection through a socket of its own, lets the commit of the late row reach the server and
-  resets the connection before its answer. It wants exactly one row, one event, a 500 and one report. It should be green on `7003c29280`
-  too; with a `tryLater` that lets everything through (command 2) it should be red with two rows.
+  missing is the proof: a case takes the workspaces' connection through a socket of its own (`lostCommit`,
+  `packages/db/test/hosting/lost-commit.ts`), lets the commit of the late row reach the server and resets the connection before its answer.
+  It wants exactly one row, one event, a 500 and one report. No product code changes its outcome: it guards the rule, it does not
+  show a fault that was repaired.
+  **The first version of the case hung** (red after 5 seconds, three times of three). The fault was in the case, not in the product: its
+  server read the address to go on to from the same `URL` that was turned to the server itself, so it connected to itself without end and no
+  statement ever reached PostgreSQL. The address is now kept first. The helper is in `packages/db`, the one place that may name the
+  variable of a database: the first version named it in `packages/server` and `pnpm check` (`db-access`) refused that. The timeout
+  and the check are as they were.
 - **N1, left at 2.5 seconds: it holds.** A stale route does not cost a second try. `routedTransaction` is refused by the old database (`moved`),
   drops the cached id, asks the platform and runs on the new database within the same call; `packages/db/test/hosting/retry.test.ts` holds
   that for writes. The switch commits the route and marks the source right after (`copy/switch.ts`, `changeRoute`, then `finish`), so
@@ -232,15 +238,13 @@ typecheck, lint or test. The commands are below.
   claim and another answer of `claimRefreshLease`, which some thirty places of the tests read. What it would save is one read, and a wait made for nothing.
 - SHOULD 1 (the readings) and N4 are the coordinator's.
 
-To run, from the root of the worktree, one after the other:
+Results:
 
-1. `pnpm test packages/server/test/hosting/member-change-window.test.ts packages/server/test/hosting/oauth-moving.test.ts packages/server-admin/test/lifecycle/lost-files.test.ts`
-   (the first file three times in a row, as the review asks)
-2. The case of SHOULD 2 must be red, with two rows, when an unknown outcome is handed over:
-   `sed -i 's/^  busySeconds(error) !== null ||$/  true ||/' packages/server/src/hosting/past-move.ts`, then
-   `pnpm test packages/server/test/hosting/member-change-window.test.ts -t "nobody knows"`, then `git checkout -- packages/server/src/hosting/past-move.ts`
-3. The rows "without a reason" and "with another" must be red without the question at the line: put `false && ` before `!pastLine(c) && c.documents &&`
-   in `packages/server-admin/src/lifecycle/delete.ts`, `pnpm test packages/server-admin/test/lifecycle/lost-files.test.ts -t "right before its line"`,
-   then `git checkout -- packages/server-admin/src/lifecycle/delete.ts`
-4. `pnpm test packages/server/test/auth packages/server/test/sso packages/server/test/scim packages/server/test/connectors packages/server/test/hosting packages/server/test/inbox/send packages/db/test/hosting/retry.test.ts`
-5. `pnpm typecheck`, `pnpm lint`, `pnpm check`, together
+| Command | Result |
+|---|---|
+| `pnpm test packages/server/test/hosting/member-change-window.test.ts`, three times in a row | 60 passed, three times |
+| The same with `-t "nobody knows"`, and in `past-move.ts` `busySeconds(error) !== null` replaced by `true` (an unknown outcome is handed over) | red, as wanted: two rows and two events where one of each is expected; put back |
+| `oauth-moving.test.ts` and `lost-files.test.ts` | green, run by the coordinator; the first again in the run below |
+| `lost-files.test.ts` with the question at the line taken out of `delete.ts` | red, as wanted, run by the coordinator: exactly "without a reason" and "with another" |
+| `pnpm test packages/server/test/auth packages/server/test/sso packages/server/test/scim packages/server/test/connectors packages/server/test/hosting packages/server/test/inbox/send packages/db/test/hosting/retry.test.ts` | 114 files, 2468 passed |
+| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0, each |
