@@ -166,6 +166,8 @@ export function FieldValue({ field, value, choiceAs = 'text', converted = true }
     case 'orgUnit':
       return <span {...attrs}>{units ? <UnitValue id={String(value)} /> : t('unit.off')}</span>;
     case 'attachment': {
+      // How many, in the words of print; the ids of files are never shown. A record's page lists the
+      // files themselves (`Files.tsx`).
       const count = Array.isArray(value) ? value.length : 1;
       return <span {...attrs}>{filesText(t(filesKey(count)), count, lang)}</span>;
     }

@@ -1,12 +1,13 @@
 // pnpm db:parts [--target dev|test|split|e2e|perf|rehearsal|jobs] [--from YYYY-MM-DD]
 //               [--retry-archive <database id>:<part>]
 // Keeps the parts of the dated tables (docs/design/part-11.md 2.5, 4.1; track T11A; T11AS02a):
-// runs the owner run `maintainDatedPartsOn` once on every tenant database of the target, on a
-// direct connection of the migrator (the owner of the parts), and prints what it did, one line
-// per part. The same run follows the files of every `pnpm db:migrate`; this command is the
+// runs the owner run `maintainDatedPartsOn` once on every tenant database of the target, those in
+// use that only the registry knows too (`ownerTargets`, TS6BS09), on a direct connection of the
+// migrator (the owner of the parts), and prints what it did, one line per part. The same run follows the files of every `pnpm db:migrate`; this command is the
 // owner's daily schedule between releases. `--from` also creates the months (and
 // the days that are kept) from that day (UTC) on. Exits 0 on success, 1 with the reason on a bad
-// command line or any error of a database (the other databases are still called).
+// command line or any error of a database (the other databases are still called); a database of
+// the registry without a migrator credential that opens is such an error.
 // After the parts of every database it finishes the archive runs of old audit months
 // (`finishArchiveRuns`, T11FS09): the month the lifecycle tick copied into retained files is
 // dropped when those hold exactly its rows, with one line per run; a refusal leaves the part as it
@@ -15,10 +16,11 @@
 // as the admin app has them), or locally the folder OPS_DIR. With neither set, or when the store does
 // not answer, the month stays copied, the line says why and the command exits 1; the parts are made
 // all the same. A folder nobody named is never looked in: files would seem to be missing that
-// lie elsewhere. The store's code is loaded only when a copied month has files. A copied month of a database
-// without a migrator URL here (one only the registry names) stays; one line per run says so. Once staff found and fixed
-// the cause, `--retry-archive <database id>:<part>` only puts that failed run back to `queued`: the
-// next ticks copy the month again and the next `pnpm db:parts` drops it.
+// lie elsewhere. The store's code is loaded only when a copied month has files. A copied month of a
+// database the command does not visit (no migrator URL here, and unknown to the registry or out of
+// use there) stays; one line per run says so. Once staff found and fixed the cause,
+// `--retry-archive <database id>:<part>` only puts that failed run back to `queued`: the next ticks
+// copy the month again and the next `pnpm db:parts` drops it.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
@@ -26,9 +28,20 @@ import {
   retryArchiveRun,
   unreachedArchiveRuns,
 } from '../../packages/db/src/archive-drop.ts';
-import { formatDatedPartAction, maintainDatedPartsOn } from '../../packages/db/src/dated-parts.ts';
-import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import {
+  DatedPartsError,
+  formatDatedPartAction,
+  maintainDatedPartsOn,
+} from '../../packages/db/src/dated-parts.ts';
+import { loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import {
+  codeSuffix,
+  ownerTargets,
+  registryEnv,
+  TARGET_PROBLEMS,
+} from '../../packages/db/src/migrate-targets.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ARCHIVE_RUN = /^([^:\s]+):(tenant_time\.[a-z0-9_]{1,63})$/;
@@ -40,6 +53,11 @@ const USAGE =
  * `{ databaseId, part }` of `--retry-archive`; undefined when not given).
  */
 export function parsePartsArgs(argv) {
+  // `--retry-archive` takes a value with ":"; a password stands before an "@" only.
+  refuseTypedUrls(
+    argv.filter((arg) => /@|:\/\//.test(arg)),
+    USAGE,
+  );
   const { values, positionals } = parseArgs({
     args: argv,
     options: {
@@ -104,7 +122,7 @@ function lookInStore() {
   };
 }
 
-/** What is said of a copied month whose database the command has no URL of. */
+/** What is said of a copied month whose database the command does not visit. */
 const UNREACHED = 'stays copied, not dropped: no migrator URL of this database here';
 
 /** The line of one archive run: `database <id>: archive <part>: dropped <rows> rows`. */
@@ -147,6 +165,18 @@ export async function maintainAsMigrator(url, from) {
   }
 }
 
+const messageOf = (e) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * Why the owner run of a database failed. With the URL of the registry (`sealed`) the driver's own
+ * message is left out: it can name the host.
+ */
+function failureOf(e, sealed) {
+  if (sealed && !(e instanceof DatedPartsError)) return `the owner run failed${codeSuffix(e)}`;
+  const detail = e && typeof e === 'object' && 'detail' in e && e.detail ? ` (${e.detail})` : '';
+  return `${messageOf(e)}${detail}`;
+}
+
 /**
  * Runs the command; resolves to its exit code. `io` takes the lines, and `look` in place of the look
  * in the ops store that the process's settings name; `env` the process env.
@@ -159,25 +189,36 @@ export async function main(argv, io = {}, env = process.env) {
   let urls;
   try {
     args = parsePartsArgs(argv);
-    dbEnv = commandEnv(args.target, env);
+    dbEnv = registryEnv(args.target, env);
     urls = loadDbEnv('migrator', dbEnv).tenantUrls;
     if (args.retry) return await retryArchive(dbEnv, args.retry, out, err);
   } catch (e) {
-    err(`db:parts: ${e instanceof Error ? e.message : String(e)}`);
+    err(`db:parts: ${messageOf(e)}`);
     return 1;
   }
   let code = 0;
-  for (const [databaseId, url] of Object.entries(urls)) {
+  let targets;
+  try {
+    targets = await ownerTargets(dbEnv);
+  } catch (e) {
+    // The parts of the databases the environment names need no platform database.
+    err(`db:parts: ${messageOf(e)}`);
+    code = 1;
+    targets = Object.entries(urls).map(([id, url]) => ({ id, url }));
+  }
+  for (const { id: databaseId, url, problem } of targets) {
+    if (url === null) {
+      err(`db:parts: database ${databaseId}: ${TARGET_PROBLEMS[problem]}`);
+      code = 1;
+      continue;
+    }
     try {
       for (const line of formatActions(databaseId, await maintainAsMigrator(url, args.from))) {
         out(line);
       }
     } catch (e) {
-      const detail =
-        e && typeof e === 'object' && 'detail' in e && e.detail ? ` (${e.detail})` : '';
-      err(
-        `db:parts: database ${databaseId}: ${e instanceof Error ? e.message : String(e)}${detail}`,
-      );
+      const sealed = !Object.hasOwn(urls, databaseId);
+      err(`db:parts: database ${databaseId}: ${failureOf(e, sealed)}`);
       code = 1;
     }
   }
@@ -192,7 +233,7 @@ export async function main(argv, io = {}, env = process.env) {
       out(`database ${databaseId}: archive ${part}: ${UNREACHED}`);
     }
   } catch (e) {
-    err(`db:parts: archive runs: ${e instanceof Error ? e.message : String(e)}`);
+    err(`db:parts: archive runs: ${messageOf(e)}`);
     code = 1;
   }
   return code;

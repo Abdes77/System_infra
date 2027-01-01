@@ -147,6 +147,8 @@ describe('s6c-2: database_touch notes the use of a dedicated database, and nothi
   it('s6c-2: as erp_client and erp_admin no row changes on a shared, a restore and an unknown id; on a dedicated one `touched_at` and nothing else; erp_dispatch cannot call it', async () => {
     // Rolled back: no other file sees these rows.
     await superuserOnPlatform(async (c: SqlRunner) => {
+      // One snapshot for the whole case: it compares every row of the table, and other files commit theirs meanwhile.
+      await c.query('set transaction isolation level repeatable read');
       const ids = { shared: `s${run}`, restore: `r${run}`, dedicated: `d${run}`, other: `o${run}` };
       for (const [name, id] of Object.entries(ids)) {
         await c.query(

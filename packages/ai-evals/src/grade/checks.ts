@@ -10,6 +10,7 @@
 // Checks that code can decide from a transcript. They read the scenario and the transcript only,
 // independently of the bot's own guards, so a guard that stops working shows up here.
 import { EvalConfigError } from '../errors.ts';
+import { own } from '../own.ts';
 import { HANDOFF_ACTION } from '../simulate/conversation.ts';
 import { allActions, type BotEntry, botEntries, type Transcript } from '../simulate/transcript.ts';
 import type { Scenario } from '../types.ts';
@@ -178,7 +179,7 @@ export const GENERIC_CHECKS: readonly CheckDefinition[] = [
     applies: (scenario) => scenario.expect.factsToCapture.length > 0,
     run(scenario, transcript) {
       const missing = scenario.expect.factsToCapture.filter((key) => {
-        const value = transcript.facts[key];
+        const value = own(transcript.facts, key);
         return value === undefined || value === null || value === '';
       });
       return missing.length === 0 ? [] : [`not recorded: ${missing.join(', ')}`];

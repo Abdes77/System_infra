@@ -83,6 +83,7 @@ export {
   type WorkColumn,
   windowIsStale,
 } from './move/index.ts';
+export { utcText } from './sql/field-sql.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,

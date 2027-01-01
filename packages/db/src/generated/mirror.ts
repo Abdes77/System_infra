@@ -20,8 +20,9 @@ import {
   type SqlRunner,
   type TenantDb,
 } from '../contract.ts';
-import { commandEnv, type Env, loadDbEnv, tenantUrl } from '../env.ts';
+import { type Env, loadDbEnv, tenantUrl } from '../env.ts';
 import { connect } from '../migrate.ts';
+import { registryEnv, sealedUrl } from '../migrate-targets.ts';
 import { platformApi } from '../platform-api.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -249,7 +250,8 @@ export async function reportPlacements(
 
 /**
  * Mirrors one placement with the migrator's two connections, for an operator who holds those URLs
- * alone (`env`, default the process environment). Answers whether a platform row was written: not
+ * alone (`env`, default the process environment; a database only the registry knows is reached with
+ * its sealed URL and DATABASE_SECRET_KEYS). Answers whether a platform row was written: not
  * without a placement, nor for a type that was never reported.
  */
 export async function mirrorAsMigrator(options: {
@@ -261,7 +263,8 @@ export async function mirrorAsMigrator(options: {
   if (!UUID.test(tenantId) || !UUID.test(typeId)) {
     throw new TypeError('mirrorAsMigrator: the tenant and type ids must be lower-case uuids');
   }
-  const { platformUrl, tenantUrls } = loadDbEnv('migrator', commandEnv(undefined, options.env));
+  const env = registryEnv(undefined, options.env);
+  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
   const limit = `set local lock_timeout = ${LOCK_TIMEOUT_MS}`;
   const platform = connect(platformUrl);
   try {
@@ -270,10 +273,8 @@ export async function mirrorAsMigrator(options: {
       [tenantId],
     );
     if (!home) throw new Error(`mirrorAsMigrator: no tenant ${tenantId}`);
-    const url = tenantUrl(tenantUrls, String(home.database_id));
-    if (!url) {
-      throw new Error(`mirrorAsMigrator: no migrator URL for database ${home.database_id}`);
-    }
+    const databaseId = String(home.database_id);
+    const url = tenantUrl(tenantUrls, databaseId) ?? (await sealedUrl(databaseId, env));
     const tenant = connect(url);
     try {
       return (await tenant.begin('read only', async (tx) => {

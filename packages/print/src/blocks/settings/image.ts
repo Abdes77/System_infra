@@ -1,7 +1,8 @@
 // Settings of `print.image`: the tenant's logo or an image of an attachment field of the printed
 // record (design part 10, section 4.2 and decision 2.17). The bytes are loaded by the server.
 import { z } from 'zod';
-import { alignSchema, labeller, type PrintSettingsDef, parseWith, uuid } from './common.ts';
+import { labeller, type PrintSettingsDef, parseWith, uuid } from './common.ts';
+import { alignSchema } from './parts.ts';
 
 const label = labeller('print.image');
 

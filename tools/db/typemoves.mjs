@@ -1,20 +1,32 @@
 // pnpm db:typemoves status [--target dev|test|split|moved|e2e|perf]
 // pnpm db:typemoves revert --tenant <uuid> --type <uuid> [--target dev|test|split|moved|e2e|perf]
 // Where the generated tables of moved record types stand (docs/design/part-33.md 2.2 and 4.1):
-// `status` reads only, as the migrator: per tenant database its `tenant.rt_m_%` tables (name,
-// columns, size) and its `meta.generated_migrations` entries (count, the last name and time, the
-// count per kind), then from the platform database the rows of `platform.record_type_moves` with
-// `ddl_pending` (tenant, type, state); per database also how many types stand in which state, and
-// each type that is `failed`, `switching` or `reverting` with its error code. `revert` moves one type
-// back into the shared record table, as the migrator and with its direct URLs alone (`revertType` of
-// packages/records/src/move/revert.ts); run again, it goes on where it stopped. Exits 0 on success, 1
-// with the reason on a bad command line or any other error. The commands are a table (`commands`).
-// No URL and no value of a record is ever printed.
+// `status` reads only, as the migrator: per tenant database the phase visits (`generatedDatabases`:
+// those of the environment, then those only the registry knows, whose sealed URLs need
+// DATABASE_SECRET_KEYS) its `tenant.rt_m_%` tables (name, columns, size) and its
+// `meta.generated_migrations` entries (count, the last name and time, the count per kind), then
+// from the platform database the rows of `platform.record_type_moves` with `ddl_pending` (tenant,
+// type, state); per database also how many types stand in which state, and each type that is
+// `failed`, `switching` or `reverting` with its error code. `revert` moves one type back into the
+// shared record table, as the migrator and with its direct URLs alone (`revertType` of
+// packages/records/src/move/revert.ts), in a database of the registry too; run again, it goes on
+// where it stopped. Exits 0 on success, 1 with the reason on a bad command line or any other error.
+// The commands are a table (`commands`). No URL and no value of a record is ever printed, nor what a
+// driver said: a fixed sentence and an error code at most.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { generatedDatabases } from '../../packages/db/src/generated/apply.ts';
 import { assertDirectUrl, connect } from '../../packages/db/src/migrate.ts';
+import {
+  codeSuffix,
+  registryEnv,
+  sealedUrl,
+  TARGET_PROBLEMS,
+} from '../../packages/db/src/migrate-targets.ts';
+import { DatabasesError } from '../../packages/db/src/registry-write.ts';
 import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 import { revertType } from '../../packages/records/src/move/index.ts';
 import { listTenants } from './storage.mjs';
 
@@ -38,9 +50,11 @@ const commands = {
 
 /**
  * Reads the command line: `{ command, target }`, for `revert` with `tenantId` and `typeId`. Throws with
- * the reason on an unknown command or option, an extra argument, or an id that is missing or no UUID.
+ * the reason on an unknown command or option, an extra argument, or an id that is missing or no UUID,
+ * repeating what was typed only when it cannot be a database URL.
  */
 export function parseTypemovesArgs(argv) {
+  refuseTypedUrls(argv, USAGE);
   const { values, positionals } = parseArgs({
     args: argv,
     options: { target: { type: 'string' }, tenant: { type: 'string' }, type: { type: 'string' } },
@@ -248,6 +262,8 @@ async function readPending(platformUrl) {
         state: String(r.state),
       }));
     });
+  } catch (e) {
+    throw new DatabasesError(`the pending requests could not be read${codeSuffix(e)}`);
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -258,42 +274,64 @@ async function readTenants(platformUrl, env) {
   const sql = connect(platformUrl);
   try {
     const [has] = await sql.unsafe(`select to_regclass('platform.tenants') is not null as ok`);
-    if (!has?.ok) return [];
+    return has?.ok ? await listTenants(env) : [];
+  } catch (e) {
+    throw new DatabasesError(`the tenants could not be read${codeSuffix(e)}`);
   } finally {
     await sql.end({ timeout: 5 });
   }
-  return listTenants(env);
 }
 
 async function statusLines(env) {
-  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
-  // Several ids may name one database: it is read once.
-  const byUrl = new Map();
-  for (const [id, url] of Object.entries(tenantUrls))
-    byUrl.set(url, [...(byUrl.get(url) ?? []), id]);
+  const { platformUrl } = loadDbEnv('migrator', env);
+  const reached = await generatedDatabases(env);
   const tenants = await readTenants(platformUrl, env);
   const databases = [];
-  for (const [url, ids] of byUrl) {
+  for (const { ids, url, problem } of reached) {
+    ids.sort();
+    if (url === null) {
+      databases.push({ ids, error: TARGET_PROBLEMS[problem] });
+      continue;
+    }
     const here = tenants.filter((t) => ids.includes(t.databaseId.toLowerCase())).map((t) => t.id);
     try {
-      databases.push(await readDatabase(url, ids.sort(), here));
+      databases.push(await readDatabase(url, ids, here));
     } catch (e) {
-      databases.push({
-        ids: ids.sort(),
-        error: e instanceof Error ? e.message : String(e),
-      });
+      databases.push({ ids, error: `it could not be read as the migrator${codeSuffix(e)}` });
     }
   }
   return formatTypemovesStatus(databases, await readPending(platformUrl));
 }
 
+/** The codes of a connection refused or lost: such an error names the host, which can be a sealed one. */
+const CONNECTION_CODE = /^(E[A-Z_]+|CONNECT(ION)?_[A-Z_]+)$/;
+
+/** `error`, or for one of a connection a fixed sentence with its code. */
+export const withoutHost = (error) =>
+  CONNECTION_CODE.test(error?.code)
+    ? new DatabasesError(`a database does not answer${codeSuffix(error)}; run the command again`)
+    : error;
+
+/**
+ * Throws with the reason when the tenant lives in a database the environment does not name and the
+ * registry has no direct URL of that very database. An unknown tenant is left to `revertType`.
+ */
+async function assertSealedHome(tenantId, { platformUrl, tenantUrls }, env) {
+  const tenants = await readTenants(platformUrl, env);
+  const id = tenants.find((t) => t.id === tenantId)?.databaseId.toLowerCase();
+  if (id !== undefined && !Object.hasOwn(tenantUrls, id)) await sealedUrl(id, env);
+}
+
 /** `revert`: the store and the write path read the process environment only, so it is set first. */
 async function revert({ tenantId, typeId }, env, out) {
-  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
-  for (const url of [platformUrl, ...Object.values(tenantUrls)]) assertDirectUrl(url);
+  const urls = loadDbEnv('migrator', env);
+  for (const url of [urls.platformUrl, ...Object.values(urls.tenantUrls)]) assertDirectUrl(url);
+  await assertSealedHome(tenantId, urls, env);
   Object.assign(process.env, env);
   try {
     await revertType({ tenantId, typeId, log: out });
+  } catch (e) {
+    throw withoutHost(e);
   } finally {
     await endTenantPools();
   }
@@ -305,7 +343,7 @@ export async function main(argv, io = {}, env = process.env) {
   const err = io.err ?? ((line) => console.error(line));
   try {
     const args = parseTypemovesArgs(argv);
-    const vars = commandEnv(args.target, env);
+    const vars = registryEnv(args.target, env);
     await commands[args.command].run(args, vars, out);
     return 0;
   } catch (e) {

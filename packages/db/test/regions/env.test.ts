@@ -18,7 +18,6 @@ import {
   assertDispatchConfigured,
   dispatchConfigured,
   dispatchDatabaseIds,
-  openQueue,
 } from '../../src/queue.ts';
 import {
   appRegion,
@@ -187,7 +186,8 @@ describe('the connection variables of a regional deployment', () => {
     }
   });
 
-  it('the queue is configured by any <ID> name, and openQueue without an id means main', async () => {
+  // What `openQueue` answers without a variable needs a registry: packages/db/test/registry/dispatch.test.ts.
+  it('the queue is configured by any <ID> name', () => {
     expect(dispatchConfigured(platformOnly)).toBe(false);
     expect(dispatchDatabaseIds(platformOnly)).toEqual([]);
     expect(dispatchConfigured({ ...platformOnly, DISPATCH_TENANT_DATABASE_URL_NA1: '' })).toBe(
@@ -196,12 +196,6 @@ describe('the connection variables of a regional deployment', () => {
     expect(dispatchConfigured(withIds)).toBe(true);
     expect(() => assertDispatchConfigured(withIds)).not.toThrow();
     expect(dispatchDatabaseIds(withIds)).toEqual(['na1']);
-    const missing = 'DISPATCH_TENANT_DATABASE_URL is not set';
-    await expect(openQueue({ env: platformOnly })).rejects.toThrow(new DbEnvError(missing));
-    await expect(openQueue({ env: withIds })).rejects.toThrow(new DbEnvError(missing));
-    await expect(openQueue({ env: withIds, databaseId: 'na2' })).rejects.toThrow(
-      new DbEnvError('DISPATCH_TENANT_DATABASE_URL_NA2 is not set'),
-    );
   });
 
   it('an environment with a regional URL is never replaced by the local dev databases', () => {

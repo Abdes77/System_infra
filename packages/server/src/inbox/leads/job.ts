@@ -74,7 +74,7 @@ import {
   type NotAFitCategory,
   type TurnHistoryItem,
 } from '../ai/contract.ts';
-import { InboxAiLimitError } from '../ai/model.ts';
+import { InboxAiLimitError, InboxAiPausedError } from '../ai/model.ts';
 import { MARKED_NOT_A_FIT } from '../ai/reply/commit.ts';
 import { turnCost } from '../ai/reply/generate.ts';
 import { activeRuntime, REPLY_MODEL_BUDGET_MS } from '../ai/reply/job.ts';
@@ -562,10 +562,11 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
       });
     }
   } catch (error) {
-    if (!(error instanceof InboxAiLimitError)) throw error;
+    const paused = error instanceof InboxAiPausedError;
+    if (!paused && !(error instanceof InboxAiLimitError)) throw error;
     await endRun(ctx, words, claim, {
       outcome: 'limit',
-      errorCode: error.period === 'month' ? 'ai_tokens_month' : error.code,
+      errorCode: !paused && error.period === 'month' ? 'ai_tokens_month' : error.code,
     });
     return;
   }

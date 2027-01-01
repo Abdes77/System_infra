@@ -41,9 +41,9 @@ export function retryRefusal(
  * design part 30, 2.4) becomes `TENANT_MOVING`, one of the database cap `TENANT_BUSY` and a write of
  * a record type that is being moved `RECORD_TYPE_MOVING` before that, whatever procedure made it:
  * answers to retry, not reported. A database another region serves (part 31, 2.18) is
- * `NOT_FOUND`, as an unknown host, and not reported either. A save that ran out of time waiting for the tenant's locks
- * (`isWriteHeldUp`: a tenant restore is swapping the rows) is `TENANT_BUSY` too: that change wrote
- * nothing, though the request may have saved another one before it;
+ * `NOT_FOUND`, as an unknown host, and not reported either. A save that ran out of time waiting for
+ * the tenant's locks (`isWriteHeldUp`: a tenant restore is swapping the rows) is `TENANT_BUSY` too:
+ * that change wrote nothing, though the request may have saved another one before it;
  * any other end by the time limit stays a 500. A connection failure of the database is reported and
  * becomes `SERVICE_UNAVAILABLE` (design part 31, 2.10); one inside a started transaction stays a
  * 500. The caller gives the answer to `withRetryAfter`. `deps.report` is read when an error happens.

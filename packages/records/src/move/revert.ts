@@ -351,7 +351,8 @@ async function run(ctx: MoveContext, log: (line: string) => void): Promise<numbe
  * many records it has, soft-deleted ones too. Throws, with nothing changed, for a type in any other
  * state (`MoveNotRevertibleError`) and in a tenant that is not `split` (`MoveNotSplitError`). When it
  * throws later the type stays `reverting` and the next call goes on. The type's own table keeps its
- * rows; a later move empties it first. Needs the migrator's URLs in the process environment, and no other.
+ * rows; a later move empties it first. Needs the migrator's URLs in the process environment, and no other;
+ * for a tenant in a database only the registry knows also DATABASE_SECRET_KEYS.
  */
 export async function revertType(options: RevertOptions): Promise<number> {
   const { tenantId, typeId, log = () => {}, commit } = options;

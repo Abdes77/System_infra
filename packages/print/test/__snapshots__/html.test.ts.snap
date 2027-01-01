@@ -4,7 +4,9 @@ exports[`samples > builds arabic > footerHtml 1`] = `
 "<!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"></head>
-<body style="margin: 0; padding-block: 0; padding-inline: 15mm 15mm; inline-size: 100%; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap">صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></div></body>
+<body style="margin: 0">
+<div lang="ar" dir="rtl" style="box-sizing: border-box; inline-size: 100%; padding-block: 0; padding-inline: 15mm 15mm; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap">صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></div></div>
+</body>
 </html>
 "
 `;
@@ -340,7 +342,9 @@ exports[`samples > builds headerFooter > footerHtml 1`] = `
 "<!doctype html>
 <html lang="en" dir="ltr">
 <head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"></head>
-<body style="--accent: #0f766e; margin: 0; padding-block: 0; padding-inline: 15mm 15mm; inline-size: 100%; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="display: block"><hr style="border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm"><div style="margin-block-end: 3mm"><img style="max-inline-size: 100%; object-fit: contain; vertical-align: top; inline-size: 5mm" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="Logo"></div><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div></div></body>
+<body style="margin: 0">
+<div lang="en" dir="ltr" style="--accent: #0f766e; box-sizing: border-box; inline-size: 100%; padding-block: 0; padding-inline: 15mm 15mm; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="display: block"><hr style="border: 0; border-block-start: 0.3mm solid #d1d5db; margin-block: 3mm"><div style="margin-block-end: 3mm"><img style="max-inline-size: 100%; object-fit: contain; vertical-align: top; inline-size: 5mm" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="Logo"></div><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div></div></div>
+</body>
 </html>
 "
 `;
@@ -349,7 +353,9 @@ exports[`samples > builds headerFooter > headerHtml 1`] = `
 "<!doctype html>
 <html lang="en" dir="ltr">
 <head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"></head>
-<body style="--accent: #0f766e; margin: 0; padding-block: 0; padding-inline: 15mm 15mm; inline-size: 100%; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="display: flex; column-gap: 4mm; align-items: flex-start"><div style="flex: 1 1 0%; min-inline-size: 0"><p style="margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10pt; font-weight: 700">Acme Ltd</p></div><div style="flex: 1 1 0%; min-inline-size: 0"><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap"><span class="pageNumber"></span> / <span class="totalPages"></span></div></div></div></body>
+<body style="margin: 0">
+<div lang="en" dir="ltr" style="--accent: #0f766e; box-sizing: border-box; inline-size: 100%; padding-block: 0; padding-inline: 15mm 15mm; font-family: 'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', sans-serif; font-size: 10pt; line-height: 1.4; color: #111827; font-size: 9pt; -webkit-print-color-adjust: exact; print-color-adjust: exact"><div style="display: flex; column-gap: 4mm; align-items: flex-start"><div style="flex: 1 1 0%; min-inline-size: 0"><p style="margin-block: 0 2mm; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 10pt; font-weight: 700">Acme Ltd</p></div><div style="flex: 1 1 0%; min-inline-size: 0"><div style="font-size: 9pt; color: #4b5563; white-space: pre-wrap"><span class="pageNumber"></span> / <span class="totalPages"></span></div></div></div></div>
+</body>
 </html>
 "
 `;

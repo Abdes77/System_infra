@@ -3,7 +3,7 @@
 // open transaction of another test file wait for each other. What stands in a table is read as the
 // migrator, without the code under test.
 import { spawnSync } from 'node:child_process';
-import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
+import { commitChange, getTenantDb, mirrorAsMigrator, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -15,6 +15,7 @@ import {
   type ScratchTenantDatabase,
   scratchTenantDatabase,
 } from '../../../db/test/generated/support.ts';
+import { expectClean, sealedOnly } from '../../../db/test/migrate/databases.ts';
 import {
   cleanMoved,
   type FieldDef,
@@ -895,6 +896,22 @@ describe('the requests of staff after a move back', () => {
 
 // ---------- the command ----------
 
+/** The command on a type, with `env` for every database variable. */
+function command(db: TenantDb, typeId: string, env: Record<string, string | undefined>) {
+  const rest = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.includes('DATABASE_')),
+  );
+  return spawnSync(
+    'pnpm',
+    ['-s', 'db:typemoves', 'revert', '--tenant', db.tenantId, '--type', typeId],
+    {
+      cwd: new URL('../../../../', import.meta.url).pathname,
+      encoding: 'utf8',
+      env: { ...rest, ...env },
+    },
+  );
+}
+
 describe('pnpm db:typemoves revert', () => {
   it('with only the migrator URLs in the environment the type moves back and the platform row says so', async () => {
     const m = await movedSample(5);
@@ -904,34 +921,90 @@ describe('pnpm db:typemoves revert', () => {
     expect((await platformRow(db, type))?.state).toBe('created');
     const urls = Object.entries(scratch.env).filter(([name]) => name.startsWith('MIGRATOR_'));
     expect(urls).toHaveLength(3);
-    const rest = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !name.includes('DATABASE_URL')),
-    );
-    const command = (typeId: string) =>
-      spawnSync(
-        'pnpm',
-        ['-s', 'db:typemoves', 'revert', '--tenant', db.tenantId, '--type', typeId],
-        {
-          cwd: new URL('../../../../', import.meta.url).pathname,
-          encoding: 'utf8',
-          env: { ...rest, ...Object.fromEntries(urls) },
-        },
-      );
-    const done = command(type.id);
+    const run = (typeId: string) => command(db, typeId, Object.fromEntries(urls));
+    const done = run(type.id);
     expect(done).toMatchObject({ status: 0, stderr: '' });
     expect(done.stdout).toContain(`${type.id} is back in the shared table with 6 record(s)`);
     expect(await platformRow(db, type)).toEqual({ state: 'reverted', ddl_pending: false });
     expect(await answersOf(db, type, ids)).toEqual(before);
     expect(await rawRows(db, type, SHARED)).toHaveLength(6);
 
-    const again = command(type.id);
+    const again = run(type.id);
     expect(again).toMatchObject({ status: 1, stdout: '' });
     expect(again.stderr).toMatch(/^db:typemoves: record type .* is in state reverted/);
-    const none = command(newId());
+    const none = run(newId());
     expect(none.status).toBe(1);
     expect(none.stderr).toContain('has no placement');
     for (const { stdout, stderr } of [done, again, none]) {
       expect(stdout + stderr).not.toMatch(/postgres(ql)?:\/\/|long 3|changed/);
+    }
+  }, 120_000);
+
+  it('reaches a database that only the registry knows with its sealed URL, and the platform row says so', async () => {
+    const m = await movedSample(5);
+    const { db, type } = m;
+    const ids = await writes(m);
+    const before = await answersOf(db, type, ids);
+    const { env, ring, seal, unseal } = sealedOnly(scratch);
+
+    const shut = command(db, type.id, env);
+    expect(shut).toMatchObject({ status: 1, stdout: '' });
+    expect(shut.stderr).toBe(
+      `db:typemoves: database ${scratch.id}: it has no migrator credential in the registry\n`,
+    );
+    expect((await placementOf(db, type)).state).toBe('moved');
+
+    try {
+      await seal();
+      const done = command(db, type.id, env);
+      expect(done).toMatchObject({ status: 0, stderr: '' });
+      expect(done.stdout).toContain(`${type.id} is back in the shared table with 6 record(s)`);
+      expect(await platformRow(db, type)).toEqual({ state: 'reverted', ddl_pending: false });
+      expect(await answersOf(db, type, ids)).toEqual(before);
+      expectClean([ring], shut.stderr, done.stdout);
+    } finally {
+      await unseal();
+    }
+  }, 120_000);
+
+  it('writes nothing in a database of the registry that holds another id or none, nor its state on the platform row', async () => {
+    const m = await movedSample(2);
+    const { db, type } = m;
+    const before = await platformRow(db, type);
+    const { env, ring, seal, unseal } = sealedOnly(scratch);
+    const setId = (id: string | null) =>
+      withConn(
+        'migrator',
+        scratch.target,
+        async (c) => {
+          await c.query(`delete from hosting.settings where key = 'database_id'`);
+          if (id === null) return;
+          await c.query(`insert into hosting.settings (key, value) values ('database_id', $1)`, [
+            id,
+          ]);
+        },
+        scratch.env,
+      );
+    try {
+      await seal();
+      for (const [id, holds] of [
+        ['another', 'the id of another database'],
+        [null, 'no id of its own'],
+      ] as const) {
+        await setId(id);
+        const why = `database ${scratch.id}: the database its URL reaches holds ${holds}`;
+        const refused = command(db, type.id, env);
+        expect(refused).toMatchObject({ status: 1, stdout: '' });
+        expect(refused.stderr).toBe(`db:typemoves: ${why}\n`);
+        expectClean([ring], refused.stderr);
+        const ids = { tenantId: db.tenantId, typeId: type.id };
+        await expect(mirrorAsMigrator({ ...ids, env })).rejects.toThrow(why);
+        expect((await placementOf(db, type)).state).toBe('moved');
+        expect(await platformRow(db, type)).toEqual(before);
+      }
+    } finally {
+      await setId(scratch.id);
+      await unseal();
     }
   }, 120_000);
 });

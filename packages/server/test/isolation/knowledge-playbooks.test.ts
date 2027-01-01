@@ -50,7 +50,6 @@ import { adminContract, contractToJson } from '../../../api-contract-admin/src/i
 import { runRolloutTick } from '../../../server-admin/src/fleet/rollouts/tick.ts';
 import { runFleetTick } from '../../../server-admin/src/fleet/tick.ts';
 import { startPlaybookRunner } from '../../../server-admin/src/playbooks/runner.ts';
-import { closeJobsQueues } from '../../../server-admin/src/procedures/jobs.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
@@ -291,9 +290,6 @@ afterEach(async () => {
 
 afterAll(async () => {
   replyHooks.now = () => new Date();
-  // The fleet tick of attack 10 opens the staff process's job queue on the scratch database. Left
-  // open, it would sign in again and again, and the drop below waits for a half-done sign-in.
-  await closeJobsQueues();
   vi.unstubAllEnvs();
   scratch?.drop();
 }, SCRATCH_TIMEOUT_MS);
