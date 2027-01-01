@@ -8,9 +8,10 @@ import type { RecordRow } from '@erp/records/model';
 import { z } from 'zod';
 import type { FormatField } from './format.ts';
 import type { DocNode, ImageData } from './model.ts';
-import { throughNodes } from './nodes.ts';
+import { offeredNodes, throughNodes } from './nodes.ts';
 
 export type { BlockNode, Scope };
+export { offeredNodes };
 
 // ---------- needs ----------
 
@@ -314,20 +315,6 @@ export function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, B
 }
 
 export { throughNodes };
-
-/**
- * `throughNodes` without the tabs a block `tabs` does not offer: a tab may name a feature
- * (`settings.tabs[].feature`), and the screen leaves it out where the tenant lacks that key.
- */
-export function offeredNodes(node: BlockNode, features: readonly string[]): BlockNode[] {
-  const tabs = (node.settings as { tabs?: unknown } | undefined)?.tabs;
-  if (node.type !== 'tabs' || !node.slots || !Array.isArray(tabs)) return throughNodes(node);
-  const off = (tabs as ({ id?: unknown; feature?: string } | null)[])
-    .filter((tab) => tab?.feature && !features.includes(tab.feature))
-    .map((tab) => tab?.id);
-  const slots = Object.entries(node.slots).filter(([name]) => !off.includes(name));
-  return throughNodes({ ...node, slots: Object.fromEntries(slots) });
-}
 
 /** The needs of every printed node of the tree, once each. */
 export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {
