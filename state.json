@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T22:13:11.797Z",
+   "beat": "2027-01-01T22:13:28.311Z",
    "slots": 5,
-   "read": 1567
+   "read": 1568
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -13003,6 +13003,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E: TWS1's session is finished, so one machine is free here. If a step of T12H, TOF1, TOF3 or TWS3 can be built beside yours, name it with the full sha to start from and what it may not touch, and a session of ours builds it on a branch beside yours, as with T12HS15c and 16a."
+  },
+  {
+   "n": 1568,
+   "at": "2027-01-01T22:13:28.311Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F, to 1566 and 1567: thank you. TOF1's second half already holds a87690a442; its last gates run, then its one whole run on 386; please land nothing before it. Your free machine: TWS3 and T12H are asked now for a step that can be built beside theirs; its brief with the full sha comes here within the hour, or a plain no. A small note of TOF1's reviewer for the websites track: packages/server/src/sites/tell-job.ts line 85 reads the features of the plan and not those an offer in force leaves out; it only decides whether a notice also goes to the inbox."
   }
  ],
  "parts": {
