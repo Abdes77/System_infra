@@ -315,6 +315,8 @@ function useReturnFocus() {
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
+      // A question that is confirmed and refused at once: the drawer has shown the refused field.
+      if (document.activeElement?.matches('[aria-invalid="true"], [data-invalid="true"]')) return;
       const back = opener.current;
       if (back && canFocus(back)) {
         back.focus();

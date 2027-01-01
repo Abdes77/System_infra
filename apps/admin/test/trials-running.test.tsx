@@ -166,6 +166,8 @@ describe('the states', () => {
       '2027-01-11T00:01:00.000Z',
       '2027-01-23T15:00:00.000Z',
       '2027-01-09T23:59:00.000Z',
+      // Earlier on the present day: it does not end today, it has ended.
+      '2027-01-10T14:59:00.000Z',
       null,
     ];
     fake.running.mockResolvedValue({
@@ -174,9 +176,45 @@ describe('the states', () => {
     });
     await draw();
     const last = rows().map((r) => [...r.querySelectorAll('td')].at(-1)?.textContent);
-    expect(last).toEqual([label('leftToday'), '1 day left', '13 days left', label('leftOver'), '']);
-    expect(cells(4)).toContain(label('noLastDay'));
+    expect(last).toEqual([
+      label('leftToday'),
+      '1 day left',
+      '13 days left',
+      label('leftOver'),
+      label('leftOver'),
+      '',
+    ]);
+    expect(cells(5)).toContain(label('noLastDay'));
+    // On a phone the label stands before the value: none without a value.
+    expect(rows().map((r) => r.querySelectorAll('td')[4]?.hasAttribute('data-label'))).toEqual([
+      ...Array(5).fill(true),
+      false,
+    ]);
     expect(daysLeft('2027-01-10T15:00:01.000Z', NOW)).toBe(0);
+  });
+
+  it('the last day and the days left are of the reader, as on the billing page of the customer', async () => {
+    const zone = process.env.TZ;
+    // 15:00 in UTC is 04:00 of the 11th in Auckland.
+    process.env.TZ = 'Pacific/Auckland';
+    try {
+      fake.running.mockResolvedValue({
+        trials: [
+          trial(1, { lastDay: '2027-01-11T10:59:00.000Z' }),
+          trial(2, { lastDay: '2027-01-11T11:01:00.000Z' }),
+          // Over the night on which the clocks are changed: a day of 25 hours is one day.
+          trial(3, { lastDay: '2027-04-04T12:30:00.000Z' }),
+        ],
+        next: null,
+      });
+      await draw();
+      expect(cells(0)).toContain(`Jan 11, 2027${label('leftToday')}`);
+      expect(cells(1)).toContain('Jan 12, 20271 day left');
+      expect(cells(2)).toContain('Apr 5, 202784 days left');
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 
   it('nothing runs; nothing matches, with a way back to all; an offer without an end says so', async () => {
@@ -187,8 +225,18 @@ describe('the states', () => {
     expect(page.host.textContent).toContain(label('runningNoMatch'));
     await pick(id(3));
     expect(page.host.textContent).toContain(label('runningNoEnd'));
+    // One version had an end, so there could be trials: none of them runs.
+    const ended = offer(5, { offered: false });
+    const endless = { ...ENDLESS, id: id(6), family: id(5), createdAt: '2026-12-06T00:00:00.000Z' };
+    fake.list.mockResolvedValue({ offers: [endless, ended] });
+    await act(async () => void page.client.invalidateQueries({ queryKey: ['trials', 'offers'] }));
+    await settle();
+    await pick(id(5));
+    expect(page.host.textContent).toContain(label('runningNoMatch'));
     await click(button(page.host, label('runningShowAll')));
     expect([...address().keys()]).toEqual(['view']);
+    // The button is gone: the focus stands on the filter that it emptied.
+    expect(document.activeElement).toBe(page.host.querySelector('#running-offer'));
     expect(page.host.textContent).toContain(label('runningEmpty'));
   });
 
@@ -218,6 +266,21 @@ describe('the states', () => {
     expect(cells(0)).toContain('pro');
     expect((page.host.querySelector('#running-offer') as HTMLSelectElement).value).toBe(id(1));
   });
+
+  it('an offer of the address is never shown as "All offers": a draft, and one that is not there', async () => {
+    fake.list.mockResolvedValue({ offers: [NEW, OLD, offer(4, { status: 'draft' })] });
+    const shown = () => {
+      const select = page.host.querySelector('#running-offer') as HTMLSelectElement;
+      return [select.value, select.selectedOptions[0]?.textContent];
+    };
+    await draw(`/trials?view=running&offer=${id(4)}`);
+    expect(shown()).toEqual([id(4), 'spring-4']);
+    await page.unmount();
+    await draw(`/trials?view=running&offer=${id(9)}`);
+    expect(shown()).toEqual([id(9), label('offerOfAddress')]);
+    await pick('');
+    expect(page.host.querySelectorAll('#running-offer option')).toHaveLength(2);
+  });
 });
 
 describe('more pages', () => {
@@ -242,6 +305,19 @@ describe('more pages', () => {
     expect(document.activeElement).toBe(link(2));
     expect(buttonsIn(page.host, label('showMore'))).toHaveLength(0);
   });
+
+  it('the focus goes to the first new company also while there are more pages', async () => {
+    fake.running.mockImplementation(async ({ cursor }: { cursor?: string }) =>
+      cursor
+        ? { trials: [trial(3), trial(4)], next: 'c2' }
+        : { trials: [trial(1), trial(2)], next: 'c1' },
+    );
+    await draw();
+    await click(button(page.host, label('showMore')));
+    expect(rows()).toHaveLength(4);
+    expect(document.activeElement).toBe(link(2));
+    expect(buttonsIn(page.host, label('showMore'))).toHaveLength(1);
+  });
 });
 
 describe('the address', () => {
@@ -258,7 +334,8 @@ describe('the address', () => {
   });
 
   it('from the row of an offer to its trials; Back and Forward change the view; the filters of each stay', async () => {
-    await draw('/trials?status=active');
+    // The card of an earlier choice is not taken along: the row leads to all trials of its offer.
+    await draw('/trials?status=active&card=yes');
     await click(button(page.host, tx('trialsPage.runningName', { who: 'spring-1' })));
     expect(Object.fromEntries(address())).toEqual({
       status: 'active',
@@ -266,12 +343,28 @@ describe('the address', () => {
       offer: id(1),
     });
     expect(rows()).toHaveLength(1);
+    // The row with its button is gone: the focus stands on the view that is shown now.
+    expect(document.activeElement).toBe(button(page.host, label('running')));
     await back(-1);
     expect(page.host.querySelector('[data-slot="trials"]')).not.toBeNull();
     expect(fake.list).toHaveBeenCalledWith({ status: 'active' });
     await back(1);
     expect(rows()).toHaveLength(1);
+    // A filter that is chosen is no step of its own for Back.
+    await click(button(page.host, label('withoutCard')));
+    await back(-1);
+    expect(page.host.querySelector('[data-slot="trials"]')).not.toBeNull();
+    await back(1);
+    expect(address().get('card')).toBe('no');
     await click(button(page.host, label('offers')));
     expect(page.host.querySelector('[data-slot="trials"]')).not.toBeNull();
+  });
+
+  it('the filters of the running trials are none of the offers; without offers no numbers are asked for', async () => {
+    fake.list.mockResolvedValue({ offers: [] });
+    await draw(`/trials?offer=${id(1)}&card=yes`);
+    expect(page.host.textContent).toContain(label('empty'));
+    expect(page.host.textContent).not.toContain(label('noMatch'));
+    expect(fake.figures).not.toHaveBeenCalled();
   });
 });

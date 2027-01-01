@@ -94,9 +94,15 @@ export const runningQuery = ({ offer, card }: TrialsSearch) =>
   });
 
 const DAY_MS = 86_400_000;
-/** How many days after today, by the calendar of UTC, in which the last day is shown; below 0: it is past. */
-export const daysLeft = (lastDay: string, now: number): number =>
-  Math.floor(Date.parse(lastDay) / DAY_MS) - Math.floor(now / DAY_MS);
+/** The day of a moment in the reader's own zone, as a number that grows by one a day. */
+const dayOf = (at: Date): number =>
+  Date.UTC(at.getFullYear(), at.getMonth(), at.getDate()) / DAY_MS;
+/**
+ * How many days after today the last day is, by the calendar of the reader, in which it is shown too;
+ * null: the trial is over, also when it ended earlier today.
+ */
+export const daysLeft = (lastDay: string, now: number): number | null =>
+  Date.parse(lastDay) <= now ? null : dayOf(new Date(lastDay)) - dayOf(new Date(now));
 
 const matches = (offer: TrialOffer, filter: OffersFilter): boolean =>
   (!filter.scope || offer.scope === filter.scope) &&

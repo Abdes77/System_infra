@@ -408,6 +408,7 @@ describe('seed:platform --start-values', () => {
           'rate.key': 60,
         },
         max_uses: null,
+        price_id: null,
         uses: 0,
         valid_until: null,
         status: 'draft',

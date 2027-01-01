@@ -3,7 +3,7 @@
 // away unasked), the question with a reason, the table's box, and the words for a refusal.
 import { Input, Table, TableBody, TableCell, TableRow } from '@erp/ui';
 import { useMutation } from '@tanstack/react-query';
-import { act, useState } from 'react';
+import { act, useEffect, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accessProblems,
@@ -845,6 +845,41 @@ describe('ConfirmDialog', () => {
 });
 
 describe('the focus after a dialog', () => {
+  it('stays on the field that was refused in the moment the question closed', async () => {
+    function Refused() {
+      const [open, setOpen] = useState(false);
+      const [refused, setRefused] = useState(false);
+      const input = useRef<HTMLInputElement>(null);
+      useEffect(() => {
+        if (refused) input.current?.focus();
+      }, [refused]);
+      return (
+        <>
+          <Input ref={input} aria-label="Days" aria-invalid={refused || undefined} />
+          <button type="button" onClick={() => setOpen(true)}>
+            Ask
+          </button>
+          <ConfirmDialog
+            open={open}
+            title="Publish?"
+            text=""
+            confirm="Yes"
+            onConfirm={() => {
+              setOpen(false);
+              setRefused(true);
+            }}
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+    page = await mount(<Refused />);
+    await click(button(page.host, 'Ask'));
+    await click(button(dialog(), 'Yes'));
+    expect(dialogs()).toBe(0);
+    expect(document.activeElement).toBe(page.host.querySelector('input'));
+  });
+
   /** A page with a row whose button opens a question; a test drives what becomes of the button. */
   let drive: (row: 'there' | 'disabled' | 'gone') => Promise<void>;
   function Row({ staffPage, onYes }: { staffPage: boolean; onYes?: 'disabled' | 'gone' }) {

@@ -1032,11 +1032,24 @@ it('the drawer has the numbers of each version, and none for an offer with one',
     ],
   });
   await draw();
+  // The row has those of the whole offer, whichever version it shows.
+  expect(
+    [...(row('a3')?.querySelectorAll('[data-figure]') ?? [])].map((c) => c.textContent),
+  ).toEqual(['9', '4', '2']);
   await openOffer('autumn-fair');
   const shown = [...dialog().querySelectorAll('tr[data-version-figures]')].map((r) => [
     r.getAttribute('data-version-figures'),
     ...[...r.querySelectorAll('[data-figure]')].map((cell) => cell.textContent),
   ]);
+  // Numbered as the running trials name them, the first one made is 1.
+  expect(
+    [...dialog().querySelectorAll('tr[data-version-figures] th')].map((th) =>
+      th.firstChild?.textContent?.trim(),
+    ),
+  ).toEqual(['3', '2', '1'].map((number) => tx('trialsPage.versionNumber', { number })));
+  expect(dialog().textContent).toContain(tx('trialsPage.versionFiguresHelp'));
+  // The list has asked; the drawer shows the same answer.
+  expect(fake.figures).toHaveBeenCalledTimes(1);
   expect(shown).toEqual([
     ['a3', '4', '1', '0'],
     ['a2', '0', '0', '0'],

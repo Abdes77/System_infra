@@ -18,14 +18,16 @@ Red first: apps/admin/test/trials.test.tsx: five cases named the buttons and the
 
 ## Rules
 
-- **The list never waits for the numbers.** They are asked for once, when it is there, for all offers. On their way: "…", and "Being counted" for a screen reader. Failed: a dash with the reason, and "Try again" under the table.
+- **The list never waits for the numbers.** They are asked for once, when it is there, for all offers. On their way: "…", and "Being counted" for a screen reader. Failed, or an offer the answer does not know: a dash with the reason, and "Try again" under the table. When a later question fails, the old numbers stay and the page says that they may be out of date.
 - **The address** holds the view and both filters; Back leads from one view to the other. What is no id or no answer is dropped.
-- **Days left** go by the calendar of UTC, in which the last day is shown: "Ends today", "1 day left", "Over, closing soon".
+- **The last day and the days left** go by the calendar of the reader's own zone, as the customer's billing page and the customer's tab show the day: "Ends today", "1 day left"; a trial whose end is past, also earlier today: "Has ended". Those two pages round the days up by the hour, so their number can be one higher.
 - **An offer without an end** has no running trials, and the view says so.
-- **After "Show more"** the focus is on the first new company.
+- **The focus:** after "Show more" on the first new company; after "Running trials" in a row on the switch of the views; after "Show all running trials" on the filter of offers.
+- **The drawer** numbers the versions as the running trials name them, and says that a company with two versions counts at each.
 
 ## Deviations
 
+- **`views/page-parts.tsx` got one line in the review:** a question that closes does not take the focus from a field that was refused in that moment. `trials.test.tsx` ("days 0 and 91") was red now and then by it.
 - **`offer-form.tsx` got two lines:** the numbers per version stand in the drawer, which is that file.
 - **The view switch is the page's own pills**, not the tabs of another page: those are links between pages.
 - **The browser journey** of `plans-billing.spec.ts` finds the company, because that one makes it; `plans-offers.spec.ts` reads the numbers of a new offer.
@@ -41,5 +43,6 @@ Not verified: how staff read the three words without having been told; the sente
 ```ts
 /trials?view=running&offer=<family>&card=yes|no
 figuresQuery(), runningQuery(search), daysLeft(lastDay, now), offersFilter(search)
-<VersionFigures row={OfferRow} /> <FigureCells figures failed /> <FigureHeads /> <FiguresNote failed retry />
+<VersionFigures row={OfferRow} /> <FigureCells figures over /> <FigureHeads /> <FiguresNote problem retry />
+useFigures(versions, again?) // { of, over, problem, retry }
 ```

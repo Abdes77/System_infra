@@ -145,6 +145,12 @@ const draw = async (url = '/trials') => {
 
 const label = (name: string) => tx(`trialsPage.${name}`);
 const named = (name: string) => tx(`trialsPage.field.${name}`);
+/** The numbers of every stored offer, each with one version and this many signups. */
+const counted = (signups: number) =>
+  stored.map(({ id, family }) => {
+    const all = { signups, workspaces: 0, paying: 0 };
+    return { family: family ?? id, versions: [{ id, ...all }], all };
+  });
 const row = (id: string) => page.host.querySelector<HTMLElement>(`tr[data-offer="${id}"]`);
 /** The names of the buttons in the rows of the table, in order. */
 const actions = () =>
@@ -190,7 +196,8 @@ beforeEach(() => {
   retired = [];
   fake.permissions = ['tenants.read', 'plans.write'];
   fake.staffId = 's1';
-  fake.figures.mockReset().mockResolvedValue({ offers: [] });
+  // As the server: it knows every version of every offer.
+  fake.figures.mockReset().mockImplementation(async () => ({ offers: counted(0) }));
   fake.plans.mockReset().mockImplementation(async () => structuredClone({ plans: PLANS }));
   fake.list
     .mockReset()
@@ -400,12 +407,30 @@ describe('the list', () => {
     expect(cell()).toBe(`–${label('figuresFailed')}`);
     expect(actions()).toContain(tx('trialsPage.changeName', { who: 'spring-24' }));
     expect(accessProblems(page.host)).toEqual([]);
-    const all = { signups: 2, workspaces: 1, paying: 1 };
-    fake.figures.mockResolvedValue({ offers: [{ family: 'o1', versions: [], all }] });
+    fake.figures.mockResolvedValue({ offers: counted(2) });
     await click(button(page.host, tx('pageParts.retry')));
     expect(cell()).toBe('2');
     expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
+    // A later question that fails leaves the numbers, and says that they may be old.
+    fake.figures.mockRejectedValueOnce(new Error('down'));
+    await act(async () => void page.client.invalidateQueries({ queryKey: ['trials', 'figures'] }));
+    await settle();
+    expect(cell()).toBe('2');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')?.textContent).toContain(
+      tx('pageParts.refreshFailed'),
+    );
+  });
+
+  it('an offer the numbers know nothing of is not "being counted" for ever', async () => {
+    fake.figures.mockResolvedValue({ offers: counted(1).filter((one) => one.family !== 'o1') });
+    await draw();
+    const cell = () => row('o1')?.querySelector('[data-figure="signups"]')?.textContent;
+    expect(cell()).toBe(`–${label('figuresFailed')}`);
+    fake.figures.mockResolvedValue({ offers: counted(3) });
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(cell()).toBe('3');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
   });
 
   it('expired or used up is shown as that, with no link to copy, also under "Active"', async () => {
@@ -1171,6 +1196,9 @@ describe('without a pointer', () => {
     await type(field(dialog(), named('days')), '7');
     await press('Enter');
     madeFrom(opener);
+    // The answer of before knows nothing of the new offer: its numbers are asked for again.
+    expect(fake.figures).toHaveBeenCalledTimes(2);
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
   });
 
   // The way from the days to "Save" is long: Tab stops at every feature. So the features are walked

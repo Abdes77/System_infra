@@ -98,6 +98,7 @@ export function TrialsPage() {
   const [byHand, setByHand] = useState('');
   /** Counts what was begun, so that a late answer of the clipboard says nothing over it. */
   const turn = useRef(0);
+  const views = useRef<HTMLDivElement>(null);
   const begin = (): number => {
     setSaid('');
     setByHand('');
@@ -141,17 +142,19 @@ export function TrialsPage() {
             {byHand}
           </p>
         ) : null}
-        <Pills
-          name="view"
-          label={t('trialsPage.shown')}
-          all={t('trialsPage.offers')}
-          value={search.view}
-          options={[{ value: 'running', label: t('trialsPage.running') }]}
-          onChoose={(view) => {
-            begin();
-            choose({ view }, true);
-          }}
-        />
+        <div ref={views}>
+          <Pills
+            name="view"
+            label={t('trialsPage.shown')}
+            all={t('trialsPage.offers')}
+            value={search.view}
+            options={[{ value: 'running', label: t('trialsPage.running') }]}
+            onChoose={(view) => {
+              begin();
+              choose({ view }, true);
+            }}
+          />
+        </div>
         {running ? (
           <Running search={search} onChoose={choose} />
         ) : (
@@ -165,6 +168,8 @@ export function TrialsPage() {
             }}
             onRunning={(offer) => {
               begin();
+              // The row goes away with its button; the focus goes to the view that is shown now.
+              views.current?.querySelector<HTMLElement>('[data-value="running"]')?.focus();
               choose({ view: 'running', offer: familyOf(offer), card: undefined }, true);
             }}
           />
@@ -270,7 +275,7 @@ function Offers({
   // The route has just loaded them, a failure included; "Try again" asks again.
   const offers = useQuery({ ...offersQuery(filter), refetchOnMount: false, retryOnMount: false });
   const plans = usePlans();
-  const figures = useFigures(offers.data !== undefined && offers.data.offers.length > 0);
+  const figures = useFigures(offers.data?.offers ?? []);
   const whoIs = useWho();
   const number = new Intl.NumberFormat(i18n.language);
   const moment = new Intl.DateTimeFormat(i18n.language, {
@@ -405,7 +410,7 @@ function Offers({
                         </TableCell>
                         <FigureCells
                           figures={figures.of.get(familyOf(offer))?.all}
-                          failed={figures.failed}
+                          over={figures.over}
                         />
                         <TableCell data-label={t('trialsPage.validUntil')}>
                           {offer.validUntil === null

@@ -26,17 +26,17 @@ export function RunningTrials({
   const { t } = useTranslation('admin');
   const nameOf = useOfferName();
   const trials = useInfiniteQuery(runningQuery(search));
-  // For the names of the offers, and to say that one has no end. The list does not wait for it.
+  // For the names of the offers, and to say that one has no end. The trials stand there without it.
   const offers = useQuery({ ...offersQuery({}), refetchOnMount: false });
   const rows = rowsOf(offers.data?.offers ?? []);
   const chosen = rows.find(({ offer }) => familyOf(offer) === search.offer);
   const noEnd = chosen?.versions.every((version) => version.days === undefined) ?? false;
   const body = useRef<HTMLTableSectionElement>(null);
+  const select = useRef<HTMLSelectElement>(null);
 
   // After "Show more" the reader goes on at the first company that is new, not behind the last one.
   const had = useRef<number | null>(null);
   const pages = trials.data?.pages.length ?? 0;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new page is what this waits for
   useEffect(() => {
     if (had.current === null) return;
     body.current?.children[had.current]?.querySelector('a')?.focus();
@@ -50,6 +50,7 @@ export function RunningTrials({
         <div className="flex min-w-0 max-w-full flex-col gap-1">
           <Label htmlFor="running-offer">{t('trialsPage.offer')}</Label>
           <select
+            ref={select}
             id="running-offer"
             className="h-9 max-w-full rounded-md border bg-transparent px-3 text-sm"
             value={search.offer ?? ''}
@@ -61,7 +62,8 @@ export function RunningTrials({
               <option value={search.offer}>{t('trialsPage.offerOfAddress')}</option>
             ) : null}
             {rows
-              .filter(({ offer }) => offer.status !== 'draft')
+              // A draft has no trials; one that the address names is shown as what is chosen.
+              .filter((row) => row.offer.status !== 'draft' || row === chosen)
               .map(({ offer }) => (
                 <option key={familyOf(offer)} value={familyOf(offer)}>
                   {nameOf(offer, plans)}
@@ -90,7 +92,11 @@ export function RunningTrials({
           const action = filtered
             ? {
                 label: t('trialsPage.runningShowAll'),
-                onSelect: () => onChoose({ offer: undefined, card: undefined }),
+                onSelect: () => {
+                  // The button goes away with the empty list.
+                  select.current?.focus();
+                  onChoose({ offer: undefined, card: undefined });
+                },
               }
             : undefined;
           if (noEnd) {
@@ -111,7 +117,7 @@ export function RunningTrials({
               <Table data-slot="running">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{t('trialsPage.company')}</TableHead>
+                    <TableHead>{t('trialsPage.customer')}</TableHead>
                     <TableHead>{t('trialsPage.plan')}</TableHead>
                     <TableHead>{t('trialsPage.offer')}</TableHead>
                     <TableHead>{t('trialsPage.card')}</TableHead>
@@ -166,8 +172,8 @@ function TrialRow({
 }) {
   const { t, i18n } = useTranslation('admin');
   const nameOf = useOfferName();
-  // The day as the customer's page says it: in UTC, as the server ends it.
-  const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeZone: 'UTC' });
+  // In the reader's own zone, as the customer's billing page and the customer's tab here say it.
+  const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' });
   const family = trial.offer && rows.find((row) => familyOf(row.offer) === trial.offer?.family);
   // The list has them newest first; the first one that was made is version 1.
   const at = family?.versions.findIndex((version) => version.id === trial.offer?.id) ?? -1;
@@ -175,7 +181,7 @@ function TrialRow({
   const named = family
     ? nameOf(family.offer, plans)
     : (known?.[i18n.language] ?? Object.values(known ?? {})[0] ?? trial.offer?.code);
-  const left = trial.lastDay === null ? null : daysLeft(trial.lastDay, Date.now());
+  const left = trial.lastDay === null ? undefined : daysLeft(trial.lastDay, Date.now());
   return (
     <TableRow data-trial={trial.tenantId}>
       <th scope="row" className="px-3 py-2 text-start align-middle">
@@ -206,10 +212,11 @@ function TrialRow({
       <TableCell data-label={t('trialsPage.lastDay')}>
         {trial.lastDay === null ? t('trialsPage.noLastDay') : day.format(new Date(trial.lastDay))}
       </TableCell>
-      <TableCell data-label={t('trialsPage.left')}>
-        {left === null
+      {/* On a phone the label stands before the value, and alone it would say nothing. */}
+      <TableCell data-label={left === undefined ? undefined : t('trialsPage.left')}>
+        {left === undefined
           ? null
-          : left < 0
+          : left === null
             ? t('trialsPage.leftOver')
             : left === 0
               ? t('trialsPage.leftToday')
