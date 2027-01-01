@@ -274,7 +274,9 @@ function Payment({
   const mayPay =
     !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
   // With the plan cards, "Continue to payment" stands there; without their answer, the button.
-  const canAdd = mayPay && (!selfService || plansFailed);
+  // A plan without a price cannot be paid for: with the choice of plans that stands in its place.
+  const priceless = status.noPrice === true;
+  const canAdd = mayPay && !priceless && (!selfService || plansFailed);
   // While a payment may be under way only a known subscription can be changed, nothing new paid.
   const choosing = selfService && !processing && (subscribed || (!held && !paid));
   // The payment page is offered where there is something to manage there.
@@ -297,6 +299,8 @@ function Payment({
     (debtFirst || (!canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null))));
   // Whoever ends here, or has, needs no letter to stop.
   const stopsHere = endableOf(status) || cancelledOf(status);
+  /** Access is over or ends by itself: other sentences say what to do. */
+  const isOver = endedOf(status) !== null || status.payOpensDays !== undefined;
   const problem = invalid ?? (paid ? undefined : refusal);
   const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
   // While a payment page is on its way, "Cancel" could not stop it.
@@ -523,9 +527,11 @@ function Payment({
           heading={planHeading}
         />
       ) : null}
-      {endedOf(status) !== null ||
-      status.payOpensDays !== undefined ||
-      (stopsHere && selfService) ? null : (
+      {mayPay && priceless && !selfService ? (
+        <p className="m-0 text-sm" data-slot="billing-no-price">
+          {t(stopsHere || isOver ? 'page.planWrite' : 'page.planWriteStop')}
+        </p>
+      ) : isOver || (stopsHere && selfService) ? null : (
         <p className="m-0 text-sm text-muted-foreground">
           {t(stopsHere ? 'page.changeOnly' : selfService ? 'page.stopWrite' : 'page.changeWrite')}
         </p>

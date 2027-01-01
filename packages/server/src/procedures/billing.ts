@@ -32,6 +32,7 @@ import {
   EndRefused,
   endFacts,
   endRecorder,
+  isPriceless,
   judgeSale,
   mayGoOn,
   nextOfferOf,
@@ -163,8 +164,9 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T | null> {
 
 /**
  * What the button "Pay" of a workspace without a current subscription would sell: its own plan for the
- * users it has, at least the plan's smallest number, judged as `billing.checkout` judges it. Null when that
- * would be refused or has no price, and when the price is not known in time. It is said beside the answer
+ * users it has, at least the plan's smallest number, judged as `billing.checkout` judges it. `noPrice` when
+ * the plan has no price, which is then known for certain: the button could only fail. Null when that
+ * would be refused, and when the price cannot be said or is not known in time. It is said beside the answer
  * and never keeps it from being given: a failure is logged.
  */
 async function toPay(t: TenantContext, used: number) {
@@ -181,12 +183,20 @@ async function toPay(t: TenantContext, used: number) {
       judged = await judge(seats);
     }
     if ('refused' in judged) return null;
-    const nobody: Paying = { tenantId, seats: null, present: null, unread: null };
-    const shown = await within(TO_PAY_WAIT_MS, priceToShow(nobody, judged.plan.key));
+    const plan = judged.plan.key;
+    // Nobody gets here with a current subscription, as in `billing.checkout`.
+    const read = async () => {
+      const stripe = stripeClient();
+      const choice = await priceFor({ tenantId, planKey: plan, subscribed: null }, { stripe });
+      const price = await shownPrice(choice, { stripe });
+      return { price, noPrice: price === null && (await isPriceless(choice, { stripe })) };
+    };
+    const shown = await within(TO_PAY_WAIT_MS, read());
+    if (shown?.noPrice) return { noPrice: true as const };
     // A rounded amount times the users is not what the payment page asks for.
     if (!shown?.price || shown.price.rounded) return null;
     const { unitAmount, currency, interval, tax, seller } = shown.price;
-    return {
+    const offered = {
       unitAmount,
       currency,
       interval,
@@ -195,6 +205,7 @@ async function toPay(t: TenantContext, used: number) {
       seats,
       total: unitAmount * seats,
     };
+    return { toPay: offered };
   } catch (error) {
     console.error('billing: what is to pay could not be said', scrubError(error));
     return null;
@@ -318,7 +329,7 @@ export const billing = {
       ...(billingUser
         ? { portal, subscribed }
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
-      ...(offered ? { toPay: offered } : {}),
+      ...offered,
       ...(await offersOf(t, used)),
     };
   }),

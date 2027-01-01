@@ -3240,6 +3240,8 @@
       "payHere": "On the payment page you change how you pay.",
       "payHereToo": "Change the payment details that are already there. This starts nothing new.",
       "changeWrite": "To change the plan or to stop, write to us.",
+      "planWrite": "For a paid plan, write to us.",
+      "planWriteStop": "For a paid plan, or to stop, write to us.",
       "stopWrite": "To stop, write to us.",
       "addPayment": "Add payment",
       "seatsField": "Seats",

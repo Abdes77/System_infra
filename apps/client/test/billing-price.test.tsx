@@ -219,6 +219,48 @@ describe('the price a company keeps', () => {
   });
 });
 
+describe('a plan without a price: nothing that can only fail', () => {
+  const priceless = (over: object = {}) => unpaid({ noPrice: true, ...over });
+
+  it('with the choice of plans: another plan is chosen and paid for', async () => {
+    stub['billing.status'].mockResolvedValue(priceless({ plan: { key: 'small', name: 'Small' } }));
+    stub['billing.plans'].mockResolvedValue({
+      ...plansOf(null),
+      current: { planKey: 'small', seats: null, state: 'trialing' },
+    });
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(card('team')).toContain(perSeat(2000));
+    expect(text()).not.toContain(en.billing.page.planWriteStop);
+  });
+
+  it('the plans could not be read: "Try again", and no "Add payment"', async () => {
+    stub['billing.status'].mockResolvedValue(priceless());
+    stub['billing.plans'].mockRejectedValue(new Error('away'));
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(button(en.billing.page.tryAgain)).toBeDefined();
+  });
+
+  it('without the choice of plans: whom to write to, and no button that pays', async () => {
+    features = ['core'];
+    stub['billing.status'].mockResolvedValue(priceless());
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeUndefined();
+    expect(slot('billing-no-price')?.textContent).toBe(en.billing.page.planWriteStop);
+    expect(text()).not.toContain(en.billing.page.changeWrite);
+    expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('a price that is only not known now: the page is as it was', async () => {
+    features = ['core'];
+    stub['billing.status'].mockResolvedValue(unpaid());
+    await open();
+    expect(button(en.billing.page.addPayment)).toBeDefined();
+    expect(slot('billing-no-price')).toBeNull();
+  });
+});
+
 describe('beside the button that pays, with the choice of plans', () => {
   beforeEach(() => {
     stub['billing.plans'].mockResolvedValue(plansOf(null));

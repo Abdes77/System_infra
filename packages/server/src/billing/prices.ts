@@ -202,6 +202,19 @@ export async function shownPrice(
   return price && view && { ...view, tax: taxOf(price), seller: sellerOf(line) };
 }
 
+/**
+ * Whether there is nothing to charge for the plan at all: no price was chosen, or none has its lookup key.
+ * A price that only cannot be said per user (`priceView`) is one. An error of the payment service is thrown.
+ */
+export async function isPriceless(
+  choice: PriceChoice | null,
+  deps: BillingDeps = {},
+): Promise<boolean> {
+  if (!choice) return true;
+  if (choice.by !== 'lookup') return false;
+  return (await priceObjectOf(deps.stripe ?? stripeClient(), choice.planKey)) === null;
+}
+
 /** The line's amount in Stripe's units; NaN, which equals nothing, in a currency Stripe does not have. */
 function stripeAmountOf(line: PlanPrice): number {
   try {

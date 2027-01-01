@@ -62,6 +62,7 @@ interface Status {
   billingUser: boolean;
   subscribed?: boolean;
   toPay?: Price & { seller?: string; seats: number; total: number };
+  noPrice?: true;
 }
 interface Preview {
   dueNow: { amount: number; currency: string };
@@ -330,6 +331,8 @@ describe('billing.status: what is to pay', () => {
       const said = await c.status();
       expect(said).toMatchObject({ plan: { key }, subscribed: false });
       expect(said).not.toHaveProperty('toPay');
+      // There is a price, and it can be paid.
+      expect(said).not.toHaveProperty('noPrice');
       // One user of 2990.50 HUF is told as 2991, never less than is charged; of ten users' price, nothing.
       const price = key === fraction.key ? { unitAmount: 2991, currency: 'huf' } : null;
       expect((await listed(c, key))?.price ?? null).toEqual(
@@ -362,14 +365,34 @@ describe('billing.status: what is to pay', () => {
     await payer.buy(1);
     expect(await payer.status()).toMatchObject({ subscribed: true });
     expect(await payer.status()).not.toHaveProperty('toPay');
+    expect(await payer.status()).not.toHaveProperty('noPrice');
 
     const priceless = await plan();
-    expect(await (await company(priceless.key)).status()).not.toHaveProperty('toPay');
+    const without = await company(priceless.key);
+    expect(await without.status()).toMatchObject({ billingUser: true, noPrice: true });
+    expect(await without.status()).not.toHaveProperty('toPay');
+    const refused = await without.call('billing.checkout', { planKey: priceless.key, seats: 1 });
+    expect(refused.data).toMatchObject({ data: { issues: [{ code: 'no_price' }] } });
+    // Neither amount nor mark for a member, or for a support session.
+    for (const other of [
+      await without.join(),
+      without.as(await supportCookie(without.userId, without.tenantId)),
+    ]) {
+      const said = await without.status(other);
+      expect(said).not.toHaveProperty('toPay');
+      expect(said).not.toHaveProperty('noPrice');
+    }
+    // A price that is given to it is told at the next question.
+    await priceless.sell({ amountMinor: 900 });
+    const priced = await without.status();
+    expect(priced.toPay).toMatchObject({ total: 1800 });
+    expect(priced).not.toHaveProperty('noPrice');
 
     const gone = await plan();
     const left = await company(gone.key, await gone.sell({ amountMinor: 900 }));
     await sql(`update platform.plans set status = 'retired' where key = $1`, [gone.key]);
     expect(await left.status()).not.toHaveProperty('toPay');
+    expect(await left.status()).not.toHaveProperty('noPrice');
 
     const small = await plan({ seatMax: 1 });
     const crowd = await company(small.key, await small.sell({ amountMinor: 900 }));
@@ -404,6 +427,8 @@ describe('billing.status: what is to pay', () => {
         subscribed: false,
       });
       expect(said).not.toHaveProperty('toPay');
+      // Not known is not "none".
+      expect(said).not.toHaveProperty('noPrice');
       expect((await a.status()).toPay).toMatchObject({ total: 900 });
       list.mockRestore();
       expect((await b.status()).toPay).toMatchObject({ total: 1100 });

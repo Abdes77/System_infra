@@ -124,6 +124,7 @@ export {
   chargedPrice,
   checkLine,
   compareWithLine,
+  isPriceless,
   type LineCheck,
   type PriceChoice,
   planOfPrice,
