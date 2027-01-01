@@ -2292,6 +2292,7 @@ Anybody can write to the staff of the platform from the footer of any website, w
 | the table is filled | the door (10 an hour for an address, in all 5 times that over all sites) and a cap of 200 stored reports an hour for a site, above which nobody is told "sent" |
 | one person seems to be many | `new_sender` is true once a day for an address, and for a whole /56 of IPv6 |
 | asking which websites or versions exist | a paused, new, stopped or unknown website and a version without an open private link answer the same plain 404, byte for byte, to the page and to the sending |
+| telling a new or paused website from none by a flood or a body that never ends | the limit on requests is counted only where the site answers, and a sending is asked which site answers before the door reads its body: the plain 404 comes as fast and as often as for an unknown host |
 | the token of a private link gets out | the link to the report names the version; pages behind a private link send no `Referer`; the token is in no answer, address, row or log line |
 | the text acts on somebody | it is escaped on our pages, the policy allows no script in them, control characters and direction overrides are taken out before it is stored, and it stands in no log, mail, alert, audit row or event |
 | another website puts words on our page | a form that does not come from the same host is refused and its words are not shown |

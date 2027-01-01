@@ -20,6 +20,8 @@ Built on the second machine, on 4d94fcfd.
 9. **The table and its function** (`packages/db/test/site-reports.test.ts`): no privilege for `erp_client`; one command once, also eight at once; a tenant and a site that are not one another's are refused. Export, deletion and restore: `packages/server-admin/test/export-delete`, `restore/outside.test.ts`.
 10. `pnpm test:e2e e2e/sites.spec.ts`: 1 passed. It now also reports the website on a phone, with axe over the form, the error, the question and the thanks.
 
+After the independent review (`TWS12S07a.review.md`, four repairs): the step's list without the Chromium test 147 files, 6385 tests passed; then `report`, `order` and `door/rules` again 77 passed, the Chromium test 3 passed, `e2e/sites.spec.ts` 1 passed, typecheck, lint and check exit 0.
+
 ## Deviations:
 
 - **preview-pages.ts is unchanged.** The addresses of a private link already say that they are one (`preview`) and which version they show (`version`), so the one place in `makePage` makes both links.
@@ -41,6 +43,7 @@ Nothing of the brief.
 ## Found, not repaired:
 
 - The report of a page that an experiment showed names the live version, not the one the visitor saw: the link of a public page carries no version.
+- `node tools/checks/frozen.mjs --reviewed` names nothing of this step; here it fails on old lines whose merge commits this clone does not have, and on the review of S04, which stands on the other branch.
 - `new_sender` is asked before the row is stored. When storing fails, the next try of that address counts as known.
 
 ## For the chain session:
