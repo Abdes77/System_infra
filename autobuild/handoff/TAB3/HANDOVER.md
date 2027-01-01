@@ -11,6 +11,7 @@ Branch `claude/final-build-tab3-f`. Its pull request takes the place of 313 (cha
 | What is given out, and the track as a whole (Fable) | TAB3S14b.review.md |
 | The contract changes | TAB3CONTRACT.review.md |
 | The merge of `main` 2efc83bb8f in the guard's files | TAB3S14c.review.md |
+| The merge of `main` 20ffb91152 in the guard's files | TAB3S14d.review.md |
 
 After TAB3S14c only a comment in packages/db/src/platform-api.ts and a case in packages/db/test/platform-api-in.test.ts were added (its finding R4).
 
@@ -36,9 +37,9 @@ To know before a kind is written:
 
 ## Open findings, all low (autobuild/FINDINGS.md)
 
-TAB3-F1 to F9, R1 to R4, GATE-1; GATE-2 is a fault of `main`. Two low points for part 44 (V1, V2) are with the chain session, not written here, because the repository is public.
+TAB3-F1 to F9, R1 to R4, R7, GATE-1; GATE-2 is a fault of `main`. Two low points for part 44 (V1, V2) are with the chain session, not written here, because the repository is public.
 
 ## Traps
 
-- Counts by hand at a merge: alert rules 24 (fleet) and 35 (with the data lifecycle); tables a restore keeps 82 (77 in the second count), restored 68.
+- Counts by hand at a merge: alert rules 24 (fleet) and 35 (with the data lifecycle); tables a restore keeps 82 (77 in the second count), restored 69.
 - KTB4-tick has little room under its 2,000 ms: read it again after anything is added to the tick.

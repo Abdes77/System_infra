@@ -10572,6 +10572,11 @@ worse: the tool said "above level". It was measured again with five rounds at cl
 | KTB4, part tick | platform tick at most 2 s | longest 1,747.81 ms of 60; tenant tick p95 317.61 ms; round 2.24 min | met |
 | K4 beside `main`, five rounds | median p95 at most 10 % above `main` | this branch 17,356 ms (18,095, 15,276, 17,356, 22,688, 17,283), `main` 17,342 ms (17,342, 14,052, 14,868, 24,317, 21,525); no failed request in ten runs | at level |
 
+`pnpm verify` on that code (f57214cdb3): exit 0 in 5,879 s, 177,431 tests passed, 92 skipped.
+
+Then `main` 20ffb91152 was merged (1 January 2027) and measured again: K1 0 leaks in 5,097 cases (tables 169 of 169,
+procedures 374 of 374, jobs 85 of 85); K2 26,699 of 26,699; K4 0 failed of 5,598, no job lost or twice. All met.
+
 The three rounds before said "above level" (17,812 against 14,872 ms, on the code before the merge), the five after it "at
 level". All eight together: this branch 17,584 ms, `main` 16,107 ms, 9 % more, where the tool allows 10 %. The runs of
 `main` alone lie 10 seconds apart, so a small cost can be neither shown nor ruled out here. K4's wish of 0.6 s is met by
@@ -10595,5 +10600,5 @@ What has to be written by the owner before the AI applies anything for prices, o
 - `pnpm test:e2e`, KTB 5, KTB 10, K3 and the acceptance list were not run by TAB3S15.
 - Whether the track costs K4 a few percent of latency: five rounds say "at level", the three before did not (above).
 
-**Open, all low** (`autobuild/FINDINGS.md`): TAB3-F1 to F9, TAB3-R1 to R4, TAB3-V1 and V2,
+**Open, all low** (`autobuild/FINDINGS.md`): TAB3-F1 to F9, TAB3-R1 to R4 and R7, TAB3-V1 and V2,
 TAB3-GATE-1 and GATE-2 (GATE-2 is a fault of `main`).
