@@ -375,7 +375,10 @@ export async function restoreCopy({
       }
     }
 
-    // One transaction: a failure leaves the target as it was. The database is named as a
+    // One transaction: a failure leaves the target as it was. Without it part of the tables would stay,
+    // nothing in the database would say so, and the next try would end with TARGET_NOT_EMPTY. A
+    // server with no room for its locks (some 6,000 at a time) refuses it whole: give that server more
+    // (`max_locks_per_transaction`), do not take the flag away. The database is named as a
     // connection string of its own so that a name with a `=` is not read as one.
     const dbname = tool.PGDATABASE ?? tool.PGUSER ?? '';
     const conninfo = `dbname='${dbname.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'`;
