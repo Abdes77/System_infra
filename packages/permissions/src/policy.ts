@@ -437,6 +437,43 @@ export function readOnlyPolicy(policy: AccessPolicy): AccessPolicy {
   return policy.all === undefined ? { types } : { types, all: readOnly(policy.all) };
 }
 
+/**
+ * permissions.md §2.15. The policy of a tenant that adds and changes records of the types `typeIds`
+ * only: for every other type, and for `all`, `create` and `update` are `{ allow: false }`, and of
+ * the named actions every key but `export`; `read`, `delete`, `export`, `hidden` and `readonly` are
+ * kept. A listed type keeps its entry; in a policy with `all` one without an entry gets that of
+ * `all` written out, so that it stays open. The argument is not changed.
+ */
+export function limitWrites(policy: AccessPolicy, typeIds: readonly string[]): AccessPolicy {
+  const open = new Set(typeIds);
+  const copy = (p: TypePolicy, writes: boolean): TypePolicy => {
+    const rule = (of: AccessRule): AccessRule => (writes ? copyRule(of) : { allow: false });
+    const out: TypePolicy = {
+      read: copyRule(p.read),
+      create: rule(p.create),
+      update: rule(p.update),
+      delete: copyRule(p.delete),
+      hidden: [...p.hidden],
+      readonly: [...p.readonly],
+    };
+    if (isObject(p.actions) && !Array.isArray(p.actions)) {
+      out.actions = Object.fromEntries(
+        namedKeys(p).map((key) => [
+          key,
+          key === EXPORT_ACTION ? copyRule(namedRule(p, key)) : rule(namedRule(p, key)),
+        ]),
+      );
+    }
+    return out;
+  };
+  const types = new Map(
+    Object.entries(policy.types).map(([id, p]) => [id, copy(p, open.has(id))] as const),
+  );
+  if (policy.all === undefined) return { types: Object.fromEntries(types) };
+  for (const id of open) if (!types.has(id)) types.set(id, copy(policy.all, true));
+  return { types: Object.fromEntries(types), all: copy(policy.all, false) };
+}
+
 /** The fields a condition reads: every `{ field }` operand of it (records.md §4.2). */
 function fieldsRead(expr: Expr): Set<string> {
   const out = new Set<string>();

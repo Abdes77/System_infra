@@ -38,8 +38,10 @@ import {
   heldRolesOf,
   type LoadedConfig,
   loadPublished,
+  type RecordTypeKeys,
   requestSchemaOf,
   resolvedFor,
+  withinKinds,
 } from './loader.ts';
 import { type PortalAccess, storedReadsOf } from './portal.ts';
 
@@ -56,6 +58,8 @@ export interface LinkAccessInput {
   tenantId: string;
   /** The feature keys that are on for the tenant; `portalConfigFeatures` of them are used. */
   features: readonly string[];
+  /** The kinds of record the tenant adds and changes now, by key; null or absent: all. */
+  recordTypes?: RecordTypeKeys;
   /** The columns of the link's row; the page and the parameter are absent only while it is made. */
   link: {
     id: string;
@@ -418,7 +422,7 @@ type RoleAccess =
 /** The access of a link through one role, whatever its page: the faults of the role. */
 async function throughRole(
   live: LoadedConfig,
-  { tenantId, features, link, creatorRoleIds, ruleAllows }: LinkAccessInput,
+  { tenantId, features, recordTypes, link, creatorRoleIds, ruleAllows }: LinkAccessInput,
 ): Promise<RoleAccess> {
   const { typeId, recordId } = link;
   const held = heldRolesOf(live, [link.roleId], 'portal');
@@ -431,7 +435,7 @@ async function throughRole(
   // record of the linked type stays visible; the hiding before `resolvedFor`, or the configuration
   // names the fields, and before `effectivePolicy` (the store's), or what reads them stays.
   const user = { id: link.id, portalRecord: recordId };
-  const ofRole = buildAccessPolicy(held, user);
+  const ofRole = withinKinds(buildAccessPolicy(held, user), schema, recordTypes);
   const restricted = restrictRecord(ofRole, typeId, recordId);
   const taken = await stillRefused(
     restricted,
@@ -464,6 +468,7 @@ async function throughRole(
         portalConfigFeatures(features),
         'link',
         policy,
+        recordTypes,
       ),
       schema,
       policy,
@@ -562,6 +567,8 @@ export async function loadLinkAccess(input: LinkAccessInput): Promise<LinkAccess
 export interface LinkChoicesInput {
   tenantId: string;
   features: readonly string[];
+  /** As in `LinkAccessInput`. */
+  recordTypes?: RecordTypeKeys;
   typeId: string;
   recordId: string;
   creatorRoleIds: readonly string[];
@@ -588,7 +595,8 @@ export interface LinkChoices {
 
 /** What a member can share a record through: `loadLinkAccess` of every portal role and page. */
 export async function linkChoices(input: LinkChoicesInput): Promise<LinkChoices> {
-  const { tenantId, features, typeId, recordId, creatorRoleIds, ruleAllows, reads } = input;
+  const { tenantId, features, recordTypes, typeId, recordId } = input;
+  const { creatorRoleIds, ruleAllows, reads } = input;
   const out: LinkChoices = { roles: [], unusable: [] };
   const live = await publishedOf(tenantId);
   if (live === null) return out;
@@ -603,6 +611,7 @@ export async function linkChoices(input: LinkChoicesInput): Promise<LinkChoices>
     const through = await throughRole(live, {
       tenantId,
       features,
+      recordTypes,
       link,
       creatorRoleIds,
       ruleAllows,

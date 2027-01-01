@@ -7,6 +7,7 @@ import { getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
 import {
   buildAccessPolicy,
   intersectPolicies,
+  limitWrites,
   type PolicyUser,
   type RoleDef,
   RULE_ACTIONS,
@@ -200,11 +201,37 @@ export function effectiveOf(loaded: ConfigStack): EffectiveConfig {
   return effective;
 }
 
+/**
+ * The record types a tenant adds and changes records of, by their keys: the kinds its offer names
+ * (design part 42, 4.4). Null or absent: all.
+ */
+export type RecordTypeKeys = readonly string[] | null | undefined;
+
+/**
+ * `policy` for a tenant whose offer names `recordTypes` (`limitWrites`, permissions.md §2.15). The
+ * offer names keys, a policy is keyed by type id: `schema` finds them. A key never changes, so a
+ * renamed type stays the kind it is; a key without a type in `schema` is nothing.
+ */
+export function withinKinds(
+  policy: AccessPolicy,
+  schema: SchemaView,
+  recordTypes: RecordTypeKeys,
+): AccessPolicy {
+  if (recordTypes === null || recordTypes === undefined) return policy;
+  const keys = new Set(recordTypes);
+  return limitWrites(
+    policy,
+    schema.types.filter((type) => keys.has(type.key)).map((type) => type.id),
+  );
+}
+
 export interface LoadAccessInput {
   tenantId: string;
   user: PolicyUser;
   /** The feature keys that are on for the tenant. */
   features: readonly string[];
+  /** The kinds of record the tenant adds and changes now; a preview is held to them too. */
+  recordTypes?: RecordTypeKeys;
   /** A preview (§8.3); absent: the published version. */
   preview?: PreviewOptions | undefined;
   /** The cache of role assignments; default one shared by the process (30 s, R11). */
@@ -272,18 +299,24 @@ type ResolvedReader = RoleAudience | 'link';
  * every string in quotes with its own quotes and backslashes escaped, so no id or feature key,
  * whatever characters it holds, can run into its neighbour or into the next part. `shape` is that
  * of a user whose policy opens less than their roles do (`ownShape`), and of every link: the sixth
- * of the list.
+ * of the list. `recordTypes`, the kinds of record the tenant adds and changes, sorted and each once,
+ * is the seventh, there only when the tenant has such a list: an answer made for one list is never
+ * that of another, nor of a tenant that has every kind.
  */
-function resolvedKey(
+export function resolvedKey(
   tenantId: string,
   version: number,
   reader: ResolvedReader,
   features: readonly string[],
   heldRoleIds: readonly string[],
   shape: string | undefined,
+  recordTypes?: RecordTypeKeys,
 ): string {
   const sorted = (list: readonly string[]) => [...new Set(list)].sort();
   const parts = [tenantId, version, reader, sorted(features), sorted(heldRoleIds)];
+  if (recordTypes !== null && recordTypes !== undefined) {
+    return JSON.stringify([...parts, shape ?? null, sorted(recordTypes)]);
+  }
   return JSON.stringify(shape === undefined ? parts : [...parts, shape]);
 }
 
@@ -425,9 +458,11 @@ export function loaderStats(): { resolved: number; hits: number } {
  * "own records" are the user's. A preview as portal roles alone is drawn as the portal draws them
  * (§5.13, with `portalConfigFeatures`); the member stands for no record, so their
  * `user.portalRecord` is null, and like a portal user they have no attributes in those rules.
+ * With `recordTypes` the policy is narrowed to those kinds (`withinKinds`) before anything is made
+ * of it, so the configuration and a preview follow it.
  */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {
-  const { tenantId, features, preview } = input;
+  const { tenantId, features, recordTypes, preview } = input;
   // Only the id: attribute members a caller put on `input.user` are dropped here, so the policy's
   // attributes come from the tenant's own database and nowhere else (design part 12, 5.4).
   const user: PolicyUser = { id: input.user.id };
@@ -442,11 +477,15 @@ export async function loadAccess(input: LoadAccessInput): Promise<Access> {
   // Their tag rules are expanded with the published schema.
   const held = user.id === null ? [] : heldRolesOf(live, roleIds, 'members');
   const schema = requestSchemaOf(live, effective);
-  const policy = buildAccessPolicy(held, member);
+  const policy = withinKinds(buildAccessPolicy(held, member), schema, recordTypes);
   if (preview === undefined) {
-    const within = attributes === null ? undefined : policy;
+    const limited = recordTypes !== null && recordTypes !== undefined;
+    const config =
+      attributes === null && !limited
+        ? resolvedFor(tenantId, live, held, user, features, 'members')
+        : resolvedFor(tenantId, live, held, user, features, 'members', policy, recordTypes);
     return {
-      config: resolvedFor(tenantId, live, held, user, features, 'members', within),
+      config,
       schema,
       policy,
       attributes,
@@ -590,9 +629,10 @@ function ownShape(
 
 /**
  * The published configuration resolved for the held roles of an audience, within `policy` when it
- * was built with the user's attributes or, for the portal, their linked record: from the cache, or
- * computed and kept. Never called for a preview. A link always gives its policy, and its result is
- * always resolved within it.
+ * was built with the user's attributes, narrowed to the tenant's kinds of record (`recordTypes`,
+ * which `policy` already follows) or, for the portal, built with their linked record: from the
+ * cache, or computed and kept. Never called for a preview. A link always gives its policy, and its
+ * result is always resolved within it.
  */
 export function resolvedFor(
   tenantId: string,
@@ -600,7 +640,9 @@ export function resolvedFor(
   held: readonly RoleDef[],
   user: PolicyUser,
   features: readonly string[],
-  ...[reader, policy]: [reader: RoleAudience, policy?: AccessPolicy] | ['link', AccessPolicy]
+  ...[reader, policy, recordTypes]:
+    | [reader: RoleAudience, policy?: AccessPolicy]
+    | [reader: RoleAudience | 'link', policy: AccessPolicy, recordTypes?: RecordTypeKeys]
 ): ResolvedConfig {
   const ids = held.map((r) => r.id);
   const audience = reader === 'link' ? 'portal' : reader;
@@ -608,7 +650,7 @@ export function resolvedFor(
   if (policy !== undefined) {
     shape = reader === 'link' ? policyShape(policy) : ownShape(loaded, held, policy, audience);
   }
-  const key = resolvedKey(tenantId, loaded.version, reader, features, ids, shape);
+  const key = resolvedKey(tenantId, loaded.version, reader, features, ids, shape, recordTypes);
   const hit = resolvedCache.get(key);
   if (hit) {
     resolvedCache.delete(key);

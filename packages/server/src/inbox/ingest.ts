@@ -58,8 +58,10 @@
 // `lead-scope.ts` judges the tools of a turn by.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
-// the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
-// conversation) is detached from the operational rows and the message is assigned again.
+// the row `staged` for a later run. A tenant whose offer leaves out one of the three kinds of record
+// keeps its messages `staged` too, without a failed run. A record the steps rely on that a member
+// deleted (a lead, a conversation) is detached from the operational rows and the message is
+// assigned again.
 import {
   commitChange,
   type Json,
@@ -221,10 +223,13 @@ async function ingestOnce(
   if (!parsed.success) return skip(ctx, messageId, 'inbox_payload_invalid');
   // A stale or missing binding throws here (`inbox_binding_stale`, `inbox_not_bound`): the row
   // stays `staged`.
-  const { store, bindings } = await inboxRecords(ctx.tenantId, {
+  const { store, bindings, offered } = await inboxRecords(ctx.tenantId, {
     requestId: ctx.idempotencyKey,
     ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
   });
+  // The offer has no conversations, messages or leads: the row stays `staged`, nothing is written
+  // and nothing is tried again until it has them (`sweep.ts` then starts this job).
+  if (!offered) return;
   // A new identity's name from the provider, before step 2 and with no transaction open.
   const message = await withProfileName(ctx, channel, parsed.data);
   const keys = normalizeLeadKeys(channel.kind, provenKeys(channel.kind, message));

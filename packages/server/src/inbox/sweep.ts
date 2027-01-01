@@ -7,7 +7,8 @@
 // tenant, read by `updated_at` (the table's index `(tenant_id, state, updated_at)`):
 //   - `in`, `staged`, older than 5 minutes: a new `inbox.message.staged` event. The ingest
 //     (`ingest.ts`) reads the row again and finishes a half-done one from the ids and command ids
-//     stored on it, so nothing is created twice.
+//     stored on it, so nothing is created twice. None while the tenant's offer leaves out a kind of
+//     record a message becomes (`stagedSlice`).
 //   - `out`, `queued`, older than 5 minutes, whose message record exists (the inbox's system
 //     store answers it): a new `job.inbox.send` event. A message a gate of the send job holds back
 //     (the mailbox's limit, a paused channel) has a job that waits: its `updated_at` is the time
@@ -100,7 +101,7 @@ interface Candidate {
 
 /** The handler of the schedule `inbox.sweep`. */
 export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): Promise<JobResult> {
-  const staged = await candidates(ctx.db, 'staged');
+  const staged = await stagedSlice(ctx, options);
   const queued = await queuedSlice(ctx, options);
   const sending = await candidates(ctx.db, 'sending');
   const drafts = await lostDrafts(ctx, options);
@@ -290,6 +291,30 @@ async function lostDrafts(
     const last = found.at(-1);
     if (found.length < SWEEP_BATCH || !last) return { without, more: false };
     found = await page(last);
+  }
+}
+
+/**
+ * The staged slice: none while the tenant's offer leaves out a kind of record a message becomes
+ * (`InboxRecords.offered`). The ingest would leave such a row as it is, so an event every five
+ * minutes would change nothing for ever; the first sweep after the tenant has the kinds starts it.
+ * Without a usable binding the slice is as it was: the ingest's failure says so.
+ */
+async function stagedSlice(
+  ctx: JobContext,
+  options: SweepOptions,
+): Promise<{ rows: Candidate[]; more: boolean }> {
+  const found = await candidates(ctx.db, 'staged');
+  if (found.rows.length === 0) return found;
+  try {
+    const { offered } = await inboxRecords(ctx.tenantId, {
+      requestId: ctx.idempotencyKey,
+      ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
+    });
+    return offered ? found : { rows: [], more: false };
+  } catch (error) {
+    if (error instanceof InboxBindingError) return found;
+    throw error;
   }
 }
 

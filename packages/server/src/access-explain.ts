@@ -19,7 +19,7 @@ import {
   type RoleBody,
   rolesOf,
 } from '@erp/config';
-import { type Access, loadAccess, loadConfigInput } from '@erp/config/server';
+import { type Access, loadAccess, loadConfigInput, withinKinds } from '@erp/config/server';
 import { ForbiddenError, type TenantDb } from '@erp/db';
 import {
   buildAccessPolicy,
@@ -53,6 +53,7 @@ import {
   SYSTEM_FIELDS,
 } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
+import { type OfferKinds, offerKinds } from './limits/offer-kinds.ts';
 
 // ---------- the answer (the output of the contract) ----------
 
@@ -108,7 +109,7 @@ export interface SubjectRole {
   body: RoleBody;
   /** The role as the policy takes it, its tag rules expanded (`rolesOf`). */
   role: RoleDef;
-  /** `buildAccessPolicy` of this role alone, for the member. */
+  /** `buildAccessPolicy` of this role alone, for the member, narrowed as `access.policy` is. */
   policy: AccessPolicy;
 }
 export interface Subject {
@@ -122,6 +123,8 @@ export interface Subject {
   fields: ReadonlyMap<string, FieldBody>;
   /** The rules of every live role of the same stack, held or not. */
   allRules: readonly RoleBody['rules'][];
+  /** The kinds of record the tenant's offer names, by key, which every policy here follows. */
+  recordTypes: OfferKinds;
 }
 
 /** How often a publish may fall between the reads of one explanation before it gives up. */
@@ -138,8 +141,9 @@ export async function loadSubject(
   features: readonly string[],
 ): Promise<Subject> {
   let stack = await loadConfigInput(tenantId);
+  const recordTypes = await offerKinds(tenantId);
   for (let attempt = 1; attempt <= STACK_TRIES; attempt += 1) {
-    const access = await loadAccess({ tenantId, user: { id: userId }, features });
+    const access = await loadAccess({ tenantId, user: { id: userId }, features, recordTypes });
     const after = await loadConfigInput(tenantId);
     if (after.version !== stack.version) {
       stack = after;
@@ -153,7 +157,9 @@ export async function loadSubject(
         const object = objects.get(role.id);
         if (object?.kind !== 'role') return [];
         const { id, key, body } = object;
-        return [{ id, key, body, role, policy: buildAccessPolicy([role], member) }];
+        const alone = buildAccessPolicy([role], member);
+        const policy = withinKinds(alone, access.schema, recordTypes);
+        return [{ id, key, body, role, policy }];
       },
     );
     const fields = new Map<string, FieldBody>();
@@ -162,7 +168,7 @@ export async function loadSubject(
       if (o.kind === 'field') fields.set(o.id, o.body);
       else if (o.kind === 'role') allRules.push(o.body.rules);
     }
-    return { access, member, roles, fields, allRules };
+    return { access, member, roles, fields, allRules, recordTypes };
   }
   throw new Error('access.explain: the configuration kept changing while it was read');
 }
@@ -317,6 +323,11 @@ interface Question {
   schema: SchemaView;
   type: RecordTypeDef;
   actions: readonly string[];
+  /**
+   * The actions the tenant's offer leaves out for this type (`limitWrites`, permissions.md §2.15),
+   * whatever a role says: no role's rule was refused, so none is listed as refused.
+   */
+  notOffered: ReadonlySet<string>;
   actor: { userId: string; staffId: null; requestId: string };
   sight: Sight;
   /** The record as the asker sees it; absent: a question about the type only. */
@@ -508,7 +519,7 @@ function roleRefusals(q: Question, held: SubjectRole, judged: Judged, member: Po
   for (const action of q.actions) {
     const stored = storedRule(held.role.rules[q.type.id], action);
     const { rule, allow } = verdictOf(judged, action);
-    if (stored?.allow !== true || allow) continue;
+    if (stored?.allow !== true || allow || q.notOffered.has(action)) continue;
     if (!isRuleAction(action) && !verdictOf(judged, 'read').allow) continue;
     const code =
       rule.allow === true
@@ -532,7 +543,7 @@ function totalRefusals(
     const meant = subject.roles.some(
       (r) => storedRule(r.role.rules[q.type.id], action)?.allow === true,
     );
-    if (!meant || allow) continue;
+    if (!meant || allow || q.notOffered.has(action)) continue;
     if (!isRuleAction(action) && !verdictOf(total, 'read').allow) continue;
     // A role whose `read` is refused has no named action either: its reason is that of `read`.
     const first = alone
@@ -648,11 +659,15 @@ export async function explainAccess(input: ExplainInput): Promise<AccessExplanat
   if (type === undefined) return null;
   if (fieldId !== undefined && !type.fields.some((f) => f.id === fieldId)) return null;
 
+  const asked = actionsOf(subject, typeId);
+  const offered = subject.recordTypes === null || subject.recordTypes.includes(type.key);
+  const stays = ['read', 'delete', EXPORT_ACTION];
   const q: Question = {
     db: input.db,
     schema: subject.access.schema,
     type,
-    actions: actionsOf(subject, typeId),
+    actions: asked,
+    notOffered: new Set(offered ? [] : asked.filter((action) => !stays.includes(action))),
     actor: { userId: input.userId, staffId: null, requestId: input.requestId },
     sight,
     ...(row ? { row } : {}),
