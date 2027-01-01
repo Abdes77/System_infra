@@ -8,6 +8,9 @@ export type Translate = ReturnType<typeof useTranslation<'admin'>>['t'];
 /** The filters of the list, as the page's address holds them. */
 export type SiteFilters = Pick<SitesSearch, 'status' | 'flagged' | 'address' | 'tenant'>;
 
+/** Which reports the part "Reports" shows; without `show` those that are open. */
+export type ReportsShow = NonNullable<SitesSearch['show']> | 'open';
+
 /** Two companies may have a website of one id. */
 export const siteKey = ({ tenantId, siteId }: Pick<StaffSite, 'tenantId' | 'siteId'>): string =>
   `${tenantId} ${siteId}`;
@@ -62,12 +65,45 @@ export const typedAddress = (typed: string): string =>
     .toLowerCase();
 
 /** The address of this page with these filters, each left out when it is not set. */
-export function sitesHref({ status, flagged, address, tenant }: SitesSearch): string {
+export function sitesHref({ status, flagged, address, tenant, part, show }: SitesSearch): string {
   const query = new URLSearchParams();
+  if (part) query.set('part', part);
+  if (show) query.set('show', show);
   if (status) query.set('status', status);
   if (flagged) query.set('flagged', '1');
   if (address) query.set('address', address);
   if (tenant) query.set('tenant', tenant);
   const text = query.toString();
   return text === '' ? '/sites' : `/sites?${text}`;
+}
+
+/** The page of one website. Two companies may have a website of one id: both are named. */
+export const siteHref = (tenantId: string, siteId: string): string =>
+  `/sites/${encodeURIComponent(tenantId)}/${encodeURIComponent(siteId)}`;
+
+/** The kinds of finding of the look (packages/server/src/sites/risk.ts); `many` stands for over 50. */
+const KINDS = ['asks_for_secrets', 'brand', 'lookalike', 'bad_link', 'many'] as const;
+export type FindingKind = (typeof KINDS)[number] | 'other';
+
+/** The kind of a code, which is the kind and a hash; the hash is nothing to read. */
+export const kindOf = (code: string): FindingKind =>
+  KINDS.find((kind) => code.startsWith(`${kind}_`)) ?? 'other';
+
+/** Each kind of these codes once, with how many different codes of it there are. */
+export function kindsOf(codes: readonly string[]): { kind: FindingKind; count: number }[] {
+  const counts = new Map<FindingKind, number>();
+  for (const code of codes) counts.set(kindOf(code), (counts.get(kindOf(code)) ?? 0) + 1);
+  return [...counts].map(([kind, count]) => ({ kind, count }));
+}
+
+/**
+ * The platform's main domain as the console can know it: the console is served at `admin.` before
+ * it (`APP_DOMAIN`). The server gives the names by its own setting; this is what staff have to type.
+ */
+export const mainDomainOf = (consoleHost: string): string => consoleHost.replace(/^admin\./, '');
+
+/** An amount in the smallest unit of its currency, in the words of the language. */
+export function money(amountMinor: number, currency: string, language: string): string {
+  const format = new Intl.NumberFormat(language, { style: 'currency', currency });
+  return format.format(amountMinor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
 }

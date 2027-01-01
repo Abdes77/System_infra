@@ -19,7 +19,7 @@ import { Field, PageState, TableBox } from '../../views/page-parts';
 import { type Read, Stale } from '../catalogue/parts';
 import { useFormat } from '../operations/format';
 import { PageLink, SiteAddress, SiteStatus } from './parts';
-import { type SiteFilters, siteKey, stopWords, typedAddress } from './words';
+import { type SiteFilters, siteHref, siteKey, stopWords, typedAddress } from './words';
 
 export interface SitesListViewProps {
   filters: SiteFilters;
@@ -245,6 +245,16 @@ function SiteRow({
             <SiteAddress hostname={freeAddress} site={site} />
           </div>
         )}
+        <div className="text-[13px] font-normal">
+          <PageLink
+            href={siteHref(site.tenantId, site.siteId)}
+            onNavigate={onNavigate}
+            // Every row has the same word: the name says of which website it is.
+            label={t('sites.openOne', { name: main ?? site.tenantName })}
+          >
+            {t('sites.open')}
+          </PageLink>
+        </div>
       </th>
       <TableCell data-label={t('sites.column.tenant')}>
         {mayTenants ? (
