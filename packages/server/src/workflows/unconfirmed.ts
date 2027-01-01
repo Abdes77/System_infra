@@ -10,12 +10,13 @@
 // may not read; nothing of them goes to the run but which addresses are left out.
 //
 // An address is left out when it is the writing address of a person of these leads and conversations
-// whom no email proved, when it is the email of a lead and marked, or when the inbox wrote it to a lead
-// whose email still has its mark and a member changed it since. Never one that a lead has as its
-// confirmed email, that a proven person of them writes from, or that the step holds itself: it is
-// written in the formula, or the formula reads nothing of the run. What somebody only wrote in a text
-// (a name, a sentence) is nobody's address here, neither for them nor against: else whoever writes to
-// the company could confirm one, or keep the mail from its own people.
+// whom no email proved, or what a website visitor of them gave as theirs in the start form of the chat;
+// when it is the email of a lead and marked, or only typed in the website chat; or when the inbox wrote
+// such a one to a lead and a member changed it since. Never one that a lead has as its confirmed email,
+// that a proven person of them writes from, or that the step holds itself: it is written in the formula,
+// or the formula reads nothing of the run. What somebody only wrote in a text (a name, a sentence) is
+// nobody's address here, neither for them nor against: else whoever writes to the company could confirm
+// one, or keep the mail from its own people.
 import type { RecordRow, RecordStore } from '@erp/records';
 import { HISTORY_LIMIT_MAX, NotFoundError } from '@erp/records';
 import { readBinding } from '../inbox/binding.ts';
@@ -99,7 +100,13 @@ export async function unconfirmedAddresses(
     const email = lead.values[fieldId];
     const key = typeof email === 'string' ? keyOf(email) : null;
     if (key !== null && asked.has(key)) {
-      const marked = await unconfirmedFields(db, store, lead, { email: fieldId });
+      const marked = await unconfirmedFields(
+        db,
+        store,
+        lead,
+        { email: fieldId },
+        { visitors: true },
+      );
       (marked.has(fieldId) ? suspect : confirmed).add(key);
     }
     const left = [...asked.keys()].filter((k) => !suspect.has(k) && !confirmed.has(k));
@@ -117,8 +124,8 @@ export async function unconfirmedAddresses(
 }
 
 /**
- * Of the keys `keys`, those a person of the leads and conversations `ids` writes from: whether one of
- * them is confirmed, and whether an email that proves its sender is being taken in from one.
+ * Of the keys `keys`, those a person of the leads and conversations `ids` writes from, or gave in the
+ * start form of the website chat, which proves nothing: whether one of them is confirmed, and whether an email that proves its sender is being taken in from one.
  */
 function peopleWith(ctx: StepContext, keys: string[], ids: string[]) {
   return ctx.job.db.read((tx) =>
@@ -137,7 +144,6 @@ function peopleWith(ctx: StepContext, keys: string[], ids: string[]) {
          join tenant.inbox_identities i on i.tenant_id = $1::uuid and i.id = k.identity_id
         where k.tenant_id = $1::uuid and k.kind = 'email' and k.source = 'channel'
           and k.value = any($2::text[])
-          and ${provenIdentitySql('i')}
           and (i.lead_id = any($3::uuid[]) or i.id in (
                  select th.identity_id from tenant.inbox_threads th
                   where th.tenant_id = $1::uuid and th.conversation_id = any($3::uuid[])))
@@ -147,7 +153,10 @@ function peopleWith(ctx: StepContext, keys: string[], ids: string[]) {
   );
 }
 
-/** Of `keys`, those the inbox wrote to the field `fieldId` of `lead`, which still has its mark. */
+/**
+ * Of `keys`, those the inbox wrote to the field `fieldId` of `lead`, when it still has its mark or only
+ * a website visitor typed them.
+ */
 async function writtenBefore(
   ctx: StepContext,
   store: Pick<RecordStore, 'history'>,
@@ -156,20 +165,28 @@ async function writtenBefore(
   keys: readonly string[],
 ): Promise<string[]> {
   const [row] = await ctx.job.db.read((tx) =>
-    tx.query<{ marked: boolean }>(`select ${markedSql('$1::uuid', '$2::uuid', '$3')} as marked`, [
-      tx.tenantId,
-      lead.id,
-      fieldId,
-    ]),
+    tx.query<{ marked: boolean; typed: string[] }>(
+      `select ${markedSql('$1::uuid', '$2::uuid', '$3')} as marked,
+              array(select k.value from tenant.inbox_identity_keys k
+                      join tenant.inbox_identities i
+                        on i.tenant_id = $1::uuid and i.id = k.identity_id and i.lead_id = $2::uuid
+                     where k.tenant_id = $1::uuid and k.lead_id = $2::uuid and k.kind = 'email'
+                       and k.value = any($4::text[]) and not ${provenIdentitySql('i')}
+                       and not exists (
+                         select 1 from tenant.inbox_identity_confirmations said
+                          where said.tenant_id = $1::uuid and said.identity_id = i.id)) as typed`,
+      [tx.tenantId, lead.id, fieldId, keys],
+    ),
   );
-  if (!row?.marked) return [];
+  const asked = row?.marked ? keys : (row?.typed ?? []);
+  if (asked.length === 0) return [];
   try {
     const { entries } = await store.history(lead.typeId, lead.id, { limit: HISTORY_LIMIT_MAX });
     const written = entries.flatMap(({ actor, changes }) => {
       const after = actor.system ? changes[fieldId]?.[1] : null;
       return typeof after === 'string' ? [keyOf(after)] : [];
     });
-    return keys.filter((key) => written.includes(key));
+    return asked.filter((key) => written.includes(key));
   } catch (error) {
     if (error instanceof NotFoundError) return [];
     throw error;

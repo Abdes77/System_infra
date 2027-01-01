@@ -16,9 +16,12 @@ import { templatesDir } from '../../../../tools/seed/templates.mjs';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox } from '../../src/inbox/binding.ts';
+import { ingestStaged } from '../../src/inbox/ingest.ts';
 import { bindLeads, type LeadMap } from '../../src/inbox/leads/binding.ts';
+import { recordConversationKeys } from '../../src/inbox/leads/match.ts';
 import { commitMark } from '../../src/inbox/leads/unconfirmed.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
+import { stageInbound } from '../../src/inbox/stage.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { testApp } from '../../src/testing.ts';
@@ -30,6 +33,13 @@ import {
   setStepRuntime,
   setTestStepRunner,
 } from '../../src/workflows/testing.ts';
+import {
+  addChannel,
+  type InboxTenant,
+  inChange,
+  jobContext,
+  testMessage,
+} from '../inbox/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
   answer,
@@ -193,6 +203,27 @@ async function leadWith(email: string, marked = true) {
     expectedVersion: made.version,
     values: { [L('email')]: email } as Values,
   });
+}
+/** A visitor of the website chat, as the inbox takes them in: `email` is what they typed into its form. */
+async function visitor(email: string | null) {
+  const tenant = { tenantId: ws.tenantId, db: ws.db } as InboxTenant;
+  const channel = await addChannel(tenant, 'widget');
+  const message = { ...testMessage({ name: 'Vera', email }), channel: 'widget' as const };
+  const { messageId } = await stageInbound(ws.db, channel, message);
+  await ingestStaged(jobContext(tenant, messageId));
+  const [row] = await asOwner((tx) =>
+    tx.query<{ talk: string; identity: string; lead: string }>(
+      `select m.conversation_id as talk, i.id as identity, i.lead_id as lead
+         from tenant.inbox_messages m
+         join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         join tenant.inbox_identities i on i.tenant_id = m.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1 and m.message_id = $2`,
+      [ws.tenantId, messageId],
+    ),
+  );
+  if (!row) throw new Error('the message is not stored');
+  return row;
 }
 /** One person of the lead writes in the conversation from `email`: `proven`, the state of a mail that proves them. */
 async function writes(
@@ -469,6 +500,81 @@ describe('an address of a lead that nobody confirmed', () => {
     expect((await runOf('named', other.id)).email).toBe('sent');
     expect(await got(boss)).toBe(1);
   }, 30_000);
+
+  it('off: what a website visitor typed is no confirmed address; on, and on an older step, it is sent to', async () => {
+    const to = address();
+    const { lead, talk } = await visitor(to);
+    expect((await inbox.get(LEAD, lead))?.values[L('email')]).toBe(to);
+    for (const [key, id] of [
+      ['off', lead],
+      ['copied', lead],
+      ['talk', talk],
+      ['writer', talk],
+    ] as const) {
+      expect(await runOf(key, id), key).toEqual({ status: 'done', email: 'unconfirmed' });
+    }
+    expect(await got(to)).toBe(0);
+    for (const key of ['on', 'before'] as const) {
+      expect(await runOf(key, lead), key).toEqual({ status: 'done', email: 'sent' });
+    }
+    expect(await got(to)).toBe(2);
+  }, 60_000);
+
+  it('off: so is one they wrote in the chat and the inbox put on the lead', async () => {
+    const to = address();
+    const { lead, identity } = await visitor(null);
+    await inChange(ws.db, (tx) =>
+      recordConversationKeys(tx, {
+        leadId: lead,
+        identityId: identity,
+        keys: [{ kind: 'email', value: to }],
+      }),
+    );
+    const row = await inbox.get(LEAD, lead);
+    await inbox.update(LEAD, lead, {
+      expectedVersion: row?.version as number,
+      values: { [L('email')]: to } as Values,
+    });
+    expect((await runOf('off', lead)).email).toBe('unconfirmed');
+    expect((await runOf('on', lead)).email).toBe('sent');
+    expect(await got(to)).toBe(1);
+    // Also once a member has put another one in its place.
+    await runJobs();
+    await changeEmail({ id: lead }, address());
+    await runJobs();
+    expect(await newest('old', lead)).toBe('unconfirmed');
+    expect(await got(to)).toBe(1);
+  }, 30_000);
+
+  it('off: it is confirmed as any other: by a mail that proves it, a merge, or a member', async () => {
+    // The same address proved itself on the lead.
+    const proven = address();
+    const one = await visitor(proven);
+    await writes(proven, newId(), one.lead, 'stored');
+    // A member's merge said who the visitor is.
+    const merged = address();
+    const two = await visitor(merged);
+    await asOwner((tx) =>
+      tx.query(
+        `insert into tenant.inbox_identity_confirmations
+           (tenant_id, suggestion_id, identity_id, from_lead_id, confirmed_by)
+         values ($1, gen_random_uuid(), $2, $3, $4)`,
+        [ws.tenantId, two.identity, two.lead, ws.members.admin.userId],
+      ),
+    );
+    // A member wrote it on the lead themselves, over another one.
+    const typed = address();
+    const three = await visitor(address());
+    await changeEmail({ id: three.lead }, typed);
+    for (const [to, { lead }] of [
+      [proven, one],
+      [merged, two],
+      [typed, three],
+    ] as const) {
+      expect((await runOf('off', lead)).email).toBe('sent');
+      expect(await got(to)).toBe(1);
+    }
+  }, 60_000);
 
   it('off: a deleted lead confirms nothing, and a lead type of before fails no run', async () => {
     const to = address();

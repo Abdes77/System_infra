@@ -14,6 +14,10 @@
 //   - an email or phone that is the address of an identity on the lead follows that identity: confirmed
 //     once it is verified (`verifiedIdentitySql`) or a member's merge confirmed it, and not confirmed
 //     while only unproven emails came from it, whoever wrote it there but a member.
+//
+// What a website visitor typed, into the start form or the chat, has no mark: the AI may act for the
+// visitor with it, in their own chat. Who acts without them asks for it (`visitors`): it is read from
+// whose key the value is, so it holds for what was taken in before too.
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { HISTORY_LIMIT_MAX, NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
 import {
@@ -54,13 +58,15 @@ export const isNameless = (value: unknown): boolean =>
 /**
  * Of the fields `asked`, those whose value on `lead` comes from an email whose sender is not confirmed
  * (the head of this file). `lead` is as `store` answered it: a field hidden from the store's caller has
- * no value there and is never named.
+ * no value there and is never named. `visitors`: also an email or phone that only a website visitor
+ * typed, whom no member confirmed and no proving channel has on this lead.
  */
 export async function unconfirmedFields(
   db: TenantDb,
   store: Pick<RecordStore, 'get' | 'history'>,
   lead: Pick<RecordRow, 'id' | 'typeId' | 'values'>,
   asked: FactFields,
+  { visitors = false }: { visitors?: boolean } = {},
 ): Promise<Set<string>> {
   const fieldIds = Object.entries(asked)
     .filter(([key, fieldId]) => {
@@ -94,17 +100,25 @@ export async function unconfirmedFields(
     const known =
       reach.length === 0
         ? []
-        : await tx.query<{ field_id: string; confirmed: boolean; proving: boolean }>(
-            `select c.field_id, bool_or(${provenIdentitySql('i')}) as proving,
+        : await tx.query<{
+            field_id: string;
+            confirmed: boolean;
+            proving: boolean;
+            typed: boolean;
+          }>(
+            `select c.field_id,
+                    bool_or(k.source = 'channel' and ${provenIdentitySql('i')}) as proving,
+                    bool_or(not ${provenIdentitySql('i')}) as typed,
                     bool_or(${verifiedIdentitySql('i')} or exists (
                       select 1 from tenant.inbox_identity_confirmations said
                        where said.tenant_id = $1::uuid and said.identity_id = i.id)) as confirmed
                from unnest($3::text[], $4::text[], $5::text[]) as c (field_id, kind, value)
                join tenant.inbox_identity_keys k
                  on k.tenant_id = $1::uuid and k.kind = c.kind and k.value = c.value
-                and k.lead_id = $2::uuid and k.source = 'channel'
+                and k.lead_id = $2::uuid
                join tenant.inbox_identities i
                  on i.tenant_id = $1::uuid and i.id = k.identity_id and i.lead_id = $2::uuid
+                and (k.source = 'channel' or $6::boolean and not ${provenIdentitySql('i')})
               group by c.field_id`,
             [
               tx.tenantId,
@@ -112,6 +126,7 @@ export async function unconfirmedFields(
               reach.map((r) => r.fieldId),
               reach.map((r) => r.kind),
               reach.map((r) => r.key),
+              visitors,
             ],
           );
     return { row: found, origins: new Map(known.map((k) => [k.field_id, k])) };
@@ -132,7 +147,8 @@ export async function unconfirmedFields(
       const origin = origins.get(fieldId);
       if (origin?.confirmed) return false;
       // An identity that proves its keys and is not verified is an address no email proved.
-      return marked.has(fieldId) || (origin?.proving && !row?.members.includes(fieldId));
+      const unproven = origin?.proving || (visitors && origin?.typed);
+      return marked.has(fieldId) || (unproven && !row?.members.includes(fieldId));
     }),
   );
   // What a member changed last is theirs. Up to the last assessment the row says it already.
