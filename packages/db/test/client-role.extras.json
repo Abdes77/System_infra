@@ -339,5 +339,6 @@
   "EXECUTE on platform_api.personal_switch",
   "EXECUTE on platform_api.hostname_hold",
   "EXECUTE on platform_api.hostname_held_by_other",
-  "EXECUTE on platform_api.hostnames_leaving"
+  "EXECUTE on platform_api.hostnames_leaving",
+  "EXECUTE on platform_api.hostnames_connected"
 ]

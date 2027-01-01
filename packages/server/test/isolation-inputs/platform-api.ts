@@ -37,6 +37,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the ends wished for older subscriptions of every tenant a region serves that are due (migration 5994): takes a region and no tenant id, answers tenant id, Stripe id, last paid day, what is to be done and a time',
   hostnames_leaving:
     'the names of its own of every workspace a region serves whose deletion waits for them (migration 2091), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
+  hostnames_connected:
+    'the connected names of its own of every workspace a region serves, closed ones included (migration 6001), for the scheduled job alone: takes a region, a place to go on from and no tenant id, answers tenant id and name',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
@@ -911,6 +913,13 @@ export const functions: PlatformInputs = {
   hostnames_leaving: {
     args: [
       { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 5 },
+    ],
+  },
+  hostnames_connected: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'uuid', value: () => null },
       { type: 'int', value: () => 5 },
     ],
   },

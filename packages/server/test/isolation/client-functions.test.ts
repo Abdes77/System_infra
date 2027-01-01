@@ -414,6 +414,8 @@ const SURFACE: Record<string, Surface> = {
   hostname_held_by_other: at('CF-8'),
   // ... and which names a deletion waits for (migration 2091): by region, for the job alone.
   hostnames_leaving: at('CF-8'),
+  // ... and which names are connected (migration 6001): by region, for the job alone.
+  hostnames_connected: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),

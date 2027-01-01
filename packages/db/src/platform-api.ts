@@ -2218,6 +2218,16 @@ function apiOver(send: Send, alone: Alone): PlatformApi {
         requestedAt: new Date(r.requested_at as string | Date),
       }));
     },
+    async hostnames_connected(region, after, limit) {
+      const found = await rows(
+        'select * from platform_api.hostnames_connected($1::text, $2::uuid, $3::integer)',
+        [region, after, limit],
+      );
+      return (found as Row[]).map((r) => ({
+        tenantId: String(r.tenant_id),
+        hostname: String(r.hostname),
+      }));
+    },
     async portal_domain_due(tenantId) {
       const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [
         tenantId,

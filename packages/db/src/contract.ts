@@ -1171,6 +1171,16 @@ export interface PlatformApi {
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**
+   * The connected names of the next `limit` workspaces after `after` (null: from the first) that have
+   * any and that the region serves, closed ones included (migration 6001), by the workspaces' ids; all
+   * names of each. `INVALID_LIMIT`.
+   */
+  hostnames_connected(
+    region: string,
+    after: string | null,
+    limit: number,
+  ): Promise<{ tenantId: string; hostname: string }[]>;
+  /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
    * (docs/design/part-14.md 3.1): nothing is written.

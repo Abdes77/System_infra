@@ -1935,8 +1935,9 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   (`platform.hostname_holds`) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
   value of `AUTH_SECRET` into `HOSTNAME_HASH_KEY` of the client project of every
   region, the same value in each, and leave it there. Without it
-  the domains of customers who left are forgotten; those connected now are noted again within an
-  hour or so, and a customer who was told a TXT record gets another value.
+  the domains of customers who left are forgotten; those connected now, closed workspaces included,
+  are noted again within an hour or so (job `domain-notes`), and a customer who was told a TXT record
+  gets another value.
 - A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
   (needs the grant `customize`). Each open page and each device follows at the next start, when the
   page is shown again, or within about 15 minutes, and wipes its copy.
