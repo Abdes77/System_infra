@@ -2,7 +2,7 @@
 
 1 January 2027, by a reviewer who did not see the work, on `350806a219` against `31f11c59c1`, which holds `main` and track TOF2.
 
-## Verdict: accepted at the second look
+## Verdict: accepted at the second look, and again at the third
 
 No MUST is open. SHOULD 6 should be repaired before the merge. What follows is the first look, which ended with "changes needed": two MUST, both small. The order of locks, the state of a company, the seats, the kinds of record and the versions hold, as far as they were looked at. "Proved" means run here; "traced" means read through the code.
 
@@ -130,3 +130,18 @@ All are taken out again, as are the two probes.
 | The kept answer has no greatest age | 1 of 8 fails |
 
 Without a fault: `no-end.test.ts` 11 and `offer-versions.test.ts` 52 pass. All faults and the probe are taken out again. Not run: everything else.
+
+## Third look
+
+The join with main `468f041ce8` (`92c259a35c`) and the repairs `94d5fe75a9`, read and compared on 1 January 2027; no test was run for it. Written down here by the lead from the reviewer's answer. **No MUST, no SHOULD, four NOTEs: accepted.**
+
+- **The join.** Outside `autobuild/` and `docs/` only `tools/contract-frozen.json` and a comment in `packages/server-admin/test/credits/tools.d.ts` were settled by hand. Nothing of either side is lost. Since the state read before, TOF2 changed nothing in the server's billing, the signup, the middleware, the limits, the staff pages of plans and offers or the client's billing and signup pages. Its one change of prices is the seller of a new price line (`packages/server-admin/src/prices/make.ts`); no code of offers names a seller. Main's new migrations (4565 to 4568, 6007) touch no function of offers.
+- **`docs/contracts/tenancy.md`.** Row by row: every line that either side added is there, none twice. This track's five rows and main's do not overlap. Both parents and the result have the hashes of the record and of the manifest.
+- **`94d5fe75a9`.** SHOULD 6 and 7 and NOTE 8 to 10 are right; the new tests would fail without the repairs.
+
+| # | Finding | What became of it |
+|---|---|---|
+| NOTE 1 | The contract line of `d8e7cd29…` in `docs/DECISIONS.md` should name this review | done |
+| NOTE 2 | `docs/RUNBOOK.md`, "Make a plan": a company on an offer without an end holds its price as one in its trial does | done |
+| NOTE 3 | `packages/server/src/sites/tell-job.ts:85` reads the plan's features, not those the offer leaves out; it only decides whether a notice also goes to the inbox | told to the chain session, for the track of websites |
+| NOTE 4 | `frozen.mjs --reviewed` has to run where the history is whole | GitHub's run |
