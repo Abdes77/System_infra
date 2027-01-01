@@ -4,7 +4,7 @@ STATUS: DONE
 
 The first of two parts of S03. The database counts a place from the moment a signup with a card gets the offer, and not only when its company is made. Part b is the server (`signup.start`, ending a person's earlier page, `terms_changed`) and KOF5; it waits for TOF1S09a and TOF2S06.
 
-Red first: packages/db/test/platform/offer-places.test.ts: 17 of 17 failed without `4242`, as a place was counted only after the payment and the two new functions did not exist.
+Red first: packages/db/test/platform/offer-places.test.ts: 17 of 17 failed without `4242` (23 after the review), as a place was counted only after the payment and the two new functions did not exist.
 
 ## What was added
 
@@ -27,9 +27,10 @@ Red first: packages/db/test/platform/offer-places.test.ts: 17 of 17 failed witho
 - **`signup_offer_mine(signup, offer)`** and not `(signup)`: a signup that was refused the offer has none stored, so the family is not known from it.
 - **`offer_places_left` has a third argument,** the address that asks: `trial_offer_resolve` knows no signup.
 - **No index of its own:** `signups_trial_offer_id_idx` of `4241` serves the count.
+- **One test of before changed:** `packages/server/test/signup/sale.test.ts`, "the last place of a code, taken twice at the same moment". It held the known limit of `docs/HUMAN_TODO.md` 1.TUI08-7, that both start. Q42.305 takes that limit away: one starts, the other is refused before any payment page. The new test asks for more than the old one.
 - **Setting another offer gives a place back** that the signup held. The brief does not name the case.
 
-Deploy: one additive migration, `4242_offer_places.sql`, before the new server. A server of before calls `signup_set_offer` as it does and then holds places too; it cannot end a person's earlier page, so whoever starts again within 100 minutes on an offer with a limit and a card goes on without the trial, as for an offer that is gone. So this part is not released without part b.
+Deploy: one additive migration, `4242_offer_places.sql`, **only in the same release as part b**, never before it. A server of before does not know that a place is held: whoever starts again on an offer with a limit and a card is shown the trial and then gets a payment page without it. Between the migration and the new server that can last some minutes; no offer with a card and a limit should be open in them.
 
 Whole run: owed, shared with the next reviewed steps.
 
@@ -44,3 +45,9 @@ signup_offer_release(signupId): boolean             // false: held none, or paid
 // Part b: end the page of each id, release it, end it once more, then signup_set_offer once more.
 // PAGE_LIFE_SECONDS + PAGE_STEP_SECONDS + 30 minutes = platform.offer_hold_time(): part b compares them in a test.
 ```
+
+For part b, from the review: every later payment page of a signup takes the place again before it is made. For whoever gives staff several versions of an offer: the lock of the family comes before the lock of a row, as the header of 4201 says.
+
+## The gate
+
+Typecheck, lint, check exit 0. `packages/db` and the contracts passed. `packages/server`, all six parts: 36,218 tests passed and one failed, the one named above, which passes as it is now. After the review's repairs: 288 files with 7,473 tests of db, signup, billing, isolation and trials passed.

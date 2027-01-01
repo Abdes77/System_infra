@@ -8,12 +8,19 @@
 --   null             it never held one
 --   to come          it holds one while it is `started`
 --   past             it holds none any more; the time is never set back to null
---   `paid`           it holds one until its company is made, whatever the time says; `provisioned` is
---                    counted in `uses`, in the same transaction
+--   `paid`           on a version with a card it holds one until its company is made, whatever the time
+--                    says, and also when it held none before (the limit came later, or the signup is
+--                    older than this file): its company will be counted. `provisioned` is counted in
+--                    `uses`, in the same transaction
+-- Only a signup on a version with a card holds a place: the company of any other uses up nothing
+-- (`provision_tenant`, 3111).
 -- Free places of a family = `max_uses` minus `uses` minus the places held, over all its versions. They
 -- are counted under the lock of the family (10 in the order of locks of 4201) by whoever takes one:
 -- `signup_set_offer`, `signup_mark_trial`, `tenant_take_offer`. `trial_offer_resolve` counts without the
 -- lock: what it answers is asked for again.
+-- The count is a statement of its own after the wait for the lock, so under read committed it sees what
+-- the one before committed. A transaction that is repeatable read or serializable would count what was
+-- true before it waited: it is answered that no place is free.
 -- An offer without `max_uses`, and one without a card, holds nothing, and `signup_set_offer` takes no lock
 -- for it.
 -- One person holds one place of a family: `signup_offer_mine` names their other signups that hold one, and
@@ -43,10 +50,12 @@ $fn$;
 
 revoke all on function platform.offer_hold_time() from public;
 
--- The free places of an offer over its versions, without those held by one signup or by the signups of one
--- address (each null: nobody is left out). Null: the offer has no limit, or there is no such family. Below
--- zero where staff set the limit under what is taken. One statement, so one moment: a signup that becomes
--- `provisioned` is counted as held or as used and never as both.
+-- The free places of an offer over its versions, without those held by one signup or by the started
+-- signups of one address (each null: nobody is left out; a paid place is nobody's to take over, so it
+-- counts for its own address too). Null: the offer has no limit, or there is no such family. Below zero
+-- where staff set the limit under what is taken. Zero in a transaction that is not read committed (see
+-- the head of this file). One statement, so one moment: a signup that becomes `provisioned` is counted
+-- as held or as used and never as both.
 create function platform.offer_places_left(
   p_family pg_catalog.uuid,
   p_without_signup pg_catalog.uuid,
@@ -57,15 +66,18 @@ stable
 security invoker
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
-  select f.max_uses - f.uses - (
-           select count(*)
-             from platform.trial_offers v
-             join platform.signups s on s.trial_offer_id = v.id
-            where v.family = p_family
-              and s.offer_held_until is not null
-              and (s.status = 'paid' or (s.status = 'started' and s.offer_held_until > now()))
-              and (p_without_signup is null or s.id <> p_without_signup)
-              and (p_without_email is null or lower(s.email) <> lower(p_without_email)))
+  select case when current_setting('transaction_isolation') in ('read committed', 'read uncommitted')
+              then f.max_uses - f.uses - (
+                     select count(*)
+                       from platform.trial_offers v
+                       join platform.signups s on s.trial_offer_id = v.id
+                      where v.family = p_family
+                        and v.card_required
+                        and (s.status = 'paid' or (s.status = 'started' and s.offer_held_until > now()))
+                        and (p_without_signup is null or s.id <> p_without_signup)
+                        and (p_without_email is null or s.status = 'paid'
+                             or lower(s.email) <> lower(p_without_email)))
+              else 0 end
     from platform.trial_offers f
    where f.family = p_family and f.max_uses is not null
    order by f.id
@@ -75,8 +87,8 @@ $fn$;
 revoke all on function platform.offer_places_left(pg_catalog.uuid, pg_catalog.uuid, pg_catalog.text)
   from public;
 
--- The offer a new signup gets (body of 4201). The places held by the address that asks are left out, so
--- that who starts again finds the offer.
+-- The offer a new signup gets (body of 4201). The places that started signups of the address that asks
+-- hold are left out, so that who starts again finds the offer.
 create or replace function platform_api.trial_offer_resolve(
   p_plan_key pg_catalog.text,
   p_code pg_catalog.text,

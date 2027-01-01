@@ -609,7 +609,7 @@ export interface PlatformApi {
   /**
    * The first active offer with a free place for the plan, in the version that is offered: the campaign of
    * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial. A place that
-   * a signup of `email` itself holds does not count as taken (migration 4242).
+   * a started signup of `email` itself holds does not count as taken (migration 4242).
    */
   trial_offer_resolve(
     planKey: string,
@@ -630,7 +630,8 @@ export interface PlatformApi {
    * Stores the offer on a started signup after checking it again (active, in time, a free place,
    * the signup's plan and, for a prospect offer, its address); an older version that is still active
    * too. Of an offer with a card and a limit the signup holds a place from then on, for as long as its
-   * payment page can be paid and 30 minutes more (migration 4242). `SIGNUP_NOT_FOUND`,
+   * payment page can be paid and 30 minutes more, and once paid until its company is made (migration
+   * 4242). Call it outside a transaction, or in one that is read committed: any other finds no place. `SIGNUP_NOT_FOUND`,
    * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`, also when `signup_offer_mine` names a signup.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
