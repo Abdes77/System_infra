@@ -20,7 +20,7 @@
   "form.preview": "This is a preview: nothing can be sent from here.",
   "form.send": "Send",
   "form.sent": "Thank you. What you wrote has been sent.",
-  "form.tooMany": "Nothing was sent: too much has come in within a short time. Go back in your browser, where what you wrote is still in the form, and try again later.",
+  "form.tooMany": "Nothing was sent: too much has come in within a short time. Go back in your browser until you see the form with what you wrote, and try again later.",
   "form.trap": "Leave this field empty",
   "frame.footer": "More pages",
   "frame.languages": "Languages",

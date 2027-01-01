@@ -3,9 +3,27 @@
   "status": "running",
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYh8PXFkFyWcaZxrzkw",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TWS8S01b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "268e5087fb0b4e3f7b5df0447f818b8c3fe19a86",
+    "issued": false,
+    "issued_at": "2027-01-01T01:44:25Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TWS8S01b": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TWS8S02": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TWS8S01a",
     "TWS8S01b",

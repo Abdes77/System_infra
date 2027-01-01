@@ -56,6 +56,7 @@ export {
 export {
   COLOR_PATTERN,
   ID_PATTERN,
+  isBlank,
   isCleanText,
   KEY_PATTERN,
   LANGUAGE_PATTERN,

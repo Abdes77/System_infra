@@ -17,6 +17,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { createSiteApp } from '../../../src/sites/app.ts';
 import {
   askAgain,
   CALLER_KEEPS,
@@ -29,6 +30,10 @@ import {
   type Ticket,
   type TicketPlace,
 } from '../../../src/sites/door/index.ts';
+import { formRoutes } from '../../../src/sites/entries/form.ts';
+import { example, onlineSite } from '../serve-support.ts';
+import { rowsOf } from '../store-support.ts';
+import { platformSql, setFeatures } from '../support.ts';
 import { newPlace, newSite } from './support.ts';
 
 export interface OpenDriver {
@@ -151,8 +156,51 @@ const sample = (rule: DoorRule): DoorDriver => ({
   },
 });
 
+/**
+ * The form of a website (TWS8): the real route in the real app, on the contact page of an example.
+ * Who sends has a name and an e-mail address beside the `message`; its entries are counted.
+ */
+const formDriver: DoorDriver = {
+  rule: DOOR_RULES.find(({ name }) => name === 'form') as DoorRule,
+  async open() {
+    const { t, siteId, versionId, host } = await onlineSite(example('consultancy'));
+    const { tenantId } = t;
+    await setFeatures(tenantId, { 'sites.forms': true });
+    const app = createSiteApp({ routes: formRoutes() });
+    return {
+      site: { tenantId, siteId, host },
+      place: { versionId, pageKey: 'contact', sectionId: 'contact-form' },
+      async send(request) {
+        const body = `${await request.text()}&name=Alva+Exempel&email=alva%40home.example.test`;
+        const { method, headers } = request;
+        return app.fetch(new Request(`https://${host}/_s/form`, { method, headers, body }));
+      },
+      async effects() {
+        const [row] = await rowsOf<{ n: number }>(
+          t,
+          `select count(*)::int as n from tenant.site_entries
+            where tenant_id = $1::uuid and site_id = $2::uuid`,
+          [tenantId, siteId],
+        );
+        return row?.n ?? 0;
+      },
+      async close() {
+        // Only its own name: others of this process may still be open.
+        await platformSql('delete from platform.site_domains where tenant_id = $1::uuid', [
+          tenantId,
+        ]);
+        await purgeTenant(tenantId);
+      },
+    };
+  },
+};
+
 /** Every driver, the samples first. */
-export const DRIVERS: readonly DoorDriver[] = [sample(sampleDoor), sample(sampleCaller)];
+export const DRIVERS: readonly DoorDriver[] = [
+  sample(sampleDoor),
+  sample(sampleCaller),
+  formDriver,
+];
 
 /** The lines of the door's own lists and those of the samples, for the tickets of a test. */
 export function driverLists(): Pick<DoorDeps, 'rules' | 'keeps'> {

@@ -165,7 +165,8 @@ describe('the ordinary form', () => {
       ['name', 'text', 'name', true],
       ['email', 'email', 'email', false],
       ['phone', 'tel', 'tel', false],
-      ['message', undefined, 'off', false],
+      // Not `off`: a browser that goes back to the form would show it without the message.
+      ['message', undefined, undefined, false],
     ]);
     expect(FORM_REQUIRED).toEqual(['name']);
     const [either] = all('fieldset', section);

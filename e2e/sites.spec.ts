@@ -13,8 +13,8 @@ import { type ApiSession, api, apiSignIn, siteHost, tenantHost, unique } from '.
 
 const TENANT = 'fjord';
 const HOST = tenantHost(TENANT);
-/** The two of the websites, and the uploads a picture comes from. */
-const FEATURES = ['sites.core', 'sites.edit', 'files.attachments'] as const;
+/** Those of the websites, and the uploads a picture comes from. */
+const FEATURES = ['sites.core', 'sites.edit', 'sites.forms', 'files.attachments'] as const;
 
 /** The longest each change takes to be seen, with five seconds for a slow machine. */
 const SITE_MS = 15_000;

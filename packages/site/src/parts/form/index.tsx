@@ -203,7 +203,8 @@ function Field(props: {
         )}
       </label>
       {field === 'message' ? (
-        <textarea {...common} rows={6} autoComplete="off" />
+        // No `autoComplete="off"`: a browser that goes back to the form would show it without this text.
+        <textarea {...common} rows={6} />
       ) : (
         <input {...common} {...LOOKS[field]} />
       )}

@@ -20,7 +20,7 @@
   "form.preview": "Det här är en förhandsvisning: inget kan skickas härifrån.",
   "form.send": "Skicka",
   "form.sent": "Tack. Det du skrev har skickats.",
-  "form.tooMany": "Inget skickades: för mycket har kommit in på kort tid. Gå tillbaka i webbläsaren, där det du skrev finns kvar i formuläret, och försök igen senare.",
+  "form.tooMany": "Inget skickades: för mycket har kommit in på kort tid. Gå tillbaka i webbläsaren tills du ser formuläret med det du skrev, och försök igen senare.",
   "form.trap": "Lämna fältet tomt",
   "frame.footer": "Fler sidor",
   "frame.languages": "Språk",
