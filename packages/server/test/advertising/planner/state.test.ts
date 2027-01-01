@@ -4,6 +4,7 @@
 import {
   type Actor,
   commitChange,
+  ForbiddenError,
   getTenantDb,
   type Json,
   type JsonObject,
@@ -29,8 +30,9 @@ import {
 } from '../../../src/advertising/planner/state.ts';
 
 const NOW = '2026-12-10T08:00:00.000Z';
-const userId = newId();
-const actor: Actor = { userId, staffId: null, requestId: 'planner-state-test' };
+const staffId = newId();
+/** Staff act without a user of the tenant. */
+const actor: Actor = { userId: null, staffId, requestId: 'planner-state-test' };
 const DEFAULTS: PlannerState = {
   ...{ values: {}, media: [], version: 0, setBy: null },
   ...{ pending: [], last: {}, claims: {}, refreshed: [] },
@@ -53,25 +55,64 @@ const patch = (db: TenantDb, change: (old: PlannerState) => PlannerPatch) =>
     events: () => [{ topic: 'plannertest.noise', payload: {} }],
   });
 
+/** What this tenant's rows hold; `from` ends where its condition may stand. */
+const storedOf = (db: TenantDb, from: string) =>
+  withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
+    const found = await c.query(`${from} where tenant_id = $1::uuid`, [db.tenantId]);
+    await c.query('commit');
+    return found;
+  });
+const auditOf = (db: TenantDb) =>
+  storedOf(
+    db,
+    `select action, object_id, detail from (
+       select tenant_id, action, object_id, detail from tenant.audit_log
+       union all select tenant_id, action, object_id, detail from tenant.audit_log_v2) a`,
+  );
+
 describe('saveStaffValues', () => {
   it('stores values, media, who and the next version', async () => {
     const db = await newDb();
     expect(await readPlannerState(db)).toEqual(DEFAULTS);
     const media = [{ fileId: newId(), use: 'logo' }];
     expect(await save(db, 0, { radius: 10 }, media)).toEqual({ version: 1 });
-    const first = { ...DEFAULTS, values: { radius: 10 }, media, version: 1, setBy: userId };
+    const first = { ...DEFAULTS, values: { radius: 10 }, media, version: 1, setBy: staffId };
     expect(await readPlannerState(db)).toEqual(first);
     expect(await save(db, 1, { radius: 20 })).toEqual({ version: 2 });
     const second = { ...first, values: { radius: 20 }, media: [], version: 2 };
     expect(await readPlannerState(db)).toEqual(second);
   });
 
-  it('names the staff member, who acts without a user of the tenant', async () => {
+  it('names the staff member, also one who acts as a user of the tenant', async () => {
     const db = await newDb();
-    const staff: Actor = { userId: null, staffId: newId(), requestId: 'planner-state-test' };
     const input = { values: { radius: 10 }, media: [], expectedVersion: 0, now: NOW };
-    expect(await saveStaffValues(db, staff, input)).toEqual({ version: 1 });
-    expect((await readPlannerState(db)).setBy).toBe(staff.staffId);
+    const both: Actor = { ...actor, userId: newId() };
+    expect(await saveStaffValues(db, both, input)).toEqual({ version: 1 });
+    expect((await readPlannerState(db)).setBy).toBe(staffId);
+  });
+
+  it.each([
+    ['a user of the tenant', newId()],
+    ['nobody', null],
+  ])('refuses %s and writes nothing, no row and no audit row either', async (_who, userId) => {
+    const db = await newDb();
+    let isAsked = false;
+    const saving = saveStaffValues(
+      db,
+      { ...actor, userId, staffId: null },
+      {
+        ...{ values: { radius: 10 }, media: [], expectedVersion: 0, now: NOW },
+        also: async () => {
+          isAsked = true;
+        },
+      },
+    );
+    await expect(saving).rejects.toThrow(ForbiddenError);
+    expect(isAsked).toBe(false);
+    expect(await storedOf(db, 'select version from tenant.ads_planner_state')).toEqual([]);
+    expect(await auditOf(db)).toEqual([]);
   });
 
   it('refuses a stale version and writes nothing, no audit row either', async () => {
@@ -82,21 +123,8 @@ describe('saveStaffValues', () => {
     expect(await save(db, 0, { a: 2 })).toBe('stale_version');
     expect(await save(db, 2, { a: 2 })).toBe('stale_version');
     expect(await readPlannerState(db)).toEqual(before);
-    const rows = await withConn('migrator', 'tenant', async (c) => {
-      await c.query('begin');
-      await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
-      const found = await c.query(
-        `select action, object_id, detail from (
-           select tenant_id, action, object_id, detail from tenant.audit_log
-           union all select tenant_id, action, object_id, detail from tenant.audit_log_v2) a
-          where tenant_id = $1::uuid`,
-        [db.tenantId],
-      );
-      await c.query('commit');
-      return found;
-    });
     const row = { action: 'advertising.planner.values', object_id: db.tenantId };
-    expect(rows).toEqual([{ ...row, detail: { version: 1 } }]);
+    expect(await auditOf(db)).toEqual([{ ...row, detail: { version: 1 } }]);
   });
 
   it.each([0, 1])('two saves at once from version %i: one wins', async (version) => {

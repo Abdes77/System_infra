@@ -11,6 +11,7 @@
 import {
   type Actor,
   commitChange,
+  ForbiddenError,
   type Json,
   type JsonObject,
   type TenantDb,
@@ -37,7 +38,7 @@ export interface PlannerState {
   values: JsonObject;
   media: Json[];
   version: number;
-  /** The staff member who saved last, or the user of the tenant. */
+  /** The id of the staff member who saved last; never a user of the tenant. */
   setBy: string | null;
   pending: Json[];
   last: JsonObject;
@@ -234,12 +235,17 @@ export interface StaffValues {
   also?: (tx: TenantWriteTx, state: PlannerState) => Promise<void>;
 }
 
-/** Stores what staff set, when it is still what they saw; `set_by` is who the actor is. */
-export function saveStaffValues(
+/**
+ * Stores what staff set, when it is still what they saw; `set_by` is the staff id of the actor. An
+ * actor without one is refused: an export of the tenant calls whoever stands there `staff`.
+ */
+export async function saveStaffValues(
   db: TenantDb,
   actor: Actor,
   input: StaffValues,
 ): Promise<{ version: number } | 'stale_version'> {
+  const { staffId } = actor;
+  if (!staffId) throw new ForbiddenError('only staff set the values of the planner');
   instant(input.now);
   return plannerChange<{ version: number }, 'stale_version'>(db, actor, {
     action: 'advertising.planner.values',
@@ -259,8 +265,7 @@ export function saveStaffValues(
       const state = await update(tx, {
         values: ['jsonb', values],
         media: ['jsonb', media],
-        // Staff act without a user of the tenant.
-        set_by: ['uuid', actor.staffId ?? actor.userId],
+        set_by: ['uuid', staffId],
         version: ['int', old.version + 1],
       });
       await input.also?.(tx, state);
