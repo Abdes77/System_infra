@@ -1193,6 +1193,24 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return Number((r as Row).ended);
     },
+    async signin_handoff_from(handoffId, token) {
+      const r = await first(
+        'select platform_api.signin_handoff_from($1::uuid, $2::text) as linked',
+        [handoffId, token],
+      );
+      return (r as Row).linked === true;
+    },
+    async signin_sign_out(token) {
+      const r = await first('select platform_api.signin_sign_out($1::text) as ended', [token]);
+      return Number((r as Row).ended);
+    },
+    async signin_browser_join(token, browserId) {
+      const r = await first(
+        'select platform_api.signin_browser_join($1::text, $2::uuid) as browser',
+        [token, browserId],
+      );
+      return ((r as Row).browser as string | null) ?? null;
+    },
     async signin_handoff_create(userId, tenantId, proof) {
       const r = (await first(
         `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
@@ -1955,6 +1973,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
         hostname,
       ]);
+    },
+    async hostname_hold(tenantId, nameHash, asOf) {
+      const r = await first(
+        'select platform_api.hostname_hold($1::uuid, $2::text, $3::timestamptz) as held',
+        [tenantId, nameHash, asOf?.toISOString() ?? null],
+      );
+      return (r as Row).held === true;
+    },
+    async hostname_held_by_other(tenantId, nameHash) {
+      const r = await first(
+        'select platform_api.hostname_held_by_other($1::uuid, $2::text) as held',
+        [tenantId, nameHash],
+      );
+      return (r as Row).held === true;
     },
     async portal_domain_due(tenantId) {
       const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [

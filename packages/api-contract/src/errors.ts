@@ -48,6 +48,8 @@ export const conflictDataSchema = z.object({
   current: recordRowSchema.optional(),
   fields: z.array(z.string()).optional(),
   reason: z.string().optional(),
+  /** With reason `hostname_proof`: the DNS record that proves a name held by another before. */
+  record: z.object({ type: z.literal('TXT'), name: z.string(), value: z.string() }).optional(),
 });
 /** `REFRESH_REQUIRED`: the oldest client build the server still accepts. */
 export const refreshRequiredDataSchema = z.object({ minBuild: z.string() });

@@ -61,6 +61,7 @@ export type DomainSurface = {
 /** The keys (under `errors`) for what the API refused with, on every surface. */
 export const DOMAIN_PROBLEMS = {
   'CONFLICT:hostname_taken': 'taken',
+  'CONFLICT:hostname_proof': 'proof',
   NOT_FOUND: 'notFound',
   FORBIDDEN: 'forbidden',
   'VALIDATION:invalid': 'invalid',
@@ -90,8 +91,14 @@ type Notice =
 /** The texts of a surface, by their key under its prefix. */
 type Say = (key: string, values?: Record<string, unknown>) => string;
 
-function RecordTable({ domain, t }: { domain: Domain; t: Say }) {
-  if (!domain.record) return <p className="text-sm">{t('noRecord')}</p>;
+/** The record a refused request asks for first (`CONFLICT` `hostname_proof`); null for any other. */
+function proofOf(error: unknown): Domain['record'] {
+  const data = (error as { data?: { reason?: unknown; record?: Domain['record'] } } | null)?.data;
+  return data?.reason === 'hostname_proof' ? (data.record ?? null) : null;
+}
+
+function RecordTable({ record, t }: { record: Domain['record']; t: Say }) {
+  if (!record) return <p className="text-sm">{t('noRecord')}</p>;
   return (
     <div className="flex flex-col gap-1">
       <p className="text-sm font-medium">{t('recordHeading')}</p>
@@ -105,18 +112,18 @@ function RecordTable({ domain, t }: { domain: Domain; t: Say }) {
         </TableHeader>
         <TableBody>
           <TableRow>
-            <TableCell data-slot="record-type">{domain.record.type}</TableCell>
+            <TableCell data-slot="record-type">{record.type}</TableCell>
             <TableCell
               data-slot="record-name"
               className="break-all font-mono text-xs max-sm:whitespace-normal"
             >
-              {domain.record.name}
+              {record.name}
             </TableCell>
             <TableCell
               data-slot="record-value"
               className="break-all font-mono text-xs max-sm:whitespace-normal"
             >
-              {domain.record.value}
+              {record.value}
             </TableCell>
           </TableRow>
         </TableBody>
@@ -298,7 +305,7 @@ export function domainPage(surface: DomainSurface) {
               <p className="text-sm break-all">
                 <bdi dir="ltr">{d.hostname}</bdi>
               </p>
-              <RecordTable domain={d} t={t} />
+              <RecordTable record={d.record} t={t} />
             </div>
           ))}
       </div>
@@ -333,6 +340,11 @@ export function domainPage(surface: DomainSurface) {
                   : t(`errors.${problemKey(notice.error, notice.call, surface)}`)}
               </AlertDescription>
             </Alert>
+          ) : null}
+          {notice?.kind === 'error' && proofOf(notice.error) ? (
+            <div className="mt-3" data-slot="domain-proof">
+              <RecordTable record={proofOf(notice.error)} t={t} />
+            </div>
           ) : null}
           {notice && notice.kind !== 'error' ? (
             <p role="status" className="text-sm">

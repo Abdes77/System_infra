@@ -3289,7 +3289,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `webhooks` (feature `webhooks.core`, grant `manageMembers`) | `events`, `list`, `create`, `update`, `rotateSecret`, `remove`, `test`, `deliveries`, `redeliver`, `resume` (track T09E, design part 9, 4.3, `packages/server/src/webhooks/store.ts`: `create`, `resume`, and `update` of the address, events, types or `status: 'active'` need all rights of the endpoint's role in the published configuration, else `run_as_exceeds`; `create`, `update`, `rotateSecret` and `resume` ask `manageMembers` again in the write's transaction; a support session gets `FORBIDDEN` on `create`, `update`, `rotateSecret` and `resume`; `create`, `rotateSecret`, `resume`, and `update` of `url` or `status` need a fresh sign-in; the secret is answered by `create` and `rotateSecret` only; `deliveries` names a record only to a caller whose store returns it; at most 10 test events per endpoint per hour) |
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
-| `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
+| `portalDomains` (feature `core`, grant `customize`) | `list`, `remove` (also without `portal.domains`, so that a workspace that lost it can see and give back its names; keeper's repairs 19) |
+| `portalDomains` (feature `portal.domains`, grant `customize`) | `request`, `verify` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
 | `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
 | `limits` (grant `manageMembers`) | `status` |
@@ -3482,8 +3483,11 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 - Sign-in from the browser: `POST /api/auth/email-otp/send-verification-otp` emails a six-digit
   code (the fake inbox `FAKE_INBOX_DIR` when `RESEND_API_KEY` is unset), `POST
   /api/auth/sign-in/email-otp` sets the session cookie of that host; the client's `/login`
-  page does both, and `POST /api/auth/sign-out` ends the session (never refused for a count; a page goes on
-  only after its `200`, `@erp/ui/sign-out`).
+  page does both, and `POST /api/auth/sign-out` ends the sign-in of that browser: the
+  session at `app.<domain>` and every workspace opened from it (`auth.session.browser_id`,
+  `signin_sign_out`, migration `platform/1291`; a later sign-in there joins it by the cookie
+  `erp.browser`, `auth/signin-browser.ts`; never refused for a count; a page goes on only after its
+  `200`, `@erp/ui/sign-out`).
 - Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
   its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
   backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in
@@ -9511,7 +9515,7 @@ The hosting mock keeps one set of names per project and refuses a name the other
 rows with `record: null`, and the job records nothing.
 
 **Procedures.** `portalDomains.list`, `.request`, `.verify` and `.remove` (`packages/server/src/procedures/portal-domains.ts`),
-feature `portal.domains` (new key, starts off), grant `customize`. The workspace's and the portal's names share
+feature `portal.domains` (new key, starts off; `.list` and `.remove` are `core`), grant `customize`. The workspace's and the portal's names share
 one implementation, `packages/server/src/custom-domains.ts`, driven by a `DomainSurface` (`WORKSPACE_DOMAINS`,
 `PORTAL_DOMAINS`). Audit actions `portal.domain.request`, `.activate`, `.removed`, `.expire`, `.warn`,
 `.deactivate` (object kind `portal_domain`).
@@ -9522,13 +9526,19 @@ and the 48-hour deactivation (`endPortalSessions`, reason `expired` or `deactiva
 activation deletes the sessions left on the name in its own `commitChange` (detail `sessionsEnded`).
 
 **The job.** `domain-recheck` has a portal path beside the workspace path (`DomainJobPath`), run after it with
-its own count of 5 names per call. Only tenants whose runtime features hold `portal.domains` are asked for
-`portal_domain_due`; a tenant without the key keeps its rows untouched until it has the key again. Rules as
-for workspaces: a pending name expires after 7 days, an active name is checked hourly, a failure of 60 minutes
+its own count of 5 names per call, for every tenant; only the activation of a pending name asks for
+`portal.domains`, so a name ends whatever the features are. Rules as for workspaces: a pending name expires after 7 days, an active name is checked hourly, a failure of 60 minutes
 or more is warned, 48 hours of failing deactivates it; an error of the hosting records nothing. The warnings
 reuse the topics `domains.expired`, `domains.failing`, `domains.deactivated` with `scope: 'portal'` and the
 same three outbox handlers; the email says "portal address" (`portalDomain*` texts of `en.json`). A handler
 throws on any other scope.
+
+**A name that changes hands** (workspace and portal names). `packages/server/src/domain-proof.ts`: from its
+activation on a name counts as held; `platform.hostname_holds` (migration `2090`) has a keyed hash of it, the
+last holder and the time, through `platform_api.hostname_hold` and `hostname_held_by_other` (`erp_client` only).
+`requestDomainOn` refuses another workspace with `DomainProofError` (`CONFLICT` `hostname_proof` and the TXT
+`record`) until the record stands, and `verifyDomainOn` asks again. A request that fails takes the name off the
+hosting before its row; a pending row whose name the hosting does not give up stays for the job.
 
 **Tenant deletion and export.** The export lists `platform/portal_domains.jsonl` (`PLATFORM_TABLES`);
 deletion removes the tenant's rows before `platform.tenants`; a restore keeps the table (`RESTORE_OUTSIDE`,

@@ -79,7 +79,7 @@ const givenUp = (signal: AbortSignal | undefined): boolean =>
   signal?.aborted === true && (signal.reason as { name?: unknown } | null)?.name !== 'TimeoutError';
 
 /** The data of an API error, when it has some. */
-function errorData(error: unknown): Record<string, unknown> {
+export function errorData(error: unknown): Record<string, unknown> {
   const data = (error as { data?: unknown } | null)?.data;
   return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {};
 }

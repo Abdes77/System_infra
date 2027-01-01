@@ -81,6 +81,7 @@ const PAGES: Page[] = [
     texts: en.shell.domain.errors,
     cases: [
       ['CONFLICT:hostname_taken', 'taken'],
+      ['CONFLICT:hostname_proof', 'proof'],
       ['CONFLICT', 'generic'],
       ['CONFLICT:other', 'generic'],
       ['NOT_FOUND', 'notFound'],
