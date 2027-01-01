@@ -298,12 +298,15 @@ export interface FieldsCascadingInput {
   below: FieldsFilledInput['below'];
 }
 
-/** The links of a schema that delete their record along: by field id, on which type and to which. */
+/**
+ * By field id, on which type a link that deletes its record along stands and to which it leads; an
+ * empty text for any other field, so that one that is not there is told from it.
+ */
 const cascadesOf = (schema: SchemaView): Map<string, string> =>
   new Map(
     schema.types.flatMap((t) =>
-      t.fields.flatMap((f) =>
-        f.onDelete === 'cascade' ? [[f.id, `${t.id} ${f.targetTypeId}`] as const] : [],
+      t.fields.map(
+        (f) => [f.id, f.onDelete === 'cascade' ? `${t.id} ${f.targetTypeId}` : ''] as const,
       ),
     ),
   );
@@ -331,7 +334,7 @@ export function fieldsCascading({
   const found: { typeId: string; issue: ValidationIssue }[] = [];
   let templates: { was: Map<string, string>; now: Map<string, string> } | undefined;
   for (const [id, link] of cascadesOf(next)) {
-    if (was.get(id) === link) continue;
+    if (link === '' || was.get(id) === link) continue;
     const typeId = link.slice(0, link.indexOf(' '));
     const own = Object.hasOwn(policy.types, typeId) ? policy.types[typeId] : policy.all;
     if (everyRecord(own?.read) && everyRecord(own?.delete)) continue;

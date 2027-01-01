@@ -120,6 +120,9 @@ describe('a link that comes to delete its record along', () => {
     expect(judged(null, along, policy, at(along, along))).toEqual(refused);
     expect(judged(clear, along, policy, at(along, along))).toEqual(refused);
     expect(judged(clear, along, policy, at(clear, clear))).toEqual(refused);
+    // Taken out while the template's own did not delete along, back with a version that does.
+    expect(judged(null, along, policy, at(clear, along))).toEqual(refused);
+    expect(judged(clear, along, policy, at(null, along))).toEqual(refused);
   });
 
   describe('on a record type that holds nothing of anybody else', () => {

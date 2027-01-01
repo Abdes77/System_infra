@@ -734,6 +734,22 @@ describe('a role whose condition names a field with another formula', () => {
       expect(change({ [T1]: READ }, updates, own, via('update'))).toEqual(refused(S));
     });
 
+    it('a tag or a named action called `via` is no link', () => {
+      const named = {
+        [T1]: {
+          read: when(REGION),
+          tags: { via: 'hidden', when: 'hidden' },
+          actions: { via: { allow: true }, approve: { allow: true } },
+        },
+      };
+      const all = {
+        rules: { [T1]: { ...ALL, actions: named[T1]?.actions }, [T2]: READ },
+      };
+      expect(change(named, { [T1]: READ }, all)).toEqual([]);
+      const ones = { rules: { [T1]: all.rules[T1] } };
+      expect(change(named, { [T1]: { read: when(INPUT) } }, ones)).toEqual(refused(S));
+    });
+
     it('a role that arrives for other people counts whole', () => {
       const at2 = (audience: string | undefined) =>
         world(own, {

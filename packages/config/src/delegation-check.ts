@@ -138,8 +138,11 @@ type LinkedTypes = Record<(typeof LINKED_ACTIONS)[number], Set<string>>;
 const asksUpdate = (rules: readonly unknown[]): Set<string> =>
   new Set(
     rules.flatMap((rule) => {
-      const { via } = (rule ?? {}) as { via?: readonly { field: string; action?: string }[] };
-      return (via ?? []).flatMap((b) => (b.action === 'update' ? [b.field] : []));
+      const { via } = (rule ?? {}) as { via?: unknown };
+      if (!Array.isArray(via)) return [];
+      return (via as { field: string; action?: string }[]).flatMap((b) =>
+        b.action === 'update' ? [b.field] : [],
+      );
     }),
   );
 
@@ -206,9 +209,13 @@ function changedConditions(
   const rules = after.objects.flatMap((o) =>
     o.kind === 'role' ? Object.entries(o.body.rules) : [],
   );
-  const actions = rules.flatMap(([, rule]) => [
-    ...Object.values(rule),
-    ...Object.values(rule.actions ?? {}),
+  // The action rules only: a tag or a named action may be called `when` or `via` as well.
+  const actions = rules.flatMap(([, { read, create, update, delete: remove, actions: named }]) => [
+    read,
+    create,
+    update,
+    remove,
+    ...Object.values(named ?? {}),
   ]);
   const conditioned = actions.some(hasCondition);
   // Most writes: no role has a condition, and neither schema is built for this.
