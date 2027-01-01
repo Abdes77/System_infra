@@ -52,9 +52,25 @@ Existing code: none was searched for; the offers, the state and the meter are th
 
 **The triggers of the meter stay.** The brief asked for two cases first, and to change the triggers only if one is red. Both are green without a change: on an insert the trigger compares a missing old row with the new one, finds a difference each time and notes the company, so the row of the month is closed when the workspace is made.
 
-## Runs, all on the final code
+## Runs
 
-RUNS_TABLE
+**The gate**, whole, on the pushed commit `16fe832ac92ddba3a833cf9c7926e4249387f88a`; every part exit 0. After it only `autobuild/reports` changed (`git diff --name-only 16fe832ac9`), and `main` was not merged in between (order 1454).
+
+| Part | Test files | Tests |
+|---|---|---|
+| `tof1-gate.mjs 1/6` | 338 passed | 7 skipped (345) | 7458 passed | 22 skipped (7480) |
+| `tof1-gate.mjs 2/6` | 346 passed | 7 skipped (353) | 8968 passed | 13 skipped (8981) |
+| `tof1-gate.mjs 3/6` | 347 passed | 5 skipped (352) | 9090 passed | 6 skipped (9096) |
+| `tof1-gate.mjs 4/6` | 347 passed | 6 skipped (353) | 9428 passed | 11 skipped (9439) |
+| `tof1-gate.mjs 5/6` | 345 passed | 8 skipped (353) | 11546 passed | 16 skipped (11562) |
+| `tof1-gate.mjs 6/6` | 346 passed | 7 skipped (353) | 8685 passed | 12 skipped (8697) |
+| `pnpm test packages/jobs/ packages/config/ packages/runtime/ apps/ tools/seed/` | 558 passed | 1 skipped (559) | 13921 passed | 3 skipped (13924) |
+
+An earlier gate on `cfbb567d4c` passed in six parts and had one red test in part 3 (1 of 9,096): `write-path/exports.test.ts` wants each export of `@erp/db` listed with its reason, and `offerInForce` was missing there. The entry was added, and as a file of code had changed, the whole gate was run again.
+
+- **Typecheck, lint and the checks** (`node tools/verify.mjs --only typecheck`, `lint`, `check`): exit 0 each, run again after the gate with the reports as they are now.
+- **In a browser:** `e2e/signup-trial.spec.ts`, `e2e/signup.spec.ts` and a walk made for this once (see "Not done"): 6 passed. That was before the two commits after `cfbb567d4c`, which changed no code of a page or a server.
+- **On the way:** the sets for the seats, the billing stages, the signup and the database, each green on the code of that moment; the gate holds all of them.
 
 ## Done when
 
@@ -97,7 +113,10 @@ For TOF1S09ab: `billing_state` and `tenant_offer_kinds` answer an offer without 
 
 ## Not done
 
-NOT_DONE
+- The whole `pnpm verify` and the whole run on GitHub were not run here; the run on GitHub is owed until TOF1S09c (above).
+- The width of 360 px is held by no test that stays. A walk through the signup on an offer without an end, up to the workspace, at 360 px and in both directions, found no page wider than the screen. It was made for this once and is not in the repository, because component tests here have no layout. TOF1S09c has the browser test.
+- `kindsKey` is TOF1S09ab's.
+- Two sentences of `docs/ARCHITECTURE.md` are behind (`applyTrial`, `offer_get`); TOF1S09b puts them right.
 
 ## Closing block
 
