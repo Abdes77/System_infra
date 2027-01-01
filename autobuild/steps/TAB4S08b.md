@@ -28,7 +28,7 @@
 - `Changed after the required review: <files, or none>` is in the report
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0
 - the time of the kills run is in the report (`Seconds:`)
-- the three phases and one full `pnpm verify` exit 0, not beside a KPI
+- the three phases exit 0, and the tests of the packages in the gate (order 1263: no whole `pnpm verify` at this step), not beside a KPI
 
 ## For the reviewer
 
@@ -48,8 +48,16 @@ These commands and no others, from the repository root, in this order:
 - `node autobuild/steps/tab4-checks.mjs tests --attacks '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,5t,6t,9t,11t' --count '2:packages/server-admin/test/experiments/propose/marks.test.ts' packages/server-admin/test/experiments/propose packages/server/test/experiments/propose packages/db/test/experiment-proposals-tables.test.ts`
 - `pnpm kpi:k1 --gate`
 - `pnpm kpi:k2 --gate`
+- `pnpm test packages/server --shard=1/6`
+- `pnpm test packages/server --shard=2/6`
+- `pnpm test packages/server --shard=3/6`
+- `pnpm test packages/server --shard=4/6`
+- `pnpm test packages/server --shard=5/6`
+- `pnpm test packages/server --shard=6/6`
+- `pnpm test packages/server-admin --shard=1/2`
+- `pnpm test packages/server-admin --shard=2/2`
+- `pnpm test apps packages/experiment-rules packages/api-contract-admin`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`
-- `node autobuild/steps/tab4-checks.mjs verified TAB4S08b`
 - `node autobuild/steps/tab4-checks.mjs report TAB4S08b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Seconds:' 'Changed after the required review:'`

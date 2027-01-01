@@ -101,3 +101,11 @@ Two pairs own different files (TAB4S02a with S03a; S03b with S02b, S05a, S05b, S
 ## 11. The full verify of a building step
 
 The builder ends with `Verify: runs, the session records its end here` (TAB4-common.md). Before the gate: start `bash autobuild/steps/tab4-verify.sh start <step>` and wait in **one** background command until the log has `VERIFY-END` (about 90 minutes; not across midnight UTC when it can be helped: `sealed-path.test.ts` 5b fails then). Exit 0: write `Verify: exit 0 in <n> s` in that line of the report, then `gate`. Red: give the failing part of the log to the same builder. Change nothing under autobuild/steps while a step is issued: its files are protected, and the gate counts it as a failed attempt (TAB4M2, attempt 1) and deletes the report. `autobuild/HANDOVER_TAB4.md` is the session's too, and is written only while paused between steps.
+
+## 12. Steps built ahead (chain F's session, 31 December 2026)
+
+`needs TAB2 TAB3` answers when TAB3 is in `main` (bundle 23). TAB3's run is archived, and the check is not changed (order 1197). Until then the run stays paused and nothing is issued by `ab.mjs`:
+
+1. Each step from TAB4M3 on is built by an agent started by hand with the words of the brief, committed as `<step>: build (ahead)`, reviewed by another agent, committed as `<step>: review (ahead)`, and pushed. Every command of its gate but `needs` runs and is written in its report.
+2. When bundle 23 is in `main`: `main` is merged once, and the steps are issued and closed in their order, each by its whole gate on the merged tree.
+3. The order of whole verifies is order 1263: plan.json, `notes.gates_1263`.

@@ -36,6 +36,7 @@
     "TAB4S04a",
     "TAB4S04b",
     "TAB4S05c",
+    "TAB4S05e",
     "TAB4S07b",
     "TAB4S07c",
     "TAB4S08a",
@@ -68,7 +69,8 @@
   "fable": "Fable is not among the models, so no attempt, retry or third review reaches it. The one required review (COORDINATION.md section 13) is that of TAB4S07b; tab4-checks.mjs fable on|skip|off sets its model.",
   "gates": "CHAIN_C.md difference 8: a step's own checks, three phases of tools/verify.mjs and the record of one full pnpm verify by its builder (tab4-verify.sh, ended after 2,700 s). No full run for TAB4S01 and TAB4S03b (only tests; the next building step's run covers them) and TAB4S09b (only documents). TAB4S09a's gate reads what its builder measured on exactly that code instead of measuring twice.",
   "acceptance_suite": "none is added (order 461).",
-  "before_TAB4S03d": "No waiting: chain E agreed to order 564 on three conditions (order 569), which are in the brief."
+  "before_TAB4S03d": "No waiting: chain E agreed to order 564 on three conditions (order 569), which are in the brief.",
+  "gates_1263": "Order 1263 of the owner (31 December 2026): the whole verify at TAB4M3, S05c, S07c and S09a; the gates of S04a, S04b, S05e, S07b, S08a and S08b run all tests of the packages they touch and of those that use them instead, in parts of at most about 10 minutes."
  },
  "requirements": {
   "Q43.401": "A kind says how the AI may propose for it: about, subjects, facts, shape, prepare; for a tenant kind only that tenant's own things, for a platform kind only numbers and contents of versions",
@@ -1300,6 +1302,15 @@
      "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'the proposal is asked before the first write of a start'",
      "timeout_s": 60
     },
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=1/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=2/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=3/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=4/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=5/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=6/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=1/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=2/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps packages/experiment-rules packages/api-contract-admin",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -1311,10 +1322,6 @@
     {
      "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S04a",
-     "timeout_s": 300
     },
     {
      "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S04a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
@@ -1379,6 +1386,15 @@
      "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'without a value the AI gives the new version 20 %'",
      "timeout_s": 60
     },
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=1/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=2/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=3/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=4/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=5/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=6/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=1/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=2/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps packages/experiment-rules packages/api-contract-admin",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -1390,10 +1406,6 @@
     {
      "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S04b",
-     "timeout_s": 300
     },
     {
      "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S04b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
@@ -1518,6 +1530,67 @@
    "skip_verify": true
   },
   {
+   "id": "TAB4S05e",
+   "title": "The end of a watch: one rule for every caller and every look",
+   "milestone": "C",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Guard code of both homes (when a watched winner ends, and who may say so), under locks and in the tick: opus at high with an independent review; read again in Review F at TAB4S07b.",
+   "depends_on": [
+    "TAB4S05c"
+   ],
+   "covers": [
+    "Q43.403"
+   ],
+   "checks": [
+    "node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests packages/server-admin/test/experiments packages/server-admin/test/fleet packages/server/test/experiments packages/server/test/isolation",
+    "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'a watched winner ends by one rule, whoever asks'",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=1/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=2/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=3/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=4/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=5/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=6/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=1/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=2/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps packages/experiment-rules packages/api-contract-admin",
+    "node tools/verify.mjs --only typecheck",
+    "node tools/verify.mjs --only lint",
+    "node tools/verify.mjs --only check",
+    "node autobuild/steps/tab4-checks.mjs report TAB4S05e 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Changed cases:'"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql",
+    "packages/db/migrations/platform/4332_experiment_proposals_checks.sql",
+    "packages/db/migrations/tenant/4333_tenant_experiment_proposals_checks.sql"
+   ],
+   "skip_verify": true
+  },
+  {
    "id": "TAB4S07b",
    "title": "Staff start a proposal, with what they were shown; the review of the whole path",
    "milestone": "C",
@@ -1528,7 +1601,8 @@
    "depends_on": [
     "TAB4S04b",
     "TAB4S05c",
-    "TAB4S06b"
+    "TAB4S06b",
+    "TAB4S05e"
    ],
    "covers": [
     "Q43.406",
@@ -1555,6 +1629,9 @@
      "cmd": "node autobuild/steps/tab4-checks.mjs review-f",
      "timeout_s": 60
     },
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=1/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=2/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps packages/experiment-rules packages/api-contract-admin",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -1566,10 +1643,6 @@
     {
      "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S07b",
-     "timeout_s": 300
     },
     {
      "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S07b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
@@ -1726,6 +1799,15 @@
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiment-proposals.mjs --fault all",
      "timeout_s": 600
     },
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=1/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=2/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=3/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=4/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=5/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=6/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=1/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=2/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps packages/experiment-rules packages/api-contract-admin",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -1737,10 +1819,6 @@
     {
      "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S08a",
-     "timeout_s": 300
     },
     {
      "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S08a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Seconds:'",
@@ -1818,6 +1896,15 @@
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
      "timeout_s": 900
     },
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=1/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=2/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=3/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=4/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=5/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server --shard=6/6",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=1/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin --shard=2/2",
+    "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps packages/experiment-rules packages/api-contract-admin",
     {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
@@ -1829,10 +1916,6 @@
     {
      "cmd": "node tools/verify.mjs --only check",
      "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S08b",
-     "timeout_s": 300
     },
     {
      "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S08b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Seconds:' 'Changed after the required review:'",

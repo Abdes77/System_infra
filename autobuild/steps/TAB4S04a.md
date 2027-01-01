@@ -35,7 +35,7 @@ A test that came from a proposal starts only while its proposal allows it, whoev
 - amounts X were shown with a code missing; staff complete the list. The amounts become Y, and a start with X; the amounts stay X, and a start with X and the old code; X without amounts: `changed_since` with what holds now by the store; by the procedure `experiments.start` too when `confirm` is left out, while a `confirm` without `amounts` is `VALIDATION` there (TAB3S10a); then with that: it starts
 - the suites of TAB1, TAB2 and TAB3 pass unchanged: `pnpm test packages/server-admin/test/experiments packages/server/test/experiments`
 - docs/DECISIONS.md: "the proposal is asked before the first write of a start" (the gate's words) and why, its codes, and that it holds for tests with a proposal only
-- the three phases and one full `pnpm verify` exit 0; without TAB3S09d a line `Findings:` says that for a test of the staff without a proposal `startGate` starts on other amounts once the list has become complete, for the owner of gates.ts; with it, `Findings:` says who closed it
+- the three phases exit 0, and the tests of the packages in the gate (order 1263: no whole `pnpm verify` at this step); without TAB3S09d a line `Findings:` says that for a test of the staff without a proposal `startGate` starts on other amounts once the list has become complete, for the owner of gates.ts; with it, `Findings:` says who closed it
 
 ## For the reviewer
 
@@ -52,8 +52,16 @@ These commands and no others, from the repository root, in this order:
 - `node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3`
 - `node autobuild/steps/tab4-checks.mjs tests --attacks '5,6' packages/server-admin/test/experiments packages/server/test/experiments`
 - `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'the proposal is asked before the first write of a start'`
+- `pnpm test packages/server --shard=1/6`
+- `pnpm test packages/server --shard=2/6`
+- `pnpm test packages/server --shard=3/6`
+- `pnpm test packages/server --shard=4/6`
+- `pnpm test packages/server --shard=5/6`
+- `pnpm test packages/server --shard=6/6`
+- `pnpm test packages/server-admin --shard=1/2`
+- `pnpm test packages/server-admin --shard=2/2`
+- `pnpm test apps packages/experiment-rules packages/api-contract-admin`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`
-- `node autobuild/steps/tab4-checks.mjs verified TAB4S04a`
 - `node autobuild/steps/tab4-checks.mjs report TAB4S04a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'`

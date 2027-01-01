@@ -38,7 +38,7 @@ A written version becomes a test when every limit holds and the test can teach s
 - a start whose forecast cannot be made leaves the row `written` with `no_forecast`, and the next day it starts
 - no way round the gate: no `platform.experiments` row of origin `ai` ran without `limits_rev`, and the source of propose/ names no state change of a test but these calls
 - docs/DECISIONS.md: "without a value the AI gives the new version 20 %" (the gate's words); why refusals before `prepare` use a stand-in ref; what is tried again and when; `pnpm test packages/server-admin/test/experiments packages/server/test/experiments` passes
-- the three phases and one full `pnpm verify` exit 0
+- the three phases exit 0, and the tests of the packages in the gate (order 1263: no whole `pnpm verify` at this step)
 
 ## For the reviewer
 
@@ -55,8 +55,16 @@ These commands and no others, from the repository root, in this order:
 - `node autobuild/steps/tab4-checks.mjs needs TAB2 TAB3`
 - `node autobuild/steps/tab4-checks.mjs tests --told 'platform' --attacks '5,6,8,9,11' packages/server-admin/test/experiments packages/server/test/experiments`
 - `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'without a value the AI gives the new version 20 %'`
+- `pnpm test packages/server --shard=1/6`
+- `pnpm test packages/server --shard=2/6`
+- `pnpm test packages/server --shard=3/6`
+- `pnpm test packages/server --shard=4/6`
+- `pnpm test packages/server --shard=5/6`
+- `pnpm test packages/server --shard=6/6`
+- `pnpm test packages/server-admin --shard=1/2`
+- `pnpm test packages/server-admin --shard=2/2`
+- `pnpm test apps packages/experiment-rules packages/api-contract-admin`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`
-- `node autobuild/steps/tab4-checks.mjs verified TAB4S04b`
 - `node autobuild/steps/tab4-checks.mjs report TAB4S04b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'`

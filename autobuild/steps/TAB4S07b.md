@@ -35,16 +35,17 @@ Staff start a proposal that waits, or one that was too small to be worth it by i
 - results.test.ts: a version put into use by the AI, by staff, and one taken back later have the sentences `done.appliedAuto`, `done.appliedStaff`, `done.undone`
 - `pnpm test packages/api-contract-admin packages/server-admin/test/{experiments,coverage.test.ts,gate,staff-roles,tenant-access} packages/server-admin/test/overrides/no-record-data.test.ts` and `pnpm kpi:k2 --gate` pass
 - docs/DECISIONS.md: "the confirmation carries the amounts" (the gate's words; the spec names codes and rev only); two calls for `too_few`
-- the three phases and one full `pnpm verify` exit 0
+- the three phases exit 0, and the tests of the packages in the gate (order 1263: no whole `pnpm verify` at this step)
 
 ## For the reviewer (Review F, required)
 
-You did not see the work. Read packages/server/src/experiments/propose/, packages/server-admin/src/experiments/propose/ (money.ts too), packages/server-admin/src/procedures/experiment-proposals.ts, results.ts and what it calls, the migrations 4330 and 4331, the added lines in both stores and gates.ts, with the diffs of TAB4S02a, S02b, S03a, S03c, S03d, S04a, S04b, S05a, S05b, S05c, S05d, S06b, S07a and this step (`git log --oneline --grep '^TAB4S'`), and the files that `Merged by hand:` of TAB4M2.md and TAB4M3.md names. Answer each in a line of the report that begins so, with file and line as evidence:
+You did not see the work. Read packages/server/src/experiments/propose/, packages/server-admin/src/experiments/propose/ (money.ts too), packages/server-admin/src/procedures/experiment-proposals.ts, results.ts and what it calls, the migrations 4330 and 4331, the added lines in both stores and gates.ts, with the diffs of TAB4S02a, S02b, S03a, S03c, S03d, S04a, S04b, S05a, S05b, S05c, S05d, S05e, S06b, S07a and this step (`git log --oneline --grep '^TAB4S'`), and the files that `Merged by hand:` of TAB4M2.md and TAB4M3.md names. Answer each in a line of the report that begins so, with file and line as evidence:
 
 - `Tenant words:` which words of a tenant reach a request, on which route, for whom; what of them is stored, where, and who reads it; what stays when the tenant is deleted, restored, moved or loses the feature in the middle; can one tenant's turn see another's; can the answer of a model change anything but the text of version `b` and the reason?
 - `Price or offer:` can a price or an offer start without exactly the codes and the amounts that were shown?
 - `Gate:` is there any start that does not pass `startGate`, or that passes round the proposal's word? Can the past figures a kind gives (TAB4S03d) reach anything but the forecast?
 - `Merged by hand:` is each conflict that was settled by hand in isolation, permission or guard code right?
+- `Watch:` (TAB4S05e) can a watched winner's test be ended by anybody round its rule, or go on being given after somebody changed by hand what is in use? Its notes are in .tmp/tab4/TAB4S05e-notes.md on this machine; nothing of them goes into a pushed file.
 - `Own fault:` plant one of your own (say, a reader kept in module state, or a route that falls back), see a test find it, take it out: what was planted, which test saw it.
 - `Model: fable` or `Model: opus`. On opus you write the line for TAB4S07b in autobuild/FABLE_OWED.md.
 
@@ -61,8 +62,10 @@ These commands and no others, from the repository root, in this order:
 - `pnpm kpi:k2 --gate`
 - `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'the confirmation carries the amounts'`
 - `node autobuild/steps/tab4-checks.mjs review-f`
+- `pnpm test packages/server-admin --shard=1/2`
+- `pnpm test packages/server-admin --shard=2/2`
+- `pnpm test apps packages/experiment-rules packages/api-contract-admin`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`
-- `node autobuild/steps/tab4-checks.mjs verified TAB4S07b`
 - `node autobuild/steps/tab4-checks.mjs report TAB4S07b 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'`

@@ -31,7 +31,7 @@ One command feeds the 200 generated answers of TAB4S01 through the real path, fr
 - tools/kpi/test/experiment-proposals.test.ts: the pure parts; a set that is too small is refused; the rows of the other KPIs are unchanged
 - the time of the whole command is in the report (`Seconds:`), aim about 60 with the groups beside the 200 (they are about a sixth more work); it is measured here for the first time, so a longer time is reported with where it goes, and no group is made smaller for it; no program or database is left after it, also after SIGTERM
 - `pnpm test tools/kpi/test/{experiments,experiment-proposals}.test.ts` passes
-- the three phases and one full `pnpm verify` exit 0, not beside the KPI
+- the three phases exit 0, and the tests of the packages in the gate (order 1263: no whole `pnpm verify` at this step), not beside the KPI
 
 ## For the reviewer
 
@@ -49,8 +49,16 @@ These commands and no others, from the repository root, in this order:
 - `node autobuild/steps/tab4-checks.mjs tests tools/kpi/test/experiments.test.ts tools/kpi/test/experiment-proposals.test.ts`
 - `KTB_STEP=TAB4S08a node tools/kpi/experiments.mjs --only KTB11 --gate`
 - `node tools/kpi/experiment-proposals.mjs --fault all`
+- `pnpm test packages/server --shard=1/6`
+- `pnpm test packages/server --shard=2/6`
+- `pnpm test packages/server --shard=3/6`
+- `pnpm test packages/server --shard=4/6`
+- `pnpm test packages/server --shard=5/6`
+- `pnpm test packages/server --shard=6/6`
+- `pnpm test packages/server-admin --shard=1/2`
+- `pnpm test packages/server-admin --shard=2/2`
+- `pnpm test apps packages/experiment-rules packages/api-contract-admin`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`
-- `node autobuild/steps/tab4-checks.mjs verified TAB4S08a`
 - `node autobuild/steps/tab4-checks.mjs report TAB4S08a 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:' 'Seconds:'`
