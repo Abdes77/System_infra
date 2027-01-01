@@ -91,3 +91,8 @@ Open in this order:
 4. `packages/server/test/offers/kinds.test.ts`, the test of the assistant, after its repair.
 5. `packages/server/src/inbox/records.ts`, `inbox/ingest.ts`, `inbox/sweep.ts`, `packages/server/src/schedule/records.ts` and `schedule/calendly-events.ts`, with what the builder's report says a message and a booking do, and `packages/server/test/schedule/calendly-race.test.ts` green.
 6. `packages/server-admin/src/procedures/trials.ts`, which the other half of the track changes: that kinds can be saved only together with this narrowing in the same release.
+
+
+## Added by the builder after the review
+
+The long gate for TOF1S07a and TOF1S07b together, on `1903671be1`: 45,468 tests passed and one failed, `packages/db/test/platform/limits-zero.test.ts`, which did not know the switch `limits.enforce_quotas`. The switch was added to that test's list of switches after the last look; no reviewer has seen that change. The report has the numbers.
