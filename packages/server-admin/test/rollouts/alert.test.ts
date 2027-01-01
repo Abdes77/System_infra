@@ -17,6 +17,7 @@ import { evaluateRules, raiseAlert } from '../../src/fleet/alerts.ts';
 import en from '../../src/fleet/locales/en.json' with { type: 'json' };
 import { createRollout, ROLLOUT_PAUSED_RULE } from '../../src/fleet/rollouts/index.ts';
 import { alertText } from '../../src/fleet/text.ts';
+import { addRolloutStaff } from './staff.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const staff = { userId: null, staffId: newId(), requestId: 't11e-alert-test' };
@@ -32,6 +33,7 @@ let rolloutId = '';
 const key = (): string => `rollout_paused:${rolloutId}`;
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     const made = await createTemplate(conn, staff, { key: `t11e_alert_${SUFFIX}`, name: 'Alert' });
     templateId = made.id;

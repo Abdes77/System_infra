@@ -227,10 +227,16 @@ export const tenantsList = impl.tenants.list.handler(async ({ input, errors }) =
 });
 
 export const tenantsPlans = impl.tenants.plans.handler(async () => {
-  const rows = await authDb('admin').query<{ key: string; name: string }>(
-    'select key, name from platform.plans order by key',
+  const rows = await authDb('admin').query<{ key: string; name: string; status: string }>(
+    'select key, name, status from platform.plans order by key',
   );
-  return { plans: rows.map((r) => ({ key: r.key, name: r.name })) };
+  return {
+    plans: rows.map((r) => ({
+      key: r.key,
+      name: r.name,
+      ...(r.status === 'active' ? {} : { retired: true as const }),
+    })),
+  };
 });
 
 export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => {
@@ -345,9 +351,13 @@ export const tenantsCreate = impl.tenants.create.handler(async ({ input, errors 
 
   // Checked before the owner user is made, so that a refusal leaves nothing behind.
   const db = authDb('admin');
-  const [plan] = await db.query('select 1 from platform.plans where key = $1', [planKey]);
-  if (!plan) {
-    throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: 'unknown_plan' }] } });
+  const [plan] = await db.query<{ status: string }>(
+    'select status from platform.plans where key = $1',
+    [planKey],
+  );
+  if (plan?.status !== 'active') {
+    const code = plan ? 'plan_retired' : 'unknown_plan';
+    throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code }] } });
   }
   const [taken] = await db.query(
     `select 1 from platform.tenants where subdomain = $1

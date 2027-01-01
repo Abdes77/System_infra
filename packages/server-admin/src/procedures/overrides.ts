@@ -258,11 +258,17 @@ export const overridesGet = impl.overrides.get.handler(async ({ input, errors })
 export const overridesSetPlan = impl.overrides.setPlan.handler(
   async ({ input, context, errors }) => {
     checkId(errors, input.tenantId);
-    const [plan] = await authDb('admin').query('select 1 from platform.plans where key = $1', [
-      input.planKey,
-    ]);
-    if (!plan) invalid(errors, 'planKey', 'unknown_plan');
     return changing(context, errors, input.tenantId, async (tx) => {
+      // The plan's row stays as it is until the commit: `plans.save` retires a plan that no workspace is on, so
+      // either it waits and counts this one, or this waits and finds the plan retired.
+      const [plan] = await tx.query<{ status: string; own: boolean }>(
+        `select p.status, exists (select 1 from platform.tenants t
+                                   where t.id = $2::uuid and t.plan_key = p.key) as own
+           from platform.plans p where p.key = $1 for share of p`,
+        [input.planKey, input.tenantId],
+      );
+      if (!plan) invalid(errors, 'planKey', 'unknown_plan');
+      else if (plan.status !== 'active' && !plan.own) invalid(errors, 'planKey', 'plan_retired');
       await tx.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
         input.tenantId,
         input.planKey,
