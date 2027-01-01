@@ -4,6 +4,7 @@
 // manifest, fixed criteria and list-price cost. Report text is English developer output, not
 // product text (docs/DECISIONS.md, TEVLS04c).
 import type { Rubric } from '../grade/types.ts';
+import { own } from '../own.ts';
 import type { Comparison } from '../run/baseline.ts';
 import type { RunResult } from '../run/rows.ts';
 import type { Verdict } from '../run/verdict.ts';
@@ -49,8 +50,9 @@ export function renderSummaryMarkdown(input: ReportInput): string {
   if (live) {
     lines.push('', '| Criterion | Mean | Baseline |', '| --- | --- | --- |');
     for (const criterion of rubric.criteria) {
-      const mean = summary.criteria[criterion.id]?.mean ?? null;
-      const before = comparison?.criteria[criterion.id]?.baseline ?? null;
+      const mean = own(summary.criteria, criterion.id)?.mean ?? null;
+      const before =
+        comparison === null ? null : (own(comparison.criteria, criterion.id)?.baseline ?? null);
       lines.push(
         `| ${criterion.title} | ${mean === null ? 'n/a' : mean.toFixed(2)} | ${before === null ? '–' : before.toFixed(2)} |`,
       );

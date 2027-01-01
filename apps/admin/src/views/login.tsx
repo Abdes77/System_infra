@@ -22,6 +22,7 @@ type Problem =
   | 'authenticatorRefused'
   | 'enrolFailed'
   | 'passkeyRefused'
+  | 'enrolClosed'
   | null;
 
 export function LoginPage() {
@@ -67,6 +68,7 @@ export function LoginPage() {
       } else if (step === 'code') {
         const next = await verifyEmailCode(email.trim(), code.trim());
         if (next === 'refused') setProblem('codeRefused');
+        else if (next === 'closed') setProblem('enrolClosed');
         else if (next === 'authenticator') setStep('authenticator');
         else {
           const found = await startEnrolment();
