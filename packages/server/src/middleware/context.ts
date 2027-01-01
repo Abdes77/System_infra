@@ -127,7 +127,8 @@ export interface RequestContext {
   buildAccess?: (() => Promise<RequestContext>) | undefined;
   /**
    * True only when the assistant runs the procedure (`runAction`): the answer goes to a model, so
-   * the handlers of `knowledge.*` give what `assistantReader` may have and no more.
+   * the handlers of `knowledge.*` give what `assistantReader` may have and no more, and
+   * `invoicing.documents.post` refuses a call that does not name the total.
    */
   toModel?: boolean | undefined;
   /**
