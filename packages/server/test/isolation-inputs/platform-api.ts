@@ -35,6 +35,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the subscriptions of every tenant a region serves whose end or renewal is late (migration 5991): takes a region and no tenant id, answers tenant id, Stripe id, planned day and one flag',
   billing_end_wishes_take:
     'the ends wished for older subscriptions of every tenant a region serves that are due (migration 5994): takes a region and no tenant id, answers tenant id, Stripe id, last paid day, what is to be done and a time',
+  hostnames_leaving:
+    'the names of its own of every workspace a region serves whose deletion waits for them (migration 2091), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
@@ -138,6 +140,13 @@ export const functions: PlatformInputs = {
         id: 'ownerEmail',
         swap: ['ownerEmail', ...FOREIGN],
       },
+    ],
+  },
+  // What a visitor may see of an offer (migration 4200): by an offer's id, which names no tenant; B's
+  // ids of any kind name no offer, so the answer is null.
+  offer_get: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
     ],
   },
   // The plan of a signup that stored such an offer (migration 5986): B's signup answers at most its
@@ -897,6 +906,12 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => sha256(newId()) },
       { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  hostnames_leaving: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 5 },
     ],
   },
   hostname_held_by_other: {

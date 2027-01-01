@@ -11,6 +11,7 @@ import { SignupPage } from '../src/views/signup/signup';
 import { accessProblems } from './access-problems';
 
 const stub = vi.hoisted(() => ({
+  terms: vi.fn(),
   start: vi.fn(),
   verify: vi.fn(),
   status: vi.fn(),
@@ -18,7 +19,9 @@ const stub = vi.hoisted(() => ({
   signInWithCode: vi.fn(),
 }));
 vi.mock('../src/api', () => ({
-  api: { signup: { start: stub.start, verify: stub.verify, status: stub.status } },
+  api: {
+    signup: { terms: stub.terms, start: stub.start, verify: stub.verify, status: stub.status },
+  },
   sendCode: stub.sendCode,
   signInWithCode: stub.signInWithCode,
   emitAppEvent: () => {},
@@ -62,6 +65,14 @@ beforeEach(() => {
   root = createRoot(host);
   window.sessionStorage.clear();
   for (const fn of Object.values(stub)) fn.mockReset();
+  // The form asks for its terms first (signup-terms.test.tsx).
+  stub.terms.mockResolvedValue({
+    plan: { key: 'standard', name: 'Standard' },
+    seats: 1,
+    price: { amount: 900, currency: 'eur', interval: 'month', tax: 'exclusive' },
+    offer: null,
+    after: null,
+  });
   signedIn = true;
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('fetch', async () => ({
@@ -131,6 +142,7 @@ describe('/signup', () => {
     await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     await settle();
     expect(stub.status).toHaveBeenCalledTimes(1);
+    expect(stub.terms).not.toHaveBeenCalled();
     expect(stub.start).not.toHaveBeenCalled();
   });
 

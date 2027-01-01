@@ -3,7 +3,8 @@ import { useTranslation } from '@erp/i18n';
 import type { RecordRow } from '@erp/records/model';
 import { Button } from '@erp/ui';
 import type { BlockProps } from '../../contract.ts';
-import { useAction } from '../../hooks.ts';
+import { useAction, useRecordAccess } from '../../hooks.ts';
+import { RecordAccessButton } from '../../record-access.tsx';
 import { payloadOf } from '../form/model.ts';
 import type { DetailSettings } from './settings.ts';
 
@@ -24,7 +25,8 @@ export function Actions({
 }) {
   const { t } = useTranslation('records');
   const { printPage } = useAction();
-  if (!canEdit && !onDelete && !(showPdf && printPage)) return null;
+  const access = useRecordAccess();
+  if (!canEdit && !onDelete && !(showPdf && printPage) && !access) return null;
   return (
     <div className="flex flex-wrap justify-end gap-2">
       {canEdit ? (
@@ -48,6 +50,7 @@ export function Actions({
           {t('detail.pdf')}
         </Button>
       ) : null}
+      <RecordAccessButton typeId={row.typeId} recordId={row.id} />
     </div>
   );
 }

@@ -6,11 +6,14 @@
 // Step TUI02S08b: the refused role, and the dialog of a member's roles with a refusal.
 // Step TUI02S13: the network page with a list, and with the warning before a change.
 // Step TUI02S14: the audit log with an open detail, and the export dialog.
+// Step TUI02S11a: "Check access" of a person with two roles, and the list of who can see a record.
 import { expect, type Page, test } from '@playwright/test';
 import { call, signIn } from '../helpers';
 import {
   COMPANY_PHONE,
   NORDIC,
+  ok,
+  putBack,
   reachSetup,
   signInAdmin,
   tagField,
@@ -188,6 +191,50 @@ test('the network page: a list, and the warning before a change', async ({ page 
   } finally {
     await set([]);
     expect((await call(page, NORDIC, 'signin.networkGet')).data).toMatchObject({ active: false });
+  }
+});
+
+test('check access of a person with two roles, and who can see a record', async ({ page }) => {
+  test.setTimeout(120_000);
+  const s = await reachSetup(true);
+  const undo: (() => Promise<unknown>)[] = [s.restore];
+  try {
+    const VIEWER = '0190f200-0000-7000-8000-000000002003';
+    const person = (await ok(s.admin, 'members.list')).members.find(
+      (m: { email: string }) => m.email === 'viewer@nordic.test',
+    );
+    await ok(s.admin, 'members.setRoles', {
+      userId: person.userId,
+      roleIds: [s.kept.id, VIEWER],
+    });
+    undo.push(() =>
+      ok(s.admin, 'members.setRoles', { userId: person.userId, roleIds: person.roleIds }),
+    );
+    // The server keeps a member's roles for 30 s from their first request.
+    await expect
+      .poll(
+        async () =>
+          (await ok(s.admin, 'access.explain', { userId: person.userId, typeId: s.kept.typeId }))
+            .roles.length,
+        { timeout: 35_000 },
+      )
+      .toBe(2);
+    const contact = (await ok(s.admin, 'records.list', { typeId: s.kept.typeId })).rows[0].id;
+
+    await signInAdmin(page);
+    const address = `http://${NORDIC}/settings/access-explain`;
+    await page.goto(`${address}?member=${person.userId}&type=${s.kept.typeId}`);
+    const main = page.getByRole('main');
+    await expect(main.locator(`[data-role="${s.kept.id}"]`)).toContainText('linked through');
+    await expect(main.locator(`[data-role="${VIEWER}"]`)).toBeVisible();
+    await scanBoth(page, 'check access of a person with two roles');
+
+    await page.goto(`${address}?type=${s.kept.typeId}&record=${contact}`);
+    await expect(main.locator(`tr[data-viewer="${person.userId}"]`)).toContainText('Can see it');
+    await expect(main.locator('[data-slot="access-rules"]')).toBeVisible();
+    await scanBoth(page, 'who can see a record');
+  } finally {
+    await putBack(undo);
   }
 });
 

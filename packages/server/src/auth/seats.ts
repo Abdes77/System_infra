@@ -7,9 +7,11 @@
 //
 // Who sets the rule: `inviteMember` (./members.ts) for the invitation it makes; for a membership the
 // library's `membershipLimit` (./instance.ts), which every way in passes (an accepted invitation, a
-// single sign-on, the directory), with what the caller asked for beside it (`withSeats`). The limit
-// is read before the transaction: its holder must never wait for a second connection of the platform
-// pool, which is small and may be full of requests waiting for this very lock.
+// single sign-on, the directory), with what the caller asked for beside it (`withSeats`). Both take
+// the number of users in force from `seatsInForce` (../billing), a running trial's included, so
+// whoever could be invited can join. It is read just before the transaction: its holder must never
+// wait for a second connection of the platform pool, which is small and may be full of requests
+// waiting for this very lock.
 //
 // Provisioning makes the owner a member before the tenant has a limit: no rule, no lock.
 import { AsyncLocalStorage } from 'node:async_hooks';
