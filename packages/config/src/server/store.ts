@@ -74,6 +74,31 @@ export function listVersions(db: TenantDb): Promise<VersionInfo[]> {
   });
 }
 
+/**
+ * A version of the tenant and the nearest lower one it has, each with its document; null without
+ * such a version. For whoever asks what a version changed after it was published.
+ */
+export function getVersionPair(
+  db: TenantDb,
+  version: number,
+): Promise<{ version: PublishedConfig; before: PublishedConfig | null } | null> {
+  return db.read(async (tx) => {
+    // A version is read in the form it was written in (`getPublished`).
+    const found = await documents.loadVersion(tx, version);
+    if (!found) return null;
+    const [row] = await tx.query(
+      `select max(version) as version from tenant.config_versions
+        where tenant_id = $1::uuid and version < $2`,
+      [tx.tenantId, version],
+    );
+    const lower = row?.version == null ? null : Number(row.version);
+    return {
+      version: found,
+      before: lower === null ? null : await documents.loadVersion(tx, lower),
+    };
+  });
+}
+
 /** The state and the published version a draft is read from, in the tenant's form. */
 async function loadedDraft(db: TenantDb) {
   return db.read(async (tx) => {

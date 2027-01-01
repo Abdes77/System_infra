@@ -61,7 +61,8 @@ const delegations = new WeakMap<Published, Delegation>();
 export const delegationOf = async (tenantId: string): Promise<Delegation> =>
   ruleOf(await loadConfigInput(tenantId));
 
-function ruleOf(loaded: Published): Delegation {
+/** The rule of a published stack that is loaded already. */
+export function ruleOf(loaded: Published): Delegation {
   let delegation = delegations.get(loaded);
   if (!delegation) {
     delegation = delegationIn(loaded);
@@ -152,6 +153,33 @@ export async function memberRoleIdsIn(
  */
 export const ROLE_HISTORY_DAYS = 365;
 
+/** What each change of a member's roles replaced and wrote since the version began, in no order. */
+export async function roleChangesSince(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  userId: string,
+  version: number,
+): Promise<{ before: string[]; after: string[] }[]> {
+  const rows = await tx.query<{ before: unknown; after: unknown }>(
+    `select a.detail -> 'before' as before, a.detail -> 'after' as after from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.action = 'roles.assign'
+        and a.object_kind = 'user' and a.object_id = $2
+        and a.at >= (select v.created_at from tenant.config_versions v
+                      where v.tenant_id = $1::uuid and v.version = $3::int)`,
+    [tx.tenantId, userId, version],
+  );
+  const ids = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : []);
+  return rows.map(({ before, after }) => ({ before: ids(before), after: ids(after) }));
+}
+
+/** The roles every one of these changes found the member with; `now` when there is none. */
+export const heldThroughout = (
+  changes: readonly { before: readonly string[] }[],
+  now: readonly string[],
+): string[] => {
+  const [first, ...more] = changes;
+  return [...(first?.before ?? now)].filter((id) => more.every((c) => c.before.includes(id)));
+};
+
 /**
  * The roles a member held when the configuration version `version` began, as the audit log tells:
  * `setUserRoles`, the only writer of role assignments, notes the roles before each change. Given
@@ -174,20 +202,8 @@ export async function rolesHeldSince(
     [tx.tenantId, version, days],
   );
   if (began?.known !== true) return null;
-  const changes = await tx.query<{ before: unknown }>(
-    `select a.detail -> 'before' as before from ${AUDIT_LOG_SOURCE} a
-      where a.tenant_id = $1::uuid and a.action = 'roles.assign'
-        and a.object_kind = 'user' and a.object_id = $2
-        and a.at >= (select v.created_at from tenant.config_versions v
-                      where v.tenant_id = $1::uuid and v.version = $3::int)`,
-    [tx.tenantId, userId, version],
-  );
-  let held = await memberRoleIdsIn(tx, userId);
-  for (const [at, { before }] of changes.entries()) {
-    const then: unknown[] = Array.isArray(before) ? before : [];
-    held = at === 0 ? then.map(String) : held.filter((id) => then.includes(id));
-  }
-  return held;
+  const changes = await roleChangesSince(tx, userId, version);
+  return heldThroughout(changes, await memberRoleIdsIn(tx, userId));
 }
 
 /**
@@ -206,22 +222,25 @@ const PUBLISH_TRIES = 5;
 
 /**
  * Runs a role write judged by the published configuration as it is under the lock of role
- * assignments: `write` gets the rule, loaded before the lock (nothing waits for a second connection
- * of the tenant's database while it is held), and calls `stillPublished` in its `decide`. When
- * another version was published meanwhile, nothing is written and `write` runs again.
+ * assignments: `write` gets the rule and the stack it is of, loaded before the lock (nothing waits
+ * for a second connection of the tenant's database while it is held), and calls `stillPublished` in
+ * its `decide`. When another version was published meanwhile, nothing is written and `write` runs
+ * again.
  */
 export async function withDelegation<T>(
   tenantId: string,
   write: (
     delegation: Delegation,
     stillPublished: (change: Pick<RoleChange, 'tx'>) => Promise<void>,
+    stack: Published,
   ) => Promise<T>,
 ): Promise<T> {
-  return untilSettled(tenantId, (stack) =>
-    write(ruleOf(stack), async ({ tx }) => {
+  return untilSettled(tenantId, (stack) => {
+    const stillPublished = async ({ tx }: Pick<RoleChange, 'tx'>) => {
       if ((await publishedVersionIn(tx)) !== stack.version) throw new ConfigMoved();
-    }),
-  );
+    };
+    return write(ruleOf(stack), stillPublished, stack);
+  });
 }
 
 /** Runs `write` with the published stack, again while it ends with `ConfigMoved`. */

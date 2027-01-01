@@ -16628,6 +16628,16 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S09b: `staffInstallLayers` with overrides also demands `plans.write`, the right of `overrides.setFeature`: with `tenants.write` and `config.edit` alone it would be a way round that right. Without overrides the two are enough.
 - TIP8S09b: an override writes the audit row of `overrides.setFeature` with the reason and the id of the command in its detail, and that row is what makes it happen once per command (looked for under the lock of the company's row). A command sent again does not switch on again what staff switched off since. The question has no index and is asked once per override of a staff install only.
 - TIP8S09b: an override that is refused after the version is live takes nothing back and does not stop the others: the answer names each with `given` and, when it was refused, its `code`. The job gives no overrides; staff send the command again.
+- TIP8S10: `activePack`, `packSection` and `packSections` take `{ db }`, of which they use the company alone, so the context of a request and that of a job both fit.
+- TIP8S10: `packSection` takes the section itself, which gives the type of the value, or its key, which gives `unknown`. A key no section has throws a `TypeError`: it is a mistake in our code and never data.
+- TIP8S10: a stored section that no longer fits is reported once per process, version of the pack and section, and not per company: it is the same value for everybody on that version.
+- TIP8S10: `members.setRoles` does not count the roles for admins of modules to the limit of roles per person, in what it adds and in what the form sends back: else an admin at the limit could not be saved again.
+- TIP8S10: the directory keeps a role for admins that somebody holds and the system may not give any more, and adds the others after it cut to the limit. It keeps none that the published configuration does not have live, as it does for every other role.
+- TIP8S10: a company without a module costs no statement more on any road, so the directory and a first sign-on ask for the version under the lock only where a module has a role for admins. A module installed in the moment between the look and the lock in a company that had none is not seen by them; the next directory run sees it.
+- TIP8S10: the job `industry.admins` gives nobody a role the audit log shows they had since the version began. That is what makes a second run harmless and keeps off what was taken off by hand, also where an own role lost and regained `manageMembers`.
+- TIP8S10: the coverage of the publisher is asked for those the version made admins. A module's new role that a version brings to people who were admins already is given by the system: whoever makes a role live by hand had to cover it (`roleDelegationIssues`).
+- TIP8S10: the first version of a company has nothing to compare and the job ends; provisioning gave its roles.
+- TIP8S10: `getVersionPair` in `@erp/config/server` reads a version with the nearest lower one, since version numbers may have gaps.
 
 ## TIMPS1S12 (25 December 2026)
 

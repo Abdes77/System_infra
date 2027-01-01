@@ -1,9 +1,15 @@
 // `members`: the people of a workspace, their invitations and roles. Every procedure needs the
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
+import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
-import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
+import {
+  getUserRoleIds,
+  type RoleChange,
+  removeOrgMember,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { recordChange } from '../auth/changes.ts';
 import {
   cancelInvitation,
@@ -28,7 +34,8 @@ import {
   tenantMember,
   writeInvitationCancelled,
 } from '../auth/index.ts';
-import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { type Delegation, delegationOf, ruleOf, withDelegation } from '../delegation.ts';
+import { adminRoleIds, publishedOf, withCoveredAdminRoles } from '../industry/roles.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   decidedByDirectory,
@@ -115,16 +122,18 @@ const portalRoleIssues = (
  * The one check of every procedure that decides which roles a member gets: `members.invite`,
  * `members.setRoles`, `signin.ssoSave` (the default roles of people a connection lets in) and
  * `signin.directoryMapSet` (the roles of a directory group), so a rule added here covers them all.
+ * `uncounted`: roles that the limit does not count.
  */
 export function checkRoles(
   t: TenantContext,
   delegation: Pick<Delegation, 'portalRoles'>,
   roleIds: readonly string[],
   errors: unknown,
+  uncounted: readonly string[] = [],
 ): string[] {
   const { roleIds: distinct, issues } = knownRoles(t, roleIds);
   issues.push(...portalRoleIssues(delegation, distinct));
-  if (distinct.length > rolesPerUserLimit(t.limits))
+  if (distinct.filter((id) => !uncounted.includes(id)).length > rolesPerUserLimit(t.limits))
     issues.push({ path: 'roleIds', code: 'out_of_range' });
   if (issues.length > 0) throw (errors as Raise).VALIDATION?.({ data: { issues } });
   return distinct;
@@ -172,6 +181,9 @@ async function memberIdsOf(t: TenantContext): Promise<string[]> {
  * portal roles, which a member is not given back either), the roles held now and the membership
  * (the library's member id) they were written for.
  *
+ * Who manages members by it and did not before gets the roles for admins of the company's modules
+ * too, as far as the actor covers them (`withCoveredAdminRoles`); the limit does not count those.
+ *
  * With a role taken go the open invitations this member made whose roles they no longer cover, in
  * the same transaction with an audit row each, unless `keepInvitations` (a removal, which may
  * still be refused, cancels them once it is done).
@@ -182,50 +194,77 @@ async function assignRoles(
   roleIds: readonly string[],
   options: { keepInvitations?: boolean } = {},
 ): Promise<{ before: readonly string[]; after: string[]; memberId: string }> {
-  return withDelegation(t.tenant.id, async (delegation, stillPublished) => {
-    const memberIds = await memberIdsOf(t);
-    let before: readonly string[] = [];
-    let memberId = '';
-    const cancelled: string[] = [];
-    try {
-      const after = await setUserRoles(t.db, t.actor, userId, roleIds, {
-        max: rolesPerUserLimit(t.limits),
-        memberIds,
-        decide: async (change) => {
+  return withDelegation(t.tenant.id, async (delegation, stillPublished, stack) => {
+    const judge = { delegation, published: await publishedOf(stack) };
+    const who = { db: t.db, userId, actingId: t.user.id, after: roleIds };
+    return withCoveredAdminRoles(who, judge, (all, settled) =>
+      writeRoles(t, userId, all, options, {
+        delegation,
+        uncounted: adminRoleIds(judge.published),
+        held: async (change) => {
           await stillPublished(change);
-          const member = await tenantMember(t.tenant.id, userId, t.auth);
-          if (!member) throw new NoMember();
-          memberId = member.memberId;
-          before = change.before;
-          const actorRoleIds = await change.roleIdsOf(t.user.id);
-          const portal = portalRoleIssues(delegation, roleIds);
-          return {
-            keepHeld: delegation.managers,
-            issues:
-              portal.length > 0
-                ? portal
-                : delegation.uncovered(actorRoleIds, { before, after: roleIds }),
-          };
+          await settled(change);
         },
-        alongside: async (tx, change) => {
-          if (options.keepInvitations || change.before.every((id) => change.after.includes(id))) {
-            return;
-          }
-          for (const open of await uncoveredInvitations(t, delegation, userId, change.after)) {
-            if (!(await moveInvitation(open.id, 'pending', 'canceled', t.auth))) continue;
-            cancelled.push(open.id);
-            await writeInvitationCancelled(tx, t.actor, open);
-          }
-        },
-      });
-      const given = before.filter((id) => !delegation.portalRoles.has(id));
-      return { before: given, after, memberId };
-    } catch (error) {
-      // Nothing was written here, so the invitations cancelled in the sign-in store are open again.
-      for (const id of cancelled) await moveInvitation(id, 'canceled', 'pending', t.auth);
-      throw error;
-    }
+      }),
+    );
   });
+}
+
+/** One try of `assignRoles`; `held` throws under the lock when it has to begin again. */
+async function writeRoles(
+  t: TenantContext,
+  userId: string,
+  roleIds: readonly string[],
+  options: { keepInvitations?: boolean },
+  judge: {
+    delegation: Delegation;
+    uncounted: readonly string[];
+    held: (change: RoleChange) => Promise<void>;
+  },
+): Promise<{ before: readonly string[]; after: string[]; memberId: string }> {
+  const { delegation, uncounted, held } = judge;
+  const memberIds = await memberIdsOf(t);
+  let before: readonly string[] = [];
+  let memberId = '';
+  const cancelled: string[] = [];
+  try {
+    const after = await setUserRoles(t.db, t.actor, userId, roleIds, {
+      max: rolesPerUserLimit(t.limits) + roleIds.filter((id) => uncounted.includes(id)).length,
+      memberIds,
+      decide: async (change) => {
+        await held(change);
+        const member = await tenantMember(t.tenant.id, userId, t.auth);
+        if (!member) throw new NoMember();
+        memberId = member.memberId;
+        before = change.before;
+        const actorRoleIds = await change.roleIdsOf(t.user.id);
+        const portal = portalRoleIssues(delegation, roleIds);
+        return {
+          keepHeld: delegation.managers,
+          issues:
+            portal.length > 0
+              ? portal
+              : delegation.uncovered(actorRoleIds, { before, after: roleIds }),
+        };
+      },
+      alongside: async (tx, change) => {
+        if (options.keepInvitations || change.before.every((id) => change.after.includes(id))) {
+          return;
+        }
+        for (const open of await uncoveredInvitations(t, delegation, userId, change.after)) {
+          if (!(await moveInvitation(open.id, 'pending', 'canceled', t.auth))) continue;
+          cancelled.push(open.id);
+          await writeInvitationCancelled(tx, t.actor, open);
+        }
+      },
+    });
+    const given = before.filter((id) => !delegation.portalRoles.has(id));
+    return { before: given, after, memberId };
+  } catch (error) {
+    // Nothing was written here, so the invitations cancelled in the sign-in store are open again.
+    for (const id of cancelled) await moveInvitation(id, 'canceled', 'pending', t.auth);
+    throw error;
+  }
 }
 
 /** The open invitations `userId` made that name a role somebody holding `roleIds` does not cover. */
@@ -466,7 +505,10 @@ export const members = {
   setRoles: impl.members.setRoles.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const wanted = checkRoles(t, await delegationOf(t.tenant.id), input.roleIds, errors);
+      const stack = await loadConfigInput(t.tenant.id);
+      // An admin may hold more than the limit by the roles of the modules, and is given them back here.
+      const uncounted = adminRoleIds(await publishedOf(stack));
+      const wanted = checkRoles(t, ruleOf(stack), input.roleIds, errors, uncounted);
       if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
         throw errors.NOT_FOUND();
       }

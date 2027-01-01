@@ -22,8 +22,8 @@
 // Until track TS7E the control plane makes the workspaces of every region (docs/design/part-31.md
 // 2.18): this file alone reaches the database of another one, inside `withCrossRegion`, and a
 // regional deployment makes none.
-import { CONFIG_SCHEMA_VERSION, ConfigConflictError } from '@erp/config';
-import { commitVersion, getPublished, publishedVersionIn } from '@erp/config/server';
+import { CONFIG_SCHEMA_VERSION, ConfigConflictError, effectiveConfig, type Pin } from '@erp/config';
+import { commitVersion, getPublished, layersOf, publishedVersionIn } from '@erp/config/server';
 import {
   type Actor,
   appRegion,
@@ -46,7 +46,9 @@ import {
   provisionOrganization,
 } from './auth/index.ts';
 import { organizationExists } from './billing/store.ts';
+import { delegationIn } from './delegation.ts';
 import { isPlatformHost, tenantDomain } from './domain.ts';
+import { withAdminRoles } from './industry/roles.ts';
 import { servedHere } from './regions/guard.ts';
 import { attachWorkspaceHost } from './regions/workspace-host.ts';
 
@@ -100,6 +102,24 @@ function roleIdOf(doc: unknown, key: string): string | null {
   const parsed = (typeof doc === 'string' ? JSON.parse(doc) : doc) as { objects?: RoleObject[] };
   const found = parsed.objects?.find((o) => o.kind === 'role' && o.key === key);
   return typeof found?.id === 'string' ? found.id : null;
+}
+
+/**
+ * The roles of the founder before the first version is written: what they hold, `adminRoleId`, and with
+ * it the roles for admins of the modules among `first.pins`, the pins that version will have.
+ */
+export async function founderRoles(
+  tenantId: string,
+  held: readonly string[],
+  adminRoleId: string,
+  first: { pins: readonly Pin[]; doc: unknown },
+): Promise<string[]> {
+  const { pins, doc } = first;
+  const layers = await layersOf(pins);
+  const stack = { version: 0, layers, doc };
+  const published = { ...stack, pins, effective: effectiveConfig(stack) };
+  const change = { before: held, after: [...held, adminRoleId] };
+  return withAdminRoles(tenantId, change, delegationIn(stack), published);
 }
 
 const running = new Map<string, Promise<Provisioned>>();
@@ -293,10 +313,15 @@ async function makeWorkspace(run: {
     }
   }
 
+  const first = {
+    pins: [{ templateId: template.templateId, version: template.version }],
+    doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+  };
   const adminRoleId = roleIdOf(template.doc, 'admin');
   const held = await getUserRoleIds(db, ownerId);
   if (adminRoleId && !held.includes(adminRoleId)) {
-    await setUserRoles(db, actor, ownerId, [...held, adminRoleId], {
+    const roleIds = await founderRoles(tenantId, held, adminRoleId, first);
+    await setUserRoles(db, actor, ownerId, roleIds, {
       // Under the lock of role assignments: a run in another process may have finished since, and
       // the workspace may have taken the role away again.
       decide: async ({ tx }) => {
@@ -317,8 +342,7 @@ async function makeWorkspace(run: {
     await commitVersion(db, actor, {
       source: 'provision',
       expectedVersion: null,
-      pins: [{ templateId: template.templateId, version: template.version }],
-      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+      ...first,
       storage: options.configStorage ?? 2,
     });
   } catch (error) {

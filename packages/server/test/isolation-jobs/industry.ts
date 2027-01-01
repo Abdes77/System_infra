@@ -3,7 +3,17 @@
 // rows, with the same command ids: one that stopped after its version and wants a role for B's owner,
 // and one of two hours ago without a version. A's run ends both of A, giving B's owner nothing, and
 // leaves those of B and C as they are (the case compares every row of them).
+//
+// That of `industry.admins` (TIP8S10). The job takes the number of a version from its event and reads
+// that version of the company it runs for. A and B get the same module by an upgrade, and nobody its role
+// for admins yet: A's run gives it to A's admins, and those of B stay without it, whatever version and
+// company the event names.
+import { commitVersion, getPublished } from '@erp/config/server';
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { getUserRoleIds } from '@erp/permissions/server';
+import { objectOf, ownSamples, pinOf, publishLayer } from '../../../config/test/layers/publish.ts';
+import { INDUSTRY_ADMINS_JOB } from '../../src/industry/admins-job.ts';
 import { FINISH_AFTER_MS, INDUSTRY_FINISH_JOB } from '../../src/industry/install.ts';
 import { asTableOwner } from '../isolation/world.ts';
 import type { JobInputs } from './types.ts';
@@ -35,7 +45,50 @@ async function plant(tenantId: string, userId: string, forUser: string, roleId: 
   }
 }
 
+const { alpha } = ownSamples();
+const MODULE_ROLE = objectOf(alpha, 'alpha_admin').id as string;
+
+/** The company takes the module by an upgrade; the version that has it. */
+async function addModule(tenantId: string): Promise<number> {
+  const db = getTenantDb(tenantId);
+  const now = await getPublished(db);
+  if (!now) throw new Error('no published version');
+  const { version } = await commitVersion(
+    db,
+    { userId: null, staffId: null, requestId: 'isolation' },
+    {
+      ...{ source: 'upgrade', expectedVersion: now.version, doc: now.doc },
+      pins: [...now.pins, pinOf(alpha)],
+    },
+  );
+  return version;
+}
+const withModule = { a: 0, b: 0 };
+const holds = async (tenantId: string, userId: string) =>
+  (await getUserRoleIds(getTenantDb(tenantId), userId)).includes(MODULE_ROLE);
+
 export const jobs: JobInputs = {
+  [INDUSTRY_ADMINS_JOB]: {
+    setup: async ({ b }) => {
+      await publishLayer(alpha);
+      withModule.b = await addModule(b.tenantId);
+    },
+    prepare: async ({ a }) => {
+      withModule.a = await addModule(a.tenantId);
+    },
+    events: ({ b, c }) =>
+      [
+        { version: withModule.a, source: 'upgrade' },
+        { version: withModule.b, source: 'upgrade', tenantId: b.tenantId },
+        { version: withModule.b + 1, source: 'publish', tenantId: c.tenantId },
+      ].map((payload) => ({ topic: 'config.published', payload })),
+    produced: async ({ a, b }) => {
+      const held = [await holds(a.tenantId, a.ownerId), await holds(b.tenantId, b.ownerId)];
+      // Without the role in A the case would prove nothing.
+      if (!held[0] || held[1]) throw new Error(`industry.admins gave: ${JSON.stringify(held)}`);
+      return held;
+    },
+  },
   [INDUSTRY_FINISH_JOB]: {
     setup: async ({ b, c }) => {
       await plant(b.tenantId, b.ownerId, b.ownerId, b.roleId);

@@ -34,7 +34,13 @@ export {
   leavingLayersWithData,
 } from './layer-data.ts';
 // The one door for the text of a layer; what is written in one is for the stores alone.
-export { type LayerSource, layerRefsOf, layersOf, MissingLayerError } from './layers.ts';
+export {
+  deepFreeze,
+  type LayerSource,
+  layerRefsOf,
+  layersOf,
+  MissingLayerError,
+} from './layers.ts';
 export type {
   Access,
   LoadAccessInput,
@@ -78,6 +84,7 @@ export {
   getDraft,
   getPublished,
   getStoredDraft,
+  getVersionPair,
   listVersions,
   publish,
   rollback,

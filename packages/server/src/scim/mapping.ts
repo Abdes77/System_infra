@@ -11,8 +11,8 @@
 // The directory's rows, the roles, and the units and groups are written in transactions of their own.
 // So nothing is taken as done when it was written: a recomputation reads again until it finds what
 // the directory says, and whichever of two at once writes last sees the other's work.
-import { effectiveConfig, isMemberRole, limitOr } from '@erp/config';
-import { loadConfigInput } from '@erp/config/server';
+import { limitOr } from '@erp/config';
+import { type LoadedConfig, loadConfigInput } from '@erp/config/server';
 import {
   type Actor,
   commitChange,
@@ -24,8 +24,16 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { ORG_LIMIT_DEFAULTS, rolesPerUserLimit } from '@erp/permissions';
-import { removeOrgMember, setMembership, setUserRoles } from '@erp/permissions/server';
+import {
+  type RoleChange,
+  removeOrgMember,
+  setMembership,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { type ClientAuth, clearLeftRoles, isMember, NoMember } from '../auth/index.ts';
+import { ruleOf, withDelegation } from '../delegation.ts';
+// A cycle (../industry/roles.ts asks `decidedByDirectory` of this file): used inside functions only.
+import { adminRoleIds, publishedOf, withAdminRoles } from '../industry/roles.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { FEATURE_SCIM } from '../sso/features.ts';
 
@@ -159,10 +167,8 @@ interface Held {
 /** What the directory decides one person has; undefined: a kind it does not decide. */
 type Wanted = { [Kind in keyof Held]: Held[Kind] | undefined };
 
-/** A role, unit or group the map may give, by id. */
+/** A unit or group the map may give, by id. */
 interface Targets {
-  /** The roles the published configuration defines for members. */
-  roles: ReadonlySet<string>;
   units: ReadonlyMap<string, { archived: boolean; code: string | null }>;
   groups: ReadonlyMap<string, { archived: boolean }>;
 }
@@ -180,19 +186,63 @@ function limitsOf(limits: Readonly<Record<string, number>>): Limits {
   };
 }
 
+/** What a person's roles are worked out with: of one published version. */
+interface Rules {
+  version: number;
+  /**
+   * The roles that version defines for members. A portal role is none of them, also when a stored map
+   * names one: no member is given one (design part 20, 2.10).
+   */
+  roles: ReadonlySet<string>;
+  limits: Limits;
+  /** The roles for admins of the company's modules; null: it has none. */
+  admins: {
+    ids: ReadonlySet<string>;
+    /** What the map gives somebody, with the roles for admins when they manage members by it. */
+    with(given: readonly string[], held: readonly string[]): string[];
+  } | null;
+}
+
+async function rulesOf(tenantId: string, stack: LoadedConfig, limits: Limits): Promise<Rules> {
+  const delegation = ruleOf(stack);
+  const published = await publishedOf(stack);
+  const ids = new Set(adminRoleIds(published));
+  const { version } = stack;
+  const roles = delegation.memberRoles;
+  if (ids.size === 0) return { version, roles, limits, admins: null };
+  return {
+    ...{ version, roles, limits },
+    admins: {
+      ids,
+      with(given, held) {
+        // The whole set is worked out at every run, so what they held before is nothing to go by.
+        const change = { before: [], after: given };
+        const all = new Set(withAdminRoles(tenantId, change, delegation, published));
+        // One that the system no longer gives stays with who has it, as with every other admin.
+        if (given.some((id) => delegation.managers.includes(id))) {
+          for (const id of held) if (ids.has(id) && roles.has(id)) all.add(id);
+        }
+        return [...all];
+      },
+    },
+  };
+}
+
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * What a person has by the targets of their directory groups. A role the configuration no longer
  * defines is left out. So is an archived unit or group, unless the person has it already: archiving
  * stops new assignments only (T12B). Above a limit the first ones stay: units by code, the rest by id.
+ * The roles for admins of the modules come after that cut and count to no limit: they can never push
+ * out the role that manages members, by which they are given.
  */
 function wantedOf(
   kinds: ReadonlySet<TargetKind>,
   given: Readonly<Record<TargetKind, readonly string[]>>,
   held: Held,
   targets: Targets,
-  limits: Limits,
+  { roles, limits, admins }: Rules,
 ): Wanted {
   const heldUnits = new Set(held.units.map((u) => u.orgUnitId));
   const usable = (known: { archived: boolean } | undefined, has: boolean) =>
@@ -204,13 +254,12 @@ function wantedOf(
     if (x === y) return compare(a, b);
     return x === null ? 1 : y === null ? -1 : compare(x, y);
   };
+  const byMap = given.role
+    .filter((id) => roles.has(id))
+    .sort(compare)
+    .slice(0, limits.roles);
   return {
-    roles: kinds.has('role')
-      ? given.role
-          .filter((id) => targets.roles.has(id))
-          .sort(compare)
-          .slice(0, limits.roles)
-      : undefined,
+    roles: kinds.has('role') ? (admins?.with(byMap, held.roles) ?? byMap) : undefined,
     units: kinds.has('org_unit')
       ? given.org_unit
           .filter((id) => usable(targets.units.get(id), heldUnits.has(id)))
@@ -239,14 +288,13 @@ const differs = (
  * The managed people of `userIds` with what they have and what the directory says they have. The map
  * is read by one statement and nothing here asks for it again: each statement sees what was saved by
  * then, so a kind taken out of the map between two of them would look like one that gives nothing,
- * and would be taken from everyone.
+ * and would be taken from everyone. `version`: the published one, read with the roles they hold.
  */
 async function readPeople(
   db: TenantDb,
   userIds: readonly string[],
-  roles: ReadonlySet<string>,
-  limits: Limits,
-): Promise<Map<string, { wanted: Wanted; held: Held }>> {
+  rules: Rules,
+): Promise<{ version: number; people: Map<string, { wanted: Wanted; held: Held }> }> {
   return db.read(async (tx) => {
     const ask = <T extends Record<string, unknown>>(text: string) =>
       tx.query<T>(text, [tx.tenantId, userIds]);
@@ -260,9 +308,13 @@ async function readPeople(
            on gm.tenant_id = du.tenant_id and gm.directory_user_id = du.id
         where ${MANAGED} and du.user_id = any($2::uuid[])`,
     );
-    const heldRoles = await ask<{ user_id: string; id: string }>(
-      `select user_id::text as user_id, role_id::text as id from tenant.user_roles
-        where tenant_id = $1::uuid and user_id = any($2::uuid[])`,
+    // At least one row, without a person when nobody holds a role.
+    const heldRoles = await ask<{ version: number; user_id: string; id: string }>(
+      `select s.published_version as version, r.user_id::text as user_id, r.role_id::text as id
+         from tenant.config_state s
+         left join tenant.user_roles r
+           on r.tenant_id = s.tenant_id and r.user_id = any($2::uuid[])
+        where s.tenant_id = $1::uuid`,
     );
     const heldUnits = await ask<{ user_id: string; id: string; primary: boolean; below: boolean }>(
       `select user_id::text as user_id, org_unit_id::text as id, is_primary as primary,
@@ -283,7 +335,6 @@ async function readPeople(
     const units = await mappedTo('org_units', 't.code', 'org_unit');
     const groups = await mappedTo('user_groups', 'null as code', 'user_group');
     const targets: Targets = {
-      roles,
       units: new Map(units.map((u) => [u.id, u])),
       groups: new Map(groups.map((g) => [g.id, g])),
     };
@@ -310,9 +361,9 @@ async function readPeople(
         org_unit: targetsOf('org_unit'),
         user_group: targetsOf('user_group'),
       };
-      return [userId, { held, wanted: wantedOf(kinds, mine, held, targets, limits) }] as const;
+      return [userId, { held, wanted: wantedOf(kinds, mine, held, targets, rules) }] as const;
     });
-    return new Map(people);
+    return { version: Number(heldRoles[0]?.version), people: new Map(people) };
   });
 }
 
@@ -323,23 +374,26 @@ const lostRace = (error: unknown): boolean =>
 /**
  * Writes what differs; the kinds the directory does not decide keep what they have. Throws `NoMember`
  * when `isMemberNow`, asked under the lock of role assignments, says so: a role is written to nobody
- * else (../auth/left-roles.ts).
+ * else (../auth/left-roles.ts). `judged` throws there when `rules` are of a version that is not
+ * published any more.
  */
 async function writePerson(
   db: TenantDb,
   actor: Actor,
   userId: string,
   { wanted, held }: { wanted: Wanted; held: Held },
-  limits: Limits,
+  { limits, admins }: Rules,
   isMemberNow: () => Promise<boolean>,
+  judged: (change: RoleChange) => Promise<void>,
 ): Promise<void> {
   if (wanted.roles && differs(wanted.roles, held.roles)) {
     await setUserRoles(db, actor, userId, wanted.roles, {
-      max: limits.roles,
+      max: limits.roles + wanted.roles.filter((id) => admins?.ids.has(id)).length,
       // Neither the delegation rule nor `last_admin` is asked: the directory decides, and who saved the
-      // map was asked (`signin.directoryMapSet`).
-      decide: async () => {
+      // map was asked (`signin.directoryMapSet`). The roles for admins are the system's to give.
+      decide: async (change) => {
         if (!(await isMemberNow())) throw new NoMember();
+        await judged(change);
         return { keepHeld: [], issues: [] };
       },
     });
@@ -367,17 +421,37 @@ async function settle(
   db: TenantDb,
   actor: Actor,
   slice: readonly string[],
-  rules: { roles: ReadonlySet<string>; limits: Limits },
+  first: Rules,
   { auth, joining = false }: RecomputeOptions,
-): Promise<void> {
+): Promise<Rules> {
+  let rules = first;
   /** Those this call wrote something for: read again until nothing differs. */
   let open = slice;
   const written = new Set<string>();
   // Whoever joins is no member yet: the membership follows (../sso/membership.ts).
   const isMemberNow = async (userId: string) =>
     joining || (await isMember(db.tenantId, userId, auth));
+  /** Reads people by the version that is published then. */
+  const look = async (userIds: readonly string[]) => {
+    for (let round = 0; round < ROUNDS; round += 1) {
+      const { version, people } = await readPeople(db, userIds, rules);
+      if (version === rules.version) return people;
+      rules = await rulesOf(db.tenantId, await loadConfigInput(db.tenantId), rules.limits);
+    }
+    throw new Error('scim: the configuration kept changing while access was computed');
+  };
+  /** Reads somebody again and writes what differs. */
+  const write = async (
+    userId: string,
+    judged: (change: RoleChange) => Promise<void>,
+  ): Promise<void> => {
+    const now = (await look([userId])).get(userId);
+    if (!now) return;
+    written.add(userId);
+    await writePerson(db, actor, userId, now, rules, () => isMemberNow(userId), judged);
+  };
   for (let round = 0; round < ROUNDS; round += 1) {
-    const people = await readPeople(db, open, rules.roles, rules.limits);
+    const people = await look(open);
     const again: string[] = [];
     for (const userId of open) {
       const person = people.get(userId);
@@ -396,19 +470,21 @@ async function settle(
       if (!wrong) continue;
       again.push(userId);
       // Read again: the writes for those before them in the slice took time, in which the map or, of
-      // a kind it does not name, what they have may have been changed by hand.
-      const now = (await readPeople(db, [userId], rules.roles, rules.limits)).get(userId);
-      if (!now) continue;
-      written.add(userId);
-      await writePerson(db, actor, userId, now, rules.limits, () => isMemberNow(userId)).catch(
-        (error: unknown) => {
-          // Removed meanwhile: the next round finds no member.
-          if (error instanceof NoMember) return;
-          if (!lostRace(error) || round === ROUNDS - 1) throw error;
-        },
-      );
+      // a kind it does not name, what they have may have been changed by hand. With modules the
+      // version that decides is asked for under the lock too; without, nothing of it is given.
+      const writing = rules.admins
+        ? withDelegation(db.tenantId, async (_delegation, stillPublished, stack) => {
+            rules = await rulesOf(db.tenantId, stack, rules.limits);
+            await write(userId, stillPublished);
+          })
+        : write(userId, async () => {});
+      await writing.catch((error: unknown) => {
+        // Removed meanwhile: the next round finds no member.
+        if (error instanceof NoMember) return;
+        if (!lostRace(error) || round === ROUNDS - 1) throw error;
+      });
     }
-    if (again.length === 0) return;
+    if (again.length === 0) return rules;
     open = again;
   }
   throw new Error('scim: the groups kept changing while the access of their members was computed');
@@ -452,9 +528,10 @@ export async function recomputeMembers(
   if (!state?.features.includes(FEATURE_SCIM)) return;
   // Every role, whatever the map names now: a map saved beside this may name other ones by the time
   // the people are read.
-  const rules = { roles: await definedRoles(db), limits: limitsOf(state.limits) };
+  const stack = await loadConfigInput(db.tenantId);
+  let rules = await rulesOf(db.tenantId, stack, limitsOf(state.limits));
   for (let at = 0; at < userIds.length; at += SLICE) {
-    await settle(db, actor, userIds.slice(at, at + SLICE), rules, options);
+    rules = await settle(db, actor, userIds.slice(at, at + SLICE), rules, options);
   }
 }
 
@@ -472,16 +549,6 @@ export async function rolesOfJoining(
   if (decided.length === 0) return roleIds;
   const state = await runtimeReader().get(db.tenantId);
   return state?.features.includes(FEATURE_SCIM) ? [] : roleIds;
-}
-
-/**
- * The roles the published configuration defines for members. A portal role is none of them, also when
- * a stored map names one: no member is given one (design part 20, 2.10).
- */
-async function definedRoles(db: TenantDb): Promise<ReadonlySet<string>> {
-  const { layers, doc } = await loadConfigInput(db.tenantId);
-  const { objects } = effectiveConfig({ layers, doc });
-  return new Set(objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : [])));
 }
 
 // ---------- the map ----------

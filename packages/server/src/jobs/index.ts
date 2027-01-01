@@ -11,6 +11,7 @@ import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts'
 import { registerInboxJobs } from '../inbox/jobs.ts';
 import { INBOX_SEND_JOB } from '../inbox/outbound.ts';
 import { endUnsent } from '../inbox/send/unsent.ts';
+import { registerIndustryAdminsJob } from '../industry/admins-job.ts';
 import { registerIndustryFinishJob } from '../industry/finish.ts';
 import { registerIntakeJobs } from '../intake/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
@@ -136,5 +137,6 @@ export function registerServerJobs(): void {
   defineScreensShareSend({ cut: cutForSender });
   registerScreensShareExpireJob();
   registerIndustryFinishJob();
+  registerIndustryAdminsJob();
   registerOutboxHandlers(outboxHandlers);
 }

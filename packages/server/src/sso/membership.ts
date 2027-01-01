@@ -3,11 +3,11 @@
 // seat is free, with the connection's default roles; not while the tenant's directory feed is on: the
 // directory then decides who is a member. Nor, once the feed is off, someone it had taken out.
 import { effectiveConfig, rolesOf } from '@erp/config';
-import { loadConfigInput } from '@erp/config/server';
+import { type LoadedConfig, loadConfigInput } from '@erp/config/server';
 import { type Actor, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { rolesPerUserLimit } from '@erp/permissions';
-import { removeOrgMember, setUserRoles } from '@erp/permissions/server';
+import { type RoleChange, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { APIError } from 'better-auth/api';
 import type { RequestActor } from '../auth/changes.ts';
 import {
@@ -21,6 +21,8 @@ import {
   verifiedEmail,
 } from '../auth/index.ts';
 import { revokeLinksOf } from '../auth/left-roles.ts';
+import { withDelegation } from '../delegation.ts';
+import { adminRoleIds, publishedOf, withAdminRoles } from '../industry/roles.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
@@ -64,17 +66,14 @@ async function removedByDirectory(db: TenantDb, userId: string): Promise<boolean
 }
 
 /** The connection's default roles that the tenant still defines, at most what one person may hold. */
-async function defaultRoles(
-  tenantId: string,
+const defaultRoles = (
+  { layers, doc }: LoadedConfig,
   roleIds: readonly string[],
   max: number,
-): Promise<string[]> {
-  if (roleIds.length === 0) return [];
-  const { layers, doc } = await loadConfigInput(tenantId);
-  return rolesOf(effectiveConfig({ layers, doc }), roleIds)
+): string[] =>
+  rolesOf(effectiveConfig({ layers, doc }), roleIds)
     .map((r) => r.id)
     .slice(0, max);
-}
 
 /**
  * Throws `SsoRefused` (`seat_limit`) when the tenant takes no new member: no free seat, or a payment
@@ -120,12 +119,15 @@ class AlreadyMember extends Error {}
  * given back. That they are no member yet is asked under the lock of role assignments
  * (../auth/left-roles.ts), so the roles of a member are never replaced here. Links they made that
  * such a removal left open end with the same write, as in `clearLeftRoles`: none is theirs again.
+ * `judged` throws under the lock when the roles were worked out from a version that is not published
+ * any more.
  */
 async function giveRoles(
   db: TenantDb,
   userId: string,
   roleIds: readonly string[],
   auth: ClientAuth | undefined,
+  judged: (change: RoleChange) => Promise<void> = async () => {},
 ): Promise<void> {
   const actor: Actor = { userId, staffId: null, requestId: newId() };
   const isMemberNow = () => isMember(db.tenantId, userId, auth);
@@ -133,8 +135,9 @@ async function giveRoles(
   if (!(await isMemberNow())) await removeOrgMember(db, actor, userId);
   if (roleIds.length === 0) return clearLeftRoles(db, actor, userId, isMemberNow);
   await setUserRoles(db, actor, userId, roleIds, {
-    decide: async () => {
+    decide: async (change) => {
       if (await isMemberNow()) throw new AlreadyMember();
+      await judged(change);
       return { keepHeld: [], issues: [] };
     },
     alongside: async (tx) => {
@@ -142,6 +145,31 @@ async function giveRoles(
     },
   }).catch((error: unknown) => {
     if (!(error instanceof AlreadyMember)) throw error;
+  });
+}
+
+/**
+ * `giveRoles` of the connection's default roles. In a company with modules, whoever manages members by
+ * them gets the roles for admins too, which count to no limit: the sign-on asks nobody's rights, as its
+ * default roles were judged when they were saved, so only the system's own rule holds (`withAdminRoles`).
+ */
+async function giveDefaultRoles(
+  db: TenantDb,
+  userId: string,
+  given: { roleIds: readonly string[]; rolesIn: (stack: LoadedConfig) => string[] },
+  stack: LoadedConfig | null,
+  auth: ClientAuth | undefined,
+): Promise<void> {
+  const { roleIds, rolesIn } = given;
+  const roles = await rolesOfJoining(db, userId, roleIds);
+  if (!stack || roles.length === 0 || adminRoleIds(await publishedOf(stack)).length === 0) {
+    return giveRoles(db, userId, roles, auth);
+  }
+  await withDelegation(db.tenantId, async (delegation, stillPublished, now) => {
+    // Nothing of an earlier membership counts: these roles take its place.
+    const change = { before: [], after: rolesIn(now) };
+    const all = withAdminRoles(db.tenantId, change, delegation, await publishedOf(now));
+    await giveRoles(db, userId, all, auth, stillPublished);
   });
 }
 
@@ -200,18 +228,18 @@ export async function ensureMembership(
     throw new SsoRefused('sso_connection_changed');
   }
   const seats = await requireSeat(tenantId, state, () => verifiedEmail(userId, auth), auth);
-  const roleIds = await defaultRoles(
-    tenantId,
-    connection.defaultRoleIds,
-    rolesPerUserLimit(state.limits),
-  );
+  const { defaultRoleIds } = connection;
+  const stack = defaultRoleIds.length > 0 ? await loadConfigInput(tenantId) : null;
+  const rolesIn = (loaded: LoadedConfig) =>
+    defaultRoles(loaded, defaultRoleIds, rolesPerUserLimit(state.limits));
+  const roleIds = stack ? rolesIn(stack) : [];
   // Again, after the reads above: whoever is a member by now has their roles from whatever made them one.
   if (await isMember(tenantId, userId, auth)) return { added: false };
   // The roles come before the membership: should either write fail (`TenantBusyError` of the cap on
   // database work, say), the next sign-on does both again. The other way round it would find a member
   // and leave them without roles, or with those an unfinished removal left behind.
   // Someone the directory still manages (its tokens are revoked) has what its map gives instead.
-  await giveRoles(db, userId, await rolesOfJoining(db, userId, roleIds), auth);
+  await giveDefaultRoles(db, userId, { roleIds, rolesIn }, stack, auth);
   const actor: Actor = { userId, staffId: null, requestId: newId() };
   await recomputeMembers(db, actor, { by: 'user_id', ids: [userId] }, { auth, joining: true });
   // False: a sign-on beside this one added them, and gave the roles too.

@@ -1,7 +1,9 @@
 // The roles of an install (docs/design/part-48.md D5, Q48.807). The hard rule: the roles of a module
 // never give anybody more than the acting person may give. Two ways in, and no third:
 // - the system gives a role `for: "admins"` to everybody who manages members, and only a role
-//   `systemAdminRoles` lets through: it can show nothing but the module's own types;
+//   `systemAdminRoles` lets through: it can show nothing but the module's own types. Who comes to
+//   manage members later gets them with the role that does it (`withAdminRoles`), and where a person
+//   gives that role, only what this person covers (`withCoveredAdminRoles`);
 // - every other role is given in the name of the acting person and judged by `Delegation.uncovered`
 //   (`../delegation.ts`), under the lock of role assignments, by the roles they hold at that moment.
 // No second judgment is written here, and a doubt is a refusal.
@@ -68,8 +70,11 @@ export interface PublishedStack {
 const stacks = new WeakMap<LoadedConfig, PublishedStack>();
 
 /** Throws `not_provisioned` for a company without a configuration. */
-export async function publishedStackOf(tenantId: string): Promise<PublishedStack> {
-  const loaded = await loadConfigInput(tenantId);
+export const publishedStackOf = async (tenantId: string): Promise<PublishedStack> =>
+  publishedOf(await loadConfigInput(tenantId));
+
+/** `publishedStackOf` of a published stack that is loaded already: it asks the company nothing. */
+export async function publishedOf(loaded: LoadedConfig): Promise<PublishedStack> {
   let stack = stacks.get(loaded);
   if (!stack) {
     const { version, pins, doc } = loaded;
@@ -136,13 +141,63 @@ export function systemAdminRoles(
   return found;
 }
 
+const adminRoles = new WeakMap<PublishedStack, SystemAdminRoles>();
+
+/** `systemAdminRoles` of a published stack, worked out once. */
+function adminRolesOf(published: PublishedStack): SystemAdminRoles {
+  const known = adminRoles.get(published) ?? systemAdminRoles(published);
+  adminRoles.set(published, known);
+  return known;
+}
+
+/** Every role `for: "admins"` of the company's modules, also one the system no longer gives. */
+export function adminRoleIds(published: PublishedStack): string[] {
+  const { give, refused } = adminRolesOf(published);
+  return [...give, ...refused.map(({ roleId }) => roleId)];
+}
+
+/** The versions whose refused roles were reported by this process. */
+const reported = new WeakSet<PublishedStack>();
+
+/** What the system gives who comes to manage members; a role it may not give is reported once. */
+export function givenToAdmins(tenantId: string, published: PublishedStack): readonly string[] {
+  const { give, refused } = adminRolesOf(published);
+  if (refused.length > 0 && !reported.has(published)) {
+    reported.add(published);
+    const roleIds = refused.map(({ roleId }) => roleId);
+    const { version } = published;
+    console.error(JSON.stringify({ msg: 'industry.admins_rule', tenantId, version, roleIds }));
+  }
+  return give;
+}
+
+const manages = (roleIds: readonly string[], { managers }: Pick<Delegation, 'managers'>): boolean =>
+  roleIds.some((id) => managers.includes(id));
+
+/**
+ * The roles somebody holds after a change: `after`, and for who manages members by it and did not
+ * before, the roles for admins of all modules of the company. Whoever managed members before gets
+ * nothing, so a role an admin took off themselves stays off. Nobody is asked here: where a person
+ * makes the change, `withCoveredAdminRoles` leaves out what that person does not cover.
+ * `delegation` and `published` are of one version.
+ */
+export function withAdminRoles(
+  tenantId: string,
+  { before, after }: { before: readonly string[]; after: readonly string[] },
+  delegation: Pick<Delegation, 'managers'>,
+  published: PublishedStack,
+): string[] {
+  if (!manages(after, delegation) || manages(before, delegation)) return [...after];
+  return [...new Set([...after, ...givenToAdmins(tenantId, published)])];
+}
+
 // ---------- old assignments ----------
 
-const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
+export const sameIds = (a: readonly string[], b: readonly string[]): boolean =>
   a.length === b.length && a.every((id) => b.includes(id));
 
 /** The person's roles changed between the look and the lock: they are read again. */
-class RolesMoved extends Error {}
+export class RolesMoved extends Error {}
 /** How often a person's roles are read again before the command gives up; it can be sent again. */
 const TRIES = 5;
 
@@ -219,7 +274,7 @@ export async function noDeadAssignments(tx: Tx, roleIds: readonly string[]): Pro
 /** The layers of the command are not pinned any more: somebody took its version back. */
 export class LayersGone extends Error {}
 /** Nothing is to be given to this person: nothing is written. */
-class NothingToGive extends Error {}
+export class NothingToGive extends Error {}
 
 export interface GivingRoles {
   tenantId: string;
@@ -244,72 +299,137 @@ function stillPinned({ add, upgrade = [], activate }: Asked, pins: readonly Pin[
   );
 }
 
-/** What a step decides for one person, under the lock. */
-interface Judge {
+/** The version that decides: both of it. */
+export interface Judge {
   delegation: Delegation;
   published: PublishedStack;
 }
 
 /**
- * Adds roles to what one person holds and marks it in the row of the command, in one transaction under
- * the lock of role assignments. There, first: is the version still the one judged, and are the layers of
- * the command still pinned (`LayersGone`)? Then `decide`. Answers false when nothing was given.
+ * `withAdminRoles` for a change the person `actingId` makes: `write` gets the roles with those roles
+ * for admins that they cover, and awaits `settled` under the lock of role assignments, before it
+ * decides. When the roles of one of the two changed since and that gives another set, nothing is
+ * written and `write` runs again. Without a module, and for who will not manage members, it is
+ * `write(after)` and asks nothing.
+ */
+export async function withCoveredAdminRoles<T>(
+  who: {
+    db: TenantDb;
+    userId: string;
+    actingId: string;
+    after: readonly string[];
+  },
+  { delegation, published }: Judge,
+  write: (roleIds: string[], settled: (change: RoleChange) => Promise<void>) => Promise<T>,
+): Promise<T> {
+  const { db, userId, actingId, after } = who;
+  if (!manages(after, delegation) || adminRoleIds(published).length === 0) {
+    return write([...after], async () => {});
+  }
+  const setOf = (before: readonly string[], acting: readonly string[]): string[] => {
+    const all = withAdminRoles(db.tenantId, { before, after }, delegation, published);
+    const uncovered = new Set(
+      delegation.uncovered(acting, { before, after: all }).map(({ path }) => path),
+    );
+    return all.filter((id) => after.includes(id) || !uncovered.has(`roleIds.${id}`));
+  };
+  for (let attempt = 1; attempt <= TRIES; attempt += 1) {
+    const roleIds = setOf(await getUserRoleIds(db, userId), await getUserRoleIds(db, actingId));
+    try {
+      return await write(roleIds, async (change) => {
+        const now = setOf(change.before, await change.roleIdsOf(actingId));
+        if (!sameIds(now, roleIds)) throw new RolesMoved();
+      });
+    } catch (error) {
+      if (!(error instanceof RolesMoved)) throw error;
+    }
+  }
+  throw new Error('the roles of a person kept changing while roles were given');
+}
+
+/** Roles to add to what one person holds. */
+export interface Adding {
+  db: TenantDb;
+  actor: Actor;
+  userId: string;
+  max?: number;
+  /** The roles to add to those held, by the configuration of this try; refused with a throw. */
+  wanted: (judge: Judge, held: readonly string[]) => Promise<readonly string[]> | readonly string[];
+  /** Asked under the lock, on the version and the held roles `wanted` saw; the issues refuse it. */
+  decide: (judge: Judge, change: RoleChange, after: string[]) => Promise<ValidationIssue[]>;
+  /** Runs in the transaction that gives the roles. */
+  alongside?: (tx: TenantWriteTx, adding: string[]) => Promise<void>;
+}
+
+/**
+ * Adds roles to what one person holds, in one transaction under the lock of role assignments. There,
+ * first: is the version still the one judged, and do they still hold what was looked at? If not, all
+ * of it runs again. Then `decide`. Answers false when nothing was given.
+ */
+export async function addRolesTo(adding: Adding): Promise<boolean> {
+  const { db, actor, userId, max, wanted, decide, alongside } = adding;
+  for (let attempt = 1; attempt <= TRIES; attempt += 1) {
+    try {
+      return await withDelegation(db.tenantId, async (delegation, stillPublished, stack) => {
+        const judge = { delegation, published: await publishedOf(stack) };
+        const held = await getUserRoleIds(db, userId);
+        const more = (await wanted(judge, held)).filter((id) => !held.includes(id));
+        if (more.length === 0) return false;
+        const after = [...held, ...more];
+        await setUserRoles(db, actor, userId, after, {
+          ...(max === undefined ? {} : { max }),
+          decide: async (roles) => {
+            await stillPublished(roles);
+            if (!sameIds(roles.before, held)) throw new RolesMoved();
+            return { keepHeld: [], issues: await decide(judge, roles, after) };
+          },
+          ...(alongside ? { alongside: (tx) => alongside(tx, [...more].sort()) } : {}),
+        });
+        return true;
+      });
+    } catch (error) {
+      if (error instanceof NothingToGive) return false;
+      if (!(error instanceof RolesMoved)) throw error;
+    }
+  }
+  throw new Error('the roles of a person kept changing while roles were given');
+}
+
+/**
+ * `addRolesTo` for a step of a command, marked in its row in the same transaction. Before `decide`: are
+ * the layers of the command still pinned (`LayersGone`)?
  */
 async function addRoles(
   giving: GivingRoles,
   step: RoleStep,
   actor: Actor,
   userId: string,
-  options: {
-    max?: number;
-    /** The roles to add to those held, by the configuration of this try; refused with a throw. */
-    wanted: (judge: Judge) => readonly string[];
-    decide: (judge: Judge, change: RoleChange, after: string[]) => Promise<ValidationIssue[]>;
-  },
+  options: Pick<Adding, 'max' | 'wanted' | 'decide'>,
 ): Promise<boolean> {
-  const { tenantId, db, change } = giving;
+  const { db, change } = giving;
   if (isSettled(change, step, userId)) return false;
-  for (let attempt = 1; attempt <= TRIES; attempt += 1) {
-    try {
-      return await withDelegation(tenantId, async (delegation, stillPublished) => {
-        const published = await publishedStackOf(tenantId);
-        const judge = { delegation, published };
-        const wanted = options.wanted(judge);
-        const held = await getUserRoleIds(db, userId);
-        const adding = wanted.filter((id) => !held.includes(id));
-        if (adding.length === 0) return false;
-        const after = [...held, ...adding];
-        await setUserRoles(db, actor, userId, after, {
-          ...(options.max === undefined ? {} : { max: options.max }),
-          decide: async (roles) => {
-            // A newer version than `delegation` has is found here, so `published` is that version too.
-            await stillPublished(roles);
-            if (!stillPinned(change.asked, published.pins)) throw new LayersGone();
-            if (!sameIds(roles.before, held)) throw new RolesMoved();
-            return { keepHeld: [], issues: await options.decide(judge, roles, after) };
-          },
-          alongside: (tx) =>
-            markGiven(tx, change.commandId, step, { userId, roleIds: [...adding].sort() }),
-        });
-        return true;
-      });
-    } catch (error) {
-      if (error instanceof NothingToGive) return false;
-      if (error instanceof RolesMoved && attempt < TRIES) continue;
-      unlessTaken(error);
-      return false;
-    }
+  try {
+    return await addRolesTo({
+      ...{ db, actor, userId, ...options },
+      decide: async (judge, roles, after) => {
+        if (!stillPinned(change.asked, judge.published.pins)) throw new LayersGone();
+        return options.decide(judge, roles, after);
+      },
+      alongside: (tx, roleIds) => markGiven(tx, change.commandId, step, { userId, roleIds }),
+    });
+  } catch (error) {
+    unlessTaken(error);
+    return false;
   }
-  throw new Error('the roles of a person kept changing while roles were given');
 }
 
-/** The people who hold a role that manages members, read before the lock; asked again under it. */
-async function managersOf(db: TenantDb, delegation: Delegation): Promise<string[]> {
+/** The people who hold one of these roles, read before the lock; asked again under it. */
+export async function holdersOf(db: TenantDb, roleIds: readonly string[]): Promise<string[]> {
   const rows = await db.read((tx) =>
     tx.query<{ user_id: string }>(
       `select distinct user_id::text as user_id from tenant.user_roles
         where tenant_id = $1::uuid and role_id = any($2::uuid[]) order by user_id`,
-      [tx.tenantId, delegation.managers],
+      [tx.tenantId, roleIds],
     ),
   );
   return rows.map((row) => row.user_id);
@@ -327,7 +447,7 @@ async function giveToAdmins(giving: GivingRoles): Promise<RefusedRole[]> {
   const system: Actor = { userId: null, staffId: null, requestId: giving.actor.requestId };
   const refused: RefusedRole[] = [];
   const { managers, faulty } = await withDelegation(tenantId, async (delegation) => ({
-    managers: await managersOf(db, delegation),
+    managers: await holdersOf(db, delegation.managers),
     faulty: systemAdminRoles(await publishedStackOf(tenantId)).refused,
   }));
   for (const userId of managers) {
@@ -345,8 +465,7 @@ async function giveToAdmins(giving: GivingRoles): Promise<RefusedRole[]> {
         return judged.give.filter((id) => brought.has(id));
       },
       decide: async ({ delegation }, { before }) => {
-        const manages = before.some((id) => delegation.managers.includes(id));
-        if (!manages || !(await isMember(tenantId, userId, auth))) {
+        if (!manages(before, delegation) || !(await isMember(tenantId, userId, auth))) {
           left = [];
           throw new NothingToGive();
         }

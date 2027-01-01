@@ -175,6 +175,17 @@ export const openChanges = (db: TenantDb): Promise<OpenChange[]> =>
     return rows.map((row) => ({ change: changeOf(row), ageMs: Number(row.age_ms) }));
   });
 
+/** Whether a command wrote this version: its roles are then the command's own (`./roles.ts`). */
+export const writtenByCommand = (db: TenantDb, version: number): Promise<boolean> =>
+  db.read(async (tx) => {
+    const rows = await tx.query(
+      `select 1 from tenant.industry_changes
+        where tenant_id = $1::uuid and to_version = $2 limit 1`,
+      [tx.tenantId, version],
+    );
+    return rows.length > 0;
+  });
+
 /** The row of a command for its next step, locked; `StepTaken` when it is in no state of `from`. */
 async function takeStep(
   tx: TenantWriteTx,

@@ -40,7 +40,9 @@ import {
   securityNoticeMessage,
   signInCodeMessage,
 } from '../emails/index.ts';
-// A cycle (../scim/mapping.ts asks `isMember` of ./index.ts): used inside functions only.
+// Cycles (../industry/roles.ts and ../scim/mapping.ts ask `isMember` of ./index.ts): used inside
+// functions only.
+import { publishedOf, withCoveredAdminRoles } from '../industry/roles.ts';
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import {
   deleteVerification,
@@ -960,24 +962,36 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
             // nothing, also when another invitation made them a member again. Roles somebody gave
             // them since they became a member stay. Whether the inviter covers the roles is asked
             // again there: when they lost that since the look before, the member gets none of them.
+            // Somebody who will manage members gets the roles for admins of the modules that the
+            // inviter covers with them (../industry/roles.ts).
             // Where the tenant's directory decides their roles (docs/design/part-12.md 2.22), the
             // invitation gives none: `recomputeMembers` below does.
             const db = getTenantDb(member.organizationId);
             const roleIds = roleIdsOf(invitation.role);
             if (roleIds.length > 0) {
               const given = await rolesOfJoining(db, user.id, roleIds);
-              await withDelegation(member.organizationId, (delegation, stillPublished) =>
-                setUserRoles(db, actor, user.id, given, {
-                  decide: async (change) => {
-                    await stillPublished(change);
-                    if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
-                      throw new NoMember();
-                    }
-                    const held = await change.roleIdsOf(invitation.inviterId);
-                    if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
-                    return { keepHeld: [], issues: [] };
-                  },
-                }),
+              const who = { db, userId: user.id, actingId: invitation.inviterId, after: given };
+              await withDelegation(
+                member.organizationId,
+                async (delegation, stillPublished, stack) => {
+                  const judge = { delegation, published: await publishedOf(stack) };
+                  return withCoveredAdminRoles(who, judge, (roles, settled) =>
+                    setUserRoles(db, actor, user.id, roles, {
+                      decide: async (change) => {
+                        await stillPublished(change);
+                        if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
+                          throw new NoMember();
+                        }
+                        const held = await change.roleIdsOf(invitation.inviterId);
+                        if (!(await inviterCovers(delegation, invitation, held))) {
+                          throw new NoMember();
+                        }
+                        await settled(change);
+                        return { keepHeld: [], issues: [] };
+                      },
+                    }),
+                  );
+                },
               ).catch((error: unknown) => {
                 if (!(error instanceof NoMember)) throw error;
               });
