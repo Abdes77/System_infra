@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
 import { platformUrlOf } from '../../src/env.ts';
-import { platformApi } from '../../src/index.ts';
+import { hostChanges, platformApi } from '../../src/index.ts';
 import { dbUrlEnv, pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
 
@@ -595,6 +595,44 @@ describe('provision_tenant beside the lock of the family', () => {
     const tenantId = await provision(paid);
     expect(await provision(paid)).toBe(tenantId);
     expect(await usesOf(id)).toEqual([1]);
+  });
+
+  it('keeps the lock of the family while it waits for a version: the lock and the workspace are one transaction', async () => {
+    const offer = await twoVersions({ card: true });
+    const s = await signup(offer.old, { status: 'paid' });
+    const [made, held] = await connected('migrator', async (c) => {
+      await c.query('begin');
+      // The row `provision_tenant` locks: it waits here, after the family was locked.
+      await c.query('select 1 from platform.trial_offers where id = $1::uuid for update', [
+        offer.old,
+      ]);
+      const answer = outcome(provision(s));
+      await blockedBy(c);
+      const locks = await sql(
+        `select count(*)::int as n from pg_locks l
+          where l.locktype = 'advisory' and l.granted
+            and ((l.classid::bigint << 32) | l.objid::bigint)
+                = hashtextextended('platform.trial_offers:family:' || $1::uuid, 0)
+            and (select $2::int) = any (pg_blocking_pids(l.pid))`,
+        [offer.old, (await c.query('select pg_backend_pid() as pid'))[0]?.pid],
+      );
+      await c.query('commit');
+      return [await answer, locks[0]?.n];
+    });
+    expect(held, 'whoever waits for the row holds the lock of the family').toBe(1);
+    expect(made).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await usesOf(offer.old, offer.now)).toEqual([1, 1]);
+  });
+
+  it('counts one change of hostnames for each call, made or refused, as before', async () => {
+    const s = await signup(await version({ card: true }), { status: 'paid' });
+    const before = hostChanges();
+    await provision(s);
+    expect(hostChanges()).toBe(before + 1);
+    expect(await outcome(api().provision_tenant(uuid(), uuid(), uuid(), 'nobody.ofv.test'))).toBe(
+      'SIGNUP_NOT_FOUND',
+    );
+    expect(hostChanges()).toBe(before + 2);
   });
 });
 

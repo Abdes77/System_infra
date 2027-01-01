@@ -5,6 +5,8 @@
 -- `trial_offers.price_id`: the line of `plan_prices` (4220) that whoever comes by this version is shown,
 -- stores and pays. Null: the plan's price in use, as before. The line need not be in use, and one that
 -- goes out of use stays the offer's. It is part of what a version gives: another price is a new version.
+-- Only a draft, which nobody was given, may still get another one (as 4202 of TOF1S06b has it for every
+-- other column of a draft). That a version never becomes a draft again is the rule of 4202.
 --
 -- Two functions are new and one is replaced (`tenant_held_price`, body of 4220). `signup_set_price` keeps
 -- its rule, only a line in use: what stores an offer's line is a function that is told the offer.
@@ -15,9 +17,14 @@
 alter table platform.trial_offers add column price_id uuid references platform.plan_prices (id);
 
 comment on column platform.trial_offers.price_id is
-  'The price of this version; null: the plan''s price in use (4240). Never changed on a row';
+  'The price of this version; null: the plan''s price in use (4240). Changed only on a draft';
 
 -- The line is finished at Stripe and of the offer's plan, and a version keeps the price it was made with.
+-- A row that is a draft before and after the statement may get another price, none, or its first one;
+-- on every other row that is refused, also in the statement that publishes a draft or would make a row a
+-- draft again. The refusal is the one of 4202: a `check_violation` with the message OFFER_VERSION_FIXED
+-- and the column as its detail. The trigger runs before that of 4202, by its name, and on an update only
+-- when the statement names one of its two columns: the count of uses never starts it.
 create function platform.trial_offer_price_guard()
 returns pg_catalog.trigger
 language plpgsql
@@ -26,8 +33,10 @@ as $fn$
 declare
   v_line platform.plan_prices;
 begin
-  if tg_op = 'UPDATE' and new.price_id is distinct from old.price_id then
-    raise exception 'OFFER_PRICE_FIXED';
+  if tg_op = 'UPDATE'
+     and new.price_id is distinct from old.price_id
+     and not (old.status = 'draft' and new.status = 'draft') then
+    raise exception 'OFFER_VERSION_FIXED' using errcode = 'check_violation', detail = 'price_id';
   end if;
   if new.price_id is null then
     return new;
@@ -83,8 +92,10 @@ grant execute on function platform_api.offer_price(pg_catalog.uuid) to erp_clien
 
 -- Stores the price of an offer on a started signup, because this version names it, in use or not. True:
 -- the signup has this price, now or since before. False, and nothing is written: the signup has another
--- one, is not `started` or is of another plan; the version names another price or none, is not active, or
--- is for another address. The offer itself is stored by `signup_set_offer`, which decides about a place.
+-- one, is not `started` or is of another plan; the version names another price or none, is not active, is
+-- out of time, or is for another address. The offer itself is stored by `signup_set_offer`, which decides
+-- about a place and is not told here: its caller gives both the same version, and charges nothing to a
+-- signup that got the price and then not the offer.
 create function platform_api.signup_set_offer_price(
   p_signup_id pg_catalog.uuid,
   p_offer_id pg_catalog.uuid,
@@ -106,6 +117,7 @@ begin
    where o.id = p_offer_id and o.price_id = p_price_id;
   if not found
      or v_offer.status <> 'active'
+     or (v_offer.valid_until is not null and v_offer.valid_until <= now())
      or v_offer.plan_key <> v_signup.plan_key
      or (v_offer.scope = 'prospect' and v_offer.email <> lower(v_signup.email)) then
     return false;
@@ -125,10 +137,15 @@ grant execute on function platform_api.signup_set_offer_price(
 
 -- The price a company holds that never had a subscription (body of 4220), only of its present plan and of
 -- this mode. New, the first that fits:
---   1. the company went on with its present offer (`tenant_take_offer`), and that version names a price;
+--   1. the company went on with its present offer (`tenant_take_offer`, which alone writes
+--      `offer_taken_at`, together with the offer), and that version names a price;
 --   2. as before, the price of the signup it came from, in use or not; but not when that is the own price
---      of the signup's offer and the company is not on that offer any more: the price of an offer ends
+--      of the signup's version and the company is not on that version any more: the price of an offer ends
 --      with the offer. Then there is none, and the plan's price in use holds.
+-- "That version", not "that offer": a company is on another version only by `tenant_take_offer`, and what
+-- that one names is rule 1. A company that left its offer and comes back to a newer version without a
+-- price pays the plan's price, as everybody who takes that version, and not the price of the version it
+-- left. What the signup stored decides in rule 2, not what its offer names.
 create or replace function platform_api.tenant_held_price(
   p_tenant_id pg_catalog.uuid,
   p_livemode pg_catalog.bool
@@ -163,10 +180,9 @@ as $fn$
         from platform.signups u
         left join platform.trial_offers came on came.id = u.trial_offer_id
         left join platform.tenant_billing b on b.tenant_id = t.id
-        left join platform.trial_offers present on present.id = b.trial_offer_id
        where u.tenant_id = t.id
-         and not (came.price_id is not null and came.price_id = u.price_id
-                  and present.family is distinct from came.family)
+         and (came.price_id is distinct from u.price_id
+              or b.trial_offer_id is not distinct from came.id)
     ) held
     cross join lateral platform_api.plan_price_get(held.price_id) g
    where t.id = p_tenant_id

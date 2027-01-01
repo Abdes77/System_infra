@@ -19,6 +19,15 @@ const sql = (text: string, params: unknown[] = []) =>
 const api = () => platformApi('client', db.env);
 const outcome = <T>(call: Promise<T>): Promise<T | string> =>
   call.catch((error: unknown) => String((error as { message?: unknown }).message));
+/** `ok`, or the code, the message and the detail of the refusal, as the test of 4202 reads them. */
+const change = (id: string, set: string, params: unknown[] = []): Promise<string> =>
+  sql(`update platform.trial_offers set ${set} where id = $1::uuid`, [id, ...params]).then(
+    () => 'ok',
+    (error: { code?: string; message?: string; detail?: string }) =>
+      [error.code, error.message, error.detail].filter(Boolean).join(' '),
+  );
+/** The refusal of another price on a version, which is the one of 4202 for any other column. */
+const FIXED = '23514 OFFER_VERSION_FIXED price_id';
 const network = (): string => createHash('sha256').update(uuid()).digest('hex');
 
 async function line(amount: number, l: { plan?: string; live?: boolean; ready?: boolean } = {}) {
@@ -36,6 +45,8 @@ async function line(amount: number, l: { plan?: string; live?: boolean; ready?: 
 const use = (id: string) => sql('select platform_api.plan_price_use($1::uuid)', [id]);
 
 interface Version {
+  /** Its id, for two offers that name each other as the next. */
+  id?: string;
   price?: string | null;
   plan?: string;
   scope?: 'campaign' | 'prospect';
@@ -46,15 +57,18 @@ interface Version {
   family?: string;
   offered?: boolean;
   nextFamily?: string;
+  /** Until when it is valid; default: without a time. */
+  until?: string;
 }
 async function version(v: Version = {}): Promise<string> {
-  const id = uuid();
+  const id = v.id ?? uuid();
   const scope = v.scope ?? 'campaign';
   await sql(
     `insert into platform.trial_offers
        (id, scope, code, email, plan_key, days, card_required, status, family, offered, next_family,
-        price_id, created_by)
-     values ($1::uuid, $2, $3, $4, $5, $6::int, $7, $8, $9::uuid, $10, $11::uuid, $12::uuid, $1::uuid)`,
+        price_id, valid_until, created_by)
+     values ($1::uuid, $2, $3, $4, $5, $6::int, $7, $8, $9::uuid, $10, $11::uuid, $12::uuid,
+             $13::timestamptz, $1::uuid)`,
     [
       id,
       scope,
@@ -68,21 +82,24 @@ async function version(v: Version = {}): Promise<string> {
       v.offered ?? true,
       v.nextFamily ?? null,
       v.price ?? null,
+      v.until ?? null,
     ],
   );
   return id;
 }
+const notOffered = (id: string) =>
+  sql('update platform.trial_offers set offered = false where id = $1::uuid', [id]);
 interface Signup {
   id: string;
   subdomain: string;
   email: string;
 }
-async function signup(s: { plan?: string; status?: string } = {}): Promise<Signup> {
+async function signup(s: { plan?: string; status?: string; email?: string } = {}): Promise<Signup> {
   const id = uuid();
   const made = {
     id,
     subdomain: `ofq${id.replaceAll('-', '').slice(-14)}`,
-    email: `ofq.${id.slice(-12)}@example.test`,
+    email: s.email ?? `ofq.${id.slice(-12)}@example.test`,
   };
   await sql(
     `insert into platform.signups (id, email, user_id, company_name, subdomain, plan_key, seats, status)
@@ -134,28 +151,56 @@ describe('the price of a version (4240)', () => {
     expect(await outcome(version({ price: uuid() }))).toContain('foreign key');
   });
 
-  it('never changes on a row: not to another, not to none, not from none, not under another plan', async () => {
-    const [priced, plain] = [await version({ price: lines.never }), await version()];
-    const set = (id: string, price: string | null) =>
-      outcome(
-        sql('update platform.trial_offers set price_id = $2::uuid where id = $1::uuid', [
-          id,
-          price,
-        ]),
-      );
-    expect(await set(priced, lines.used)).toBe('OFFER_PRICE_FIXED');
-    expect(await set(priced, null)).toBe('OFFER_PRICE_FIXED');
-    expect(await set(plain, lines.used)).toBe('OFFER_PRICE_FIXED');
-    expect(await set(priced, lines.never)).toEqual([]);
-    const plan = 'update platform.trial_offers set plan_key = $2 where id = $1::uuid';
-    expect(await outcome(sql(plan, [priced, OTHER]))).toBe('OFFER_PRICE_PLAN');
-    expect(await outcome(sql(plan, [plain, OTHER]))).toEqual([]);
+  it('never changes on a version that is not a draft: not to another, not to none, not from none, not under another plan', async () => {
+    const [priced, ended, plain] = [
+      await version({ price: lines.never }),
+      await version({ price: lines.never, status: 'ended' }),
+      await version(),
+    ];
+    for (const id of [priced, ended]) {
+      expect(await change(id, 'price_id = $2::uuid', [lines.used])).toBe(FIXED);
+      expect(await change(id, 'price_id = null')).toBe(FIXED);
+      // Beside a column that may change, and in a statement that would make the row a draft again.
+      expect(await change(id, 'uses = uses + 1, price_id = null')).toBe(FIXED);
+      expect(await change(id, `status = 'draft', price_id = $2::uuid`, [lines.used])).toBe(FIXED);
+      // The value it has is no change.
+      expect(await change(id, 'price_id = $2::uuid', [lines.never])).toBe('ok');
+    }
+    expect(await change(plain, 'price_id = $2::uuid', [lines.used])).toBe(FIXED);
+    // The other way to write a row that is there.
+    const again = `insert into platform.trial_offers
+        (id, scope, code, plan_key, days, card_required, price_id, created_by)
+      select id, scope, code, plan_key, days, card_required, $2::uuid, created_by
+        from platform.trial_offers where id = $1::uuid
+      on conflict (id) do update set price_id = excluded.price_id`;
+    expect(await outcome(sql(again, [priced, lines.used]))).toBe('OFFER_VERSION_FIXED');
+    expect(await change(priced, 'plan_key = $2', [OTHER])).toBe('P0001 OFFER_PRICE_PLAN');
+    expect(await change(plain, 'plan_key = $2', [OTHER])).toBe('ok');
     // Everything that is counted or ended on a version goes on as before.
-    await sql(
-      `update platform.trial_offers set uses = uses + 1, status = 'ended' where id = $1::uuid`,
-      [priced],
-    );
+    expect(await change(priced, `uses = uses + 1, status = 'ended'`)).toBe('ok');
     expect((await api().offer_price(priced))?.id).toBe(lines.never);
+    expect((await api().offer_price(ended))?.id).toBe(lines.never);
+    expect(await api().offer_price(plain)).toBeNull();
+  });
+
+  it('a draft may get another price, none, or its first one; what it names is checked, and the statement that publishes it changes none', async () => {
+    const draft = await version({ price: lines.never, status: 'draft' });
+    const price = 'price_id = $2::uuid';
+    expect(await change(draft, price, [lines.used])).toBe('ok');
+    expect(await change(draft, 'price_id = null')).toBe('ok');
+    expect(await change(draft, price, [lines.stopped])).toBe('ok');
+    expect(await change(draft, price, [lines.foreign])).toBe('P0001 OFFER_PRICE_PLAN');
+    expect(await change(draft, price, [lines.unfinished])).toBe('P0001 OFFER_PRICE_NOT_READY');
+    // Another plan takes a price of that plan with it.
+    expect(await change(draft, 'plan_key = $2', [OTHER])).toBe('P0001 OFFER_PRICE_PLAN');
+    const both = 'plan_key = $2, price_id = $3::uuid';
+    expect(await change(draft, both, [OTHER, lines.foreign])).toBe('ok');
+    expect(await change(draft, both, [PLAN, lines.stopped])).toBe('ok');
+    expect(await change(draft, `status = 'active', ${price}`, [lines.used])).toBe(FIXED);
+    expect(await api().offer_price(draft)).toBeNull();
+    expect(await change(draft, `status = 'active'`)).toBe('ok');
+    expect(await change(draft, price, [lines.used])).toBe(FIXED);
+    expect((await api().offer_price(draft))?.id).toBe(lines.stopped);
   });
 
   it('offer_price: also of an older version and an ended one; none of a draft, of a version without one, of no version', async () => {
@@ -186,7 +231,7 @@ describe('signup_set_offer_price', () => {
     expect(await priceOf(s)).toBeNull();
   });
 
-  it('false, and nothing is written: another line, no line, a draft, an ended one, another plan or address, another price, not started', async () => {
+  it('false, and nothing is written: another line, no line, a draft, an ended one, one out of time, another plan or address, another price, not started', async () => {
     const offer = await version({ price: lines.never });
     const cases: [string, Signup, string, string][] = [
       ['a line the version does not name', await signup(), offer, lines.used],
@@ -201,6 +246,12 @@ describe('signup_set_offer_price', () => {
         'ended',
         await signup(),
         await version({ price: lines.never, status: 'ended' }),
+        lines.never,
+      ],
+      [
+        'out of time: `signup_set_offer` would refuse the offer',
+        await signup(),
+        await version({ price: lines.never, until: '2020-01-01T00:00:00Z' }),
         lines.never,
       ],
       ['another plan', await signup({ plan: OTHER }), offer, lines.never],
@@ -224,10 +275,16 @@ describe('signup_set_offer_price', () => {
     expect(await api().signup_set_offer_price(uuid(), offer, lines.never)).toBe(false);
   });
 
-  it('a prospect offer: whoever it is for', async () => {
-    const s = await signup();
-    const offer = await version({ price: lines.never, scope: 'prospect', email: s.email });
+  it('a prospect offer: whoever it is for, however they write their address; and a version with a time to come', async () => {
+    const s = await signup({ email: `Ofq.${uuid().slice(-12)}@Example.test` });
+    const offer = await version({
+      price: lines.never,
+      scope: 'prospect',
+      email: s.email.toLowerCase(),
+      until: '2999-01-01T00:00:00Z',
+    });
     expect(await api().signup_set_offer_price(s.id, offer, lines.never)).toBe(true);
+    expect(await priceOf(s)).toBe(lines.never);
   });
 });
 
@@ -236,10 +293,46 @@ describe('the price a company holds that came by an offer', () => {
     const offer = await version({ price: lines.never });
     const tenantId = await company(offer, { offer: lines.never });
     expect(await held(tenantId)).toBe(lines.never);
-    await sql('update platform.trial_offers set offered = false where id = $1::uuid', [offer]);
+    await notOffered(offer);
     await version({ price: lines.used, family: offer });
     expect(await held(tenantId)).toBe(lines.never);
     expect(await held(tenantId, true), 'of the other mode').toBeNull();
+  });
+
+  it("what the signup stored decides, not what its offer names: the plan's price stays the plan's, and no price is none", async () => {
+    const plain = await version();
+    const priced = () => version({ price: lines.never, nextFamily: plain });
+    const own = await company(await priced(), { plan: lines.used });
+    expect(await held(own)).toBe(lines.used);
+    // It was the plan's, so it is kept when the offer is left.
+    await api().tenant_take_offer(own, plain);
+    expect(await held(own)).toBe(lines.used);
+    expect(await held(await company(await priced()))).toBeNull();
+  });
+
+  it('left and come back: on the version it came by its price again, on a newer one what that one names, never the old one', async () => {
+    const [first, other] = [uuid(), uuid()];
+    await version({ id: first, price: lines.never, days: null, nextFamily: other });
+    await version({ id: other, days: null, nextFamily: first });
+    const tenantId = await company(first, { offer: lines.never });
+    const goOn = (versionId: string) => api().tenant_take_offer(tenantId, versionId);
+    await goOn(other);
+    expect(await held(tenantId)).toBeNull();
+    await goOn(first);
+    expect(await held(tenantId)).toBe(lines.never);
+    // The offer gets a version without a price: whoever goes on with that one pays the plan's price.
+    await goOn(other);
+    await notOffered(first);
+    const plain = await version({ family: first, days: null, nextFamily: other });
+    await goOn(plain);
+    expect(await held(tenantId)).toBeNull();
+    // And one with another price: that one.
+    await goOn(other);
+    await notOffered(plain);
+    await goOn(
+      await version({ family: first, days: null, nextFamily: other, price: lines.stopped }),
+    );
+    expect(await held(tenantId)).toBe(lines.stopped);
   });
 
   it('goes on with another offer: its price when it has one; else none of the offer it left, and its own of the plan', async () => {
@@ -266,6 +359,9 @@ describe('the price a company holds that came by an offer', () => {
       await api().tenant_take_offer(from, priced);
       expect(await held(from)).toBe(lines.stopped);
       expect(await held(from, true)).toBeNull();
+      // Only while the company is on the plan of that offer.
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [from, OTHER]);
+      expect(await held(from)).toBeNull();
     }
   });
 

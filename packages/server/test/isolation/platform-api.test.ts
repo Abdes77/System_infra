@@ -1154,6 +1154,37 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
+    it("platform function signup_set_offer_price (migration 4240): with B's signup learns yes or no, and writes only that signup's price", async () => {
+      const [line, offerId] = [newId(), newId()];
+      await rolledBack('migrator', async (c) => {
+        await c.query(
+          `select platform_api.plan_price_add(
+             $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
+          [line, SIGNUP_PLAN],
+        );
+        await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [
+          line,
+          `price_${line}`,
+        ]);
+        await c.query(
+          `insert into platform.trial_offers
+             (id, scope, code, plan_key, days, card_required, price_id, created_by)
+           values ($1::uuid, 'campaign', $2, $3, 14, true, $4::uuid, $5::uuid)`,
+          [offerId, `k1offer-${offerId.slice(-12)}`, SIGNUP_PLAN, line, newId()],
+        );
+        const set = 'select platform_api.signup_set_offer_price($1::uuid, $2::uuid, $3::uuid) as r';
+        const was = await writesOf(c);
+        expect(
+          await c.query(set, [w.b.ids.signupId, offerId, newId()]),
+          'a line the version does not name',
+        ).toEqual([{ r: false }]);
+        expect(written(was, await writesOf(c))).toEqual([]);
+        expect(await c.query(set, [w.b.ids.signupId, offerId, line])).toEqual([{ r: true }]);
+        expect(written(was, await writesOf(c))).toEqual(['platform.signups update']);
+      });
+      await bUnchanged();
+    });
+
     // Neither table names a tenant in a column the catalog check knows (whole.ts): the entries of
     // `readFingerprint` (world.ts) are made by hand.
     it("a payment alert about B, and a payment page of B's signup, are changes of B", async () => {
