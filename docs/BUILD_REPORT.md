@@ -10197,7 +10197,7 @@ running server does this.**
   and the reading KIMP34.
 - An attack review by a session that did not see the work (TIMPU3S06): no critical finding, one high and seven medium
   or low ones, all repaired with tests. Its review found two more faults (medium), a second reading eleven (none high;
-  repaired in TIMPU3S06B), and the review of those repairs one more (medium). All fourteen are repaired.
+  repaired in TIMPU3S06B), and the review of those repairs one more (medium). These fourteen are repaired too.
 
 **Readings** (stand-in, no key):
 
@@ -10251,6 +10251,8 @@ of the server or of an app loads them (`packages/server/test/intake/documents/wi
   `state.pictures` (`rows: 0`) and should say it.
 - Of two different readings at one place only one row is shown; it is marked `unsure`. A value read into the column
   beside its own is seen only by the place of its cell.
+- An entry for which two bands give very different boxes (less than half of the smaller one shared) is not joined: it
+  stands twice, without a mark that says so.
 - Until the overlap is raised, a heading at the foot of a band can give the entries under it the heading before.
 - There is one box for an entry and none for a line, so a difference at the right end of a line that both bands saw
   can pass as cut by the edge (`12.50` / `12.50 CR` beside a name of two lines).

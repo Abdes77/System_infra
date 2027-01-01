@@ -17518,8 +17518,9 @@ every other value, and a missing one, holds the page back.
    and no table found on the asked pages. Else it ends as it would (`done`).
 6. No line, page number or notice of the document goes with a picture, and a page held back is not sent at all.
 
-So as the reader is today, every page of a scanned PDF is held back and only photos are read: it does not yet say
-`hiddenText` of a PDF page live (step TIMPURS01A, Q40.715).
+So as the reader is today, every page of a scanned PDF is held back and only photos are read: the reader does not say
+`hiddenText` yet (step TIMPURS01A, Q40.715). A photo has no text objects, but its `PageSource` has to state `none` too: a
+source that says nothing has its photos held back as well.
 
 **What goes to the model with a picture.** One fixed system text; the JPEG of the page or the band; its size in pixels;
 for a look, the column names of the tables known and found so far (at most 10 sets); for a band, the known tables (id,
@@ -17530,8 +17531,11 @@ found tables. What can be seen on the page is in the picture as it is.
 **No code can check a value read from a picture.** There is no text to look it up in. Refused are a sentence of our own
 instructions and an answer that does not fit the form; signs that turn the direction of text are taken out. So every
 such value is marked. `marksOf(state, rows, found)` gives, in the order of `toBundle`, `text`, `picture` or `unsure`
-for each cell, and null for an empty one and for one of a table found by code. A preview has to show the marks. **A
-place is approximate:** where the box of the row crosses the sides of the column, else the box of the row; with an
+for each cell, and null for an empty one and for one of a table found by code. A value is `unsure` when the model says
+that it could not read it with certainty, when two bands differ (6) or when it comes from a heading above (7). A preview
+has to show the marks.
+
+**A place is approximate:** where the box of the row crosses the sides of the column, else the box of the row; with an
 impossible box it is the whole picture (notice `box_impossible`). A value filled from a heading has the place of the
 cell it was taken from. More than 12 cards on one picture give the notice `cards_too_many`.
 
@@ -17546,7 +17550,7 @@ and one that lies on its side can take more bands once set upright.
 **The server decodes no picture.** It reads the kind and size from the header of the bytes (`image-dimensions`) and
 takes their SHA-256. It parses no document.
 
-**Bands of 84 rows lose rows.** A heading with its first entry can be higher than the overlap. It is then whole only
+**An overlap of 84 rows loses rows.** A heading with its first entry can be higher than the overlap. It is then whole only
 at the foot of a band, and the entries under it get the heading before, marked `unsure`. The made-up documents
 scan-03 and scan-11 show it. Another track raises the overlap to 150; `LIMITS.bandOverlapRows` and `OVERLAP` of
 `packages/intake-docs/src/pictures/bands.ts` have to change together, as have `bandRows` and `BAND_HEIGHT` there.
