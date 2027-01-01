@@ -290,9 +290,9 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   const began = (options.now ?? new Date()).getTime();
   const moves = options.now === undefined || options.clock !== undefined;
   const left = () => budget - (clock() - started);
-  /** What a part gets, made when it starts. */
-  const startPart = (): FleetContext => ({
-    now: new Date(began + (moves ? clock() - started : 0)),
+  /** What a part gets that starts `elapsed` milliseconds after the tick. */
+  const startPart = (elapsed: number): FleetContext => ({
+    now: new Date(began + (moves ? elapsed : 0)),
     left,
     cursorPrefix: options.cursorPrefix ?? 'fleet',
     ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
@@ -300,13 +300,15 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
   const parts = options.parts ?? defaultFleetParts();
   const summary: FleetTickSummary = { parts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
   for (const part of parts) {
-    if (left() < FLEET_STOP_MARGIN_MS) {
+    // One look at the clock for both: whether the part starts, and when.
+    const elapsed = clock() - started;
+    if (budget - elapsed < FLEET_STOP_MARGIN_MS) {
       summary.parts[part.name] = { ran: false, units: 0, detail: { stopped: STOPPED_FOR_BUDGET } };
       summary.stoppedEarly = true;
       continue;
     }
     try {
-      const report = await part.run(startPart());
+      const report = await part.run(startPart(elapsed));
       summary.parts[part.name] = report;
       if (report.detail?.stopped === STOPPED_FOR_BUDGET) summary.stoppedEarly = true;
     } catch (error) {
