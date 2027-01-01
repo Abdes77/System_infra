@@ -191,73 +191,94 @@ describe('openedBeyond', () => {
     expect(tally.refused).toBeGreaterThan(10);
   });
 
-  it('with two roles held, read and written: what passes opens nothing, what is refused opens something', () => {
-    const IN_SOUTH = over({ value: SOUTH });
-    const rules = [undefined, all, IN_NORTH, IN_SOUTH];
-    const roles = rules.flatMap((read) =>
-      [undefined, all, IN_NORTH].flatMap((update) =>
-        [{}, HIDDEN, LOCKED].map((s) =>
-          role({ ...(read && { read }), ...(update && { update }), ...s }),
+  // By what the giver reads, each part with its own time; together they are every seventh mix.
+  const IN_SOUTH = over({ value: SOUTH });
+  it.each([
+    ['nothing', undefined, 4_000, 60],
+    ['all', all, 13_000, 600],
+    ['the north', IN_NORTH, 6_900, 400],
+    ['the south', IN_SOUTH, 6_900, 400],
+  ])(
+    'with two roles held, read and written, by a giver who reads %s: what passes opens nothing, what is refused opens something',
+    (_, reads, passed, refused) => {
+      const rules = [undefined, all, IN_NORTH, IN_SOUTH];
+      const roles = rules.flatMap((read) =>
+        [undefined, all, IN_NORTH].flatMap((update) =>
+          [{}, HIDDEN, LOCKED].map((s) =>
+            role({ ...(read && { read }), ...(update && { update }), ...s }),
+          ),
         ),
-      ),
-    );
-    const scope = { user: { id: HOLDER }, now: new Date('2027-01-01T00:00:00Z') };
-    const type = { id: T, key: 'deal', fields: [{ id: AREA, key: 'area', type: 'text' }] };
-    const known = new Map<string, string[]>();
-    /**
-     * `read north` and so on: where the holder of `of` sees the field, and where they write it; with
-     * `written`, also where only its being unread keeps them from writing it.
-     */
-    const may = (of: RoleDef[], written = false): string[] => {
-      const key = `${written} ${of.map((x) => x.id).join()}`;
-      const entry = buildAccessPolicy(of, { ...at(NORTH), id: HOLDER }).types[T];
-      const areas = (action: 'read' | 'update', marks: readonly string[]) => {
-        const rule = entry?.[action];
-        if (!rule?.allow || marks.includes(PAY)) return [];
-        return [NORTH, SOUTH, id(23)].filter(
-          (area) =>
-            rule.when === undefined ||
-            evaluate(
-              rule.when as Expr,
-              { type, row: { values: { [AREA]: area } } } as never,
-              scope,
-            ),
-        );
+      );
+      const scope = { user: { id: HOLDER }, now: new Date('2027-01-01T00:00:00Z') };
+      const type = { id: T, key: 'deal', fields: [{ id: AREA, key: 'area', type: 'text' }] };
+      const known = new Map<string, string[]>();
+      /**
+       * `read north` and so on: where the holder of `of` sees the field, and where they write it; with
+       * `written`, also where only its being unread keeps them from writing it.
+       */
+      const may = (of: RoleDef[], written = false): string[] => {
+        const key = `${written} ${of.map((x) => x.id).join()}`;
+        // Before the policy is built: that is what costs the time, and most sets of roles come again.
+        const had = known.get(key);
+        if (had) return had;
+        const entry = buildAccessPolicy(of, { ...at(NORTH), id: HOLDER }).types[T];
+        const areas = (action: 'read' | 'update', marks: readonly string[]) => {
+          const rule = entry?.[action];
+          if (!rule?.allow || marks.includes(PAY)) return [];
+          return [NORTH, SOUTH, id(23)].filter(
+            (area) =>
+              rule.when === undefined ||
+              evaluate(
+                rule.when as Expr,
+                { type, row: { values: { [AREA]: area } } } as never,
+                scope,
+              ),
+          );
+        };
+        const [hidden, readonly] = [entry?.hidden ?? [], entry?.readonly ?? []];
+        const out = [
+          ...areas('read', hidden).map((a) => `read ${a}`),
+          ...areas('update', [...(written ? [] : hidden), ...readonly]).map((a) => `update ${a}`),
+        ];
+        known.set(key, out);
+        return out;
       };
-      const [hidden, readonly] = [entry?.hidden ?? [], entry?.readonly ?? []];
-      const out = known.get(key) ?? [
-        ...areas('read', hidden).map((a) => `read ${a}`),
-        ...areas('update', [...(written ? [] : hidden), ...readonly]).map((a) => `update ${a}`),
-      ];
-      known.set(key, out);
-      return out;
-    };
-    const tally = { passed: 0, refused: 0 };
-    let n = 0;
-    for (const giver of roles)
-      for (const given of roles) {
-        if (!covers([giver], given).ok) continue;
-        for (const one of roles)
-          for (const two of roles) {
-            n += 1;
-            // Every seventh mix: all of them take minutes.
-            if (n % 7 !== 0 || one === given || two === given || one.id >= two.id) continue;
-            const mine = may([giver]);
-            // That a role which writes comes to work once another one reads is not judged (§2.17):
-            // the records it writes by itself. Those of a role that keeps the field back are.
-            const works = [one, two, given]
-              .filter((x) => !x.rules[T]?.fields)
-              .flatMap((x) => may([x], true).filter((y) => y.startsWith('update')));
-            const opened = openedBeyond([giver])([one, two], [one, two, given], 'anywhere');
-            const before = [...may([one, two]), ...(opened.length > 0 ? [] : works)];
-            const more = may([one, two, given]).filter((x) => ![...before, ...mine].includes(x));
-            const mix = JSON.stringify([giver, one, two, given].map((x) => x.rules[T]));
-            if (opened.length === 0) expect(more, mix).toEqual([]);
-            else expect(more, mix).not.toEqual([]);
-            tally[opened.length > 0 ? 'refused' : 'passed'] += 1;
+      const tally = { passed: 0, refused: 0 };
+      let n = 0;
+      for (const giver of roles)
+        for (const given of roles) {
+          if (!covers([giver], given).ok) continue;
+          if (giver.rules[T]?.read !== reads) {
+            // Another part's: its mixes are counted here too, so that the sevenths are the same.
+            n += roles.length ** 2;
+            continue;
           }
-      }
-    expect(tally.passed).toBeGreaterThan(1000);
-    expect(tally.refused).toBeGreaterThan(100);
-  });
+          const mine = may([giver]);
+          const judged = openedBeyond([giver]);
+          for (const one of roles)
+            for (const two of roles) {
+              n += 1;
+              // Every seventh mix: all of them take minutes.
+              if (n % 7 !== 0 || one === given || two === given || one.id >= two.id) continue;
+              // That a role which writes comes to work once another one reads is not judged (§2.17):
+              // the records it writes by itself. Those of a role that keeps the field back are.
+              const works = [one, two, given]
+                .filter((x) => !x.rules[T]?.fields)
+                .flatMap((x) => may([x], true).filter((y) => y.startsWith('update')));
+              const opened = judged([one, two], [one, two, given], 'anywhere');
+              const before = [...may([one, two]), ...(opened.length > 0 ? [] : works)];
+              const more = may([one, two, given]).filter((x) => ![...before, ...mine].includes(x));
+              // The words of the failure are made only for a mix that is wrong: there are thousands.
+              if (opened.length === 0 ? more.length > 0 : more.length === 0) {
+                const mix = JSON.stringify([giver, one, two, given].map((x) => x.rules[T]));
+                if (opened.length === 0) expect(more, mix).toEqual([]);
+                else expect(more, mix).not.toEqual([]);
+              }
+              tally[opened.length > 0 ? 'refused' : 'passed'] += 1;
+            }
+        }
+      expect(tally.passed).toBeGreaterThan(passed);
+      expect(tally.refused).toBeGreaterThan(refused);
+    },
+  );
 });
