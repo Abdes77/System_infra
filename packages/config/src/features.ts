@@ -607,6 +607,19 @@ export const FEATURES = [
     description:
       'Tags and tag rules: tags on fields, and the rules of roles that name a tag, in the builder; what is published applies whatever the key; off unless granted',
   },
+  {
+    key: 'sites.core',
+    description: 'Websites: a public website of the workspace; off unless granted',
+  },
+  {
+    key: 'sites.domains',
+    description:
+      'Own domains of a website, besides its free address; needs sites.core; off unless granted',
+  },
+  {
+    key: 'sites.edit',
+    description: 'Saving a version of a website by hand; needs sites.core; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */

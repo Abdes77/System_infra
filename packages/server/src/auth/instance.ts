@@ -24,6 +24,7 @@ import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plu
 import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
 import { sendEmail } from '../adapters/email.ts';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
+import { authSecret, LOCAL_ENVS } from '../auth-secret.ts';
 import { seatsInForce } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import {
@@ -186,20 +187,7 @@ function recordJoining(
   );
 }
 
-/** The environments that run only on a developer's machine or in CI, never hosted. */
-export const LOCAL_ENVS: ReadonlySet<string> = new Set(['development', 'test']);
-
-/**
- * AUTH_SECRET; a fixed, public secret only in a local environment. Hosted ones (production,
- * preview, staging, ...) must set it: a known secret would let anyone sign session cookies.
- */
-export function authSecret(): string {
-  const secret = process.env.AUTH_SECRET;
-  if (secret) return secret;
-  const env = (process.env.APP_ENV ?? '').trim().toLowerCase();
-  if (LOCAL_ENVS.has(env)) return `local-only-auth-secret-for-${env}-0123456789abcdef`;
-  throw new Error('AUTH_SECRET is not set');
-}
+export { authSecret, LOCAL_ENVS };
 
 /** Secure cookies everywhere but a plain-HTTP local domain (also the scheme of mailed links). */
 export function secureCookies(): boolean {

@@ -81,3 +81,7 @@ Run on `aa184cb60e`, 1 January 2027: `packages/permissions`, `packages/config`, 
 
 Taken in after the review (TOF1's first half is in it). Five files met, all of them documents or records: `docs/DECISIONS.md`, `docs/KPI_LOG.md` and `docs/contracts/permissions.md` keep both sides, `tools/contract-frozen.json` the hashes of the joined files, `autobuild/state.json` this track's own run. Main has a new §2.17 in permissions.md (what roles open together), so `limitWrites` is §2.18, its text unchanged. No code of the two sides met: main builds no record store and no policy that it did not build before, and what a company's offer leaves out is taken off after the roles were joined.
 
+
+## Main 19a0e5aa2d and 5a021f0f7d
+
+Taken in after TOF1S08b (TUI26's first part; TWS1, the websites). One file of code met: `packages/db/src/platform-api.ts`. Main gave every call its time limit and the counts of strangers their share of the pool; the one transaction of this track (a signup is provisioned with its offer's lock) goes through main's new way too. `tenancy.md` keeps this track's three rows of offers beside main's `provision_tenant`, whose new body (4502) is that of 3111 with one check more. Four hashes of `tenancy.md` were recorded anew as before.

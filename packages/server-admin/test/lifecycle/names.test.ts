@@ -1,8 +1,9 @@
-// The names a workspace connected (its own domains, the workspace's and the portal's) leave the
+// The names a workspace connected (its own domains: the workspace's, the portal's and the websites') leave the
 // hosting before the deletion removes the rows that name them (chain E, DOM-D1). The staff process has
 // no access to the hosting: the deletion holds in its phase `names`, and the client's job
 // `domain-release` takes them off. The hosting is the mock; nothing leaves the process.
 import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import {
   addDomain,
@@ -66,6 +67,12 @@ async function connect(
        values ($1, $2::uuid, $3, $4::timestamptz)`,
       [hostname, tenantId, status, asked],
     );
+  } else if (project === 'site') {
+    await rows(
+      `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, requested_at)
+       values ($1, $2::uuid, $3::uuid, 'custom', $4, $5::timestamptz)`,
+      [hostname, tenantId, newId(), status, asked],
+    );
   } else {
     await rows(
       `insert into platform.tenant_domains (hostname, tenant_id, kind, status, requested_at)
@@ -76,7 +83,8 @@ async function connect(
   await addDomain(hostname, project);
   return hostname;
 }
-const hosted = () => [...mockHostedDomains('client'), ...mockHostedDomains('portal')].sort();
+const hosted = () =>
+  (['client', 'portal', 'site'] as const).flatMap((p) => [...mockHostedDomains(p)]).sort();
 const held = async (hostname: string) =>
   (
     await rows<{ tenant_id: string | null }>(
@@ -139,10 +147,14 @@ describe('a deletion and the names the workspace connected', () => {
 
   it('leaves no name at the hosting, and keeps the note of each connected one', async () => {
     const { tenantId } = await newTenant('names');
-    const names = [await connect(tenantId, 'client'), await connect(tenantId, 'portal')];
+    const names = [
+      await connect(tenantId, 'client'),
+      await connect(tenantId, 'portal'),
+      await connect(tenantId, 'site'),
+    ];
     const asked = await connect(tenantId, 'client', 'pending');
     const other = await newTenant('names', 'active');
-    const kept = await connect(other.tenantId, 'client');
+    const kept = [await connect(other.tenantId, 'client'), await connect(other.tenantId, 'site')];
     const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
 
     // The data is gone, the workspace is not: it holds, and says for what.
@@ -158,7 +170,7 @@ describe('a deletion and the names the workspace connected', () => {
     ).toBe(0);
 
     await release(tenantId);
-    expect(hosted()).toEqual([kept]);
+    expect(hosted()).toEqual(kept.sort());
     expect(await look(id)).toBe('done');
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     // The names stand nowhere any more, also not in what is left of the operation.
@@ -169,7 +181,12 @@ describe('a deletion and the names the workspace connected', () => {
 
   it('holds while the hosting gives no answer, and no longer', async () => {
     const { tenantId } = await newTenant('names');
-    const [a, b] = [await connect(tenantId, 'client'), await connect(tenantId, 'portal')];
+    const all = [
+      await connect(tenantId, 'client'),
+      await connect(tenantId, 'portal'),
+      await connect(tenantId, 'site'),
+    ];
+    const [a] = all;
     const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
     expect(await look(id)).toBe('running');
     const { since } = { since: (await progressOf(id)).waitingSince };
@@ -179,15 +196,18 @@ describe('a deletion and the names the workspace connected', () => {
       asked.push(hostname);
       throw new Error('hosting: the provider did not answer in time');
     };
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       await expect(quietly(() => release(tenantId, down))).rejects.toThrow('still at the hosting');
     }
     // One name does not keep the other from its turn; no row went, and the note is there already.
-    expect(asked).toEqual([a, b, a, b]);
-    expect(hosted()).toEqual([a, b]);
+    expect(asked).toEqual([...all, ...all]);
+    expect(hosted()).toEqual([...all].sort());
     expect(await held(a as string)).toEqual([tenantId]);
     expect(await look(id)).toBe('running');
-    expect(await progressOf(id)).toMatchObject({ names: [a, b], waitingSince: since });
+    expect(await progressOf(id)).toMatchObject({
+      names: [...all].sort(),
+      waitingSince: since,
+    });
     // Far more looks than an operation has attempts.
     for (let i = 0; i < 12; i += 1) expect(await look(id)).toBe('running');
 
@@ -251,6 +271,19 @@ describe('a deletion and the names the workspace connected', () => {
     });
     await release(tenantId);
     await look(id);
+  });
+
+  it('does not wait for the free address of a website, which goes with the workspace', async () => {
+    const { tenantId } = await newTenant('names');
+    const free = `${unique('free')}.sites.example.test`;
+    await rows(
+      `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status)
+       values ($1, $2::uuid, $3::uuid, 'subdomain', 'active')`,
+      [free, tenantId, newId()],
+    );
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    expect(await look(id)).toBe('done');
+    expect(await platformCount('platform.site_domains where hostname = $1', free)).toBe(0);
   });
 
   it('leaves a request that may still be under way until it is over', async () => {
@@ -329,6 +362,42 @@ describe('a deletion and the names the workspace connected', () => {
     }
     expect(hosted()).toEqual([name]);
     expect(await look(id)).toBe('running');
+    await release(tenantId);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('without the project of the websites the job keeps their names, and only theirs', async () => {
+    const { tenantId } = await newTenant('names');
+    const site = await connect(tenantId, 'site');
+    await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL, init: { method: string }) => {
+      asked.push(`${init.method} ${url.pathname.split('/')[3]}`);
+      return new Response('{}', { status: 200 });
+    });
+    for (const [key, value] of Object.entries({
+      VERCEL_ENV: 'production',
+      HOSTING_API_TOKEN: 'token-for-tests',
+      HOSTING_PROJECT_ID: 'prj_client',
+      HOSTING_SITE_PROJECT_ID: '',
+    })) {
+      vi.stubEnv(key, value);
+    }
+    try {
+      // Two runs: each ends with its first error, and the next begins with another name.
+      for (let i = 0; i < 2; i += 1) await quietly(() => release(tenantId)).catch(() => {});
+    } finally {
+      vi.unstubAllGlobals();
+      for (const key of ['VERCEL_ENV', 'HOSTING_API_TOKEN', 'HOSTING_PROJECT_ID']) {
+        vi.stubEnv(key, '');
+      }
+    }
+    expect(asked).toEqual(['DELETE prj_client']);
+    expect(await held(site)).toEqual([tenantId]);
+    expect(await look(id)).toBe('running');
+    expect(await progressOf(id)).toMatchObject({ names: [site] });
     await release(tenantId);
     expect(await look(id)).toBe('done');
   });

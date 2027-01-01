@@ -305,6 +305,8 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | Cost to the app's normal pages | Another hosting project, at most 5 database connections per instance, 2 s statement limit; no import of `@erp/site` in `apps/client` | KWS7: `records.list` and the home page p95 at most 1.05 times as slow under full load on sites; 0 bytes more at first load |
 | Switched off without a deployment | One tenant: feature `sites.core`, or one site by staff. All: `platform.site_switch`. Each part and the automation have a key of their own | KWS6: 0 pages later than 90 s, for one and for all |
 
+"0 bytes more" of KWS7 is judged without the feature keys a track registers and without the text catalogs, whose growth is told beside it: `docs/DECISIONS.md`, TWS1S11b, "decided by the chain session".
+
 **The app's data under attack from outside.** The site app has the same database rights as the portal's (D20): row security per tenant, one key of ours that signs only the sites' own tickets, baskets and pay addresses, a fixed list of loaders and routes. The review of TWS1 reads that list.
 
 ## 12. KPIs

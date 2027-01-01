@@ -1,6 +1,6 @@
 {
- "taken": "2026-12-31T22:17:06.560Z",
- "commit": "e0e3e78255",
+ "taken": "2027-01-01T07:52:15.682Z",
+ "commit": "a41261b5da",
  "sources": [
   "../base40b/1.json",
   "../base40b/2.json",
@@ -9,7 +9,12 @@
   "../base40b/5.json",
   "../base40b/6.json",
   "../base40b/7.json",
-  "../base40b/8.json"
+  "../base40b/8.json",
+  "the baseline of TWS1 after merge 9 (cf9313811b) and the reports of the test files main ac70546eec and TWS1S08b changed and the folders they lie in",
+  "the complete verify of dadedfcd1c, and in it the 28 test files that bundle 14 (main c504fa1d67) changed, run again on the joined tree",
+  "the 73 test files that track TINB4 changed or added, run on its merge of main 44b7b2e62c",
+  "joined test by test at merge 13 of TWS1 (main 2efc83bb8f)",
+  "joined test by test at merge 14 of TWS1 (main a41261b5da)"
  ],
  "rerun": null,
  "rerunFiles": [],
@@ -4915,10 +4920,14 @@
    }
   },
   "apps/admin/test/tenant-plan.test.tsx": {
-   "tests": 87,
+   "tests": 88,
    "skipped": 0,
    "names": {
     "the limits > shows the three that are always listed by name, with the plan's value or the default": [
+     1,
+     0
+    ],
+    "the limits > lists the number of websites the same way": [
      1,
      0
     ],
@@ -124761,7 +124770,7 @@
    }
   },
   "packages/api-contract/test/contract.test.ts": {
-   "tests": 19,
+   "tests": 20,
    "skipped": 0,
    "names": {
     "tenant contract > reads the table of ARCHITECTURE section 10": [
@@ -124837,6 +124846,10 @@
      0
     ],
     "schemas > accepts each draft operation form": [
+     1,
+     0
+    ],
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal, portal.links and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, then the import keys intake.google_sheets and intake.google_contacts, then the import key intake.microsoft_contacts, then the automation keys automations.trials and automations.replay, then the keys of the personal layer personal.layout, personal.fields, personal.pages and personal.share, then the general blocks key blocks.general, then the lead qualification key inbox.ai.leads, then the website keys sites.core, sites.domains and sites.edit, re-exported unchanged from @erp/config": [
      1,
      0
     ]
@@ -175976,6 +175989,56 @@
     ]
    }
   },
+  "packages/db/test/db-limits.test.ts": {
+   "tests": 11,
+   "skipped": 0,
+   "names": {
+    "setDbLimits > without a call the pools are of 10, 3, 2 and 4 connections and a statement has 10 s": [
+     1,
+     0
+    ],
+    "setDbLimits > 60 transactions at once over three databases never hold more than 3 connections, the idle ones too, and all end": [
+     1,
+     0
+    ],
+    "setDbLimits > three outer transactions that each open inner ones end; one inside an inner one is refused at once": [
+     1,
+     0
+    ],
+    "setDbLimits > with one connection an inner transaction is refused at once and the outer ones end": [
+     1,
+     0
+    ],
+    "setDbLimits > a statement of 5 s ends after 2 s on both databases, and its connection serves on": [
+     1,
+     0
+    ],
+    "setDbLimits > a call with a limit of its own ends at the shorter of the two, and nothing of it is done": [
+     1,
+     0
+    ],
+    "setDbLimits > a tenant database that does not answer gives its connections back within the limit": [
+     1,
+     0
+    ],
+    "setDbLimits > a cancel that comes late never reaches the next statement of the connection": [
+     1,
+     0
+    ],
+    "setDbLimits > throws for a second call, for wrong values and after the first connection": [
+     1,
+     0
+    ],
+    "setDbLimits > a slot opens its next connection only once the last has closed, whatever ends, fails or nests": [
+     1,
+     0
+    ],
+    "setDbLimits > waits in order of arrival, as long as for a place of the tenant, and every connection comes back": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/deleted-signups.test.ts": {
    "tests": 4,
    "skipped": 0,
@@ -176931,7 +176994,7 @@
    }
   },
   "packages/db/test/env-urls.test.ts": {
-   "tests": 3,
+   "tests": 4,
    "skipped": 0,
    "names": {
     "database URLs read by name > give what loadDbEnv gives, for every role, id and environment": [
@@ -176943,6 +177006,10 @@
      0
     ],
     "database URLs read by name > see a change of an env object passed by the caller at the next call": [
+     1,
+     0
+    ],
+    "foreignDbUrls > names the addresses of stronger roles and of the import, and none of the client": [
      1,
      0
     ]
@@ -185899,7 +185966,7 @@
    }
   },
   "packages/db/test/regions/placement.test.ts": {
-   "tests": 22,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "provision_tenant places a tenant in the region of its signup (3111) > a paid signup for na lands in the accepting database of na": [
@@ -185963,6 +186030,18 @@
      0
     ],
     "provision_tenant places a tenant in the region of its signup (3111) > twice gives one tenant, also once its database is closed and another is open": [
+     1,
+     0
+    ],
+    "provision_tenant places a tenant in the region of its signup (3111) > a signup for na whose name is a website's (pending, custom) is SUBDOMAIN_TAKEN and changes nothing; the name let go, the same call lands in na (4502)": [
+     1,
+     0
+    ],
+    "provision_tenant places a tenant in the region of its signup (3111) > a signup for na whose name is a website's (active, custom) is SUBDOMAIN_TAKEN and changes nothing; the name let go, the same call lands in na (4502)": [
+     1,
+     0
+    ],
+    "provision_tenant places a tenant in the region of its signup (3111) > a signup for na whose name is a website's (active, subdomain) is SUBDOMAIN_TAKEN and changes nothing; the name let go, the same call lands in na (4502)": [
      1,
      0
     ],
@@ -188822,6 +188901,624 @@
     ]
    }
   },
+  "packages/db/test/site-domains.test.ts": {
+   "tests": 47,
+   "skipped": 0,
+   "names": {
+    "platform.site_domains and platform.site_switch > erp_client holds no privilege on either table (42501)": [
+     1,
+     0
+    ],
+    "platform.site_domains and platform.site_switch > keeps hostnames in lower case, two kinds, two states, and one subdomain for each site": [
+     1,
+     0
+    ],
+    "site_domain_list > answers every name of the tenant’s sites with its clocks, oldest first, and no other tenant’s": [
+     1,
+     0
+    ],
+    "site_domain_request > custom: adds a pending name and answers the tenant’s names, oldest first": [
+     1,
+     0
+    ],
+    "site_domain_request > subdomain: active at once with verified_at now": [
+     1,
+     0
+    ],
+    "site_domain_request > refuses an invalid hostname, null among them": [
+     1,
+     0
+    ],
+    "site_domain_request > refuses an unknown or closed tenant before it looks at the name": [
+     1,
+     0
+    ],
+    "site_domain_request > an unknown kind and a missing site id are refused by the table and store nothing": [
+     1,
+     0
+    ],
+    "site_domain_request > custom: refuses a name at or under the parent domain of any tenant’s workspace address": [
+     1,
+     0
+    ],
+    "site_domain_request > subdomain: refuses a reserved or look-alike first label, which an own domain may have": [
+     1,
+     0
+    ],
+    "site_domain_request > refuses the fourth custom name and the second subdomain of one site: TOO_MANY_DOMAINS": [
+     1,
+     0
+    ],
+    "site_domain_request > the limits hold for requests of one site at the same time": [
+     1,
+     0
+    ],
+    "site_domain_activate > turns a pending name active with verified_at now; an active one stays as it is": [
+     1,
+     0
+    ],
+    "site_domain_check_record > a failure sets failing_since once, a later failure keeps it, a success clears it": [
+     1,
+     0
+    ],
+    "site_domain_deactivate > deletes the name, which is then free for every surface": [
+     1,
+     0
+    ],
+    "site_domain_due > pending names, and active ones checked 60 minutes ago or more, never, or failing 48 hours; oldest first; never a subdomain; only the tenant’s": [
+     1,
+     0
+    ],
+    "site_host > answers the site, the kind of the name asked, the main and the free address": [
+     1,
+     0
+    ],
+    "site_host > names nothing of another site or of another tenant that used the same site id": [
+     1,
+     0
+    ],
+    "site_host > answers nothing for an unknown, a workspace’s and a portal’s name, and a site’s name leads to neither": [
+     1,
+     0
+    ],
+    "site_host > answers a closed tenant as closed": [
+     1,
+     0
+    ],
+    "site_switch > is on from the start; staff change it with their table rights; without its row it is off": [
+     1,
+     0
+    ],
+    "site_switch > holds one row only": [
+     1,
+     0
+    ],
+    "tenant A’s id with tenant B’s names > changes nothing of B in any function, and answers nothing of B": [
+     1,
+     0
+    ],
+    "tenant A’s id with tenant B’s names > a workspace’s, a portal’s and an unknown name, null, and a null outcome are DOMAIN_NOT_FOUND": [
+     1,
+     0
+    ],
+    "tenant A’s id with tenant B’s names > a site id of B sent by A takes nothing from B’s site": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a workspace, refused as a workspace: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a workspace, refused as a portal: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a workspace, refused as a website: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a portal, refused as a workspace: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a portal, refused as a portal: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a portal, refused as a website: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a website, refused as a workspace: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a website, refused as a portal: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > held as a website, refused as a website: HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > a workspace’s own address and a name another site has are taken for a subdomain too": [
+     1,
+     0
+    ],
+    "one name, one surface > provision_tenant refuses a website’s name, pending or active: SUBDOMAIN_TAKEN, and nothing is made": [
+     1,
+     0
+    ],
+    "one name, one surface > 20 rounds of three requests for one name at once, one on each surface: exactly one row": [
+     1,
+     0
+    ],
+    "one name, one surface > a workspace requested in an open transaction: the request as a website waits, then gets HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > a portal requested in an open transaction: the request as a website waits, then gets HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > a website requested in an open transaction: the request as a workspace waits, then gets HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > a website requested in an open transaction: the request as a portal waits, then gets HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > a website requested in an open transaction: the request as a website waits, then gets HOSTNAME_TAKEN": [
+     1,
+     0
+    ],
+    "one name, one surface > a workspace being made and a website’s request for its name wait for each other, both ways": [
+     1,
+     0
+    ],
+    "one name, one surface > a name let go and taken by another tenant in between is not activated for the first": [
+     1,
+     0
+    ],
+    "one name, one surface > a row written past the locks is still refused by the keys, with the contract’s codes": [
+     1,
+     0
+    ],
+    "the count of hostname changes > moves when a website’s name is requested, activated or ended": [
+     1,
+     0
+    ],
+    "the functions and their grants > are SECURITY DEFINER, owned by erp_migrator, pg_temp last, never overloaded, executable by both app roles only": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/sites-tables.test.ts": {
+   "tests": 62,
+   "skipped": 0,
+   "names": {
+    "the tables of the websites, database main > take the factory row of each table as erp_client in a tenant context": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > give the defaults of the design": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses an empty name": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses a name of 121 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses an unknown status": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses live without an approval": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses stopped without a code": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses a stopped_code while it is not stopped": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses a stopped_code that is a text": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > sites refuses a rev of 0": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_versions refuses a number of 0": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_versions refuses an unknown origin": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_versions refuses a doc that is a list": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_versions refuses a doc over 1 MB": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_versions refuses a hash of 63 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_versions refuses a hash in upper case": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses an unknown decision": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a yes without a purpose": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a yes with an unknown purpose": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a yes without a hash": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a yes with a hash that is not hex": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a yes without a person": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a yes with a feedback": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a feedback without its text": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a feedback with an empty text": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a feedback of 4001 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a feedback with a purpose": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a feedback with a hash": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a withdrawal with a text": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_approvals refuses a clearing with a hash": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_previews refuses a token_hash of 63 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_previews refuses a token_hash that is not hex": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses an empty page_key": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses a section_id of 101 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses an unknown via": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses an unknown kind": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses an unknown consent": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses an unknown state": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses a landing of 2001 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses an amount without a currency": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses a currency without an amount": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses a currency in lower case": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses a customer amount without a currency": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses a customer currency without an amount": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_outcomes refuses a customer currency of two letters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_images refuses a hash that is not hex": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_images refuses a width of 0": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_images refuses a height of 0": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_images refuses sizes that are no list": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_images refuses a source with a space": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_images refuses a source of 41 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_images refuses a source_url of 2001 characters": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_flags refuses no codes": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_flags refuses a code that is null": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_flags refuses codes of 4001 bytes": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > site_flags refuses an unknown source": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > refuse a row without a required value": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > accept every valid value at its limit": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > refuse a second number, picture, outcome or token, not in another site or tenant": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > name a site and a version that exist, except based_on and a preview": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > keep two tenants apart: nothing read, changed, deleted, added or moved": [
+     1,
+     0
+    ],
+    "the tables of the websites, database main > are emptied by purge_tenant for a tenant with a live, flagged site, and only for it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/sites-yes.test.ts": {
+   "tests": 41,
+   "skipped": 0,
+   "names": {
+    "database main > a pointer names a valid yes > is taken in every way when the yes is valid, for going live and for a test": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: no approval at all": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: the version instead of an approval": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes of another site of the tenant": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes of another tenant": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes whose version is of another site": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a feedback": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a withdrawal": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a clearing by staff": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes for another content than the version has": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes that was withdrawn": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes withdrawn with a forged early time": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes sent with a time in the future, then withdrawn": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes an hour ahead (planted), then withdrawn": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes withdrawn at the same microsecond (planted)": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes for a flagged version": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a new yes for a version that is still flagged": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes for a version flagged again after it was cleared": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes for a version flagged an hour ahead (planted), cleared and flagged again": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes for a version cleared at the microsecond of the flag (planted)": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused: a yes for a version when only another one was cleared": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is taken again after a new yes, and after staff cleared every flag": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is refused for a new site: an insert cannot bring its own yes": [
+     1,
+     0
+    ],
+    "database main > a pointer names a valid yes > is asked about again when a paused site becomes live, not when it stays live": [
+     1,
+     0
+    ],
+    "database main > a stopped site > takes no pointer in any way, from nobody, and only staff end or change the stop": [
+     1,
+     0
+    ],
+    "database main > a stopped site > goes back online by staff only with a yes that still holds": [
+     1,
+     0
+    ],
+    "database main > a decision > is refused when it is not one of the role: staff never say yes, nobody else clears": [
+     1,
+     0
+    ],
+    "database main > a decision > and a flag are refused for a version or a site that is not there": [
+     1,
+     0
+    ],
+    "database main > a decision > to withdraw the live version is refused, whatever the status and by whom": [
+     1,
+     0
+    ],
+    "database main > a decision > and a flag get their time from the database, later than every one before": [
+     1,
+     0
+    ],
+    "database main > a version, an approval, a flag and a site are never changed or deleted by an app role": [
+     1,
+     0
+    ],
+    "database main > the triggers cannot be switched off by an app role, and run as the role that writes": [
+     1,
+     0
+    ],
+    "database main > in one transaction > a savepoint or one statement that does both leaves no version without its yes": [
+     1,
+     0
+    ],
+    "database main > in one transaction > of a stricter isolation level, whose snapshot is old, nothing of it is taken": [
+     1,
+     0
+    ],
+    "database main > two at once > the first one decides: a pointer, a withdrawal, a flag, a stop, a deletion": [
+     1,
+     0
+    ],
+    "database main > two at once > a yes for a version that is being deleted is refused at once, without a deadlock": [
+     1,
+     0
+    ],
+    "database main > two at once > two people who each save a version and then flag or decide do not block each other": [
+     1,
+     0
+    ],
+    "database main > two at once > the pointer against the withdrawal of its yes: exactly one succeeds, 50 times": [
+     1,
+     0
+    ],
+    "database main > two at once > the pointer against a flag: the flag is always taken, 50 times": [
+     1,
+     0
+    ],
+    "database main > two at once > the pointer against a stop: the site ends stopped, 50 times": [
+     1,
+     0
+    ],
+    "database main > two at once > the deletion of a version against a yes for it: exactly one succeeds, 50 times": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/snapshot-fake.test.ts": {
    "tests": 11,
    "skipped": 0,
@@ -189120,11 +189817,11 @@
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 81 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY)": [
+    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 87 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TINB4, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TWS1)": [
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > has 68 restore, 76 keep, two counters, nine transient and seven guard": [
+    "the kinds of design part 38, 2.4 > has 68 restore, 82 keep, two counters, ten transient and seven guard": [
      1,
      0
     ]
@@ -259839,7 +260536,7 @@
    }
   },
   "packages/market/test/text.test.ts": {
-   "tests": 138,
+   "tests": 145,
    "skipped": 0,
    "names": {
     "textIssues > identifier: \"Chassis «YV2RT40A» is stamped\"": [
@@ -260391,6 +261088,34 @@
      0
     ],
     "honest descriptions > leaves at least 98 % of 300 alone": [
+     1,
+     0
+    ],
+    "linear work > \"0 \" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"+1-\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"a@\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"a.\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"(at)\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"www.\" repeated": [
+     1,
+     0
+    ],
+    "linear work > \"1/\" repeated": [
      1,
      0
     ]
@@ -449601,7 +450326,7 @@
    }
   },
   "packages/server-admin/test/export-delete/export-delete.test.ts": {
-   "tests": 31,
+   "tests": 32,
    "skipped": 0,
    "names": {
     "tenant export and deletion > archives every table of A with counts that match, files as entries, and nothing of B": [
@@ -449677,6 +450402,10 @@
      0
     ],
     "tenant export and deletion > exports and deletes the portal names of the tenant (T20ES01) and keeps those of B": [
+     1,
+     0
+    ],
+    "tenant export and deletion > exports and deletes the website names of the tenant (TWS1S01) and keeps those of B": [
      1,
      0
     ],
@@ -457299,7 +458028,7 @@
    }
   },
   "packages/server-admin/test/settings-presets/setting-presets.test.ts": {
-   "tests": 19,
+   "tests": 21,
    "skipped": 0,
    "names": {
     "modules (TUI08S02) > answers every module of the registry, each setting with its declaration as JSON": [
@@ -457355,6 +458084,14 @@
      0
     ],
     "set refuses before it writes > nothing refused was stored": [
+     1,
+     0
+    ],
+    "the websites' choice for a company that does not pay (TWS1S08d) > staff set each of the three for a plan and for one company, and no other value": [
+     1,
+     0
+    ],
+    "the websites' choice for a company that does not pay (TWS1S08d) > the staff audit names the preset and the setting, and not the value": [
      1,
      0
     ],
@@ -496797,7 +497534,7 @@
    }
   },
   "packages/server/test/assistant/setting-card.test.ts": {
-   "tests": 11,
+   "tests": 12,
    "skipped": 0,
    "names": {
     "the card of a module setting > says that a reset of \"off\" lets facts go to the AI again": [
@@ -496841,6 +497578,10 @@
      0
     ],
     "every setting a workspace may change > has a card with the key nowhere beside a label that holds the word of it": [
+     1,
+     0
+    ],
+    "the card of a module setting > is the same for a setting only staff know of as for one that is not there": [
      1,
      0
     ]
@@ -512229,7 +512970,7 @@
    }
   },
   "packages/server/test/domains/hosting.test.ts": {
-   "tests": 10,
+   "tests": 14,
    "skipped": 0,
    "names": {
     "the mock > asks for a CNAME and does not verify a name without a fixture": [
@@ -512269,6 +513010,22 @@
      0
     ],
     "the provider > needs the project id with the token": [
+     1,
+     0
+    ],
+    "the third project: the websites > refuses in the mock a name any other project holds, for every pair": [
+     1,
+     0
+    ],
+    "the third project: the websites > is HOSTING_SITE_PROJECT_ID at the provider, never the id of another project": [
+     1,
+     0
+    ],
+    "the third project: the websites > is unavailable without its id, with a token or in production: nothing is asked": [
+     1,
+     0
+    ],
+    "the third project: the websites > serves from the mock without a token outside production": [
      1,
      0
     ]
@@ -558180,10 +558937,6 @@
      1,
      0
     ],
-    "the chain, as erp_client, from no id at all > CF-8 admitted: B’s domains, portal names and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing": [
-     1,
-     0
-    ],
     "the chain, as erp_client, from no id at all > CF-8 admitted: the door’s functions answer a number, a time or a yes, never a key, and write platform.door_marks alone; what still counts cannot be cleaned (rolled back)": [
      1,
      0
@@ -558205,6 +558958,10 @@
      0
     ],
     "the chain, as erp_client, from no id at all > CF-9: after the chain, nothing of tenant B changed": [
+     1,
+     0
+    ],
+    "the chain, as erp_client, from no id at all > CF-8 admitted: B’s domains, portal names, website names and stage are read; the switch of every website is read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing": [
      1,
      0
     ]
@@ -560043,7 +560800,7 @@
    }
   },
   "packages/server/test/isolation/jobs.test.ts": {
-   "tests": 88,
+   "tests": 90,
    "skipped": 0,
    "names": {
     "tenant jobs > tenant job auth.invitation.email: A's invitation is mailed with A's data only; B's and C's are neither read nor changed, and A's event naming B's invitation sends nothing": [
@@ -560395,6 +561152,14 @@
      0
     ],
     "the generated job case finds a leak > T02A attack 6: a job that reads B into what it produces and writes into B fails its generated case; the same job kept in A passes it": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job sites.clean: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job sites.forget: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
     ]
@@ -562239,7 +563004,7 @@
    }
   },
   "packages/server/test/isolation/payments.test.ts": {
-   "tests": 18,
+   "tests": 19,
    "skipped": 0,
    "names": {
     "foreign events > TWS9 attack 1: a signed event of A's account about B's payment, by session, by intent and by claim, changes nothing of B": [
@@ -562267,6 +563032,10 @@
      0
     ],
     "the pay address > TWS9 attack 5: with the seams as shipped strangers are counted and no payment starts; a counter that refuses or fails lets nobody through": [
+     1,
+     0
+    ],
+    "the pay address > TWS9 attack 5: with the seams as shipped a payer of A is sent back to A's website that is online, never to B's or C's": [
      1,
      0
     ],
@@ -562317,7 +563086,7 @@
    }
   },
   "packages/server/test/isolation/platform-api.test.ts": {
-   "tests": 932,
+   "tests": 986,
    "skipped": 0,
    "names": {
     "the platform functions, as erp_client > reads the functions from the catalog, and the registry names no other": [
@@ -566029,6 +566798,222 @@
      0
     ],
     "the platform functions, as erp_client > platform function branding_set: erp_client with B's tenantId is refused with 42501, B's branding stays": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_activate: argument 2 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_check_record: argument 2 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_deactivate: argument 2 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_due: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_list: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's recordId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's memberRowId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's invitationId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 2 is B's subscriptionId in place of A's recordId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_domain_request: argument 3 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's siteHost in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's host in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's memberRowId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's invitationId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_host: argument 1 is B's subscriptionId in place of A's siteHost": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function site_switch: takes no argument, answers nothing of B and changes nothing of B": [
      1,
      0
     ]
@@ -572821,7 +573806,7 @@
    }
   },
   "packages/server/test/isolation/sign-in-tables.test.ts": {
-   "tests": 125,
+   "tests": 127,
    "skipped": 0,
    "names": {
     "the platform database, as erp_client > reads the tables of auth, platform and staff from the catalog": [
@@ -573323,6 +574308,14 @@
     "F-01 residual: the chain the contract admits > F-01 residual: the chain the contract admits": [
      1,
      0
+    ],
+    "the platform database, as erp_client > platform table platform.site_domains: erp_client is refused every verb": [
+     1,
+     0
+    ],
+    "the platform database, as erp_client > platform table platform.site_switch: erp_client is refused every verb": [
+     1,
+     0
     ]
    }
   },
@@ -573363,6 +574356,76 @@
      0
     ],
     "a proof > solved for a ticket of one tenant does nothing at the other": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/isolation/sites.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "K1: a hostname leads to its own tenant's site only > through one gate, both ways and again from what is kept": [
+     1,
+     0
+    ],
+    "K1: a hostname leads to its own tenant's site only > a preview name sent with the request changes nothing": [
+     1,
+     0
+    ],
+    "K1: a hostname leads to its own tenant's site only > a name A asks for B's site leads to no site; B's names A cannot have": [
+     1,
+     0
+    ],
+    "K1: a hostname leads to its own tenant's site only > B's ids in A's rows are refused, and planted past the triggers they show nothing": [
+     1,
+     0
+    ],
+    "K1: a website's names are changed by their own tenant only > B cannot request, verify or remove A's website name, with its own site or A's id": [
+     1,
+     0
+    ],
+    "K1: a website's names are changed by their own tenant only > the job run for A leaves B's names alone": [
+     1,
+     0
+    ],
+    "K1: what a visit led to is its own tenant's > the withdrawal, the erasure and the job for A leave B's rows alone, with the very same ids": [
+     1,
+     0
+    ],
+    "K1: what a visit led to is its own tenant's > A cannot change B's outcome, nor record one for B's site": [
+     1,
+     0
+    ],
+    "K1: a site's pictures are its own > B's picture, and that of another site of A, is nothing at A's site": [
+     1,
+     0
+    ],
+    "K1: a site's pictures are its own > A cannot add to B's site, take B's picture, or drop its files": [
+     1,
+     0
+    ],
+    "K1: a site is changed by its own tenant only > every function of the store, in A with B's ids, finds nothing": [
+     1,
+     0
+    ],
+    "K1: a site is changed by its own tenant only > a picture of B in A's document is refused like one that is not there": [
+     1,
+     0
+    ],
+    "K1: the site app answers each host with its own site only (S08a1) > two tenants with sites alike, 500 mixed requests at once: no byte of the other": [
+     1,
+     0
+    ],
+    "K1: the site app answers each host with its own site only (S08a1) > the files, tickets, maps and private links of sites alike: never the other's (S08a2)": [
+     1,
+     0
+    ],
+    "K1: a picture is shown by the yes of its own site only (S08c) > named with a yes in one tenant and by a draft in the other, and by a sister site: never the other's": [
+     1,
+     0
+    ],
+    "K1: what staff chose for one company's sites is not another's (S08d) > two that do not pay, with sites alike, one kept online: the other is always the plain 404": [
      1,
      0
     ]
@@ -574663,7 +575726,7 @@
    }
   },
   "packages/server/test/isolation/tables.test.ts": {
-   "tests": 668,
+   "tests": 696,
    "skipped": 0,
    "names": {
     "the tenant tables, as erp_client > tenant table activity: with A's tenant set, B's rows are not read, changed, deleted or added to": [
@@ -577335,6 +578398,118 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table workflow_usage: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_approvals: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_flags: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_images: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_outcomes: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_previews: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table site_versions: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table sites: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ]
@@ -597027,7 +598202,7 @@
    }
   },
   "packages/server/test/procedures/settings-module.test.ts": {
-   "tests": 13,
+   "tests": 17,
    "skipped": 0,
    "names": {
     "who may call settings.module.* > answers NOT_FOUND to a tenant without the feature settings.module, like an unknown path": [
@@ -597075,6 +598250,22 @@
      0
     ],
     "settings.module.set and .reset > writes an audit row and an event for each change, with no value of a sensitive setting anywhere": [
+     1,
+     0
+    ],
+    "a setting only staff know of > is in no view: not the key, the value, an issue, a word of it or another hash, whatever staff chose": [
+     1,
+     0
+    ],
+    "a setting only staff know of > is not in the list: not counted, and a module of nothing else is not named, whatever staff chose": [
+     1,
+     0
+    ],
+    "a setting only staff know of > the websites' module, and its setting, are answered as ones that are not there": [
+     1,
+     0
+    ],
+    "a setting only staff know of > every other module answers what it did: all its settings, and the hash of all of them": [
      1,
      0
     ],
@@ -597977,7 +599168,7 @@
    }
   },
   "packages/server/test/regions/hosting.test.ts": {
-   "tests": 23,
+   "tests": 24,
    "skipped": 0,
    "names": {
     "attachWorkspaceHost with the mock > puts a na workspace on the na project, never the eu one": [
@@ -598033,6 +599224,10 @@
      0
     ],
     "the provider > is unavailable for another region given the id of this deployment (HOSTING_PORTAL_PROJECT_ID)": [
+     1,
+     0
+    ],
+    "the provider > is unavailable for another region given the id of this deployment (HOSTING_SITE_PROJECT_ID)": [
      1,
      0
     ],
@@ -606214,6 +607409,278 @@
     ]
    }
   },
+  "packages/server/test/sites/app.test.ts": {
+   "tests": 18,
+   "skipped": 0,
+   "names": {
+    "the three example sites > craftsman: every page in every language": [
+     1,
+     0
+    ],
+    "the three example sites > restaurant: every page in every language": [
+     1,
+     0
+    ],
+    "the three example sites > consultancy: every page in every language": [
+     1,
+     0
+    ],
+    "the three example sites > HEAD gives the headers of GET and no body": [
+     1,
+     0
+    ],
+    "the three example sites > unknown query values change nothing": [
+     1,
+     0
+    ],
+    "an address that leads nowhere > is a 404: the first language with its prefix, a prefix in capitals, two slashes": [
+     1,
+     0
+    ],
+    "an address that is sent on > a slash at the end: 308 to the same page, with what was asked": [
+     1,
+     0
+    ],
+    "an address that is sent on > the free address: 302 to the own domain once it is active, and only then": [
+     1,
+     0
+    ],
+    "an address that is sent on > addresses on a local stack are http with the port of SITES_DOMAIN, elsewhere https": [
+     1,
+     0
+    ],
+    "an address that is sent on > the way to a page and back is one, for a language of several parts too": [
+     1,
+     0
+    ],
+    "a part switched off > is left out, the rest stays, and it comes back": [
+     1,
+     0
+    ],
+    "what the loaders give > is under its key in the data of its section, with the site, the section, the language": [
+     1,
+     0
+    ],
+    "what the loaders give > one that is missing leaves its value out: the page is there, and nobody keeps it": [
+     1,
+     0
+    ],
+    "what the loaders give > one that fails: the same, and it is reported": [
+     1,
+     0
+    ],
+    "what the loaders give > one that never answers is given up": [
+     1,
+     0
+    ],
+    "what the loaders give > the mode of the site is in the data of every section, whatever a loader says": [
+     1,
+     0
+    ],
+    "the version of a page > is the one the picker chose, when a person said yes to it and it does not wait": [
+     1,
+     0
+    ],
+    "the pieces around it > types: a loader gets the section as @erp/site has it, and the cases stay in src": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/clean-job.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "sites.clean > is defined once, daily, for tenants with sites.core": [
+     1,
+     0
+    ],
+    "sites.clean > removes old versions nobody decided about, and leaves every other": [
+     1,
+     0
+    ],
+    "sites.clean > works in slices of 200, killed between two and in the middle of one, and twice at once": [
+     1,
+     0
+    ],
+    "sites.clean > passes over a version somebody decides about at that moment": [
+     1,
+     0
+    ],
+    "sites.clean > gives back an address without a site once it is an hour old": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/domains.test.ts": {
+   "tests": 25,
+   "skipped": 0,
+   "names": {
+    "a website's own domain > is requested, gets its record, verifies to active and is removed": [
+     1,
+     0
+    ],
+    "a website's own domain > takes three names for one site, and not a fourth": [
+     1,
+     0
+    ],
+    "a website's own domain > is not found by another site of the tenant, and neither is the site's free address": [
+     1,
+     0
+    ],
+    "a website's own domain > is unavailable without the id of its hosting project": [
+     1,
+     0
+    ],
+    "a name has one owner, and none of ours is given away > refuses a name another tenant, a workspace or a portal holds": [
+     1,
+     0
+    ],
+    "a name has one owner, and none of ours is given away > refuses a name at or under each of our four domains, on each surface": [
+     1,
+     0
+    ],
+    "a name has one owner, and none of ours is given away > takes no other spelling of a held name, and a name let go leaves its old owner": [
+     1,
+     0
+    ],
+    "a name has one owner, and none of ours is given away > reserves nothing while SITES_DOMAIN is empty": [
+     1,
+     0
+    ],
+    "a name has one owner, and none of ours is given away > refuses a name the hosting holds in another project, for all pairs": [
+     1,
+     0
+    ],
+    "the free address > is a label of the name, active at once, the same when asked twice": [
+     1,
+     0
+    ],
+    "the free address > takes the next ending when the label is taken, and cuts a long one": [
+     1,
+     0
+    ],
+    "the free address > never gives a reserved or look-alike label": [
+     1,
+     0
+    ],
+    "the free address > is a `site` label for an empty name and for one in another script": [
+     1,
+     0
+    ],
+    "the free address > is given to ten sites asking for one label at once, each its own": [
+     1,
+     0
+    ],
+    "the free address > is one for a site asked for ten times at once": [
+     1,
+     0
+    ],
+    "the free address > needs SITES_DOMAIN": [
+     1,
+     0
+    ],
+    "the free address > is never given in production under a domain of the app, the workspaces or the portals": [
+     1,
+     0
+    ],
+    "the job on websites' names > expires a pending name after 7 days, with the mail": [
+     1,
+     0
+    ],
+    "the job on websites' names > checks an active name hourly, warns once, and ends it after 48 hours of failure": [
+     1,
+     0
+    ],
+    "the job on websites' names > records nothing when the hosting cannot be asked": [
+     1,
+     0
+    ],
+    "the job on websites' names > activates the pending names that verify, each with its own site, and no free address": [
+     1,
+     0
+    ],
+    "the job on websites' names > runs its clocks without sites.domains: nothing is activated, a dead name is let go": [
+     1,
+     0
+    ],
+    "the job on websites' names > never activates an expired name that waits for its turn, even when it verifies": [
+     1,
+     0
+    ],
+    "the job on websites' names > counts the failures of every further path, and one of them keeps no other from its turn": [
+     1,
+     0
+    ],
+    "the job on websites' names > is part of the scheduled domain-recheck job": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/door-touch.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "touch of the door > leaves no unhandled rejection when fetch rejects, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when fetch rejects with nothing, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when fetch throws at once, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when fetch answers nothing, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when fetch was cut off, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the answer is no JSON, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the answer is empty, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the answer is null, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the answer names no ticket, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the body breaks off, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the clock throws when the ticket arrives, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the browser has no AbortSignal, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the browser has no crypto, and asks again": [
+     1,
+     0
+    ],
+    "touch of the door > leaves no unhandled rejection when the storage is forbidden, and asks again": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/sites/door/browser.test.ts": {
    "tests": 28,
    "skipped": 0,
@@ -607123,6 +608590,1422 @@
      0
     ],
     "the key > gives different bytes for every purpose and day, the same with blanks around it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/gate.test.ts": {
+   "tests": 22,
+   "skipped": 0,
+   "names": {
+    "the order > names the first thing that is off: host, switch, feature, stage, status, version": [
+     1,
+     0
+    ],
+    "the order > answers the site, its version, its features and its main address": [
+     1,
+     0
+    ],
+    "the order > a tenant that is gone from the platform is closed": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > the times leave the network its 60 s: every \"off\" within 90 s": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > the switch takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > the feature sites.core takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > the feature sites.domains takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > the stage shut takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > the stage restricted, when staff chose so takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > a closed tenant takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > a pause takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > a stop takes effect after its time and not before": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > asks each part again after its own time only: 10, 10, 20 and 30 s": [
+     1,
+     0
+    ],
+    "what is kept, on a false clock > a removed name is off after 30 s, a removed own domain is then no main address either": [
+     1,
+     0
+    ],
+    "the billing state > restricted is served as a presentation, with and without a read-only policy": [
+     1,
+     0
+    ],
+    "the billing state > a trial offer that leaves sites.core out switches the tenant's sites off": [
+     1,
+     0
+    ],
+    "the live version > a pointer to an approval that is no valid yes for this content shows nothing": [
+     1,
+     0
+    ],
+    "the live version > a new pointer is seen after 10 s": [
+     1,
+     0
+    ],
+    "own domains > without sites.domains the own domain is off, the free address goes on and is the main one": [
+     1,
+     0
+    ],
+    "the tenant's cap on database work > a tenant at its cap waits for a place, and is refused as on the portal when none comes": [
+     1,
+     0
+    ],
+    "asked inside an open transaction (S08d) > reads the site in it, keeps nothing of that, and does not know another tenant's site": [
+     1,
+     0
+    ],
+    "a database that does not answer > throws at every step, is no \"off\", and is not kept": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/headers.test.ts": {
+   "tests": 19,
+   "skipped": 0,
+   "names": {
+    "every kind of answer, word for word > a page that is kept, and 304 when the browser holds it": [
+     1,
+     0
+    ],
+    "every kind of answer, word for word > a page nobody keeps: the front pages of all three examples, until TWS4": [
+     1,
+     0
+    ],
+    "every kind of answer, word for word > the plain 404, of a site and of nobody": [
+     1,
+     0
+    ],
+    "every kind of answer, word for word > an address sent on, and a page of an own domain": [
+     1,
+     0
+    ],
+    "every kind of answer, word for word > a route: no-store when it says nothing, else its own words; a kept one sets no cookie": [
+     1,
+     0
+    ],
+    "every kind of answer, word for word > too many, and an error of ours": [
+     1,
+     0
+    ],
+    "the addresses every site has (S08a2), word for word > style and pictures, script and fonts, the ticket, robots.txt and sitemap.xml": [
+     1,
+     0
+    ],
+    "the addresses every site has (S08a2), word for word > a private link and all that lies below it": [
+     1,
+     0
+    ],
+    "the addresses every site has (S08a2), word for word > below a private link every answer there is says `no-store` and `noindex`": [
+     1,
+     0
+    ],
+    "the addresses every site has (S08a2), word for word > its token is in no log line, no report and no header, whatever the real route answers": [
+     1,
+     0
+    ],
+    "the pieces > a part adds one source to one directive, on the pages that hold it only": [
+     1,
+     0
+    ],
+    "the pieces > `notFound(false)` is kept by nobody; a kept answer without a word for browsers asks again": [
+     1,
+     0
+    ],
+    "the pieces > without SITES_DOMAIN no host is ours": [
+     1,
+     0
+    ],
+    "the token of a private link > is in no log line, no report and no header, whatever is answered": [
+     1,
+     0
+    ],
+    "the token of a private link > is cut from an error of another address too, however it is written there": [
+     1,
+     0
+    ],
+    "the token of a private link > is cut when it was sent in other letters, or with what a mail program left on it": [
+     1,
+     0
+    ],
+    "the token of a private link > is not in what the default reporter sends": [
+     1,
+     0
+    ],
+    "the token of a private link > its address is never named to another page, one of the same site included": [
+     1,
+     0
+    ],
+    "cookies > no answer of the app sets one, and one that is sent changes nothing": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/health.test.ts": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "what is answered before the websites > is 200 on every host, says how the door and the files are, and is kept by nobody": [
+     1,
+     0
+    ],
+    "what is answered before the websites > a closed door is told and is no reason for a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_missing with {\"SITES_DOMAIN\":\"\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_missing with {\"SITES_DOMAIN\":\" \"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_invalid with {\"SITES_DOMAIN\":\"https://sites.example.test\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > sites_domain_invalid with {\"APP_ENV\":\"production\",\"APP_DOMAIN\":\"example.test\",\"SITES_DOMAIN\":\"sites.example.test\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > app_region_invalid with {\"APP_REGION\":\"mars\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > app_region_invalid with {\"APP_REGION\":\"ca\"}: every address is a 503": [
+     1,
+     0
+    ],
+    "what is answered before the websites > another region needs a key to the addresses of its databases": [
+     1,
+     0
+    ],
+    "what is answered before the websites > a secret that does not belong here is named, without its value; pages are served": [
+     1,
+     0
+    ],
+    "what is answered before the websites > every secret of .env.example is in one of the two lists, and none in both": [
+     1,
+     0
+    ],
+    "what is answered before the websites > the database: away, back again, an unsafe role; many questions at once are one": [
+     1,
+     0
+    ],
+    "what is answered before the websites > an unsafe role is refused on every address; a database that is away is not": [
+     1,
+     0
+    ],
+    "what is answered before the websites > no page of a new process goes out before the role is known, however many ask at once": [
+     1,
+     0
+    ],
+    "what is answered before the websites > a check that does not end holds the pages of its first second only, and counts when it ends": [
+     1,
+     0
+    ],
+    "what is answered before the websites > what names two hosts or an address with dots in its path is not read": [
+     1,
+     0
+    ],
+    "a database of another region that is found late is the plain 404, and nobody is told": [
+     1,
+     0
+    ],
+    "the entry as it is started > is healthy, with the environment of a hosted project": [
+     1,
+     0
+    ],
+    "the entry as it is started > serves a page and its files at their addresses; 304, HEAD, an unknown host": [
+     1,
+     0
+    ],
+    "the entry as it is started > two hosts, no host, a host or an address that is none: 400, never a website": [
+     1,
+     0
+    ],
+    "the entry as it is started > pages answer while the door holds both connections of the platform for 1.5 s": [
+     1,
+     0
+    ],
+    "the start of the entry > goes on without a domain, with a foreign key and with no database": [
+     1,
+     0
+    ],
+    "the start of the entry > refuses a database role that could see across tenants, and nothing else": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/host.test.ts": {
+   "tests": 16,
+   "skipped": 0,
+   "names": {
+    "resolveSiteHost > finds the site of a free address and of an own domain, with its main and free address": [
+     1,
+     0
+    ],
+    "resolveSiteHost > takes a port, a trailing dot and upper case as the same name": [
+     1,
+     0
+    ],
+    "resolveSiteHost > does not find a pending or unknown name; the name of a closed tenant is found as closed": [
+     1,
+     0
+    ],
+    "resolveSiteHost > does not find a workspace's name or a portal's, default or own": [
+     1,
+     0
+    ],
+    "resolveSiteHost > asks the database nothing for what is no hostname": [
+     1,
+     0
+    ],
+    "resolveSiteHost > works on a local stack, where the sites lie under the domain of the app": [
+     1,
+     0
+    ],
+    "what is kept > a found name for 30 s, counted from the question; nothing of the others": [
+     1,
+     0
+    ],
+    "what is kept > a removed name is gone after dropSiteHost, and no other name leads to it": [
+     1,
+     0
+    ],
+    "what is kept > a read the drop overtook is not kept": [
+     1,
+     0
+    ],
+    "what is kept > an error throws and is not kept": [
+     1,
+     0
+    ],
+    "isOwnSite and isActiveSiteAddress > isOwnSite: at or under SITES_DOMAIN, else an active name of any tenant": [
+     1,
+     0
+    ],
+    "isOwnSite and isActiveSiteAddress > isOwnSite without SITES_DOMAIN knows the active names and nothing else": [
+     1,
+     0
+    ],
+    "isOwnSite and isActiveSiteAddress > isActiveSiteAddress: only an active name of this active tenant": [
+     1,
+     0
+    ],
+    "isOwnSite and isActiveSiteAddress > isActiveSiteAddress does not take a free name for a site just because of SITES_DOMAIN": [
+     1,
+     0
+    ],
+    "sitesDomainProblem > missing or no hostname: in every environment": [
+     1,
+     0
+    ],
+    "sitesDomainProblem > beside, under or above our other domains: only where the production rules apply": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/images.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "the host and the door mean the same by a site": [
+     1,
+     0
+    ],
+    "a picture is stored and served > made from a JPEG, byte for byte": [
+     1,
+     0
+    ],
+    "a picture is stored and served > made from a PNG, byte for byte": [
+     1,
+     0
+    ],
+    "a picture is stored and served > made from a WebP, byte for byte": [
+     1,
+     0
+    ],
+    "a picture is stored and served > in the widths of the list, each by the next file there is, and in no other": [
+     1,
+     0
+    ],
+    "a picture is stored and served > asked for in every number from 1 to 1,920: four reads, and the others ask nobody": [
+     1,
+     0
+    ],
+    "a picture is stored and served > is null when its object is gone": [
+     1,
+     0
+    ],
+    "a picture is stored and served > is still there when its file_objects rows are gone (a tenant restore)": [
+     1,
+     0
+    ],
+    "a picture is stored once > the same twice: the first id, and nothing more is written": [
+     1,
+     0
+    ],
+    "a picture is stored once > eight times at once: one row, and no file left over": [
+     1,
+     0
+    ],
+    "a failure leaves no file > a change that fails: no row, and the files go when they are dropped": [
+     1,
+     0
+    ],
+    "a failure leaves no file > a drop after a change that did commit takes nothing away": [
+     1,
+     0
+    ],
+    "a failure leaves no file > a write that fails takes the others with it": [
+     1,
+     0
+    ],
+    "a failure leaves no file > a picture that is gone when it is added is refused": [
+     1,
+     0
+    ],
+    "no order of calls takes a file from a picture that is there > one add fails while the other waits for it: the other is the picture": [
+     1,
+     0
+    ],
+    "no order of calls takes a file from a picture that is there > one add answers repeated while the other commits": [
+     1,
+     0
+    ],
+    "no order of calls takes a file from a picture that is there > a drop while the change is not over waits for its end": [
+     1,
+     0
+    ],
+    "no order of calls takes a file from a picture that is there > what was dropped is not added again, and what was kept is found": [
+     1,
+     0
+    ],
+    "no order of calls takes a file from a picture that is there > another site's picture of the same content keeps its files": [
+     1,
+     0
+    ],
+    "storage_bytes counts each stored file once, a repeated picture never, a dropped one not at all": [
+     1,
+     0
+    ],
+    "without an object store > nothing is stored or served": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/keep.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "how long > a page without a loader: as long as its version": [
+     1,
+     0
+    ],
+    "how long > a page with a loader: 60 s, and it may be kept by the network": [
+     1,
+     0
+    ],
+    "how long > the 60 s run from the question to the loader, not from its answer": [
+     1,
+     0
+    ],
+    "how long > a page with a live loader: never": [
+     1,
+     0
+    ],
+    "how long > a page the picker marks: never, and one kept before is not handed out for it": [
+     1,
+     0
+    ],
+    "a name that goes while its page waits for a loader > taken away: a 404, not a page the network keeps for 60 s more": [
+     1,
+     0
+    ],
+    "a name that goes while its page waits for a loader > moved to another tenant: the page of its site now": [
+     1,
+     0
+    ],
+    "ten at once > one page is made, with one question to its loaders": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the tenant: two with a site and a version of the same ids": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the tenant: a name that goes to another one, with the same ids": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the site: two of one tenant": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the version: a new one is there after the 10 s of the pointer": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the page and the language": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the mode: made again when the tenant becomes `restricted`, and back": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the mode: one kept as `presentation` is not given out as `pages`, nor the other way": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the main address: a site gets a domain, and loses it to its second one": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > the parts switched on: off and on again, within the 20 s of the features": [
+     1,
+     0
+    ],
+    "what a kept page depends on is in its key > with a loader also every feature, which the loader sees; without one not": [
+     1,
+     0
+    ],
+    "the limit in bytes > what was not asked for the longest goes first; larger than all room is not kept": [
+     1,
+     0
+    ],
+    "the limit in bytes > is 64 MB for a process, and the pages of the app stay under it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/order.test.ts": {
+   "tests": 24,
+   "skipped": 0,
+   "names": {
+    "the routes of the app > are the ones of the list, and beside them only the stages and the pages": [
+     1,
+     0
+    ],
+    "the routes of the app > that every site has are in the list, each with what it needs of the order": [
+     1,
+     0
+    ],
+    "the routes of the app > answer when nothing is off, with the site of the host and what the path holds": [
+     1,
+     0
+    ],
+    "the routes of the app > given twice, or beside `/_s/`, are a TypeError when the app starts": [
+     1,
+     0
+    ],
+    "the routes of the app > added to the finished app past its type are never reached": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > the switch for every site: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > the feature: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > shut: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > restricted, when staff chose so: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > closed, though staff keep the sites of …: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > closed: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > stopped: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > paused: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > new: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > no version with a yes: each route, `HEAD` and a page": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > a part's own key: its route, and no other": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > a host nobody has, an unknown path and another method": [
+     1,
+     0
+    ],
+    "every \"off\" is the same plain 404 > only the hostname decides: a port, a dot and capitals change nothing, sent names either": [
+     1,
+     0
+    ],
+    "after access is shut, when staff keep the site online > every `GET`, and its `HEAD`, answers as in `restricted`": [
+     1,
+     0
+    ],
+    "after access is shut, when staff keep the site online > a `POST` is refused, whatever it needs, and its route sees nothing; one that goes on is called": [
+     1,
+     0
+    ],
+    "after access is shut, when staff keep the site online > no route every site has takes a `POST`, and none is let through": [
+     1,
+     0
+    ],
+    "an error is never an \"off\" > a database that does not answer: a 5xx nobody keeps, for a page and each route": [
+     1,
+     0
+    ],
+    "an error is never an \"off\" > a route that throws, whatever it throws": [
+     1,
+     0
+    ],
+    "the limit of a route > counts one address at one host, after the order, and answers 429": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/outcomes.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "recordSiteOutcome > stores every kind from every source; only a lead has its lead at once": [
+     1,
+     0
+    ],
+    "recordSiteOutcome > one row and one event of each kind for a source sent eight times at once, and later": [
+     1,
+     0
+    ],
+    "recordSiteOutcome > two forms of one lead, or one id from two kinds of source, are two outcomes": [
+     1,
+     0
+    ],
+    "recordSiteOutcome > asks who the visitor is first and stores what still holds": [
+     1,
+     0
+    ],
+    "recordSiteOutcome > refuses what makes no sense, names no value, and writes nothing": [
+     1,
+     0
+    ],
+    "changeSiteOutcome > sets the lead of a sale once, and every other change gives its one event": [
+     1,
+     0
+    ],
+    "changeSiteOutcome > a lead set for a booking and changes made at once: each once": [
+     1,
+     0
+    ],
+    "changeSiteOutcome > refuses what makes no sense and changes nothing": [
+     1,
+     0
+    ],
+    "a person who is erased > leaves the kind, the time and the sums, and nothing that leads to the person": [
+     1,
+     0
+    ],
+    "a withdrawal, an erasure and a deleted record > a withdrawal of advertising locks the outcomes in the order of their ids, so none waits for another in a circle": [
+     1,
+     0
+    ],
+    "a withdrawal, an erasure and a deleted record > a withdrawal of everything locks the outcomes in the order of their ids, so none waits for another in a circle": [
+     1,
+     0
+    ],
+    "a withdrawal, an erasure and a deleted record > an erasure locks the outcomes in the order of their ids, so none waits for another in a circle": [
+     1,
+     0
+    ],
+    "a withdrawal, an erasure and a deleted record > a deleted record locks the outcomes in the order of their ids, so none waits for another in a circle": [
+     1,
+     0
+    ],
+    "the job sites.forget > is defined once, under core, on record.deleted": [
+     1,
+     0
+    ],
+    "the job sites.forget > empties the record or the lead of its outcomes, sites.core off, and keeps the sums": [
+     1,
+     0
+    ],
+    "the job sites.forget > writes nothing for a record no outcome names, nor for an event that names none": [
+     1,
+     0
+    ],
+    "what cannot be erased later > no event and no audit row of all this holds a visitor, an address, a name or a sum": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/preview-pages.test.ts": {
+   "tests": 15,
+   "skipped": 0,
+   "names": {
+    "a private link > of a new site: each page in each language, its style and its picture": [
+     1,
+     0
+    ],
+    "a private link > of a paused site: each page in each language, its style and its picture": [
+     1,
+     0
+    ],
+    "a private link > of a live site: each page in each language, its style and its picture": [
+     1,
+     0
+    ],
+    "a private link > and the public page name no width that is not answered, whatever the document claims": [
+     1,
+     0
+    ],
+    "a private link > shows the data of its loaders, and is shown when one fails, which is reported": [
+     1,
+     0
+    ],
+    "a private link > with a slash at the end it is shown there: nothing sends on, for the address holds the token": [
+     1,
+     0
+    ],
+    "a private link > on the site's own domain too, whose addresses it then names": [
+     1,
+     0
+    ],
+    "what a private link does not open > anything at another host: of the same tenant, of another, of nobody": [
+     1,
+     0
+    ],
+    "what a private link does not open > after 7 days, and with another token": [
+     1,
+     0
+    ],
+    "what a private link does not open > a picture only a draft names: not at its public address either, until the yes": [
+     1,
+     0
+    ],
+    "what a private link does not open > while its version waits for staff": [
+     1,
+     0
+    ],
+    "what a private link does not open > on a stopped site": [
+     1,
+     0
+    ],
+    "what a private link does not open > of another version, or a picture this one does not name": [
+     1,
+     0
+    ],
+    "public page and preview of the same version > the public page first: neither shows in the other": [
+     1,
+     0
+    ],
+    "public page and preview of the same version > the preview first: neither shows in the other": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/preview.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "a private link > opens its version for seven days; only the hash of its token is kept": [
+     1,
+     0
+    ],
+    "a private link > expired, altered, or for a deleted version: nothing": [
+     1,
+     0
+    ],
+    "a private link > of another site or another tenant: nothing": [
+     1,
+     0
+    ],
+    "a private link > of a version flagged later: nothing until staff have cleared it, and no new link": [
+     1,
+     0
+    ],
+    "a private link > of a paused site opens; of one that staff stopped: nothing": [
+     1,
+     0
+    ],
+    "a private link > is not made for a version that is not there, nor on a stopped site": [
+     1,
+     0
+    ],
+    "previewUrl > is on the free address; on a local stack plain, with its port": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/region.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "a deployment of eu > shows a site of its own region": [
+     1,
+     0
+    ],
+    "a deployment of eu > answers a site of na as an unknown host and reads nothing of its tenant": [
+     1,
+     0
+    ],
+    "a deployment of eu > sends the payer of a tenant back to a site of its own region only (TWS1S08d)": [
+     1,
+     0
+    ],
+    "a deployment of na > shows a site of its own region": [
+     1,
+     0
+    ],
+    "a deployment of na > answers a site of eu as an unknown host and reads nothing of its tenant": [
+     1,
+     0
+    ],
+    "a deployment of na > sends the payer of a tenant back to a site of its own region only (TWS1S08d)": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/register.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the seams of the websites in every process > are the same, and a process that lacks one is found": [
+     1,
+     0
+    ],
+    "the seams of the websites in every process > the look: the stand-in in every process that is told so, and in production in none": [
+     1,
+     0
+    ],
+    "the seams of the websites in every process > the stand-in refuses to be set in production": [
+     1,
+     0
+    ],
+    "the seams of the websites in every process > no app is left out: apps/site is red here until the list names it": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/routes.test.ts": {
+   "tests": 24,
+   "skipped": 0,
+   "names": {
+    "the style > of the live version, as the page names it: a year in browsers, a minute in the network": [
+     1,
+     0
+    ],
+    "the style > of another version only while it has a yes and does not wait for staff": [
+     1,
+     0
+    ],
+    "the style > with the hash of a release before, or a made-up one: today's, for a minute only": [
+     1,
+     0
+    ],
+    "the style > of another site or tenant, with a malformed hash or under another name: the plain 404": [
+     1,
+     0
+    ],
+    "the pictures > in the four widths of a page: a year in browsers, a minute in the network": [
+     1,
+     0
+    ],
+    "the pictures > in any other width: the plain 404, and no page names one": [
+     1,
+     0
+    ],
+    "the pictures > a picture only a draft names, or none: the plain 404, until the draft has a yes": [
+     1,
+     0
+    ],
+    "the pictures > of another site, of another tenant, of nobody, under another name: the plain 404": [
+     1,
+     0
+    ],
+    "the pictures > without an object store: an error nobody keeps, never a 404": [
+     1,
+     0
+    ],
+    "an address of a file > with a query or written otherwise: the plain 404, and nothing is read for it": [
+     1,
+     0
+    ],
+    "an address of a file > answers as every page of the site names it, and has no query": [
+     1,
+     0
+    ],
+    "below what robots.txt allows besides private links lie these four routes": [
+     1,
+     0
+    ],
+    "the script and the fonts, the same for every site > under the names a page and a style sheet give them: an hour in the network": [
+     1,
+     0
+    ],
+    "the script and the fonts, the same for every site > the script's old name gives today's, for a minute only": [
+     1,
+     0
+    ],
+    "the script and the fonts, the same for every site > only the files of the list, by no path": [
+     1,
+     0
+    ],
+    "the script and the fonts, the same for every site > missing: the site is served without them, and `siteAssets` says which": [
+     1,
+     0
+    ],
+    "the script and the fonts, the same for every site > of this build: the fonts and, once built, the script of the repository": [
+     1,
+     0
+    ],
+    "the ticket > for an endpoint that has a line: 200, a ticket of this site, kept by nobody": [
+     1,
+     0
+    ],
+    "the ticket > without a line for it, with the real list, malformed: 400; without the key: 403": [
+     1,
+     0
+    ],
+    "the ticket > 100 from one address, each another; above the limit 429, for that address alone": [
+     1,
+     0
+    ],
+    "an \"off\" > that comes while a file is fetched: the gate is asked once more before it may be kept": [
+     1,
+     0
+    ],
+    "an \"off\" > a site that gets another main address meanwhile: a `GET` is made again, a `POST` never": [
+     1,
+     0
+    ],
+    "an \"off\" > a name the site no longer has shows none of it": [
+     1,
+     0
+    ],
+    "ownFileAt > reads the addresses that are made, and nothing else": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/seams.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "pick > is the live version, kept, until a picker is set": [
+     1,
+     0
+    ],
+    "loaders > are found by their key; an unknown one is null; a key given twice is a TypeError": [
+     1,
+     0
+    ],
+    "the lists of a withdrawn consent and of an erased person > run in the order of the keys, each line after the last one ended, with what was given": [
+     1,
+     0
+    ],
+    "the lists of a withdrawn consent and of an erased person > a second line under one key is a TypeError, also beside those of registerSites()": [
+     1,
+     0
+    ],
+    "the lists of a withdrawn consent and of an erased person > one line of an erasure that fails leaves everything as it was": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/search.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "robots.txt > shuts `/_s/` but for what a page needs and private links, names the map; kept as a page": [
+     1,
+     0
+    ],
+    "robots.txt > read as a search engine does: style, script, pictures and private links, nothing else of ours": [
+     1,
+     0
+    ],
+    "sitemap.xml > has every page that may be found in every language, under the names its pages say": [
+     1,
+     0
+    ],
+    "sitemap.xml > is well-formed whatever the document holds": [
+     1,
+     0
+    ],
+    "a site with a domain of its own > has both there, and its free address sends on": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/shown-pictures.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "the pictures of a version > that is live are shown, with an open flag too: it stays online until staff stop it": [
+     1,
+     0
+    ],
+    "the pictures of a version > with a yes for a test are shown; without a yes, withdrawn or flagged not; cleared again": [
+     1,
+     0
+    ],
+    "the pictures of a version > before the live one are shown, after a new yes and after \"back\"; flagged they are gone": [
+     1,
+     0
+    ],
+    "the pictures of a version > beyond the twenty are not: the live one, the one before, then the newest yes": [
+     1,
+     0
+    ],
+    "the pictures of a version > are the ids that stand in it as a whole, wherever; no other site has them": [
+     1,
+     0
+    ],
+    "a yes, and its end > given right after a reading began counts for whoever asks after it": [
+     1,
+     0
+    ],
+    "a yes, and its end > withdraw: gone 20 s after the reading began": [
+     1,
+     0
+    ],
+    "a yes, and its end > flag: gone 20 s after the reading began": [
+     1,
+     0
+    ],
+    "a yes, and its end > that comes while the store takes 30 s: the file is not answered": [
+     1,
+     0
+    ],
+    "how often the database is asked > for 200 pictures of a page at once: one reading, also for those who come while it runs": [
+     1,
+     0
+    ],
+    "how often the database is asked > for 1,000 made-up ids at once: two readings at most, and no question for a row": [
+     1,
+     0
+    ],
+    "how often the database is asked > for made-up ids one after another: once each 250 ms, never two at a time": [
+     1,
+     0
+    ],
+    "how often the database is asked > a document is opened once: the next reading takes the new ones only": [
+     1,
+     0
+    ],
+    "a version that was agreed to thousands of times > costs no more than another: a yes is not compared with every later row": [
+     1,
+     0
+    ],
+    "a reading that fails > rejects for all who wait, is never a \"no\", and the next one works": [
+     1,
+     0
+    ],
+    "the memory > is full: what was not asked for the longest goes, and every answer stays right": [
+     1,
+     0
+    ],
+    "the memory > a document of 400,000 bytes full of pictures: inside 2 s; twenty of them are kept": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/store.test.ts": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "createSite > makes a site with its free address, one audit row and one event": [
+     1,
+     0
+    ],
+    "createSite > refuses a name that is none, and nothing is made": [
+     1,
+     0
+    ],
+    "createSite > without a fit SITES_DOMAIN throws SiteDomainMissingError and leaves no row": [
+     1,
+     0
+    ],
+    "createSite > gives the address back when the change fails, and keeps it when only the answer was lost": [
+     1,
+     0
+    ],
+    "createSite > ten at once make three, and the fourth is refused; a raised limit makes more": [
+     1,
+     0
+    ],
+    "siteLimitsOf > takes a whole number of 0 or more, else the default; 0 allows none": [
+     1,
+     0
+    ],
+    "saveVersion > saves the example craftsman, and the stored one has the same hash": [
+     1,
+     0
+    ],
+    "saveVersion > saves the example restaurant, and the stored one has the same hash": [
+     1,
+     0
+    ],
+    "saveVersion > saves the example consultancy, and the stored one has the same hash": [
+     1,
+     0
+    ],
+    "saveVersion > stores what checkSite answered, not what was handed in, with its notes, audit row and event": [
+     1,
+     0
+    ],
+    "saveVersion > reads the same after the database: signs, numbers and writings that look alike": [
+     1,
+     0
+    ],
+    "saveVersion > gives the problems of checkSite back as they are and saves nothing": [
+     1,
+     0
+    ],
+    "saveVersion > numbers eight saved at once from 1 to 8": [
+     1,
+     0
+    ],
+    "saveVersion > keeps what a version is based on when it is this site’s, else nothing": [
+     1,
+     0
+    ],
+    "saveVersion > writes a flag for what the look finds; a look that fails saves nothing": [
+     1,
+     0
+    ],
+    "a site’s life > goes through every function, with its audit rows and events, which hold ids and codes only": [
+     1,
+     0
+    ],
+    "a site’s life > refuses in a stopped site everything that puts something online": [
+     1,
+     0
+    ],
+    "a site’s life > stopSite is for staff, with a code": [
+     1,
+     0
+    ],
+    "a site’s life > a site without a live version is neither paused, resumed nor taken back": [
+     1,
+     0
+    ],
+    "a site’s life > refuses a feedback that is empty, too long or broken": [
+     1,
+     0
+    ],
+    "a site’s life > answers NotFoundError for a site or version that is not there, or is another site’s": [
+     1,
+     0
+    ],
+    "flagVersion > writes the flag and its event in the caller’s change, and leaves the site as it is": [
+     1,
+     0
+    ],
+    "a refusal of the triggers > comes out as its code; a missing right stays the error it is": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/unpaid.test.ts": {
+   "tests": 26,
+   "skipped": 0,
+   "names": {
+    "each choice in each stage > no row": [
+     1,
+     0
+    ],
+    "each choice in each stage > until_shut": [
+     1,
+     0
+    ],
+    "each choice in each stage > keep": [
+     1,
+     0
+    ],
+    "each choice in each stage > until_restricted": [
+     1,
+     0
+    ],
+    "each choice in each stage > a word that is no choice": [
+     1,
+     0
+    ],
+    "each choice in each stage > a value that is no word": [
+     1,
+     0
+    ],
+    "each choice in each stage > null": [
+     1,
+     0
+    ],
+    "each choice in each stage > a value that is no choice: one line in the log while it is kept, without the value": [
+     1,
+     0
+    ],
+    "what wins over every choice > until_shut: closed by staff, paying or not, and nobody asks for the choice": [
+     1,
+     0
+    ],
+    "what wins over every choice > keep: closed by staff, paying or not, and nobody asks for the choice": [
+     1,
+     0
+    ],
+    "what wins over every choice > until_restricted: closed by staff, paying or not, and nobody asks for the choice": [
+     1,
+     0
+    ],
+    "what wins over every choice > closed at the end of a trial nobody paid; while that trial is read-only the choice counts": [
+     1,
+     0
+    ],
+    "what wins over every choice > opened again by staff (TUI08): the website is back, with what its stage and the choice say": [
+     1,
+     0
+    ],
+    "what wins over every choice > a shut date staff gave ends with its debt (5985): the next debt has its own days": [
+     1,
+     0
+    ],
+    "what wins over every choice > a deleted company, whose name a gate still keeps": [
+     1,
+     0
+    ],
+    "what wins over every choice > the switch, the feature, a paused and a stopped site, in both stages": [
+     1,
+     0
+    ],
+    "where the choice comes from > the plan's preset, a named one that wins over it whole, and the plan again": [
+     1,
+     0
+    ],
+    "where the choice comes from > another plan: its choice as soon as the plan itself is seen, and never a second wait": [
+     1,
+     0
+    ],
+    "where the choice comes from > a row in the tenant's own settings changes nothing, and is not read": [
+     1,
+     0
+    ],
+    "how long the choice is kept > a change is seen at 20 s and not before, both ways: within 90 s with the 60 s of the network": [
+     1,
+     0
+    ],
+    "how long the choice is kept > a site whose company pays, or is late by less than 14 days, asks for no preset": [
+     1,
+     0
+    ],
+    "how long the choice is kept > 200 requests in restricted with keep ask once in 20 s": [
+     1,
+     0
+    ],
+    "how long the choice is kept > 200 requests in restricted with until_restricted ask once in 20 s": [
+     1,
+     0
+    ],
+    "how long the choice is kept > 200 requests in shut with keep ask once in 20 s": [
+     1,
+     0
+    ],
+    "how long the choice is kept > 200 requests in shut with undefined ask once in 20 s": [
+     1,
+     0
+    ],
+    "how long the choice is kept > a reading that fails throws, is not kept, and the next one works": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/visitor.test.ts": {
+   "tests": 13,
+   "skipped": 0,
+   "names": {
+    "cutLanding > keeps the path and the utm values, and nothing else": [
+     1,
+     0
+    ],
+    "cutLanding > keeps at most 2,000 characters, and no half of a value": [
+     1,
+     0
+    ],
+    "until TWS3 sets its reader and its check > everybody is nobody, and a trace is never granted": [
+     1,
+     0
+    ],
+    "until TWS3 sets its reader and its check > taking consent back in a process that registered nothing fails, and does not look done": [
+     1,
+     0
+    ],
+    "whoever answers > nothing is granted without a visitor, and only what is granted keeps its whole address": [
+     1,
+     0
+    ],
+    "fakeVisitors > is refused in production": [
+     1,
+     0
+    ],
+    "fakeVisitors > knows whom it was given, until it is restored": [
+     1,
+     0
+    ],
+    "consent taken back > clears every outcome of this visitor of this site, and no other": [
+     1,
+     0
+    ],
+    "consent taken back > everything, 50 rounds at the same moment as outcomes are written: none is left": [
+     1,
+     0
+    ],
+    "consent taken back > advertising, 50 rounds at the same moment as outcomes are written: none is left": [
+     1,
+     0
+    ],
+    "consent taken back > a withdrawal waits for the writer that asked first, and clears what it wrote": [
+     1,
+     0
+    ],
+    "consent taken back > a writer waits for the withdrawal that came first, and finds nobody": [
+     1,
+     0
+    ],
+    "consent taken back > a line that fails leaves the outcomes and the visitor as they were": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/sites/yes.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "who says yes, and to what > a person of the tenant: no staff, no job, no key, before anything else is told": [
+     1,
+     0
+    ],
+    "who says yes, and to what > to another content, or to a site somebody changed meanwhile: refused": [
+     1,
+     0
+    ],
+    "who says yes, and to what > names the refusals in their order": [
+     1,
+     0
+    ],
+    "who says yes, and to what > a yes for a test moves no pointer": [
+     1,
+     0
+    ],
+    "the look at the yes > without a check nothing goes online; a yes for a test is still possible": [
+     1,
+     0
+    ],
+    "the look at the yes > a version saved before the check and found bad at the yes is flagged and refused": [
+     1,
+     0
+    ],
+    "the look at the yes > flagged, cleared, flagged again: the last word counts": [
+     1,
+     0
+    ],
+    "the look at the yes > a check that fails refuses, and flags nothing": [
+     1,
+     0
+    ],
+    "the look at the yes > what happens while the check looks counts": [
+     1,
+     0
+    ],
+    "the look at the yes > cleared while another yes still looked: staff do not clear the same twice": [
+     1,
+     0
+    ],
+    "back > from a flagged live version leaves no previous one": [
+     1,
+     0
+    ],
+    "back > a yes over a flagged live version leaves no previous one either": [
+     1,
+     0
+    ],
+    "back > to a flagged version is refused, and possible once it is cleared; from a pause too": [
+     1,
+     0
+    ],
+    "two at once: what is online has a yes for its content > yes and withdraw": [
+     1,
+     0
+    ],
+    "two at once: what is online has a yes for its content > yes and pause": [
+     1,
+     0
+    ],
+    "two at once: what is online has a yes for its content > yes and stop": [
+     1,
+     0
+    ],
+    "two at once: what is online has a yes for its content > yes and back": [
      1,
      0
     ]
@@ -611217,7 +614100,7 @@
    }
   },
   "packages/server/test/tenant-payments/prepare.test.ts": {
-   "tests": 66,
+   "tests": 68,
    "skipped": 0,
    "names": {
     "purposes > knows a purpose by its key, and refuses another one under it": [
@@ -611401,6 +614284,14 @@
      0
     ],
     "what is refused > every address, with the seam as it is shipped": [
+     1,
+     0
+    ],
+    "the way back, with the seam as it is shipped > a site of the tenant that is online; not one that is paused, nor another tenant's": [
+     1,
+     0
+    ],
+    "the way back, with the seam as it is shipped > many orders at once, more than the pool has connections, with nothing kept of the site": [
      1,
      0
     ],
@@ -612467,6 +615358,68 @@
      0
     ],
     "the walk of a refund, at a Stripe without a limit of its own > 15: one is refused while the other still looks: that one sends nothing any more": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/tenant-payments/site-address.test.ts": {
+   "tests": 14,
+   "skipped": 0,
+   "names": {
+    "a way back to a website > that is online: the own site, by its free name and by its own domain, and for no other tenant": [
+     1,
+     0
+    ],
+    "a way back to a website > a pending, an unknown and a removed name, a site never published, and names of this machine": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: a paused site": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: a stopped site": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: the switch of every website": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: the feature": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: a closed company": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: `restricted`, when staff take the sites off then": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: `shut`, when staff keep the sites: they are only looked at": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: `shut`, without a choice": [
+     1,
+     0
+    ],
+    "a way back to a website > is refused: a tenant another region serves": [
+     1,
+     0
+    ],
+    "a way back to a website > without `sites.domains` the own domain is refused and the free name is not": [
+     1,
+     0
+    ],
+    "a way back to a website > while the company is late, or `restricted` and its sites go on: what was begun goes on": [
+     1,
+     0
+    ],
+    "a way back to a website > a reading that fails throws, is neither yes nor no, and is not kept": [
      1,
      0
     ]
@@ -618115,7 +621068,7 @@
    }
   },
   "packages/settings-registry/test/define.test.ts": {
-   "tests": 31,
+   "tests": 36,
    "skipped": 0,
    "names": {
     "patterns > MODULE_PATTERN: lower-case, a letter first, 1 to 40 characters": [
@@ -618194,7 +621147,27 @@
      1,
      0
     ],
+    "defineSetting > refuses staffOnly with the usual scopes": [
+     1,
+     0
+    ],
+    "defineSetting > refuses staffOnly with both scopes": [
+     1,
+     0
+    ],
+    "defineSetting > refuses staffOnly in the tenant alone": [
+     1,
+     0
+    ],
+    "defineSetting > refuses staffOnly that a tenant may edit": [
+     1,
+     0
+    ],
     "defineSetting > refuses a default over MAX_VALUE_BYTES": [
+     1,
+     0
+    ],
+    "defineSetting > keeps staffOnly, with the scope of the presets alone": [
      1,
      0
     ],
@@ -685507,7 +688480,7 @@
    }
   },
   "tools/build/test/functions.test.ts": {
-   "tests": 22,
+   "tests": 26,
    "skipped": 0,
    "names": {
     "buildFunctions on a temporary app > writes static/, config.json, the function and its .vc-config.json": [
@@ -685595,6 +688568,22 @@
      0
     ],
     "the real hosting projects > the client and the admin both have the every-minute cron by default": [
+     1,
+     0
+    ],
+    "the files of the websites > are beside the bundle of an app that serves them: the script built, the fonts copied": [
+     1,
+     0
+    ],
+    "the files of the websites > are the ones the server asks for, and an app without websites gets none": [
+     1,
+     0
+    ],
+    "the real hosting projects > apps/site > sends every address as it is to the function, after the filesystem": [
+     1,
+     0
+    ],
+    "the real hosting projects > apps/site > has the region fra1 once, no header rule, and no cron in either mode": [
      1,
      0
     ]
@@ -708143,6 +711132,6 @@
    }
   }
  },
- "tests": 175715,
+ "tests": 176416,
  "skipped": 92
 }

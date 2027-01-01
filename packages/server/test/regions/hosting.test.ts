@@ -54,6 +54,9 @@ beforeEach(() => {
     'HOSTING_PORTAL_PROJECT_ID',
     'HOSTING_PORTAL_PROJECT_ID_EU',
     'HOSTING_PORTAL_PROJECT_ID_NA',
+    'HOSTING_SITE_PROJECT_ID',
+    'HOSTING_SITE_PROJECT_ID_EU',
+    'HOSTING_SITE_PROJECT_ID_NA',
   ]) {
     vi.stubEnv(name, undefined);
   }
@@ -200,16 +203,20 @@ describe('the provider', () => {
     vi.stubEnv('HOSTING_API_TOKEN', TOKEN);
     vi.stubEnv('HOSTING_PROJECT_ID', 'prj_here');
     vi.stubEnv('HOSTING_PORTAL_PROJECT_ID', 'prj_here_portal');
+    vi.stubEnv('HOSTING_SITE_PROJECT_ID', 'prj_here_site');
   });
 
   it('names the project of the region in each URL', async () => {
     vi.stubEnv('HOSTING_PROJECT_ID_NA', 'prj_na');
     vi.stubEnv('HOSTING_PORTAL_PROJECT_ID_NA', 'prj_na_portal');
+    vi.stubEnv('HOSTING_SITE_PROJECT_ID_NA', 'prj_na_site');
     for (const [hosting, project] of [
       [hostingFor('na'), 'prj_na'],
       [hostingFor('na', 'portal'), 'prj_na_portal'],
+      [hostingFor('na', 'site'), 'prj_na_site'],
       [hostingFor('eu'), 'prj_here'],
       [hostingFor('eu', 'portal'), 'prj_here_portal'],
+      [hostingFor('eu', 'site'), 'prj_here_site'],
     ] as const) {
       const requests = provider(ok);
       const name = host();
@@ -239,7 +246,7 @@ describe('the provider', () => {
     // An empty variable is no variable.
     vi.stubEnv(`HOSTING_PROJECT_ID_${other.toUpperCase()}`, '  ');
     const requests = provider(ok);
-    for (const project of ['client', 'portal'] as const) {
+    for (const project of ['client', 'portal', 'site'] as const) {
       const hosting = hostingFor(other, project);
       expect(hosting.available()).toBe(false);
       for (const ask of [hosting.add, hosting.check, hosting.remove, hosting.holds]) {
@@ -252,26 +259,29 @@ describe('the provider', () => {
     expect(hostingAvailable()).toBe(true);
   });
 
-  it.each(['HOSTING_PROJECT_ID', 'HOSTING_PROJECT_ID_EU', 'HOSTING_PORTAL_PROJECT_ID'])(
-    'is unavailable for another region given the id of this deployment (%s)',
-    async (variable) => {
-      vi.stubEnv(variable, 'prj_pasted');
-      vi.stubEnv('HOSTING_PROJECT_ID_NA', ' prj_pasted ');
-      vi.stubEnv('HOSTING_PORTAL_PROJECT_ID_NA', 'prj_pasted');
-      const requests = provider(ok);
-      const name = host();
-      await expect(attachWorkspaceHost(name, 'ca')).rejects.toBeInstanceOf(HostingUnavailableError);
-      for (const project of ['client', 'portal'] as const) {
-        const hosting = hostingFor('na', project);
-        expect(hosting.available()).toBe(false);
-        await expect(hosting.remove(name)).rejects.toBeInstanceOf(HostingUnavailableError);
-      }
-      expect(requests).toEqual([]);
-      // This deployment's own projects keep working.
-      await hostingFor('eu').remove(name);
-      expect(requests).toHaveLength(1);
-    },
-  );
+  it.each([
+    'HOSTING_PROJECT_ID',
+    'HOSTING_PROJECT_ID_EU',
+    'HOSTING_PORTAL_PROJECT_ID',
+    'HOSTING_SITE_PROJECT_ID',
+  ])('is unavailable for another region given the id of this deployment (%s)', async (variable) => {
+    vi.stubEnv(variable, 'prj_pasted');
+    vi.stubEnv('HOSTING_PROJECT_ID_NA', ' prj_pasted ');
+    vi.stubEnv('HOSTING_PORTAL_PROJECT_ID_NA', 'prj_pasted');
+    vi.stubEnv('HOSTING_SITE_PROJECT_ID_NA', 'prj_pasted');
+    const requests = provider(ok);
+    const name = host();
+    await expect(attachWorkspaceHost(name, 'ca')).rejects.toBeInstanceOf(HostingUnavailableError);
+    for (const project of ['client', 'portal', 'site'] as const) {
+      const hosting = hostingFor('na', project);
+      expect(hosting.available()).toBe(false);
+      await expect(hosting.remove(name)).rejects.toBeInstanceOf(HostingUnavailableError);
+    }
+    expect(requests).toEqual([]);
+    // This deployment's own projects keep working.
+    await hostingFor('eu').remove(name);
+    expect(requests).toHaveLength(1);
+  });
 
   it('asks only the na project for a custom domain of the na deployment', async () => {
     vi.stubEnv('APP_REGION', 'na');
