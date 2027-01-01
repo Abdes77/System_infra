@@ -26,7 +26,7 @@ import {
   opsStore,
   PENDING_SUFFIX,
 } from '../../src/lifecycle/ops-store.ts';
-import { inTenant, newTenant, plantAudit, stubStores } from './delete-support.ts';
+import { auditRowsAt, inTenant, newTenant, plantAudit, stubStores } from './delete-support.ts';
 import { type FakeS3, fakeS3 } from './support.ts';
 
 const LABEL = `t11fk_${newId().replaceAll('-', '').slice(-10)}`;
@@ -175,15 +175,7 @@ async function lost(store: OpsStore = local(), tenants = [a, b]): Promise<string
   return out;
 }
 
-const plant = (tenantId: string, count: number) =>
-  plantAudit(
-    tenantId,
-    Array.from({ length: count }, () => ({
-      table: 'audit_log_v2' as const,
-      id: newId(),
-      at: new Date().toISOString().replace('Z', '123Z'),
-    })),
-  );
+const plant = (tenantId: string, count: number) => plantAudit(tenantId, auditRowsAt(NOW, count));
 
 const clean = async (tenants: string[]) => {
   await sql('delete from platform.archive_runs where database_id = $1', [LABEL]);

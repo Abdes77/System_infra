@@ -2,7 +2,7 @@
 // with suggestions and a box for a new one, and what a change does to the roles whose rules name
 // them. Without `access.tags` the tags are only read.
 
-import { text, useTranslation } from '@erp/i18n';
+import { type LocalizedText, text, useTranslation } from '@erp/i18n';
 import { BUILT_IN_TAGS, FIELD_TAGS_MAX } from '@erp/records/model';
 import { Button, Input, Label } from '@erp/ui';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
@@ -19,13 +19,16 @@ export interface TagsEditorProps {
   /** The workspace's other tags. */
   suggestions: readonly string[];
   touches: readonly TagTouch[];
+  /** The roles that see other fields again with this one, and those fields by name. */
+  also: readonly { roleId: string; name: LocalizedText; fields: string }[];
   /** The whole group, which can be given the focus. */
   groupRef?: RefObject<HTMLFieldSetElement | null>;
   onChange(tags: string[]): void;
 }
 
 export function TagsEditor(props: TagsEditorProps) {
-  const { tags, editable, computed, uncomputed, suggestions, touches, groupRef, onChange } = props;
+  const { tags, editable, computed, uncomputed, suggestions, touches, also, groupRef, onChange } =
+    props;
   const { t, i18n } = useTranslation('builder');
   const base = useId();
   const [label, setLabel] = useState('');
@@ -244,6 +247,14 @@ export function TagsEditor(props: TagsEditorProps) {
           <p key={x.roleId} className="m-0">
             {t(`data.tags.touch.${x.effect}`, {
               role: text(x.name, i18n.language) || t('data.tags.aRole'),
+            })}
+          </p>
+        ))}
+        {also.map((x) => (
+          <p key={`${x.roleId}-also`} className="m-0">
+            {t('data.tags.touch.also', {
+              role: text(x.name, i18n.language) || t('data.tags.aRole'),
+              fields: x.fields,
             })}
           </p>
         ))}

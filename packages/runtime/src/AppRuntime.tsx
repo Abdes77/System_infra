@@ -63,6 +63,11 @@ export interface AppRuntimeProps {
   device?: DeviceBoot;
   /** The builder's preview as oneself (`BlockRuntime.building`); off everywhere else. */
   building?: boolean;
+  /**
+   * Opens the app's page that says who can see a record. Given only for a user who may ask that;
+   * without it no block shows a way there.
+   */
+  onRecordAccess?: (typeId: string, recordId: string) => void;
   /** Offline use of this device (`startOffline`); passed to `RuntimeDataProvider`. */
   offline?: OfflineRuntime;
 }
@@ -178,6 +183,7 @@ export function AppRuntime({
   queryClient,
   device,
   building = false,
+  onRecordAccess,
   offline,
 }: AppRuntimeProps) {
   const [browserHref, browserNavigate] = useBrowserLocation();
@@ -216,6 +222,7 @@ export function AppRuntime({
         {...(config.dataSources ? { dataSources: config.dataSources } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
+        {...(onRecordAccess ? { onRecordAccess } : {})}
         {...(offline ? { offline } : {})}
       >
         {waits ? (

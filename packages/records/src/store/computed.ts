@@ -320,8 +320,8 @@ export async function overlayFilling(
 
   const full = await tx.query<RawValues & Record<string, unknown>>(
     `select ${rowColumns(type)} from ${tableOf(type)} r
-      where r.type_id = $1::uuid and r.id = any($2::uuid[])`,
-    [type.id, rows.map((r) => r.id)],
+      where r.tenant_id = $3::uuid and r.type_id = $1::uuid and r.id = any($2::uuid[])`,
+    [type.id, rows.map((r) => r.id), tx.tenantId],
   );
   const stored = new Map(full.map((r) => [r.id, r.vals ?? {}]));
   const fields = new Map<string, FieldDef>(type.fields.map((f) => [f.id, f]));
@@ -724,9 +724,10 @@ export async function writeComputed(
     : await tx.query<StoredRow & Record<string, unknown>>(
         `select ${rowColumns(type)} from ${tableOf(type)} r
       where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
+        and r.tenant_id = $3::uuid
       order by r.id
       for update of r`,
-        [type.id, wantedIds],
+        [type.id, wantedIds, tx.tenantId],
       );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
   const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
@@ -1947,9 +1948,10 @@ export async function computeJobValues(
     const locked = await tx.query<{ id: string }>(
       `select r.id::text as id from ${tableOf(type)} r
         where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null
+          and r.tenant_id = $3::uuid
         order by r.id
         for update of r`,
-      [type.id, some],
+      [type.id, some, tx.tenantId],
     );
     return new Set(locked.map((r) => r.id));
   };

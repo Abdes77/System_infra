@@ -4055,3 +4055,15 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | TUI02S13d | KU2e | 0 serious or critical findings | target met; `test:a11y` passed on the build machine |
 | 2027-01-01 | TUI02S13d | KU2f | 1 act | target met; at most 3; asserted by `e2e/access-scopes.spec.ts` (green, same run), counted in TUI02S09 |
 | 2027-01-01 | TUI02S13d | KU2g | p95 577.8 ms | target met; at most 2000 ms; p50 519 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2027-01-01 | chain F keeper 47 | KINB1 | 600 messages (1000 posts) over 3 tenants, one run before and two after, on one quiet machine: lost 0, duplicates 0, wrong tenant 0 each time; to stored record p95 before 3034 ms, after 2111, 2244 ms; inbox.ingest run p50 before 59, after 40, 41 ms; webhook answer p95 before 12.0, after 11.4, 11.9 ms | target met (5,000 ms; 150 ms); INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts |
+| 2027-01-01 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 5502 ms, p95 8322 ms; queue empty after 27 s | target met; pnpm rehearse:upgrade |
+| 2027-01-01 | S066 | K5 | signup 9.77 s; provisioning 1.62 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2027-01-01 | S081 | K6 | navigation p95 94.9 ms; shell 349.92 kB gzip | target met; visited p95 85.5 ms, hovered p95 94.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | K6 | navigation p95 86.4 ms; shell 327.83 kB gzip | target met; visited p95 86.4 ms, hovered p95 78.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S18 | K6 | navigation p95 78.5 ms; shell 328.07 kB gzip | target met; visited p95 75.5 ms, hovered p95 78.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S18 | KU2g | p95 595.3 ms | target met; at most 2000 ms; p50 551.1 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2027-01-01 | TUI02S18 | K1 | 0 leaks | target met; 283 s, over the suite's 240 s: missed on time, complete run passed; 5407 cases, 0 failed; tenant procedures 408 of 408; `access.viewers` and `access.explain` covered |
+| 2027-01-01 | TUI02S18 | K2 | 100 % | target met; 28214 of 28214 matrix cases |
+| 2027-01-01 | TUI02S18 | KU2c | 0, the five client screens | target met; `e2e/access-closed.spec.ts` (3 tests) green on the build machine in the review of TUI02S17, Check access and "Who can see this?" included |
+| 2027-01-01 | TUI02S18 | KU2d | 202 s and 210 s for the nine files; `test:a11y` stopped at 566 s | target missed: the files are within 220 s (two runs on the build machine in TUI02S16), but `test:a11y` did not finish inside its 566 s, and `test:e2e`, over its 2,400 s in TUI02S13d, was not read again |
+| 2027-01-01 | TUI02S18 | KU2e | 0 serious or critical findings | target met; 92 of 92 tests of `e2e/a11y` passed on the build machine, 91 before the suite's 566 s were over and the last file by itself; the time of `test:a11y` is missed |
