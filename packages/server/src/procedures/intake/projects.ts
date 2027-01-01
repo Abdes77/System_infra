@@ -4,6 +4,8 @@
 // is `../../intake/store.ts`: the first thing it asks is `ownProject`, so an administrator is
 // told of a colleague's project what an unknown id is told.
 //
+// Runs leave through `runsShown` only: what they name is decided with the caller's rights of now.
+//
 // Any other error of a call is a failure, and goes to the reporter. The database's own holds what was
 // written, a name of a file or a cell of a plan, so `answered` lets none out as it came (Q40.113).
 //
@@ -12,6 +14,7 @@
 import { DatabaseMismatchError, isDbUnavailable, TenantBusyError } from '@erp/db';
 import { reportableError } from '@erp/jobs';
 import { ORPCError } from '@orpc/server';
+import { runShown, runsShown } from '../../intake/preview-read.ts';
 import {
   cancelRun,
   createProject,
@@ -20,7 +23,6 @@ import {
   listProjects,
   ownRun,
   removeProject,
-  runView,
   updateProject,
 } from '../../intake/store.ts';
 import { type TenantContext, tenantContext } from '../../middleware/context.ts';
@@ -98,7 +100,7 @@ async function projectOut(t: TenantContext, projectId: string) {
     touchedAt: project.touchedAt.toISOString(),
     sources: sources.map((s) => ({ ...s, createdAt: s.createdAt.toISOString() })),
     objects,
-    runs: runs.map(runView),
+    runs: await runsShown(t, project.id, runs),
   };
 }
 
@@ -163,14 +165,14 @@ export const runs = {
   get: impl.intake.runs.get.handler(({ input, context, errors }) => {
     const t = tenantContext(context);
     return answered(errors, async () =>
-      runView(await ownRun(t.db, t.user.id, input.projectId, input.runId)),
+      runShown(t, await ownRun(t.db, t.user.id, input.projectId, input.runId)),
     );
   }),
 
   cancel: impl.intake.runs.cancel.handler(({ input, context, errors }) => {
     const t = tenantContext(context);
     return changing(t, errors, async () =>
-      runView(await cancelRun(t.db, t.actor, t.user.id, input.projectId, input.runId)),
+      runShown(t, await cancelRun(t.db, t.actor, t.user.id, input.projectId, input.runId)),
     );
   }),
 };

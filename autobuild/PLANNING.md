@@ -274,6 +274,19 @@ A step is done only when all exit 0.
 - Give a check that can hang its own `timeout_s` (default 1800).
 - A check that fails is run once more before it counts, so a flaky test costs seconds instead
   of a whole new attempt. Flaky checks are listed in the final report.
+- **After a review the package tests are not repeated** when they passed on a pushed commit of this
+  branch and since then only Markdown files of `autobuild/reports/` and `autobuild/steps/` changed
+  (`state.json` apart), nothing was merged and no code outside `autobuild/` may read those files
+  (names one or the folder in something else than a comment). Package tests are checks that only
+  run `pnpm test <paths>` or `pnpm test:contract <paths>`, several joined by `&&`, with the start of
+  the database and variables before them; keep them apart from other commands. For another form
+  that runs nothing else, write `{ "cmd": "...", "package_tests": true }`.
+  Every other check runs again, and `node tools/verify.mjs --only typecheck`, `lint` and `check`
+  have to be among them. A step that runs the whole verify, or is of kind `integrate` or `accept`,
+  always repeats everything, and so does every doubt: also a check that writes a tracked file (a
+  KPI reading), for the commit then is not what the tests saw. `steps.<id>.gate` in `state.json`
+  says which gate ran, on which commit the tests passed and why a gate was whole; the review report
+  names the commands that were not repeated.
 - A step that touches no code may set `"skip_verify": true`; it then needs a review or a check
   of its own.
 - A builder can only wait about ten minutes on one command. Keep the commands a builder is

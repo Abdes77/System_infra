@@ -1080,7 +1080,11 @@ describe('two sessions at once, in both orders', () => {
       const kind = await stand(t);
       kind.facts.set('old', { price: 1_000 });
       const seen = new Map<string, number>();
-      for (let round = 0; round < 200; round += 1) {
+      // Each call wins in some rounds, else they did not meet. Who wins is chance, so it goes on
+      // after the 200 rounds until each has won, 2,000 at most.
+      const wins = ['apply ok', 'decide ok', 'undo ok', 'stop ok', 'touch ok', 'tick ok'];
+      const rare = () => wins.filter((name) => (seen.get(name) ?? 0) <= 5);
+      for (let round = 0; round < 200 || (rare().length > 0 && round < 2_000); round += 1) {
         const over = round % 2 === 0 ? WAITS : {};
         const one =
           round % 3 === 0
@@ -1115,10 +1119,7 @@ describe('two sessions at once, in both orders', () => {
         const record = await one.record();
         if (record) expect(record).toMatchObject({ undone_by: expect.any(String) });
       }
-      // Each call won in some rounds, else they did not meet.
-      for (const name of ['apply ok', 'decide ok', 'undo ok', 'stop ok', 'touch ok', 'tick ok']) {
-        expect(seen.get(name) ?? 0, name).toBeGreaterThan(5);
-      }
+      expect(rare(), JSON.stringify([...seen])).toEqual([]);
       const { applies, audits, outbox } = await writtenFor(t);
       const of = (rows: Record<string, unknown>[], name: string, value: string) =>
         rows.filter((row) => row[name] === value).length;

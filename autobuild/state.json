@@ -52,8 +52,12 @@
       "review": "applied"
     },
     "TOF1S09a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T14:45:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF1S09b": {
       "status": "todo",
@@ -80,8 +84,12 @@
       "review": "applied"
     },
     "TOF1S09ab": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T14:56:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

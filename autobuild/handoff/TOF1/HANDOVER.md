@@ -33,7 +33,7 @@ By the coordinator's order 1420 chain E finishes this track. Branch `claude/fina
 
 ## Decisions held here
 
-- **An offer with a card never allows more people than the seats it sells** (orders 1398 and 1410, TOF1-F1; default until the owner answers): `second/s09a/seats.md`. At the signup in S09a, at save, publish and reoffer in S09ab. The part of S09a is built, that of S09ab is not. Offers without a card are not touched.
+- **An offer with a card never allows more people than the seats it sells** (orders 1398 and 1410, TOF1-F1; default until the owner answers): `second/s09a/seats.md`. At the signup in S09a, at save, publish and reoffer in S09ab. Both are built. Offers without a card are not touched.
 - A published version never changes: the trigger of 4202 holds it in the database, one test per column. The only exception is the exact repair of limits of 5984.
 - The date to shut is cleared by a trigger on `tenant_billing` when an offer is taken, as 5985 does; reviewed and kept.
 - The order of locks is the header of `4201_offers.sql`; the drawings from the code are in the reviews of S06aa and S06b. S09b is held to it.

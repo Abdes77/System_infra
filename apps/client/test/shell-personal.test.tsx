@@ -261,27 +261,57 @@ describe('the shell and the personal layer', () => {
     expect(configReads()).toBe(4);
   });
 
-  it('shell kinds: other kinds of record, and all of them once a plan is paid, lead to one reading each', async () => {
+  it('shell kinds: a plan that is paid, and other kinds, are read at once and once more when no server holds the old ones', async () => {
     fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact task' }));
-    await mountApp();
+    const app = await mountApp();
     // The same kinds again and again are no change.
     await tick(120_000);
     expect(configReads()).toBe(1);
-    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact' }));
+    // Paid: no text any more, and nothing else in `me` changed. The first reading is answered by a
+    // server that does not know it yet.
+    fake.api.me.get.mockResolvedValue(meWith(['core']));
+    fake.api.config.resolved
+      .mockResolvedValueOnce(resolvedFor(null, 'Kinds of before'))
+      .mockResolvedValue(resolvedFor(null, 'Every kind'));
     await tick(31_000);
     expect(configReads()).toBe(2);
-    // Paid: no text any more, and the payment changed the stage in the same answer.
-    fake.api.me.get.mockResolvedValue(meWith(['core'], { stage: 'restricted' }));
-    await tick(31_000);
+    expect(app.host.textContent).toContain('Kinds of before');
+    await tick(35_000);
     expect(configReads()).toBe(3);
-    await tick(120_000);
+    expect(app.host.textContent).toContain('Every kind');
+    await tick(TEN_MINUTES);
     expect(configReads()).toBe(3);
-    // An offer that names kinds, for a page that was told of none.
+    // An offer that names kinds, for a page that was told of none; then another one.
+    for (const kindsKey of ['contact task', 'contact']) {
+      const before = configReads();
+      fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey }));
+      await tick(31_000);
+      expect(configReads()).toBe(before + 1);
+      await tick(120_000);
+      expect(configReads()).toBe(before + 2);
+    }
+  });
+
+  it('shell kinds: with another stage in the same answer, one reading and the later one', async () => {
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact' }));
+    await mountApp();
     fake.api.me.get.mockResolvedValue(
-      meWith(['core'], { stage: 'restricted', kindsKey: 'contact task' }),
+      meWith(['core'], { stage: 'restricted', permissionsVersion: 2 }),
     );
     await tick(31_000);
-    expect(configReads()).toBe(4);
+    expect(configReads()).toBe(2);
+    await tick(120_000);
+    expect(configReads()).toBe(3);
+  });
+
+  it('shell kinds: another user, whose kinds are others, leads to one reading', async () => {
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact' }));
+    await mountApp();
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { user: 'u2' }));
+    await tick(31_000);
+    expect(configReads()).toBe(2);
+    await tick(120_000);
+    expect(configReads()).toBe(2);
   });
 
   it('shell personal: the subject of the feed reads the configuration again within a minute', async () => {

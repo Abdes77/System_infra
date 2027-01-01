@@ -15,6 +15,7 @@ import {
   type Provider,
   signInHere,
   unconfirm,
+  untilBack,
 } from './people';
 
 const WANTED = '/p/anything?view=1';
@@ -32,18 +33,9 @@ async function leaveFrom(page: Page, provider: Provider): Promise<void> {
   await page.getByRole('link', { name: `Sign in with ${NAMES[provider]}` }).click();
 }
 
-/**
- * As `leaveFrom`, until the provider has led back to the platform. The way has three whole pages on
- * it (the platform's sign-in page twice, then the page that was wanted), so its first half is waited
- * for by itself, and what a test then expects is the second half alone.
- */
-async function goThrough(page: Page, provider: Provider, leave = leaveFrom): Promise<void> {
-  const back = page.waitForResponse((res) =>
-    new URL(res.url()).pathname.startsWith('/api/auth/callback/'),
-  );
-  await leave(page, provider);
-  await back;
-}
+/** As `leaveFrom`, until the provider has led back to the platform. */
+const goThrough = (page: Page, provider: Provider, leave = leaveFrom): Promise<void> =>
+  untilBack(page, () => leave(page, provider));
 
 /** Somebody signs in on the platform address and leaves that session there. */
 async function leaveSession(page: Page): Promise<string> {

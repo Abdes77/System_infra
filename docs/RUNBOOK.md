@@ -1171,8 +1171,12 @@ application open the tenant, then Overrides. Each feature shows whether the plan
 override (none, on, off) and the result with its source (plan, override on, override off). Limits
 (seats, records and so on) show the plan value, the override and the value in force. Change an
 override and save: it applies within a minute and is recorded in the audit log. Setting an
-override back to "none" returns to the plan. The same page holds the grace-days override
-(see "Extend a tenant's grace period").
+override back to "none" returns to the plan. While the customer is in a trial or on an offer
+without an end, the limits the offer names and the features it switches off win over an override,
+until they pay. For a limit the offer does not name, the override and the plan count as always. For
+a new customer who is to have other amounts, make a prospect offer for their address before they
+sign up ("Make a trial offer"). One who is on the offer already gets more by a paid plan.
+The same page holds the grace-days override (see "Extend a tenant's grace period").
 
 ## Upgrade a customer to a new template version, and roll it back
 
@@ -3753,7 +3757,7 @@ The staff pages are described in "Plans, trials and presets on the staff pages" 
 
 **Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. So leave the price of a plan active in Stripe while a customer is on it: without one both are refused (`no_price`). Every other plan that is not public stays closed. No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
-**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. An offer with a card may not name more users than the fewest seats its plan sells (`card_seats`), and one without an end needs a plan with the export (`no_export`); both are asked again when an ended offer is made active or an earlier version is offered again, by the plan as it is then. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
 **Releasing offers without an end.** TOF1S09a, TOF1S09ab and TOF1S09b go into `main`, and so to customers, together: S09a makes a signup on such an offer work, S09ab lets staff publish one, and S09b lets a company go on with the next offer, which the signup page already names. Before that release, look at the offers that ask for a card (`docs/HUMAN_TODO.md` item 7.TOF1-3): such an offer never allows more people than the seats it sells.
 
@@ -6596,6 +6600,14 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 **Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. A change of what the offer gives (days, card, limits, what is left out) makes a new version for new visitors; a company that is on the offer keeps the version it took. To change one company, use its overrides. The days, limits and other values of the start offer are a first offer to test.
 
 **A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.
+
+## The key `intake.core` (imports)
+
+`intake.core` is off and in no plan. It opens the import up to and including the load and its report; the load also needs `records.csv`. There is no screen yet, so an import runs through the API only.
+
+**Undo is not part of it.** No `intake.undo` procedure exists, so nobody can reach an undo; a test (`packages/server/test/intake/undo-key.test.ts`) holds that it never opens under `intake.core`. When undo arrives it has a feature key of its own, off. **Do not switch that key on for anybody** until the step in `autobuild/handoff/TIMPS2/S11-undo-over-a-real-load.md` has run, green and reviewed, with both tracks in `main`.
+
+**Switching imports off.** Without `records.csv` a running load ends `imports_off`; what it wrote stays, and a later import makes the rest.
 
 ## The website of a company that does not pay (track TWS1)
 

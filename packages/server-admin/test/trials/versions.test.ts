@@ -556,7 +556,45 @@ describe('what a save refuses', () => {
     expect(issuesOf(again)).toEqual(answer);
     expect((await versionsOf(offer)).map((v) => v.offered)).toEqual([false, true]);
     // What is published stays as it is: its dates and its end can still be changed.
-    expect(await save(edit(second, { maxUses: 5 }))).toMatchObject({ id: second.id, maxUses: 5 });
+    const kept = await save(edit(second, { maxUses: 5 }));
+    expect(kept).toMatchObject({ id: second.id, maxUses: 5 });
+    // Once it has ended it is given again only as an offer of now.
+    const ended = await save(edit(kept, { status: 'ended' }));
+    expect(await refused(ended, { status: 'active' })).toEqual(answer);
+    expect(await save(edit(ended, { maxUses: 6 }))).toMatchObject({ status: 'ended', maxUses: 6 });
+    await sql('update platform.plans set seat_min = 3 where key = $1', [planKey]);
+    // And only by the version that new visitors get: another one says nothing of what that gives.
+    const { expectedVersion: _, ...older } = edit(offer, { status: 'active' });
+    const before = await rowsOf(offer);
+    expectConflict(await call('trials.offers.save', older), 'stale');
+    expect(await rowsOf(offer)).toEqual(before);
+    const back = await call('trials.offers.list', { planKey });
+    const now = (back.data as { offers: TrialOffer[] }).offers.find((o) => o.id === second.id);
+    expect(await save(edit(now as TrialOffer, { status: 'active' }))).toMatchObject({
+      id: second.id,
+      status: 'active',
+    });
+  });
+
+  it('a version without an end is offered again only while its plan has the export', async () => {
+    const planKey = await newPlan(['core', 'records.csv']);
+    const first = await save(campaign(planKey, { days: null }));
+    const second = await save(edit(first, { days: 10 }));
+    await sql(
+      `delete from platform.plan_features where plan_key = $1 and feature_key = 'records.csv'`,
+      [planKey],
+    );
+    const again = () => call('trials.offers.reoffer', { id: first.id });
+    expect(issuesOf(await again())).toEqual(issue('days', 'no_export'));
+    expect((await versionsOf(first)).map((v) => [v.id, v.offered])).toEqual([
+      [first.id, false],
+      [second.id, true],
+    ]);
+    await sql(
+      `insert into platform.plan_features (plan_key, feature_key) values ($1, 'records.csv')`,
+      [planKey],
+    );
+    expect((await again()).status).toBe(200);
   });
 });
 
