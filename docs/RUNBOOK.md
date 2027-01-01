@@ -3751,7 +3751,7 @@ days), or do as in step 4 of the section above.
 
 The staff pages are described in "Plans, trials and presets on the staff pages" below. Behind them stand the staff API procedures named here (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
 
-**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a price: a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3), or, once one was taken over or made, a price in use ("Change the price of a plan (track TOF2)"). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. So leave the price of a plan active in Stripe while a customer is on it: without one both are refused (`no_price`). Every other plan that is not public stays closed. No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a price: a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3), or, once one was taken over or made, a price in use ("Change the price of a plan (track TOF2)"). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. A change of seats keeps the price the customer pays, active at Stripe or not. To pay for the first time, as after a trial, needs the customer's price active at Stripe (`no_price` otherwise), so archive no price there that a workspace in its trial still holds. Every other plan that is not public stays closed. No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
 **Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
@@ -6624,12 +6624,15 @@ The staff audit says who set which setting in which preset, not the value.
 
 A price is a line of our own. Its amount never changes, no line is removed, and who holds a price keeps it:
 a company that pays keeps the price on its subscription, also when it adds a user; one that began its trial
-keeps the price its signup was shown. Only the companies that come after a change get the new price. Moving a
-company to another price is not built.
+keeps the price its signup was shown. Everybody else gets the price in use: new customers, a company that changes
+to this plan or comes back after its subscription ended, and a workspace that staff made after the takeover and
+that has not paid yet. Moving a company to another price is not built.
 
 **Before the first change of a plan**
 - The release that carries TOF2 is out, with migration `4220` run before the code. Nobody puts a second
-  price in use before that.
+  price in use before that, and once one is in use nobody goes back to a release before TOF2: that code knows
+  no line, so it would sell at the price by lookup key again, also to somebody who was shown another one.
+- A restricted Stripe key needs write for Products and Prices on the staff app (`docs/HUMAN_TODO.md` 1.TUI08-8).
 - The staff app and the client app need `STRIPE_SECRET_KEY` of the same mode and the same Stripe account. A
   line made under a test key does not exist under a live key, and the other way round.
 - Set today's price's tax behaviour at Stripe (Products, the price: "tax is added" is `exclusive`). A price
@@ -6653,7 +6656,8 @@ company to another price is not built.
 5. **Go back to the old price**: "Put in use" on its line, which says "Stopped". Companies that got the new
    price in between keep the new one.
 
-**What the refusals mean.** Nothing was changed by any of them.
+**What the refusals mean.** None of them put a price in use or took one out. After "Make a price" a line can stay
+behind as "Not finished" (`price_differs`, `not_answered`, `stripe_refused`).
 
 | The page says (code) | What it means, what to do |
 | --- | --- |
@@ -6674,6 +6678,8 @@ company to another price is not built.
 
 A price of nothing at Stripe cannot be taken over, and no other price can be put in use before it is
 archived at Stripe. A line Stripe refuses for good stays "Not finished"; no line is removed.
+A new price is sold by the one active row of `platform.sellers`. With none or two active, making and taking over
+fail without a code, and the server's log says `prices: there is not exactly one active seller`.
 
 **A customer** can see `terms_changed` at signup (the price changed between the page and the button; the page
 shows the new one) and `amount_changed` at a change of plan (the same). A payment page is refused
@@ -6692,4 +6698,5 @@ which currencies are refused, and with which error; that a change of users on an
 that `currency_options` is answered when asked for. Try these in test mode before the first live change.
 
 **Before a plan is sold by the year or in a second currency**: `salePrice` takes the plan's sale currency and
-the month before the year, whatever a company pays now. That has to be settled first.
+the month before the year, whatever a company pays now. And `plans.sale_currency` is one value for both modes: a
+price put in use in test mode can change which of several live currencies is sold. That has to be settled first.

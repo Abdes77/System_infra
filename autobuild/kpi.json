@@ -883,7 +883,7 @@
     "value": 200,
     "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
     "pass": true,
-    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 28 times, for all 20 whose price changed between the terms and the start"
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 30 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS6": {
     "value": {

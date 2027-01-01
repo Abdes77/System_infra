@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:06:35Z",
   "runner": "01LiNex2i4r1x2pMGT5sV69A",
   "lean": false,
-  "current": {
-    "id": "TOF2S10",
-    "phase": "review",
-    "attempt": 2,
-    "base": "ae5701d13ff983fba976cc86a5170f9598084d26",
-    "issued": false,
-    "issued_at": "2027-01-01T15:30:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF2S02": {
       "status": "todo",
@@ -73,8 +64,15 @@
       "review": "applied"
     },
     "TOF2S10": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/ --shard 1/4"
+      ],
+      "done_at": "2027-01-01T19:53:27Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -88,13 +86,5 @@
   ],
   "watchdog": "trig_01VjPz3LpeyFwWXQAEhQBHR6",
   "runner_started_at": "2026-12-31T21:06:39Z",
-  "taken_over_at": "2027-01-01T10:04:14Z",
-  "last_failure": {
-    "id": "TOF2S10",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/SPEC.md (protected, and the default branch changed it in conflict with this branch: it is as it was before that merge, so the change of the default branch is missing and has to be merged by the coordinator). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2027-01-01T15:30:22Z"
-  }
+  "taken_over_at": "2027-01-01T10:04:14Z"
 }

@@ -10092,8 +10092,8 @@ the plan is sold at now and also when its price is archived or has no lookup key
 plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
 `stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
 
-S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
-`billing.plans` still shows the price of now for the company's own plan (S08).
+S02 to S10 were built after it: "Final build, track TOF2" below. Until they are released a plan has one price
+per user, and `billing.plans` shows the price of now for the company's own plan (S08).
 
 Deploy: nothing (no migration, variable or online step).
 
