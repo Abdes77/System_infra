@@ -447,11 +447,19 @@ export async function postByCall<T extends { status: number }>(
  * the same of the amounts in the currency of the document, and every line has its tax row.
  */
 export async function expectBalanced(tenantId: string, id: string): Promise<void> {
-  const [header, lines, taxes] = await Promise.all([
-    storedInvoice(tenantId, id),
-    storedRows(tenantId, 'rt_invoice_line', id),
-    storedRows(tenantId, 'rt_invoice_tax', id),
-  ]);
+  // One question, so one connection: tests post many invoices at once.
+  const [stored] = await sql<{ header: Stored; lines: Stored[]; taxes: Stored[] }>(
+    tenantId,
+    `select to_jsonb(r) as header,
+            (select coalesce(jsonb_agg(to_jsonb(l)), '[]') from tenant.rt_invoice_line l
+              where l.invoice_id = r.id and l.deleted_at is null) as lines,
+            (select coalesce(jsonb_agg(to_jsonb(x)), '[]') from tenant.rt_invoice_tax x
+              where x.invoice_id = r.id and x.deleted_at is null) as taxes
+       from tenant.rt_invoice r where r.id = $1::uuid`,
+    [id],
+  );
+  if (!stored) throw new Error(`no invoice ${id}`);
+  const { header, lines, taxes } = stored;
   const sum = (rows: Stored[], column: string) =>
     rows.reduce((total, row) => total + BigInt(row[column] as number), 0n);
   expect(taxes.length).toBeGreaterThan(0);

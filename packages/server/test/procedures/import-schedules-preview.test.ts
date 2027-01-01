@@ -270,6 +270,13 @@ describe('the rows', () => {
     expect(call?.source).toBe('import');
   });
 
+  it('CSV: the cells of the preview are the texts themselves, without the quotes of an export', async () => {
+    const texts = ['-5', '+46 70', "'=1", '\u00a0=1', 'a;=1'];
+    out.json({ items: texts.map((code) => ({ code })) });
+    const reply = await preview().call(definition());
+    expect(reply.data.rows).toEqual(texts.map((text) => [text]));
+  });
+
   it('F7a-05 20 rows at most, and whether there were more; the same of a CSV answer', async () => {
     const app = preview();
     const items = Array.from({ length: 21 }, (_, i) => ({ code: `n${i}` }));

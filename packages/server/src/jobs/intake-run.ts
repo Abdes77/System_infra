@@ -11,14 +11,18 @@
 // of them locks the run and finds it still active, else it writes nothing (`moveRun`).
 import { type Change, commitChange, type Json, platformApi, TenantBusyError } from '@erp/db';
 import { accountOpen, type FailedContext, type JobContext, type JobResult } from '@erp/jobs';
+import { scrubError } from '../adapters/scrub.ts';
 import { commitInSlice } from '../intake/collect.ts';
 import {
   change,
+  endingOf,
   IntakeConflictError,
   type IntakeRun,
+  loadOfImport,
   moveRun,
   noteEventDropped,
   type RunAtWork,
+  type RunEnd,
   type RunKind,
   type RunMove,
   runAtWork,
@@ -90,26 +94,68 @@ type Work = (
   limits: Readonly<Record<string, number>>,
 ) => Promise<JobResult>;
 
+export type Again = { again: { afterSeconds: number } };
+/** What a job may have to do before its run ends. */
+export interface RunHooks {
+  /**
+   * Called before `workOnRun` ends the run (a cancel, `no_access`, `internal`) with the end it is to
+   * have: `end`, or how long to wait and then come back.
+   *
+   * A wait on the last attempt loses nothing: `again` is no failure, so the runner queues a new job
+   * for the same event, with all its attempts, and the event stays open. What was decided stands in
+   * the cursor (`ENDING`), where the hook has written it, and the next slice goes on with that end
+   * instead of the work.
+   */
+  beforeEnd?: (at: RunAtWork, to: RunEnd) => Promise<'end' | Again>;
+}
+
+/** Ends the run as `to` once nothing has to be waited for. */
+async function endOrWait(
+  ctx: JobContext,
+  at: RunAtWork,
+  to: RunEnd,
+  { beforeEnd }: RunHooks,
+): Promise<JobResult> {
+  const answer = beforeEnd ? await beforeEnd(at, to) : 'end';
+  return answer === 'end' ? endRun(ctx, at.run, to) : answer;
+}
+
 /** One slice of the run, unless it has to wait or to end first. */
-async function slice(ctx: JobContext, at: RunAtWork, work: Work): Promise<JobResult> {
+async function slice(
+  ctx: JobContext,
+  at: RunAtWork,
+  work: Work,
+  hooks: RunHooks,
+): Promise<JobResult> {
   const { open, limits } = await accountNow(ctx.tenantId);
   if (!open) return { again: { afterSeconds: RUN_PAUSE_SECONDS } };
   const { run, project } = at;
-  if (run.cancelRequested) return endRun(ctx, run, { state: 'cancelled' });
+  if (run.cancelRequested) return endOrWait(ctx, at, { state: 'cancelled' }, hooks);
+  const decided = hooks.beforeEnd ? endingOf(at.cursor) : null;
+  if (decided) return endOrWait(ctx, at, decided, hooks);
   const owner = await recipientAccess(
     ctx.db,
     ctx.tenantId,
     project.ownerUserId,
     ctx.idempotencyKey,
   );
-  if (!owner) return endRun(ctx, run, { state: 'failed', code: 'no_access' });
+  if (!owner) return endOrWait(ctx, at, { state: 'failed', code: 'no_access' }, hooks);
   return work(at, owner, limits);
 }
 
-/** The `runId` an event names, whatever its payload is. */
-function runIdIn(payload: Json | undefined): unknown {
-  const isObject = typeof payload === 'object' && payload !== null && !Array.isArray(payload);
-  return isObject ? payload.runId : undefined;
+/**
+ * The run of `kind` an event names, whatever its payload is: by `runId`, and a load also by
+ * `importId`, the import of its batch, as the events of `records.import` name it. Null for the
+ * import of anybody else.
+ */
+async function runNamedBy(
+  { db, event }: Pick<JobContext, 'db' | 'event'>,
+  kind: RunKind,
+): Promise<RunAtWork | null> {
+  const payload: Json | undefined = event?.payload;
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  if (kind === 'load' && payload.runId === undefined) return loadOfImport(db, payload.importId);
+  return runAtWork(db, payload.runId, kind);
 }
 
 /**
@@ -120,7 +166,7 @@ function runIdIn(payload: Json | undefined): unknown {
 export const noteDropped =
   (kind: RunKind) =>
   async (ctx: FailedContext): Promise<void> => {
-    const found = await runAtWork(ctx.db, runIdIn(ctx.event?.payload), kind);
+    const found = await runNamedBy(ctx, kind);
     if (!found) return;
     const at = { projectId: found.run.projectId, runId: found.run.id };
     try {
@@ -136,23 +182,50 @@ export const noteDropped =
     }
   };
 
+/** Ends the run whose last attempt failed with `error`, or answers how long its end has to wait. */
+async function endInternal(
+  ctx: JobContext,
+  found: RunAtWork,
+  hooks: RunHooks,
+  error: unknown,
+): Promise<JobResult> {
+  const { id, kind } = found.run;
+  try {
+    // Read anew: the slice that failed may have decided on another end, or moved the batch.
+    const at = hooks.beforeEnd ? await runAtWork(ctx.db, id, kind) : found;
+    if (!at) return;
+    const decided = hooks.beforeEnd ? endingOf(at.cursor) : null;
+    const to = decided ?? { state: 'failed', code: 'internal' };
+    const answer = await endOrWait(ctx, at, to, hooks);
+    // This attempt does not fail then, so the runner reports nothing of the error.
+    if (answer) console.error(`${ctx.job}: run ${id} failed and waits to end`, scrubError(error));
+    return answer;
+  } catch (failure) {
+    if (!hasEnded(failure)) throw failure;
+  }
+}
+
 /**
- * Runs `work` for the run of `kind` that the event names with `{ runId }`; nothing for any other id
+ * Runs `work` for the run of `kind` that the event names (`runNamedBy`); nothing for any other id
  * and for a run that is over. An error on the last attempt ends the run as `internal`.
  */
-export async function workOnRun(ctx: JobContext, kind: RunKind, work: Work): Promise<JobResult> {
-  const found = await runAtWork(ctx.db, runIdIn(ctx.event?.payload), kind);
+export async function workOnRun(
+  ctx: JobContext,
+  kind: RunKind,
+  work: Work,
+  hooks: RunHooks = {},
+): Promise<JobResult> {
+  const found = await runNamedBy(ctx, kind);
   if (!found) return;
   try {
-    return await slice(ctx, found, work);
+    return await slice(ctx, found, work, hooks);
   } catch (error) {
     if (hasEnded(error)) return;
     // A workspace whose places for database work are all taken: the runner queues this run again,
     // without using an attempt.
     if (ctx.lastAttempt && !(error instanceof TenantBusyError)) {
-      await endRun(ctx, found.run, { state: 'failed', code: 'internal' }).catch((failure) => {
-        if (!hasEnded(failure)) throw failure;
-      });
+      const waits = await endInternal(ctx, found, hooks, error);
+      if (waits) return waits;
     }
     throw error;
   }

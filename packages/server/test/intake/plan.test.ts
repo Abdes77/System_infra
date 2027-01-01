@@ -10,6 +10,7 @@ import { newId } from '@erp/db/id';
 import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import type * as Intake from '@erp/intake';
 import {
+  applyPlan,
   detectColumns,
   type IntakePlan,
   loadDictionary,
@@ -468,6 +469,16 @@ describe('intake.plan.save refuses', () => {
     expect((await logOf(ws, projectId)).filter(({ name }) => name.includes('plan'))).toEqual([]);
   });
 
+  it('a source text no answer can carry, by its number: the choice is not lost in silence', async () => {
+    const map = JSON.parse('{"Won":{"optionId":"won"},"__proto__":{"optionId":"lost"}}');
+    const plan = planOf(object('deals', 'deal', [field('stage', 'Lost', choice(map))]));
+    const path = 'objects.0.fields.0.transform.map.1';
+    const stage = plan.objects[0]?.fields[0];
+    if (stage) stage.from = { column: 'Name' };
+    expect(refusalOf(await save(projectId, plan))).toBe(`VALIDATION ${path}:invalid_shape`);
+    expect((await rowOf(projectId)).plan).toBeNull();
+  });
+
   it('every error of a plan at once, and no warning among them', async () => {
     const plan = planOf(
       object('deals', 'deal', [field('gone', 'Name'), field('x_number', 'Lost')]),
@@ -705,6 +716,22 @@ describe('intake.plan.save and intake.plan.get', () => {
         level: 'warning',
       })),
     ]);
+  });
+
+  it('names of the prototype in a map of choices: from the save to the value of a row', async () => {
+    const id = await make({ deals: ['Id', 'Stage'] });
+    const names = ['constructor', 'toString', 'valueOf', 'hasOwnProperty'];
+    const map = Object.fromEntries(
+      names.map((name, i) => [name, i % 2 ? { newOption: name } : { optionId: 'won' }]),
+    );
+    const plan = planOf(object('deals', 'deal', [field('stage', 'Stage', choice(map))]));
+    expect(ok(await save(id, plan)).plan).toEqual(plan);
+    const stored = (await rowOf(id)).plan?.objects[0] as PlanObject;
+    expect(
+      names.map((name) => applyPlan(stored, ['Id', 'Stage'], ['1', name]).values.stage),
+    ).toEqual(names.map((name) => ({ option: map[name] })));
+    const other = applyPlan(stored, ['Id', 'Stage'], ['1', 'isPrototypeOf']);
+    expect([other.values.stage, other.issues]).toEqual([undefined, []]);
   });
 
   it('of two saves at once one is kept, and the other is told', async () => {

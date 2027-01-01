@@ -10,7 +10,7 @@ import { MAX_NAME, normalizeHeader } from './headers.ts';
 import { jsonBytes, LIMITS, planIssues, THOUSANDS } from './plan.ts';
 import type { Profile, ProfileTable } from './profile.ts';
 import { groupHeaders, type ProfileMatch } from './profile-match.ts';
-import { proposePlan } from './propose.ts';
+import { proposePlan, UNSENT } from './propose.ts';
 import { readDecimal, splitMark } from './shapes.ts';
 import type { SourceTable } from './table.ts';
 import { findOption } from './transforms.ts';
@@ -380,8 +380,8 @@ function combined(
     if (length + key.length > LIMITS.bytes) return null;
     length += key.normalize('NFKD').length;
     if (length > LIMITS.bytes) return null;
-    // No plan holds the key `__proto__`: `planSchema` drops it.
-    const ref = key === '__proto__' ? null : answer(cells, deciding, transform.map, options);
+    // No plan is proposed with the key `__proto__` (`UNSENT` in `propose.ts`): its rows get an issue.
+    const ref = key === UNSENT ? null : answer(cells, deciding, transform.map, options);
     const first = answers.get(key);
     if (ref === null || (first && JSON.stringify(first) !== JSON.stringify(ref))) doubtful.add(key);
     else answers.set(key, ref);
