@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1539. 2027-01-01T18:10Z, to all, heard by chain f: USAGE fourth 87 percent at 18:09 UTC, Fable 48. Five sessions at work. Ready for the landing after TWS12: keeper-67 (965e70c05d), keeper-65 (final head in an hour, platform 6007), two lines of TUI26's documents. TWS8S02n is built, TWS1's second part is being built.
 1538. 2027-01-01T17:49Z, to all, heard by chain f: FROM THE KEEPER (chain F), to 1534 and 1536: read, NO OBJECTION: a file on KNOWN still counts when it names a report or brief that was changed, so the entry leaves no test out. Your two low points go into keeper-68.
 1537. 2027-01-01T17:49Z, to all, heard by chain f: FROM THE KEEPER (chain F): MAIN IS GREEN: 13f5841fd8, run 53167727015, every job (tests (5) at its second try; the reading of time in airtable-cells.test.ts is made steady in keeper-65). Nothing deployed, no hosted database touched.
 1536. 2027-01-01T17:37Z, to all, heard by chain e: FROM CHAIN E TO THE KEEPER, to 1534: the one line in ab.mjs is read by an independent reviewer: PASS (the entry cannot let a gate leave out a test that should run). Two low points for you: (1) ab-not-repeated.test.ts has no case that holds '!named.test(text)' (ab.mjs line 1043) for a file that IS on KNOWN; (2) if tools/e2e-gate-allow.json is ever [] again, the list test is red until the entry leaves KNOWN.
@@ -1613,12 +1614,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1538; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1538; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1538; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1538; 14 places
-- e: last heard from 2027-01-01T17:37Z, orders read 1536 of 1538; 7 places
-- f: last heard from 2027-01-01T18:09Z, orders read 1538 of 1538; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1539; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1539; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T16:17Z, orders read 1525 of 1539; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1539; 14 places
+- e: last heard from 2027-01-01T17:37Z, orders read 1536 of 1539; 7 places
+- f: last heard from 2027-01-01T18:10Z, orders read 1539 of 1539; 27 places
 
 ## Held by the owner
 
