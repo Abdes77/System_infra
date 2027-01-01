@@ -21,7 +21,7 @@
 // run; what fails for one row only (Stripe knows neither it nor its customer, our own save) does not stop
 // the next. Nobody is shut because Stripe is silent: the row stays as it is and is asked about again; the
 // database says once a day (`report`) that we have to hear of it.
-import { appRegion, type PlatformApi } from '@erp/db';
+import { appRegion, type PlatformApi, platformApi } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import type Stripe from 'stripe';
 import type { Budget } from '../cron.ts';
@@ -195,6 +195,26 @@ export async function endWhatIsOver(
     if (asked === 'changed') return false;
   }
   return true;
+}
+
+/**
+ * Whether one of these subscriptions, which our rows do not call current, runs at Stripe all the same: its debt was
+ * paid, and the event is not here or never came. The row of that one is brought up to date. Throws without an
+ * answer. Asked before something is done that cannot be taken back (the deletion of the workspace).
+ */
+export async function runsAtStripe(
+  subscriptionIds: readonly string[],
+  deps: BillingDeps = {},
+): Promise<boolean> {
+  for (const id of subscriptionIds) {
+    const customerOf = async () =>
+      (await storedSubscription(id, deps.db))?.stripeCustomerId ?? null;
+    const sub = await readSubscription(id, customerOf, deps, SWEEP_READ);
+    if (sub === 'missing' || !isCurrent(sub)) continue;
+    await askAboutSubscription(deps.platform ?? platformApi(), deps, id);
+    return true;
+  }
+  return false;
 }
 
 /** Stripe did not answer: too late, away, or it refuses our key. The next question would fare no better. */
