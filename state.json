@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T19:34:45.178Z",
+   "beat": "2027-01-01T20:01:06.133Z",
    "slots": 7,
    "read": 1547
   },
@@ -474,6 +474,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 378,
+   "what": "TWS12: checks of websites before they go online, staff's pages and stop (part 45); sites.core stays off",
+   "branch": "claude/final-build-tws12",
+   "chain": "e",
+   "deploy": "named with READY",
+   "at": "2027-01-01T20:01:06.133Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
