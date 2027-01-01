@@ -338,7 +338,13 @@ export function publishCheck(
         side.objects.some((o) => o.kind === 'role' && usesRoleVars(o.body.rules)),
       );
       const heldByOthers = placed
-        ? [...(await inTransaction((tx) => rolesStillHeld(tx, live, userId)))]
+        ? [
+            ...(await inTransaction(async (tx) => {
+              // A hand-out under way is waited for, and the next one is judged by this version.
+              await lockRoleAssignments(tx);
+              return rolesStillHeld(tx, live, userId);
+            })),
+          ]
         : [];
       const judged = (newTypeIds?: readonly string[]): ValidationIssue[] => [
         ...formulaPublishIssues({

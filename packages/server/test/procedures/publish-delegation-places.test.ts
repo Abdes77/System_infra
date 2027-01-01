@@ -122,5 +122,18 @@ describe('a role over the records of its holder', () => {
     expect(await rollback(lead, withRule)).toEqual(REFUSED);
     await hold(mover, []);
     expect(await rollback(lead, withRule)).toEqual(DONE);
+    expect(await rollback(lead, without)).toEqual(DONE);
+  });
+
+  it('waits for a hand-out under way, and is judged by it', async () => {
+    let published: ReturnType<typeof publish> | undefined;
+    await setUserRoles(ws.db, seed, ws.mover.userId, [TEAM], {
+      alongside: async () => {
+        published = publish(lead, ofMyUnits);
+        await Promise.race([published, new Promise((done) => setTimeout(done, 1_500))]);
+      },
+    });
+    expect(await published).toEqual(REFUSED);
+    await hold(ws.mover, []);
   });
 });
