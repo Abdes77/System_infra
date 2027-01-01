@@ -117,6 +117,7 @@ const STEPS = {
   TS7ES06a: {
     tests: [
       ...server('provision-tenant.test.ts', 'auth', 'signup', 'regions', 'scim', 'sso', 'tenant-domain'),
+      ...server('billing'),
       `${ADMIN}/tenants`,
     ],
   },
@@ -132,16 +133,20 @@ const STEPS = {
   TS7ES07a: {
     tests: [
       ...server('regions', 'request-path', 'tenant-domain', 'limits', 'billing', 'usage-sweep'),
-      ...server('webhooks', 'connectors', 'inbox/channels'),
+      ...server('webhooks', 'connectors', 'inbox/channels', 'billing-stage', 'portal'),
       DB,
     ],
   },
   TS7ES07d: {
-    tests: [...server('regions', 'webhooks', 'connectors', 'inbox/channels', 'tenant-payments'), JOBS],
+    tests: [
+      ...server('regions', 'webhooks', 'connectors', 'inbox/channels', 'tenant-payments', 'jobs'),
+      ...server('tenant-domain', 'request-path', 'domain-rules.test.ts'),
+      JOBS,
+    ],
   },
   TS7ES07b: {
     tests: [
-      ...server('regions', 'shell', 'money/fx-fetch.test.ts', 'money/fx-fetch-hardening.test.ts'),
+      ...server('regions', 'shell', 'personal', 'money/fx-fetch.test.ts', 'money/fx-fetch-hardening.test.ts'),
       DB,
       ADMIN,
       'tools/regions/test',
@@ -155,7 +160,10 @@ const STEPS = {
       'tools/standby/test/hosting.test.ts',
     ],
   },
-  TS7ES08a: { first: [K2], tests: server('auth', 'regions', 'request-path', 'network', 'portal') },
+  TS7ES08a: {
+    first: [K2],
+    tests: server('auth', 'regions', 'request-path', 'network', 'portal', 'sso', 'connectors'),
+  },
   TS7ES08b: {
     first: [K1, K2],
     tests: [
@@ -477,10 +485,19 @@ function judgeStep() {
   return { bad, run };
 }
 
-/** Changed code without a test folder of its own name: nothing is hidden, the whole run has its tests. */
-function sayUnknown() {
-  const { unknown } = step.tests ? testsOf(changedByStep()) : { unknown: [] };
-  if (unknown.length) console.log(`no test folder of the same name, left to batch ${owing}: ${unknown.join(', ')}`);
+/** Changed code without a test folder of its own name: the builder runs its tests by hand and says which. */
+const unknownOf = () => (step.tests ? testsOf(changedByStep()).unknown : []);
+/** Why the report does not say which tests were run by hand for that code, or an empty list. */
+function byHand() {
+  const unknown = unknownOf();
+  if (!unknown.length) return [];
+  const lines = (text(report(batch)) ?? '').split('\n').filter((l) => l.startsWith('By hand:'));
+  const files = /^By hand: (.+), exit 0$/.exec(lines[0] ?? '')?.[1].split(/[\s,`]+/).filter(Boolean) ?? [];
+  const wrong = files.filter((f) => !/^(packages|apps|tools)\/\S+\.test\.tsx?$/.test(f) || !existsSync(join(root, f)));
+  if (lines.length === 1 && files.length && !wrong.length) return [];
+  return [
+    `no test folder has the name of ${unknown.join(', ')}: the report needs one line "By hand: <their test files, from the root>, exit 0"${wrong.length ? ` (no test file: ${wrong.join(', ')})` : ''}`,
+  ];
 }
 
 /** One run of the step, from its measures to its tests; writes the record and answers the exit code. */
@@ -511,7 +528,6 @@ async function runStep() {
   }
   if (exit === 0) {
     console.log(`\nts7e-batch ${batch}: all tests of ${folders.join(' ')}`);
-    sayUnknown();
     const pnpm = (...args) => ({ label: `pnpm ${args[0]}`, command: 'pnpm', args });
     // A filter of vitest is a part of a path: the closing slash keeps server/ apart from server-admin/.
     const test = pnpm(
@@ -544,6 +560,7 @@ async function runStep() {
     stopped,
     first,
     folders,
+    unknown: unknownOf(),
     files: v?.testResults?.length ?? 0,
     passed: v?.numPassedTests ?? 0,
     failed: v?.numFailedTests ?? null,
@@ -565,7 +582,7 @@ const redOf = (v) =>
     return f.status === 'failed' ? [`${name}: the file did not run`] : [];
   });
 const told = (run) =>
-  `${step.tests ? 'Selection' : 'Packages'}: exit 0 in ${run.seconds} s (${run.files} test files, ${run.passed} passed, ${run.skipped} skipped, none new; ${[...run.first, run.folders.join(' ')].join('; ')}); whole run owed by batch ${owing}`;
+  `${step.tests ? 'Selection' : 'Packages'}: exit 0 in ${run.seconds} s (${run.files} test files, ${run.passed} passed, ${run.skipped} skipped, none new; ${[...run.first, run.folders.join(' ')].join('; ')}); by hand, no folder of their name: ${run.unknown?.join(' ') || 'none'}; whole run owed by batch ${owing}`;
 
 // ---------- GitHub's run of the draft pull request ----------
 
@@ -1042,6 +1059,7 @@ const commands = {
       for (const t of run.failedTests) console.log(`  ${t}`);
       for (const b of bad) console.log(`  proves nothing: ${b}`);
       if (!bad.length) console.log(told(run));
+      for (const b of byHand()) console.log(`  before the gate: ${b}`);
       return;
     }
     const { bad, run } = judge();
@@ -1053,6 +1071,8 @@ const commands = {
     if (!step) die('a gate of this kind is of a step; a batch has `check`');
     known();
     while (going()) await new Promise((r) => setTimeout(r, 2000));
+    const unsaid = byHand();
+    if (unsaid.length) die(...unsaid);
     const { bad, run } = judgeStep();
     if (!bad.length) {
       console.log(`taken from the record of ${run.started}: ${told(run)}`);
@@ -1075,7 +1095,8 @@ const commands = {
     const dirs = foldersOf();
     for (const c of step.first ?? []) console.log(c);
     console.log(`typecheck, lint, check; beside them ${testFiles(dirs).length} test files of: ${dirs.join(' ')}`);
-    sayUnknown();
+    const unknown = unknownOf();
+    if (unknown.length) console.log(`by hand, no test folder has their name: ${unknown.join(', ')}`);
     console.log(`whole run owed by batch ${owing}`);
   },
   repaired() {
@@ -1125,12 +1146,13 @@ const commands = {
     let bad;
     let line;
     if (existsSync(RECORD)) {
-      // Asked again: the record is a file anybody can write. The logs were read by `prove`.
+      // The record is a file anybody can write: the run is judged again whole, its logs too, as by `prove`.
       if (record?.batch !== batch || !record.run) die(`${RECORD} is no record of this batch`);
-      const run = api(`actions/runs/${record.run}`);
-      bad = [...judgeCommit(run.head_sha), ...judgeJobs(run, jobsOf(run))];
-      if (run.head_sha !== record.sha) bad.push(`GitHub's run ${record.run} is of ${run.head_sha}, the record says ${record.sha}`);
-      line = lineOfGithub(record);
+      const judged = judgeGithub(String(record.run));
+      bad = judged.bad;
+      if (judged.record.sha !== record.sha) bad.push(`GitHub's run ${record.run} is of ${judged.record.sha}, the record says ${record.sha}`);
+      if (bad.length) die(...bad);
+      line = lineOfGithub(judged.record);
     } else {
       const judged = judge();
       if (!judged.run) die(...judged.bad);

@@ -4,6 +4,7 @@
 Someone who did not build this can switch a region to its copies, see that deliveries are late and act, and knows what waits for the owner (Q31.72).
 
 ## Read
+- autobuild/reports/TS7ES02b.review.md, "Notes for later steps", 4 (docs/HOWTO.md: `provision_tenant` is replaced from the body of 3123, not 3111)
 - autobuild/SPEC.md Q31.72 and "Corrections"; the lines `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:` of autobuild/reports/TS7ES*.md
 - docs/RUNBOOK.md "Open the North American region"; docs/ARCHITECTURE.md sections 3, 4, 11, 12, 18; docs/HOWTO.md "Add a region", "Loop over tenants or databases in client code"; the S7 lines of docs/HUMAN_TODO.md; tools/checks/runbook.mjs (what a runbook section must hold)
 

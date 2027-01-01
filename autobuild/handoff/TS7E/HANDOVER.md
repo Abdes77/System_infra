@@ -1,5 +1,33 @@
 # TS7E: hand-over, 25 December 2026, 10:15 UTC
 
+## PARKED, 1 January 2027, 03:00 UTC (wins over everything below)
+
+Parked by chain E's chain session for the account's usage (board order 1343), not for a fault. Work goes on from 5 January (chains A, C, D) or 7 January 21:00 UTC (chain E).
+
+**State.** Branch claude/final-build-ts7e-a-e; all work is pushed, nothing is half done. 3 of 31 steps through their gates (TS7ES01, 02a, 02b); 2 of these (02a, 02b) are owed a whole run by batch B. No builder, reviewer, server or check-in is running; no draft pull request was opened. The run is paused and no step is issued.
+
+| Step | Built | Review (Fable, high) | Proof so far |
+| --- | --- | --- | --- |
+| TS7ES02a, migration 3122 | 02531ee374 | no change needed | 101,519 passed, 0 failed |
+| TS7ES02b, migration 3123 | cb759a4ea5 | no change needed | 12,725 passed, 0 failed; K1 0 leaks; 1,352 more by hand |
+
+**Due.** The whole run of batch B (02a, 02b, 02c), after TS7ES02c.
+
+**The next builder does, in this order**
+1. On a new machine: `pg_ctlcluster 16 main start`, `git fetch --unshallow origin` if shallow, `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`.
+2. If the track moves to another branch: `branch` in autobuild/plan.json is that branch, the session link in `commit_trailer` is the new session's (keep `[skip ci]` at its start), and the branch name in autobuild/steps/ORCHESTRATOR_NOTES.md too. Before `takeover`, because that pulls from `plan.branch`.
+3. `node autobuild/ab.mjs takeover --lean`; an hourly check-in of its own (the old one is deleted) and `watchdog <id>`.
+4. Read autobuild/steps/ORCHESTRATOR_NOTES.md, "Proofs": short gates, one whole run for three steps, at GitHub on this track's one draft pull request or here.
+5. `node autobuild/ab.mjs resume`, `next`: TS7ES02c. After its second gate the run of batch B, then TS7ES03a, then TS7ESVB.
+
+**Do not**
+- run a gate that closes a step when the plan must still change: it issues the next step in the same call and `replan` then refuses. `pause` first, gate, change the plan, `replan`, `resume`. There is no second reset of state.json.
+- merge `main` before TS7ESVB has closed its batch (a merge between a run and its proof makes it void). The branch holds main 2efc83bb8f.
+- write any file but the report and the review between the two gates of a step.
+- start a GitHub run with an empty commit: the hand-over commit starts it.
+
+**Where things are.** The plan as corrected against main 2efc83bb8f, and why: docs/DECISIONS.md, the three TS7E sections at its end. The merge: autobuild/reports/TS7E-merge-main-3.md and TS7EmergeMain3.review.md. What the reviews of 02a and 02b leave to later steps stands in the briefs of those steps.
+
 ## State, 31 December 2026 (wins over everything below)
 
 - Chain E holds the track: branch claude/final-build-ts7e-a-e, made from ae0820bad4; report to chain E's session only.
