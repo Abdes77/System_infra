@@ -2786,7 +2786,7 @@ Since this track there are also named actions, and a fourth file,
   `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
   `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The tag and
   action editors are built ("Who may see and do what, on screen (track TUI02)" below). The page "Check access"
-  is not built (`autobuild/UI_DEFERRED.md`).
+  is described there too.
 
 ## 8. Configuration
 
@@ -9900,6 +9900,7 @@ value is a `Badge` in `detail` and `list` only.
 | --- | --- |
 | Make a record ("New quote", "Add line") | `list/CreateButton.tsx` |
 | "Edit", "Delete" and the "Download PDF" of the record's page (`printPage`) | `detail/Actions.tsx` |
+| "Who can see this?" (`recordAccess`, for whom the app gives it) | `detail/Actions.tsx`, `../record-access.tsx` |
 | "Save", "Cancel" | the footer of `form/Component.tsx` |
 | "Log a call", "Log a meeting", "Log an e-mail" | `timeline/AddButtons.tsx` |
 | "Download PDF" of a print template | `print.button/Component.tsx` |
@@ -14000,8 +14001,26 @@ does, and it checks every call again.
 
   The network page's file names the entry `members` (`export const entry`), so that a list kept without the key can
   still be read and removed at its address. Staff raise `roles.perUser` on the plan tab of the staff app.
-- **Server only.** `access.explain` and `access.viewers` (section 7, "Tags, named actions and the delegation rule
-  (track T12D)") are procedures that no screen calls yet.
+- **Check access** (`/settings/access-explain?member=&type=&record=`; `screens/settings.access-explain.tsx`,
+  `views/access/`). One address with three views: no member, a person is chosen first; a member, what they may do and
+  which role gives it, for a type or one record (`access.explain`); a type and a record without a member, "Who can see
+  this record?" (`access.viewers`, 20 members a page). Feature key `access.explain`, grant `manageMembers`. It has no
+  entry of its own: the file names the entry `members`, and the page asks for the key itself. The way in is a link at
+  each person of the members page and the button on a record.
+  - The page works out no right. `null` reads "Depends on something you cannot see", an answer with a condition "Only
+    under a condition", and no id is ever shown. `holds` of `create` is not about the record given, and an answer about a
+    type never says more than reading allows (`verdictOf`, `totalVerdictOf` in `views/access/words.ts`).
+  - Names in a condition are said of the person ("the person's units"); the words come from
+    `@erp/builder/condition/words`, without the editor.
+  - Not answered: what a role opens by its id (pages, data sources, workflows, approvals; "What a role opens by its id" in
+    section 7), customers of the portal and people with a public link. The page says so.
+- **The button "Who can see this?"** is the last of the block `detail` (`packages/blocks/src/record-access.tsx`, drawn in
+  `blocks/detail/Actions.tsx`). It has no setting. The client's shell gives `AppRuntime` the prop `onRecordAccess` for
+  the key `access.explain` and the grant `manageMembers`; the runtime hands it on as `BlockRuntime.recordAccess`, which a
+  block reads with `useRecordAccess()`. Without the prop (the portal, the builder's previews) nothing is drawn, and
+  `AnswerScreen` does not pass it on (an answer of the assistant, a shared screen).
+- **Rolling back** names the version the list showed as the newest when the question was opened (`expectedVersion` of
+  `builder.rollback` and the staff's `tenantConfig.rollback`): somebody else's version published meanwhile stays.
 
 ## The public door and safe pictures (track TWS18)
 
