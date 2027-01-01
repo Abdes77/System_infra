@@ -132,6 +132,7 @@ export interface RefusalIssue {
   path?: unknown;
   code?: unknown;
   message?: unknown;
+  fieldId?: unknown;
 }
 /** What an issue means, from the catalog; undefined for one without a text. */
 export type IssueText = (issue: RefusalIssue) => string | undefined;
@@ -216,6 +217,7 @@ export function refusalIssues(error: unknown): DraftIssue[] {
             path: i.path,
             code: i.code,
             ...(typeof i.message === 'string' ? { message: i.message } : {}),
+            ...(typeof i.fieldId === 'string' ? { fieldId: i.fieldId } : {}),
           },
         ]
       : [],

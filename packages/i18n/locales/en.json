@@ -567,6 +567,8 @@
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again.",
         "exceedsRole": "You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far, or every record where the person has not joined yet or a company directory places them.",
+        "opensField": "You cannot give this role to this person: with their other roles they would see or change the field “{{field}}” where you may not. Hide the field in this role, or ask somebody with wider permissions.",
+        "opensHidden": "You cannot give this role to this person: with their other roles they would see or change a field that is hidden from you. Ask somebody with wider permissions.",
         "lastAdmin": "Nobody would be left who can manage members.",
         "tooManyRoles": "This person would hold more roles than this workspace allows.",
         "portalRole": "A role for customers of the portal cannot be given to a colleague."
@@ -2542,6 +2544,8 @@
         "builder_role_apps": "Your plan no longer includes a home page and an order per role, so the change was not saved.",
         "other": "Your plan no longer includes a part of this change, so it was not saved.",
         "exceeds_own_rights": "You cannot publish this role: it gives, or gave before, more than you hold yourself.",
+        "field_opened": "You cannot publish this role: people who have it with another role would see or change the field “{{field}}” where you may not. Hide the field in this role, or ask somebody with wider permissions.",
+        "hidden_opened": "You cannot publish this role: people who have it with another role would see or change a field that is hidden from you. Ask somebody with wider permissions.",
         "last_admin": "Nobody would be left who can manage members.",
         "feature_off": "This version has other rules by unit, colleague or link for this role than your plan lets you change.",
         "named_rules": "“{{name}}” would change in a way that your plan does not include. It needs the feature “Rules by unit, colleague or link”.",
@@ -3076,7 +3080,7 @@
       "termsDays_few": "{{count}} days free.",
       "termsDays_many": "{{count}} days free.",
       "termsDays_other": "{{count}} days free.",
-      "termsCard": "The payment page shows the price and takes your card; nothing is charged before the trial ends.",
+      "termsCard": "The payment page takes your card; nothing is charged before the trial ends. Then the price is charged by itself.",
       "termsUnpaid": "When the trial ends and nothing is paid, your workspace becomes read-only and later closes; your data is not deleted by that.",
       "offerGone": "This offer cannot be used for this signup. You can go on without it.",
       "continueWithoutOffer": "Continue without the offer",
@@ -3107,7 +3111,67 @@
       "seatsTooMany": "This plan does not take that many seats. The largest number is {{limit}}.",
       "useStandardPlan": "Use the standard plan",
       "planUnpayable": "The plan cannot be paid for at the moment. Try again later.",
-      "trialRefused": "The free trial cannot be started for this signup. You can go on by paying."
+      "trialRefused": "No free trial starts for this signup: payment begins today. The payment page shows the price before anything is paid.",
+      "termsTitle": "What you get and what it costs",
+      "termsLoading": "Reading the plan and the price…",
+      "termsFailed": "The plan and the price could not be read.",
+      "termsChanged": "The terms have changed. Read them again and decide.",
+      "startDiffers": "What applies now differs from what you read before. Check it before you go on.",
+      "planLine": "Plan: {{plan}}",
+      "noFreeDays": "No free period: payment starts today.",
+      "termsNoEnd": "This offer has no end.",
+      "freeFor_zero": "Free for {{count}} days.",
+      "freeFor_one": "Free for {{count}} day.",
+      "freeFor_two": "Free for {{count}} days.",
+      "freeFor_few": "Free for {{count}} days.",
+      "freeFor_many": "Free for {{count}} days.",
+      "freeFor_other": "Free for {{count}} days.",
+      "unpaidLater": "If nothing is paid when the trial ends, the workspace turns read-only and later closes; your data is not deleted by that.",
+      "cardNeeded": "A card is needed.",
+      "cardNotNeeded": "No card is needed.",
+      "leftOut": "Not included:",
+      "feature": {
+        "core": "Records, pages and members",
+        "builder": "Changing how the workspace is set up",
+        "visualEditor": "The drag-and-drop page editor",
+        "csv": "CSV export and import",
+        "aiChat": "The chat that answers questions about your records",
+        "ownDomain": "Your own domain",
+        "pdf": "PDF download of a record",
+        "search": "Search across all records",
+        "other": "Another feature of the plan"
+      },
+      "limitKinds": "Only some kinds of record can be added while this offer runs.",
+      "taxAdded": "Tax is added where it applies. The payment page shows the final amount.",
+      "priceUnknown": "The price cannot be shown at the moment. Nothing is charged now.",
+      "noPriceNow": "This plan has no price at the moment. Nothing is charged now.",
+      "seller": "Sold by {{seller}}.",
+      "termsCharged": "The price is charged by itself.",
+      "termsAfterOther": "After that other conditions apply, which this page cannot describe.",
+      "limitSeats_zero": "At most {{count}} users.",
+      "limitSeats_one": "At most {{count}} user.",
+      "limitSeats_two": "At most {{count}} users.",
+      "limitSeats_few": "At most {{count}} users.",
+      "limitSeats_many": "At most {{count}} users.",
+      "limitSeats_other": "At most {{count}} users.",
+      "limitRecords_zero": "At most {{count}} records.",
+      "limitRecords_one": "At most {{count}} record.",
+      "limitRecords_two": "At most {{count}} records.",
+      "limitRecords_few": "At most {{count}} records.",
+      "limitRecords_many": "At most {{count}} records.",
+      "limitRecords_other": "At most {{count}} records.",
+      "totalMonth_zero": "Total for {{count}} seats: {{price}} per month",
+      "totalMonth_one": "Total for {{count}} seat: {{price}} per month",
+      "totalMonth_two": "Total for {{count}} seats: {{price}} per month",
+      "totalMonth_few": "Total for {{count}} seats: {{price}} per month",
+      "totalMonth_many": "Total for {{count}} seats: {{price}} per month",
+      "totalMonth_other": "Total for {{count}} seats: {{price}} per month",
+      "totalYear_zero": "Total for {{count}} seats: {{price}} per year",
+      "totalYear_one": "Total for {{count}} seat: {{price}} per year",
+      "totalYear_two": "Total for {{count}} seats: {{price}} per year",
+      "totalYear_few": "Total for {{count}} seats: {{price}} per year",
+      "totalYear_many": "Total for {{count}} seats: {{price}} per year",
+      "totalYear_other": "Total for {{count}} seats: {{price}} per year"
     },
     "regions": {
       "name": {
@@ -3556,9 +3620,12 @@
       "locked": "Locked: payment is overdue",
       "pastDue": "Payment overdue since {{since}}",
       "paid": "No payment is overdue",
-      "ended": "No subscription any more (ended {{date}})",
-      "endedNoDate": "No subscription any more",
-      "endsOn": "The subscription ends on {{date}}; nothing is charged after that",
+      "cancelled": "Cancelled, open until {{date}}; no further period is charged after that",
+      "ended": "Ended on {{date}}",
+      "endedClosed": "The subscription is over, paid until {{date}}",
+      "endedNoDate": "Ended, day not known",
+      "held": "Ended on {{date}}, stays open until the customer was told",
+      "data": "Data",
       "template": "Template",
       "noTemplate": "None",
       "configVersion": "Published configuration version",
@@ -3621,7 +3688,8 @@
       "unsure": "It is not certain what was deleted. Close this and look at the state of the tenant.",
       "advertisingOpen": "The advertising money is not settled yet. Collecting has been ended, and nothing else was changed. The deletion stands: it asks again every hour and goes on by itself, at the latest after 35 days.",
       "advertisingRefund": "Advertising money is on its way back, or a refund failed. The deletion stands and goes on by itself once the money has arrived. A refund that failed you pay back again or book out on the page of its money.",
-      "advertisingLink": "Open the money of this workspace"
+      "advertisingLink": "Open the money of this workspace",
+      "keptUntil": "Kept until {{date}}. If you delete now, the data is gone before that day. The customer may have been told this day by email."
     },
     "members": {
       "none": "This tenant has no members.",
@@ -3930,10 +3998,10 @@
         "trialEnded": "Trial ended, read-only",
         "shut": "Shut",
         "closed": "Closed",
-        "ended": "No subscription any more (ended {{date}})",
-        "endedNoDate": "No subscription any more",
-        "paidEnds": "Paid, ends on {{date}}",
-        "trialEnds": "Trial cancelled, ends on {{date}}"
+        "cancelled": "Cancelled, open until {{date}}",
+        "ended": "Ended on {{date}}",
+        "endedNoDate": "Ended, day not known",
+        "held": "Ended on {{date}}, stays open until the customer was told"
       },
       "stage": "Stage",
       "stages": {
@@ -4013,7 +4081,13 @@
         "tenantId": {
           "no_trial": "Nothing was saved: this customer has no trial without a card to extend."
         }
-      }
+      },
+      "data": "Data",
+      "keptUntil": "Kept until {{date}}",
+      "deletedOn": "Deleted on {{date}}",
+      "notByItself": "Not deleted by itself",
+      "laterEnd": "The subscription is over or set to end. Access ends on {{date}}, or on the later of the two fixed dates when that is later. An earlier day changes nothing.",
+      "heldEnd": "The subscription is over, and the workspace stays open until the customer was told. A new fixed date ends that wait: access then ends on the later of the two, so choose a day that leaves the customer enough time."
     },
     "audit": {
       "title": "Audit trail",
@@ -4942,7 +5016,31 @@
         "copy": "Copy",
         "copyNamed": "Copy {{label}}: {{id}}",
         "copied": "{{label}} copied.",
-        "failed": "{{label}} could not be copied. Select the text instead."
+        "failed": "{{label}} could not be copied. Select the text instead.",
+        "billing_end_refused": {
+          "cause": {
+            "refused": "The workspace is cancelled, and this older subscription, which is unpaid, should end after the last paid day, but Stripe answered no. Until it has that end, whoever pays the old debt can be charged again every period.",
+            "no_answer": "The workspace is cancelled, and this older subscription, which is unpaid, should end after the last paid day, but Stripe gave no answer. Until it has that end, whoever pays the old debt can be charged again every period.",
+            "back_refused": "The customer goes on, but Stripe answered no to taking back the end we had set on this older, unpaid subscription. When that end comes first, the debt is no longer held.",
+            "back_no_answer": "The customer goes on, but Stripe gave no answer to taking back the end we had set on this older, unpaid subscription. When that end comes first, the debt is no longer held.",
+            "ends_too_early": "Somebody set an end at Stripe on or before the last paid day for this older, unpaid subscription. From that day the debt is no longer held.",
+            "other": "The end of this older, unpaid subscription is not as it should be at Stripe."
+          },
+          "code": "Code of the answer: {{code}}.",
+          "next": {
+            "refused": "It is asked for again. If this stays for three days, open the subscription in Stripe and set it to cancel on a day after the last paid day.",
+            "no_answer": "It is asked for again. If this stays for three days, open the subscription in Stripe and set it to cancel on a day after the last paid day.",
+            "back_refused": "It is asked for again every 10 minutes. Do it the same day: open the subscription in Stripe, remove the planned cancellation and set no other day.",
+            "back_no_answer": "It is asked for again every 10 minutes. Do it the same day: open the subscription in Stripe, remove the planned cancellation and set no other day.",
+            "ends_too_early": "An end that staff set is never changed by the platform. If it is not meant, move it at Stripe to a day after the last paid day, or remove it.",
+            "other": "Look at the subscription in Stripe."
+          },
+          "keepDebt": "Never cancel the subscription at once and do not void its invoice while the debt is open: the debt stays owed.",
+          "closes": "This alert closes by itself when the end is right, the debt is paid or the subscription is over. If you close it by hand, you do not hear of the same reason again.",
+          "closedByStaff": "Staff closed this alert. The same reason raises no new one.",
+          "acknowledgeMeans": "Tells the others that you look after it. The alert stays open until its cause is gone or somebody closes it with a note.",
+          "acknowledged": "Acknowledged. The alert stays open until its cause is gone or somebody closes it with a note."
+        }
       }
     },
     "healthTab": {
@@ -6263,7 +6361,7 @@
       }
     },
     "reopen": {
-      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. The day is “deleteAt” in lifecycle.retention: for a customer at least 90 days after the closing or the last paid day, whichever is later; for a trial that never paid, at least 30 days after the closing.",
+      "kept": "Closed since {{when}}. It can be opened again until its data is deleted.",
       "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
       "needsRight": "Nobody has paid for it, so opening it again needs a new end of its trial. Your role may not set one: ask somebody who may change billing.",
       "open": "Open tenant again",
@@ -6278,7 +6376,6 @@
       "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
       "reason": "Reason",
       "said": "The tenant is open again. This reaches its members within 30 seconds.",
-      "saidShut": "The tenant is open again, but its members cannot use it, because its access ended before. They can once a plan is bought again or staff give it a later day.",
       "after": {
         "goes_on": "Its subscription goes on: the customer is charged again from the next period.",
         "ends": "Its subscription still ends on its day, because that was not set by the closing. After it, a new plan must be bought.",
@@ -6297,7 +6394,13 @@
           "not_allowed": "Nothing was changed: this tenant has no trial that ends. Load the page again."
         },
         "unchecked": "It could not be checked whether the tenant was opened. Close this and look at its state."
-      }
+      },
+      "keptUntil": "Its data is kept until {{date}}.",
+      "keptDays_one": "Its data is kept for at least {{count}} day; the last one is not known yet.",
+      "keptDays_other": "Its data is kept for at least {{count}} days; the last one is not known yet.",
+      "byItself": "After that day the platform may delete it by itself.",
+      "textEnded": "Its subscription is over; the last paid day is {{date}}. Opening does not start it again: a new plan must be bought, so tell the customer. If its access has ended by now, the workspace stays shut after the opening and its members cannot use it, until that plan is bought or it gets a later day in the Billing tab. Everything in it is as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "saidShut": "The tenant is open again, but its workspace stays shut, because its subscription is over: until a new plan is bought, or it gets a later day in the Billing tab. Tell the customer. This reaches its members within 30 seconds."
     },
     "limitNames": {
       "seats": "Seats",
@@ -14041,7 +14144,6 @@
       "reasonHint": "The workspace reads this in its audit log.",
       "saving": "Saving…",
       "load": "Load the new list",
-      "signInAgain": "Sign in again",
       "done": {
         "saved": "The list is saved. It applies from the next minute on.",
         "removed": "The list is removed.",
@@ -14053,7 +14155,8 @@
         "would_lock_out": "Your own address {{address}} is in none of these ranges. Nothing was saved.",
         "editing_locked": "Your plan does not include changing this list any more. You can remove it.",
         "conflict": "Somebody else changed the list.",
-        "signIn": "For this change, sign in again.",
+        "signIn": "This was not saved, because it needs a recent sign-in. What you entered is still here: sign in, then try again.",
+        "signInSupport": "This was not saved, because the sign-in of support is too old.",
         "forbidden": "A support session can only remove the list.",
         "readOnly": "This workspace is read-only until it is paid. You can still remove the list.",
         "loadFailed": "The new list could not be loaded.",

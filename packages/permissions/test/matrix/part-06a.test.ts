@@ -9,7 +9,12 @@
 // rows are the ones the write path wrote, read back with `readChanges`, and `visibleChanges` (the
 // server's own filter) is called with the case's store. Nothing is stubbed.
 import { type FeedRow, getTenantDb, readChanges, type TenantDb, type TestTenant } from '@erp/db';
-import { createTestTenant, purgeTenant, waitForHorizonPast } from '@erp/db/testing';
+import {
+  createTestTenant,
+  HORIZON_CASE_MS,
+  purgeTenant,
+  waitForHorizonPast,
+} from '@erp/db/testing';
 import { type AccessRule, createRecordStore, ForbiddenError, type RecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -46,7 +51,6 @@ const READS: Record<ReadRule, boolean> = {
 };
 
 const CASES = READ_RULES.flatMap((rule) => CHANGES.map((change) => ({ rule, change })));
-const WAIT_MS = 10_000;
 
 it('the matrix of part 06a has at least 24 cases (design part 06, section 5.1)', () => {
   expect(STORAGES.length * CASES.length).toBeGreaterThanOrEqual(24);
@@ -127,12 +131,12 @@ describe.each(STORAGES)('change feed permission matrix of part 06a on %s storage
       }
     });
     // Another file's open transaction may hold the horizon back: wait until it passed the writes.
-    await waitForHorizonPast(tenant.databaseId, txid, WAIT_MS);
+    await waitForHorizonPast(tenant.databaseId, txid);
     // The tenant is new: every row of it from transaction 0 on is one of these.
     const read = await db.read((tx) => readChanges(tx, 0n));
     expect(read.overflow).toBe(false);
     rows = read.rows;
-  }, 30_000);
+  }, HORIZON_CASE_MS);
   afterAll(async () => {
     conn.close();
     await purgeTenant(tenant.tenantId);

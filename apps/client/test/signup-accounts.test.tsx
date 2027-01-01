@@ -32,6 +32,22 @@ const fake = vi.hoisted(() => ({
   auth: [] as { url: string; init: unknown }[],
 }));
 
+/** What `signup.terms` answers whoever is signed in: a trial with a card. */
+const terms = vi.hoisted(() => ({
+  plan: { key: 'standard', name: 'Standard', description: {} },
+  offer: {
+    id: 'o1',
+    days: 14,
+    cardRequired: true,
+    featuresOff: [],
+    limits: { seats: null, records: null },
+  },
+  price: { amount: 900, currency: 'eur', interval: 'month', tax: 'exclusive' },
+  seats: 1,
+  total: 900,
+  after: { kind: 'charged' },
+}));
+
 vi.mock('@orpc/client/fetch', () => ({
   RPCLink: class {
     constructor(private options: { interceptors: Interceptor[] }) {}
@@ -55,7 +71,9 @@ vi.mock('@orpc/client/fetch', () => ({
             ? fake.status[user]
             : name === 'signup.start'
               ? fake.start[user]
-              : undefined;
+              : name === 'signup.terms'
+                ? terms
+                : undefined;
       if (!answer) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
       return answer;
     }

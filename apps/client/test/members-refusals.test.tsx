@@ -55,6 +55,7 @@ vi.mock('../src/api', async () => {
               { id: 'r-viewer', name: { en: 'Viewer' } },
               { id: 'r-customer', name: { en: 'Customer' }, audience: 'portal' },
             ],
+            recordTypes: [{ id: 't1', fields: [{ id: 'f1', key: 'pay', name: { en: 'Pay' } }] }],
           },
         }),
       }),
@@ -89,7 +90,7 @@ const OTHER =
 const LAST = 'Nobody would be left who can manage members.';
 const MANY = 'This person would hold more roles than this workspace allows.';
 
-type Issue = { path: string; code: string };
+type Issue = { path: string; code: string; message?: string; fieldId?: string };
 const refusal = (...issues: Issue[]) =>
   Object.assign(new Error('Invalid input'), { code: 'VALIDATION', data: { issues } });
 const exceeds = (id: string): Issue => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' });
@@ -167,6 +168,18 @@ describe('the dialog that changes roles', () => {
     // Nothing of it stands on the page behind.
     expect(alerts(host)).toEqual([]);
     expect(host.querySelector('[data-member="bea@example.test"]')?.textContent).toContain('Viewer');
+  });
+
+  it('names the field that a role would open beside the others, unless it is hidden', async () => {
+    const opens = { ...exceeds('r-admin'), message: 'field_opened' };
+    stub.setRoles.mockRejectedValueOnce(refusal({ ...opens, fieldId: 'f1' }));
+    await change('bea');
+    await choose('edit-role-r-admin');
+    await press('Save roles');
+    expect(described('edit-role-r-admin')).toContain('see or change the field “Pay” where you may');
+    stub.setRoles.mockRejectedValueOnce(refusal(opens));
+    await press('Save roles');
+    expect(described('edit-role-r-admin')).toContain('a field that is hidden from you');
   });
 
   it('tries again: the sentence of a changed role goes, and the dialog when it is saved', async () => {

@@ -53,6 +53,8 @@ export interface DraftIssue {
   path: string;
   code: string;
   message?: string | undefined;
+  /** The field that a role opens (`field_opened`). */
+  fieldId?: string | undefined;
 }
 
 /** The document being edited, the template layers under it and the version it stands on. */

@@ -127,7 +127,12 @@ export function VersionsSection() {
       for (const r of await publishedRoles(api)) names.set(r.id, text(r.name, lang) || r.key);
     }
     const say = (key: string, values?: Record<string, string>) => t(key, { ...values });
-    const { roles, rest } = refusedRoles(others, say, (id) => names.get(id));
+    const { roles, rest } = refusedRoles(
+      others,
+      say,
+      (id) => names.get(id),
+      (id) => objectName(store.objects, id, lang),
+    );
     const { message } = e as { message?: unknown };
     const first = roles.length > 0 ? t('roles.refused.others') : String(message);
     const line = otherRefusals(first, rest, say, (id) => objectName(store.objects, id, lang));

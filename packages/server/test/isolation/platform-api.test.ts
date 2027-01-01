@@ -926,6 +926,38 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
+    it("platform function offer_get: of an offer made to B's owner learns the plan's text, what is left out and two limits, never the address, and writes nothing", async () => {
+      const offerId = newId();
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.trial_offers (id, scope, plan_key, email, days, card_required, created_by)
+           values ($1::uuid, 'prospect', $2, $3, 14, false, $4::uuid)`,
+          [offerId, SIGNUP_PLAN, w.b.ids.ownerEmail.toLowerCase(), newId()],
+        ),
+      );
+      try {
+        await rolledBack('client', async (c) => {
+          const was = await writesOf(c);
+          const [row] = await c.query('select platform_api.offer_get($1::uuid) as offer', [
+            offerId,
+          ]);
+          expect(written(was, await writesOf(c))).toEqual([]);
+          const offer = row?.offer as { plan: object };
+          expect(Object.keys(offer).sort()).toEqual(['featuresOff', 'limits', 'plan']);
+          expect(Object.keys(offer.plan).sort()).toEqual(['description', 'limits', 'name']);
+          expect(JSON.stringify(offer).toLowerCase()).not.toContain(
+            w.b.ids.ownerEmail.toLowerCase(),
+          );
+          expect(leaksOf(offer, w.b, [])).toEqual([]);
+        });
+      } finally {
+        await withConn('migrator', 'platform', (c) =>
+          c.query('delete from platform.trial_offers where id = $1::uuid', [offerId]),
+        );
+      }
+      await bUnchanged();
+    });
+
     it("platform function signup_set_offer: with B's started signup and an offer of its plan learns B's signup row (as signup_get does) and writes only that signup's offer", async () => {
       const offerId = newId();
       await withConn('migrator', 'platform', (c) =>

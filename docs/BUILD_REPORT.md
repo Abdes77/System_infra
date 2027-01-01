@@ -11115,12 +11115,17 @@ calculated fields that read it.
 **Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
 procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
 and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
-`TUI02mergea2562ec47.review.md` in the same folder).
+`TUI02mergea2562ec47.review.md` in the same folder), and the join with bundle 23 as well
+(`TUI02merge523eda7cf8.review.md`).
 
 **Joined with bundle 23** (523eda7cf8) after these readings: every figure of this section was read on c4d9233538, before
 that join. Read on the joined tree: first load 323.93 kB (the bundle alone 323.6 kB); `pnpm test:pwa` 19 passed; 24
 browser tests of the roles, the audit log, the network page and their accessibility passed. The whole run of the joined
-tree is the bundle's own run on GitHub.
+tree is the bundle's own run on GitHub: 53103477868, green in every job; it landed in `main` as a41261b5da, whose first
+load is 327.82 kB (three builds).
+
+**One whole local `pnpm test:e2e`** on the code of c4d9233538 did finish, in the last gate of TUI02S13c: 310 passed in
+37.9 minutes. That gate allows 3,600 s. It is no reading against the 2,400 s of the acceptance run, so that miss stays.
 
 **Joined with main** (`docs/DECISIONS.md`, "TUI02, merge of main ..."): roles for customers write their conditions
 with the condition editor, and an unfinished condition is not saved and holds publishing; a refused publish is said
@@ -11140,6 +11145,43 @@ Deploy: nothing beyond the normal release. Before customers see these screens a 
 (`docs/HUMAN_TODO.md`, 11.T12D-1).
 
 Not in this part: the page "Check access", the list "Who can see this?" and its button on a record. They come with the second pull request.
+
+## Final build, track TOF1
+
+First half of part 42: a signup says what it gives before anybody confirms, and the first trial can be seeded. Requirements Q42.101 to Q42.106 of `autobuild/SPEC.md`; it goes into `main` as a pull request of its own.
+
+| Step | What it built |
+| --- | --- |
+| TOF1S01a | `signup.terms`, `seen` in `signup.start`, `salePriceOf`, `platform_api.offer_get` (migration `4200`), the shared limits of tries |
+| TOF1S02 | The terms on the signup page, before any button that confirms |
+| TOF1S03 | `pnpm seed:platform --start-values`: the first trial offer (start values that staff change) |
+| TOF1S03b | One number of users for inviting and joining (`seatsInForce`); a joining that fails half-way can be repeated |
+| TOF1S04 | `e2e/signup-trial.spec.ts`: a trial without a card in the browser, with no object at the payment service |
+| TOF1S05 | Acceptance and documents |
+
+Reports and reviews: `autobuild/archive/TOF1A/reports/`.
+
+**Measurements** (on this branch with main 4321c84b0e, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` | exit 0 in 5,805 s; 4,109 test files and 184,060 tests passed, 43 files and 90 tests skipped |
+| K4, upgrade under load | 0 failed of 5,107 requests; 1,532 jobs events, 0 lost, 0 run twice |
+| K5, signup to a workspace | signup 9.77 s, provisioning 1.62 s |
+| K6, client size and navigation | navigation p95 94.9 ms; shell 349.92 kB gzip (target at most 350) |
+| `e2e/signup-trial.spec.ts` | 15.3 s, the slowest of three runs (step TOF1S04; target at most 25 s) |
+
+K1 and K2 are read by the step's gate.
+
+**Open:**
+
+- K6's shell size is 0.08 kB under its target; whatever adds to the client's shell next has no room to spare.
+- The whole browser suite is GitHub's run on the pull request. The recorded local run, from which the floor of the browser tests is raised, is owed at the close of the track.
+- Once after the release, by hand: the first trial offer (`docs/HUMAN_TODO.md`, item 7.TOF1-1).
+- A live call at the payment service: only the stand-in was used.
+- `seen` does not carry the card rule, the limits or what an offer leaves out; a change of those under the same offer id is not noticed until the second half gives every change a new id.
+
+**Second half: S06 to S10, not built** (versions of offers, kinds of record and enforced amounts, the staff's offer page and the free version, signup without an end, the next offer). Its plan is under `autobuild/handoff/TOF1/second/`.
 
 ## Final build, track TUI02, second part
 

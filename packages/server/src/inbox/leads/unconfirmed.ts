@@ -18,6 +18,8 @@
 // What a website visitor typed, into the start form or the chat, has no mark: the AI may act for the
 // visitor with it, in their own chat. Who acts without them asks for it (`visitors`): it is read from
 // whose key the value is, so it holds for what was taken in before too.
+
+import { sameJson } from '@erp/config';
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { HISTORY_LIMIT_MAX, NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
 import {
@@ -31,7 +33,6 @@ import {
 import { inboxText } from '../text.ts';
 import type { LeadBinding } from './binding.ts';
 import { LEAD_FACT_KEYS, type LeadFactKey } from './contract.ts';
-import { same } from './same.ts';
 
 /** The facts that have a field on the lead (the decision maker has none), by their keys. */
 export type FactFields = Partial<Record<Exclude<LeadFactKey, 'decisionMaker'>, string>>;
@@ -136,7 +137,7 @@ export async function unconfirmedFields(
   // Read after the marks: a mark is taken away once another value is there, so a value that was replaced
   // since `lead` was read counts as not confirmed, whatever the row says of the new one.
   const now = (await store.get(lead.typeId, lead.id))?.values ?? {};
-  const replaced = fieldIds.filter((id) => !same(now[id] ?? null, lead.values[id] ?? null));
+  const replaced = fieldIds.filter((id) => !sameJson(now[id] ?? null, lead.values[id] ?? null));
 
   const marked = new Set([
     ...(row?.unconfirmed.fields ?? []),

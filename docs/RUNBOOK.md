@@ -4062,7 +4062,7 @@ A workspace with a saved list is reachable for its members only from the listed 
 plan no longer holds the feature key `signin.network` (the key only opens the editor); others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
 list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
 stop. The admin of the workspace
-keeps the list on the page `/settings/network` (Settings, Network), which calls `signin.networkGet` and
+keeps the list on the page `/settings/network` (Settings, Network; track TUI02), which calls `signin.networkGet` and
 `signin.networkSet`.
 
 ### A locked-out tenant
@@ -5066,7 +5066,7 @@ From the line on the tenant's database takes no write of the tenant any more, fr
 - `running`, `progress.phase` `check`, `retain`, `documents` or `objects`, without that mark: reopen at once, then read the operation again. `cancelled` with `not_closed` means that it stopped in time. If it shows `removalStartedAt` instead, the deletion came first: the data is going, and the tenant cannot be kept. A deletion may still take the mark back within minutes (above): read the operation again until it is no longer `running` in `objects`. `cancelled`, or `failed` without the mark, means that nothing was removed.
 - `failed` without that mark, in `check`, `retain`, `documents` or `objects`: nothing was removed; reopen it.
 
-**After reopening, look at the advertising money.** In a closed workspace the daily job ends the collection of prepaid advertising money, also when it was closed by mistake and for an hour only. Open the money of the workspace in the staff app (`/money/<tenant id>`). When collection has ended, tell the customer to set the advertising budget again within 7 days; else what is left goes back to the card.
+**After reopening, look at the advertising money.** In a closed workspace the daily job ends the collection of prepaid advertising money, also when it was closed by mistake and for an hour only. Open the money of the workspace in the staff app (`/money/<tenant id>`). When collection has ended, tell the customer to set the advertising budget again within 7 days; else what is left goes back to the card. The same holds for a workspace that was cancelled and that its customer buys again after access had ended: while nobody could use it, the daily job ended the collection there too, though the workspace was only shut and not closed. What is left goes back 7 days after that, also when the plan runs again, unless a budget is set before. A refund that is already on its way goes on; a budget set after it is charged anew. A workspace that is shut for a debt keeps its collection as long as it has the feature `advertising.funds`.
 
 **After reopening, look at Stripe.** The subscriptions are cancelled in `check`, before the line. So a tenant whose deletion stopped in time, or failed before the line, can be open again without its subscriptions. Look the customer up in Stripe; if the subscription is cancelled, the customer needs a new one.
 
@@ -6530,3 +6530,23 @@ The seven alerts of this brake are named in the paragraph beside `experiment_fig
 (permission `experiments.manage`). Everybody then gets the old version (`a`), also of a test whose winner is watched; a
 wanted return still happens; the days of a watch stand still. **Nothing can be started until it is on again**
 (`off: false`).
+
+## The first trial and the terms of a signup (track TOF1)
+
+**Add the first trial offer.** Once per installation, after the migrations and after a staff owner exists ("Create the first staff owner, and recover staff access"). The command needs the platform database and a tenant database URL, both as `erp_admin`; without the third variable it stops with `ADMIN_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`.
+
+```sh
+PLATFORM_DATABASE_URL='<erp_admin URL>' ADMIN_PLATFORM_DATABASE_URL='<erp_admin URL>' \
+ADMIN_TENANT_DATABASE_URL='<erp_admin URL>' pnpm seed:platform --start-values
+```
+
+It runs the ordinary seed and the start offer in one transaction and prints:
+
+- `seed:platform <n> features, plan standard, 2 staff roles`
+- `seed:platform start values: trial of plan standard added`, or `... kept` when the plan `standard` already has a plan offer in any status, an ended one too. Running it again changes nothing.
+
+**It says that there is no staff owner** (`seed:platform: a staff owner is needed first, nothing was written: ...`, exit code 1): neither the offer nor the ordinary seed was written. Create the owner with `pnpm staff:owner` (on a new database run `pnpm seed:platform` without the option once before it), then run the command again. An owner who is banned does not count.
+
+**Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. The limits and what is left out are read live, so a change of them also reaches running trials within 30 seconds. The days, limits and other values of the start offer are a first offer to test.
+
+**A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.

@@ -1,11 +1,11 @@
 // What the end of a workspace costs: the state every request asks for (`billing_state`, migration 5990) and
 // the sweep (`billing_advance` and the claim of notices, 5991), over 5,000 workspaces, beside the bodies of
-// 0641, 0644 and 3110, read from their files and created in a schema of the transaction, which is rolled
-// back. Each round times both, one after the other, and the next one in the other order. The ratio is the
-// median over the rounds: the two calls of a round meet the same machine, and a pause in one round is no
-// verdict. (The fastest round of each was compared before. A machine shared with others is now and then much
-// faster for a moment, so one lucky call decided: one claim gave 1.55, 1.45 and 1.15 in three runs.) The
-// figures are printed.
+// 0641, 0644 and 3110, read from their files and created in a schema of their own. All of it is stored for
+// the case, not held in one transaction. Each round times both, one after the other, and the next one in
+// the other order. The ratio is the median over the rounds: the two calls of a round meet the same machine,
+// and a pause in one round is no verdict. (The fastest round of each was compared before. A machine shared
+// with others is now and then much faster for a moment, so one lucky call decided: one claim gave 1.55,
+// 1.45 and 1.15 in three runs.) The figures are printed.
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import {
@@ -15,7 +15,9 @@ import {
   rolledBack,
   type Sub,
   seed,
+  storedFor,
   sub,
+  undone,
   type World,
   world,
 } from './ended-support.ts';
@@ -75,7 +77,7 @@ function workspace(n: number): World {
 }
 
 it(`billing_state costs at most ${LIMIT} times what it cost before, over ${WORKSPACES} workspaces`, async () => {
-  const figures = await rolledBack(async (c) => {
+  const figures = await storedFor(async (c) => {
     const worlds = Array.from({ length: WORKSPACES }, (_, n) => workspace(n));
     for (let n = 0; n < worlds.length; n += 1000) await seed(c, worlds.slice(n, n + 1000));
     const body = /create or replace function platform_api\.billing_state\([\s\S]*?\n\$\$;/.exec(
@@ -141,7 +143,7 @@ it(`the sweep and the claim cost at most ${LIMIT} times what they cost before, o
     region: `billing_notices_claim_region('eu', ${BIG})`,
   };
   const measure = (held: boolean) =>
-    rolledBack(async (c) => {
+    storedFor(async (c) => {
       // Of those that pay one in twenty is cancelled. `held`: the day of the release, when each one that is
       // over still has to be told.
       const worlds = Array.from({ length: WORKSPACES }, (_, n) => {
@@ -168,13 +170,13 @@ it(`the sweep and the claim cost at most ${LIMIT} times what they cost before, o
         const rows = { before: 0, after: 0 };
         const took = await compare(held ? ROUNDS_TOLD : ROUNDS, async (body) => {
           const schema = body === 'before' ? 'ended_cost' : 'platform_api';
-          await c.query('savepoint round');
-          const start = performance.now();
-          const [row] = await c.query(`select count(*)::int as n from ${schema}.${call}`);
-          const ms = performance.now() - start;
-          rows[body] = Number(row?.n);
-          await c.query('rollback to savepoint round');
-          return ms;
+          return undone(c, async () => {
+            const start = performance.now();
+            const [row] = await c.query(`select count(*)::int as n from ${schema}.${call}`);
+            const ms = performance.now() - start;
+            rows[body] = Number(row?.n);
+            return ms;
+          });
         });
         return {
           ms: [took.before, took.after].map((ms) => Math.round(ms * 10) / 10),

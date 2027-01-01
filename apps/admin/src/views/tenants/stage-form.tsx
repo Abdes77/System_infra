@@ -29,6 +29,7 @@ import { useSameStaff } from '../same-staff';
 import {
   type Billing,
   DAY_MS,
+  lockDay,
   type StageChange,
   stageToAsk,
   toLocal,
@@ -69,13 +70,17 @@ const version = (billing: Billing): string =>
     billing.graceUntil,
     billing.shutUntil,
     billing.pastDueSince,
+    billing.subscription?.ended,
+    billing.subscription?.ownUntil,
+    billing.subscription?.held,
   ]);
 
 /** The exact new lock date for "Days to add", to the millisecond; null where there is none. */
 function extended(billing: Billing, days: string): string | null {
   const read = wholeNumber(days.trim());
-  if (typeof read !== 'number' || !billing.lockAt) return null;
-  const at = new Date(Date.parse(billing.lockAt) + read * DAY_MS);
+  const from = lockDay(billing);
+  if (typeof read !== 'number' || !from) return null;
+  const at = new Date(Date.parse(from) + read * DAY_MS);
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 
@@ -228,8 +233,8 @@ export function StageForm({
     const last = unsure.current;
     const arrived = last !== null && isOurs(now, last.change, last.reason);
     unsure.current = null;
-    if (arrived && merged.extend.trim() !== '') {
-      // These days are in the new lock date already: they are not added a second time.
+    if (merged.extend.trim() !== '' && (arrived || !lockDay(now.billing))) {
+      // These days are in the new lock date already, or there is none to add them to any more.
       merged.extend = '';
       merged.graceUntil = next.graceUntil;
     } else if (merged.extend.trim() !== '') {
@@ -380,11 +385,24 @@ export function StageForm({
     setValues((last) => ({ ...last, ...patch }));
     setIssues(NO_ISSUES);
   };
+  /**
+   * Of a subscription that is over or set to end: the two fixed dates can only end access later. Of one
+   * that waits for its notice (`held`) they do the opposite: a date ends the waiting.
+   */
+  const subscription = opened.billing.subscription;
+  const endNote = subscription?.held
+    ? t('billingTab.heldEnd')
+    : subscription?.ownUntil
+      ? t('billingTab.laterEnd', { date: when(subscription.ownUntil) })
+      : undefined;
+  const lockAt = lockDay(opened.billing);
   const input = (field: TextField, label: string, help: string, date: boolean) => (
     <Field
       id={`stage-${field}`}
       label={label}
-      help={[newestOf(field), movesWith(field), help].filter(Boolean).join(' ')}
+      help={[newestOf(field), movesWith(field), date ? endNote : undefined, help]
+        .filter(Boolean)
+        .join(' ')}
       error={errorOf(field)}
     >
       {(control) => (
@@ -496,17 +514,17 @@ export function StageForm({
         )}
         {input('graceDays', t('billingTab.graceDaysInput'), t('billingTab.daysHelp'), false)}
         {input('shutDays', t('billingTab.shutDaysInput'), t('billingTab.daysHelp'), false)}
-        {opened.billing.lockAt ? (
+        {lockAt ? (
           <Field
             id="stage-extend"
             label={t('billingTab.extendBy')}
             help={
               target
                 ? t('billingTab.extendTo', {
-                    from: when(opened.billing.lockAt),
+                    from: when(lockAt),
                     to: when(target),
                   })
-                : t('billingTab.extendHelp', { from: when(opened.billing.lockAt) })
+                : t('billingTab.extendHelp', { from: when(lockAt) })
             }
             error={errorOf('extend')}
           >

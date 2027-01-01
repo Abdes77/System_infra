@@ -13,6 +13,7 @@ import {
 } from '@erp/blocks';
 import type { ResolvedRecordType } from '@erp/config';
 import { type Expr, evaluate } from '@erp/records/expr';
+import { childNodes } from './children.ts';
 
 export interface PrintWalk {
   registry: BlockRegistry;
@@ -44,19 +45,6 @@ function resolveNode(
   } catch {
     return null;
   }
-}
-
-/**
- * The children and slots of a node, in order, without the tabs a block `tabs` does not offer: those
- * that name a feature the tenant lacks (as `offeredNodes` of `packages/print/src/walk.ts`).
- */
-function childNodes(node: BlockNode, features: readonly string[]): BlockNode[] {
-  const tabs = (node.settings as { tabs?: unknown } | undefined)?.tabs;
-  const off = (node.type === 'tabs' && Array.isArray(tabs) ? tabs : [])
-    .filter((tab) => tab?.feature && !features.includes(tab.feature))
-    .map((tab) => tab.id);
-  const slots = Object.entries(node.slots ?? {}).filter(([name]) => !off.includes(name));
-  return [...(node.children ?? []), ...slots.flatMap(([, nodes]) => nodes)];
 }
 
 /** What a print can load: records. */
