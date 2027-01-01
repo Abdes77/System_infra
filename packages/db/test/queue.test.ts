@@ -161,29 +161,6 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     expect((await jobRow(scratch.schema, id as string))?.state).toBe('completed');
   });
 
-  it('jobs made within one millisecond are fetched in the order of their events', async () => {
-    // Two of each of eight tenants (a tenant has two places), the newer event's job first in the table.
-    const refs = Array.from({ length: 16 }, () => newId());
-    const tenantIds = Array.from({ length: 8 }, () => randomUUID());
-    for (const [i, ref] of [...refs.entries()].reverse()) {
-      await queue.send('interactive', data({ tenantId: tenantIds[i % 8] as string, ref }));
-    }
-    await withConn('migrator', 'tenant', async (c) => {
-      await c.query(
-        `update ${scratch.schema}.job
-            set created_on = date_trunc('milliseconds', now())
-                  + array_position($2::text[], data ->> 'ref') * interval '1 microsecond'
-          where data ->> 'tenantId' = any($1::text[])`,
-        [tenantIds, refs],
-      );
-      // As autovacuum does at a moment of its own: the plan of the claim is then another one.
-      await c.query(`analyze ${scratch.schema}.job`);
-    });
-    const jobs = await queue.fetch('interactive', { batchSize: 50, tenantIds });
-    for (const job of jobs) await queue.complete('interactive', job.id);
-    expect(jobs.map((job) => (job.data as QueueJobData).ref)).toEqual(refs);
-  });
-
   it('the same key sent twice queues once, also while the job runs; another n is another key', async () => {
     const d = data();
     expect(jobKey(d)).toBe(`test.queue:${d.ref}#0`);
@@ -293,6 +270,29 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     const jobs = await queue.fetch('bulk', { batchSize: 10 });
     for (const j of jobs) await queue.complete('bulk', j.id);
     expect(jobs.map((j) => sent.indexOf(j.id))).toEqual([5, 4, 3, 2, 1, 0]);
+  });
+
+  // Two sends can fall into one millisecond, and a `Date` tells no finer: then the events say the order.
+  it('jobs of one millisecond come in the order of their events', async () => {
+    const sent: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      sent.push((await queue.send('bulk', data({ ref: newId() }))) as string);
+    }
+    await withConn('dispatch', 'tenant', async (c) => {
+      // Written again, the last one first, so that the rows are stored the other way round.
+      for (const [i, id] of [...sent.entries()].reverse()) {
+        await c.query(
+          `update ${scratch.schema}.job
+              set created_on = date_trunc('second', now()) + make_interval(secs => $2::int / 1000000.0)
+            where id = $1::uuid`,
+          [id, i],
+        );
+      }
+    });
+    const jobs = await queue.fetch('bulk', { batchSize: 10 });
+    for (const j of jobs) await queue.complete('bulk', j.id);
+    expect(new Set(jobs.map((j) => j.createdOn.getTime())).size).toBe(1);
+    expect(jobs.map((j) => sent.indexOf(j.id))).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   // `webhooks` too (T09E): a workspace that floods it holds one place, the next goes to another.

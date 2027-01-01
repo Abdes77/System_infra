@@ -222,8 +222,7 @@ describe('the names a workflow offers', () => {
     const email = { id: STEP_2, type: 'email', to: [], subject: { en: 'S' }, body: { en: 'B' } };
     const { host } = await open([made, email as unknown as Step]);
     await drawer(host, last, false);
-    // The form of a step is loaded when it is first opened.
-    const insert = () => dialog()?.querySelector<HTMLElement>('[data-slot="insert-value"]');
+    const insert = () => dialog()?.querySelector<HTMLElement>('[data-slot="insert-value"]') ?? null;
     await press(await appears(insert, 'no "Insert a value"'), 'Enter');
     const items = await appears(() => {
       const all = [...document.body.querySelectorAll('[role="menuitem"] code')];

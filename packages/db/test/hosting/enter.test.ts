@@ -521,7 +521,11 @@ describe('the lazy row and hosting.set_state', () => {
   it('tenant_fn.purge_tenant leaves the hosting row: a moved row outlives the purge of the old copy', async () => {
     const tenant = newTenantId();
     await setState(tenant, 'moved', ELSEWHERE);
-    await on('admin').unsafe('select tenant_fn.purge_tenant($1::uuid)', [tenant]);
+    // The owner, as a move's own tools: the admin role empties only what a deletion closed.
+    await expect(
+      on('admin').unsafe('select tenant_fn.purge_tenant($1::uuid)', [tenant]),
+    ).rejects.toMatchObject({ code: 'P0001', message: 'not_closed_for_deletion' });
+    await on('migrator').unsafe('select tenant_fn.purge_tenant($1::uuid)', [tenant]);
     expect(await rowOf(tenant)).toMatchObject({ state: 'moved', moved_to: ELSEWHERE });
     await setOwn(OWN);
     expect(await enter('client', tenant, OWN, 'write')).toBe(`TENANT_MOVED (${ELSEWHERE})`);

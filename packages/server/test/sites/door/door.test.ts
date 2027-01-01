@@ -189,7 +189,7 @@ describe('confirm', () => {
     const good = ticketOf(site, rule, s.deps);
     const unusable: Sending[] = [
       { ticket: ticketOf(site, rule, s.deps, 24 * 60 * 60 * 1000 + 1) },
-      { ticket: `${good.slice(0, -2)}xx` },
+      { ticket: `${good.slice(0, -2)}${/x.$/.test(good) ? 'yy' : 'xx'}` },
       { ticket: ticketOf(newSite(), rule, s.deps) },
       { ticket: ticketOf({ ...site, siteId: newId() }, rule, s.deps) },
       {

@@ -402,9 +402,9 @@ describe('creditAmounts', () => {
     const discount = row('S', '12', -40_000, -4_800);
     const original = [same(goods), same(discount)];
     expect(creditAmounts({ original, earlier: [], credit: [goods] })).toEqual(exceeds);
-    // Exactly the total passes, a cent more does not.
-    const exact = row('S', '25', 64_160, 16_040);
-    expect(creditAmounts({ original, earlier: [], credit: [exact] })).toMatchObject({ ok: true });
+    // A cent less than the total passes, a cent more does not.
+    const below = row('S', '25', 64_159, 16_040);
+    expect(creditAmounts({ original, earlier: [], credit: [below] })).toMatchObject({ ok: true });
     const above = row('S', '25', 64_161, 16_040);
     expect(creditAmounts({ original, earlier: [], credit: [above] })).toEqual(exceeds);
     // Several credits count together, and the rest with the discount still completes the invoice.
@@ -424,6 +424,89 @@ describe('creditAmounts', () => {
       ok: true,
       complete: true,
     });
+  });
+
+  it('refuses the credit that gives back all the money and leaves VAT of a row uncredited', () => {
+    const uncredited = {
+      ok: false,
+      issues: [{ category: null, rate: null, code: 'vat_uncredited' }],
+    };
+    // The goods, 200.00 and 50.00 VAT, less a discount of 100.00 without VAT: 150.00.
+    const goods = row('S', '25', 20_000, 5_000);
+    const discount = row('Z', '0', -10_000, 0);
+    const original = [same(goods), same(discount)];
+    const most = row('S', '25', 12_000, 3_000);
+    expect(creditAmounts({ original, earlier: [], credit: [most] })).toEqual(uncredited);
+    // In two parts as well; the rest with the discount closes it, and no VAT is left.
+    const earlier = [same(row('S', '25', 8_000, 2_000))];
+    expect(creditAmounts({ original, earlier, credit: [row('S', '25', 4_000, 1_000)] })).toEqual(
+      uncredited,
+    );
+    expect(
+      creditAmounts({ original, earlier, credit: [row('S', '25', 12_000, 3_000), discount] }),
+    ).toMatchObject({ ok: true, complete: true });
+    // VAT left of two rows that cancel each other out is left all the same.
+    const two = [
+      same(row('S', '25', 10_000, 2_500)),
+      same(row('S', '10', 5_000, 500)),
+      same(row('S', '20', -2_500, -500)),
+      same(row('Z', '0', -2_500, 0)),
+    ];
+    expect(
+      creditAmounts({ original: two, earlier: [], credit: [row('S', '25', 10_000, 2_500)] }),
+    ).toEqual(uncredited);
+    // Without VAT on what is left there is none to credit.
+    const free = [same(row('Z', '0', 20_000, 0)), same(row('E', '0', -10_000, 0))];
+    expect(
+      creditAmounts({ original: free, earlier: [], credit: [row('Z', '0', 10_000, 0)] }),
+    ).toMatchObject({ ok: true, complete: false });
+  });
+
+  it('whatever was credited before, all that is left can be credited together', () => {
+    const next = generator(1507);
+    let refused = 0;
+    for (let n = 0; n < 400; n += 1) {
+      const specs: Spec[] = [
+        { net: next(200, 400), category: 'S', rate: '25' },
+        { net: next(0, 1) * next(1, 100), category: 'S', rate: '12' },
+        { net: -next(1, 190), category: 'S', rate: ['0', '6'][next(0, 1)] as string },
+      ].filter(({ net }) => net !== 0) as Spec[];
+      const original = document(specs).rows.map((r) => same(r as never));
+      const earlier: CreditedRow[] = [];
+      const left = new Map(original.map((r) => [r.rate, r.taxable]));
+      const credit = (parts: Spec[]) => {
+        const answer = creditAmounts({ original, earlier, credit: document(parts).rows });
+        if (!answer.ok) return answer;
+        for (const r of answer.rows) {
+          earlier.push(same(r as never));
+          left.set(r.rate, (left.get(r.rate) as number) - r.taxable);
+        }
+        return answer;
+      };
+      const rest = (): Spec[] =>
+        [...left].flatMap(([rate, net]) => (net === 0 ? [] : [{ net, category: 'S', rate }]));
+      let open = true;
+      for (let k = 0; k < 60 && open; k += 1) {
+        const of = next(0, 2) === 0 ? '12' : '25';
+        const most = left.get(of) ?? 0;
+        if (most <= 0) continue;
+        const answer = credit([{ net: next(1, Math.min(most, 40)), category: 'S', rate: of }]);
+        if (!answer.ok && answer.issues[0]?.code === 'vat_uncredited') refused += 1;
+        const sumOf = (rows: readonly CreditedRow[]) =>
+          rows.reduce((total, r) => total + r.taxable + r.tax, 0);
+        open = sumOf(earlier) !== sumOf(original);
+      }
+      if (rest().length > 0 && open) {
+        expect(credit(rest())).toMatchObject({ ok: true, complete: true });
+      }
+      // What closed the invoice left no VAT of any rate.
+      for (const r of original) {
+        const mine = earlier.filter((e) => e.rate === r.rate);
+        expect(mine.reduce((total, e) => total + e.tax, 0)).toBe(r.tax);
+      }
+    }
+    // The rule was met on the way, or this shows nothing.
+    expect(refused).toBeGreaterThan(20);
   });
 
   it('takes no more tax than remains from a part of a negative row', () => {

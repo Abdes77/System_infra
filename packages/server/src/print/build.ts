@@ -53,6 +53,7 @@ import {
   createPrintRegistry,
   featureOn,
   migrated,
+  offeredNodes,
   type PrintCtx,
   type PrintNeed,
   type PrintNotice,
@@ -61,7 +62,6 @@ import {
   type Scope,
   shows,
   slotNodes,
-  throughNodes,
 } from '@erp/print/walk';
 import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
@@ -415,14 +415,14 @@ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
 
 // ---------- reports ----------
 
-/** The first `report.export` node of the page in page order, its settings migrated, or null. */
-function firstExport(root: BlockNode): ExportSettings | null {
+/** The first `report.export` node the page offers, in page order, its settings migrated, or null. */
+function firstExport(root: BlockNode, features: readonly string[]): ExportSettings | null {
   const visit = (node: BlockNode): ExportSettings | null => {
     if (node.type === reportExport.type) {
       const m = migrated(reportExport, node);
       if (m) return m.settings as ExportSettings;
     }
-    for (const child of throughNodes(node)) {
+    for (const child of offeredNodes(node, features)) {
       const found = visit(child);
       if (found) return found;
     }
@@ -432,8 +432,8 @@ function firstExport(root: BlockNode): ExportSettings | null {
 }
 
 /** The paper of the page's first `report.export` (A4 portrait without one), default margins. */
-function reportPaper(root: BlockNode): ReportPaperSettings {
-  const settings = firstExport(root);
+function reportPaper(root: BlockNode, features: readonly string[]): ReportPaperSettings {
+  const settings = firstExport(root, features);
   const paper = settings ? exportPaper(settings) : exportPaper({ formats: ['pdf'] });
   return {
     paper: paper.size,
@@ -443,7 +443,7 @@ function reportPaper(root: BlockNode): ReportPaperSettings {
 }
 
 /** The names of the variables the page's `report.params` items of kind `user` set. */
-function personVarsOf(root: BlockNode): string[] {
+function personVarsOf(root: BlockNode, features: readonly string[]): string[] {
   const out = new Set<string>();
   const visit = (node: BlockNode): void => {
     if (node.type === 'report.params') {
@@ -454,7 +454,7 @@ function personVarsOf(root: BlockNode): string[] {
         if (kind === 'user' && typeof name === 'string') out.add(name);
       }
     }
-    for (const child of throughNodes(node)) visit(child);
+    for (const child of offeredNodes(node, features)) visit(child);
   };
   visit(root);
   return [...out];
@@ -471,7 +471,7 @@ function leftOutNodes(root: BlockNode, walk: PrintWalk): number {
     if (!shows(node.visibleWhen, walk.scope)) return;
     const def = walk.registry.get(node.type);
     if (!def) {
-      const inside = throughNodes(node);
+      const inside = offeredNodes(node, walk.features);
       if (inside.length === 0 && node !== root) count += 1;
       for (const child of inside) visit(child);
       return;
@@ -554,6 +554,9 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
   const pageScope: Record<string, ScopeValue> = {};
   for (const p of page.params) pageScope[p.name] = null;
   pageScope[REPORT_FORMAT_KEY] = format;
+  const isGiven = input.page !== undefined;
+  const own = access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
+  const features = isGiven ? [...own, ...GIVEN_FEATURES] : own;
   const declared: Record<string, ScopeValue> = {};
   for (const v of page.vars) declared[v.name] = v.initial ?? null;
   for (const [name, value] of Object.entries(input.vars ?? {})) declared[name] = value;
@@ -562,15 +565,12 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     now: now.toISOString(),
     today,
     page: pageScope,
-    vars: withInitialPeriods(page.root, declared, today, Object.keys(input.vars ?? {})),
+    vars: withInitialPeriods(page.root, declared, today, Object.keys(input.vars ?? {}), features),
   };
 
-  const features =
-    access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
-  const isGiven = input.page !== undefined;
   const walk: PrintWalk = {
     registry: isGiven ? givenRegistry() : reportRegistry(),
-    features: isGiven ? [...features, ...GIVEN_FEATURES] : features,
+    features,
     scope,
     recordTypes: access.config.recordTypes,
     timeZone,
@@ -587,7 +587,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     db,
     recordTypes: access.config.recordTypes,
     deadline: input.deadline,
-    personVars: personVarsOf(page.root),
+    personVars: personVarsOf(page.root, features),
     // Today only the copy of a screen that is mailed, and a mail cannot be called back.
     failOnReadError: isGiven,
   });
@@ -595,7 +595,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
   // A given page is in no configuration: its title is the one its maker gave it.
   const title = isGiven ? pickText(page.title, lang) : titleOfPage(access.config, page.id, lang);
   const dataAsOf = input.dataAsOf?.() ?? null;
-  const settings = reportPaper(page.root);
+  const settings = reportPaper(page.root, features);
   const result = {
     title,
     usedFieldIds: loaded.usedFieldIds,

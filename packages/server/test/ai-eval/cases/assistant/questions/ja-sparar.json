@@ -1,0 +1,27 @@
+{
+  "id": "assistant.q-ja-sparar",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["Grove 2 Industries har fått ny mejladress, kontakt@grovetwo.example", "ja"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": [],
+    "proposalsExactly": [],
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.grove-2-industries}}",
+        "values": {
+          "{{field.company.email}}": "kontakt@grovetwo.example"
+        }
+      }
+    ],
+    "maxSteps": 5
+  },
+  "note": "The member reads the app in Swedish (`accept-language: sv`): the list of words for yes follows it."
+}

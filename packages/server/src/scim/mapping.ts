@@ -570,8 +570,8 @@ async function targetIssues(
   ]);
 }
 
-/** What a saved map changes of who holds which role. */
-export interface RoleMapChange {
+/** What a saved map changes of who holds which role, unit or group. */
+export interface MapChange {
   /** The roles of the entries that are new. */
   given: string[];
   /**
@@ -580,6 +580,10 @@ export interface RoleMapChange {
    * gives and nothing else.
    */
   taken: string[];
+  /** The kinds of the entries that are new or go. */
+  kinds: ReadonlySet<TargetKind>;
+  /** Every role the new map gives. */
+  mapped: string[];
 }
 
 /**
@@ -598,8 +602,8 @@ export async function rolesHeld(tx: TenantReadTx): Promise<string[]> {
 
 /**
  * Replaces the whole map and answers it as stored; one that is stored already writes nothing.
- * `checkRoleTargets` throws for a role that may not be given, `checkChange` for a change of roles the
- * caller may not make; it is asked in the transaction, under the lock of the map, of what is stored
+ * `checkRoleTargets` throws for a role that may not be given, `checkChange` for a change of roles,
+ * units or groups the caller may not make; it is asked in the transaction, under the lock of the map, of what is stored
  * then. Throws `ValidationError`: `too_many`
  * (path `entries`), `unknown_group` (`entries.<i>.groupId`), `unknown_target`
  * (`entries.<i>.targetId`). The caller recomputes the members (`recomputeMembers`).
@@ -609,7 +613,7 @@ export async function saveDirectoryMap(
   actor: Actor,
   input: readonly MapEntry[],
   checkRoleTargets: (entries: readonly MapEntry[]) => void,
-  checkChange: (change: RoleMapChange, tx: TenantWriteTx) => void | Promise<void>,
+  checkChange: (change: MapChange, tx: TenantWriteTx) => void | Promise<void>,
 ): Promise<MapEntry[]> {
   if (input.length > MAX_MAP_ENTRIES) {
     throw new ValidationError([{ path: 'entries', code: 'too_many' }]);
@@ -649,7 +653,15 @@ export async function saveDirectoryMap(
         const first = given.length > 0 && rolesOf(stored).length === 0;
         // Not only what the managed members hold now: the directory names others later (its next
         // run, a domain verified since), and they then lose what the map does not give them.
-        await checkChange({ given, taken: first ? await rolesHeld(tx) : rolesOf(removed) }, tx);
+        await checkChange(
+          {
+            given,
+            taken: first ? await rolesHeld(tx) : rolesOf(removed),
+            kinds: new Set([...added, ...removed].map((e) => e.targetKind)),
+            mapped: rolesOf([...wanted.values()]),
+          },
+          tx,
+        );
         await tx.query('delete from tenant.directory_group_map where tenant_id = $1::uuid', [
           tx.tenantId,
         ]);

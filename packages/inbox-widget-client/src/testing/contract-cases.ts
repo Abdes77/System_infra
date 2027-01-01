@@ -54,6 +54,8 @@ export interface ContractTarget {
   closeConversation(messageId: string): Promise<void>;
   /** How many sessions the server has made so far. */
   sessions(): Promise<number>;
+  /** False: the company's chat takes nobody for now. True: it does again. */
+  setOpen(open: boolean): Promise<void>;
 }
 
 export interface ContractCase {
@@ -312,6 +314,14 @@ async function refused(response: Response, what: string): Promise<string> {
   }
   equal(code, 'UNAUTHENTICATED', `the code of ${what}`);
   return body;
+}
+
+/** A chat that takes nobody for now: readable, so that the page can say so. */
+async function shut(response: Response, origin: string, what: string): Promise<void> {
+  equal(response.status, 403, `the status of ${what}`);
+  readable(response, origin);
+  const body = (await response.json()) as { json?: { code?: unknown } };
+  equal(body.json?.code, 'FORBIDDEN', `the code of ${what}`);
 }
 
 /** The service's own `429`: readable, with a wait in whole seconds from 1 to `max`. */
@@ -932,6 +942,38 @@ async function closedCase(t: ContractTarget): Promise<void> {
   equal((await list(t, resumed.token)).ids, [next], 'the list after the resume');
 }
 
+async function shutCase(t: ContractTarget): Promise<void> {
+  const s = await session(t);
+  const first = await stored(t, s.token, 'before it was closed');
+  const before = await t.sessions();
+  const { token } = s;
+  const upload = { name: 'a.txt', size: 1, type: 'text/plain', sha256: 'a'.repeat(64) };
+  await t.setOpen(false);
+  try {
+    const calls: [string, Call][] = [
+      ['a start', { body: { key: t.key } }],
+      ['a resume', { body: { key: t.key, token } }],
+      ['a message', { path: MESSAGES_PATH, token, body: { text: 'is anybody there?' } }],
+      ['an upload start', { path: MESSAGES_PATH, token, body: { uploadStart: upload } }],
+      ['a list', { method: 'GET', path: listPath(''), token }],
+    ];
+    for (const [what, call] of calls) await shut(await send(t, call), t.site, what);
+    // Who was refused before is refused as before, and is not told that the chat is closed.
+    const key = { body: { key: t.key } };
+    await refused(await send(t, { ...key, origin: t.strangerSite }), 'a start from elsewhere');
+    await refused(await send(t, { body: { key: `wpk_${'x'.repeat(24)}` } }), 'an unknown key');
+    const list: Call = { method: 'GET', path: listPath('') };
+    await refused(await send(t, { ...list, token: `${token}x` }), 'a list with a forged token');
+    await refused(await send(t, { ...list, token, origin: t.otherSite }), 'a list from elsewhere');
+    equal(await t.sessions(), before, 'the number of sessions while it was closed');
+  } finally {
+    await t.setOpen(true);
+  }
+  const resumed = await session(t, { token });
+  equal(resumed.resumed, true, 'resumed once it is open again');
+  equal((await list(t, resumed.token)).ids, [first], 'the list once it is open again');
+}
+
 async function lookCase(t: ContractTarget): Promise<void> {
   const s = await session(t);
   const first = await stored(t, s.token, 'before the cursor');
@@ -1115,4 +1157,5 @@ export const CONTRACT_CASES: readonly ContractCase[] = [
   contract('W21', 'an upload start and its PUT', uploadCase),
   contract('W22', 'a fourth unfinished upload', fourthUploadCase),
   contract('W23', 'a file is sent once', sentFileCase),
+  contract('W24', 'a chat that is closed for now', shutCase),
 ];

@@ -6,6 +6,7 @@
 // (`rollbackFeatureIssues`). The draft and its edits stand in `builder.ts`.
 import {
   addedTypeIds,
+  arrivingRoleIds,
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
@@ -19,6 +20,7 @@ import {
   type PastStack,
   type PublishCheck,
   type PublishCheckInput,
+  type PublishCheckTx,
   publish,
   rollback,
 } from '@erp/config/server';
@@ -41,6 +43,7 @@ import { impl } from './base.ts';
 import { mapped } from './builder.ts';
 import {
   fieldsAdded,
+  fieldsCascading,
   fieldsFilled,
   fieldsShown,
   formulaPublishIssues,
@@ -74,6 +77,36 @@ function managersOf(effective: EffectiveConfig): string[] {
 const memberRolesOf = (side: EffectiveConfig): string[] =>
   side.objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : []));
 
+/**
+ * Those of `roleIds` that somebody has already: assignments, and whatever else names a role, stay
+ * when the role goes, so a role published under such an id reaches them at once. A member, a portal
+ * user, an API key, a webhook endpoint, the default roles of a sign-on connection and the map of
+ * the directory's groups; who hands a role to any of these needs `manageMembers`.
+ */
+export async function rolesStillHeld(
+  tx: PublishCheckTx,
+  roleIds: readonly string[],
+): Promise<Set<string>> {
+  const rows = await tx.query<{ id: string }>(
+    `select r.id::text as id from unnest($2::text[]::uuid[]) as r(id)
+      where exists (select 1 from tenant.user_roles u
+                     where u.tenant_id = $1::uuid and u.role_id = r.id)
+         or exists (select 1 from tenant.portal_users p
+                     where p.tenant_id = $1::uuid and r.id = any(p.role_ids))
+         or exists (select 1 from tenant.api_keys k
+                     where k.tenant_id = $1::uuid and k.role_id = r.id and k.status = 'active')
+         or exists (select 1 from tenant.webhook_endpoints w
+                     where w.tenant_id = $1::uuid and w.role_id = r.id)
+         or exists (select 1 from tenant.sso_connections c
+                     where c.tenant_id = $1::uuid and r.id = any(c.default_role_ids))
+         or exists (select 1 from tenant.directory_group_map m
+                     where m.tenant_id = $1::uuid and m.target_kind = 'role'
+                       and m.target_id = r.id)`,
+    [tx.tenantId, roleIds],
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
 /** The members of a configuration that say what a field is and who sees it. */
 const fieldsAndRoles = (side: EffectiveConfig): string =>
   JSON.stringify(
@@ -83,15 +116,18 @@ const fieldsAndRoles = (side: EffectiveConfig): string =>
 /**
  * What a write does to the fields hidden from its publisher: none of them may be one they see once
  * it is live (`fieldsShown`), and what fills such a field, or answers for its values, stays as it
- * is (`fieldsFilled`).
+ * is (`fieldsFilled`). And no link may come to delete records along that the publisher may not
+ * delete (`fieldsCascading`).
  */
 async function hiddenFieldIssues(
-  input: Pick<PublishCheckInput, 'inTransaction' | 'lastFields'> & {
+  input: Pick<PublishCheckInput, 'inTransaction' | 'lastFields' | 'neverHeld'> & {
     stacks: { before: ConfigStack; after: ConfigStack };
     was: EffectiveConfig;
     now: EffectiveConfig;
     userId: string | null;
     heldRoleIds: readonly string[];
+    /** Whether the publisher may edit record types (`config.edit.data`). */
+    maker: boolean;
     /** The paths refused already. */
     refused: ReadonlySet<string>;
   },
@@ -188,7 +224,30 @@ async function hiddenFieldIssues(
     if (ownTypeIds.size > 0) filled = fieldsFilled({ ...filling, ownTypeIds });
   }
   const said = new Set([...input.refused, ...opened.map((i) => i.path)]);
-  return [...opened, ...filled.filter((i) => !said.has(i.path))];
+  const issues = [...opened, ...filled.filter((i) => !said.has(i.path))];
+  for (const { path } of issues) said.add(path);
+
+  // A link that deletes along, on a type of which the publisher may not delete every record.
+  const along = fieldsCascading({ prev, next, policy: filling.policy, below: filling.below });
+  const cascading = along.filter(({ issue }) => !said.has(issue.path));
+  if (cascading.length === 0) return issues;
+  // A type that holds nothing of anybody else: one this write creates, by who may edit record types
+  // (as `roleDelegationIssues` counts it), or one that no role works with once it is live.
+  const mayAdd = input.maker ? addedTypeIds(was, now) : [];
+  const fresh = new Set(mayAdd.length > 0 ? await input.neverHeld(mayAdd) : []);
+  const unused = (id: string) =>
+    next.types.some((t) => t.id === id && t.storage === 'json') &&
+    !memberRolesOf(now).some((r) => worksIn(rightsOf(now, [r])(next), id));
+  const asked = [...new Set(cascading.map((c) => c.typeId))].filter(
+    (id) => fresh.has(id) || unused(id),
+  );
+  const own = new Set(asked);
+  if (userId === null) own.clear();
+  else if (asked.length > 0) {
+    const others = await input.inTransaction((tx) => typesWrittenByOthers(tx, asked, userId));
+    for (const id of others) own.delete(id);
+  }
+  return [...issues, ...cascading.filter((c) => !own.has(c.typeId)).map((c) => c.issue)];
 }
 
 /**
@@ -214,7 +273,10 @@ async function hiddenFieldIssues(
  * condition or a rule the write changes may not read what is hidden from that member.
  * Fields (`fieldsShown`), for the same people: no field that was hidden from that member may be
  * one they see once the write is live, whatever of the write opens it; and the write may not
- * change what fills such a field or what answers for its values (`fieldsFilled`).
+ * change what fills such a field or what answers for its values (`fieldsFilled`), nor make a link
+ * delete records along that they may not delete themselves (`fieldsCascading`).
+ * Roles under an id that somebody still has (`rolesStillHeld`), for the same people: a role that
+ * was not live reaches them with the write, so it needs `manageMembers`, as handing it out does.
  * Then, given `memberIds` (reads the tenant's current members, called only when a role loses
  * `manageMembers`, before the lock; the staff API gives none), `last_admin`: under the per-tenant
  * lock of role assignments, when a member held a live role granting `manageMembers` before and
@@ -261,6 +323,12 @@ export function publishCheck(
     // The staff API (staff without a user) is no tenant principal: its rights are not checked
     // (design 2.13), only the reused ids and the features below.
     if (userId !== null || !staff) {
+      const arriving = arrivingRoleIds(was, now);
+      const stillHeld =
+        arriving.length === 0
+          ? new Set<string>()
+          : await inTransaction((tx) => rolesStillHeld(tx, arriving));
+      const unheldRoleIds = arriving.filter((id) => !stillHeld.has(id));
       const judged = (newTypeIds?: readonly string[]): ValidationIssue[] => [
         ...formulaPublishIssues({
           holder,
@@ -270,7 +338,13 @@ export function publishCheck(
           now,
           ...(newTypeIds === undefined ? {} : { newTypeIds }),
         }),
-        ...roleDelegationIssues({ before: was, after: now, heldRoleIds, newTypeIds }),
+        ...roleDelegationIssues({
+          before: was,
+          after: now,
+          heldRoleIds,
+          newTypeIds,
+          unheldRoleIds,
+        }),
       ];
       let exceeding = judged();
       // A record type this write creates had no role on it and holds no record of anyone else:
@@ -286,6 +360,19 @@ export function publishCheck(
         const newTypeIds = fresh.filter((id) => !others.has(id));
         exceeding = judged(newTypeIds);
       }
+      if (!holder.grants.manageMembers) {
+        const said = new Set(exceeding.map((i) => i.path));
+        exceeding.push(
+          ...[...stillHeld]
+            .map((id) => ({
+              path: `objects.${id}`,
+              code: 'exceeds_own_rights',
+              message: 'role_still_held',
+            }))
+            .filter((i) => !said.has(i.path))
+            .sort((a, b) => (a.path < b.path ? -1 : 1)),
+        );
+      }
       exceeding.push(
         ...(await hiddenFieldIssues({
           stacks: { before, after },
@@ -293,6 +380,8 @@ export function publishCheck(
           now,
           userId,
           heldRoleIds: heldRoleIds ?? [],
+          maker: holder.grants['config.edit.data'] === true,
+          neverHeld,
           refused: new Set(exceeding.map((i) => i.path)),
           inTransaction,
           lastFields,

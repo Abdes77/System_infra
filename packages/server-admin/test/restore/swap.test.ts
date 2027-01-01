@@ -134,7 +134,8 @@ const byKind = (kind: TenantTableInfo['restore']) =>
     .map(([name]) => name)
     .sort();
 const RESTORE_TABLES = byKind('restore');
-const KEEP_TABLES = byKind('keep');
+/** Never touched by a run: the kept tables, and the assistant's turns (`transient`, TAS1). */
+const LIVE_TABLES = [...byKind('keep'), 'assistant_turns'];
 /** Swapped as the restore tables once the check phase found them unchanged (design 2.4). */
 const GUARD_TABLES = byKind('guard');
 /** Guard tables the swap compares and never writes (`tenant_fn.rule_of_restore`, 3811). */
@@ -493,7 +494,7 @@ beforeAll(async () => {
   // rows in a transaction of its own, the tenants side by side).
   await Promise.all(
     [a, b, r, t, q, u, v].map((tenant) =>
-      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...LIVE_TABLES]),
     ),
   );
   // A: a record, two counters, a configuration with an open draft, a mail event before the point.
@@ -545,7 +546,7 @@ beforeAll(async () => {
   // After the capture: another row in every restore and kept table of every tenant.
   await Promise.all(
     [a, b, r, t, q, u, v].map((tenant) =>
-      fillTables(tenant.tenantId, [...FILL_RESTORE, ...KEEP_TABLES]),
+      fillTables(tenant.tenantId, [...FILL_RESTORE, ...LIVE_TABLES]),
     ),
   );
   // A since: R1 removed, R2 added; counters moved; the configuration upgraded to version 2 and
@@ -683,7 +684,7 @@ describe('A real run of A', () => {
       const after = await tenantState(a.tenantId);
       for (const [key, row] of keepBefore) {
         const table = key.split('|')[0] as string;
-        if (!KEEP_TABLES.includes(table)) continue;
+        if (!LIVE_TABLES.includes(table)) continue;
         // Events set aside got their `processed_at`, in whichever of the two outbox tables.
         if (table.startsWith('outbox') && ids.some((id) => key.includes(id))) continue;
         // The built-in step `records.totals.rebuild` replaces the rows of this one: checked below.
@@ -692,7 +693,7 @@ describe('A real run of A', () => {
         if (table === 'portal_links') continue;
         expect([key, after.get(key)?.print]).toEqual([key, row.print]);
       }
-      for (const table of KEEP_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
+      for (const table of LIVE_TABLES.filter((x) => !['audit_log', 'outbox'].includes(x))) {
         const rows = [...keepBefore.keys()].filter((k) => k.startsWith(`${table}|`));
         expect([table, rows.length >= 1]).toEqual([table, true]);
       }

@@ -4,8 +4,9 @@
 // for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
 // effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
 // runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
-// `intake.extract` runs the reading itself (`runExtractCase`), asks no database, and its rows carry
-// a `reading` (rows right by half, group and language; speed; used over estimated tokens).
+// `intake.extract` runs the reading itself (`runExtractCase`, then `runPictureCase` for the pictures),
+// asks no database, and its rows carry a `reading` (rows right by half, group and language; speed;
+// used over estimated tokens; the figures of the picture cases apart, under `pictures`).
 import './cli-env.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,6 +19,7 @@ import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
 import { runAdsTextEval } from './ads-text/eval.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
+import { runAssistantEval } from './assistant/eval.ts';
 import {
   type EvalKind,
   intakeMapTables,
@@ -35,6 +37,16 @@ import {
   readCaseDocuments,
   scoreGroups,
 } from './intake-extract-checks.ts';
+import { loadPictureCases, type PictureCase } from './intake-extract-picture-case.ts';
+import {
+  checkPictureCase,
+  layOut,
+  type PictureOutcome,
+  type PictureReading,
+  pictureFigures,
+  truthOf,
+} from './intake-extract-picture-checks.ts';
+import { runPictureCase } from './intake-extract-picture-run.ts';
 import { runExtractCase } from './intake-extract-run.ts';
 import { shareWithin } from './intake-extract-sizes.ts';
 import {
@@ -87,6 +99,8 @@ export interface ReportRow {
   costPerFile?: PerFile['costPerFile'];
   /** Only for `intake.extract`. */
   reading?: ExtractReading;
+  /** Only for `assistant`: its readings (KAS4 to KAS16) live, else the line that there are none. */
+  assistant?: string[];
 }
 
 /** The tables a live run of `intake.map` maps beside its cases, one a file. */
@@ -129,8 +143,25 @@ export interface ExtractReading {
     highest: number;
     shareHalfToTwice: number;
   } | null;
+  /** The picture cases; only when one ran. `target` is the scans and photos of the half `read`. */
+  pictures?: PictureReading;
   note?: string;
 }
+
+/** One run of a picture case; `outcome` is null when the reading threw. */
+export interface PictureCaseRun {
+  case: PictureCase;
+  outcome: PictureOutcome | null;
+}
+
+/** A reading that threw gave no rows: all the rows of its pages are missing. */
+const nothingRead = (c: PictureCase): PictureOutcome =>
+  ({
+    truth: c.made ? layOut(c.made).truth : truthOf(c.document as string),
+    bundle: { tables: [] },
+    places: [],
+    document: { pages: [] },
+  }) as unknown as PictureOutcome;
 
 /** One run of a case of `intake.extract`; `outcome` is null when the reading threw. */
 export interface ExtractRun {
@@ -174,8 +205,15 @@ function marksOf(scores: readonly (Score | undefined)[], documents: ReadonlySet<
   };
 }
 
-/** The `reading` of one row, from the runs of the quality cases. */
-export function buildReading(runs: readonly ExtractRun[], live: boolean): ExtractReading {
+/**
+ * The `reading` of one row, from the runs of the quality cases. The picture runs are kept apart:
+ * they give `pictures` and change nothing else.
+ */
+export function buildReading(
+  runs: readonly ExtractRun[],
+  live: boolean,
+  pictureRuns: readonly PictureCaseRun[] = [],
+): ExtractReading {
   const quality = runs.filter((r) => r.case.kind === 'quality');
   // A reading that threw gave no rows: all of its document's rows are missing.
   const sums = scoreGroups(
@@ -215,6 +253,13 @@ export function buildReading(runs: readonly ExtractRun[], live: boolean): Extrac
     },
     speed: null,
     usedOverEstimate: null,
+    ...(pictureRuns.length === 0
+      ? {}
+      : {
+          pictures: pictureFigures(
+            pictureRuns.map((r) => ({ case: r.case, outcome: r.outcome ?? nothingRead(r.case) })),
+          ),
+        }),
   };
   if (!live) return { ...reading, note: 'stand-in answers, not a quality reading' };
 
@@ -379,16 +424,46 @@ interface Runnable {
     usage: RunRecord['usage'];
     seconds: number;
     extract?: ExtractRun;
+    picture?: PictureCaseRun;
     /** `intake.map` only: what its figures are made of. */
     file?: FileRun;
   }>;
 }
 
-/** The cases of `intake.extract`: their documents are read once, at the first run. */
+/** The picture cases of `intake.extract`: each file is read and drawn on first use, and kept. */
+function pictureRunnables(): Runnable[] {
+  return loadPictureCases().map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    run: async (_world, live) => {
+      const started = performance.now();
+      let outcome: PictureOutcome | null = null;
+      let failures: string[];
+      try {
+        outcome = await runPictureCase(c, { live });
+        failures = checkPictureCase(c, outcome);
+      } catch (error) {
+        failures = thrown(error, 0).failures;
+      }
+      return {
+        failures,
+        model: outcome?.model ?? '',
+        usage: outcome?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        seconds: outcome?.seconds ?? (performance.now() - started) / 1000,
+        picture: { case: c, outcome },
+      };
+    },
+  }));
+}
+
+/**
+ * The cases of `intake.extract`, the text cases before the picture cases. The documents of the text
+ * cases are read once, at the first run.
+ */
 function extractRunnables(): Runnable[] {
   const cases = loadExtractCases();
   let read: Promise<Map<string, ReadDocument>> | undefined;
-  return cases.map((c) => ({
+  const texts: Runnable[] = cases.map((c) => ({
     id: c.id,
     kind: c.kind,
     run: async (_world, live) => {
@@ -414,6 +489,7 @@ function extractRunnables(): Runnable[] {
       };
     },
   }));
+  return [...texts, ...pictureRunnables()];
 }
 
 /** The cases of the task as runnables. */
@@ -503,6 +579,9 @@ export async function runEval(
   const { live, task } = options;
   const matrix = live || options.standInReport;
   if (!live) clearModelSettings();
+  if (task === 'assistant') {
+    return runAssistantEval(options, now, { buildRow, reportName, cellOverrides });
+  }
   if (task === 'ads.text') {
     return runAdsTextEval(options, now, { buildRow, reportName, cellOverrides });
   }
@@ -529,6 +608,7 @@ export async function runEval(
         const runs: RunRecord[] = [];
         const files: FileRun[] = [];
         const readings: ExtractRun[] = [];
+        const pictureReadings: PictureCaseRun[] = [];
         for (let at = 0; at < repeat; at++) {
           for (const c of cases) {
             const outcome = await c.run(world, live);
@@ -538,6 +618,7 @@ export async function runEval(
               failed.push({ id: c.id, kind: c.kind, failures });
             }
             if (outcome.extract) readings.push(outcome.extract);
+            if (outcome.picture) pictureReadings.push(outcome.picture);
             runs.push({
               kind: c.kind,
               passed: failures.length === 0,
@@ -552,7 +633,9 @@ export async function runEval(
         if (task === 'intake.map') {
           Object.assign(row, { mapping: mappingOf(files, live), ...perFileOf(files) });
         }
-        if (task === 'intake.extract') row.reading = buildReading(readings, live);
+        if (task === 'intake.extract') {
+          row.reading = buildReading(readings, live, pictureReadings);
+        }
         results.push(row);
       }
     }

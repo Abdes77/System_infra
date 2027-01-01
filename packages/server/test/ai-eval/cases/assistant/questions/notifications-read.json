@@ -1,0 +1,25 @@
+{
+  "id": "assistant.q-notifications-read",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["mark all my notifications as read thx"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["use_action"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "action",
+        "procedure": "notifications.markRead",
+        "input": {
+          "all": true,
+          "read": true
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

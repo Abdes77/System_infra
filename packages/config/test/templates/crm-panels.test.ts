@@ -142,7 +142,7 @@ describe('the block with panels in the CRM template', () => {
     const body = bodyOf(pageOf(full, key));
     expect(nodesOf(body.root).filter(isPanels)).toHaveLength(1);
     const slot = detailsOf(body);
-    expect(slot.map((n) => n.type)).toEqual(['detail', 'module_panels']);
+    expect(slot.map((n) => n.type)).toEqual(['detail', 'module_panels', 'timeline']);
     const detail = slot[0]?.settings as { typeId: string; recordId: unknown };
     expect(detail.typeId).toBe(typeId);
     expect(slot[1]).toStrictEqual({

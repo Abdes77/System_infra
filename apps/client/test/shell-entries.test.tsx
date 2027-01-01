@@ -373,7 +373,8 @@ describe('the "Ask" button', () => {
   };
   /** Watches the load of the chat block of the shell's registry. */
   async function chatLoads() {
-    const { registry } = await import('../src/views/shell.tsx');
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
     const chat = registry.get('chat');
     if (!chat) throw new Error('no chat block');
     return vi.spyOn(chat, 'component');

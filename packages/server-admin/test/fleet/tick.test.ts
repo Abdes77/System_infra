@@ -5,6 +5,7 @@
 // timers (a fake tick, no database work). Every tick passes `parts` and the file's own prefix.
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
+import { settleReports } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminApp, fleetCronBudgetMs } from '../../src/app.ts';
 import type { runMonthlyCredits } from '../../src/credits/run.ts';
@@ -100,6 +101,44 @@ function unitPart(
 }
 
 describe('the budget', () => {
+  it('every part is given the time at which it starts, so its lease covers all of its own work', async () => {
+    const { clock, advance } = fakeClock();
+    const given: string[] = [];
+    const slow: FleetPart = {
+      name: 'rules',
+      async run(ctx) {
+        given.push(ctx.now.toISOString());
+        advance(8_000);
+        return { ran: true, units: 1 };
+      },
+    };
+    let held: unknown;
+    const prefix = `${PREFIX}.starts`;
+    const run = vi.fn<typeof runMonthlyCredits>(async (now) => {
+      given.push(now.toISOString());
+      held = (await readCursor(`${prefix}.credits`))?.until;
+      return {
+        month: null,
+        phase: null,
+        computed: 0,
+        applied: 0,
+        failed: [],
+        done: true,
+        resume: null,
+      };
+    });
+    await runFleetTick({
+      budgetMs: 20_000,
+      now: DAY,
+      clock,
+      cursorPrefix: prefix,
+      parts: [slow, creditsPart({ run })],
+    });
+    expect(given).toEqual(['2026-12-17T03:00:00.000Z', '2026-12-17T03:00:08.000Z']);
+    // The 12 seconds left of the tick and a minute, from the start of the part.
+    expect(held).toBe('2026-12-17T03:01:20.000Z');
+  });
+
   it('no unit starts with less than 2 seconds left; the tick stops early within one unit', async () => {
     const { clock, advance } = fakeClock();
     const seen: number[] = [];
@@ -191,6 +230,12 @@ describe('a part that throws', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const next = vi.fn(async () => ({ ran: true, units: 2 }));
     const secret = `tenant ${newId()} is secret`;
+    const sent: string[] = [];
+    vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/1');
+    vi.stubGlobal('fetch', async (_url: unknown, init?: { body?: unknown }) => {
+      sent.push(String(init?.body));
+      return new Response(null, { status: 200 });
+    });
     const summary = await runFleetTick({
       budgetMs: 10_000,
       cursorPrefix: PREFIX,
@@ -209,7 +254,14 @@ describe('a part that throws', () => {
         },
         { name: 'sweep', run: next },
       ],
+    }).finally(async () => {
+      await settleReports();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
     });
+    expect(sent.join()).toContain('fleet tick: rules failed');
+    expect(sent.join()).toContain('fleet tick: health failed');
+    expect(sent.join()).not.toContain(secret);
     expect(summary.errors).toEqual(['rules:E_RULE_DOWN', 'health:TypeError']);
     expect(next).toHaveBeenCalledTimes(1);
     expect(summary.parts.sweep).toEqual({ ran: true, units: 2 });

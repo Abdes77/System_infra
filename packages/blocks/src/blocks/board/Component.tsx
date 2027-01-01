@@ -4,6 +4,7 @@
 // `updateRecord` through the hooks. The runtime shows the move at once and puts the card back
 // when the server refuses; the block then says so. Without the right to update, cards do not drag.
 // A card that neither drags nor leads anywhere (`cardClick` unbound) is plain text, no button.
+
 import {
   type Announcements,
   DndContext,
@@ -26,6 +27,7 @@ import { type KeyboardEvent, useCallback, useId, useMemo, useState } from 'react
 import type { BlockProps, TotalsQuery } from '../../contract.ts';
 import { ConvertedNote } from '../../fields/ConvertedNote.tsx';
 import { ConvertGate } from '../../fields/ConvertGate.tsx';
+import { namesThings } from '../../fields/format.ts';
 import {
   type ComputedModes,
   ComputedNotes,
@@ -65,9 +67,6 @@ import {
   totalsOf,
 } from './model.ts';
 import type { BoardSettings } from './settings.ts';
-
-/** Title fields whose stored value is an id: a card is never called by it. */
-const HOLDS_ID = new Set<string>(['reference', 'user', 'orgUnit', 'legalEntity']);
 
 /** The payload of `cardClick`: the card's id and version and its plain values by field id. */
 function payloadOf(row: RecordRow): Record<string, ScopeValue> {
@@ -181,7 +180,7 @@ function Board({
   );
   const cardName = useCallback(
     (row: RecordRow) => {
-      const named = titleField && !HOLDS_ID.has(titleField.type);
+      const named = titleField && namesThings(titleField.type);
       const v = named ? shownValue(computed, row, titleField.id) : undefined;
       return typeof v === 'string' && v !== '' ? v : t('board.untitled');
     },

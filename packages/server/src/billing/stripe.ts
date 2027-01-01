@@ -349,6 +349,55 @@ async function askPreview(
   return { invoice, lines: lines.filter(ours) };
 }
 
+/**
+ * What is asked of the end of a subscription (read on 30 December 2026):
+ * - `with_period`: `cancel_at_period_end` true, "to complete the duration of time the customer has already
+ *   paid for" (docs.stripe.com/billing/subscriptions/cancel, "Cancel at the end of the current billing period");
+ * - `not_with_period`: the same field false, which "only affects subscriptions that haven't reached the end of
+ *   their billing period" (that page, "Stop a pending cancellation");
+ * - `no_day`: `cancel_at` empty, for a day of its own (that page, "Set a custom cancel date": such a day is
+ *   changed, added or removed by `cancel_at`; docs.stripe.com/api/subscriptions/update; an empty value unsets
+ *   a field, as the type of the installed SDK has it).
+ * - `{ day }`: `cancel_at`, a day of its own (seconds). Setting one makes a proration when it cuts a period
+ *   short, unless `proration_behavior` is `none` (docs.stripe.com/api/subscriptions/update).
+ * The two fields are never sent together.
+ */
+const END_PARAMS = {
+  with_period: { cancel_at_period_end: true },
+  not_with_period: { cancel_at_period_end: false },
+  no_day: { cancel_at: '' },
+} as const satisfies Record<string, Stripe.SubscriptionUpdateParams>;
+export type EndWanted = keyof typeof END_PARAMS | { day: number };
+
+/**
+ * How long somebody who cancels waits for one answer. No retry: what Stripe has is read after a failure, and
+ * all of it has to fit into the 30 s a hosted function may run.
+ */
+export const END_CALL = { timeout: 8_000, maxNetworkRetries: 0 } as const;
+
+/**
+ * Sets a subscription to end, or takes that back (`POST /v1/subscriptions/:id`); nothing else changes but
+ * the keys of `metadata`, in the same request (./closing.ts). `bound`: how long the answer is waited for.
+ */
+export async function setSubscriptionEnd(
+  subscriptionId: string,
+  wanted: EndWanted,
+  idempotencyKey: string,
+  deps: Pick<BillingDeps, 'stripe'> = {},
+  bound: Stripe.RequestOptions = END_CALL,
+  metadata?: Stripe.MetadataParam,
+): Promise<Stripe.Response<Stripe.Subscription>> {
+  const stripe = deps.stripe ?? stripeClient();
+  const params: Stripe.SubscriptionUpdateParams =
+    typeof wanted === 'string'
+      ? END_PARAMS[wanted]
+      : { cancel_at: wanted.day, proration_behavior: 'none' };
+  return stripe.subscriptions.update(subscriptionId, metadata ? { ...params, metadata } : params, {
+    ...bound,
+    idempotencyKey,
+  });
+}
+
 /** What a cancellation came to: Stripe's answers for a cancelled or unknown subscription are not errors here. */
 export type CancelOutcome = 'cancelled' | 'already_cancelled' | 'not_found';
 
@@ -396,15 +445,17 @@ export const EVENT_READ = { timeout: 10_000, maxNetworkRetries: 0 } as const;
  * mode, or of another account, gets the same code for a subscription that lives. So the customer is
  * asked for with the same key. Only a key that finds the customer (also one deleted since, which Stripe
  * still answers) looks into the right account and mode. Without a customer to ask for, it throws.
+ * `bound`: how long each of the two questions waits.
  */
 export async function readSubscription(
   subscriptionId: string,
   customerOf: () => Promise<string | null>,
   deps: Pick<BillingDeps, 'stripe'> = {},
+  bound: Stripe.RequestOptions = EVENT_READ,
 ): Promise<Stripe.Subscription | 'missing'> {
   const stripe = deps.stripe ?? stripeClient();
   try {
-    return await stripe.subscriptions.retrieve(subscriptionId, {}, EVENT_READ);
+    return await stripe.subscriptions.retrieve(subscriptionId, {}, bound);
   } catch (error) {
     const unknown =
       error instanceof stripe.errors.StripeInvalidRequestError &&
@@ -413,7 +464,7 @@ export async function readSubscription(
     const customerId = unknown ? await customerOf() : null;
     if (!customerId) throw error;
     try {
-      await stripe.customers.retrieve(customerId, {}, EVENT_READ);
+      await stripe.customers.retrieve(customerId, {}, bound);
     } catch (other) {
       console.error('billing: neither a subscription nor its customer is found', scrubError(other));
       throw error;

@@ -27,4 +27,7 @@ if (process.argv[1] && resolve(process.argv[1]) === here) {
   const next = testDatabaseEnv(process.env, parseEnv(readFileSync(file, 'utf8')));
   for (const name of Object.keys(process.env)) if (!(name in next)) delete process.env[name];
   Object.assign(process.env, next);
+  // As in a test run: outside one the sign-in library counts the codes sent, and the world signs in
+  // more people than one address may ask codes for.
+  process.env.NODE_ENV = 'test';
 }

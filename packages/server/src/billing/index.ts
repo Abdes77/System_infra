@@ -44,6 +44,15 @@ export {
   type TenantCheckoutRefusal,
   TRIAL_DAYS_MAX,
 } from './checkout.ts';
+export {
+  CLOSING_MARK,
+  ClosingRefused,
+  type EndedForClosing,
+  endForClosing,
+  expireOpenCheckout,
+  type GoesOn,
+  goOnAfterOpening,
+} from './closing.ts';
 export { HANDLED_EVENTS, onBillingEvent, subscriptionFields } from './events.ts';
 export {
   billingChanges,

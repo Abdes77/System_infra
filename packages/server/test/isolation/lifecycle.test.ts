@@ -180,6 +180,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   for (const t of [a, b, c]) await purgeTenant(t);
+  for (const { target } of DBS) {
+    await withConn('migrator', target, (conn) =>
+      conn.query('select hosting.set_state($1::uuid, null, null)', [a]),
+    );
+  }
 }, 120_000);
 
 /** The SQLSTATE and message a call failed with, or `accepted`, in a savepoint. */
@@ -211,6 +216,14 @@ describe('K1, the batch deletion of part 11 (T11F)', () => {
       ).toEqual([]);
       const before = await rowCounts(target, a, names);
       const calls = await withConn('admin', target, async (conn) => {
+        // Only a tenant that a deletion closed in this database: A is not yet, B never is.
+        await expect(conn.query(BATCH, [a, 'records', 1])).rejects.toThrow(
+          'not_closed_for_deletion',
+        );
+        await conn.query('select tenant_fn.close_tenant_writes($1::uuid)', [a]);
+        await expect(conn.query(BATCH, [b, 'records', 1])).rejects.toThrow(
+          'not_closed_for_deletion',
+        );
         const order = (await conn.query<{ name: string }>(ORDER)).map((r) => r.name);
         const deleted: Record<string, number> = {};
         for (const table of order) {

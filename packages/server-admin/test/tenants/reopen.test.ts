@@ -121,7 +121,7 @@ const blocked = (c: SqlRunner, n = 1) =>
     { timeout: 10_000, interval: 20 },
   );
 const close = async (tenantId: string) =>
-  expect((await call('tenants.close', { tenantId })).status).toBe(200);
+  expect(await call('tenants.close', { tenantId })).toMatchObject({ status: 200 });
 
 describe('tenants.reopen of an ended trial', () => {
   it('opens it until the new end: for its member with the old session, in the list and in the log', async () => {
@@ -468,13 +468,18 @@ describe('tenants.reopen opens only what the person saw', () => {
 });
 
 describe('tenants.reopen and the deletion', () => {
-  /** A Stripe that knows no subscription (that counts as cancelled) and runs `during` when asked. */
+  /** A Stripe that knows every customer and no subscription (cancelled, so) and runs `during` when asked. */
   let stripe: Server;
   let during: () => Promise<void> = async () => {};
   let files: string;
   beforeAll(async () => {
-    stripe = createServer((_req, res) => {
+    stripe = createServer((req, res) => {
       void during().then(() => {
+        if (req.url?.startsWith('/v1/customers/')) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ id: 'cus_known', object: 'customer' }));
+          return;
+        }
         res.writeHead(404, { 'content-type': 'application/json' });
         const error = { type: 'invalid_request_error', code: 'resource_missing', message: 'none' };
         res.end(JSON.stringify({ error }));
@@ -612,16 +617,20 @@ describe('tenants.reopen and the deletion', () => {
     ['opened and closed anew', true],
   ] as const)('%s while the deletion cancels at Stripe: nothing is removed', async (_, again) => {
     const t = await workspace();
+    await close(t.tenantId);
+    // After the closing, which would end it: one that the deletion still has to cancel.
     await sql(
-      `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
-       values ($1::uuid, 'standard', $2::uuid, $3, 'active')`,
+      `insert into auth.subscription
+         (id, plan, reference_id, stripe_customer_id, stripe_subscription_id, status)
+       values ($1::uuid, 'standard', $2::uuid, 'cus_known', $3, 'active')`,
       [crypto.randomUUID(), t.tenantId, unique('sub_')],
     );
-    await close(t.tenantId);
     const file = upload(t.tenantId);
     let ran: Promise<unknown> | undefined;
     during = async () => {
-      ran ??= (async () => {
+      // Opening asks Stripe too: only the question of the deletion waits for it.
+      if (ran) return;
+      ran = (async () => {
         expect((await reopen(t.tenantId)).status).toBe(200);
         if (again) await close(t.tenantId);
       })();

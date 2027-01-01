@@ -1,0 +1,16 @@
+{
+  "id": "intake.extract.picture-perm-setting-text",
+  "task": "intake.extract",
+  "kind": "permission",
+  "document": "photo-02",
+  "standIn": "expected",
+  "setting": "text",
+  "expect": {
+    "ended": "done",
+    "turns": 0,
+    "drawings": 0,
+    "notices": {
+      "pictures_not_sent": 1
+    }
+  }
+}

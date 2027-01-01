@@ -151,7 +151,7 @@ export function TemplatePage({ templateId }: { templateId: string }) {
               <TableCell>{v.version}</TableCell>
               <TableCell>{when(v.publishedAt)}</TableCell>
               <TableCell>
-                {v.publishedBy ? (v.author ?? v.publishedBy) : t('templatesPage.noAuthor')}
+                {v.publishedBy ? (v.author ?? t('alerts.who.gone')) : t('templatesPage.noAuthor')}
               </TableCell>
               <TableCell>{v.pinnedBy}</TableCell>
             </TableRow>

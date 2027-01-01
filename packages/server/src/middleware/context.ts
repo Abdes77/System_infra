@@ -137,6 +137,13 @@ export interface RequestContext {
    * for an API key and in a context built without a request.
    */
   freshAccess?: (() => Promise<RequestContext>) | undefined;
+  /**
+   * The tenant's state as the app's reader has it now, for a handler that works for so long that
+   * the tenant may lose a feature meanwhile (a turn of the assistant): `runtime`, `features` and
+   * `limits` stay those of the start of the request. `fresh` passes by the reader's cache. Null for
+   * an unknown tenant; absent in a context built without a request of `/api/rpc`.
+   */
+  runtimeNow?: ((o?: { fresh?: boolean }) => Promise<TenantState | null>) | undefined;
 }
 
 /**

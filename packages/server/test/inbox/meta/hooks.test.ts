@@ -51,6 +51,7 @@ import {
 } from '../../../src/routes/inbox-hooks.ts';
 import { type TestApp, testApp } from '../../../src/testing.ts';
 import { TEST_BUSINESS } from '../ai/fixtures.ts';
+import { endTrial, removeOffers, startTrialWithout } from '../billing-support.ts';
 import {
   deliveryFixture,
   echoMessage,
@@ -171,6 +172,7 @@ afterAll(async () => {
   if (savedEnv.token === undefined) delete process.env.META_WEBHOOK_VERIFY_TOKEN;
   setEgressForTests(null);
   await fake.close();
+  await removeOffers();
   await releaseFixtureRoutes();
   for (const route of accountRoutes) {
     await platformApi().inbox_route_release(
@@ -540,6 +542,31 @@ describe('each entry lands in the tenant of its own account', () => {
   });
 });
 
+describe('while the billing state takes the channel away', () => {
+  it('a WhatsApp message and its status are recorded all the same, at once', async () => {
+    const { id, body } = waText(a, customerWaId());
+    await startTrialWithout(a.tenantId, ['inbox.whatsapp', 'inbox.core']);
+    try {
+      expect((await post(body)).status).toBe(200);
+      const conversationId = await conversationVia(a, body, id);
+      expect(await staged(a, id)).toHaveLength(1);
+      const externalId = unique('wamid.');
+      const sent = await outbound(a, a.whatsapp.id, conversationId, {
+        externalId,
+        state: 'sent',
+        sentAt: new Date(FIXTURE_TIME_MS),
+      });
+      const status = statusFixture('delivered', externalId, {
+        phoneNumberId: a.whatsapp.externalId,
+      });
+      expect((await post(status)).status).toBe(200);
+      expect((await messageRow(a, sent))?.state).toBe('delivered');
+    } finally {
+      await endTrial(a.tenantId);
+    }
+  });
+});
+
 describe('statuses and redelivery', () => {
   it('a status of a message still being sent answers 503 with retry-after; the redelivered body stages its message once', async () => {
     const conversationId = await (async () => {
@@ -883,6 +910,25 @@ describe("a person's reply from Meta's own inbox holds the lead (QINB.47)", () =
       handled: 0,
     });
   });
+
+  it.each([
+    ['its channel', 'inbox.meta'],
+    ['the inbox', 'inbox.core'],
+  ])(
+    'a message that comes while a trial takes %s away is recorded and gets no AI turn; once it is back, it does',
+    async (_what, key) => {
+      await startTrialWithout(a.tenantId, [key]);
+      let conversationId: string;
+      try {
+        conversationId = await wrote('messenger', customerPsid(), at(-60));
+        expect(await threadOf(conversationId)).toMatchObject({ held: false, seq: 1, handled: 0 });
+        expect(await aiTurn(conversationId)).toBe(0);
+      } finally {
+        await endTrial(a.tenantId);
+      }
+      expect(await aiTurn(conversationId)).toBe(1);
+    },
+  );
 
   it("a message on standby (another app has the conversation) gets no AI turn; the customer's next one to us does", async () => {
     const from = customerPsid();
