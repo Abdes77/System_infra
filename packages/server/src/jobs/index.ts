@@ -44,6 +44,7 @@ import { registerPersonalSweepJob } from './personal-sweep.ts';
 import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
 import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
+import { registerRecordTypeMovesRunJob } from './record-type-moves-run.ts';
 import { registerRecordTypeMovesWatchJob } from './record-type-moves-watch.ts';
 import { registerRecordCountsJob } from './records-counts.ts';
 import { registerRecordsImportJob } from './records-import.ts';
@@ -95,6 +96,7 @@ export function registerServerJobs(): void {
   registerBillingNoticeJob();
   registerRecordCountsJob();
   registerRecordTypeMovesWatchJob();
+  registerRecordTypeMovesRunJob();
   registerLimitsMeasureJob();
   registerRecordIndexFillJob();
   registerRecordJobs();

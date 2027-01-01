@@ -317,7 +317,7 @@ export interface ScratchTenantDatabase {
   /** The database id in `platform.databases` of `moved` and in the URLs of `env`. */
   id: string;
   name: string;
-  /** `moved`'s variables plus the migrator's and the client's URL of this database under `id`. */
+  /** `moved`'s variables plus the migrator's, the client's and the queue's URL of this database under `id`. */
   env: Env;
   /** The target of `withConn` for this database (with `env`). */
   target: DbTarget;
@@ -395,8 +395,8 @@ export async function scratchTenantDatabase(
   const id = `t10a${tag}`;
   const base = movedEnv();
   const env: Env = { ...base };
-  // The migrator's URL, and the app role's for a test that asks as `erp_client`.
-  for (const role of ['MIGRATOR', 'CLIENT']) {
+  // The migrator's URL, the app role's for a test that asks as `erp_client`, and the queue's.
+  for (const role of ['MIGRATOR', 'CLIENT', 'DISPATCH']) {
     const url = new URL(base[`${role}_TENANT_DATABASE_URL`] ?? '');
     url.pathname = `/${name}`;
     env[`${role}_TENANT_DATABASE_URL_${id.toUpperCase()}`] = url.toString();

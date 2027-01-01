@@ -89,7 +89,7 @@ export type WatchContext = Pick<JobContext, 'db' | 'actor' | 'signal' | 'remaini
 
 // ---------- the look ----------
 
-interface Placement {
+export interface Placement {
   typeId: string;
   state: PlacementState;
   progress: MoveProgress;
@@ -110,7 +110,7 @@ interface Count {
   countedAt: Date;
 }
 
-interface Look {
+export interface Look {
   /** The tenant's records are in the split layout, where alone a type can move. */
   split: boolean;
   /** The database and the tenant, for `ComparedVersions`. */
@@ -163,8 +163,8 @@ interface LookRow {
 
 const dateOf = (at: string | null): Date | null => (at === null ? null : new Date(at));
 
-/** Everything a run knows of the tenant, in one statement of one read. */
-function look(db: TenantDb): Promise<Look> {
+/** Everything a run of the watch or of the mover knows of the tenant, in one statement of one read. */
+export function look(db: TenantDb): Promise<Look> {
   return db.read(async (tx) => {
     const [row] = await tx.query<LookRow>(LOOK, [tx.tenantId]);
     if (!row) throw new Error('recordTypeMoves.watch: the look answered nothing');
@@ -200,7 +200,7 @@ function look(db: TenantDb): Promise<Look> {
 
 // ---------- what there is to do ----------
 
-const NO_REQUESTS: Omit<RecordTypeMoveRequests, 'typeId'> = {
+export const NO_REQUESTS: Omit<RecordTypeMoveRequests, 'typeId'> = {
   requestedAt: null,
   confirmedAt: null,
   cancelRequestedAt: null,
@@ -633,7 +633,7 @@ async function writeRest(
 // ---------- the run ----------
 
 /** A type that left the configuration, for the stages that need no more of it than its id. */
-const goneType = (id: string): RecordTypeDef => ({
+export const goneType = (id: string): RecordTypeDef => ({
   id,
   key: 'gone',
   storage: 'json',
@@ -648,6 +648,18 @@ function remember(compared: ComparedVersions, key: string, version: number | nul
     if (compared.size <= COMPARED_MAX) break;
     compared.delete(oldest);
   }
+}
+
+/** Mirrors one placement on the platform, with what only the tenant's jobs know of the type. */
+export async function reportType(
+  db: TenantDb,
+  typeId: string,
+  { counts }: Pick<Look, 'counts'>,
+  schema: SchemaView,
+): Promise<void> {
+  const { liveCount = null, countedAt = null } = counts.get(typeId) ?? {};
+  const typeKey = schema.types.find((t) => t.id === typeId)?.key ?? null;
+  await reportPlacements(db, [{ typeId, typeKey, liveCount, countedAt }]);
 }
 
 /** The mover, by an event in a change of its own. */
@@ -751,11 +763,7 @@ export async function watchRecordTypeMoves(
   // Type by type: a report that fails ends its round.
   for (const p of now) {
     if (!open.has(p.typeId) && !w.isOpen(p, after)) continue;
-    const { liveCount = null, countedAt = null } = after.counts.get(p.typeId) ?? {};
-    const typeKey = schema.types.find((t) => t.id === p.typeId)?.key ?? null;
-    await attempt(() =>
-      reportPlacements(db, [{ typeId: p.typeId, typeKey, liveCount, countedAt }]),
-    );
+    await attempt(() => reportType(db, p.typeId, after, schema));
   }
   if (errors.length > 0) throw errors[0];
 }

@@ -4,8 +4,10 @@
 // tests points `process.env` at `moved` when it is imported, and so does this file.
 import type { ConfigDoc, ConfigObject } from '@erp/config';
 import { commitVersion, publishedVersionIn } from '@erp/config/server';
-import type { TenantDb } from '@erp/db';
+import { commitChange, type TenantDb } from '@erp/db';
 import { withConn } from '@erp/db/testing';
+import { jobEvent } from '@erp/jobs';
+import { type RanJob, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { FieldDef, RecordTypeDef } from '@erp/records';
 import {
   ensureMoved,
@@ -13,22 +15,41 @@ import {
   type ScratchTenantDatabase,
   scratchTenantDatabase,
 } from '../../../db/test/generated/support.ts';
-import { asMigrator, newTenant, placementOf } from '../../../records/test/move/support.ts';
-import type { ComparedVersions, WatchContext } from '../../src/jobs/record-type-moves-watch.ts';
+import {
+  asMigrator,
+  flushCommits,
+  named,
+  newTenant,
+  placementOf,
+  runPhase,
+  seed,
+} from '../../../records/test/move/support.ts';
+import type { MoverContext } from '../../src/jobs/record-type-moves-run.ts';
+import {
+  type ComparedVersions,
+  RECORD_TYPE_MOVES_RUN_JOB,
+  type WatchContext,
+  watchRecordTypeMoves,
+} from '../../src/jobs/record-type-moves-watch.ts';
 
 export {
   asMigrator,
   contextOf,
   type Extra,
+  emptyShared,
+  expectSame,
   fid,
   jsonType,
   moveType,
   named,
   placementOf,
   runPhase,
+  SHARED,
   seed,
   setState,
+  storeOf,
   tracesOf,
+  vals,
 } from '../../../records/test/move/support.ts';
 
 // ---------- the database and its tenants ----------
@@ -49,7 +70,23 @@ export async function movesDatabase(prefix: string): Promise<ScratchTenantDataba
       c.query(`update hosting.settings set value = $1 where key = 'database_id'`, [scratch.id]),
     scratch.env,
   );
-  return scratch;
+  return {
+    ...scratch,
+    drop: async () => {
+      await withConn(
+        'migrator',
+        'platform',
+        (c) =>
+          c.query(
+            `delete from platform.tenant_overrides o using platform.tenants t
+              where t.id = o.tenant_id and t.database_id = $1`,
+            [scratch.id],
+          ),
+        movedEnv(),
+      );
+      await scratch.drop();
+    },
+  };
 }
 
 const actor = { userId: null, staffId: null, requestId: 'test.watch' };
@@ -89,6 +126,19 @@ export async function movesTenant(
   types: readonly RecordTypeDef[],
 ): Promise<TenantDb> {
   const db = await newTenant(scratch);
+  // What every plan gives: the queue drops the jobs of a tenant without the feature they name.
+  await withConn(
+    'migrator',
+    'platform',
+    async (c) => {
+      await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
+      await c.query(
+        `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, '{"core": true}')`,
+        [db.tenantId],
+      );
+    },
+    movedEnv(),
+  );
   await publishTypes(db, types);
   return db;
 }
@@ -197,6 +247,32 @@ export const rewritePlacement = (
     await c.query('commit');
   });
 
+/**
+ * As if the column rows of the type had last changed `seconds` ago: they are taken out and written
+ * again, as in `rewritePlacement`.
+ */
+export const ageColumns = (db: TenantDb, type: { id: string }, seconds: number): Promise<unknown> =>
+  asMigrator(db, async (c) => {
+    await c.query('begin');
+    const rows = await c.query<{ row: object }>(
+      `delete from tenant.record_type_columns c where c.type_id = $1::uuid returning to_jsonb(c) as row`,
+      [type.id],
+    );
+    await c.query(
+      `insert into tenant.record_type_columns
+       select r.* from jsonb_populate_recordset(null::tenant.record_type_columns, $1::jsonb) r`,
+      [
+        JSON.stringify(
+          rows.map(({ row }) => ({
+            ...row,
+            updated_at: new Date(Date.now() - seconds * 1_000).toISOString(),
+          })),
+        ),
+      ],
+    );
+    await c.query('commit');
+  });
+
 /** The plan's columns and the column rows, by field id. */
 export async function columnsAsked(db: TenantDb, type: { id: string }) {
   return asMigrator(db, async (c) => {
@@ -241,6 +317,96 @@ export const watchContext = (db: TenantDb): WatchContext => ({
   signal: new AbortController().signal,
   remainingMs: () => 20_000,
 });
+
+/** What a run of the mover gets; with `remainingMs` the time that is left of it. */
+export const moverContext = (db: TenantDb, over: Partial<MoverContext> = {}): MoverContext => ({
+  ...watchContext(db),
+  ...over,
+});
+
+/** Writes the event that starts the mover, as the watch does. */
+export const startMover = (db: TenantDb): Promise<unknown> =>
+  commitChange(db, {
+    actor,
+    action: 'test.start',
+    object: { kind: 'test', id: db.tenantId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => null,
+    audit: () => ({}),
+    events: () => [jobEvent(RECORD_TYPE_MOVES_RUN_JOB, {})],
+  });
+
+/** Starts the mover and runs the jobs of the tenants until none is due; the runs of the mover. */
+export async function runMover(...dbs: TenantDb[]): Promise<RanJob[]> {
+  for (const db of dbs) await startMover(db);
+  const ran = await runJobsUntilIdle({ tenantIds: dbs.map((db) => db.tenantId) });
+  return ran.filter((r) => r.job === RECORD_TYPE_MOVES_RUN_JOB);
+}
+
+/** The generated phase, which also vacuums the tables whose rows were written since. */
+export async function phaseAndVacuum(db: TenantDb): Promise<void> {
+  await flushCommits(db);
+  const { failed } = await runPhase(db);
+  if (failed.length > 0) throw new Error(`the phase failed: ${JSON.stringify(failed)}`);
+}
+
+/** Asks for the types as staff do and lets the watch plan them. */
+export async function askedFor(db: TenantDb, ...types: RecordTypeDef[]): Promise<void> {
+  for (const type of types) {
+    await setCount(db, type, 30_000);
+    await staffRequest(db, type, 'requested');
+  }
+  await watchRecordTypeMoves(watchContext(db), { compared: newProcess() });
+}
+
+/** Gives each type `n` records and brings it to `created`, by the watch and the phase. */
+export async function createdTypes(
+  db: TenantDb,
+  n: number,
+  ...types: RecordTypeDef[]
+): Promise<void> {
+  for (const type of types) await seed(db, type, named(type, n, type.fields[0]?.key));
+  await askedFor(db, ...types);
+  await phaseAndVacuum(db);
+}
+
+/** Runs the mover and the phase in turn until every type is in `state`; at most 60 s. */
+export async function moveUntil(
+  db: TenantDb,
+  state: string,
+  ...types: RecordTypeDef[]
+): Promise<void> {
+  const end = Date.now() + 60_000;
+  for (;;) {
+    await runMover(db);
+    const states = await Promise.all(types.map(async (t) => (await stateOf(db, t)).state));
+    if (states.every((s) => s === state)) return;
+    if (Date.now() > end) throw new Error(`not ${state}: ${states.join()}`);
+    await phaseAndVacuum(db);
+  }
+}
+
+/** The name of the type's own table. */
+export const tableOfType = (db: TenantDb, type: { id: string }): Promise<string> =>
+  asMigrator(db, async (c) => {
+    const [row] = await c.query<{ name: string }>(
+      `select table_name as name from tenant.record_type_placements where type_id = $1::uuid`,
+      [type.id],
+    );
+    return row?.name as string;
+  });
+
+/** How many rows of the type a table of the tenant holds. */
+export const rowsIn = (db: TenantDb, type: { id: string }, table: string): Promise<number> =>
+  asMigrator(db, async (c) => {
+    const [row] = await c.query<{ n: number }>(
+      `select count(*)::int as n from tenant."${table}" r
+        where r.tenant_id = $1::uuid and r.type_id = $2::uuid`,
+      [db.tenantId, type.id],
+    );
+    return row?.n as number;
+  });
 
 /** The memory of a process of its own. */
 export const newProcess = (): ComparedVersions => new Map();
