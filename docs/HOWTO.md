@@ -2348,7 +2348,10 @@ A ceiling on a stored amount, checked before a procedure grows it.
    then refuses them with `402 QUOTA_EXCEEDED` (or counts `over.<key>` in `observe`), and the check
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
-   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
+   `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number. A place
+   that asks for `records.count` also passes `count: liveRecordsOf(tenantId)` of
+   `packages/server/src/limits/record-count.ts`, so that a small limit is held against the records
+   there are now; the check `quota-count` fails without it.
 6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
    `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
    a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`

@@ -29,6 +29,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { busySeconds } from '../middleware/busy.ts';
 import { clientIp } from '../middleware/client-ip.ts';
@@ -267,7 +268,10 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     if (context === 'role_gone') return fail(c, 'FORBIDDEN');
 
     if (meta.quota !== undefined) {
-      const exceeded = await quotaRefusal(quota, meta.quota);
+      const exceeded = await quotaRefusal(
+        { ...quota, count: liveRecordsOf(tenant.id) },
+        meta.quota,
+      );
       if (exceeded) return fail(c, 'QUOTA_EXCEEDED', exceeded);
     }
 

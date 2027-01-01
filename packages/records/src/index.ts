@@ -75,7 +75,12 @@ export {
   withReadiness,
   writeComputed,
 } from './store/computed.ts';
-export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
+export {
+  countLiveByType,
+  countLiveUpTo,
+  fieldsWithValues,
+  type LiveCount,
+} from './store/counts.ts';
 export {
   LOCK_RESTARTS_MAX,
   type LockedRow,

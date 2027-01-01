@@ -22,6 +22,7 @@
   "env-example",
   "feature-keys",
   "quota-sites",
+  "quota-count",
   "contract",
   "public-api",
   "pending --none",

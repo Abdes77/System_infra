@@ -25,6 +25,7 @@ import { z } from 'zod';
 import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/model.ts';
 import { previewAsked } from '../device/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import {
   ButtonStartError,
@@ -500,7 +501,12 @@ export async function confirmProposal(
   refuseUnlessProposed(row);
   if (row.kind === 'create') {
     const quota = await quotaRefusal(
-      { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
+      {
+        tenantId: ctx.tenant.id,
+        limits: ctx.limits,
+        usage: ctx.usage,
+        count: liveRecordsOf(ctx.tenant.id),
+      },
       'records.count',
     );
     if (quota) throw new ProposalRefusal('quota', quota);

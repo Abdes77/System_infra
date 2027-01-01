@@ -3,15 +3,25 @@
 // tenant's database places in use, the usage of each defined quota, for the two ceilings of the
 // portal (`portal.users`, `portal.links`) the tenant's own rows, and whether use above
 // `ai.tokens_month` is billed instead of refused (`billedBeyond`). Nothing of another tenant or
-// user is read.
+// user is read. `mode` is `enforce` also for a workspace whose amounts alone refuse
+// (`limits.enforce_quotas`): it is told of them as in that mode.
 
 import { FAIR_USE, fairUseOf } from '@erp/config';
 import { tenantWorkInUse } from '@erp/db';
 import { API_CALLS_MONTH } from '../api-keys/usage.ts';
 import { billedBeyondOf } from '../billing/beyond.ts';
-import { limitsMode } from '../limits/mode.ts';
-import { AI_TOKENS_MONTH, definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts';
+import {
+  AI_TOKENS_MONTH,
+  amountsHold,
+  definedQuotas,
+  EXACT_RECORDS_MAX,
+  quotaLimit,
+  RECORDS_COUNT,
+  usageNow,
+  usedOf,
+} from '../limits/quota.ts';
 import { rateKey, rateStore } from '../limits/rate.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
@@ -29,6 +39,21 @@ registerShellEntries({
   right: 'manageMembers',
   order: 25,
 });
+
+/**
+ * The records the page shows: where a small limit holds, those of the moment, as it is judged
+ * (`quotaRefusal`); a workspace with more than its limit, and every other, sees the last measure.
+ */
+async function recordsNow(
+  tenantId: string,
+  limits: Readonly<Record<string, number>>,
+  measured: number,
+): Promise<number> {
+  const limit = quotaLimit(limits, RECORDS_COUNT.key);
+  if (limit === null || limit > EXACT_RECORDS_MAX || !amountsHold(limits)) return measured;
+  const now = await liveRecordsOf(tenantId)(limit + 1);
+  return now <= limit ? now : Math.max(now, measured);
+}
 
 export const limits = {
   status: impl.limits.status.handler(async ({ context }) => {
@@ -70,6 +95,8 @@ export const limits = {
       },
     ];
     const usage = await usageNow(t.tenant.id);
+    const holds = amountsHold(t.limits);
+    const records = await recordsNow(t.tenant.id, t.limits, usedOf(usage, RECORDS_COUNT));
     const aiBilled = await billedBeyondOf({
       tenantId: t.tenant.id,
       limits: t.limits,
@@ -80,7 +107,7 @@ export const limits = {
       if (quota.key === API_CALLS_MONTH.key && !t.features.includes('api.keys')) continue;
       items.push({
         key: quota.key,
-        used: usedOf(usage, quota),
+        used: quota.key === RECORDS_COUNT.key ? records : usedOf(usage, quota),
         limit: quotaLimit(t.limits, quota.key),
         period: quota.period,
         billedBeyond: quota.key === AI_TOKENS_MONTH.key && aiBilled,
@@ -102,6 +129,6 @@ export const limits = {
         billedBeyond: false,
       },
     );
-    return { mode: limitsMode(t.limits), items };
+    return { mode: holds ? 'enforce' : 'observe', items };
   }),
 };

@@ -28,6 +28,7 @@ import {
   type ValuesPatch,
 } from '@erp/records';
 import { findSlot, type Interval, parseSlotId } from '@erp/scheduling';
+import { askForRecords, isRecordsFull } from '../limits/record-room.ts';
 import type { ScheduleBindings } from './binding.ts';
 import {
   HOLD_COLUMNS,
@@ -95,12 +96,16 @@ const isCallerBooked = (error: unknown): boolean =>
   error instanceof ValidationError && error.issues[0]?.code === 'schedule_caller_booked';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The store refused the record write: the hold is released and the refusal thrown unchanged. */
+/**
+ * The store refused the record write, or the tenant has no room for another record: the hold is
+ * released and the refusal thrown unchanged.
+ */
 const isRefusal = (error: unknown): boolean =>
   error instanceof ForbiddenError ||
   error instanceof ValidationError ||
   error instanceof NotFoundError ||
-  error instanceof ScheduleTypeNotBoundError;
+  error instanceof ScheduleTypeNotBoundError ||
+  isRecordsFull(error);
 
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
@@ -205,6 +210,7 @@ async function finish(input: BookSlotInput, hold: HoldRow): Promise<RecordRow> {
   const typeId = input.bindings.schedule_booking.typeId;
   let record: RecordRow;
   try {
+    await askForRecords(input.db.tenantId);
     record = await input.store.create(typeId, {
       id: hold.bookingId,
       values: bookingValues(input, hold.startsAt, hold.endsAt),

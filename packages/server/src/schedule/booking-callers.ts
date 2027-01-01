@@ -36,6 +36,7 @@ import {
   weekdayOf,
 } from '@erp/scheduling';
 import { z } from 'zod';
+import { isRecordsFull } from '../limits/record-room.ts';
 import { isPortalToken, newPortalToken, portalTokenHash } from '../portal/session.ts';
 import { readScheduleBinding, type ScheduleBindings } from './binding.ts';
 import {
@@ -386,6 +387,8 @@ const BOOK_REFUSALS: readonly string[] = [
 function refusalOf(error: unknown): BookingRefusal | null {
   if (error instanceof ScheduleSlotTakenError) return error.reason;
   if (error instanceof ScheduleBindingError) return 'schedule_unavailable';
+  // How many records a company keeps is nothing a lead, a visitor or the assistant learns.
+  if (isRecordsFull(error)) return 'schedule_unavailable';
   if (!(error instanceof ValidationError)) return null;
   const [issue] = error.issues;
   return issue?.path === 'slotId' && BOOK_REFUSALS.includes(issue.code)

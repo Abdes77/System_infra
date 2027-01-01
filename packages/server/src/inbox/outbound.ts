@@ -56,6 +56,7 @@ import {
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import { type AccessPolicy, NotFoundError, type RecordStore, type ValuesPatch } from '@erp/records';
+import { askForRecords } from '../limits/record-room.ts';
 import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { readBinding } from './binding.ts';
@@ -216,7 +217,8 @@ export const outboundHooks: {
  * 11). `store` is the member's own record store (`ctx.store`) when `author` is `member`, and
  * the inbox's system store (`inboxRecords(tenantId).store`) for `ai` and `system`; the record is
  * created through it, so a member without the create right on the message type gets the
- * store's `ForbiddenError` and no row is left. Throws `ValidationError` for input out of bounds
+ * store's `ForbiddenError` and no row is left. A tenant without room for another record is told so
+ * before anything is written (`askForRecords`). Throws `ValidationError` for input out of bounds
  * (`conversationId`, `author`, `text`, `draft`) and for a channel past its daily limit
  * (`channel`, `inbox_send_limit`); `NotFoundError` when the conversation does not exist or the
  * store cannot read it; `InboxBindingError` when the inbox is not bound or its binding is stale.
@@ -273,6 +275,8 @@ export async function queueOutbound(
     );
     if (earlier) return earlier;
   }
+  // Before anything is written; a repeated command was answered above.
+  await askForRecords(db.tenantId);
 
   const messageId = newId();
   const commandId = given ?? newId();

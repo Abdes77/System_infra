@@ -22,6 +22,7 @@ import {
 import { ORPCError } from '@orpc/server';
 import { heldFileDownload, heldFiles } from '../files/held.ts';
 import { quotaRefusal } from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import { mapped } from '../store-errors.ts';
 import { PortalSessionEnded } from './access.ts';
 import type { PortalContext, PortalUserInfo } from './context.ts';
@@ -105,7 +106,10 @@ export async function recordLabel(
  * so the error has a status and a message only.
  */
 async function withinRecordQuota({ tenant, limits, usage }: PortalContext): Promise<void> {
-  const refused = await quotaRefusal({ tenantId: tenant.id, limits, usage }, 'records.count');
+  const refused = await quotaRefusal(
+    { tenantId: tenant.id, limits, usage, count: liveRecordsOf(tenant.id) },
+    'records.count',
+  );
   if (refused === null) return;
   const { status, message } = ERRORS.QUOTA_EXCEEDED;
   throw new ORPCError('QUOTA_EXCEEDED', { status, message });

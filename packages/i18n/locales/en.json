@@ -5537,6 +5537,7 @@
       "webhooks_deliveries_month": "Calls of outgoing webhooks per month",
       "webhooks_endpoints": "Endpoints of outgoing webhooks",
       "limits_enforce": "Enforce limits (1 yes, 0 only count)",
+      "limits_enforce_quotas": "Enforce amounts such as records and storage (1 yes)",
       "config_objects": "Configuration entries",
       "config_rolesPerItem": "Roles in one access list",
       "config_pageNodes": "Parts of one page",

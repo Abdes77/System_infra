@@ -40,8 +40,9 @@ import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import { registerRecordReaction } from '../assistant/reactions.ts';
+import { roomForRecords } from '../limits/record-room.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
-import { readBinding, typeIdsOf } from './binding.ts';
+import { INBOX_TYPE_KEYS, readBinding, typeIdsOf } from './binding.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -296,7 +297,8 @@ async function lostDrafts(
 
 /**
  * The staged slice: none while the tenant's offer leaves out a kind of record a message becomes
- * (`InboxRecords.offered`). The ingest would leave such a row as it is, so an event every five
+ * (`InboxRecords.offered`), or while its limit of records has no room for all a message may become
+ * (a lead, a conversation, the message). The ingest would leave such a row as it is, so an event every five
  * minutes would change nothing for ever; the first sweep after the tenant has the kinds starts it.
  * Without a usable binding the slice is as it was: the ingest's failure says so.
  */
@@ -311,7 +313,8 @@ async function stagedSlice(
       requestId: ctx.idempotencyKey,
       ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
     });
-    return offered ? found : { rows: [], more: false };
+    const takes = offered && (await roomForRecords(ctx.tenantId, INBOX_TYPE_KEYS.length));
+    return takes ? found : { rows: [], more: false };
   } catch (error) {
     if (error instanceof InboxBindingError) return found;
     throw error;

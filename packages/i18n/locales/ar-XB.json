@@ -5537,6 +5537,7 @@
       "webhooks_deliveries_month": "⟦Çáļļš öƒ öüţĝöíñĝ ŵéƀĥööķš þéŕ ɱöñţĥ⟧",
       "webhooks_endpoints": "⟦Éñðþöíñţš öƒ öüţĝöíñĝ ŵéƀĥööķš⟧",
       "limits_enforce": "⟦Éñƒöŕçé ļíɱíţš (1 ýéš, 0 öñļý çöüñţ)⟧",
+      "limits_enforce_quotas": "⟦Éñƒöŕçé áɱöüñţš šüçĥ áš ŕéçöŕðš áñð šţöŕáĝé (1 ýéš)⟧",
       "config_objects": "⟦Çöñƒíĝüŕáţíöñ éñţŕíéš⟧",
       "config_rolesPerItem": "⟦Ŕöļéš íñ öñé áççéšš ļíšţ⟧",
       "config_pageNodes": "⟦Þáŕţš öƒ öñé þáĝé⟧",

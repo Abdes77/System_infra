@@ -17,6 +17,7 @@ import type { ProcedureMeta } from '@erp/api-contract';
 import { billedBeyondOf } from '../billing/beyond.ts';
 import { grantHeld, holdsGrant } from '../context.ts';
 import { quotaRefusal } from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import type { RequestContext } from './context.ts';
 import { stageRefusal } from './stage.ts';
 
@@ -91,6 +92,7 @@ export async function gateProcedure(
         limits,
         usage: ctx.usage,
         billedBeyond: () => billedBeyondOf({ tenantId, limits, billing }),
+        count: liveRecordsOf(tenantId),
       },
       meta.quota,
     );
