@@ -43,7 +43,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T20:29:28.969Z",
+   "beat": "2027-01-01T20:32:40.388Z",
    "slots": 27,
    "read": 1553
   }
@@ -469,6 +469,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 391,
+   "what": "Chain F's bundle 26: keepers 65, 65b, 67, 68",
+   "branch": "claude/chain-f-bundle-26",
+   "chain": "f",
+   "deploy": "platform 6007 before the servers, additive; then the apps",
+   "at": "2027-01-01T20:32:40.388Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
