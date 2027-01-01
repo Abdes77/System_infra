@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "00303c7169e35a1589a25bf6f8db5a4c75a667e5",
-    "issued": false,
-    "issued_at": "2027-01-01T13:50:14Z",
+    "issued": true,
+    "issued_at": "2027-01-01T14:09:00Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "cec54849fada8989853b9ac56adebb75bfdfd130"
   },
   "steps": {
     "TBLK4S01": {
