@@ -306,6 +306,7 @@ describe('a region without an active tenant', () => {
     const own = jobs.filter((job) => job.perDeployment).map((job) => job.name);
     expect(own).toEqual([
       'domain-release',
+      'domain-notes',
       'billing-advance',
       'billing-meter',
       'door-clean',

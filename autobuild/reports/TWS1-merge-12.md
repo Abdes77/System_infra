@@ -1,0 +1,5 @@
+STATUS: DONE
+
+Main ebb138158a (pull request 354, bundle 18) merged after S10. **Look at this first:** one conflict, `packages/db/src/platform-api.ts`, function `rows`: this track's limits of the process (S03b) stay, and main's `typedTexts` goes into the limited query beside them. `onOneConnection` does not send typed parameters: S12 looks at it (its brief says so).
+By script: no line added by either side is missing in the 13 files both changed, but the two joined ones; every file only main changed equals main's; `autobuild/ab.mjs` and `autobuild/archive` equal main's. No migration, app or feature key came in.
+Run on the merged tree: typecheck 0, lint 0; `packages/db`, `server/test/sites`, `server/test/images`, `isolation/lifecycle`, `isolation/sites`, `server-admin/test/lifecycle`: 6,633 passed, 1 red: `packages/db/test/experiments-functions.test.ts` "20 calls of one unit on 20 connections", stopped by its 5 s while typecheck and another program ran beside it; alone green twice (44 of 44). Not a file of this track. The whole verify over this merge is GitHub's run on pull request 359, or S11b's.

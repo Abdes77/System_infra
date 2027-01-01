@@ -296,6 +296,23 @@ function holdsRegionalUrls(env: Env): boolean {
   );
 }
 
+/**
+ * The addresses of a role with more rights than the client's, of the owner's finder, and those the
+ * operator's shell holds for a switch-over (`SWITCH_<TARGET>_<VARIABLE>`).
+ */
+const FOREIGN_URL =
+  /^(?:ADMIN|MIGRATOR|DISPATCH|BACKUP|FINDER|SWITCH)_(?:[A-Z0-9]+_)*DATABASE_URL(?:_|$)/;
+
+/**
+ * The names of the database addresses set in `env` that a process of the role `client` has no use
+ * for, sorted. The website server names each in its health answer (@erp/server/sites, `health.ts`):
+ * it answers strangers, so an address of a stronger role has no business in it.
+ */
+export const foreignDbUrls = (env: Env = process.env): string[] =>
+  Object.keys(env)
+    .filter((name) => FOREIGN_URL.test(name) && (env[name] ?? '').trim() !== '')
+    .sort();
+
 /** The value after `--target` in a command line, or undefined. */
 export function targetFromArgs(argv: string[]): string | undefined {
   const i = argv.indexOf('--target');

@@ -520,6 +520,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.api_key_hours where tenant_id = $1::uuid', [tenantId]);
     // Portal names (T20ES01): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.portal_domains where tenant_id = $1::uuid', [tenantId]);
+    // Website names (TWS1S01): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.site_domains where tenant_id = $1::uuid', [tenantId]);
     // Calendly routes (TSCHS03b): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
