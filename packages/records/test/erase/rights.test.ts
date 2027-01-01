@@ -150,13 +150,10 @@ describe.each(['legacy', 'split', 'table'] as const)('mayErase, %s storage', (st
       policy({ update: { allow: true, via: [{ field: c('accounts') }] } }),
       ['mine', 'mixed'],
     ],
-    [
-      'as many values as a rule may have',
-      policy({ read: wide(ACCESS_PARAMS_MAX), update: wide(ACCESS_PARAMS_MAX) }),
-      ['mine'],
-    ],
     ['more values than a rule may have', policy({ read: wide(ACCESS_PARAMS_MAX + 1) }), []],
   ];
+  // Thousands of values make one question slow: each record is a case of its own.
+  const widest = policy({ read: wide(ACCESS_PARAMS_MAX), update: wide(ACCESS_PARAMS_MAX) });
   function eqRule(text: string): AccessRule {
     return { allow: true, when: eq(f(account, 'text'), text) };
   }
@@ -204,6 +201,16 @@ describe.each(['legacy', 'split', 'table'] as const)('mayErase, %s storage', (st
     expect(await answers(p, write, ['update'])).toEqual(allowed);
   });
 
+  it.each(NAMES)(
+    'on live records, as mayWrite: as many values as a rule may have: %s',
+    async (name) => {
+      expect(gone.size).toBe(0);
+      const id = ids[name] as string;
+      expect(await mayErase(deps(widest), contact.id, id)).toBe(name === 'mine');
+      expect(await mayWrite(deps(widest), contact.id, id, 'update')).toBe(name === 'mine');
+    },
+  );
+
   it('deletes the records, and with them their link rows', async () => {
     for (const name of NAMES) {
       const id = ids[name] as string;
@@ -223,6 +230,14 @@ describe.each(['legacy', 'split', 'table'] as const)('mayErase, %s storage', (st
     expect(gone.size).toBe(NAMES.length);
     expect(await answers(p, mayErase)).toEqual(allowed);
   });
+
+  it.each(NAMES)(
+    'on deleted records, the same: as many values as a rule may have: %s',
+    async (name) => {
+      expect(gone.size).toBe(NAMES.length);
+      expect(await mayErase(deps(widest), contact.id, ids[name] as string)).toBe(name === 'mine');
+    },
+  );
 
   it('asks a deleted record for a target that is still there', async () => {
     const sys = storeOf(db, schema, systemPolicy());
