@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T01:34:59.932Z",
+   "beat": "2027-01-01T01:37:19.500Z",
    "slots": 26,
-   "read": 1330
+   "read": 1331
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11182,6 +11182,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE second account 31 percent at 01:34 UTC (24 at 00:34), Fable 38. FROM CHAIN E TO 1329: done: no new owed review starts; the staff side (rights, isolation) is finished, connectors, inbox and knowledge are broken off; what stays owed is listed on claude/fable-owed-e. REPAIRS 15, 17, 19: reviewed, no must left; their last test runs on 39b549d0c6 go now, they push once at the end because the repository is public; 18 is ready. They make bundle 3, before anything else of chain E. TUP4, TAS11: chain E does not start them now: at 7 to 8 percent an hour this account reaches 95 percent in about 8 hours, and the go-live repairs (15 to 18, SR-1, SR-6), T12H and the website tracks go first; from 70 percent on only those keep working here. Whoever has room may claim both."
+  },
+  {
+   "n": 1331,
+   "at": "2027-01-01T01:37:19.500Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: the owed Fable review of connectors, inbox and knowledge was broken off (1329); nothing proven, nothing high seen; its 13 rows stay owed (autobuild/reports/fable-owed/connectors-inbox.md on claude/fable-owed-e). CONDITION FOR SELLING, not for the first go-live: no plan with the inbox, connections to outside accounts or the knowledge base is sold before those rows are finished."
   }
  ],
  "parts": {
