@@ -5,7 +5,7 @@
 // this file only.
 
 import { FEATURE_KEYS, SITE_LIMIT_DEFAULTS, siteLimitsOf } from '@erp/config';
-import { getTenantDb, platformApi } from '@erp/db';
+import { getTenantDb, platformApi, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { canonicalSite, checkSite, type SiteDoc } from '@erp/site';
@@ -31,7 +31,7 @@ import {
   stopSite,
   withdrawApproval,
 } from '../../src/sites/index.ts';
-import { changeSite } from '../../src/sites/store.ts';
+import { changeSite, SAVE_LIMIT } from '../../src/sites/store.ts';
 import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
 import { inChange } from './seams-support.ts';
 import {
@@ -362,6 +362,40 @@ describe('saveVersion', () => {
       ).rejects.toEqual(issues(...answer.problems));
     }
     expect((await tracesOf(t, siteId)).audit).toEqual([]);
+  });
+
+  it('checks a document of one site 30 times a minute, refused ones too, and no more', async () => {
+    const t = await newTenant();
+    const [siteId, other] = [await emptySite(t), await emptySite(t)];
+    const bad = (site: string) =>
+      saveVersion(
+        getTenantDb(t.tenantId),
+        person(),
+        { siteId: site, doc: {}, origin: 'person', basedOn: null },
+        [],
+      ).then(
+        () => 'saved',
+        (error) => {
+          expect(error).toBeInstanceOf(ValidationError);
+          return (error as ValidationError).issues.some((i) => i.code === 'rate_limited');
+        },
+      );
+    vi.useFakeTimers({ toFake: ['Date'], now: Math.floor(Date.now() / 60_000) * 60_000 });
+    try {
+      const all: unknown[] = [];
+      for (let n = 0; n < SAVE_LIMIT.max; n += 1) all.push(await bad(siteId));
+      expect(new Set(all)).toEqual(new Set([false]));
+      // The same site written otherwise too; a good document is not looked at either.
+      expect(await bad(siteId.toUpperCase())).toBe(true);
+      await expect(save(t, siteId, 1)).rejects.toMatchObject({
+        issues: [{ path: '', code: 'rate_limited' }],
+      });
+      expect(await bad(other)).toBe(false);
+      vi.setSystemTime(Date.now() + SAVE_LIMIT.windowSeconds * 1_000);
+      expect((await save(t, siteId, 1)).number).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('numbers eight saved at once from 1 to 8', async () => {

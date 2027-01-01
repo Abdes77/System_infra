@@ -585,7 +585,7 @@ export type FunnelEvent =
 /** A name a deletion waits for (`hostnames_leaving`). */
 export interface LeavingHostname {
   tenantId: string;
-  kind: 'workspace' | 'portal';
+  kind: 'workspace' | 'portal' | 'site';
   hostname: string;
   status: 'pending' | 'active';
   requestedAt: Date;
@@ -1198,7 +1198,7 @@ export interface PlatformApi {
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
    * At most `limit` names of the workspaces the region serves whose deletion holds until their names
-   * are off the hosting (migration 2091), the one looked at longest ago first. `INVALID_LIMIT`.
+   * are off the hosting (migrations 2091 and 4503), the one looked at longest ago first. `INVALID_LIMIT`.
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**

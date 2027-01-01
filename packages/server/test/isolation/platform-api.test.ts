@@ -549,18 +549,19 @@ describe('the platform functions, as erp_client', () => {
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
-  // ACROSS_TENANTS: `hostnames_leaving` (migration 2091) takes a region and no tenant id: nothing of a
+  // ACROSS_TENANTS: `hostnames_leaving` (migrations 2091 and 4503) takes a region and no tenant id: nothing of a
   // workspace that is active, nor of a closed one whose deletion is at any other point; of one that
   // waits for its names just those, for the region that serves it. All of it in a transaction that is
   // rolled back; it writes nothing.
   it('platform function hostnames_leaving: answers only the names of a workspace whose deletion waits for them, only for its region', async () => {
     expect(catalog, 'erp_client may execute it').toContain('hostnames_leaving');
     expect(platformInputs.hostnames_leaving?.args.some((a) => a.swap?.length)).toBe(false);
-    const names = { a: `${newId()}.example.test`, b: `${newId()}.example.test` };
+    const own = () => `${newId()}.example.test`;
+    const names = { a: own(), b: own(), site: own(), free: own(), siteOfB: own() };
     await rolledBack('migrator', async (c) => {
       const ask = async (region = 'eu') =>
         (await c.query('select * from platform_api.hostnames_leaving($1::text, 1000)', [region]))
-          .filter((r) => [names.a, names.b].includes(String(r.hostname)))
+          .filter((r) => Object.values(names).includes(String(r.hostname)))
           .map(({ tenant_id, kind, hostname, status }) => [tenant_id, kind, hostname, status]);
       const [a, b] = [w.a.ids.tenantId, w.b.ids.tenantId];
       await c.query(
@@ -573,6 +574,18 @@ describe('the platform functions, as erp_client', () => {
          values ($1, $2::uuid, 'pending')`,
         [names.b, b],
       );
+      // Never looked at, and after the workspace's in that order; the free address is ours.
+      for (const [hostname, tenant, kind] of [
+        [names.site, a, 'custom'],
+        [names.free, a, 'subdomain'],
+        [names.siteOfB, b, 'custom'],
+      ]) {
+        await c.query(
+          `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status)
+           values ($1, $2::uuid, $3::uuid, $4, 'active')`,
+          [hostname, tenant, newId(), kind],
+        );
+      }
       expect(await ask()).toEqual([]);
       const operation = newId();
       await c.query(
@@ -586,7 +599,10 @@ describe('the platform functions, as erp_client', () => {
         `update platform.tenants set status = 'closed' where id in ($1::uuid, $2::uuid)`,
         [a, b],
       );
-      expect(await ask()).toEqual([[a, 'workspace', names.a, 'active']]);
+      expect(await ask()).toEqual([
+        [a, 'workspace', names.a, 'active'],
+        [a, 'site', names.site, 'active'],
+      ]);
       expect(await ask('na')).toEqual([]);
       for (const [state, phase] of [
         ['running', 'purge'],

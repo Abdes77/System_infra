@@ -36,7 +36,7 @@ export const ACROSS_TENANTS: Record<string, string> = {
   billing_end_wishes_take:
     'the ends wished for older subscriptions of every tenant a region serves that are due (migration 5994): takes a region and no tenant id, answers tenant id, Stripe id, last paid day, what is to be done and a time',
   hostnames_leaving:
-    'the names of its own of every workspace a region serves whose deletion waits for them (migration 2091), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
+    'the names of its own of every workspace a region serves whose deletion waits for them (migrations 2091 and 4503), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:

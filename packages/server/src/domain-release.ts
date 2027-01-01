@@ -1,7 +1,7 @@
 // The scheduled job `domain-release` (chain E, DOM-D1): takes the names of a deleted workspace off the
 // hosting. The staff process that deletes has no access to the hosting, so its deletion holds, with the
 // data gone and the rows of the names still there, until this job removed each of them
-// (`platform_api.hostnames_leaving`, migration 2091; packages/server-admin/src/lifecycle/names.ts).
+// (`platform_api.hostnames_leaving`, migrations 2091 and 4503; packages/server-admin/src/lifecycle/names.ts).
 //
 // Per name, in this order: the note that the workspace held it, if it was connected (else the record it
 // left in DNS would give the name to whoever asks next: `./domain-proof.ts`), the hosting, the row. Any
@@ -41,6 +41,7 @@ export interface DomainReleaseOptions {
 const PROJECTS: Record<LeavingHostname['kind'], HostingProject> = {
   workspace: 'client',
   portal: 'portal',
+  site: 'site',
 };
 const processMemory: { quietUntil: number | null } = { quietUntil: null };
 
@@ -62,21 +63,21 @@ async function releaseName(
 ): Promise<void> {
   const { tenantId, hostname, kind } = leaving;
   const api = platformApi();
-  const portal = kind === 'portal';
+  const rows = {
+    workspace: { looked: api.domain_check_record, end: api.domain_deactivate },
+    portal: { looked: api.portal_domain_check_record, end: api.portal_domain_deactivate },
+    site: { looked: api.site_domain_check_record, end: api.site_domain_deactivate },
+  }[kind];
   try {
     if (leaving.status === 'active') await holdName(tenantId, hostname, seen);
     await hosting(hostname, PROJECTS[kind]);
   } catch (error) {
     // Looked at now: the next run begins with another name. Its clocks mean nothing any more.
-    await (portal
-      ? api.portal_domain_check_record(tenantId, hostname, false)
-      : api.domain_check_record(tenantId, hostname, false));
+    await rows.looked(tenantId, hostname, false);
     throw error;
   }
   try {
-    await (portal
-      ? api.portal_domain_deactivate(tenantId, hostname)
-      : api.domain_deactivate(tenantId, hostname));
+    await rows.end(tenantId, hostname);
   } catch (error) {
     // Another run of this job ended it at the same time.
     if (!(error instanceof PlatformApiError && error.code === 'DOMAIN_NOT_FOUND')) throw error;

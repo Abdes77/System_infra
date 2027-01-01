@@ -63,3 +63,9 @@ All on a database of the reviewer's own, migrated from the copy and dropped at t
 ## Not looked at
 
 `pnpm verify`, the whole lint and checks, KPI, build (so also the check that the websites' bundle holds no sign-in library), browser suites. The apps, the locale files, the assistant, the experiment and database-version migrations of main. Of migrations 5990 to 5997 only the column `cancelled` and the stages of 5990 were read. Whether every hosted process that notes names holds the same key. The test-count baseline after the new test. Everything the first review covered.
+
+## The repair of finding 1, read by somebody who did not write it
+
+1 January 2027, about 09:25 to 09:31 UTC. **Holds.** Tried with a copy of `lookAll` and made-up databases, in three ways each (with a limit after and before the repair, without a limit); the rest was read. No way was found by which an unsafe role passes the check. Without limits every path is the one of before. No timer, listener or place is left over, and never more databases were asked at once than the limit.
+
+Nothing was changed after it. Left as follow-up (`autobuild/FINDINGS.md`, TWS1-F8): with a limit the check has no end of its own if the look at one database never ended (today each has its own: 3 s or 10 s); the error that is told can be that of a database that was dropped for its time and not of the one that failed; of two unsafe roles the less serious one can be named. With many silent databases the check grows with their number. Two points that are older than this track went to the sessions.

@@ -28,6 +28,7 @@ import {
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
 import { canonicalSite, checkSite, isCleanText, type SiteDoc, type SiteProblem } from '@erp/site';
+import { createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { claimSiteSubdomain, releaseSiteSubdomain } from './domains.ts';
 import { YES_HOLDS } from './holds.ts';
 import { siteImageIds } from './images.ts';
@@ -84,6 +85,12 @@ const CODE = /^[a-z][a-z0-9_]{0,63}$/;
 const CODES_MAX = 50;
 /** How many yeses, and apart from them how many withdrawals, one site takes in an hour. */
 export const DECISIONS_PER_HOUR = 30;
+/**
+ * How often a minute a document of one site is checked: the largest that are allowed take `checkSite`
+ * some 160 ms, and one it refuses leaves no row to count. Each process counts for itself.
+ */
+export const SAVE_LIMIT = { windowSeconds: 60, max: 30 } as const;
+const saves = createMemoryRateLimiter({ ...SAVE_LIMIT, now: () => Date.now() });
 /** How many versions a page of `listVersions` holds. */
 export const VERSIONS_PAGE = 20;
 
@@ -693,7 +700,8 @@ const hashOf = (doc: SiteDoc): string =>
  * Saves a document as the site's next version. `features` are the tenant's (`ctx.features`). What
  * `checkSite` refuses is a `ValidationError` whose issues are its problems as they are. `flagged`:
  * the look found something, so the version waits for staff. When the look fails nothing is saved: a
- * version nobody looked at could still be shown by a private link.
+ * version nobody looked at could still be shown by a private link. Above `SAVE_LIMIT` the answer is
+ * `rate_limited`, and the document is not looked at.
  */
 export async function saveVersion(
   db: TenantDb,
@@ -713,6 +721,10 @@ export async function saveVersion(
     await siteRow(tx, siteId);
     return siteImageIds(tx, siteId);
   });
+  // After the site was found: an id that is none takes no place.
+  if (!saves.hit(`${db.tenantId}:${siteId}`.toLowerCase()).allowed) {
+    throw new ValidationError([{ path: '', code: 'rate_limited' }]);
+  }
   const checked = checkSite(input.doc, { features: [...features], entitlements: [], imageIds });
   if (!checked.ok) throw new ValidationError(checked.problems);
   const { doc, notes } = checked;
