@@ -129,7 +129,13 @@ function deferred() {
 let page: Awaited<ReturnType<typeof mount>> | undefined;
 beforeEach(() => {
   for (const one of Object.values(stub)) if (vi.isMockFunction(one)) one.mockReset();
-  stub.me = { ...stub.me, grants: {}, user: { id: 'u-a' } };
+  stub.me = {
+    ...stub.me,
+    features: ['core', 'records.csv', 'billing.offers'],
+    grants: {},
+    stage: 'ok',
+    user: { id: 'u-a' },
+  };
   stub.config.mockResolvedValue({
     config: {
       recordTypes: [
@@ -169,6 +175,14 @@ const click = async (el: HTMLElement | null | undefined) => {
   await act(async () => {
     el?.focus();
     el?.click();
+  });
+  await settle();
+};
+/** An answer as a server gives it: after the question is closed and the keyboard is back. */
+const later = <T,>(answer: T) => new Promise<T>((done) => setTimeout(() => done(answer), 40));
+const waited = async () => {
+  await act(async () => {
+    await new Promise((done) => setTimeout(done, 120));
   });
   await settle();
 };
@@ -222,7 +236,12 @@ describe('what the person who pays reads', () => {
     const { title: _title, description: _description, kinds: _kinds, ...plain } = NEXT;
     await show({
       ...running,
-      nextOffer: { ...plain, days: 30, limits: { seats: null, records: null } },
+      nextOffer: {
+        ...plain,
+        days: 30,
+        features: ['core', 'records.csv', 'billing.self_service'],
+        limits: { seats: null, records: null },
+      },
     });
     expect(slot('next-offer')?.textContent).toContain('It runs for 30 days from today.');
     await click(buttonIn(slot('next-offer'), en.billing.next.actionPlain));
@@ -257,11 +276,14 @@ describe('going on', () => {
     await show(running);
     await click(goOn());
     expect(points()).toEqual([
-      'Everything in the workspace stays.',
+      en.billing.next.staysWithout,
       'Users: at most 2. Records: at most 50. Above that, nobody can be invited and nothing added.',
       'Only these kinds of record can be added and changed: Contacts. All others stay readable.',
-      'You can buy a paid plan at any time.',
+      en.billing.next.planWrite,
     ]);
+    // The running offer ends with the press, not at its own end.
+    expect(dialog()?.textContent).toContain(en.billing.next.startsNow);
+    expect(slot('next-offer')?.textContent).toContain(en.billing.next.startsNow);
     expect(accessProblems(dialog() as HTMLElement)).toEqual([]);
     await click(buttonIn(dialog(), en.billing.page.cancel));
     expect(dialog()).toBeNull();
@@ -341,6 +363,110 @@ describe('going on', () => {
     expect(slot('next-offer-said')?.textContent).toBe(en.billing.problems.offerNone);
     expect(document.activeElement?.id).toBe('billing-title');
     expect(buttonIn(host(), en.billing.page.addPayment)).toBeDefined();
+  });
+
+  it.each([
+    ['no_offer', invalid('no_offer'), { ...running, nextOffer: undefined }, 'billing-title'],
+    [
+      'has_subscription',
+      invalid('has_subscription'),
+      { ...running, state: 'active', subscribed: true, nextOffer: undefined },
+      'billing-title',
+    ],
+    ['an answer that was lost, and it was taken', new TypeError('x'), endless, 'billing-title'],
+    [
+      'SEAT_LIMIT',
+      refusal('SEAT_LIMIT', { used: 3, limit: 2 }),
+      { ...running, seats: { used: 3, limit: 5 }, nextOffer: { ...NEXT, fits: false } },
+      '',
+    ],
+  ])('%s, and the status a moment later: the keyboard is never lost', async (_, error, now, at) => {
+    stub.takeOffer.mockImplementation(async () => {
+      stub.status.mockImplementation(() => later(now));
+      throw error;
+    });
+    await show(running);
+    await take();
+    await waited();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement?.id).toBe(at);
+  });
+
+  it('what was said of a state that has passed is gone with it', async () => {
+    stub.takeOffer.mockRejectedValue(invalid('payment_processing'));
+    await show(running);
+    await take();
+    await waited();
+    expect(slot('next-offer-said')?.textContent).toBe(en.billing.problems.paymentProcessing);
+    stub.client?.setQueryData(['billing-status'], {
+      ...running,
+      state: 'active',
+      subscribed: true,
+      nextOffer: undefined,
+    });
+    await settle();
+    expect(slot('next-offer-said')).toBeNull();
+  });
+
+  it('a service that is away for a moment is a lost answer: everything is read anew', async () => {
+    stub.takeOffer.mockRejectedValue(refusal('SERVICE_UNAVAILABLE'));
+    await show(running);
+    const asked = stub.config.mock.calls.length;
+    await take();
+    expect(slot('next-offer-said')?.textContent).toBe(en.billing.next.lostAgain);
+    expect(stub.config.mock.calls.length).toBeGreaterThan(asked);
+  });
+
+  it('an offer that names another one after it: the keyboard is at the heading all the same', async () => {
+    const third = { ...NEXT, id: '01900000-0000-7000-8000-000000000003', title: { en: 'Third' } };
+    stub.takeOffer.mockImplementation(async () => {
+      stub.status.mockImplementation(() => later({ ...endless, nextOffer: third }));
+      return { planKey: 'small', offerId: NEXT.id };
+    });
+    await show(readOnly);
+    await take();
+    await waited();
+    expect(slot('next-offer')?.textContent).toContain('Go on with Third');
+    expect(document.activeElement?.id).toBe('billing-title');
+  });
+
+  it('the shell is read again while it still says read-only', async () => {
+    stub.me = { ...stub.me, stage: 'restricted' };
+    await show(endless);
+    stub.me = { ...stub.me, stage: 'ok' };
+    stub.client?.setQueryData(['billing-status'], { ...endless }, { updatedAt: Date.now() + 1 });
+    await settle();
+    expect(stub.client?.getQueryData<{ stage: string }>(['me'])?.stage).toBe('ok');
+  });
+
+  it('names what is there now and not in the offer: single features, whole areas, and how many more', async () => {
+    const features = [
+      ...['core', 'records.csv', 'billing.offers', 'billing.self_service', 'inbox.core'],
+      ...['inbox.email', 'workflows.core', 'schedule.core', 'schedule.pages', 'changes.feed'],
+    ];
+    stub.me = { ...stub.me, features };
+    await show({ ...running, nextOffer: { ...NEXT, features: ['core', 'schedule.core'] } });
+    const lines = [...(slot('offer-holds')?.querySelectorAll('li li') ?? [])];
+    expect(lines.map((l) => l.textContent)).toEqual([
+      en.billing.signup.feature.csv,
+      en.billing.next.selfService,
+      en.billing.next.area.inbox,
+      en.billing.next.area.workflows,
+      'And 2 other features',
+    ]);
+  });
+
+  it('a plan can be bought at any time only where the offer lets one choose it', async () => {
+    await show({ ...running, nextOffer: { ...NEXT, features: ['core', 'billing.self_service'] } });
+    await click(goOn());
+    expect(points().at(-1)).toBe(en.billing.next.planLater);
+  });
+
+  it('a kind of record this person does not see is not passed over', async () => {
+    await show({ ...running, nextOffer: { ...NEXT, kinds: ['contact', 'task'] } });
+    expect(slot('offer-holds')?.textContent).toContain(
+      'Kinds of record you can add and change, of those you see: Contacts.',
+    );
   });
 
   it('no answer: what is so now is read, and nobody is told that nothing happened', async () => {
@@ -452,8 +578,45 @@ describe('more people than it allows', () => {
     });
     await show(running);
     await take();
-    expect(slot('next-offer-said')?.textContent).toBe(numbers);
-    expect(slot('make-room')).not.toBeNull();
+    // Said once, by the part that keeps the numbers as they are.
+    expect(slot('next-offer-said')).toBeNull();
+    expect(slot('make-room')?.textContent).toContain(numbers);
+    expect(document.activeElement?.textContent).toBe(numbers);
+    stub.client?.setQueryData(['billing-status'], roomy);
+    await settle();
+    expect(text()).not.toContain('This offer allows');
+    expect(document.activeElement).toBe(goOn());
+  });
+
+  it('the question before a removal is that of the page of the members, and Cancel gives the keyboard back', async () => {
+    stub.me = {
+      ...stub.me,
+      features: [...stub.me.features, 'portal.links'],
+      grants: { manageMembers: true },
+    };
+    stub.list.mockResolvedValue(people(['Ada', 'Ben', 'Cleo']));
+    await show(full);
+    await click(buttonIn(slot('make-room'), 'Remove Cleo'));
+    expect(dialog()?.textContent).toContain('The public links Cleo made end with this.');
+    await click(buttonIn(dialog(), en.common.cancel));
+    expect(document.activeElement).toBe(buttonIn(slot('make-room'), 'Remove Cleo'));
+  });
+
+  it('one is revoked and it is still too many: the keyboard is at the numbers', async () => {
+    stub.me = { ...stub.me, grants: { manageMembers: true } };
+    stub.list.mockResolvedValue(people(['Ada', 'Ben', 'Cleo'], ['new@example.test']));
+    stub.revoke.mockImplementation(async () => {
+      stub.status.mockImplementation(() => later(full));
+      stub.list.mockImplementation(() => later(people(['Ada', 'Ben', 'Cleo'])));
+      return { id: 'i' };
+    });
+    await show({ ...full, seats: { used: 4, limit: 5 } });
+    await click(buttonIn(slot('make-room'), 'Revoke the invitation of new@example.test'));
+    await waited();
+    expect(
+      buttonIn(slot('make-room'), 'Revoke the invitation of new@example.test'),
+    ).toBeUndefined();
+    expect(document.activeElement?.textContent).toBe(numbers);
   });
 });
 

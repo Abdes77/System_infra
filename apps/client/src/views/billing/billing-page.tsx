@@ -17,6 +17,7 @@ import { billingStatusQuery } from './billing';
 import { billingPlansQuery, ChangePlan } from './change-plan';
 import { cancelledOf, endableOf, endedOf } from './end-state';
 import { CHECK_AFTER_MS, forgetTerms, keepTerms, readTerms, type Terms } from './kept';
+import { missingLines } from './left-out';
 import { endlessOf, NextOfferPart, OfferHolds } from './next-offer';
 import { ToPayLines } from './plan-cards';
 import { type BillingProblem, billingProblem } from './problems';
@@ -549,13 +550,18 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   // button keeps the focus.
   const failed = !data && (status.isError || status.errorUpdateCount > 0);
 
-  // Paid again: the shell still holds a locked `me.get`; it is read again at once and the shell
-  // takes the user to the first page.
+  // Paid again, or gone on with another offer: the shell still holds a locked or read-only `me.get`;
+  // it is read again at once, and with each later reading of the status while it lags behind (a server
+  // keeps the state of a workspace for a short while).
+  const readAt = status.dataUpdatedAt;
   useEffect(() => {
-    if (data && !data.locked && cachedMe()?.locked) {
+    if (!data || readAt === 0) return;
+    const shell = cachedMe();
+    const reopened = data.stage !== undefined && !['restricted', 'shut'].includes(data.stage);
+    if ((!data.locked && shell?.locked) || (reopened && shell?.stage === 'restricted')) {
       void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
     }
-  }, [data]);
+  }, [data, readAt]);
 
   // After "Try again" worked its button is gone: the focus goes to the heading of the page.
   const retried = useRef(false);
@@ -731,7 +737,7 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         {seesTrial ? <TrialLines status={data} /> : null}
         {endless ? (
           <div className="text-sm">
-            <OfferHolds offer={endless} leftOut={endless.featuresOff} />
+            <OfferHolds offer={endless} lacks={missingLines(endless.featuresOff, [], t)} />
           </div>
         ) : null}
         {data.billingUser ? (

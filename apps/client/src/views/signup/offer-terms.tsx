@@ -8,7 +8,7 @@ import { useTranslation } from '@erp/i18n';
 import type { Terms } from './terms';
 
 /** The catalog names of what an offer can leave out of the standard plan; a key is never shown. */
-const FEATURE_NAMES: Record<string, string> = {
+export const FEATURE_NAMES: Readonly<Record<string, string>> = {
   core: 'core',
   builder: 'builder',
   'editor.visual': 'visualEditor',
@@ -20,7 +20,7 @@ const FEATURE_NAMES: Record<string, string> = {
 };
 
 /** The names of feature keys that are left out, each once, in the words of the catalog. */
-export const leftOutNames = (keys: readonly string[], t: (key: string) => string): string[] => [
+const leftOutNames = (keys: readonly string[], t: (key: string) => string): string[] => [
   ...new Set(keys.map((key) => t(`signup.feature.${FEATURE_NAMES[key] ?? 'other'}`))),
 ];
 

@@ -13,12 +13,12 @@ import {
   DialogTitle,
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { configQuery, errorCode, meQuery, queryClient } from '../../api';
 import { ownWork } from '../../own-api';
-import { leftOutNames } from '../signup/offer-terms';
 import { billingStatusQuery } from './billing';
 import type { BillingStatus } from './end-state';
+import { missingLines } from './left-out';
 import { MakeRoom } from './make-room';
 import { type BillingProblem, offerProblem } from './problems';
 
@@ -26,15 +26,25 @@ export type NextOffer = NonNullable<BillingStatus['nextOffer']>;
 type Held = Pick<NextOffer, 'limits' | 'kinds'>;
 
 /** The answers that say by their code what the server did; any other one is a lost answer. */
-const REFUSED = new Set([
-  'VALIDATION',
-  'SEAT_LIMIT',
-  'FORBIDDEN',
-  'NOT_FOUND',
-  'RATE_LIMITED',
-  'SERVICE_UNAVAILABLE',
-]);
+const REFUSED = new Set(['VALIDATION', 'SEAT_LIMIT', 'FORBIDDEN', 'NOT_FOUND', 'RATE_LIMITED']);
 const toTitle = () => document.getElementById('billing-title')?.focus();
+
+/** The button or line that had the keyboard is gone from the page. */
+const focusLost = () => {
+  const active = document.activeElement;
+  return !active?.isConnected || active === document.body;
+};
+
+/** What of the status an answer spoke about: once it moves, what was said of it is past. */
+const stateSaid = (status: BillingStatus | undefined) =>
+  JSON.stringify([
+    status?.state,
+    status?.subscribed,
+    status?.pastDueSince,
+    status?.seats.used,
+    status?.nextOffer?.id,
+    status?.nextOffer?.fits,
+  ]);
 
 const useWords = () => {
   const { t, i18n } = useTranslation('billing');
@@ -45,30 +55,37 @@ const useWords = () => {
   };
 };
 
-/** The names of the kinds of record an offer names, as the app of this company calls them. */
-function useKindNames(kinds: readonly string[] | undefined): string {
+/**
+ * The names of the kinds of record an offer names, as the app of this company calls them. `all` is
+ * false where it names one this person does not see: the app tells nobody of those.
+ */
+function useKindNames(kinds: readonly string[] | undefined): { names: string; all: boolean } {
   const { lang } = useWords();
-  const config = useQuery(configQuery(), queryClient).data;
+  const wanted = kinds ?? [];
+  // A locked workspace has no app to ask for, and no next offer either.
+  const config = useQuery({ ...configQuery(), enabled: wanted.length > 0 }, queryClient).data;
   const types = config?.config.recordTypes ?? [];
-  const names = (kinds ?? []).flatMap((key) => {
+  const names = wanted.flatMap((key) => {
     const type = types.find((one) => one.key === key);
     return type ? [text(type.pluralName, lang)] : [];
   });
-  return new Intl.ListFormat(lang, { type: 'conjunction' }).format(names);
+  return {
+    names: new Intl.ListFormat(lang, { type: 'conjunction' }).format(names),
+    all: names.length === wanted.length,
+  };
 }
 
 /** The numbers and the kinds of record of an offer, and what it leaves out. */
 export function OfferHolds({
   offer,
-  leftOut,
+  lacks,
 }: {
   offer: Held;
-  /** The feature keys it lacks; they are named, never shown. */
-  leftOut: readonly string[];
+  /** What it does not hold, in words (`missingLines`). */
+  lacks: readonly string[];
 }) {
   const { t } = useWords();
-  const kinds = useKindNames(offer.kinds);
-  const lacks = leftOutNames(leftOut, t);
+  const { names: kinds, all } = useKindNames(offer.kinds);
   return (
     <ul className="m-0 flex list-disc flex-col gap-1 ps-5" data-slot="offer-holds">
       {offer.limits.seats === null ? null : (
@@ -77,7 +94,11 @@ export function OfferHolds({
       {offer.limits.records === null ? null : (
         <li>{t('signup.limitRecords', { count: offer.limits.records })}</li>
       )}
-      {offer.kinds ? <li>{kinds ? t('next.kinds', { kinds }) : t('signup.limitKinds')}</li> : null}
+      {offer.kinds ? (
+        <li>
+          {kinds ? t(all ? 'next.kinds' : 'next.kindsSeen', { kinds }) : t('signup.limitKinds')}
+        </li>
+      ) : null}
       {lacks.length > 0 ? (
         <li>
           {t('signup.leftOut')}
@@ -106,12 +127,18 @@ function limitsLine(
 /** The question, held as it was when it opened: that version is the one that is asked for. */
 function TakeDialog({
   offer: asked,
+  endsNow,
+  loses,
   busy,
   onConfirm,
   onClose,
   onClosed,
 }: {
   offer: NextOffer | undefined;
+  /** The present offer still runs: it ends with this. */
+  endsNow: boolean;
+  /** The page names something that is there now and not in this offer. */
+  loses: boolean;
   busy: boolean;
   onConfirm: (offer: NextOffer) => void;
   onClose: () => void;
@@ -122,7 +149,7 @@ function TakeDialog({
   const last = useRef(asked);
   if (asked) last.current = asked;
   const offer = last.current;
-  const kinds = useKindNames(offer?.kinds);
+  const { names: kinds, all } = useKindNames(offer?.kinds);
   const title = of(offer?.title);
   const limits = offer ? limitsLine(offer.limits) : null;
   return (
@@ -139,17 +166,28 @@ function TakeDialog({
           <DialogTitle>
             {title ? t('next.question', { title }) : t('next.questionPlain')}
           </DialogTitle>
-          <DialogDescription>{t('next.free')}</DialogDescription>
+          <DialogDescription>
+            {t('next.free')}
+            {endsNow ? <span className="block">{t('next.startsNow')}</span> : null}
+          </DialogDescription>
         </DialogHeader>
         <ul className="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
-          <li data-point="stays">{t('next.stays')}</li>
+          <li data-point="stays">{t(loses ? 'next.staysWithout' : 'next.stays')}</li>
           {limits ? <li data-point="limits">{t(limits.key, limits.values)}</li> : null}
           {offer?.kinds ? (
             <li data-point="kinds">
-              {kinds ? t('next.stopKinds', { kinds }) : t('signup.limitKinds')}
+              {kinds
+                ? t(all ? 'next.stopKinds' : 'next.stopKindsSeen', { kinds })
+                : t('signup.limitKinds')}
             </li>
           ) : null}
-          <li data-point="plan">{t('next.planLater')}</li>
+          <li data-point="plan">
+            {t(
+              offer?.features.includes('billing.self_service')
+                ? 'next.planLater'
+                : 'next.planWrite',
+            )}
+          </li>
         </ul>
         <p role="status" className="m-0 text-sm">
           {busy ? t('change.changing') : ''}
@@ -180,8 +218,9 @@ function TakeDialog({
 
 type Outcome =
   | { state: 'done'; title: string }
-  | { state: 'lost' }
-  | { state: 'refused'; problem: BillingProblem };
+  /** `said`: what was so when it was told (`stateSaid`), once that was read. */
+  | { state: 'lost'; said?: string }
+  | { state: 'refused'; problem: BillingProblem; said?: string };
 
 /** `billing.takeOffer`: one call at a time, and whatever came of it the page is read anew. */
 function useTakeOffer(plansKey: readonly string[]) {
@@ -203,6 +242,19 @@ function useTakeOffer(plansKey: readonly string[]) {
       void work.cache.invalidateQueries({ queryKey });
     }
   };
+  /** From here on what was told holds only while the status stays as it is now. */
+  const holdTo = (told: Outcome) => {
+    const said = stateSaid(work.cache.getQueryData<BillingStatus>(billingStatusQuery().queryKey));
+    setOutcome((current) => (current === told ? { ...told, said } : current));
+  };
+  // Judged by what was read last, which a page that is drawn a moment later does not show yet.
+  const clearIfPast = useCallback(
+    (said: string) => {
+      const now = work.cache.getQueryData<BillingStatus>(billingStatusQuery().queryKey);
+      if (stateSaid(now) !== said) setOutcome(undefined);
+    },
+    [work],
+  );
   /** What the shell and the page hold of the company: what it has, its plans, its app. */
   const readAll = async () => {
     const held = [meQuery().queryKey, configQuery().queryKey, plansKey, ['limits-status']];
@@ -223,20 +275,22 @@ function useTakeOffer(plansKey: readonly string[]) {
     } catch (error) {
       if (!work.cache.mine()) return;
       answered();
-      if (REFUSED.has(errorCode(error) ?? '')) {
-        setOutcome({ state: 'refused', problem: offerProblem(error) });
-        await readStatus();
-      } else {
-        // It may have been taken: what is so now is read, and asking again does it once.
-        setOutcome({ state: 'lost' });
-        await readAll();
-      }
+      const refused = REFUSED.has(errorCode(error) ?? '');
+      const told: Outcome = refused
+        ? { state: 'refused', problem: offerProblem(error) }
+        : { state: 'lost' };
+      setOutcome(told);
+      // Without an answer it may have been taken: then the shell's own is read too, and asking again
+      // does it once.
+      await (refused ? readStatus() : readAll());
+      holdTo(told);
     } finally {
       sending.current = false;
       setBusy(false);
     }
   };
-  return { busy, outcome, take, readStatus, clear: () => setOutcome(undefined) };
+  const clear = () => setOutcome(undefined);
+  return { busy, outcome, take, readStatus, clear, clearIfPast };
 }
 
 /**
@@ -256,33 +310,50 @@ export function NextOfferPart({
   const [asked, setAsked] = useState<NextOffer>();
   const heading = useRef<HTMLHeadingElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const numbers = useRef<HTMLParagraphElement>(null);
+  /** The keyboard was in this part: only then is it looked after here. */
+  const worked = useRef(false);
   const offer = status.nextOffer;
-  const { outcome } = call;
-
-  // Where the focus goes once a question closed or a refusal is on the page.
-  const refused = outcome?.state === 'refused' ? outcome.problem : undefined;
-  useEffect(() => {
-    if (!outcome) return;
-    const active = document.activeElement;
-    if (active?.isConnected && active !== document.body && outcome.state !== 'done') return;
-    if (outcome.state !== 'done' && heading.current) heading.current.focus();
-    else toTitle();
-  }, [outcome]);
-  // There is room now: whoever made it goes on with the button, which was not there before.
+  const { outcome, clearIfPast } = call;
   const fits = offer?.fits;
-  const fitted = useRef(fits);
+
+  // What was told of a state that has moved on since would be wrong now.
+  const now = stateSaid(status);
+  const said = outcome && 'said' in outcome ? outcome.said : undefined;
   useEffect(() => {
-    const before = fitted.current;
-    fitted.current = fits;
-    if (before === false && fits === true) button.current?.focus();
-  }, [fits]);
+    if (said !== undefined && said !== now) clearIfPast(said);
+  }, [said, now, clearIfPast]);
+
+  // Where the keyboard goes on. An answer, the next reading of the status and the end of the question
+  // come in any order, and each can take away the button that had it.
+  const done = outcome?.state === 'done';
+  const toNext = (from: 'answer' | 'closed') => {
+    if (done) toTitle();
+    else if (from === 'answer' && !focusLost()) return;
+    else {
+      const to = button.current ?? numbers.current ?? heading.current;
+      if (to) to.focus();
+      else toTitle();
+    }
+  };
+  const next = useRef(toNext);
+  next.current = toNext;
+  useEffect(() => {
+    if (worked.current && !asked) next.current('answer');
+  }, [outcome?.state, offer?.id, fits]);
 
   const title = of(offer?.title);
-  const said = of(offer?.description);
-  // Compared with now; that going on itself is over afterwards is no loss to tell.
-  const loses = (me?.features ?? []).filter(
-    (key) => !key.startsWith('billing.') && !(offer?.features ?? []).includes(key),
+  const about = of(offer?.description);
+  // Compared with now, and what staff left out of it: while it is read-only a workspace may have less.
+  const loses = missingLines(
+    [...(me?.features ?? []), ...(offer?.featuresOff ?? [])],
+    offer?.features ?? [],
+    t,
   );
+  const endsNow = status.state === 'trialing';
+  const refused = outcome?.state === 'refused' ? outcome.problem : undefined;
+  // The part that makes room says the same two numbers, as they are now.
+  const makesRoom = offer !== undefined && !offer.fits && offer.limits.seats !== null;
 
   return (
     <>
@@ -296,7 +367,7 @@ export function NextOfferPart({
           {t(offer ? 'next.lostAgain' : 'end.lostRead')}
         </p>
       ) : null}
-      {refused ? (
+      {refused && !(refused.key === 'next.tooMany' && makesRoom) ? (
         <p role="alert" className="m-0 text-sm text-destructive" data-slot="next-offer-said">
           {t(refused.key, { ...refused.values })}
         </p>
@@ -306,6 +377,9 @@ export function NextOfferPart({
           aria-labelledby="billing-next-offer"
           className="flex min-w-0 flex-col items-start gap-2 break-words border-t pt-4 text-sm"
           data-slot="next-offer"
+          onFocus={() => {
+            worked.current = true;
+          }}
         >
           <h2
             ref={heading}
@@ -315,13 +389,14 @@ export function NextOfferPart({
           >
             {title ? t('next.heading', { title }) : t('next.headingPlain')}
           </h2>
-          {said ? <p className="m-0 text-muted-foreground">{said}</p> : null}
+          {about ? <p className="m-0 text-muted-foreground">{about}</p> : null}
           <p className="m-0">
             {offer.days === undefined ? t('next.noEnd') : t('next.days', { count: offer.days })}{' '}
             {t('next.free')}
+            {endsNow ? ` ${t('next.startsNow')}` : ''}
           </p>
-          <OfferHolds offer={offer} leftOut={loses} />
-          {offer.fits || offer.limits.seats === null ? (
+          <OfferHolds offer={offer} lacks={loses} />
+          {!makesRoom || offer.limits.seats === null ? (
             <Button
               ref={button}
               type="button"
@@ -336,6 +411,7 @@ export function NextOfferPart({
             </Button>
           ) : (
             <MakeRoom
+              numbers={numbers}
               used={status.seats.used}
               limit={offer.limits.seats}
               mayManage={me?.grants?.manageMembers === true}
@@ -347,14 +423,12 @@ export function NextOfferPart({
       ) : null}
       <TakeDialog
         offer={asked}
+        endsNow={endsNow}
+        loses={loses.length > 0}
         busy={call.busy}
         onClose={() => setAsked(undefined)}
         onConfirm={(taken) => void call.take(taken, of(taken.title), () => setAsked(undefined))}
-        onClosed={() => {
-          const back = button.current ?? heading.current;
-          if (back) back.focus();
-          else toTitle();
-        }}
+        onClosed={() => next.current('closed')}
       />
     </>
   );
