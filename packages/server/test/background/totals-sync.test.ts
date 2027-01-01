@@ -64,8 +64,6 @@ afterAll(async () => {
 });
 
 const POLLING_SECONDS = 2;
-/** How long a test of 60 seconds waits for the transactions of other test files to end. */
-const HORIZON_MS = 30_000;
 const f = (key: string) => idOf(TYPE, key);
 const def = definition(TYPE, {
   dateField: f('date'),
@@ -210,7 +208,7 @@ describe('totals.sync', () => {
     });
     // Only a pass that begins after every older transaction of the shared database has ended
     // leaves nothing to do for the next run.
-    await horizonPast(db, HORIZON_MS);
+    await horizonPast(db);
     await loop.next(db);
     await expectRows(db, id, def, [...records, created]);
     expect(await isIn(db, id, third.id, 3)).toBe(true);
@@ -225,7 +223,7 @@ describe('totals.sync', () => {
     expect(runs.at(-1)?.changes).toEqual([]);
     expect(await trace(db, id)).toEqual(before);
     expect(await auditOf(db, TOTALS_SYNC_JOB)).toHaveLength(audit.length);
-  }, 60_000);
+  }, 90_000);
 
   it('sync-with-event: started by an event it ends without `again` with work left, and its event is processed', async () => {
     const db = await tenantWith('on');
@@ -380,6 +378,8 @@ describe('totals.sync', () => {
     };
     /** Runs until the save is in; the seconds it waited, with the pauses and the queue's polling. */
     const secondsUntilIn = async () => {
+      // Not in the seconds: how long the other test files' transactions hold a change back.
+      await horizonPast(db);
       let seconds = 0;
       while (!(await isIn(db, id, saved.id, version))) {
         const ran = await loop.next(db);
@@ -468,7 +468,7 @@ describe('totals.sync', () => {
       records.map((r) => r.id),
     );
     // A cursor stops at the horizon: it reaches this transaction once every older one has ended.
-    await horizonPast(db, HORIZON_MS);
+    await horizonPast(db);
     seams.sliceMs = 0;
     await loop.start(db);
     // The first run stops inside the transaction, the second begins there and ends the pass.
@@ -479,7 +479,7 @@ describe('totals.sync', () => {
     expect((await rollupOf(db, id)).cursorTxid).toBeGreaterThan(txid);
     expect(runs.at(-1)?.left).toBe(false);
     await expectRows(db, id, def, records);
-  }, 60_000);
+  }, 90_000);
 
   it('one run with time for both: upkeep first, then building, five batches in a change', async () => {
     const db = await tenantWith('on');

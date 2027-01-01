@@ -936,7 +936,11 @@ describe('two sessions at once, in both orders', { timeout: 60_000 }, () => {
     kind.facts.set('old', { price: 1_000 });
     // The next list is due for every test, so each tick has a move to make.
     const seen = new Map<string, number>();
-    for (let round = 0; round < 200; round += 1) {
+    // Each call wins in some rounds, else they did not meet. Who wins is chance, and a decision wins
+    // in 2 to 6 of 100: so it goes on after the 200 rounds until each has won, 2,000 at most.
+    const wins = ['apply ok', 'decide ok', 'undo ok', 'stop ok', 'touch ok', 'tick ok'];
+    const rare = () => wins.filter((name) => (seen.get(name) ?? 0) <= 5);
+    for (let round = 0; round < 200 || (rare().length > 0 && round < 2_000); round += 1) {
       const waits = round % 2 === 0 ? ({ state: 'waits', winner: 'b' } as const) : {};
       const one =
         round % 3 === 0 ? await watched(kind) : await running(kind, { ...waits, limitsRev: 0 });
@@ -981,10 +985,7 @@ describe('two sessions at once, in both orders', { timeout: 60_000 }, () => {
       const applies = await rowsOf('experiment_applies', 'subject', one.subject);
       for (const { row } of applies) expect(row).toMatchObject({ undone_by: expect.any(String) });
     }
-    // Each call won in some rounds, else they did not meet.
-    for (const name of ['apply ok', 'decide ok', 'undo ok', 'stop ok', 'touch ok', 'tick ok']) {
-      expect(seen.get(name) ?? 0, name).toBeGreaterThan(5);
-    }
+    expect(rare(), JSON.stringify([...seen])).toEqual([]);
   });
 });
 
