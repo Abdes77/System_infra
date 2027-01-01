@@ -39,6 +39,8 @@ The track is attacked once more as a whole and repaired. Then an agent that saw 
 
 `For the chain session:` holds the final names for TAS6 and TUP6, what each open track has to join, and anything only it can settle; and, while TUP1 is not in `main`: its branch writes personal rows of the change feed and needs both `change_log` lines of the export (`ABOUT_PERSONAL.feed`, `ROWS_KEPT_OUT`) too.
 
+4. **Left open by TUP2S06's review** (autobuild/reports/TUP2S06.review.md, "For TUP2S09"), each repaired with a case or answered in the report with its reason: no log says why staff asked for one person's values; `personalData.export` looks for an open restore but not under the lock `tenants.export` holds; the staff API marks no answer `no-store`, and this one holds private notes.
+
 ## Done when
 
 - `node autobuild/steps/tup2-checks.mjs cases packages/server/test/personal/fields-attacks.test.ts 'own fields attack=20'` passes
