@@ -181,7 +181,8 @@ run with it away, and `end-lost` after each), and between any two of the command
 - The rows of a workspace in a lost database can only be erased at its host; the runbook says so.
 - A lost database that answers again is not dropped by `pnpm db:create --remove` while its own rows name a workspace; its project is deleted by hand, then `--project-gone`. The look of the removal was left
   as strict as it is.
-- A target whose hosting row says `restored` in `switching`: finding TS6D-F6, for TS6E.
+- A target that came back from a backup with a hosting row the move does not expect (`restored`; `active` before `switching`): finding TS6D-F6, for TS6E; the way out of today is in the runbook (N9).
+- A restore of the platform database beside an open move: finding TS6D-F7, for TS6E; one sentence in the runbook (N10).
 - A move that an engine from before this commit left in `switching` has no mark. No move ran on a production platform.
 
 Searched (rule 14): nothing generic in this piece; no package and no foreign file was used. No screen: the brief asks for none.
