@@ -297,6 +297,95 @@ describe('the portal audience, rule by rule', () => {
     expect(nodesOf(rootFor(clerk))).toEqual([1060, 1061, 1062].map(id));
   });
 
+  it('a button to a page of members only is not there, nor a page that was only that way (§5.6)', () => {
+    const press = (n: number, pageId: string): BlockNode =>
+      ({
+        ...named(n),
+        type: 'button',
+        v: 1,
+        settings: { label: en(`Press ${n}`) },
+        on: { click: { do: 'openPage', pageId } },
+      }) as BlockNode;
+    const blank = (n: number, children: BlockNode[]): BlockNode =>
+      ({ ...text(n, undefined, { text: en(' ') }), children }) as BlockNode;
+    const both = [CUSTOMER, CLERK];
+    const input = inputOf([
+      ...OBJECTS.map((o) =>
+        o.id === CUSTOMER ? { ...o, body: { ...o.body, homePageId: id(107) } } : o,
+      ),
+      // `OPEN` names no role and page 103 that of a member: neither shows in the portal.
+      page(106, 'ways', box(1060, [press(1061, OPEN), press(1062, FOR_CUSTOMER)]), both),
+      page(107, 'only_way', blank(1070, [press(1071, id(103))]), both),
+      page(108, 'emptied', blank(1080, [text(1081, [CLERK], { text: en('Office') })]), both),
+      nav(240, 'only_way', 8, both, { pageId: id(107) }),
+      nav(241, 'emptied', 9, both, { pageId: id(108) }),
+    ]);
+    const customer = ask([CUSTOMER], input);
+    expect(seen(customer)).toMatchObject({
+      pages: 'x_for_customer x_ways x_with_feature',
+      nav: 'x_customer x_group[x_nested]',
+      home: undefined,
+    });
+    expect(nodesOf(customer.pages.find((p) => p.id === id(106))?.root as BlockNode)).toEqual(
+      [1060, 1062].map(id),
+    );
+    const answer = JSON.stringify(customer);
+    for (const gone of [OPEN, id(103), id(107), id(108), 'only_way', 'emptied', 'Press 1061']) {
+      expect(answer).not.toContain(gone);
+    }
+    // The clerk, a member, gets the three pages with every block.
+    const clerk = resolveConfig(input, [CLERK], { id: USER });
+    for (const [n, nodes] of [
+      [106, [1060, 1061]],
+      [107, [1070, 1071]],
+      [108, [1080, 1081]],
+    ] as const) {
+      const given = clerk.pages.find((p) => p.id === id(n))?.root as BlockNode;
+      expect(nodesOf(given)).toEqual(nodes.map(id));
+    }
+  });
+
+  it('nor a print button to a template of members only, nor the slot of a tab that went (§5.6, §5.9)', () => {
+    const print = (n: number, templatePageId?: string): BlockNode =>
+      ({
+        ...named(n),
+        type: 'print.button',
+        v: 1,
+        settings: { typeId: INVOICE, templatePageId, label: en(`Print ${n}`) },
+      }) as BlockNode;
+    const both = [CUSTOMER, CLERK];
+    const tabs = {
+      ...named(1160),
+      type: 'tabs',
+      v: 1,
+      settings: {
+        tabs: [
+          { id: 'one', label: en('One') },
+          { id: 'two', label: en(`Of ${MARGIN}`) },
+        ],
+      },
+      slots: { one: [text(1161)], two: [text(1162, undefined, { text: en('Office words') })] },
+    } as unknown as BlockNode;
+    const input = inputOf([
+      ...OBJECTS,
+      // `OPEN` names no role and page 103 that of a member: neither shows in the portal.
+      page(116, 'prints', box(1163, [print(1164, OPEN), print(1165, FOR_CUSTOMER), tabs]), both),
+      page(117, 'only_print', print(1171, id(103)), both),
+    ]);
+    const customer = ask([CUSTOMER], input);
+    const rootOf = (r: ResolvedConfig, n: number) => r.pages.find((p) => p.id === id(n))?.root;
+    const given = rootOf(customer, 116) as BlockNode;
+    expect(given.children?.map((n) => n.id)).toEqual([1165, 1160].map(id));
+    expect(Object.keys(given.children?.[1]?.slots ?? {})).toEqual(['one']);
+    const answer = JSON.stringify(customer);
+    for (const gone of [OPEN, id(103), id(117), id(1162), 'Office words', 'Print 1164']) {
+      expect(answer).not.toContain(gone);
+    }
+    const clerk = resolveConfig(input, [CLERK], { id: USER });
+    expect(rootOf(clerk, 116)?.children?.[1]).toEqual(tabs);
+    expect(rootOf(clerk, 117)).toBeDefined();
+  });
+
   it('no data source is given, whatever its roles name and whatever is on (§5.13)', () => {
     const source = (n: number, key: string, roles?: string[]) =>
       object('data_source', id(n), key, {

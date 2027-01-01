@@ -167,6 +167,34 @@ describe('the members of print', () => {
     await act(async () => printer().render(INVOICE));
     expect(print.render).toHaveBeenCalledTimes(1);
   });
+
+  it('ask for no link and open no file for somebody who is gone when they come', async () => {
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const gate: Deferred<void> = deferred();
+    loading.gate = gate.promise;
+    const { print, client, fake } = await open();
+    const outputs = () => {
+      if (!runtime?.outputs) throw new Error('the runtime offers no files');
+      return runtime.outputs;
+    };
+    let refused: Promise<unknown> | undefined;
+    await act(async () => {
+      refused = expect(outputs().download('o1')).rejects.toMatchObject({ code: 'UNKNOWN' });
+    });
+    fake.me.mockImplementation(async () => meWith('u2'));
+    await signInAnother(client);
+    await act(async () => {
+      gate.resolve();
+      await refused;
+    });
+    expect(print.outputDownload).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    // Who is here now gets their own.
+    await act(async () => outputs().download('o2'));
+    expect(print.outputDownload.mock.calls).toEqual([[{ outputId: 'o2' }]]);
+    expect(assign.mock.calls).toEqual([['https://files.example.test/o2.pdf']]);
+    assign.mockRestore();
+  });
 });
 
 describe('the writes of a timeline', () => {

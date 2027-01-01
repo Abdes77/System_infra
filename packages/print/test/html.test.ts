@@ -355,9 +355,18 @@ describe('header and footer', () => {
         for (const el of page.querySelectorAll('[class]')) {
           expect(['pageNumber', 'totalPages']).toContain(el.getAttribute('class'));
         }
-        expect(page.body.getAttributeNames()).toEqual(['style']);
-        expect(page.body.getAttribute('style')).toContain('font-size: 9pt');
-        expect(page.body.getAttribute('style')).toContain("'Noto Sans Arabic'");
+        // On the one element inside, not on `<body>`: Chromium drops that tag (e2e/print/margins).
+        expect(page.body.getAttribute('style')).toBe('margin: 0');
+        const [part, ...more] = page.body.children;
+        expect(more).toHaveLength(0);
+        expect(part?.getAttributeNames()).toEqual(['lang', 'dir', 'style']);
+        const root = page.documentElement;
+        expect(part?.getAttribute('lang')).toBe(root.getAttribute('lang'));
+        expect(part?.getAttribute('dir')).toBe(root.getAttribute('dir'));
+        const style = part?.getAttribute('style');
+        expect(style).toContain('font-size: 9pt');
+        expect(style).toContain("'Noto Sans Arabic'");
+        expect(style).toMatch(/padding-inline: [\d.]+mm [\d.]+mm/);
         expect(html).not.toMatch(/class="(date|title|url)"/);
       }
     }
@@ -367,9 +376,10 @@ describe('header and footer', () => {
     const built = buildDocument(SAMPLES.headerFooter as BuildInput);
     const page = parse(built.footerHtml ?? '');
     for (const el of page.querySelectorAll('[style]')) {
-      expect(el.getAttributeNames().every((n) => n === 'style' || n === 'src' || n === 'alt')).toBe(
-        true,
-      );
+      const known = ['style', 'src', 'alt'];
+      // The one element that holds the part.
+      if (el.parentElement === page.body) known.push('lang', 'dir');
+      expect(el.getAttributeNames().filter((n) => !known.includes(n))).toEqual([]);
     }
   });
 });

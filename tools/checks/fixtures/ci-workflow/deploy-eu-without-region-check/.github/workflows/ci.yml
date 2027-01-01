@@ -402,11 +402,16 @@ jobs:
         run: test "$BROWSER" = success && test "$SECOND_FACTOR" = success && test "$PORTAL" = success
 
   # Main branch only, and only when the owner has set the secret (docs/HUMAN_TODO.md): the
-  # migrations run with the direct (non-pooled) URL of the migrator role.
+  # migrations run with the direct (non-pooled) URL of the migrator role, on the platform database,
+  # on `main` and on every database in use that the registry knows, whose stored credentials open
+  # with DATABASE_SECRET_KEYS. The gate then reads each of them: one that is behind, changed or not
+  # reachable from here fails the job, and `deploy` waits for it.
   migrate:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
+    # One database whose lock another run holds costs 20 minutes (ALL_LOCK_WAIT_MS).
+    timeout-minutes: 90
     outputs:
       ran: ${{ steps.release.outputs.go }}
       overtaken: ${{ steps.release.outputs.overtaken }}
@@ -420,18 +425,13 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
       queue: max
-    env:
-      MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-      MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-      # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
-      # then exactly db:migrate; once set, the standbys are migrated before their primaries, and the
-      # rows a migration inserts there are deleted again (STANDBY_SOURCE_URLS tells which).
-      STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
-      STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
-      STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
+    # Each step has the secrets it reads and no other has one: the installation runs the scripts of
+    # packages, and DATABASE_SECRET_KEYS opens the stored credential of every database.
     steps:
       - name: Check the secret
         id: gate
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
         run: |
           if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: migration skipped"; fi
 
@@ -468,7 +468,26 @@ jobs:
 
       - name: Migrate the hosted database
         if: steps.release.outputs.go == 'true'
-        run: pnpm standby:migrate
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
+          # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
+          # then exactly db:migrate, here with --all; once set, the standbys are migrated before their
+          # primaries, and the rows a migration inserts there are deleted again (STANDBY_SOURCE_URLS
+          # tells which). A registry database without a standby then stops the run before it begins.
+          STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
+          STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
+          STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
+        run: pnpm standby:migrate --all
+
+      - name: Every database has this build's migrations
+        if: steps.release.outputs.go == 'true'
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
+        run: pnpm db:versions --gate
 
   # Main branch only, after the migration, and only when the owner has set the Vercel secrets
   # (docs/HUMAN_TODO.md): deploys the commit that was tested to both Vercel projects, unless a newer
@@ -477,6 +496,7 @@ jobs:
     needs: [verify, e2e, migrate]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
       contents: read
       deployments: write
@@ -543,6 +563,18 @@ jobs:
           ROLLBACK_TO: ${{ vars.RELEASE_ROLLBACK_TO }}
         run: node tools/deploy/release.mjs ask
 
+      # Again: a database opened since the look of job migrate, by an operator with an older checkout,
+      # would be served without this build's migrations. One that cannot be asked is red too. It
+      # stands before every `pnpm dlx`: the migrator's secrets come to a machine that has run the
+      # locked installation only, as in job migrate, and to no other step.
+      - name: Every database still has this build's migrations
+        if: steps.release.outputs.go == 'true'
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
+        run: pnpm db:versions --gate
+
       - name: Build the client app
         if: steps.release.outputs.go == 'true'
         env:
@@ -572,6 +604,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_ADMIN_PROJECT_ID }}
         run: |
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
+          node tools/deploy/region-env.mjs --region eu
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
           pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 

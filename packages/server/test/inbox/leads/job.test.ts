@@ -559,6 +559,33 @@ describe('a run that may not ask the model', () => {
     expect(fetched).toHaveBeenCalled();
   });
 
+  it.each(['restricted', 'shut'])(
+    'an account that is %s by the time the model would be asked: it is not, nothing is counted or written',
+    async (stage) => {
+      const m = await byTest({ text: 'Reach me at paused@example.test.' });
+      const before = await stateOf(m.leadId);
+      const model = scripted([found(['email', 'paused@example.test'])]);
+      const written: unknown[] = [];
+      const { runtime, writeUsage } = inboxModelHooks;
+      inboxModelHooks.writeUsage = async (batch) => {
+        written.push(batch);
+      };
+      inboxModelHooks.runtime = {
+        get: async () => ({ limits: {}, billing: { stage } }) as unknown as TenantState,
+      };
+      try {
+        expect(await assessAsked(storedOf(m))).toBeUndefined();
+      } finally {
+        Object.assign(inboxModelHooks, { runtime, writeUsage });
+      }
+      expect([model.calls(), written]).toEqual([0, []]);
+      expect(await turnsOf(m.conversationId)).toMatchObject([{ outcome: 'limit', tokens: 0 }]);
+      const after = await stateOf(m.leadId);
+      expect({ ...after, row: undefined }).toEqual(before);
+      expect(after.row).toMatchObject({ error_code: 'account_paused', requested_at: null });
+    },
+  );
+
   it('past the daily limit the turn is `limit`, and nothing is written to the lead', async () => {
     const m = await byTest({ text: 'Reach me at limit@example.test.' });
     const before = await stateOf(m.leadId);

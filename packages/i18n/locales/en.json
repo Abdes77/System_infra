@@ -1476,6 +1476,19 @@
         }
       }
     },
+    "printButton": {
+      "close": "Close",
+      "tryAgain": "Try again",
+      "downloadAgain": "Download again",
+      "settings": {
+        "typeId": "Record type",
+        "recordId": "Record",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "templatePageId": "Print template",
+        "label": "Button text"
+      }
+    },
     "share": {
       "error": {
         "screen": {
@@ -1645,7 +1658,8 @@
         "values": "Values",
         "field": "Field",
         "variable": "Variable",
-        "newValue": "New value"
+        "newValue": "New value",
+        "runWorkflow": "Run a workflow"
       },
       "option": {
         "primary": "Primary",
@@ -1681,8 +1695,26 @@
         "work_order": "Work order",
         "rental": "Rental",
         "storage_set": "Storage set",
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisQuarter": "This quarter",
+        "lastQuarter": "Last quarter",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "last12Months": "Last 12 months",
+        "none": "None",
         "info": "Information",
         "warning": "Warning"
+      },
+      "union": {
+        "period": "Period",
+        "record": "Record",
+        "choice": "Choice",
+        "user": "Person",
+        "text": "Text",
+        "number": "Number",
+        "logo": "Logo",
+        "field": "Image of the record"
       },
       "dataSource": {
         "none": "There are no data sources yet.",
@@ -1739,7 +1771,8 @@
       "versions": "Versions",
       "theme": "Theme",
       "dataSources": "Data sources",
-      "views": "Views"
+      "views": "Views",
+      "workflows": "Workflows"
     },
     "previewBanner": "Preview of your draft. Others see the published version until you publish.",
     "previewLoading": "Loading the preview…",
@@ -1816,8 +1849,37 @@
         "inboxLeads": "Inbox: leads",
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
+        "print": {
+          "button": "Print button",
+          "document": "Document",
+          "text": "Text",
+          "field": "Field",
+          "value": "Value",
+          "fields": "Fields",
+          "lines": "Lines",
+          "totals": "Totals",
+          "image": "Image",
+          "barcode": "Barcode",
+          "columns": "Columns",
+          "divider": "Divider",
+          "spacer": "Spacer",
+          "pageBreak": "Page break",
+          "pageNumber": "Page number"
+        },
+        "email": {
+          "document": "E-mail"
+        },
         "module_panels": "Record panels",
         "datasource.table": "Table of outside data",
+        "report": {
+          "params": "Report filters",
+          "table": "Report table",
+          "export": "Report export",
+          "compare": "Report comparison",
+          "pivot": "Report cross table",
+          "chart": "Report chart",
+          "list": "Report list"
+        },
         "staffws.note": "Team note",
         "timeline": "Timeline"
       },
@@ -2224,6 +2286,53 @@
       "iconTooLarge": "The app icon made from this image is larger than 512 kB. Use a simpler image, for example one with fewer colours or details.",
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
+    },
+    "documentPreview": {
+      "title": "Document preview",
+      "show": "Show the document",
+      "hide": "Hide the document",
+      "record": "Record shown in the document",
+      "loading": "Loading the document.",
+      "invalid": "The draft has settings that are not valid. Correct them to see the document.",
+      "noClient": "There is no preview here.",
+      "noType": "There is no record to show this document with.",
+      "failed": "The draft could not be read.",
+      "tryAgain": "Try again",
+      "pdf": "A PDF is made from the published page.",
+      "hiddenNames": "Hidden from you, so a legal document would be refused: {{names}}",
+      "hiddenCount_one": "Hidden from you, so a legal document would be refused: {{count}} field",
+      "hiddenCount_other": "Hidden from you, so a legal document would be refused: {{count}} fields"
+    },
+    "starters": {
+      "new": "New page",
+      "type": "Record type",
+      "typeOptional": "Record type (optional)",
+      "chooseType": "Choose a record type.",
+      "noTypes": "There is no record type yet. Add one under Data first.",
+      "create": "Create",
+      "cancel": "Cancel",
+      "print": {
+        "menu": "Print template",
+        "about": "A document to print or save as PDF, for one record.",
+        "title": "{{name}} (print)",
+        "titleNone": "Print template"
+      },
+      "email": {
+        "menu": "E-mail template",
+        "about": "An e-mail about one record, or about none.",
+        "title": "{{name}} (e-mail)",
+        "titleNone": "E-mail",
+        "body": "Write your message here."
+      },
+      "report": {
+        "menu": "Report page",
+        "about": "A page that counts records by one field over a period.",
+        "title": "{{name}} (report)",
+        "titleNone": "Report",
+        "body": "Choose a period to see the figures.",
+        "addToMenu": "Add to the menu",
+        "notInMenu": "You can add it to the menu later, under the tab Navigation."
+      }
     },
     "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
     "assist": {
@@ -2829,7 +2938,8 @@
       "sendFailed": "The code could not be sent. Try again.",
       "codeRefused": "That code was not accepted. Check it or ask for a new one.",
       "authenticatorRefused": "That code was not accepted. Wait for the next code and try again.",
-      "enrolFailed": "The authenticator could not be set up with that code. Try again."
+      "enrolFailed": "The authenticator could not be set up with that code. Try again.",
+      "enrolClosed": "The time to set up your authenticator is over. Ask a colleague who manages staff to open it again on the page Users, then sign in once more."
     },
     "tenantsList": {
       "search": "Search tenants",
@@ -3154,7 +3264,19 @@
       "confirm": "Roll back",
       "done": "Rolled back. The configuration is now version {{version}}.",
       "nothing": "The newest version of this tenant is not an upgrade, so there is nothing to roll back.",
-      "failed": "The rollback could not be made. Try again."
+      "failed": "The rollback could not be made. Try again.",
+      "refused": {
+        "title": "The workflows of this tenant refuse the way back. Nothing was changed.",
+        "workspace": "All workflows together",
+        "code": {
+          "run_as_exceeds": "With the version from before the upgrade it could read or change more than it can now.",
+          "missing_ref": "With the version from before the upgrade it names a record type or field that it may not see.",
+          "invalid_formula": "With the version from before the upgrade one of its formulas names something that it may not see.",
+          "too_many_active": "More workflows would be switched on than the plan of this tenant allows.",
+          "other": "A check of the workflows refuses it."
+        },
+        "instead": "Do this instead: publish a new version of the template that takes the bad change back, then upgrade this tenant to it."
+      }
     },
     "configTab": {
       "forbidden": "Your role may not edit the configuration of a tenant.",
@@ -3525,6 +3647,14 @@
         "label": "Manage alerts",
         "description": "Acknowledge alerts and run the isolation check now."
       },
+      "databases.read": {
+        "label": "Read databases",
+        "description": "See the tenant databases with their state, limits, size and schema version."
+      },
+      "databases.manage": {
+        "label": "Manage databases",
+        "description": "Change the state, the limits and the note of a tenant database."
+      },
       "recordTypeMoves.read": {
         "label": "See large record types",
         "description": "See which record types are moving to a table of their own, and the settings of these moves."
@@ -3611,7 +3741,7 @@
       "none": "There are no staff users yet.",
       "add": "Add user",
       "addTitle": "Add a staff user",
-      "addDescription": "The person signs in with this email address and sets up an authenticator at the first sign-in. You can only give roles whose permissions you hold yourself.",
+      "addDescription": "The person signs in with this email address and sets up an authenticator at the first sign-in, within three days. You can only give roles whose permissions you hold yourself.",
       "name": "Name",
       "email": "Email",
       "role": "Role",
@@ -3624,6 +3754,8 @@
       "disabled": "Disabled",
       "enrolled": "Enrolled",
       "notEnrolled": "Not yet",
+      "enrolmentClosed": "Not set up in time",
+      "openEnrolment": "Open setup again",
       "disable": "Disable",
       "enable": "Enable",
       "save": "Add user",
@@ -3638,7 +3770,8 @@
         "unknown_role": "This role does not exist.",
         "exceeds_own_rights": "You cannot give a role, or change a person, with permissions that you do not hold yourself.",
         "last_manager": "This change would leave nobody able to manage staff.",
-        "own_account": "You cannot change your own account."
+        "own_account": "You cannot change your own account.",
+        "already_enrolled": "This person has an authenticator already."
       }
     },
     "creditsPage": {
@@ -6163,6 +6296,35 @@
         "done": "{{amount}} of advertising money is being paid back."
       }
     },
+    "upgradeNotices": {
+      "planned": "The upgrade can be made, but these conditions need a look:",
+      "upgraded": "The upgrade went through, but these conditions need a look:",
+      "rolledBack": "The rollback went through, but these conditions need a look:",
+      "code": {
+        "role_condition_hidden": "The workflow \"{{workflow}}\" runs as the role \"{{role}}\". A condition of this role ({{action}}) uses the field \"{{field}}\", and with this version that field shows something the role may not see. The workflow then picks records by a hidden value.",
+        "other": "The workflow \"{{workflow}}\", which runs as the role \"{{role}}\", needs a look (field \"{{field}}\")."
+      },
+      "acting": {
+        "api_key": "The API key \"{{name}}\" acts as the role \"{{role}}\". A condition of this role ({{action}}) uses the field \"{{field}}\", and with this version that field shows something the role may not see. The key then picks records by a hidden value.",
+        "webhook": "The outgoing webhook \"{{name}}\" acts as the role \"{{role}}\". A condition of this role ({{action}}) uses the field \"{{field}}\", and with this version that field shows something the role may not see. The webhook then picks records by a hidden value.",
+        "other": "\"{{name}}\", which acts as the role \"{{role}}\", needs a look (field \"{{field}}\")."
+      },
+      "action": {
+        "read": "which records it sees",
+        "create": "which records it may create",
+        "update": "which records it may change",
+        "delete": "which records it may delete",
+        "other": "another right"
+      },
+      "todo": {
+        "role_condition_hidden": "What to do: change the condition of the role, or let the role see what the field shows. Until then the workflow stays on.",
+        "other": "What to do: open the workflow and its role and check them. Until then the workflow stays on."
+      },
+      "actingTodo": {
+        "role_condition_hidden": "What to do about a key or a webhook: change the condition of the role or what the role may see, or give it another role: the customer makes a new one with that role and takes the old one away. Until then it stays on.",
+        "other": "What to do: check the role and what acts as it. Until then it stays on."
+      }
+    },
     "pageParts": {
       "notAllowed": "Your role may not see this page.",
       "meFailed": "Your permissions could not be loaded.",
@@ -7302,7 +7464,8 @@
       "overTime": "{{title}} is over {{date}}, {{time}}.",
       "cancel": "Moving {{title}} was cancelled."
     },
-    "pdf": "Download PDF"
+    "pdf": "Download PDF",
+    "instructionsMove": "Press Enter for a menu to move this entry to another day, or drag it with the pointer onto another day or hour."
   },
   "formula": {
     "issue": {
@@ -7673,9 +7836,9 @@
       "invalid_address": "An address this step would email is not a valid email address.",
       "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
       "no_approvers": "None of the people this approval step asks is a member of the workspace.",
-      "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
+      "limit_calls": "The workspace's workflows called connected systems as often this month as its plan allows.",
       "limit_records": "The workspace holds as many records as its plan allows, so this step could not add one.",
-      "connector_refused": "The connection or the outside system refused the call this step made.",
+      "connector_refused": "The connected system or its connection refused the call this step made.",
       "ai_declined": "The AI declined to answer this step's instruction.",
       "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
       "ai_unavailable_route": "No AI model is available to the workspace for this step.",
@@ -7714,6 +7877,271 @@
       "failed": "Failed",
       "skipped": "Skipped",
       "cancelled": "Cancelled"
+    },
+    "approvals": {
+      "menu": "Approvals",
+      "count_one": "{{count}} approval waiting",
+      "count_other": "{{count}} approvals waiting",
+      "title": "Approvals",
+      "help": "What a workflow asks you to decide.",
+      "loading": "Loading approvals…",
+      "tabs": {
+        "label": "Which approvals",
+        "open": "Open",
+        "decided": "Decided"
+      },
+      "empty": {
+        "open": "Nothing waits for you.",
+        "decided": "Nothing is decided yet."
+      },
+      "columns": {
+        "title": "About",
+        "workflow": "Workflow",
+        "record": "Record",
+        "asked": "Asked on",
+        "due": "Due",
+        "state": "State",
+        "mine": "Your decision"
+      },
+      "overdue": "Overdue",
+      "state": {
+        "open": "Waiting",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "cancelled": "Cancelled"
+      },
+      "decision": {
+        "approve": "Approved",
+        "reject": "Rejected",
+        "pending": "Not decided yet",
+        "none": "Did not decide"
+      },
+      "loadMore": "Load more",
+      "loadMoreFailed": "More could not be loaded.",
+      "untitled": "Approval",
+      "untitledRecord": "Record without a name",
+      "about": "About this approval",
+      "assignees": "Who was asked",
+      "you": "{{name}} (you)",
+      "someone": "Someone",
+      "stopped": "The workflow was stopped, so nothing has to be decided.",
+      "decidedBy": "Decided by {{names}}.",
+      "waiting": "You have decided. The others have not all answered yet.",
+      "comment": {
+        "label": "Comment (optional)",
+        "hint": "The others who were asked can read it.",
+        "used": "{{used}} of {{max}} characters"
+      },
+      "approve": "Approve",
+      "reject": "Reject",
+      "confirm": {
+        "title": "Reject this approval?",
+        "text": "Your rejection cannot be taken back."
+      },
+      "done": {
+        "approve": "You approved it.",
+        "reject": "You rejected it."
+      }
+    },
+    "menu": "Workflows",
+    "about": "Workflows do recurring steps for you: when something changes, at a set time, at a button or on a call from another system. Here you see what ran and what failed, and can stop it.",
+    "settings": {
+      "title": "Workflows",
+      "help": "What ran, what failed, and what is used of your plan's limits.",
+      "loading": "Loading workflows…",
+      "builder": "Open the builder",
+      "stale": "The list could not be read again, so what you see may be old.",
+      "usage": {
+        "title": "Used of your plan's limits",
+        "value": {
+          "free": "{{used}} of {{limit}}",
+          "near": "{{used}} of {{limit}}, nearly used up",
+          "full": "{{used}} of {{limit}}, limit reached",
+          "over": "{{used}} of {{limit}}, over the limit",
+          "none": "{{used}} of {{limit}}, none allowed"
+        },
+        "runs": {
+          "label": "Runs this month",
+          "then": "At the limit a run is not started."
+        },
+        "calls": {
+          "label": "Calls to connected systems this month",
+          "then": "At the limit a step that calls a connected system fails."
+        },
+        "emails": {
+          "label": "Emails sent today",
+          "then": "At the limit a step that sends an email fails."
+        },
+        "active": {
+          "label": "Enabled workflows",
+          "then": "At the limit publishing one more enabled workflow is refused.",
+          "over": "Over the limit nothing can be published until enough workflows are turned off."
+        },
+        "skipped": {
+          "limit": "Not started this month because of the limit: {{number}}",
+          "chain": "Stopped this month because too many workflows started each other in a chain: {{number}}"
+        }
+      },
+      "list": {
+        "title": "Published workflows",
+        "empty": "No workflow is published."
+      },
+      "columns": {
+        "name": "Workflow",
+        "trigger": "Starts by",
+        "state": "State",
+        "runs": "Runs, 7 days",
+        "failed": "Failed, 7 days",
+        "open": "Open runs",
+        "actions": "Actions"
+      },
+      "trigger": {
+        "record": "A change to a record",
+        "schedule": "A schedule",
+        "button": "A button",
+        "webhook": "An incoming call"
+      },
+      "on": "On",
+      "off": "Off",
+      "card": {
+        "runs": "Runs in 7 days: {{number}}",
+        "failed": "Failed in 7 days: {{number}}",
+        "open": "Open runs: {{number}}",
+        "runsOf": "Runs in 7 days: {{number}}, {{name}}",
+        "failedOf": "Failed in 7 days: {{number}}, {{name}}"
+      },
+      "actions": "Actions for {{name}}",
+      "cancel": {
+        "action": "Cancel all open runs",
+        "title": "Cancel all open runs of {{name}}?",
+        "text_one": "{{number}} open run is cancelled, and the approvals it waits for. What earlier steps did stays.",
+        "text_other": "{{number}} open runs are cancelled, and the approvals they wait for. What earlier steps did stays.",
+        "keep": "Keep them",
+        "busy": "Cancelling…",
+        "done_one": "{{number}} run of {{name}} cancelled.",
+        "done_other": "{{number}} runs of {{name}} cancelled.",
+        "none": "No run of {{name}} was left to cancel: they had ended meanwhile."
+      }
+    },
+    "addresses": {
+      "action": "Addresses",
+      "title": "Incoming addresses of {{name}}",
+      "help": "Another system starts this workflow by a signed call to one of its addresses.",
+      "once": "The secret of an address is shown once, right after it is made or replaced. If you reload the page before you have copied it, it is lost.",
+      "off": "Incoming calls are not switched on for this workspace.",
+      "gone": "This workflow is not published, or it is not started by an incoming call.",
+      "none": "This workflow has no address yet.",
+      "stale": "The addresses could not be read again, so they are not shown.",
+      "new": "New address",
+      "working": "Working…",
+      "made": "Made:",
+      "changed": "Secret changed:",
+      "removedMark": "Removed",
+      "removed": "Address removed.",
+      "copyAddress": "Copy the address",
+      "rotate": {
+        "action": "New secret",
+        "title": "Make a new secret?",
+        "text": "The old secret of {{url}} stops at once. Calls signed with it are refused until the other system has the new one."
+      },
+      "remove": {
+        "action": "Remove",
+        "title": "Remove this address?",
+        "text": "Every call to {{url}} is refused from now on. This cannot be undone."
+      },
+      "secret": {
+        "title": "Copy the secret now",
+        "warning": "This is the only time the secret is shown. If you reload or leave the page before you have copied it, it is lost and you need a new one.",
+        "address": "Address",
+        "value": "Secret",
+        "copy": "Copy the secret",
+        "done": "I have copied it"
+      },
+      "recipe": {
+        "title": "How the other system signs a call",
+        "send": "Send a POST with a JSON object of at most 64 kB.",
+        "header": "Sign each call with this header, the HMAC keyed with the secret:",
+        "time": "The time may differ from the server's by 300 seconds at most, and each signature is accepted once.",
+        "answers": "A started run is answered with 202 and its runId. A refused call is answered with 404, without a reason; a body over 64 kB with 413, and more than 120 calls a minute to the address with 429.",
+        "example": "An example with curl. Put the secret where it says <secret>."
+      }
+    },
+    "runs": {
+      "title": "Runs",
+      "help": "What your workflows did, newest first.",
+      "loading": "Loading the runs…",
+      "back": "All workflows",
+      "list": "Runs",
+      "filter": {
+        "workflow": "Workflow",
+        "allWorkflows": "All workflows",
+        "status": "Status",
+        "all": "All",
+        "gone": "A workflow that is no longer published",
+        "goneNamed": "{{name}} (no longer published)",
+        "unknown": "A workflow whose name could not be read",
+        "failed": "The workflows to choose from could not be loaded."
+      },
+      "columns": {
+        "workflow": "Workflow",
+        "startedBy": "Started by",
+        "record": "Record",
+        "status": "Status",
+        "started": "Started",
+        "duration": "Duration",
+        "error": "Problem"
+      },
+      "open": "Open the run of {{name}}, started {{time}}",
+      "none": "No workflow has run yet.",
+      "noneFiltered": "No run fits these filters.",
+      "loadMore": "Load more",
+      "loadMoreFailed": "More could not be loaded.",
+      "stale": "This could not be read again, so it may be old.",
+      "paused": "Waits until the workspace can write again",
+      "unknownError": "The run stopped with a problem we cannot name",
+      "one": "Run of {{name}}",
+      "oneUnnamed": "One run",
+      "oneHelp": "Its steps in the order they ran.",
+      "gone": "This run is no longer there.",
+      "steps": "Steps",
+      "noSteps": "No step has run yet.",
+      "wakes": "Goes on at",
+      "working": "Working…",
+      "cancel": {
+        "action": "Cancel run",
+        "title": "Cancel this run?",
+        "text": "It stops here, and an approval it waits for is dropped. What earlier steps did stays.",
+        "keep": "Keep running"
+      },
+      "retry": {
+        "text": "It goes on at the step that failed. What earlier steps did stays.",
+        "textSends": "It goes on at the step that failed, and sends now what was not sent. What earlier steps did stays."
+      },
+      "said": {
+        "done": "The run was cancelled.",
+        "over": "This run was already over. Nothing was cancelled.",
+        "again": "The run goes on again."
+      },
+      "output": {
+        "branch": {
+          "then": "Took the path “If true”.",
+          "else": "Took the path “Otherwise”."
+        },
+        "decision": {
+          "approved": "Approved.",
+          "rejected": "Rejected."
+        },
+        "asked": "People were asked to approve.",
+        "recordWritten": "The record was written.",
+        "recordLeft": "The record was left as it was.",
+        "emailSent": "The email was sent.",
+        "emailNobody": "There was nobody to send it to, so no email was sent.",
+        "emailNotSent": "The email did not go to every address.",
+        "http": "The connected system answered with HTTP status {{status}}.",
+        "waited": "Waited.",
+        "notWaited": "Did not need to wait.",
+        "ai": "Answered; the answer is not shown here."
+      }
     }
   },
   "print": {
@@ -7734,8 +8162,11 @@
       "print_record_missing": "This record is not available.",
       "print_member_missing": "Your access to this workspace has ended.",
       "print_preview": "Documents cannot be made in a preview.",
+      "print_hidden_field": "This document needs a field that is hidden from you, so it is not made. Ask an administrator for access to the fields of the template.",
+      "print_not_for_person": "This document cannot be made for you. Ask an administrator of your workspace.",
       "renderer_failed": "The document could not be made. Try again.",
-      "renderer_timeout": "Making the document took too long. Try again."
+      "renderer_timeout": "Making the document took too long. Try again.",
+      "forbidden": "You may not export this record."
     },
     "notice": {
       "error": "{{count}} blocks could not be printed and were left out.",
@@ -7754,9 +8185,195 @@
     "attachNotice": "Once attached, the file follows the record's rules: everyone who may see the record's field can download it.",
     "myFiles": "My files",
     "emailSubject": "{{name}}",
-    "emailText": "Your document \"{{name}}\" is attached."
+    "emailText": "Your document \"{{name}}\" is attached.",
+    "preview": {
+      "record": "Record",
+      "choose": "Choose a record",
+      "loading": "Loading the document…",
+      "unavailable": "This document is not available.",
+      "failed": "The document could not be loaded.",
+      "refused": "This document cannot be shown here.",
+      "tryAgain": "Try again",
+      "zoom": "Size of the page",
+      "fit": "Fit",
+      "full": "100 %",
+      "document": "Document",
+      "header": "Header",
+      "body": "Body",
+      "footer": "Footer",
+      "scroll": "The page at full size",
+      "pages": "The PDF divides longer documents into pages.",
+      "notices": "Notes on this document",
+      "unnamed": "Record without a name",
+      "searchFailed": "The records could not be loaded.",
+      "searchMore": "There are more records. Type a part of the name to find one."
+    },
+    "email": {
+      "subject": "Subject",
+      "noSubject": "No subject",
+      "parts": "Parts of the e-mail",
+      "html": "HTML",
+      "text": "Text",
+      "frame": "E-mail",
+      "loading": "Loading the e-mail…",
+      "failed": "The e-mail could not be loaded."
+    },
+    "part": {
+      "line": "{{name}}: {{detail}}",
+      "logo": "Logo",
+      "code128": "Code 128",
+      "qr": "QR code",
+      "mm": "{{mm}} mm"
+    },
+    "files": {
+      "intro": "The files you asked for. A file is removed after seven days unless it is attached to a record.",
+      "caption": "My files",
+      "loading": "Loading your files…",
+      "empty": "You have no files yet.",
+      "loadFailed": "Your files could not be loaded.",
+      "tryAgain": "Try again",
+      "more": "Load more",
+      "untitled": "Document",
+      "columns": {
+        "title": "Title",
+        "kind": "Kind",
+        "state": "State",
+        "asked": "Asked",
+        "keptUntil": "Kept until",
+        "size": "Size",
+        "actions": "Actions"
+      },
+      "kind": {
+        "print": "Document",
+        "report": "Report"
+      },
+      "format": {
+        "pdf": "PDF",
+        "xlsx": "Spreadsheet"
+      },
+      "kindLine": "{{kind}}, {{format}}",
+      "download": "Download",
+      "downloadNamed": "Download {{title}}",
+      "attachNamed": "Attach to record: {{title}}",
+      "attached": "Attached",
+      "withRecord": "With the record",
+      "notAvailable": "This file is not available.",
+      "stale": "This file no longer fits what you may see. Make it again.",
+      "downloadFailed": "The file could not be downloaded. Try again.",
+      "type": "Record type",
+      "field": "Field",
+      "confirm": "Attach",
+      "refusal": {
+        "conflict": "The record changed meanwhile and was read again. Press Attach once more.",
+        "forbidden": "You may not change this record or export this file.",
+        "notFound": "This record is not available.",
+        "too_many": "This field cannot hold another file.",
+        "read_only": "You may not change this field.",
+        "unknown_field": "This field is not available.",
+        "not_attachment": "This field does not hold files.",
+        "failed": "The file could not be attached. Try again."
+      }
+    }
   },
   "reports": {
+    "other": "Other",
+    "grandTotal": "Total",
+    "notAvailable": "Not available",
+    "asOf": "Figures as of {{time}}",
+    "measure": {
+      "count": "Count",
+      "sum": "Sum of {{field}}",
+      "avg": "Average of {{field}}"
+    },
+    "period": {
+      "week": "Week of {{date}}",
+      "quarter": "Q{{quarter}} {{year}}"
+    },
+    "field": {
+      "id": "Record",
+      "ownerId": "Owner",
+      "createdAt": "Created",
+      "createdBy": "Created by",
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "version": "Version"
+    },
+    "firstRows": "First {{count}} rows",
+    "firstRows_one": "First row",
+    "chart": {
+      "alt": "{{measure}} by {{group}}",
+      "altSeries": "{{measure}} by {{group}} and {{series}}",
+      "pieSeries": "{{series}}: {{name}}"
+    },
+    "compare": {
+      "earlier": "Earlier value",
+      "change": "Change",
+      "changePercent": "Change (%)",
+      "up": "Up",
+      "down": "Down",
+      "same": "No change",
+      "percent": "{{value}}%"
+    },
+    "params": {
+      "period": "Period",
+      "from": "from",
+      "to": "to",
+      "record": "Record",
+      "choice": "Choice",
+      "user": "Person",
+      "text": "Text",
+      "number": "Number",
+      "filters": "Filters",
+      "filtersSet": "Filters ({{number}})",
+      "reset": "Reset",
+      "fromDate": "From",
+      "toDate": "To",
+      "periods": {
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisQuarter": "This quarter",
+        "lastQuarter": "Last quarter",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "last12Months": "Last 12 months",
+        "none": "All time",
+        "own": "Own dates"
+      },
+      "since": "from {{date}}",
+      "until": "until {{date}}",
+      "wrongOrder": "The start is after the end. Still shown: {{period}}",
+      "wrongDate": "This date is not complete. Still shown: {{period}}"
+    },
+    "screen": {
+      "loading": "Loading…",
+      "empty": "Nothing to show for this choice.",
+      "tryAgain": "Try again",
+      "caption": "{{type}} by {{group}}",
+      "captionTwo": "{{type}} by {{group}} and {{then}}",
+      "showFigures": "Show figures",
+      "truncated": "There are more groups than fit here; only the first ones are shown.",
+      "error": {
+        "general": "The report could not be read. Try again.",
+        "unavailable": "This report is not available.",
+        "refused": "The report could not be read as it is set up. Ask an administrator.",
+        "busy": "There are too many requests at the moment. Try again shortly.",
+        "unreachable": "The service cannot be reached. Try again shortly.",
+        "moving": "The workspace is being moved. Try again in a few minutes.",
+        "offline": "The report needs a connection. Try again once you are online.",
+        "notIndexed": "There are too many records to read this report as it is set up. Ask an administrator.",
+        "notIndexedField": "There are too many records to read this report without an index on the field “{{field}}”. Switch on its index in the field's settings.",
+        "preparing": "This report is being prepared. Try again later.",
+        "preparingField": "The index on the field “{{field}}” is being prepared. Try again later.",
+        "tooSlow": "Reading this report took too long. Choose a shorter period or try again.",
+        "tooSlowField": "Reading this report took too long. An index on the field “{{field}}” may help."
+      },
+      "compare": {
+        "choosePeriod": "Choose a period to compare.",
+        "changedPercent": "{{change}} ({{percent}}) from {{earlier}}",
+        "changed": "{{change}} from {{earlier}}",
+        "earlier": "Earlier value: {{earlier}}"
+      }
+    },
     "notice": {
       "firstRows": "{{count}} lists show their first rows only",
       "firstRows_one": "{{count}} list shows its first rows only",
@@ -7804,6 +8421,7 @@
       "pdf": "Export PDF",
       "xlsx": "Export spreadsheet",
       "queued": "The export is waiting to start.",
+      "running": "The export is being made.",
       "done": "The export is ready.",
       "failed": "The export failed."
     }
@@ -8707,6 +9325,15 @@
           "get": "Show the state of the Stripe account",
           "disconnect": "Disconnect the Stripe account"
         }
+      },
+      "personal": {
+        "pages": {
+          "list": "List your own pages",
+          "get": "Open a page of your own",
+          "create": "Keep a page of your own",
+          "update": "Change a page of your own",
+          "remove": "Delete a page of your own"
+        }
       }
     },
     "card": {
@@ -8982,6 +9609,7 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
+      "ownPage": "Your own page",
       "map": "Fields"
     },
     "statement": {
@@ -10169,6 +10797,648 @@
         "markdown": "Text",
         "tone": "Tone"
       }
+    }
+  },
+  "workflowEditor": {
+    "run": {
+      "workflow": "Workflow",
+      "choose": "Choose a workflow",
+      "record": "Record",
+      "offOption": "{{name}} (off)",
+      "off": "Off: the button will say that it was not found.",
+      "otherType": "This workflow runs on a kind of record that this block does not have.",
+      "removed": "This workflow is not there any more. Choose another one.",
+      "unknown": "Unknown workflow",
+      "missing": "This workflow runs on a record, and none is chosen yet. Give the page a parameter that holds a record id, or enter a page variable or a field of the event here."
+    },
+    "inputs": {
+      "insert": "Insert a value",
+      "insertInto": "Insert a value into the text ({{lang}})",
+      "insertWord": "Insert {{word}} into the text ({{lang}})",
+      "noValues": "No values can be used here",
+      "found": "Values in this text",
+      "wrong": "has a problem",
+      "tooMany": "A text may hold at most {{max}} values in double braces.",
+      "tooLong": "A formula in a text may have at most {{max}} characters.",
+      "names": {
+        "old": "Before the change",
+        "trigger_user": "Who started it",
+        "input": "What was sent in"
+      }
+    },
+    "list": {
+      "title": "Workflows",
+      "help": "Changes are kept in the draft. Nothing runs before you publish.",
+      "readOnly": "This workspace can only be read now, so workflows cannot be changed.",
+      "empty": "There is no workflow yet. A workflow does a task by itself when something happens.",
+      "name": "Name",
+      "starts": "Starts",
+      "steps": "Steps",
+      "state": "State",
+      "problems": "Problems",
+      "actions": "Actions",
+      "unnamed": "Workflow without a name",
+      "on": "On",
+      "off": "Off",
+      "noProblems": "None",
+      "problemCount_one": "{{count}} problem",
+      "problemCount_other": "{{count}} problems",
+      "openProblems_one": "{{count}} problem in {{name}}: open it",
+      "openProblems_other": "{{count}} problems in {{name}}: open it",
+      "stepCount_one": "{{count}} step",
+      "stepCount_other": "{{count}} steps",
+      "menu": "Actions for {{name}}",
+      "open": "Open",
+      "duplicate": "Duplicate",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "remove": "Remove",
+      "copyName": "{{name}} (copy)",
+      "duplicated": "{{name}} was copied. The copy is off.",
+      "turnedOn": "{{name}} is on.",
+      "turnedOff": "{{name}} is off.",
+      "removed": "{{name}} was removed.",
+      "removeTitle": "Remove {{name}}?",
+      "removeText": "It leaves the draft. A published workflow keeps running until you publish.",
+      "trigger": {
+        "record": "When any {{type}} is {{events}}",
+        "recordFields": "{{sentence}} ({{fields}})",
+        "on": {
+          "created": "created",
+          "updated": "changed",
+          "deleted": "deleted"
+        },
+        "unknownType": "record of a removed type",
+        "unknownField": "a removed field",
+        "hour": "Every hour at minute {{minute}}, {{zone}}",
+        "day": "Every day at {{time}}, {{zone}}",
+        "week": "Every {{weekday}} at {{time}}, {{zone}}",
+        "month": "Every month on day {{day}} at {{time}}, {{zone}}",
+        "button": "Button",
+        "buttonOn": "Button on {{type}}",
+        "webhook": "Incoming call"
+      }
+    },
+    "new": {
+      "button": "New workflow",
+      "title": "New workflow",
+      "help": "It starts switched off and without steps.",
+      "close": "Close",
+      "cancel": "Cancel",
+      "create": "Create workflow",
+      "kindLabel": "What starts it",
+      "kind": {
+        "recordCreated": {
+          "name": "A record is created",
+          "help": "Runs each time somebody adds a record of one type."
+        },
+        "fieldChanged": {
+          "name": "A field is changed",
+          "help": "Runs when the fields you choose get a new value."
+        },
+        "schedule": {
+          "name": "On a schedule",
+          "help": "Runs at set times, such as every morning."
+        },
+        "button": {
+          "name": "A button",
+          "help": "Runs when somebody presses a button on a page."
+        },
+        "outsideCall": {
+          "name": "An incoming call",
+          "help": "Runs when another system calls its address."
+        }
+      },
+      "name": "Name",
+      "type": "Record type",
+      "typeOptional": "Record type (optional)",
+      "fields": "Fields to watch",
+      "zone": "Time zone",
+      "role": "Runs with the rights of the role",
+      "chooseRole": "Choose a role",
+      "problem": {
+        "name": "Give it a name in English of at most 200 characters.",
+        "type": "Choose a record type.",
+        "fields": "Choose at least one field.",
+        "zone": "This is not a time zone. An example is Europe/Stockholm.",
+        "role": "Choose a role."
+      }
+    },
+    "refused": {
+      "featureOff": "This needs a function that is switched off for this workspace, so it was not saved.",
+      "draftRev": "Somebody changed the draft; this is how it is now.",
+      "forbidden": "You may not make this change.",
+      "readOnly": "This workspace can only be read now, so the change was not saved.",
+      "connection": "The connection was lost. Check it and try again.",
+      "format": "The change was not saved: something in it has a form that is not allowed.",
+      "notLoaded": "The draft could not be loaded again, so this may be out of date. Load the page again.",
+      "general": "That was refused and nothing was changed. Try again."
+    },
+    "editor": {
+      "back": "Back to the list",
+      "editName": "Edit name and description",
+      "description": "Description (optional)",
+      "descriptionProblem": "A description needs an English text of at most 1000 characters.",
+      "cannotSave": "Correct what is marked above to save.",
+      "close": "Close",
+      "cancel": "Cancel",
+      "save": "Save",
+      "discardTitle": "Discard your changes?",
+      "discardText": "What you changed here has not been saved.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes",
+      "stepProblem": "Step {{number}}: {{problem}}",
+      "check": {
+        "checking": "Checking for problems",
+        "none": "No problems were found.",
+        "failed": "The check for problems did not work.",
+        "again": "Check again"
+      },
+      "rights": {
+        "title": "Runs with the rights of",
+        "starter": "The person who starts it",
+        "unknownRole": "A removed role",
+        "asStarter": "It can do and read exactly what that person may.",
+        "asRole": "It can do and read exactly what this role may.",
+        "publish": "Only somebody who may do all of this can publish it."
+      },
+      "function": {
+        "schedule": "running on a schedule",
+        "incoming": "incoming calls",
+        "approvals": "approvals",
+        "connectors": "connected systems",
+        "ai": "AI steps",
+        "other": "a function this needs"
+      },
+      "featureOff": {
+        "title": "Switched off for this workspace: {{functions}}",
+        "text": "Nothing in this workflow can be saved until it is switched on, or what needs it is gone.",
+        "blocked": "The steps that need it cannot be taken out by themselves, because other steps use them.",
+        "goes_one": "Removing them takes {{count}} step away.",
+        "goes_other": "Removing them takes {{count}} steps away.",
+        "removeSteps": "Remove all steps that need it",
+        "removeWorkflow": "Remove the workflow",
+        "removed": "The steps were removed."
+      },
+      "noSteps": "It has no steps yet, so it cannot be published."
+    },
+    "issue": {
+      "general": "Something in this workflow is not right.",
+      "invalid_formula": "A formula in it does not work.",
+      "invalid_shape": "Something is missing or has a form that is not allowed.",
+      "duplicate_step": "Two steps have the same identity.",
+      "unknown_step": "It leads to a step that does not exist.",
+      "step_reached_twice": "A step is reached from two places.",
+      "unreachable_step": "This step is never reached.",
+      "start_missing": "No step is marked as the first one.",
+      "too_many_steps": "There are too many steps.",
+      "invalid_name": "A name may hold small letters, digits and _, must start with a letter and must not be a reserved word.",
+      "name_taken": "This name is already in use.",
+      "deleted_alone": "\"Deleted\" cannot be combined with other events.",
+      "invalid_schedule": "The schedule is not complete or has a value that is not allowed.",
+      "invalid_template": "A placeholder in a text is not closed or is empty.",
+      "author_text_formula": "This text may use only {record}, {actor} and {count}.",
+      "too_large": "Something is longer or larger than allowed.",
+      "unknown_name": "The record it names is not known at this place.",
+      "run_as_required": "A schedule or an incoming call must run with the rights of a role.",
+      "trigger_needs_type": "The record type that starts it does not exist.",
+      "missing_ref": "Something it names no longer exists, or you may not see it."
+    },
+    "trigger": {
+      "edit": "Change what starts it",
+      "title": "What starts it",
+      "kindLabel": "What starts it",
+      "kind": {
+        "record": "A record is created, changed or deleted",
+        "schedule": "On a schedule",
+        "button": "A button",
+        "webhook": "An incoming call"
+      },
+      "changeTitle": "Change what starts it?",
+      "changeText": "The steps stay. Steps that use the record may show problems.",
+      "changeKeep": "Keep it as it is",
+      "changeConfirm": "Change",
+      "recordType": "Record type",
+      "recordTypeOptional": "Record type (optional)",
+      "events": "When the record is",
+      "event": {
+        "created": "Created",
+        "updated": "Changed",
+        "deleted": "Deleted"
+      },
+      "deletedAlone": "\"Deleted\" cannot be combined with other events.",
+      "fields": "Fields to watch",
+      "fieldsHint": "With no field, a change of any field starts it.",
+      "when": "Only when (optional)",
+      "whenHint": "A formula. The workflow starts only when it is true.",
+      "every": "How often",
+      "everyOption": {
+        "hour": "Every hour",
+        "day": "Every day",
+        "week": "Every week",
+        "month": "Every month"
+      },
+      "weekday": "Day of the week",
+      "monthDay": "Day of the month",
+      "monthDayHint": "At most 28, so that it comes in every month.",
+      "hour": "Hour",
+      "minute": "Minute",
+      "zone": "Time zone",
+      "nextRuns": "The next five times",
+      "noNextRuns": "The next times cannot be worked out from these values.",
+      "roles": "Only for these roles",
+      "rolesHint": "With no role, everybody may press it.",
+      "inputs": "What the call sends in",
+      "inputsHint": "At most 20. A name holds small letters, digits and _ and starts with a letter.",
+      "inputName": "Name of input {{n}}",
+      "inputType": "Type of input {{n}}",
+      "type": {
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "date": "Date"
+      },
+      "address": "Its address is made in Settings, Workflows, after publishing.",
+      "problem": {
+        "type": "Choose a record type.",
+        "events": "Choose at least one event.",
+        "zone": "This is not a time zone. An example is Europe/Stockholm.",
+        "fields": "Choose each field once, at most 100.",
+        "inputName": "Use small letters, digits and _, starting with a letter, at most 40 characters.",
+        "inputTwice": "Each name can be used only once, and there are at most 20.",
+        "elsewhere": "Something else in this workflow has a form that is not allowed, so it cannot be saved."
+      }
+    },
+    "runAs": {
+      "edit": "Change whose rights",
+      "title": "Whose rights it runs with",
+      "role": "A role",
+      "roleLabel": "Role",
+      "chooseRole": "Choose a role",
+      "choose": "Choose a role.",
+      "noRoles": "There is no role yet. Make one in the section Roles."
+    },
+    "tree": {
+      "add": "Add step",
+      "noTypes": "No step can be added",
+      "name": "Name of the step (optional)",
+      "menu": "Actions for {{name}}",
+      "edit": "Edit",
+      "up": "Move up",
+      "down": "Move down",
+      "remove": "Remove",
+      "nth": "{{name}} ({{number}})",
+      "ai": "AI",
+      "off": "Switched off",
+      "locked": "Nothing can be changed now.",
+      "closed": "Nothing can follow {{name}} here: what comes next goes into one of its two paths.",
+      "under": "of {{name}}",
+      "lane": {
+        "then": "If true",
+        "else": "Otherwise",
+        "approved": "Approved",
+        "rejected": "Rejected"
+      },
+      "place": {
+        "start": "Add step at the start",
+        "after": "Add step after {{name}}",
+        "inLane": "{{place}}, in {{lane}}"
+      },
+      "removeTitle": "Remove {{name}}?",
+      "removeText_one": "{{count}} step is removed.",
+      "removeText_other": "{{count}} steps are removed: this one and those in its paths.",
+      "said": {
+        "added": "{{name}} was added.",
+        "movedUp": "{{name}} was moved up.",
+        "movedDown": "{{name}} was moved down.",
+        "removed_one": "{{name}} was removed.",
+        "removed_other": "{{name}} was removed; {{count}} steps are gone."
+      },
+      "refused": {
+        "not_a_tree": "These steps are not linked as they should be, so they cannot be changed here.",
+        "unknown_step": "This step is not there any more.",
+        "unknown_lane": "This path is not there any more.",
+        "bad_position": "A step cannot go there.",
+        "lane_closed": "Nothing can follow a step that splits into paths.",
+        "too_many_steps": "A workflow can hold no more steps.",
+        "duplicate_step": "This step is there already.",
+        "invalid_step": "This step cannot be made as it is.",
+        "name_taken": "The name it saves under is already in use.",
+        "unknown_name": "The record it would use is not known at this place.",
+        "name_in_use": "It cannot be done: what this would take away is used by {{steps}}.",
+        "at_edge": "There is no step there to change places with.",
+        "branch_last": "A step that splits into paths stays last."
+      },
+      "ask": {
+        "recordType": "Choose the record type this step works with.",
+        "chooseType": "Choose a record type",
+        "noTypes": "There is no record type yet. Make one first.",
+        "connection": "A call to a connected system needs a connection and one of its operations.",
+        "chooseBoth": "Choose a connection and an operation."
+      },
+      "preset": {
+        "emailSubject": "News from a workflow",
+        "emailBody": "A workflow sent this message.",
+        "notifyTitle": "A workflow has news for {record}",
+        "approvalTitle": "Please approve {record}",
+        "instruction": "Summarise the record in two sentences."
+      },
+      "words": {
+        "if": "If {{field}} is {{value}}",
+        "ifNot": "If {{field}} is not {{value}}",
+        "noCondition": "No condition yet",
+        "create": "Creates a record of {{type}}",
+        "updateTrigger": "Changes the record that started it",
+        "updateVar": "Changes the record {{name}}",
+        "updateOther": "Changes a record of {{type}}",
+        "unknownType": "a removed type",
+        "people_one": "{{count}} person",
+        "people_other": "{{count}} people",
+        "roles_one": "{{count}} role",
+        "roles_other": "{{count}} roles",
+        "to": "To {{who}}",
+        "asks": "Asks {{who}}",
+        "nobody": "Nobody is chosen yet",
+        "waitHours_one": "Waits {{count}} hour",
+        "waitHours_other": "Waits {{count}} hours",
+        "waitUntil": "Waits until {{formula}}",
+        "call": "Calls the operation “{{operation}}”",
+        "ai": {
+          "text": "Asks the AI for a text",
+          "choice": "Asks the AI to choose",
+          "number": "Asks the AI for a number"
+        }
+      }
+    },
+    "steps": {
+      "condition": {
+        "name": "Condition",
+        "when": "Only when",
+        "hint": "A formula that gives yes or no. The two paths are in the list of steps."
+      },
+      "createRecord": {
+        "name": "Create a record",
+        "type": "Record type"
+      },
+      "updateRecord": {
+        "name": "Change a record",
+        "target": "Which record",
+        "targets": {
+          "trigger": "The record that started it",
+          "var": "A record made by an earlier step",
+          "formula": "Another record"
+        },
+        "var": "Which of them",
+        "varOption": "{{name}} ({{step}})",
+        "unknownVar": "{{name}} (not found)",
+        "type": "Record type",
+        "chooseType": "Choose a record type.",
+        "id": "Which record of this type",
+        "idHint": "A formula that gives the record."
+      },
+      "email": {
+        "name": "Send an email",
+        "to": "Send to",
+        "address": "Address {{n}}",
+        "add": "Add an address",
+        "remove": "Remove address {{n}}",
+        "none": "Add at least one address.",
+        "full": "An email goes to at most {{max}} addresses.",
+        "note": "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of emails.",
+        "subject": "Subject",
+        "body": "Text"
+      },
+      "notify": {
+        "name": "Notify",
+        "to": "Tell",
+        "title": "Title",
+        "body": "Text (optional)",
+        "link": "Link to",
+        "links": {
+          "none": "Nothing",
+          "trigger": "The record that started it",
+          "var": "{{name}} ({{step}})"
+        }
+      },
+      "approval": {
+        "name": "Ask for approval",
+        "approvers": "Ask",
+        "note": "Nobody else can decide it.",
+        "mode": "How it is decided",
+        "modes": {
+          "any": "One of them decides",
+          "all": "All of them must approve"
+        },
+        "title": "Title",
+        "due": "Due after, in hours (optional)",
+        "dueProblem": "Enter a whole number of hours from 1 to {{max}}.",
+        "escalateTo": "If nobody has decided by then, also ask"
+      },
+      "wait": {
+        "name": "Wait",
+        "how": "How long it waits",
+        "time": "For a time",
+        "until": "Until a date",
+        "amount": "Number",
+        "unit": "Unit",
+        "units": {
+          "hours": "Hours",
+          "days": "Days"
+        },
+        "amountProblem": "Enter a whole number that makes 1 to {{max}} hours ({{days}} days).",
+        "date": "Date",
+        "dateHint": "A formula that gives a date, or a date and time."
+      },
+      "callConnector": {
+        "name": "Call a connected system",
+        "connection": "Connection",
+        "operation": "Operation",
+        "choose": "Choose…",
+        "unknown": "{{key}} (not found)",
+        "option": "{{name}} ({{connector}})",
+        "disabledOption": "{{name}}, switched off",
+        "loading": "Loading the connections…",
+        "failed": "The connections could not be loaded.",
+        "tryAgain": "Try again",
+        "off": {
+          "template": "The connections of a workspace cannot be chosen from here, only inside the workspace. What is stored is kept.",
+          "feature": "Connections are not switched on in this workspace. What is stored is kept."
+        },
+        "note": {
+          "none": "There are no connections yet. Add one in the settings, under Connections.",
+          "gone": "This connection is not there any more. Choose another one.",
+          "disabled": "This connection is switched off. The call fails until it is switched on.",
+          "connectorOff": "This type of connection is switched off for the workspace. The call fails."
+        },
+        "inputs": "What is sent",
+        "noInputs": "This operation takes no inputs.",
+        "asFormula": "As a formula",
+        "asFormulaFor": "As a formula: {{name}}",
+        "required": "Fill this in.",
+        "unknownInput": "The operation does not know this input.",
+        "removeInput": "Remove the input {{name}}",
+        "dropTitle": "Change what is called?",
+        "dropText": "Values you entered for the inputs or the answer would be removed or replaced.",
+        "dropKeep": "Keep it as it is",
+        "dropConfirm": "Change",
+        "outputs": "From the answer",
+        "statusAlways": "The status of the answer is always there, as status.",
+        "outputsNeedName": "Give a name under “What later steps can use”, or later steps cannot use these.",
+        "unusable": "Later steps cannot use this one.",
+        "pointerHint": "A place starts with a slash: /data/id reads id inside data. Leave it empty for the whole answer.",
+        "outputName": "Name {{n}}",
+        "outputPointer": "Place in the answer {{n}}",
+        "outputType": "Type {{n}}",
+        "types": {
+          "text": "Text",
+          "number": "Number",
+          "boolean": "Yes or no",
+          "date": "Date"
+        },
+        "addOutput": "Add a value",
+        "removeOutput": "Remove value {{n}}",
+        "outputsFull": "A call can take at most {{max}} values.",
+        "nameProblem": "Small letters, digits and _, starting with a letter, at most 40.",
+        "statusProblem": "status is always there; choose another name.",
+        "sameName": "Two values have this name.",
+        "pointerProblem": "A place starts with a slash, at most 200 characters. In a name, ~ is written as ~0 and / as ~1."
+      },
+      "ai": {
+        "name": "Ask the AI",
+        "instruction": "What the AI is asked",
+        "answer": "What the answer is",
+        "kinds": {
+          "text": "A text",
+          "choice": "One of some options",
+          "number": "A number"
+        },
+        "maxChars": "Longest answer, in characters",
+        "maxCharsProblem": "Enter a whole number from 1 to {{max}}.",
+        "options": "Options",
+        "option": "Option {{n}}",
+        "addOption": "Add an option",
+        "removeOption": "Remove option {{n}}",
+        "optionsFull": "There can be at most {{max}} options.",
+        "optionEmpty": "Write the option.",
+        "optionLong": "At most {{max}} characters.",
+        "optionSame": "Two options are the same.",
+        "noOption": "Add at least one option.",
+        "needName": "Give a name: the answer has to be saved under one.",
+        "later": "Later steps use it as",
+        "provider": "The text goes to the AI provider of the workspace.",
+        "stops": "An answer that does not fit stops the run.",
+        "dropTitle": "Change what the answer is?",
+        "dropText": "The options you wrote are removed.",
+        "dropKeep": "Keep it as it is",
+        "dropConfirm": "Change"
+      },
+      "formulaFull": "A formula may have at most {{max}} characters.",
+      "values": {
+        "title": "Values",
+        "field": "Field {{n}}",
+        "value": "Value for {{field}}",
+        "unknownField": "an unknown field",
+        "add": "Add a field",
+        "remove": "Remove the value for {{field}}",
+        "removeShort": "Remove",
+        "full": "A step can set at most {{max}} fields.",
+        "missing": "A new record also needs: {{fields}}.",
+        "unwritable": "{{field}} gets its value by itself, so what is written here is not used.",
+        "noType": "Fields can be added once the record type is known.",
+        "dropTitle": "Change the record type?",
+        "dropText_one": "The value of {{count}} field that the new type does not have is removed.",
+        "dropText_other": "The values of {{count}} fields that the new type does not have are removed.",
+        "dropKeep": "Keep it as it is",
+        "dropConfirm": "Change"
+      },
+      "saveAs": {
+        "label": "What later steps can use",
+        "optional": "What later steps can use (optional)",
+        "hint": "A short name: small letters, digits and _, starting with a letter, at most 40. Not old, input, trigger_user or id.",
+        "used": "Later steps use “{{name}}”: {{steps}}. Change them too."
+      }
+    },
+    "recipients": {
+      "roles": "{{label}}: roles",
+      "chosen": "{{label}}: chosen people",
+      "search": "{{label}}: find a person",
+      "searching": "Searching",
+      "noMatch": "Nobody was found.",
+      "found_one": "{{count}} person found",
+      "found_other": "{{count}} people found",
+      "searchFailed": "The search did not work.",
+      "namesFailed": "Some names could not be loaded.",
+      "again": "Try again",
+      "person": "Person {{id}}",
+      "gone": "No longer a member",
+      "goneNamed": "No longer a member ({{id}})",
+      "inside": "People can be chosen inside the workspace.",
+      "remove": "Remove {{name}}",
+      "removeShort": "Remove",
+      "record": "{{label}}: somebody from the record",
+      "recordChosen": "{{label}}: from the record",
+      "choose": "Add somebody from the record",
+      "addFormula": "Add a formula",
+      "formulaName": "Formula {{n}}",
+      "full": "A step can name at most {{max}} people, roles and record fields together."
+    },
+    "refusal": {
+      "title": "Nothing was published",
+      "tooMany": "Too many workflows would be on: this workspace has a limit on how many may be on at the same time. Turn some off, then try again.",
+      "run_as_exceeds": "It would do or read more than you may. Somebody who may do all of this can publish it:",
+      "exceeds": "It would do or read more than you may. Somebody with those rights can publish it.",
+      "invalid_formula": "A formula in it does not work, or uses something you may not see. Somebody who may see it can publish it.",
+      "missing_ref": "Something it names no longer exists, or you may not see it.",
+      "featureOff": "It needs a function that is switched off for this workspace.",
+      "where": "Look {{places}}.",
+      "unreadable": "Not all of what is wrong can be shown here.",
+      "open": "Open the workflow"
+    },
+    "right": {
+      "grant": "The permission “{{grant}}”",
+      "named": "“{{name}}”",
+      "field": "the field “{{name}}”",
+      "unseen": "something you may not see",
+      "system": {
+        "id": "which record it is",
+        "ownerId": "who owns the record",
+        "createdAt": "when the record was created",
+        "createdBy": "who created the record",
+        "updatedAt": "when the record was saved",
+        "updatedBy": "who saved the record",
+        "version": "how often the record was saved"
+      },
+      "action": {
+        "read": "To read records of {{type}}",
+        "create": "To create records of {{type}}",
+        "update": "To change records of {{type}}",
+        "delete": "To delete records of {{type}}"
+      },
+      "hidden": "To see {{field}} of {{type}}",
+      "hiddenFor": {
+        "read": "To see {{field}} of {{type}}, which decides which records the role may read",
+        "create": "To see {{field}} of {{type}}, which decides which records the role may create",
+        "update": "To see {{field}} of {{type}}, which decides which records the role may change",
+        "delete": "To see {{field}} of {{type}}, which decides which records the role may delete"
+      },
+      "readonly": "To change {{field}} of {{type}}",
+      "write": {
+        "create": "To create records without any condition, {{place}}",
+        "update": "To read and change records without any condition, {{place}}"
+      },
+      "writeField": "To write {{field}}, {{place}}",
+      "read": "To read {{field}} of every record of {{type}}, {{place}}",
+      "readAny": "To read on every record something you may not see, {{place}}",
+      "place": {
+        "trigger": "in what starts it",
+        "step": "in the step “{{step}}”",
+        "workflow": "in this workflow"
+      }
+    },
+    "hidden": {
+      "notice": "The role it runs with chooses records by something you may not see. Publishing a change to this workflow, even only of its name, can be refused; somebody who may see it can publish it.",
+      "field": "a field you may not see",
+      "notLoaded": "a field whose name could not be loaded"
     }
   },
   "sharing": {

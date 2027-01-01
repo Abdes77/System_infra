@@ -19,6 +19,8 @@ import {
   type WorkflowBody,
   workflowCheckCounters,
   workflowFormulaIssues,
+  workflowFormulaReads,
+  workflowPersonReads,
 } from '../src/index.ts';
 
 const id = (n: number): string => `0190f10c-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -409,6 +411,98 @@ describe('what a formula names (design 2.21)', () => {
     const body = bodyOf({ ...UPDATED, when: { formula: 'secret = "x"' } }, [notify(1)]);
     expect(stackIssues(stackOf(workflow(WORKFLOW, body)))).toEqual([]);
     expect(codes(body, { hidden })).toEqual(['trigger.when unknown_name']);
+  });
+});
+
+describe('who saved the record is a read of `updatedBy` (TUI04S01)', () => {
+  const TEXT = `steps.${STEP(1)}.body.en`;
+  const person = (path: string) => ({ path, typeId: TICKET, fieldId: 'updatedBy' });
+  const mail = (text: string): Step => ({
+    id: STEP(1),
+    type: 'email',
+    to: [],
+    subject: { en: 'x' },
+    body: { en: text },
+  });
+  const flow = (trigger: Trigger, text: string, runAs?: WorkflowBody['runAs']): WorkflowBody => ({
+    name: { en: 'W' },
+    enabled: true,
+    trigger,
+    runAs: runAs ?? { kind: 'trigger' },
+    start: STEP(1),
+    steps: [mail(text)],
+  });
+  const asRole = { kind: 'role', roleId: ROLE } as const;
+
+  it('`trigger_user` of a record trigger, `deleted` too, run as the person or as a role', () => {
+    for (const on of ['created', 'updated', 'deleted'] as const) {
+      for (const runAs of [undefined, asRole]) {
+        const body = flow(
+          { kind: 'record', typeId: TICKET, on: [on] },
+          '{{ trigger_user }}',
+          runAs,
+        );
+        expect(workflowFormulaReads(SCHEMA, body), on).toEqual([person(TEXT)]);
+        expect(workflowPersonReads(SCHEMA, body), on).toEqual([person(TEXT)]);
+      }
+    }
+    // Also in the condition, inside a function, and in a formula the checker refuses.
+    const when = { ...RECORD, when: { formula: 'trigger_user = assignee' } };
+    expect(workflowPersonReads(SCHEMA, flow(when, 'x'))).toEqual([person('trigger.when')]);
+    expect(workflowPersonReads(SCHEMA, flow(RECORD, '{{ IF(TRUE, trigger_user) }}'))).toEqual([
+      person(TEXT),
+    ]);
+    expect(workflowPersonReads(SCHEMA, flow(RECORD, '{{ trigger_user.email }}'))).toEqual([
+      person(TEXT),
+    ]);
+  });
+
+  it('no other trigger, and no formula without the person', () => {
+    for (const trigger of [
+      { kind: 'button', typeId: TICKET },
+      { kind: 'button' },
+    ] satisfies Trigger[]) {
+      const body = flow(trigger, '{{ trigger_user }} {{ CURRENT_USER() }}');
+      expect(workflowFormulaIssues(SCHEMA, body)).toEqual([]);
+      expect(workflowFormulaReads(SCHEMA, body)).toEqual([]);
+      expect(workflowPersonReads(SCHEMA, body)).toEqual([]);
+    }
+    expect(workflowPersonReads(SCHEMA, flow(RECORD, 'trigger_user {{ subject }}'))).toEqual([]);
+  });
+
+  it('`CURRENT_USER()` is the person in a run as the triggering user, nobody in a run as a role', () => {
+    for (const text of ['{{ CURRENT_USER() }}', '{{ IF(assignee = CURRENT_USER(), 1, 2) }}']) {
+      expect(workflowPersonReads(SCHEMA, flow(RECORD, text)), text).toEqual([person(TEXT)]);
+      expect(workflowPersonReads(SCHEMA, flow(RECORD, text, asRole)), text).toEqual([]);
+    }
+  });
+
+  it('the field `updated_by` is a read of its own: only the person counts as the person', () => {
+    const body = flow(RECORD, '{{ updated_by }}');
+    expect(workflowFormulaReads(SCHEMA, body)).toEqual([person(TEXT)]);
+    expect(workflowPersonReads(SCHEMA, body)).toEqual([]);
+    const both = flow(RECORD, '{{ updated_by }} {{ trigger_user }}');
+    expect(workflowFormulaReads(SCHEMA, both)).toEqual([person(TEXT)]);
+    expect(workflowPersonReads(SCHEMA, both)).toEqual([person(TEXT)]);
+  });
+
+  it('a field with the key `trigger_user` answers first, a hidden one leaves the name to the person', () => {
+    const own = field(id(18), TICKET, 'trigger_user', 'text');
+    const schema = toSchemaView(
+      effectiveConfig({
+        ...stackOf(),
+        layers: [
+          { templateId: TEMPLATE, version: 1, doc: { schemaVersion: 2, objects: [...LIVE, own] } },
+        ],
+      }),
+    );
+    const body = flow(RECORD, '{{ trigger_user }}');
+    expect(workflowFormulaReads(schema, body)).toEqual([
+      { path: TEXT, typeId: TICKET, fieldId: id(18) },
+    ]);
+    expect(workflowPersonReads(schema, body)).toEqual([]);
+    const hidden = (_typeId: string, fieldId: string) => fieldId === id(18);
+    expect(workflowPersonReads(schema, body, { hidden })).toEqual([person(TEXT)]);
   });
 });
 

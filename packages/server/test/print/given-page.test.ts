@@ -167,7 +167,8 @@ describe('a given page', () => {
     const printed = html + JSON.stringify(built.parts.body);
     for (const amount of AMOUNTS) expect(printed, amount).not.toContain(amount);
     expect(built.hiddenFieldIds).toEqual([AMOUNT]);
-    expect(built.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+    // The document does not say that something is hidden.
+    expect(built.notices).toEqual([]);
   });
 
   it('asks the store of the person for exact totals only', async () => {

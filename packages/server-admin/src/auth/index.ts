@@ -21,6 +21,7 @@ export {
   type StaffAuthRoute,
 } from './allow-list.ts';
 export { type CommandStaff, findStaffByEmail } from './command-staff.ts';
+export { ENROLMENT_CLOSED, enrolmentOpen, STAFF_ENROL_DAYS } from './enrolment.ts';
 export {
   STAFF_CODE_SECONDS,
   STAFF_COOKIE_PREFIX,
@@ -56,6 +57,7 @@ export {
   endStaffSessions,
   endSupportAccess,
   listStaffUserRows,
+  openStaffEnrolment,
   readStaffUserRow,
   type StaffUserRow,
   type StaffUserWrite,
@@ -63,6 +65,7 @@ export {
   setStaffUserDisabled,
   setStaffUserRole,
   staffEmailTaken,
+  staffWithoutAuthenticator,
   writeStaffUserRow,
 } from './user-store.ts';
 export { SEEDED_STAFF, type StaffUserInput } from './users.ts';
