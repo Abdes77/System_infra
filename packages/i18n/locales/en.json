@@ -13701,6 +13701,180 @@
       "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
     }
   },
+  "notifications": {
+    "menu": "Notifications",
+    "unread_one": "{{count}} notification you have not read",
+    "unread_other": "{{count}} notifications you have not read",
+    "page": {
+      "filter": "Which notifications",
+      "all": "All",
+      "unread": "Unread",
+      "markAll": "Mark all as read",
+      "new": "Unread",
+      "markRead": "Mark as read",
+      "markUnread": "Mark as unread",
+      "archive": "Archive",
+      "more": "Show more",
+      "loading": "Loading your notifications…",
+      "none": "You have no notifications.",
+      "noneUnread": "You have nothing unread.",
+      "gone": "This notification is no longer here.",
+      "loadFailed": "Your notifications could not be loaded.",
+      "offline": "You have no connection. Your notifications show when you are back online.",
+      "changeFailed": "That did not work. Try again.",
+      "retry": "Try again",
+      "formerMember": "Someone who has left"
+    }
+  },
+  "signin": {
+    "menu": "Sign-in rules",
+    "title": "Sign-in rules",
+    "help": "How people sign in to this workspace, and how long a sign-in lasts.",
+    "loading": "Loading the sign-in rules…",
+    "loadFailed": "The sign-in rules could not be loaded. Try again.",
+    "networks": "Allowed networks",
+    "default": "Nothing is set yet. What you see here holds until you save.",
+    "kept": "These rules were set earlier and stay in force. Changing them is not part of what this workspace has now, but you can loosen them.",
+    "keptReadOnly": "These rules stay in force. This workspace is read-only, so for now you can only loosen them.",
+    "defaultReadOnly": "Nothing is set. This is what holds. This workspace is read-only, so it cannot be changed now.",
+    "ssoRequired": "The people of your company's domains sign in through the company. The ways above are for everybody else.",
+    "methods": {
+      "title": "Ways to sign in",
+      "help": "A person can use every way that is switched on.",
+      "plan": "Not part of your plan.",
+      "here": "Not available here.",
+      "sso": "Your company's own sign-in is not connected."
+    },
+    "method": {
+      "email-code": "Code by email",
+      "password": "Password",
+      "passkey": "Passkey",
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "sso": "Your company's own sign-in"
+    },
+    "second": {
+      "title": "Second step",
+      "help": "After the first step, a person confirms with a code from an authenticator app. A passkey counts as both steps.",
+      "optional": "Optional",
+      "optionalHelp": "Each person decides under “Account security”.",
+      "required": "Required",
+      "requiredHelp": "Whoever has none sets one up at the next sign-in.",
+      "unavailable": "Authenticator apps are not available here."
+    },
+    "limits": {
+      "title": "How long a sign-in lasts",
+      "help": "Afterwards the person signs in again.",
+      "stay": "Offer “Stay signed in”",
+      "stayHelp": "A person can tick it on their own device when they sign in.",
+      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
+      "rememberIdleDaysHelp": "1 to 90 days.",
+      "idleMinutes": "An unused sign-in ends after",
+      "idleMinutesHelp": "15 minutes to 30 days.",
+      "absoluteHours": "Every sign-in ends after",
+      "absoluteHoursHelp": "1 hour to 90 days, counted from the moment of signing in.",
+      "unitOf": "Unit: {{label}}"
+    },
+    "unit": {
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days"
+    },
+    "part": {
+      "methods": "Ways to sign in",
+      "secondFactor": "Second step",
+      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
+      "idleMinutes": "An unused sign-in ends after",
+      "absoluteHours": "Every sign-in ends after",
+      "ssoRequired": "Sign-in through the company",
+      "limits": "How long a sign-in lasts"
+    },
+    "value": {
+      "none": "None",
+      "optional": "Optional",
+      "required": "Required",
+      "notOffered": "“Stay signed in” is not offered"
+    },
+    "problem": {
+      "no_method": "Switch on at least one way to sign in.",
+      "method_unavailable": "One of the ways that are switched on is not available here. Switch it off.",
+      "own_session": "The way you are signed in now does not fit these rules, and you would lock yourself out. Sign in the new way first, then save.",
+      "exempt_no_method": "The one member who need not sign in through the company would have no way in. Switch on another way too.",
+      "needs_second_factor": "Google and Microsoft do not work with a required second step. Switch them off, or leave the second step optional.",
+      "second_factor_unavailable": "Authenticator apps are not available here, so a second step cannot be required.",
+      "whole": "Enter a whole number.",
+      "idleMinutes": "Choose between 15 minutes and 30 days, and no longer than every sign-in lasts.",
+      "rememberIdleDays": "Choose between 1 and 90 days, and no longer than every sign-in lasts.",
+      "absoluteHours": "Choose between 1 hour and 90 days.",
+      "sso_unavailable": "Your company's own sign-in is not connected any more, so these rules cannot be saved as they are.",
+      "unknown_member": "The one member who need not sign in through the company is not in this workspace any more, so these rules cannot be saved as they are."
+    },
+    "save": "Save",
+    "question": {
+      "title": "Save these rules?",
+      "ends_one": "This ends {{count}} sign-in. The person signs in again.",
+      "ends_other": "This ends {{count}} sign-ins. The people sign in again.",
+      "endsNobody": "Nobody is signed out.",
+      "counts": "Sign-ins are counted, not people: a person with two devices counts twice.",
+      "own": "Your own sign-in stays.",
+      "unsaved": "Pages that are open in those sign-ins lose what was typed and not saved.",
+      "required": "Everybody without a second step is signed out and sets one up at the next sign-in.",
+      "requiredLater": "Whoever has no second step yet sets one up at the next sign-in.",
+      "passkeys": "Passkeys are then the only way in: members without one add it under “Account security” first."
+    },
+    "saved": {
+      "ended_one": "Saved. {{count}} sign-in was ended.",
+      "ended_other": "Saved. {{count}} sign-ins were ended.",
+      "nobody": "Saved. Nobody was signed out.",
+      "later": "Saved. The rules take effect within a few minutes.",
+      "same": "These rules hold already. Nothing was changed.",
+      "loosened": "The rules were loosened.",
+      "reload": "The rules were loosened. Open the page again to see them."
+    },
+    "conflict": {
+      "text": "Somebody else changed the rules in the meantime. Nothing of yours is saved yet. Choose again.",
+      "now": "Now: {{value}}",
+      "yours": "Your choice: {{value}}",
+      "keep": "Go on with my choice",
+      "take": "Take the rules as they are now",
+      "loosen": "Somebody else changed the rules in the meantime. These are the rules now."
+    },
+    "error": {
+      "signIn": "This was not saved, because it needs a recent sign-in. Your changes are still here.",
+      "support": "This was not saved, because the sign-in of support is too old.",
+      "forbidden": "You may not change these rules any more.",
+      "general": "That did not work. Try again.",
+      "lost": "The server did not answer. Nothing was saved, and your changes are still here. Try again.",
+      "unknown": "The server did not answer. It may have been saved all the same: save again to be sure."
+    },
+    "loosen": {
+      "action": "Loosen",
+      "named": "Loosen: {{part}}",
+      "back": "You cannot tighten this again until the rules can be changed here again.",
+      "secondFactor": {
+        "title": "Make the second step optional?",
+        "text": "Signing in then needs a second step only from people who set one up themselves."
+      },
+      "methods": {
+        "title": "Accept a code by email too?",
+        "text": "Everybody can then sign in with a code sent to their email address, beside the ways that hold now."
+      },
+      "limits": {
+        "title": "Go back to the usual limits?",
+        "text": "An unused sign-in then lasts {{idle}}, with “Stay signed in” {{remember}}, and every sign-in ends after {{absolute}}. A limit that is longer already stays."
+      },
+      "ssoRequired": {
+        "title": "No longer require the company's sign-in?",
+        "text": "The people of your company's domains can then use the other ways too."
+      },
+      "ssoEnds": "If your company's own sign-in is not part of your plan, it ends with this: whoever came in that way is signed out and signs in with a code by email.",
+      "ssoSecond": "The second step stays required, so these people then need one of their own.",
+      "reason": "Reason",
+      "reasonHelp": "The workspace reads it in its own log. At most 500 characters.",
+      "reasonRequired": "Enter a reason.",
+      "reasonTooLong": "The reason can have at most 500 characters."
+    }
+  },
   "access": {
     "network": {
       "menu": "Network",
@@ -14082,180 +14256,6 @@
         "notification_defaults": "Notification defaults",
         "notification_prefs": "Notification choices"
       }
-    }
-  },
-  "notifications": {
-    "menu": "Notifications",
-    "unread_one": "{{count}} notification you have not read",
-    "unread_other": "{{count}} notifications you have not read",
-    "page": {
-      "filter": "Which notifications",
-      "all": "All",
-      "unread": "Unread",
-      "markAll": "Mark all as read",
-      "new": "Unread",
-      "markRead": "Mark as read",
-      "markUnread": "Mark as unread",
-      "archive": "Archive",
-      "more": "Show more",
-      "loading": "Loading your notifications…",
-      "none": "You have no notifications.",
-      "noneUnread": "You have nothing unread.",
-      "gone": "This notification is no longer here.",
-      "loadFailed": "Your notifications could not be loaded.",
-      "offline": "You have no connection. Your notifications show when you are back online.",
-      "changeFailed": "That did not work. Try again.",
-      "retry": "Try again",
-      "formerMember": "Someone who has left"
-    }
-  },
-  "signin": {
-    "menu": "Sign-in rules",
-    "title": "Sign-in rules",
-    "help": "How people sign in to this workspace, and how long a sign-in lasts.",
-    "loading": "Loading the sign-in rules…",
-    "loadFailed": "The sign-in rules could not be loaded. Try again.",
-    "networks": "Allowed networks",
-    "default": "Nothing is set yet. What you see here holds until you save.",
-    "kept": "These rules were set earlier and stay in force. Changing them is not part of what this workspace has now, but you can loosen them.",
-    "keptReadOnly": "These rules stay in force. This workspace is read-only, so for now you can only loosen them.",
-    "defaultReadOnly": "Nothing is set. This is what holds. This workspace is read-only, so it cannot be changed now.",
-    "ssoRequired": "The people of your company's domains sign in through the company. The ways above are for everybody else.",
-    "methods": {
-      "title": "Ways to sign in",
-      "help": "A person can use every way that is switched on.",
-      "plan": "Not part of your plan.",
-      "here": "Not available here.",
-      "sso": "Your company's own sign-in is not connected."
-    },
-    "method": {
-      "email-code": "Code by email",
-      "password": "Password",
-      "passkey": "Passkey",
-      "google": "Google",
-      "microsoft": "Microsoft",
-      "sso": "Your company's own sign-in"
-    },
-    "second": {
-      "title": "Second step",
-      "help": "After the first step, a person confirms with a code from an authenticator app. A passkey counts as both steps.",
-      "optional": "Optional",
-      "optionalHelp": "Each person decides under “Account security”.",
-      "required": "Required",
-      "requiredHelp": "Whoever has none sets one up at the next sign-in.",
-      "unavailable": "Authenticator apps are not available here."
-    },
-    "limits": {
-      "title": "How long a sign-in lasts",
-      "help": "Afterwards the person signs in again.",
-      "stay": "Offer “Stay signed in”",
-      "stayHelp": "A person can tick it on their own device when they sign in.",
-      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
-      "rememberIdleDaysHelp": "1 to 90 days.",
-      "idleMinutes": "An unused sign-in ends after",
-      "idleMinutesHelp": "15 minutes to 30 days.",
-      "absoluteHours": "Every sign-in ends after",
-      "absoluteHoursHelp": "1 hour to 90 days, counted from the moment of signing in.",
-      "unitOf": "Unit: {{label}}"
-    },
-    "unit": {
-      "minutes": "Minutes",
-      "hours": "Hours",
-      "days": "Days"
-    },
-    "part": {
-      "methods": "Ways to sign in",
-      "secondFactor": "Second step",
-      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
-      "idleMinutes": "An unused sign-in ends after",
-      "absoluteHours": "Every sign-in ends after",
-      "ssoRequired": "Sign-in through the company",
-      "limits": "How long a sign-in lasts"
-    },
-    "value": {
-      "none": "None",
-      "optional": "Optional",
-      "required": "Required",
-      "notOffered": "“Stay signed in” is not offered"
-    },
-    "problem": {
-      "no_method": "Switch on at least one way to sign in.",
-      "method_unavailable": "One of the ways that are switched on is not available here. Switch it off.",
-      "own_session": "The way you are signed in now does not fit these rules, and you would lock yourself out. Sign in the new way first, then save.",
-      "exempt_no_method": "The one member who need not sign in through the company would have no way in. Switch on another way too.",
-      "needs_second_factor": "Google and Microsoft do not work with a required second step. Switch them off, or leave the second step optional.",
-      "second_factor_unavailable": "Authenticator apps are not available here, so a second step cannot be required.",
-      "whole": "Enter a whole number.",
-      "idleMinutes": "Choose between 15 minutes and 30 days, and no longer than every sign-in lasts.",
-      "rememberIdleDays": "Choose between 1 and 90 days, and no longer than every sign-in lasts.",
-      "absoluteHours": "Choose between 1 hour and 90 days.",
-      "sso_unavailable": "Your company's own sign-in is not connected any more, so these rules cannot be saved as they are.",
-      "unknown_member": "The one member who need not sign in through the company is not in this workspace any more, so these rules cannot be saved as they are."
-    },
-    "save": "Save",
-    "question": {
-      "title": "Save these rules?",
-      "ends_one": "This ends {{count}} sign-in. The person signs in again.",
-      "ends_other": "This ends {{count}} sign-ins. The people sign in again.",
-      "endsNobody": "Nobody is signed out.",
-      "counts": "Sign-ins are counted, not people: a person with two devices counts twice.",
-      "own": "Your own sign-in stays.",
-      "unsaved": "Pages that are open in those sign-ins lose what was typed and not saved.",
-      "required": "Everybody without a second step is signed out and sets one up at the next sign-in.",
-      "requiredLater": "Whoever has no second step yet sets one up at the next sign-in.",
-      "passkeys": "Passkeys are then the only way in: members without one add it under “Account security” first."
-    },
-    "saved": {
-      "ended_one": "Saved. {{count}} sign-in was ended.",
-      "ended_other": "Saved. {{count}} sign-ins were ended.",
-      "nobody": "Saved. Nobody was signed out.",
-      "later": "Saved. The rules take effect within a few minutes.",
-      "same": "These rules hold already. Nothing was changed.",
-      "loosened": "The rules were loosened.",
-      "reload": "The rules were loosened. Open the page again to see them."
-    },
-    "conflict": {
-      "text": "Somebody else changed the rules in the meantime. Nothing of yours is saved yet. Choose again.",
-      "now": "Now: {{value}}",
-      "yours": "Your choice: {{value}}",
-      "keep": "Go on with my choice",
-      "take": "Take the rules as they are now",
-      "loosen": "Somebody else changed the rules in the meantime. These are the rules now."
-    },
-    "error": {
-      "signIn": "This was not saved, because it needs a recent sign-in. Your changes are still here.",
-      "support": "This was not saved, because the sign-in of support is too old.",
-      "forbidden": "You may not change these rules any more.",
-      "general": "That did not work. Try again.",
-      "lost": "The server did not answer. Nothing was saved, and your changes are still here. Try again.",
-      "unknown": "The server did not answer. It may have been saved all the same: save again to be sure."
-    },
-    "loosen": {
-      "action": "Loosen",
-      "named": "Loosen: {{part}}",
-      "back": "You cannot tighten this again until the rules can be changed here again.",
-      "secondFactor": {
-        "title": "Make the second step optional?",
-        "text": "Signing in then needs a second step only from people who set one up themselves."
-      },
-      "methods": {
-        "title": "Accept a code by email too?",
-        "text": "Everybody can then sign in with a code sent to their email address, beside the ways that hold now."
-      },
-      "limits": {
-        "title": "Go back to the usual limits?",
-        "text": "An unused sign-in then lasts {{idle}}, with “Stay signed in” {{remember}}, and every sign-in ends after {{absolute}}. A limit that is longer already stays."
-      },
-      "ssoRequired": {
-        "title": "No longer require the company's sign-in?",
-        "text": "The people of your company's domains can then use the other ways too."
-      },
-      "ssoEnds": "If your company's own sign-in is not part of your plan, it ends with this: whoever came in that way is signed out and signs in with a code by email.",
-      "ssoSecond": "The second step stays required, so these people then need one of their own.",
-      "reason": "Reason",
-      "reasonHelp": "The workspace reads it in its own log. At most 500 characters.",
-      "reasonRequired": "Enter a reason.",
-      "reasonTooLong": "The reason can have at most 500 characters."
     }
   },
   "portal": {
