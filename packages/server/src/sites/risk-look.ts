@@ -119,10 +119,11 @@ export const lookWithin: RiskCheck = lookWithinOf(siteRisk);
 export const LOOK_UNFINISHED = 'look_unfinished';
 
 /**
- * `check`, asked once more when it fails: a counter that was busy or a look that was cut off may
- * succeed the second time. When both fail the person is told that the check could not be finished
- * (`look_unfinished`) and nothing else: never that their website is suspicious. The store then saves
- * nothing and puts nothing online. What the check refuses by itself goes through at once.
+ * `check`, asked once more when it fails: a counter that was busy or a look that threw may succeed
+ * the second time. Nothing ends a look that is only slow. When both fail the person is told that the
+ * check could not be finished (`look_unfinished`) and nothing else: never that their website is
+ * suspicious. The store then saves nothing and puts nothing online. What the check refuses by itself
+ * goes through at once.
  */
 export const lookTwice =
   (check: RiskCheck): RiskCheck =>

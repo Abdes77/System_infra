@@ -61,5 +61,31 @@
    "packages/server/test/sites/tell-job.test.ts": "100644 blob e462bb04b04b5be9d98a960705f1345478cfcf15",
    "packages/server/test/sites/which-look.ts": "100644 blob 1f4024fe20eb11ebdd3f7824e327fdd4b33892ee"
   }
+ },
+ "review": {
+  "commit": "4d94fcfd58e27469955a19044dec17fb6d1e896d",
+  "from": "ed444e6b2a2e08d5900645ebfcb2de44d64042c7",
+  "onto": "c547e60c1ba6e06f1f4edf2e9d5e799fd7ff5c21",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: reviewed on the second machine, claude/final-build-tws12-b 4d94fcfd58e27469955a19044dec17fb6d1e896d, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on c547e60c1ba6e06f1f4edf2e9d5e799fd7ff5c21; put together by hand: docs/DECISIONS.md",
+  "commits": [
+   "82d6b6f264a8d0ffad74a35ccbdb92d56889025d",
+   "e6d2faaa4e67e5bb01d4d6c5569bf14f6eb6ba7c",
+   "4d94fcfd58e27469955a19044dec17fb6d1e896d"
+  ],
+  "left": [],
+  "conflicts": [
+   "docs/DECISIONS.md"
+  ],
+  "merged": [],
+  "code": {
+   "docs/DECISIONS.md": "100644 blob d8118ba00c0da338997edf6d3e970ebf8e8390f0",
+   "docs/THREAT_MODEL.md": "100644 blob fde350fb1b25dc84095882db290babb6b71ce161",
+   "packages/server-admin/src/fleet/locales/en.json": "100644 blob 46f2db739e5df33abb913dcfa08be9ea046f386d",
+   "packages/server-admin/test/sites/clear.test.ts": "100644 blob 67d1b0af0c6145668ba7ef903359a1208e042c64",
+   "packages/server/src/sites/look-job.ts": "100644 blob 08003e35ebe330dc62c7c6aa77bbe894cb3f5eb4",
+   "packages/server/test/sites/look-job.test.ts": "100644 blob e4f005beff3add408ea5e976092bc29ad43dfedc",
+   "packages/server/test/sites/risk.test.ts": "100644 blob 2a5d7a38763dc726e8fa2a38f31c6cc782c3aa3b"
+  }
  }
 }
