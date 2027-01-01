@@ -1,8 +1,9 @@
 # Hand-over of track TUI02
 
-## Now (chain F, 1 January 2027, 05:30 UTC; wins over everything below)
+## Now (chain F, 1 January 2027, 09:40 UTC; wins over everything below)
 
-- **The first part** (S01 to S10, S13a to S13d) lands with bundle 23 of chain F from `claude/final-build-tui02-f`, draft pull request 340. Its own session closes S13c and S13d in `state.json`, moves their run files to `autobuild/archive/TUI02A/` and touches nothing of the second part.
+- **The first part** (S01 to S10, S13a to S13d) is in `main` since a41261b5da (bundle 23). S13c is closed; S13d is built and reviewed, its last gate waits for the whole green run of bundle 24. Then its session moves the first part's briefs and reports to `autobuild/archive/TUI02A/` and is finished.
+- **When `main` with that archive is merged into the second part's branch**, keep that branch's own `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`. Briefs and reports of the first part then lie in the archive. `TUI02-DESIGN.md`, `TUI02-CONDITION.md`, `tui02-checks.mjs`, the briefs of S11 to S12c and S16 to S19, `reports/TUI02-screens` and this folder stay where they are, for the second part to archive.
 - **The second part** (S11a, S12c, S16 to S19) goes to one session of chain E (order 1367), on a branch of its own, from the head of the first part that the chain session names. Nothing of it is in `main`; a test holds that ("the screens of the second part are not there", `e2e/access-closed.spec.ts`): S11a deletes it.
 - To begin: `ab.mjs takeover`, set `branch` and the commit trailer in `plan.json`, `validate`, `resume`, `next`. If `state.json` does not yet show S13c and S13d as closed on that head, merge `origin/claude/final-build-tui02-f` first.
 - **S11a is built, not reviewed:** `S11a.patch` beside this file, made on 990729b4eb, before main's bundles 21 and 22, T15I and bundle 23. Carry it over, read every conflict, run its tests again.
