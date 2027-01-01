@@ -4,18 +4,12 @@
   "started_at": "2027-01-01T01:04:54Z",
   "runner": "016RdqYjrBHux3v3sK7aJboG",
   "lean": true,
-  "current": {
-    "id": "TOF1S06a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "50b59049299d02e46df6be0bff6d69453f1db927",
-    "issued": true,
-    "issued_at": "2027-01-01T01:05:02Z"
-  },
+  "current": null,
   "steps": {
     "TOF1S06a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2,
+      "rescued": true
     },
     "TOF1S06b": {
       "status": "todo",
@@ -52,10 +46,15 @@
     "TOF1S10": {
       "status": "todo",
       "attempts": 0
+    },
+    "TOF1S06aa": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
-    "TOF1S06a",
+    "TOF1S06aa",
     "TOF1S06b",
     "TOF1S07a",
     "TOF1S07b",
@@ -67,5 +66,13 @@
     "TOF1S10"
   ],
   "watchdog": "trig_011gwtxvWECt17TXejnyJUgz",
-  "runner_started_at": "2027-01-01T01:05:05Z"
+  "runner_started_at": "2027-01-01T01:05:05Z",
+  "last_failure": {
+    "id": "TOF1S06a",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TOF1S06a.md) says:\n# TOF1S06a · Offers with versions, in the database\n\nEverything of the step is built and passes, except one test of today that only a protected file can satisfy.\n\n## What blocks it\n\n- **Test:** `packages/server-admin/test/export-delete/export-delete.test.ts`, \"names every platform column it archives: a new column is left out until somebody decides\". It is red in `tof1-gate.mjs 4/6`, in attempt 1 and now.\n- **Why:** the brief asks for the column `tenant_billing.offer_taken_at`. The test asks that every column of that table is named in `packages/server-admin/src/lifecycle/export.ts`, in `PLATFORM_TABLES` or in `PLATFORM_COLUMNS_LEFT_OUT`.\n- **Why the builder cannot do it:** `autobuild/plan.json` protects `packages/server-admin/src` for this step. An edit there is undone and the attempt fails. The test is right and was not touched. The column was not moved or dropped either: the brief and `docs/design/part-42.md` (line 139) name it where it is.\n- **What is needed:** take `packages/server-admin/src/lifecycle/export.ts` out of this step's protection, or have the coordinator add this line to `columns` of the table `tenant_billing`:\n\n```ts\n      'trial_offer_id',\n      'offer_taken_at',\n  ",
+    "log": null,
+    "at": "2027-01-01T03:05:06Z"
+  }
 }

@@ -101,7 +101,7 @@
   ],
   "steps": [
     {
-      "id": "TOF1S06a",
+      "id": "TOF1S06aa",
       "title": "Offers with versions, in the database",
       "milestone": "M1",
       "kind": "build",
@@ -122,7 +122,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "f=autobuild/reports/TOF1S06a.md; for l in '^Whole run: owed until TOF1S07a' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
+          "cmd": "f=autobuild/reports/TOF1S06aa.md; for l in '^Whole run: owed until TOF1S07a' '^Deploy: ' '^## Closing block'; do grep -qE \"$l\" $f || { echo \"$f lacks a line like $l\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
@@ -212,7 +212,58 @@
         "apps",
         "e2e",
         "tools/seed",
-        "packages/server-admin/src",
+        "packages/server-admin/src/app.ts",
+        "packages/server-admin/src/audit.ts",
+        "packages/server-admin/src/auth",
+        "packages/server-admin/src/automations",
+        "packages/server-admin/src/config",
+        "packages/server-admin/src/credits",
+        "packages/server-admin/src/databases",
+        "packages/server-admin/src/experiments",
+        "packages/server-admin/src/finder",
+        "packages/server-admin/src/fleet",
+        "packages/server-admin/src/gate.ts",
+        "packages/server-admin/src/index.ts",
+        "packages/server-admin/src/intake",
+        "packages/server-admin/src/jobs",
+        "packages/server-admin/src/keyset.ts",
+        "packages/server-admin/src/marker.ts",
+        "packages/server-admin/src/payments",
+        "packages/server-admin/src/playbooks",
+        "packages/server-admin/src/procedures",
+        "packages/server-admin/src/record-type-moves",
+        "packages/server-admin/src/restore",
+        "packages/server-admin/src/revenue",
+        "packages/server-admin/src/row-version.ts",
+        "packages/server-admin/src/staff-roles.ts",
+        "packages/server-admin/src/staff-rules.ts",
+        "packages/server-admin/src/tenant-access.ts",
+        "packages/server-admin/src/tenant-lock.ts",
+        "packages/server-admin/src/testing.ts",
+        "packages/server-admin/src/lifecycle/alert-rules.ts",
+        "packages/server-admin/src/lifecycle/archive.ts",
+        "packages/server-admin/src/lifecycle/auto.ts",
+        "packages/server-admin/src/lifecycle/branch.ts",
+        "packages/server-admin/src/lifecycle/delete.ts",
+        "packages/server-admin/src/lifecycle/deleted.ts",
+        "packages/server-admin/src/lifecycle/documents.ts",
+        "packages/server-admin/src/lifecycle/export-columns.ts",
+        "packages/server-admin/src/lifecycle/index.ts",
+        "packages/server-admin/src/lifecycle/jsonl.ts",
+        "packages/server-admin/src/lifecycle/kept-tables.ts",
+        "packages/server-admin/src/lifecycle/locales",
+        "packages/server-admin/src/lifecycle/notice.ts",
+        "packages/server-admin/src/lifecycle/open-funds.ts",
+        "packages/server-admin/src/lifecycle/open-refunds.ts",
+        "packages/server-admin/src/lifecycle/operations.ts",
+        "packages/server-admin/src/lifecycle/ops-local-route.ts",
+        "packages/server-admin/src/lifecycle/ops-store.ts",
+        "packages/server-admin/src/lifecycle/parts-tick.ts",
+        "packages/server-admin/src/lifecycle/posted-asks.ts",
+        "packages/server-admin/src/lifecycle/retained.ts",
+        "packages/server-admin/src/lifecycle/tar.ts",
+        "packages/server-admin/src/lifecycle/tick.ts",
+        "packages/server-admin/src/lifecycle/writer.ts",
         "packages/api-contract",
         "packages/api-contract-admin"
       ],
@@ -227,7 +278,7 @@
       "effort": "high",
       "why": "A trigger every writer of the table meets, saves at once and a contract that older pages still use: across packages and on the database.",
       "depends_on": [
-        "TOF1S06a"
+        "TOF1S06aa"
       ],
       "covers": [
         "Q42.113"
@@ -1256,7 +1307,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S07a TOF1S06a TOF1S06b' 'TOF1S08b TOF1S07b TOF1S08a' 'TOF1S09c TOF1S09a TOF1S09b'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
+          "cmd": "f=autobuild/reports/TOF1B-whole-runs.md; for p in 'TOF1S07a TOF1S06aa TOF1S06b' 'TOF1S08b TOF1S07b TOF1S08a' 'TOF1S09c TOF1S09a TOF1S09b'; do set -- $p; h=$(sed -nE \"s/^$1: GitHub run [0-9]+, every job green at ([0-9a-f]{40})$/\\1/p\" $f | tail -1); [ -n \"$h\" ] || { echo \"$f lacks the line of the green GitHub run after $1; the track session writes it\"; exit 1; }; git merge-base --is-ancestor $h HEAD || { echo \"$h is not in this branch\"; exit 1; }; for s in \"$@\"; do git log --format=%s origin/main..$h | grep -xF \"$s: review\" >/dev/null || { echo \"$h does not hold the reviewed $s\"; exit 1; }; done; done",
           "timeout_s": 60
         },
         {

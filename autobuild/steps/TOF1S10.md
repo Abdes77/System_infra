@@ -52,7 +52,7 @@ It is proven that offers of any kind work, on the server and in a browser, and t
 
 ## For the reviewer
 
-**This is the one required review of this half before the merge**, for permissions (S07a, `members.remove`, `members.revokeInvitation`) and money (S07b, S09a, S09b). You did not see the work. **Open the `## Closing block` of each step's report and the drawings of the locks in the reviews of S06a, S06b and S09b first**: they name what to look at. Read the specification, then **the whole diff, `git diff origin/main...HEAD`**, then the steps' reviews. Ask above all:
+**This is the one required review of this half before the merge**, for permissions (S07a, `members.remove`, `members.revokeInvitation`) and money (S07b, S09a, S09b). You did not see the work. **Open the `## Closing block` of each step's report and the drawings of the locks in the reviews of S06aa, S06b and S09b first**: they name what to look at. Read the specification, then **the whole diff, `git diff origin/main...HEAD`**, then the steps' reviews. Ask above all:
 - The order of locks: does the code still agree with the header of 4201 and the drawings, all steps and `main` joined?
 - Every way a record is made or changed: does it go by the narrowed policy and, where a number holds, by the exact one? Is any configuration answered for other kinds than it was made for?
 - Can a company get, keep or lose a plan, an offer or a limit by an order of events nobody named: paying, cancelling, taking an offer, a late event, a change by staff, at the same moment?

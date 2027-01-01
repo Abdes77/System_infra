@@ -1,6 +1,17 @@
-# TOF1S06a · Offers with versions, in the database
+# TOF1S06aa · Offers with versions, in the database
 
 Depends on: nothing of this plan (the first half is in this branch). Requirement Q42.113, the database part.
+
+## Start here: the work exists, do not build it again
+
+It takes the place of TOF1S06a, which was built and passed all but one test: that test rightly asks for a line in a file the plan had closed.
+
+1. If `packages/db/migrations/platform/4201_offers.sql` is in the working copy already, this is a later attempt: the patch is in, go to point 2. Otherwise `git apply --check autobuild/failed/TOF1S06a.patch`, then `git apply autobuild/failed/TOF1S06a.patch`. This is the one place where a command, not Edit or Write, puts source files in. If it does not apply, or is missing, change nothing and report `STATUS: BLOCKED` with git's words.
+2. Check that it is complete: `git apply --numstat` of the patch against `git status --porcelain -uall`.
+3. **The patch never holds `docs/DECISIONS.md` or reports:** the lines of TOF1S06a are in the working copy already. Do not write them twice. Where such a line names `autobuild/reports/TOF1S06a.review.md`, it names `autobuild/reports/TOF1S06aa.review.md` from now on. `TOF1S06a` in comments and other documents stays. `autobuild/reports/TOF1S06a.md` is history: read it, do not change it.
+4. New: in `packages/server-admin/src/lifecycle/export.ts`, name `offer_taken_at` in `columns` of `tenant_billing`, after `trial_offer_id` (it is a date of the customer's own company, beside `trial_ends_at`, which the archive holds). Only that line of that file changes. No test changes for it.
+5. New: one line at the end of `docs/DECISIONS.md`, TOF1S06aa (1 January 2027): the archive of a company holds `offer_taken_at`; and the date to shut is cleared by a trigger on `tenant_billing`, as in 5985, with what that means for the client role's functions.
+6. Your own runs are those named below, and `pnpm test packages/server-admin/test/export-delete/ packages/server/test/export/ packages/server/test/isolation/settings-module.test.ts`. Then hold the whole against the rest of this brief as a reader would, and repair what is missing. Your report is a new one and is complete: later steps read its closing block, not the old one's.
 
 ## Outcome
 
@@ -32,6 +43,7 @@ Depends on: nothing of this plan (the first half is in this branch). Requirement
 
 ## Owns
 
+- `packages/server-admin/src/lifecycle/export.ts`, one line
 - `packages/db/migrations/platform/4201_offers.sql` (new); `packages/db/src/{contract,platform-api}.ts`, `packages/db/src/schema/platform.ts`
 - `packages/db/test/platform/offer-versions.test.ts` (new), and an `offer-versions.slow.test.ts` if the runs at once are long; `packages/db/test/client-role.extras.json`
 - `packages/server/test/isolation-inputs/platform-api.ts`, `packages/server/test/isolation/{client-functions,platform-api}.test.ts` (the new functions); `packages/server/src/procedures/signup.ts` only where a type now says `days: number | null`
@@ -103,11 +115,11 @@ If the code you find disagrees with a line of this list, keep the aim, no circle
 - the migration runs on an empty database and on one with offers, uses and the 59xx files of this branch; `pnpm db:repair-5984` and its tests are as before
 - every test of today in the paths above passes unchanged, or the report names the one changed and why
 - the rows of `tenancy.md`, the frozen record, the THREAT_MODEL row and the DECISIONS lines are there, and `node tools/checks/frozen.mjs` exits 0
-- every short command of this step in `autobuild/plan.json` exits 0; the report `autobuild/reports/TOF1S06a.md` holds `Whole run: owed until TOF1S07a`, `Deploy:` (it says that a server of before does not take the family's lock while a release runs, and that the provisioning which `signup.status` and the payment events repeat covers a call that failed then) and `## Closing block`
+- every short command of this step in `autobuild/plan.json` exits 0; the report `autobuild/reports/TOF1S06aa.md` holds `Whole run: owed until TOF1S07a`, `Deploy:` (it says that a server of before does not take the family's lock while a release runs, and that the provisioning which `signup.status` and the payment events repeat covers a call that failed then) and `## Closing block`
 
 ## For the reviewer
 
-You did not see the work. **Draw the whole order of locks from the code**, not from the header: for each of signing up, provisioning, taking an offer, a payment event, `trials.extend`, a staff change of a plan and the deletion of a company, what it holds when it waits. Look for a circle, and compare the drawing with "The order of locks" and with the header of 4201; put it into the review for the reviewers of S06b, S09b and S10. Then: can the numbers of a family come apart? Can a company that pays lose its plan here?
+You did not see the work. **Draw the whole order of locks from the code**, not from the header: for each of signing up, provisioning, taking an offer, a payment event, `trials.extend`, a staff change of a plan and the deletion of a company, what it holds when it waits. Look for a circle, and compare the drawing with "The order of locks" and with the header of 4201; put it into the review for the reviewers of S06b, S09b and S10. Then: can the numbers of a family come apart? Can a company that pays lose its plan here? And judge the trigger that clears the date to shut (attempt 2 of TOF1S06a moved the write there after `isolation/settings-module.test.ts`, "TSET attack 3", was red): does what that test protects still hold, by what the functions can do and not only by their text? If not, repair it.
 
 ## Out of scope
 

@@ -19,7 +19,7 @@ Somebody signs up on an offer without an end and has a workspace that goes on, w
 
 ## Read
 
-- `docs/design/part-42.md` 3.5, 3.6, 4.3, 7; `docs/design/part-42-review.md` M1; the closing blocks of S06a and S07b
+- `docs/design/part-42.md` 3.5, 3.6, 4.3, 7; `docs/design/part-42-review.md` M1; the closing blocks of S06aa and S07b
 - `packages/db/migrations/platform/5990_workspace_end.sql` (`billing_state`, whole, with its header), the newest file that replaces `workspace_end` (5996 at `75f01f5a0f`), and `git grep -n "function platform_api.billing_state" packages/db/migrations`: the newest body is the one to start from
 - `packages/db/migrations/platform/0670_billing_meter.sql` (`platform.meter_note` with its header, and the triggers; no other file replaces it at `75f01f5a0f` or on `main`: look again with `git grep -n "function platform.meter_note"`), `packages/db/test/platform/billing-meter.test.ts`
 - `apps/client/src/views/shell.tsx` (`useConfigFollows`), `packages/server/src/procedures/me.ts`, `packages/api-contract/test/contract.test.ts` ("answers me.get with every member the table lists")

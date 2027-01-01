@@ -1,6 +1,6 @@
 # TOF1S06b · Staff's offer procedures make versions, and a version never changes
 
-Depends on: TOF1S06a. Requirement Q42.113.
+Depends on: TOF1S06aa. Requirement Q42.113.
 
 ## Outcome
 
@@ -17,21 +17,21 @@ When staff change what an offer gives, a new version is made and offered; whoeve
 
 ## Read
 
-- `docs/design/part-42.md` 3.4, 4.5; `packages/db/migrations/platform/4201_offers.sql` (S06a; its header is the order of locks, planned in S06a's brief under "The order of locks"), and the drawing in S06a's review
+- `docs/design/part-42.md` 3.4, 4.5; `packages/db/migrations/platform/4201_offers.sql` (S06aa; its header is the order of locks, planned in S06aa's brief under "The order of locks"), and the drawing in S06aa's review
 - `packages/server-admin/src/procedures/trials.ts` (whole); `packages/server-admin/src/row-version.ts`; `packages/api-contract-admin/src/contract.ts:1540-1630`
 - `packages/server-admin/test/trials/{trials.test,support}.ts`, `packages/server-admin/test/plans/row-version.test.ts:328-480`
 - `packages/db/src/repair-5984.ts`, `packages/db/migrations/platform/5984_trial_limits_repair.sql`; `tools/checks/contract.mjs:1-24`
 
 ## Owns
 
-- `packages/db/migrations/platform/4202_offer_versions_fixed.sql` (new; a repair of 4201 that S06a's review left open may go in here too)
+- `packages/db/migrations/platform/4202_offer_versions_fixed.sql` (new; a repair of 4201 that S06aa's review left open may go in here too)
 - `packages/server-admin/src/procedures/trials.ts`, `packages/server-admin/src/tenant-lock.ts` (one sentence of its header, which points to the header of 4201), `packages/server-admin/src/row-version.ts` (offers), `packages/api-contract-admin/src/contract.ts` (`trials`), and where the admin router lists its procedures
 - `packages/server-admin/test/trials/versions.test.ts` (new); `packages/db/test/platform/offer-fixed.test.ts` (new); the tests named under "Done when"
 - `apps/admin/src/routes/trials/{page,offer-form}.tsx`, `queries.ts` **only** as far as they must compile and go on working (the new page is S08a); lines at the end of `docs/DECISIONS.md`
 
 ## Do not change
 
-- What signups do (S06a), the seed's content, `trials.extend`, the permissions of the procedures.
+- What signups do (S06aa), the seed's content, `trials.extend`, the permissions of the procedures.
 
 ## Interfaces
 
@@ -64,7 +64,7 @@ When staff change what an offer gives, a new version is made and offered; whoeve
 
 ## For the reviewer
 
-You did not see the work. **Draw the order of locks from the code** of save, publish, end and reoffer beside signing up, provisioning and a change of the plan, continue the drawing of S06a's review, and look for a circle. Is there any statement, also one of a job or a repair, that changes what a version gives? Does an older admin page, open during the release, do harm when it saves? Can the family's numbers and its versions come apart? Is a weakened test among the adapted ones?
+You did not see the work. **Draw the order of locks from the code** of save, publish, end and reoffer beside signing up, provisioning and a change of the plan, continue the drawing of S06aa's review, and look for a circle. Is there any statement, also one of a job or a repair, that changes what a version gives? Does an older admin page, open during the release, do harm when it saves? Can the family's numbers and its versions come apart? Is a weakened test among the adapted ones?
 
 ## Out of scope
 

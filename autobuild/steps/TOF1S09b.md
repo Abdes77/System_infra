@@ -19,7 +19,7 @@ The person who pays for a workspace can go on with the offer staff named as the 
 
 ## Read
 
-- `docs/design/part-42.md` 4.3, 4.5, 6, 7; `docs/design/part-42-review.md` S7 and note 1; the closing blocks of S06a, S03b (`autobuild/archive/TOF1A/reports/`) and S09a; the header of `packages/db/migrations/platform/4201_offers.sql` (the order of locks, planned in S06a's brief under "The order of locks") and the drawing in S06a's review
+- `docs/design/part-42.md` 4.3, 4.5, 6, 7; `docs/design/part-42-review.md` S7 and note 1; the closing blocks of S06aa, S03b (`autobuild/archive/TOF1A/reports/`) and S09a; the header of `packages/db/migrations/platform/4201_offers.sql` (the order of locks, planned in S06aa's brief under "The order of locks") and the drawing in S06aa's review
 - `packages/server/src/procedures/billing.ts` (`billingUserOnly`, `status`, `checkout`, `change`, `cancel`), `billing/cancel-record.ts` (`endRecorder`: an audit row that is written later when it was missing), `billing/index.ts` (`seatsInForce`)
 - `packages/server/src/auth/seats.ts` (whole); `packages/server/src/procedures/members.ts` (`invite`, `revokeInvitation`, `remove`, `leftBehind`); `packages/server/src/sso/membership.ts`
 - `packages/api-contract/src/contract/{billing,members}.ts`; `packages/server/src/middleware/{stage,runtime,tenant-state,allowance}.ts` and where `lockExemptFeaturesOf` stands
@@ -31,7 +31,7 @@ The person who pays for a workspace can go on with the offer staff named as the 
 - `packages/api-contract/src/contract/{billing,members}.ts`, the lists of `packages/api-contract/test/contract.test.ts`; `packages/server/src/procedures/{billing,members}.ts`; `packages/server/src/billing/take-offer.ts`, `next-offer.ts` (new); `packages/server/src/auth/seats.ts` as far as "One number under one lock" needs it
 - `packages/config/src/{feature-keys,features}.ts` (`billing.offers`, off); `packages/server/src/assistant/rules/billing.ts`
 - `packages/server/src/jobs/billing-notice.ts`, `packages/server/src/emails/**` of the billing notice
-- `packages/db/migrations/platform/4203_next_offer.sql` (new): the read `tenant_next_offer`, and a repair of `tenant_take_offer` if it needs one; `packages/db/src/{contract,platform-api}.ts`, `packages/db/test/platform/next-offer.test.ts` (new), `packages/db/test/client-role.extras.json`; `docs/contracts/tenancy.md` and `tools/contract-frozen.json` by `pnpm contract:record` as S06a did for its functions
+- `packages/db/migrations/platform/4203_next_offer.sql` (new): the read `tenant_next_offer`, and a repair of `tenant_take_offer` if it needs one; `packages/db/src/{contract,platform-api}.ts`, `packages/db/test/platform/next-offer.test.ts` (new), `packages/db/test/client-role.extras.json`; `docs/contracts/tenancy.md` and `tools/contract-frozen.json` by `pnpm contract:record` as S06aa did for its functions
 - `packages/server/test/offers/{take-offer,remove-members,next-offer}.test.ts` (new), isolation inputs; lines at the end of `docs/DECISIONS.md`, a row of `docs/THREAT_MODEL.md`
 
 ## Do not change
@@ -65,7 +65,7 @@ The person who pays for a workspace can go on with the offer staff named as the 
 
 ## For the reviewer
 
-You did not see the work. **Draw the whole order of locks from the code**: taking an offer, inviting, withdrawing, joining, removing, signing up, provisioning, `trials.extend`, a staff change of an offer and of a plan, and a payment event of TUI26 as it is now in this branch (`billing_subscription_save`, `auth_subscription_save`, the clock). Compare it with the header of 4201 and the drawing in S06a's review, look for a circle, and leave the drawing in your review for S10. Ask of `lockExempt` what else it opens. Ask what a company that ever paid can reach here. Ask whether an amount of people, records or a plan is ever taken from the input. This is reviewed a last time before the merge as a change of permissions and of money.
+You did not see the work. **Draw the whole order of locks from the code**: taking an offer, inviting, withdrawing, joining, removing, signing up, provisioning, `trials.extend`, a staff change of an offer and of a plan, and a payment event of TUI26 as it is now in this branch (`billing_subscription_save`, `auth_subscription_save`, the clock). Compare it with the header of 4201 and the drawing in S06aa's review, look for a circle, and leave the drawing in your review for S10. Ask of `lockExempt` what else it opens. Ask what a company that ever paid can reach here. Ask whether an amount of people, records or a plan is ever taken from the input. This is reviewed a last time before the merge as a change of permissions and of money.
 
 ## Out of scope
 
