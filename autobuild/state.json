@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": {
-    "id": "T12HS08b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5b2fae51efff748a887ce5de48a843ac5cba907c",
-    "issued": false,
-    "issued_at": "2027-01-01T02:23:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -213,8 +204,15 @@
       "review": "applied"
     },
     "T12HS08b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/ --shard 3/4"
+      ],
+      "done_at": "2027-01-01T05:56:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T12HS09a": {
       "status": "todo",
@@ -271,5 +269,6 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "reason": "merge of main 4321c84b0e between T12HS08b and T12HS08c"
 }
