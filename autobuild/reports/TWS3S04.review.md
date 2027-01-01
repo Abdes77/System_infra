@@ -45,3 +45,5 @@ The builder's deviations 1 to 7 were checked and hold.
 ## Only read
 
 The migrations 4520 and 4523, `outcomes.ts`, `pages.ts`, `tenant-db.ts` (in parts), the cookie reader of hono, `laws.ts`, `country.ts`, the added cases of every changed test file. Not run: `pnpm verify` as a whole and the list "After the review" (the orchestrator's), the browser suites, the staff page `/setting-presets`, and the builder's further run of `packages/i18n`, `apps/site` and others.
+
+Verify: exit 0, code 746c3a55d911ff5a, 4547 s, 2027-01-01 09:40 UTC, 2 commands of the brief, in more than one run

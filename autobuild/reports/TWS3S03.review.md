@@ -36,3 +36,5 @@ Not run: `pnpm verify` and the list under "After the review", as the brief says.
 - A yes that no longer holds reads "You have not answered yet" on `/_s/c`. The cookie ends at the same age, so this shows only after `WORDING` is raised.
 - `legal.visits.what` names consent as the ground also for countries where nobody is asked; `legal.visits.unasked` says what happens there. This is a wording for the owner.
 - The Arabic texts, the new sentence included, were read by nobody who speaks the language.
+
+Verify: exit 0, code 746c3a55d911ff5a, 4547 s, 2027-01-01 09:40 UTC, 2 commands of the brief, in more than one run

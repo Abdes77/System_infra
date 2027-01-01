@@ -7,6 +7,8 @@
 # for `pnpm verify` and for nothing else: GitHub runs no KPI. Use: after-review.sh <step id>...
 # Several ids are a stack (order 1214), the last one last: one whole `pnpm verify` stands for the package
 # tests of all, every other command of each brief runs, and each review report gets the line.
+# A command that ended with 0 is noted in .tmp/after-green with the hash of the code it ran on (taken before and
+# after it); a run that was cut off goes on from there, on the same code only. KWS9 alone takes 75 minutes.
 cd "$(git rev-parse --show-toplevel)" || exit 1
 ID=${!#}; B=autobuild/steps/$ID.md; R=autobuild/reports/$ID.review.md; RS=()
 for i in "$@"; do [ "$i" = "$ID" ] && continue; f=autobuild/reports/$i.review.md; [ -f "$f" ] || { echo "no report $f"; exit 1; }; RS+=("$f"); done
@@ -17,7 +19,7 @@ code() { git ls-files -coz --exclude-standard -- ':!autobuild' ':!docs' | xargs 
 cmds() { for i in "$@"; do awk '/^## After the review/{p=1;next} /^## /{p=0} p' "autobuild/steps/$i.md" | sed -n 's/^  - `\(.*\)`$/\1/p'; done; }
 if [ $# -gt 1 ]; then mapfile -t CMDS < <(echo 'pnpm verify'; cmds "$@" | grep -vE '^pnpm verify$|pnpm test (packages|tools)' | awk '!s[$0]++'); else mapfile -t CMDS < <(cmds "$ID"); fi
 [ ${#CMDS[@]} -gt 0 ] || { echo "no command under \"After the review\" in $B"; exit 1; }
-FROM=; C=$(code); S=$(date +%s); mkdir -p .tmp; O=.tmp/after-$ID.out; : > "$O"
+FROM=; C=$(code); S=$(date +%s); mkdir -p .tmp; O=.tmp/after-$ID.out; grep -q "^$C " .tmp/after-green 2>/dev/null || : > "$O"
 W='Package tests'; for c in "${CMDS[@]}"; do [ "$c" = 'pnpm verify' ] && W=Verify; done
 pg_ctlcluster 16 main start 2>/dev/null
 { su postgres -c "psql -c 'drop database if exists erp_test'"; pnpm db:setup; pnpm db:migrate
@@ -29,10 +31,12 @@ for c in "${CMDS[@]}"; do
     RUN=$(sed -nE "s/^GitHub verify: exit 0, code $C, run ([0-9]+).*/\1/p" "$R" | tail -1)
     [ -n "$RUN" ] && { echo "pnpm verify: GitHub run $RUN, same code $C"; FROM=", pnpm verify by GitHub run $RUN"; continue; }
   fi
+  grep -qxF "$C $c" .tmp/after-green 2>/dev/null && { echo "green before on the same code $C: $c"; FROM="$FROM, in more than one run"; continue; }
   echo "\$ $c" | tee -a "$O"
   CI=${CI:-true} bash -c "$c" >> "$O" 2>&1; E=$?
   echo "exit $E" | tee -a "$O"
   [ $E -eq 0 ] || { grep -E '^ FAIL|AssertionError|error TS|^verify: ' "$O" | sort -u | tail -40; tail -n 30 "$O"; echo "RED: $c"; exit 1; }
+  [ "$C" = "$(code)" ] && echo "$C $c" >> .tmp/after-green
 done
 [ "$C" = "$(code)" ] || { echo "RED: the code changed while it ran ($C, now $(code))"; exit 1; }
 printf '\n%s: exit 0, code %s, %s s, %s UTC, %s commands of the brief%s\n' "$W" "$C" "$(($(date +%s)-S))" "$(date -u +'%F %H:%M')" "${#CMDS[@]}" "$FROM" | tee -a "${RS[@]}" >> "$R"

@@ -247,7 +247,6 @@ export async function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<Give
     throw new TypeError('giveAnswer: who has a visitor takes back, and does not refuse');
   }
   const refusal: GivenState = { state: 'given', answer: refusalOf(now), token: null };
-  if (yes === null && !mayAdd) return refusal;
 
   const actor = { userId: null, staffId: null, requestId: newId() };
   const action = 'site.consent';
@@ -271,7 +270,10 @@ export async function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<Give
         ]);
         // Taken back since the request was read: this yes came too late.
         if (known === undefined) throw new Settled(refusal);
-      } else if (!mayAdd) throw new Settled({ state: 'full' });
+      } else if (!mayAdd) {
+        // Only after the claim: a refusal too has to learn that its ticket made a visitor before.
+        throw new Settled(yes === null ? refusal : { state: 'full' });
+      }
     },
     validate: async () => {},
     async apply(tx) {

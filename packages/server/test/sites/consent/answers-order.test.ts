@@ -5,6 +5,7 @@
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { ANSWER_COOKIE, VISITOR_COOKIE } from '@erp/site';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REFUSALS } from '../../../src/sites/consent/answers.ts';
 import { tokenHash } from '../../../src/sites/consent/visitors.ts';
 import { registerSites } from '../../../src/sites/index.ts';
 import { type Online, SITES } from '../serve-support.ts';
@@ -12,6 +13,7 @@ import { removeSiteNames } from '../support.ts';
 import {
   Browser,
   consentsAt,
+  countsInMemory,
   KEY,
   keepingSite,
   newStand,
@@ -263,6 +265,25 @@ describe('Back, and another answer with the same form', () => {
       expect.stringMatching(/none\.no$/),
     ]);
     expect((await consentsAt(site)).map(({ basis }) => basis)).toEqual(['yes', 'no']);
+  });
+
+  it('accept, its reply lost, Back, refuse, above the number of refusals: asked again all the same', async () => {
+    const memory = countsInMemory();
+    memory.rows.set(`consent-no:${site.t.tenantId}:${site.siteId}`, REFUSALS.max);
+    stand = newStand({ count: memory.count });
+    const browser = new Browser(stand, site, { script: false });
+    const ticket = await firstTicket(browser, YES);
+    await browser.deliver(browser.request(YES, { ticket }));
+    const fresh = await asksAgain(await sendUsed(browser, NO, ticket));
+    stand.clock.ahead += 2_100;
+    const answer = browser.see(await browser.deliver(browser.request(NO, { ticket: fresh })));
+    expect(answer.headers.get('location')).toBe('/_s/c?said=saved');
+    expect([browser.token, browser.answer]).toEqual([
+      undefined,
+      expect.stringMatching(/none\.no$/),
+    ]);
+    // Above the number the refusal leaves no proof of its own.
+    expect(await counts()).toEqual([1, 1]);
   });
 
   it('the script with other words and a used ticket is asked by the door', async () => {

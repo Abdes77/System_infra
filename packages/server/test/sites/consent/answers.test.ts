@@ -213,6 +213,16 @@ describe('a refusal', () => {
     expect([await consentsAt(site), await tracesAt(site)]).toEqual(before);
   });
 
+  it('above the number too, with the ticket of a yes, is asked again: that visitor is there', async () => {
+    const yes = input();
+    await give(yes);
+    const before = [await visitorsAt(site), await consentsAt(site), await tracesAt(site)];
+    const ticket = { ...yes.ticket, digest: 'e'.repeat(32) };
+    const no = input({ ticket, what: 'none', basis: 'no', mayAdd: false });
+    expect(await give(no)).toEqual({ state: 'reused' });
+    expect([await visitorsAt(site), await consentsAt(site), await tracesAt(site)]).toEqual(before);
+  });
+
   it('of somebody who has a visitor, or one that is a yes, is the caller’s mistake', async () => {
     const visitor = { id: newId() };
     await expect(give(input({ what: 'none', basis: 'no', visitor }))).rejects.toThrow(TypeError);
