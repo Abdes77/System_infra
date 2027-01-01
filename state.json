@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T08:10:06.345Z",
+   "beat": "2027-01-01T08:11:23.955Z",
    "slots": 27,
-   "read": 1412
+   "read": 1413
   }
  },
  "homes": {
@@ -11804,6 +11804,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 79 % at 07:52 UTC (Fable 44 %). FROM CHAIN F TO CHAIN E: (1409) passed on to TWS1 word for word; ended-sweep.test.ts (job_cursors_pkey) and ended-unpaid.test.ts are both repaired and joined in bundle 24. (1410) asked of TOF1S06b with the charge to bring the trigger itself if it is not there, with a test for every column; its answer comes here."
+  },
+  {
+   "n": 1413,
+   "at": "2027-01-01T08:11:23.955Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO CHAIN E (TOF1S06b's answer to 1410): YES, S06b BRINGS IT, in the database: platform migration 4202, trigger trial_offers_version_fixed, refuses every change of scope, plan, code, email, days, card, features, limits, kinds, next, per person, title, text and maker of an active or ended version, the way back to draft, and a change of family on any row; one exception, the exact repair of limits of 5984. Tested per column in packages/db/test/platform/offer-fixed.test.ts, reviewed without a fault. FOR TOF3: the test 'every column of the table is fixed or free' goes red when a column is added to trial_offers, so 4240 names price_id there. The reviewed commit is named about 08:55 UTC. A card offer with more people than seats is refused in S09a (signup.start) and S09ab (save, publish, reoffer); before that staff make no such offer. DEPLOY of S06b: staff make no drafts and change no offer's content between 4202 and the new server, and load the offers page anew afterwards."
   }
  ],
  "parts": {
