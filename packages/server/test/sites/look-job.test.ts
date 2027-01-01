@@ -17,6 +17,7 @@ import {
   goBack,
   makePreview,
   openPreview,
+  passEveryLook,
   pauseSite,
   readSite,
   resumeSite,
@@ -540,7 +541,10 @@ describe('a look that cannot be finished', () => {
 
   it('at a yes: nothing goes online and nothing is flagged; the next yes puts it online', async () => {
     const siteId = await emptySite(t);
+    // Without a look nothing is saved; the stand-in keeps no answer, so the yes looks anew.
     setRiskCheck(null);
+    await expect(save(siteId)).rejects.toMatchObject({ code: 'site_check_missing' });
+    passEveryLook();
     const v = await save(siteId);
     setRiskCheck(lookTwice(lookWithin));
     today.throws.add(v.name);
@@ -599,5 +603,12 @@ it('the word for a look that was not finished says that nothing is held against 
   expect(word).toMatch(/could not be finished/);
   expect(word).toMatch(/nothing went online/);
   expect(word).toMatch(/Try again/);
+  expect(word).not.toMatch(/suspicious|fraud|danger/i);
+});
+
+it('the word for a website looked at or saved too often is true for a wait of a minute and of an hour', () => {
+  const { rate_limited: word } = en.common.websites;
+  expect(word).toMatch(/nothing was saved and nothing went online/);
+  expect(word).toMatch(/a few minutes; it can take up to an hour/);
   expect(word).not.toMatch(/suspicious|fraud|danger/i);
 });

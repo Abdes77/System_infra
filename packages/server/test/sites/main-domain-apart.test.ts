@@ -605,7 +605,7 @@ describe('(d) the website on the main domain', () => {
           const label = `${method} ${host}${path}`;
           statuses.add(res.status);
           expect(res.headers.getSetCookie(), label).toEqual([]);
-          expect(res.headers.get('strict-transport-security'), label).toBe('max-age=31536000');
+          expect(res.headers.get('strict-transport-security'), label).toBe('max-age=2592000');
           expect(allowsCredentials(res), label).toBe(false);
         }
       }
