@@ -2817,23 +2817,23 @@ What happens when the device connects. A revocation does not reach into the devi
 
 For whoever is woken by an alarm about a website. A bad website is one that cheats or harms visitors: a false bank, a page that asks for passwords or card numbers, a shop that takes money and sends nothing.
 
-**Where.** The alert's mail links to `/alerts?id=<id>` in the staff console (`admin.<APP_DOMAIN>`). An alert about one website names the tenant id and the website id: open `/sites/<tenant id>/<website id>`. All websites stand under "Websites" (`/sites`), the reports of visitors under "Reports" there.
+**Where.** The alert's mail links to `/alerts?id=<id>` in the staff console (`admin.<APP_DOMAIN>`). An alert about one website names the tenant id and the website id and has no link to the website: type `/sites/<tenant id>/<website id>` after the address of the console. All websites stand under "Websites" (`/sites`), the reports of visitors under "Reports" there.
 
-**Who may.** `sites.read` (the roles `owner` and `support`) sees the list, a website and the reports. Stopping, ending a stop, looking at a version, clearing and working off a report need `sites.manage`, the switch for all needs `sites.switch`, the main domain `sites.mainDomain`: of the two seeded roles only `owner` has these. **With `support` alone you can only read: wake an owner.**
+**Who may.** `sites.read` (the roles `owner` and `support`) sees the list, a website and the reports. Stopping, ending a stop, looking at a version, clearing and working off a report need `sites.manage`, the switch for all needs `sites.switch`, the main domain `sites.mainDomain`, a feature of one company (`sites.core` below) `plans.write`: of the two seeded roles only `owner` has these. **With `support` alone you can only read: wake an owner.**
 
 **Opening a website's page, and looking at a version, leaves a line in the company's own log** that says which staff member looked.
 
 ### The alerts
 
-Each is looked at every 5 minutes and ends by itself when its cause is gone.
+Each is looked at every 5 minutes and ends by itself when its cause is gone. `sites_flagged_live`, `sites_flagged` and `sites_reported` end within minutes after a stop, or when what waits is cleared or the reports are worked off. **Taking websites off with `sites.core` or with the switch for all does not end them:** the website still has to be judged.
 
 | Alert | Means | First three presses |
 | --- | --- | --- |
-| `sites_flagged_live` (critical) | the look found something in a version of a website that is online. It can be a version visitors do not see now. Nothing was taken off | 1. open `/sites/<tenant id>/<website id>`. 2. "Look at it" under "What waits for you"; read what was found and the whole version. 3. "Stop the website" if it cheats or harms; else "Clear this version" |
-| `sites_flagged` (warning) | the same on a website that is not online. That version cannot go online before staff clear it, so nobody is harmed yet | 1. open the website. 2. "Look at it". 3. "Clear this version" if it is honest; else "Stop the website" |
+| `sites_flagged_live` (critical) | the look found something in a version of a website that is online. It can be a version visitors do not see now. Nothing was taken off | 1. open `/sites/<tenant id>/<website id>`. 2. "Look at it" under "What waits for you"; read what was found and the whole version. 3. "Stop the website" if it cheats or harms; else "Clear this version". Several versions can wait: look at each |
+| `sites_flagged` (warning) | the same on a website that is not online. That version cannot go online before staff clear it, and visitors do not see it | 1. open the website. 2. "Look at it". 3. "Clear this version" if it is honest; else "Stop the website" |
 | `sites_reported` (critical) | three open reports of different senders, within 24 hours, about one website that is not stopped. The company was not told | 1. "Websites", "Reports": read the reports of this website (the list has no filter by company). 2. follow the report's link to the website's page. 3. "Stop the website", or "Mark as worked off" on the reports |
 | `sites_look_failed` (warning) | last night's look failed for some versions. Nothing was marked suspicious for it, nothing was taken off | 1. read the count in the alert. 2. search the log of the job runner (the worker, or the client app's cron route) for `sites.look_failed`: version and kind of error. 3. nothing to press: the next night tries again. It matters when it stays a second night |
-| `sites_main_domain` (critical) | the platform's own domain shows a website whose company may not have it (closed, without `staff`, or not the only one with `staff`). It is still shown | 1. open the website. 2. if a switch was a mistake, put it right on the company's page (tab "Plan"). 3. else "Take off the main domain": type the domain, give a reason. It needs a sign-in of the last 15 minutes |
+| `sites_main_domain` (critical) | the platform's own domain shows a website whose company may not have it (closed, without `staff`, or not the only one with `staff`). Nothing was taken off | 1. open the website. 2. if a switch was a mistake, put it right: the company's page, tab "Plan", "Features", `staff` (on for the owner's company, off for any other). 3. else "Take off the main domain": type the domain, give a reason. It needs a sign-in of the last 15 minutes. If the page does not open because the company is being deleted, the deletion takes both names off by itself |
 | `sites_failing` (warning) | of all websites in 60 minutes, from 500 requests on: 2 % ended in an error of ours, or 10 % took over a second | 1. the error reports of the site app ("Where the error reports are"). 2. `/api/health` of any website address ("The website server answers 503"). 3. look at the databases |
 | `sites_refusing` (warning) | 1,000 or more sendings of all websites in 60 minutes were refused as a robot's. Nothing was stored | 1. find which website is the target (below). 2. open its page: compare "Refused as robots" with "Requests" of the last 24 hours. 3. nothing has to be stopped, the door does its work; if honest visitors complain, it is a matter for the next working day |
 | `sites_entries_failing` (warning) | 20 or more entries of visitors in 60 minutes could not be stored. **It cannot open yet:** the forms that would count them come with track TWS8 | as for `sites_failing`, at once: people's messages are lost |
@@ -2847,7 +2847,7 @@ psql "$PLATFORM_DATABASE_URL" -c "select tenant_id, site_id, sum(count) from pla
 ### Stop one website, end the stop, clear a version
 
 - **Stop:** on the website's page "Stop the website", choose "Reason the company is told", write your own "Reason" (3 to 500 characters, kept in the platform's log), press "Stop". It works whatever the company's bill. Nobody of the company can put it online again.
-- **A stop is of one website.** The company can make another one, also at the same address. To take all websites of one company off: the company's page, tab "Plan" (`/tenants/<tenant id>?tab=plan`), under "Features", `sites.core`, "Switch off". To undo it, set it back as it was before: "Switch on" where it had been switched on by hand, else "Use the plan".
+- **A stop is of one website.** The company can make another one, also at the same address. To take all websites of one company off: the company's page, tab "Plan" (`/tenants/<tenant id>?tab=plan`), under "Features", `sites.core`, "Switch off". **First note what stands under "Source"**, for it says how to undo it: "Switch on" where it was "Override on", "Use the plan" where it was "Plan".
 - **End a stop:** "End the stop", give a reason. The website is then paused (new if it was never online), **not online**: the company puts it online itself. The version that would go online is looked at first; what is found makes it wait for staff. If that look fails, the stop stands: try again later.
 - **Clear:** "Look at it", then "Clear this version" in the drawer, give a reason, press "Clear". Nothing goes online by it: the company approves the version itself. It holds for this version only; a later version with the same words waits again.
 
@@ -2857,13 +2857,13 @@ psql "$PLATFORM_DATABASE_URL" -c "select tenant_id, site_id, sum(count) from pla
 
 ### How long until visitors see it
 
-The target is at most 90 seconds. Measured behind a stand-in of the hosting network (KWS23, `docs/KPI_LOG.md`, step TWS12S15): the last page was seen 67.6 s after a stop of one website, and 66.7 s after the switch for all. The other ways and their times: "Switching websites off (track TWS1)". Putting websites back on was not measured. **When a company's database gives no answer**, "Stop the website" cannot be pressed, and a page the network holds can stay for up to about 11 minutes: use `sites.core` for that company, or the switch for all.
+The target is at most 90 seconds. Measured behind a stand-in of the hosting network (KWS23, `docs/KPI_LOG.md`, step TWS12S15): the last page was seen 67.6 s after a stop of one website, and 66.7 s after the switch for all. The other ways and their times: "Switching websites off (track TWS1)". Putting websites back on was not measured. **When a company's database gives no answer**, the website's page in the console does not open, so "Stop the website" cannot be pressed, and a page the network holds can stay for up to about 11 minutes: use `sites.core` for that company, or the switch for all.
 
 ### What the company is told
 
 - **Stop and end of a stop:** each admin gets a service mail, also when the company does not pay, and a notice in the app where the company has the notification centre. A stop says the reason you chose, in words, and names the website and the workspace.
 - **Clearing:** the same two, saying that the version may go on.
-- **Never:** your own reason, what the look found, a report or its sender. The switch for all and `sites.core` send nothing.
+- **No mail or notice says** your own reason, what the look found, or that there are reports. What the look found stands in the company's own log all the same, as codes; your reason and the reports do not. The switch for all and `sites.core` send nothing.
 
 ### Which reason to take
 
@@ -6943,7 +6943,7 @@ A website that is off is the plain 404 on every address; nothing is deleted. The
 | What | How | Seen for at most | Undo |
 | --- | --- | --- | --- |
 | **All websites** of all companies | admin app: **Websites**, "Switch all websites off" (right `sites.switch`); if the admin app is away, the row of `platform.site_switch` (below) | 67 s | "Switch all websites on" |
-| **All websites of one company** | admin app: the company, **Overrides**, `sites.core` off ("Turn a feature on or off for one customer (feature overrides)" above) | 78 s | remove the override |
+| **All websites of one company** | admin app: the company, tab **Plan**, "Features", `sites.core`, "Switch off" (right `plans.write`); note first what stands under "Source" | 78 s | as it was before: "Switch on" where "Source" said "Override on", "Use the plan" where it said "Plan" |
 | **One website**, by its company | the API `sites.pause` (right `customize`; no screen yet); `sites.resume` brings it back | 68 s | `sites.resume` |
 | **One website**, by staff | admin app: **Websites**, the website, "Stop the website" (right `sites.manage`) | 68 s | "End the stop": the website is paused then, and the company puts it online itself |
 | A company that does not pay or has cancelled | happens by itself ("The website of a company that does not pay" above) | 80 s | payment |

@@ -11361,9 +11361,9 @@ Nothing changes for companies or visitors until staff switch `sites.core` on. No
 | KWS4 pages served without a yes for exactly their content | 0 of 31,403, over 10,000 histories | 0 | met |
 | KWS6 the last page after any way of switching off | 77.3 s | at most 90 s | met |
 
-- The readings are those of step TWS12S15 (`autobuild/kpi.json`, `docs/KPI_LOG.md`). KWS23 and KWS6 ran behind a stand-in of the hosting network, on one machine.
-- The acceptance of this track (TWS12S15): all measures met. The whole verify and the browser suites are green in one run at GitHub, 53174001342.
-- **Review:** each step was reviewed by an agent that did not see the work, and the whole track once as an attacker (`docs/THREAT_MODEL.md`, "The staff side of websites, attacked"). A required further review on the strongest model is still owed (`autobuild/FABLE_OWED.md`). Open findings of low and medium weight are in `autobuild/FINDINGS.md` (TWS12-F1 to F4). The one that staff will feel: what is cleared holds for one version, so an honest company whose name holds a listed brand waits for staff at each new version.
+- The readings are those of step TWS12S15 (`autobuild/kpi.json`; KWS4, KWS6, KWS23 and K4 have a row in `docs/KPI_LOG.md` too). KWS23 and KWS6 ran behind a stand-in of the hosting network, on one machine.
+- The acceptance of this track (TWS12S15): every measure of the table met. The whole verify and the browser suites are green in one run at GitHub, 53174001342. On the build machine the browser suite did not finish in its time (2,400 s) and stands as `fail` in `docs/acceptance/suites.json`.
+- **Review:** each step but the acceptance, which only measures, was reviewed by an agent that did not see the work, and the whole track once as an attacker (`docs/THREAT_MODEL.md`, "The staff side of websites, attacked"). A required further review on the strongest model is still owed (`autobuild/FABLE_OWED.md`). Open findings of low and medium weight are in `autobuild/FINDINGS.md` (TWS12-F1 to F4). The one that staff will feel: what is cleared holds for one version, so an honest company whose name holds a listed brand waits for staff at each new version.
 
 **What waits for other tracks.** Staff can ask for a website only when the automation that makes them is there (TWS4); until then the answer is that there is none. Visits of a website are shown as not counted (TWS3). The number and the alarm for entries that could not be stored stay at nothing until the forms are there (TWS8).
 
