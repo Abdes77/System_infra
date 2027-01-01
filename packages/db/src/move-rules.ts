@@ -16,6 +16,14 @@ export const takesTenantSql = (alias: string): string =>
   `(${alias}.state = 'active' and not ${alias}.provider_ref ? 'removing' and ${alias}.removed_ref is null)`;
 
 /**
+ * The state of the database `alias` as a move counts it, for a look that says why: one whose removal
+ * has begun or ended is `retired`, which the registry's own guard makes it. Null without a row.
+ */
+export const stateForMoveSql = (alias: string): string =>
+  `case when ${alias}.provider_ref ? 'removing' or ${alias}.removed_ref is not null then 'retired'
+        else ${alias}.state end`;
+
+/**
  * Whether the tenant's stored files decide about a move between these regions: two regions that one
  * deployment serves. Else the answer of `crossRegionRefusal` is the same with and without files, and
  * nobody needs to look into the tenant for it.

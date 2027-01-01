@@ -14,8 +14,6 @@ import { conflict, refuse } from './plans.ts';
 
 /** What `platform.databases_state_guard` raises for a database a tenant row points at. */
 const IN_USE = 'DATABASE_IN_USE';
-/** What `platform.databases_state_move_guard` raises for one that an open move of a tenant names. */
-const IN_MOVE = 'DATABASE_IN_MOVE';
 
 /**
  * The staff bundle has no migration files, so a schema is judged against the row that has the most
@@ -219,8 +217,7 @@ export const databasesUpdate = impl.databases.update.handler(async ({ input, err
       });
     });
   } catch (error) {
-    const refused = (error as { message?: unknown } | null)?.message;
-    if (refused === IN_USE || refused === IN_MOVE) conflict(errors, refused);
+    if ((error as { message?: unknown } | null)?.message === IN_USE) conflict(errors, IN_USE);
     throw error;
   }
   return { ok: true as const };

@@ -65,6 +65,7 @@ export const MOVE_ERROR_CODES: readonly string[] = Object.freeze([
   'lock_busy',
   'parts_busy',
   'tool_running',
+  'row_locked',
   // The window and the switch (window.ts, switch.ts).
   'notice_missing',
   'window_missed',

@@ -4250,7 +4250,7 @@ The job `migrate` runs `pnpm standby:migrate --all` and then `pnpm db:versions -
 
 ## Retire and remove a database
 
-A database that goes is first `retired` (`pnpm db:databases set --id <id> --state retired`; refused while a tenant points at it, and while an open move of a tenant names it: a database that a workspace has left is closed after the move is cleaned, seven days after its switch. `pnpm db:move list --open` shows such moves; `pnpm db:move abort --id <move>` gives one up before its switch. Until then the database can be `draining`). A creation that broke off is set `disabled`, then `retired`; when it stopped during its migrations, finish it first (below). Its id is never used again. Then:
+A database that goes is first `retired` (`pnpm db:databases set --id <id> --state retired`; refused while a tenant points at it, and while an open move of a tenant names it: a database that a workspace has left is retired after the move is cleaned, seven days after its switch. `pnpm db:move list --open` shows such moves; `pnpm db:move abort --id <move>` gives one up before its switch. Until then the database can be `draining` or `disabled`; one that is lost for good: "A database is lost while a workspace moves"). A creation that broke off is set `disabled`, then `retired`; when it stopped during its migrations, finish it first (below). Its id is never used again. Then:
 
 ```
 pnpm db:create --remove <id> --confirm <id>
@@ -4263,6 +4263,32 @@ pnpm db:create --remove <id> --confirm <id>
 **A removal that stopped.** Run the same command again. While the removal mark stands, `pnpm db:databases set` refuses another state, host or reference. A later run that finds for certain that the database is not to be dropped (in use by another platform, another id, name or owner, tenants on it, a creation that got further) refuses and takes the mark out, so `set` works again; a run that could not look leaves it. The older words "a removal that has begun can only be finished" hold only that far.
 
 **A project deleted by hand.** `pnpm db:create --remove <id> --confirm <id> --project-gone <project id>` is your word that the project is gone. It is refused while the host still shows the project or the migrator credential still opens a database, and when the id is not the stored one. When the project was deleted before the first removal and the credential is stored, the plain command answers that the database "could not be looked at, so nothing was dropped", with a login code, and does not name `--project-gone`: that is the way.
+
+## A database is lost while a workspace moves
+
+For a database that will not come back, or that somebody else can reach, while a move of a workspace still names it. One that is only away for some hours needs nothing: the move waits and goes on by itself. `pnpm db:move list --open` shows each open move with its `from`, its `to` and its `state`; note the move's id.
+
+**The new database is lost before the switch** (`state` is `scheduled`, `copying`, `ready`, `read_only` or `verifying`). The workspace lives in its old database, and no row of it is lost. In this order:
+
+1. `pnpm db:databases set --id <new database> --state disabled`, or the same on the staff page. It is allowed while the move is open. From then on nothing more is copied there, and migrations and the commands over all databases leave it out. A database whose address stands in variables (`..._TENANT_DATABASE_URL_<ID>`) is still visited: take those variables out everywhere.
+2. `pnpm db:move abort --id <move>`. A `scheduled` move ends at once. Of any other one the workspace can save again first, if it could not; then the copy is removed. A database that answers is emptied and the move is over: go on with "Retire and remove a database". One that does not answer makes the command end with an error of the connection. That is expected: the workspace works, and the wish to end the move is stored.
+3. Change or withdraw the passwords of the database at its host. Not before step 2 when it still answers, because the copy is removed with them.
+
+**While `state` is `switching`** (seconds, as a rule) a move can no longer be given up. When the new database is lost at that moment the workspace is read-only until it answers again, and disabling it does not end that. No command does: call a developer at once.
+
+**The old database is lost after the switch, before the cleaning** (`state` is `switched` or `cleaning`). The workspace lives in the new database, and only its old copy is lost. Set the old database `disabled` as in step 1; there is nothing to give up. When it was lost within minutes of the switch, run `pnpm jobs:rebuild --tenant <workspace id>` and the same with `--staff`, so that waiting background work is found in the new database; twice does no harm.
+
+**The new database is lost after the switch.** It is then the workspace's own database and cannot be disabled: "Restore a backup or a point in time". Until it is back the old copy stays, however long that takes: the cleaning does not begin while the new database does not answer. The old copy holds what there was at the switch and nothing later, and nobody is served from it.
+
+**What stays.** The move of a database that is lost for good stays open. There is no command that ends it (finding `TS6D-F5`), and its row is not to be changed by hand. As long as it is open:
+
+- the workspace cannot be moved again, deleted or restored to a past moment (`move_open`; a deletion asked for after the switch waits);
+- neither database of the move can be `retired`, so neither can be removed with `pnpm db:create --remove`;
+- and when it was lost before the switch: `pnpm db:online` refuses every new step, **for the whole platform**; `pnpm db:logs switch`, `pnpm db:storage revert` and the configuration commands leave this workspace out; changes to the tables of its own record types wait; no month of old audit rows is archived or dropped in either database.
+
+When the database answers again after all, run `pnpm db:move run --id <move>`: it ends the abort or the cleaning, also while the database is `disabled`. A cleaning that answers `archive_run_open` waits for an archive run of that database, which goes on only once it is enabled again ("A database that was disabled and is wanted again").
+
+**What the old copy holds.** What people save, and what is erased of them, after the switch is saved and erased in the new database only. The data of a person erased since, their personal pages among it, stands in the old copy until the cleaning: seven days after the switch, or as many as `--keep-days` said.
 
 ## Set up the standby
 

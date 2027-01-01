@@ -545,8 +545,8 @@ const credentialChanged = (id: string): DatabasesError =>
  * service (`comesIntoService`) first passes `requireMigrated` and `requireSafeRoles`; any other one,
  * so every way out of service, asks nothing of the database or its credentials. `ctx` is for the
  * gate. `DATABASE_IN_USE` of the state guard is a plain sentence, and so is `DATABASE_IN_MOVE`: a
- * database that an open move names is neither disabled nor retired (migration 3032). With `expected`
- * the row must be in that state.
+ * database that an open move names is not retired, but it may be disabled (migration 3032). With
+ * `expected` the row must be in that state.
  *
  * The gate logs in to another server while a sign-up may wait for the row (`platform.tenants_place`),
  * so it looks first and holds no lock. The update then holds only for what was looked at: the same
@@ -634,7 +634,8 @@ export async function setDatabase(
     if (refused === 'DATABASE_IN_MOVE') {
       throw new DatabasesError(
         `an open move of a tenant names database ${id}, so it cannot be set to ${args.state}; ` +
-          'wait until the move is cleaned, or give it up (pnpm db:move list --open shows it)',
+          'see pnpm db:move list --open: before its switch a move can be given up, after it wait ' +
+          'until its old copy is removed; the database can be set to draining or disabled meanwhile',
       );
     }
     if (refused === 'DATABASE_IN_USE') {

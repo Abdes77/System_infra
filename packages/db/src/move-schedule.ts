@@ -5,7 +5,7 @@
 // at everything again when the move starts and when its window opens.
 import type { MoveState, SqlRunner } from './contract.ts';
 import { newId } from './id.ts';
-import { crossRegionRefusal, takesTenantSql } from './move-rules.ts';
+import { crossRegionRefusal, stateForMoveSql, takesTenantSql } from './move-rules.ts';
 import { pausedDeletionSql, removalBegunSql } from './paused-deletion.ts';
 
 /** How long before its window a move is announced, when nobody says otherwise. */
@@ -139,7 +139,7 @@ interface Facts {
 async function factsOf(platform: SqlRunner, tenantId: string, to: string): Promise<Facts> {
   const [facts] = await platform.query<Facts & Record<string, unknown>>(
     `select t.status, t.database_id as "from", f.region as "fromRegion",
-            d.kind, d.state, d.region as "toRegion", d.accepts_new as "acceptsNew",
+            d.kind, ${stateForMoveSql('d')} as state, d.region as "toRegion", d.accepts_new as "acceptsNew",
             d.max_tenants as "maxTenants",
             ((select count(*) from platform.tenants h where h.database_id = $2 and h.id <> $1::uuid)
               + (select count(*) from platform.tenant_moves m

@@ -1,9 +1,10 @@
 STATUS: BLOCKED
 
 Merge of `origin/main` 20ffb91152 (bundle 22, with track TS6B) into the track at 56ce363388, on 1 January 2027 (UTC).
-Two commits: `TS6D: merge main 20ffb91152` (fa70be6e80) holds only the merge; `TS6D: what main 20ffb91152 needs beside a move` holds the rest and this report.
+Three commits: `TS6D: merge main 20ffb91152` (fa70be6e80) holds only the merge; `TS6D: what main 20ffb91152 needs beside a move` (3bfb9825a9) holds the rest; `TS6D: what the review of the merge asked for` holds the
+repairs of the independent reading (approved without a MUST: S1, N1 to N4 and its open question) and this report.
 
-**Blocked only by the machine.** Everything is written and nothing has run: no test, typecheck, lint, check, migration or KPI of either commit, because another run on this machine counts. Where this report
+**Blocked only by the machine.** Everything is written and nothing has run: no test, typecheck, lint, check, migration or KPI of the three commits, because another run on this machine counts. Where this report
 says that something holds, it was read, not measured. The status becomes DONE when the commands at the end have passed.
 
 ## First commit: conflicts (31 files)
@@ -45,7 +46,7 @@ still told once), `tools/seed/platform.test.ts` and `packages/db/test/platform/s
 A ring needs a holder of a migration lock that waits for `erp:db-create`, or a move that waits for it. Neither exists, and this merge adds none: that is why F45 was not solved with that lock.
 A move never waits for a migration lock while it holds another one, and opens no window while somebody waits for it.
 
-## Second commit
+## Second and third commit
 
 ### a. TS6B-F45: a move and the life of its databases
 
@@ -54,15 +55,36 @@ A move never waits for a migration lock while it holds another one, and opens no
 | planning (`move-schedule.ts`) | the insert joins the target's row: `active`, no mark `removing`, no `removed_ref`; the row is locked `for share`. Otherwise no row is written and the answer is `target_not_active` |
 | the bulk copy's begin, the window, the switch (`copy/rows.ts`, `writeState`) | the update into `copying`, `read_only` and `switching` has the same condition and the same lock; otherwise `database_not_active`, and nothing is written |
 | each resumed run (`copy/preflight.ts`) | the look at the start of a run counts a marked row as `retired`; a copy of more than one run stands still with `database_state` |
+| a run that copies just now (`copy/move.ts`, `askWhyToStop` in `copy/clean.ts`) | looks at the target with `abort_requested`, at each commit on the target and at each beat, and ends with `database_not_active` (third commit) |
 | the route's update (`copy/switch.ts`) | as before: the trigger `tenants_route_guard` looks at the state in that update. A marked row is always `retired` (`databases_state_guard`) |
-| the other direction (migration `3032`) | trigger `databases_state_move_guard`: a database that an open move names, as source or target, is not set to `disabled`, `retired` or `preparing`, whoever asks: `DATABASE_IN_MOVE`. `draining` stays free |
+| the other direction (migration `3032`) | trigger `databases_state_move_guard`: a database that an open move names, as source or target, is not set to `retired` or `preparing`, whoever asks, from `disabled` either: `DATABASE_IN_MOVE`. `draining` and `disabled` are free |
 | the removal (`create.ts`) | asks for an open move itself, for a row that was `retired` before `3032`: `database <id> belongs to the open move <move> (<state>); nothing was dropped` |
 
 Between the look and the write nothing can slip through: a move locks the target's row `for share`, a change of its state locks it as well, so the second one waits and then sees what the first wrote.
-A move that is refused in the statement puts itself off; a window is given up and the source opens again. `pnpm db:databases set` and the staff procedure `databases.update` say the new refusal in words
-and as `CONFLICT` (`contract.ts`, a comment only).
+A move that is refused in the statement puts itself off; a window is given up and the source opens again. `pnpm db:databases set` says the refusal in words that fit before and after the switch (N3). The staff
+page offers neither `retired` nor `preparing`, so `databases.update` has no new answer and its contract is that of main.
 
 "Drain to the end" has no command of its own in main: it is `draining`, which moves the tenants out, and then `retired`, which now waits for the cleaning of the last move.
+
+**S1: a database that is `disabled` during a move** (third commit; the first version of `3032` refused it, and a lost database would have held up every command over all databases).
+
+| When | What happens |
+| --- | --- |
+| target, a run is copying | at its next commit on the target the run ends with `database_not_active`; at most the batch on its way arrives |
+| target, the next run | `database_state`, nothing copied, the cursor unchanged; a move that is only `scheduled` ends `failed` |
+| target, the window | not opened (`database_not_active`), or given up before or at the switch: the source opens again |
+| target, abort | a target that answers is emptied and the move ends `aborted`; one that does not: the source is opened first, the abort stays stored and the move stays open |
+| source, before the switch | not possible: `DATABASE_IN_USE` |
+| source, after the switch | the cleaning goes on when it answers; else the old copy and the move stay |
+
+The tenant keeps its source in each of these cases but one, which is older than this merge: a target that is lost in the state `switching` keeps the tenant read-only until it answers. That, and that no command ends a
+move whose database is lost for good, is in `docs/RUNBOOK.md` ("A database is lost while a workspace moves") and is finding TS6D-F5. What an open move blocks is wider than the removal: `pnpm db:online` refuses every new
+step for the whole platform while a move is between `copying` and `switching`, so disabling alone does not free the online steps.
+
+**The open question: a `lock_timeout` on the wait for the target's row.** There was none: the platform lane is opened by `openPlatformLane` (`packages/db/src/copy/open.ts`), by `connect` of `packages/db/src/migrate.ts`, which sets none, and
+`writeState` ran into `switching` outside any transaction, with the tenant read-only. Only the change of the route had its 5 s (`copy/switch.ts`, `changeRoute`). Now `setState` (`copy/rows.ts`, `ROW_LOCK`) writes `copying`,
+`read_only` and `switching` in a transaction with `lock_timeout` 5 s; past it the answer is `row_locked` and the window is given up. Still without a limit: the updates of the move's own row (`verifying`, the saved cursor,
+the end of a window). They waited so before; only the staff procedures and the commands for a move lock that row, in short transactions.
 
 ### b. TS6B-F34: confirmed, no repair
 
@@ -88,7 +110,7 @@ tenant is being moved: its items wait, those of another tenant run" (`packages/d
 
 Isolation entries of the new procedures, jobs and the table come from main. No new code needs a text in the staff app: it shows none for `DATABASE_IN_USE` either.
 
-**What an operator has to know** (`docs/RUNBOOK.md`, "Retire and remove a database"): a database that a workspace has left is closed after the move is cleaned, seven days after its switch. Until then it stays `draining`.
+**What an operator has to know** (`docs/RUNBOOK.md`, "Retire and remove a database"): a database that a workspace has left is retired after the move is cleaned, seven days after its switch. Until then it stays `draining` or `disabled`.
 
 ### The two small ones
 
@@ -99,13 +121,17 @@ Isolation entries of the new procedures, jobs and the table come from main. No n
 
 | Test | Red without |
 | --- | --- |
-| `packages/db/test/copy/target-in-service.test.ts` (new): the schedule, the four changes of state and whole runs against a target that is draining, marked or removed; each also against a change that is not committed yet | the condition in the statement |
-| the same: every open state, both sides, three closing states, two roles; free after `done`, `aborted`, `failed` | migration `3032` |
+| `packages/db/test/copy/target-in-service.test.ts` (new): the schedule, the four changes of state and whole runs against a target that is draining, disabled, marked or removed; also against a change that is not committed yet | the condition in the statement |
+| the same: later runs against each of these (N1); the schedule answers `target_not_active` for each (N2) | `stateForMoveSql` in the look |
+| the same: "ends a copy that runs, and the move can still be given up" (disabled; nothing lost, nothing left in the target) | `askWhyToStop` |
+| the same: "gives its window up after 5 s when somebody holds the row of the target" | `ROW_LOCK` |
+| the same: "a source that is disabled after the switch" | none: it holds down what the code does |
+| the same: every open state, both sides, two roles: not `retired` nor `preparing`; can be `disabled`, and is not retired from there; retired after `done`, `aborted`, `failed` | migration `3032` |
 | `packages/db/test/hosts/remove.slow.test.ts`, "an open move …, also with the mark of an earlier run" (3) | the look in `removeDatabase` |
-| `packages/server-admin/test/databases.test.ts`, "… an open move names, on either side (DATABASE_IN_MOVE)" | migration `3032` and the answer of the procedure |
+| `packages/server-admin/test/databases.test.ts`, "disables a database that an open move names, on either side" | red with `disabled` in the trigger's list |
 | `archive-beside-move.test.ts`, N6 (2) | none: they hold down what the code does |
 
-"Red without" is by reading; to be tried when the machine is free. No older test was changed in the second commit.
+"Red without" is by reading; to be tried when the machine is free. No older test was changed in the second or third commit.
 
 ## Commands
 
@@ -115,7 +141,16 @@ None has run yet. To run, in this order:
 | --- | --- |
 | `pnpm db:setup`, `pnpm db:migrate` | not run yet |
 | `vitest run packages/db/test/copy/target-in-service.test.ts packages/db/test/copy/archive-beside-move.test.ts packages/server-admin/test/databases.test.ts`; `ERP_SLOW_TESTS=1` `packages/db/test/hosts/remove.slow.test.ts` | not run yet |
-| the same new cases with each guard taken away in turn: the join of the schedule, the condition in `writeState`, migration `3032`, the look in `removeDatabase` | not run yet |
+| red, `join platform.databases d ... takesTenantSql` and `for share of d` taken out of `move-schedule.ts`: "the schedule of a move" | not run yet |
+| red, only `for share of d` taken out: "that is not committed yet holds a retiring of the target back" | not run yet |
+| red, `whileActive` taken out of `copy/rows.ts`: "a change of state" (16 refusals, 4 waits) | not run yet |
+| red, `targetAway` taken out of `copy/move.ts`: "begins no copy …"; `putOff` without `TARGET_NOT_ACTIVE` in `copy/window.ts`: "opens no window" | not run yet |
+| red, `stateForMoveSql` replaced by the bare state in `preflight.ts` and in `move-schedule.ts`: the marked and the removed target of "copies nothing in a later run" and of "writes no move" | not run yet |
+| red, `askWhyToStop` without its `away`: "ends a copy that runs" | not run yet |
+| red, `set_config('lock_timeout', …)` taken out of `setState`: "gives its window up after 5 s" | not run yet |
+| red, the trigger of `3032` taken out: "a database that a move names"; `disabled` put back into its list: "can leave the work", and the case of `databases.test.ts` | not run yet |
+| red, the look for an open move taken out of `removeDatabase`: the 3 cases of `remove.slow.test.ts` | not run yet |
+| red, the restart of an archive run keeps `cursor.tenant`: the first case of N6 | not run yet |
 | `vitest run packages/db` | not run yet |
 | `vitest run packages/server-admin packages/api-contract-admin packages/jobs` | not run yet |
 | `vitest run packages/server/test/{inbox,schedule,hosting,portal,scim,sso,images,online,limits,jobs,assistant,notifications,share,csv,billing-stage}` | not run yet |
@@ -140,11 +175,13 @@ Done by reading or a small script, without the project's tools: no conflict mark
 ## Deviations
 
 - The status line is `BLOCKED`, not `DONE`: no command has run.
-- `disabled` and `preparing` are refused beside `retired`, more than F45 asks: in such a database neither the cleaning of a move nor an archive run it waits for would end.
+- `preparing` is refused beside `retired`, more than F45 asks: that state says nobody has used the database yet.
+- A copy that runs is ended when its target is closed, for `draining` as for `disabled`: the next run would be refused anyway.
 - The removal is refused and does not wait: a cleaning may be seven days away.
 
 ## Unproven
 
 - All of the above until the commands have run.
-- The merge and its repairs were not reviewed independently. Migration `3032`, `writeState` and the schedule's insert should be read first.
+- The third commit was not reviewed. `setState` and `askWhyToStop` should be read first.
+- Why no command ends the move of a lost database: TS6D-F5, open.
 - The part of F45 about a restore is for TS6E.

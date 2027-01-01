@@ -22,6 +22,7 @@ import { catchUpRound, enough, readHorizon } from './catchup.ts';
 import {
   abort,
   askIfGivenUp,
+  askWhyToStop,
   clean,
   cleanupIsDue,
   giveUpIfClosed,
@@ -235,8 +236,9 @@ export interface Move {
   /** Aborted when the run is to stop, or when `lost`. */
   readonly signal: AbortSignal;
   /**
-   * Aborted when staff asked to give up the move, which a run sees at each commit on the target, and
-   * at each beat. It ends a step of the copy between two batches; the window ends by its own rules.
+   * Aborted when staff asked to give up the move, or took its target out of service while it is copied,
+   * which a run sees at each commit on the target, and at each beat. It ends a step of the copy between
+   * two batches; the window ends by its own rules.
    */
   readonly givenUp: AbortSignal;
   /** The platform connection is gone, and with it the lock: this runner may write nothing more. */
@@ -772,7 +774,11 @@ async function run(move: Move): Promise<Outcome> {
         }
         const missing = looked || !early ? undefined : await clientUrlsMissing(move);
         looked = true;
-        turn = missing ?? (await turnOf(move, onSaved));
+        // This run copies nothing more; the checks of the next one say what the target is by then.
+        const closed = early && codeOf(move.givenUp.reason) === TARGET_NOT_ACTIVE;
+        turn =
+          missing ??
+          (closed ? await later(move, TARGET_NOT_ACTIVE) : await turnOf(move, onSaved));
       }
       if (!turn) return { ended: null };
       onSaved();
@@ -876,7 +882,8 @@ async function runOn(moveId: string, shared: RunState): Promise<MoveRun> {
   };
   const givenUp = new AbortController();
   const look = async (): Promise<void> => {
-    if (await askIfGivenUp(platform, moveId)) givenUp.abort(new WindowError(ABORT));
+    const why = await askWhyToStop(platform, moveId);
+    if (why) givenUp.abort(new WindowError(why));
   };
   /** A lane that commits only while this runner still has its lock. */
   const guarded = ({ query }: SqlRunner): SqlRunner => ({

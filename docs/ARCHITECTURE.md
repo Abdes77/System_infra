@@ -778,7 +778,9 @@ then `done`, `aborted` or `failed`; a partial unique index allows one open move 
 `tenant_moves_due_notices`, `tenant_moves_due_notices_region` (`3031`) and
 `tenant_move_notice_sent` (tenancy.md §3). A move fills only a database that is `active` and that no
 removal has marked: the schedule's insert and each change into `copying`, `read_only` and `switching`
-test the target's row in their own statement and lock it (`takesTenantSql`, `move-rules.ts`). `deleteTenant` deletes
+test the target's row in their own statement and lock it (`takesTenantSql`, `move-rules.ts`; 5 s at
+most, then `row_locked`). A copy that runs looks at each commit on the target and ends with
+`database_not_active` when that was closed. `deleteTenant` deletes
 the rows of its tenant. The migrator passes `hosting.enter`, so its tools look for a move
 themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
 between `copying` and `switching` (a step that is done is skipped without a look), `pnpm
@@ -847,8 +849,9 @@ else the `shared`, `active`, accepting database of `r` with the fewest active te
 id; (4) else `NO_DATABASE`. Signup names `main` and `main`'s region, so another shared database
 gets signups only when it is in that region and `main` is not accepting. The trigger
 `platform.databases_state_guard` refuses `disabled` and `retired` while a tenant row points at
-the database (`DATABASE_IN_USE`), and `platform.databases_state_move_guard` (`3032`) refuses them
-and `preparing` while an open move has it as its source or target (`DATABASE_IN_MOVE`);
+the database (`DATABASE_IN_USE`), and `platform.databases_state_move_guard` (`3032`) refuses
+`retired` and `preparing` while an open move has it as its source or target (`DATABASE_IN_MOVE`);
+`disabled` stays free there, so that a lost database can leave the work;
 `platform.tenants_route_guard` refuses repointing a tenant at
 a database that is not `active` (`DATABASE_NOT_ACTIVE`) or at an occupied dedicated one
 (`DATABASE_IN_USE`).
@@ -4444,7 +4447,7 @@ The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`
 
 ### The staff's view of the registry (track TS6B)
 
-`databases.list` (permission `databases.read`) and `databases.update` (`databases.manage`; both the owner role's alone) read and change `platform.databases`; no answer holds a credential or `provider_ref`. `update` changes `accepts_new`, `state`, the two size limits and the note, with an audit row in the same transaction, and answers `CONFLICT` with `DATABASE_IN_USE`, `DATABASE_IN_MOVE` (an open move of a tenant names it), `DATABASE_NOT_READY` (never passed the gate, or a removal under way) or `DATABASE_BEHIND`. The rules of the fleet walk the databases in use through `servedDatabaseIds` (`packages/server-admin/src/fleet/databases.ts`), the one list of those rules; it knows no region.
+`databases.list` (permission `databases.read`) and `databases.update` (`databases.manage`; both the owner role's alone) read and change `platform.databases`; no answer holds a credential or `provider_ref`. `update` changes `accepts_new`, `state`, the two size limits and the note, with an audit row in the same transaction, and answers `CONFLICT` with `DATABASE_IN_USE`, `DATABASE_NOT_READY` (never passed the gate, or a removal under way) or `DATABASE_BEHIND`. The rules of the fleet walk the databases in use through `servedDatabaseIds` (`packages/server-admin/src/fleet/databases.ts`), the one list of those rules; it knows no region.
 
 ## 14. Client platform
 

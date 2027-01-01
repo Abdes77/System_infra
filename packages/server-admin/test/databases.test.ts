@@ -318,7 +318,7 @@ describe('databases.update', () => {
     await refused('used', { state: 'disabled' }, 'DATABASE_IN_USE');
   });
 
-  it('refuses to disable a database an open move names, on either side (DATABASE_IN_MOVE)', async () => {
+  it('disables a database that an open move names, on either side', async () => {
     await addDatabase('left');
     await addDatabase('reached');
     const { tenantId } = await createTestTenant();
@@ -332,12 +332,14 @@ describe('databases.update', () => {
     );
     try {
       for (const name of ['left', 'reached']) {
-        await refused(name, { state: 'disabled', note: 'gone' }, 'DATABASE_IN_MOVE');
-        await accepted(name, { state: 'draining' });
-        await refused(name, { state: 'disabled' }, 'DATABASE_IN_MOVE');
+        // Lost, or in somebody else's hands: it leaves the work of every command over all databases.
+        await accepted(name, { state: 'disabled', note: 'lost' });
+        expect((await entry(name))?.state).toBe('disabled');
       }
-      await sql(`update platform.tenant_moves set state = 'done' where id = $1::uuid`, [moveId]);
-      await accepted('left', { state: 'disabled' });
+      // The operator's command retires it, and only after the move (packages/db/test/copy/target-in-service.test.ts).
+      await expect(
+        sql(`update platform.databases set state = 'retired' where id = $1`, [id('left')]),
+      ).rejects.toThrow('DATABASE_IN_MOVE');
     } finally {
       await sql('delete from platform.tenant_moves where id = $1::uuid', [moveId]);
     }

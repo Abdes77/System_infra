@@ -87,14 +87,27 @@ export class MoveStateError extends Error {
   }
 }
 
-/** An owner tool was writing the tenant for the whole limit; nothing was written: try again later. */
+const BUSY = {
+  tool_running: 'an owner tool is writing its tenant',
+  row_locked: 'somebody holds the row of the move or of its target in platform.databases',
+};
+
+/** Somebody else was at work for the whole limit; nothing was written: try again later. */
 export class MoveBusyError extends Error {
-  readonly code = 'tool_running';
-  constructor(moveId: string) {
-    super(`the move ${moveId} was not changed (tool_running): an owner tool is writing its tenant`);
+  readonly code: keyof typeof BUSY;
+  constructor(moveId: string, code: MoveBusyError['code'] = 'tool_running') {
+    super(`the move ${moveId} was not changed (${code}): ${BUSY[code]}`);
     this.name = 'MoveBusyError';
+    this.code = code;
   }
 }
+
+/**
+ * How long the changes that lock the target's row wait for it. Into `switching` the tenant cannot save
+ * meanwhile, and a transaction that somebody left open on that row would keep it so without an end.
+ */
+const ROW_LOCK = '5s';
+const LOCK_NOT_AVAILABLE = '55P03';
 
 /** The move, or null when there is none with this id. */
 export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow | null> {
@@ -118,12 +131,14 @@ export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow
  * `read_only` and `switching` when staff asked to stop it, and with `still` when staff gave it a
  * later window meanwhile (`window_changed`). Into `copying`, `read_only` and `switching` also when the
  * target is not in service (`database_not_active`): the update looks at its row and locks it, so a
- * change of it that is not committed yet is waited for. After a lost connection the update may have
- * been written: the caller loads the move again, and never repeats the call unseen.
+ * change of it that is not committed yet is waited for, 5 s at most (`MoveBusyError`, `row_locked`).
+ * After a lost connection the update may have been written: the caller loads the move again, and never
+ * repeats the call unseen.
  *
- * Into `copying` and `read_only` it waits up to `lockMs` for the owner tools that are writing the
- * tenant, then throws `MoveBusyError`. That change is a transaction of its own on `platform`, which
- * is therefore a connection without an open one that the driver does not replace (`sql.reserve()`).
+ * Into `copying` and `read_only` it first waits up to `lockMs` for the owner tools that are writing the
+ * tenant, then throws `MoveBusyError` (`tool_running`). These three changes are a transaction of their
+ * own on `platform`, which is therefore a connection without an open one that the driver does not
+ * replace (`sql.reserve()`).
  */
 export async function setState(
   platform: SqlRunner,
@@ -134,16 +149,18 @@ export async function setState(
   lockMs = TOOL_LOCK_MS,
   still?: MoveStill,
 ): Promise<void> {
-  if (!WITHOUT_TOOLS.includes(to)) return writeState(platform, id, from, to, fields, null, still);
+  if (!INTO_TARGET.includes(to)) return writeState(platform, id, from, to, fields, null, still);
+  const free = WITHOUT_TOOLS.includes(to)
+    ? `pg_try_advisory_xact_lock(${toolLockKey('m.tenant_id::text')})`
+    : 'true';
   const stored = await tryFor(lockMs, async () => {
     // Read committed, so the update sees what was committed before the lock was taken.
     await platform.query('begin isolation level read committed');
     try {
       const [lock] = await platform.query<{ free: boolean; began: string }>(
-        `select pg_try_advisory_xact_lock(${toolLockKey('m.tenant_id::text')}) as free,
-                now()::text as began
+        `select ${free} as free, now()::text as began, set_config('lock_timeout', $2, true)
            from platform.tenant_moves m where m.id = $1::uuid`,
-        [id],
+        [id, ROW_LOCK],
       );
       if (lock?.free !== false) {
         await writeState(platform, id, from, to, fields, lock?.began ?? null, still);
@@ -153,7 +170,8 @@ export async function setState(
     } catch (error) {
       // A rollback that fails means the connection is gone, and the transaction with it.
       await platform.query('rollback').catch(() => {});
-      throw error;
+      const { code } = error as { code?: unknown };
+      throw code === LOCK_NOT_AVAILABLE ? new MoveBusyError(id, 'row_locked') : error;
     }
   });
   if (!stored) throw new MoveBusyError(id);
