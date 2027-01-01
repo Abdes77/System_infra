@@ -280,3 +280,12 @@ named in chain D's log, but they left no report file.
 | 712 | T20C | plan review | done on Opus, sufficient by the rule of 22 December 2026 | section 13: none of its four kinds |
 | 717 | TUI18 | TUI18S23 | done on Opus, sufficient by the rule of 22 December 2026 | section 13: none of its four kinds |
 | 718 | TUI06 | TUI06S07 | done on Fable already | strongest model, 25 Dec: autobuild/archive/TUI06/reports/TUI06S07.isolation.review.md |
+
+## Code that landed after this sorting
+
+Code that lands later counts as reviewed by its own independent review; only what had none comes to this list.
+
+- TOF2S01 (a change of seats keeps the company's price; `packages/server/src/billing/change.ts` and `stripe.ts`, in main with
+  bundle 21, 76bcacd23a, after the billing review here had read both files): reviewed before its merge by an agent that did not
+  see the work, "No changes needed" (`autobuild/archive/TOF2-1/reports/TOF2S01.review.md` in main). Its plan names Fable, high;
+  the report itself does not name the model it ran on.
