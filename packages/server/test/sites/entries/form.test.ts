@@ -18,6 +18,7 @@ import { createSiteApp } from '../../../src/sites/app.ts';
 import { type DoorDeps, DoorUnavailable, type TicketPlace } from '../../../src/sites/door/index.ts';
 import * as answerPages from '../../../src/sites/entries/answer-page.ts';
 import { formRoutes } from '../../../src/sites/entries/form.ts';
+import { readDoc } from '../../../src/sites/pages.ts';
 import { PREVIEW_PATH } from '../../../src/sites/preview.ts';
 import { registerSites } from '../../../src/sites/register.ts';
 import { siteRoutes, TICKET_LIMIT } from '../../../src/sites/routes.ts';
@@ -992,5 +993,29 @@ describe('the limit of the route', () => {
     for (const typed of Object.values(ALVA).filter(Boolean)) expect(pages[0]).not.toContain(typed);
     // Another address is not held, and neither is the person who sends and corrects a few times.
     expect((await send('10.9.9.10')).status).toBe(200);
+  });
+
+  it('a flood of refused ones at once, before anything of the site was read, costs one reading', async () => {
+    const at = await site();
+    const own = newApp();
+    // No form at all: the door refuses it before any page of the site is asked for.
+    const junk = () =>
+      ask(own, `https://${at.host}/_s/form`, {
+        method: 'POST',
+        headers: { accept: BROWSER, 'content-type': 'text/plain', 'x-forwarded-for': '10.9.8.7' },
+        body: 'x',
+      });
+    for (let sent = 0; sent < TICKET_LIMIT.max; sent += 1) expect((await junk()).status).toBe(400);
+    const one = await countStatements(async () => {
+      await readDoc({ tenantId: at.t.tenantId, siteId: at.siteId, host: at.host }, at.versionId);
+    });
+    let over: Response[] = [];
+    const statements = await countStatements(async () => {
+      over = await Promise.all(Array.from({ length: 40 }, junk));
+    });
+    expect(new Set(over.map((answer) => answer.status))).toEqual(new Set([429]));
+    expect(statements).toBe(one);
+    expect(one).toBeGreaterThan(0);
+    for (const answer of over) expect((await pageOf(answer)).text).toContain(en['form.tooMany']);
   });
 });

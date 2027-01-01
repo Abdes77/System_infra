@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
-  "current": {
-    "id": "TWS8S02n",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fa4a86ed73dd1b6ac00580d6e3ebbb07702444f5",
-    "issued": false,
-    "issued_at": "2027-01-01T17:43:51Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS8S01a": {
       "status": "done",
@@ -85,15 +76,25 @@
       "blocked_at": "2027-01-01T17:42:30Z"
     },
     "TWS8S02n": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "a0700e3f2675df8fa96eaa96ca9aa0596f4c0d63",
           "at": "2027-01-01T17:57:50Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "changed since: autobuild/handoff/TWS8/verify-S02m.txt (M), docs/DECISIONS.md (M), packages/server/src/sites/entries/answer-page.ts (M), packages/server/test/sites/entries/form.test.ts (M)",
+          "at": "2027-01-01T19:50:00Z"
         }
-      }
+      },
+      "done_at": "2027-01-01T19:50:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS8S04n": {
       "status": "todo",

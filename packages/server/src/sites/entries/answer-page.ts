@@ -28,21 +28,32 @@ import { type ShownSite, siteMode } from '../serve.ts';
 const KEPT_DOC_BYTES = 16 * 1024 * 1024;
 
 let docs: ByteMemory<SiteDoc> | undefined;
+/** The documents being read now, by the same key. */
+const reading = new Map<string, Promise<SiteDoc | null>>();
 
 /**
  * The document of a version of this site, or null. Kept in the process, since its content never
- * changes and the door asks a question (`confirm`) before it counts anybody. Whether visitors may
- * see the version is the caller's question.
+ * changes and the door asks a question (`confirm`) before it counts anybody. Whoever asks while it
+ * is being read waits for that reading: a flood the route refuses costs one, not one each. Whether
+ * visitors may see the version is the caller's question.
  */
 export async function keptDoc(site: ShownSite, versionId: string): Promise<SiteDoc | null> {
   docs ??= byteMemory(KEPT_DOC_BYTES);
   const key = JSON.stringify([site.tenantId, site.siteId, versionId]);
   const kept = docs.get(key);
   if (kept !== undefined) return kept;
-  const doc = await readDoc(site, versionId);
-  // Read into objects it takes about twice the room of its text.
-  if (doc !== null) docs.set(key, doc, JSON.stringify(doc).length * 2);
-  return doc;
+  const running = reading.get(key);
+  if (running !== undefined) return running;
+  const memory = docs;
+  const made = readDoc(site, versionId)
+    .then((doc) => {
+      // Read into objects it takes about twice the room of its text.
+      if (doc !== null) memory.set(key, doc, JSON.stringify(doc).length * 2);
+      return doc;
+    })
+    .finally(() => reading.delete(key));
+  reading.set(key, made);
+  return made;
 }
 
 /**

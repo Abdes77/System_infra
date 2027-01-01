@@ -1,11 +1,11 @@
-Full pnpm verify: S02m, written by verify-run.sh, 2027-01-01 16:07 to 2027-01-01 17:40 UTC
-commit: 51f9e268b8c8dd27003caba3f75ff6dc21a8c1a4 and the working tree
-tree before: b70a14fdc046990a32c64ecc28598028760ac149
-tree after: b70a14fdc046990a32c64ecc28598028760ac149
+Full pnpm verify: S02m, written by verify-run.sh, 2027-01-01 18:12 to 2027-01-01 19:41 UTC
+commit: a0700e3f2675df8fa96eaa96ca9aa0596f4c0d63 and the working tree
+tree before: c1ede9cd94319ba7aa76d40b7ec3a9805fff5448
+tree after: c1ede9cd94319ba7aa76d40b7ec3a9805fff5448
 exit code: 0
-seconds: 5613
+seconds: 5311
 erp_test built anew before; page-data-settings alone before: Tests 66 passed (66)
  Test Files  4410 passed | 44 skipped (4454)
-      Tests  194287 passed | 91 skipped (194378)
-verify: pnpm test ok in 5612.2 s
-verify: ok in 5612.3 s
+      Tests  194288 passed | 91 skipped (194379)
+verify: pnpm test ok in 5310.1 s
+verify: ok in 5310.2 s
