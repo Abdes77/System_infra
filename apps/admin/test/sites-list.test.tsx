@@ -156,18 +156,25 @@ describe('the list', () => {
     expect(out(3)).toEqual([]);
   });
 
-  it('the company leads to its page; the row has no link of its own yet', async () => {
+  it('the row leads to the page of its website, the company to its page', async () => {
     await open('/sites', {}, [...OWNER, 'tenants.read']);
-    const link = row(1).querySelector<HTMLAnchorElement>('a:not([target])');
-    expect(link?.textContent).toBe('Company 1');
-    expect(link?.getAttribute('href')).toBe(`/tenants/${TENANT}`);
-    expect(row(1).querySelector('a[href^="/sites/"]')).toBeNull();
+    const links = [...row(1).querySelectorAll<HTMLAnchorElement>('a:not([target])')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      `/sites/${TENANT}/${siteOf(1).siteId}`,
+      `/tenants/${TENANT}`,
+    ]);
+    // Every row has the same word: its name says which website.
+    expect(links[0]?.getAttribute('aria-label')).toBe(
+      tx('sites.openOne', { name: 'www.company-1.example.test' }),
+    );
+    expect(links[0]?.getAttribute('aria-label')).toContain(links[0]?.textContent);
+    expect(links[1]?.textContent).toBe('Company 1');
   });
 
   it('the company is a name alone for who may not open its page', async () => {
     await open('/sites', {}, READER);
     expect(row(1).textContent).toContain('Company 1');
-    expect(row(1).querySelector('a:not([target])')).toBeNull();
+    expect(row(1).querySelector('a[href^="/tenants/"]')).toBeNull();
   });
 
   it('the time of the approval is not called the time since when it is online', () => {

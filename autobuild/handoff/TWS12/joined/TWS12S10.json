@@ -1,0 +1,38 @@
+{
+ "step": "TWS12S10",
+ "branch": "claude/final-build-tws12-b",
+ "build": {
+  "commit": "2308d639657fcc1db3124da8c2707d51d9236cf7",
+  "from": "0be565838bfc16157583fe6b0b86c9d92798ff51",
+  "onto": "70712b8d1d07c411d4c54385a90a31fc71370af3",
+  "session": "https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6",
+  "line": "Joined: built on the second machine, claude/final-build-tws12-b 2308d639657fcc1db3124da8c2707d51d9236cf7, session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on 70712b8d1d07c411d4c54385a90a31fc71370af3",
+  "commits": [
+   "2308d639657fcc1db3124da8c2707d51d9236cf7"
+  ],
+  "left": [],
+  "conflicts": [],
+  "merged": [],
+  "code": {
+   "apps/admin/src/routes/sites/list-view.tsx": "100644 blob eece868028586d9fc3373cf27805802b3a20bc35",
+   "apps/admin/src/routes/sites/page.tsx": "100644 blob e484a110fe47906b2dc3d3a7f701fac6bd76a73a",
+   "apps/admin/src/routes/sites/parts.tsx": "100644 blob 12fa217ce4b8ab2d8fb24f9ba11c70affddcdd95",
+   "apps/admin/src/routes/sites/queries.ts": "100644 blob c6862326022194c4a89c5bc7adc59d914ae92a7c",
+   "apps/admin/src/routes/sites/reports-view.tsx": "100644 blob 7b0ee447d6e7ef8354195c93891ef02949caa5f9",
+   "apps/admin/src/routes/sites/reports.tsx": "100644 blob c1e7205fcf4fa637fe883a1a0ce66f5620fc71bc",
+   "apps/admin/src/routes/sites/site/actions.tsx": "100644 blob c49182e8901a21f60359614ef5f7482fde666e78",
+   "apps/admin/src/routes/sites/site/look-view.tsx": "100644 blob 5de586dca380d2a89ee05925d627a077f469a17d",
+   "apps/admin/src/routes/sites/site/page.tsx": "100644 blob 9147e458b21ab35473ab94c4ca1356afe65bb1d7",
+   "apps/admin/src/routes/sites/site/queries.ts": "100644 blob fb1430ce7c58aa339cf5ef991a40dbd76021a9d1",
+   "apps/admin/src/routes/sites/site/site-view.tsx": "100644 blob 6ce27e94f2184df069ff5af4cb2aefe21a846dcc",
+   "apps/admin/src/routes/sites/words.ts": "100644 blob 2a82a768d91e4d64c6ab873de5c6697a31482267",
+   "apps/admin/src/views/care/routes.tsx": "100644 blob 1fa54e08dbeac2104cbef8f2feb91f3a81439b6d",
+   "apps/admin/test/sites-list.test.tsx": "100644 blob 6e01387e26b8cc7c486f47772484f91b3b540afd",
+   "apps/admin/test/sites-one.test.tsx": "100644 blob 002e3a3fbda037bb59c525b9c03c34076d602b2c",
+   "apps/admin/test/sites-reports.test.tsx": "100644 blob 26e74c7f3a55f05655f15cb3f18b1c0097c6150a",
+   "docs/DECISIONS.md": "100644 blob a7c47f74c91d2ee60202e413fbebc6e5478c8195",
+   "packages/i18n/locales/ar-XB.json": "100644 blob b8f49c554bd91cebee3b108a5f3c30286dc5c8c2",
+   "packages/i18n/locales/en.json": "100644 blob f616c3dd2b68425f6a4786fbc46ad272c96da080"
+  }
+ }
+}

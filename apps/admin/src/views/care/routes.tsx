@@ -123,9 +123,18 @@ export type SitesSearch = {
   address?: string | undefined;
   /** The id of one company. */
   tenant?: string | undefined;
+  /** The part beside the list of websites. */
+  part?: 'reports' | undefined;
+  /** Of the reports: those worked off, or all; without it the open ones. */
+  show?: 'done' | 'all' | undefined;
 };
 
 export function validateSitesSearch(raw: Record<string, unknown>): SitesSearch {
+  // The part "Reports" has none of the filters of the list.
+  if (raw.part === 'reports') {
+    const show = raw.show === 'done' || raw.show === 'all' ? raw.show : undefined;
+    return show ? { part: 'reports', show } : { part: 'reports' };
+  }
   const out: SitesSearch = {};
   const status = SITE_STATES.find((known) => known === raw.status);
   if (status) out.status = status;
@@ -190,5 +199,10 @@ export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
       validateSearch: (raw: Record<string, unknown>): Omit<SitesSearch, 'status'> =>
         validateSitesSearch(raw),
       component: lazyRouteComponent(() => import('../../routes/sites/page'), 'SitesPage'),
+    }),
+    createRoute({
+      getParentRoute: () => authRoute,
+      path: '/sites/$tenantId/$siteId',
+      component: lazyRouteComponent(() => import('../../routes/sites/site/page'), 'SitePage'),
     }),
   ] as const;
