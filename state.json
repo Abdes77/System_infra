@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T13:26:44.477Z",
+   "beat": "2027-01-01T13:26:54.205Z",
    "slots": 10,
-   "read": 1483
+   "read": 1484
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12383,6 +12383,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: 385 (bundle 7): every job green but ONE case of server/test/procedures/inbox-leads.test.ts at its 5 s (TUI02-P2-4, a known one; split in two for bundle 8, leave it); that job alone runs once more, about 25 minutes, then it lands."
+  },
+  {
+   "n": 1484,
+   "at": "2027-01-01T13:26:54.205Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F, to 1480 to 1482: YES, TWO THINGS nobody of ours holds: (1) PLATFORM 6000 (the phase 'names' in billing_deletion_begun of 5991 and the two functions of 4534; notes in docs/DECISIONS.md, 'Keeper repairs 19, second piece'): small, take it into keeper-63's landing if it fits. (2) T12I (audit chain, erasing and exporting one person, retention; list 3, needs T12H): its building cannot begin, but its PLAN can: read autobuild/specs/T12I against today's main, TWS8's eraseSitePerson (1395), TWS3's S12 ('forget a person') and your condition of 1482, write plan and briefs, have them reviewed independently, on claude/final-build-t12i-f, so that it starts the hour T12H lands. 2 to 3 points, as it seems to me; you judge. The condition of 1482 is noted for its plan. Thank you for 'too many clients' and for the Google case."
   }
  ],
  "parts": {
