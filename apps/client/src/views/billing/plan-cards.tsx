@@ -39,6 +39,7 @@ function Card({
   plan,
   planKey,
   current,
+  unread,
   checked,
   onChoose,
 }: {
@@ -46,6 +47,8 @@ function Card({
   plan: Plan | undefined;
   planKey: string;
   current: boolean;
+  /** No price can also mean that the one on the workspace's subscription cannot be read now. */
+  unread: boolean;
   checked: boolean;
   onChoose: () => void;
 }) {
@@ -95,8 +98,7 @@ function Card({
             </span>
           ) : (
             <span className="text-muted-foreground">
-              {/* Of the own plan no price can also mean that it cannot be read now. */}
-              {t(!plan ? 'change.notAnew' : current ? 'change.priceUnread' : 'change.noPrice')}
+              {t(!plan ? 'change.notAnew' : unread ? 'change.priceUnread' : 'change.noPrice')}
             </span>
           )}
           {price && plan?.held ? <span data-slot="plan-held">{t('change.held')}</span> : null}
@@ -171,7 +173,14 @@ export function PlanCards({
     <fieldset className="m-0 flex min-w-0 flex-wrap gap-3 border-0 p-0">
       <legend className="mb-2 p-0 text-sm font-medium">{t('change.plans')}</legend>
       {listed ? null : (
-        <Card plan={undefined} planKey={own} current checked={false} onChoose={() => {}} />
+        <Card
+          plan={undefined}
+          planKey={own}
+          current
+          unread={false}
+          checked={false}
+          onChoose={() => {}}
+        />
       )}
       {plans.plans.map((plan) => (
         <Card
@@ -179,6 +188,8 @@ export function PlanCards({
           plan={plan}
           planKey={plan.key}
           current={plan.key === own}
+          // Without a subscription there is none to read: the plan then has no price.
+          unread={plan.key === own && plan.price === null && plans.current.seats !== null}
           checked={plan.key === chosen}
           onChoose={() => onChoose(plan.key)}
         />

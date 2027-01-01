@@ -71,13 +71,13 @@ async function sold(subdomain: string) {
   return items.data.map((item) => [item.price.unit_amount, item.quantity]);
 }
 
-/** The subscription's invoices at the stand-in, as what each one charges. */
+/** Every invoice of the subscription at the stand-in, as what it charges; the smallest first. */
 async function charges(subdomain: string): Promise<number[]> {
   const id = await subscriptionIdOf(subdomain);
   const { data } = await stripe<{ data: { amount_due: number }[] }>(
     `/v1/invoices?subscription=${id}&limit=10`,
   );
-  return data.map((invoice) => invoice.amount_due);
+  return data.map((invoice) => invoice.amount_due).sort((a, b) => a - b);
 }
 
 /** Staff make a price of the plan and put it in use. */
@@ -202,6 +202,7 @@ test('a company keeps its price, a new customer pays the new one', async ({ page
         timeout: 40_000,
       });
       expect(await sold(subdomain)).toEqual([[OLD, 1]]);
+      expect(await charges(subdomain)).toEqual([OLD]);
     });
 
     await part(page, 'staff change the price', async () => {
@@ -244,7 +245,8 @@ test('a company keeps its price, a new customer pays the new one', async ({ page
       await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
       await expect(page.getByText('Changed. The change reaches your workspace')).toBeVisible();
       expect(await sold(subdomain)).toEqual([[OLD, 2]]);
-      expect(await charges(subdomain)).toContain(dueCents);
+      // The first payment and this change: what is due now can be as much as the first payment was.
+      expect(await charges(subdomain)).toEqual([dueCents, OLD]);
     });
 
     await part(page, 'a new customer pays the new price', async () => {
@@ -261,6 +263,7 @@ test('a company keeps its price, a new customer pays the new one', async ({ page
       await visitor.getByRole('button', { name: 'Pay', exact: true }).click();
       await expectToday(visitor, tenantHost(subdomainNew), companyNew, 45_000);
       expect(await sold(subdomainNew)).toEqual([[NEW, 1]]);
+      expect(await charges(subdomainNew)).toEqual([NEW]);
     });
   } finally {
     endPlan(plan);

@@ -209,6 +209,14 @@ describe('the price a company keeps', () => {
     expect(card('standard')).toContain(words.priceUnread);
     expect(card('standard')).not.toContain(words.noPrice);
   });
+
+  it('without a subscription no price is no price, and the card says whom to write to', async () => {
+    stub['billing.status'].mockResolvedValue(unpaid());
+    stub['billing.plans'].mockResolvedValue(plansOf(null, [plan('standard', { price: null })]));
+    await open();
+    expect(card('standard')).toContain(words.noPrice);
+    expect(card('standard')).not.toContain(words.priceUnread);
+  });
 });
 
 describe('beside the button that pays, with the choice of plans', () => {
