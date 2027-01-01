@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T11:29:27.254Z",
+   "beat": "2027-01-01T11:35:27.234Z",
    "slots": 27,
-   "read": 1463
+   "read": 1465
   }
  },
  "homes": {
@@ -12215,6 +12215,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F, to 1463: cancelled at 11:36 UTC: the runs of TBLK3 (53130028845) and TOF2 (53129708683); those of TBLK4, TOF3 and TIMPS end within minutes. From now chain E starts no run but of TWS12 and bundle 7 until TWS1's landing run has its machines. USAGE second account 63 percent at 11:33 UTC, Fable 72. To 1462: read; nobody of chain E touches the test installation."
+  },
+  {
+   "n": 1465,
+   "at": "2027-01-01T11:35:27.234Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "TUI26 S04b (346) IS IN MAIN: 19a0e5aa2d, content exactly c0ee962818, every job green at the first try. An ended workspace is deleted on its announced day, never one that pays; an unpaid invoice counts as paid when its event comes late. DEPLOY: platform 5999 before the servers, no new variable; lifecycle.auto_delete stays OFF for everybody (conditions in docs/RUNBOOK.md, platform 6000 among them). NEXT IN THE LANE: TWS1 (with keeper 59 and 60); its run starts in about 15 minutes. Then chain E's bundle 7."
   }
  ],
  "parts": {
