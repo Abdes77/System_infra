@@ -179,7 +179,7 @@ describe('billing_state beside the body of 5990', () => {
       ),
     );
     expect(cases).toHaveLength(5 * 12 * 4 * 4 * 3 * 2 * 2);
-    const seen = { onOffer: 0, trialing: 0, states: new Set<unknown>() };
+    const seen = { onOffer: 0, trialing: 0, over: 0, states: new Set<unknown>() };
     // In parts, each in a transaction of its own of a second or two.
     for (let at = 0; at < cases.length; at += 1000) {
       await rolledBack(async (c) => {
@@ -228,6 +228,17 @@ describe('billing_state beside the body of 5990', () => {
             w.subs.every((s) => NEVER.includes(s.status));
           seen.states.add(is.state);
           if (was.state === 'trialing') seen.trialing += 1;
+          // With a subscription the offer is over, also while that one is in its own trial.
+          const over =
+            one.offer !== null &&
+            one.offer.days === undefined &&
+            was.state === 'trialing' &&
+            !w.subs.every((s) => NEVER.includes(s.status));
+          if (over) {
+            seen.over += 1;
+            expect(is).toEqual({ ...was, trial_features_off: null, trial_limits: null });
+            continue;
+          }
           if (!goesOn) {
             expect(is, JSON.stringify(one)).toEqual(was);
             continue;
@@ -256,6 +267,8 @@ describe('billing_state beside the body of 5990', () => {
     ]);
     // Two such offers, four ways never to have subscribed, three dates by staff, two policies.
     expect(seen.onOffer).toBe(2 * 4 * 3 * 2);
+    // The same two beside a trial at Stripe, with four ends of a trial of before.
+    expect(seen.over).toBe(2 * 4 * 3 * 2);
     expect(seen.trialing).toBeGreaterThan(100);
   }, 120_000);
 

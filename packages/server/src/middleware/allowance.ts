@@ -54,7 +54,7 @@ export interface FeaturesAndLimits {
  */
 function trialLimitsOf(billing: Pick<BillingState, 'trialLimits'>): Record<string, number> {
   const { map, sound } = storedMap<number>(billing.trialLimits, 'trial_offers.limits');
-  return sound && map ? map : withTrialGuards(map ?? {});
+  return sound && map ? { ...map } : withTrialGuards(map ?? {});
 }
 
 /**
@@ -62,16 +62,24 @@ function trialLimitsOf(billing: Pick<BillingState, 'trialLimits'>): Record<strin
  * `trialFeaturesOff` are removed from the features and its `trialLimits` laid over the limits (a
  * limit key of the offer wins, seats included). Without one both stay as they are; `signin.network`
  * stays whatever the offer says.
+ *
+ * `bought`: the seats of the company's current subscription; null: it has none, or they are not known to
+ * the caller, who then asks for no number of users. An offer that runs beside a subscription is one with
+ * a card, and it is sold with the seats it allows: never more users than were bought, also when the
+ * company takes fewer seats while it runs.
  */
 export function applyTrial(
   current: FeaturesAndLimits,
   billing: Pick<BillingState, 'trialFeaturesOff' | 'trialLimits'>,
+  bought: number | null = null,
 ): FeaturesAndLimits {
   if (!offerInForce(billing)) return current;
   const off = new Set(billing.trialFeaturesOff ?? []);
+  const own = trialLimitsOf(billing);
+  if (bought !== null && typeof own.seats === 'number') own.seats = Math.min(own.seats, bought);
   return {
     features: current.features.filter((key) => key === ALWAYS_KEPT || !off.has(key)),
-    limits: { ...current.limits, ...trialLimitsOf(billing) },
+    limits: { ...current.limits, ...own },
   };
 }
 
@@ -92,10 +100,14 @@ export function applyReadOnly(
 
 /**
  * What the billing state does to the features and limits, in the request path's order: the
- * trial first (`applyTrial`), then the read-only policy (`applyReadOnly`).
+ * trial first (`applyTrial`, with the seats `bought`), then the read-only policy (`applyReadOnly`).
  */
-export function allowanceIn(current: FeaturesAndLimits, billing: BillingState): FeaturesAndLimits {
-  const trial = applyTrial(current, billing);
+export function allowanceIn(
+  current: FeaturesAndLimits,
+  billing: BillingState,
+  bought: number | null = null,
+): FeaturesAndLimits {
+  const trial = applyTrial(current, billing, bought);
   return { features: applyReadOnly(trial.features, billing), limits: trial.limits };
 }
 
@@ -103,7 +115,8 @@ export function allowanceIn(current: FeaturesAndLimits, billing: BillingState): 
  * The features and limits of a tenant for work outside the request path (mail, jobs): those of
  * its `tenant_runtime` row with its billing state applied as the request path applies it, so a
  * trial has its offer's limits (`email.external` 0 by default) there too (T06BS11, F-37). The
- * seats of the subscription are not read: the request path adds them (`tenantLimits`).
+ * seats of the subscription are not read, so its number of users is not the one in force: the request
+ * path and `seatsInForce` add them.
  */
 export async function tenantAllowance(
   tenantId: string,

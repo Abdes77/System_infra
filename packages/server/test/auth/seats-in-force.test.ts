@@ -300,7 +300,10 @@ describe('the number of users in a running trial', () => {
 
   it.each<[string, Terms, number]>([
     ['more users than the plan', { plan: 2, trial: { seats: 3 } }, 3],
-    ['a card and fewer seats bought', { bought: 2, trial: { seats: 3, card: true } }, 3],
+    // With a card an offer never allows more users than the seats bought (TOF1S09a).
+    ['a card and fewer seats bought', { bought: 2, trial: { seats: 3, card: true } }, 2],
+    ['a card and the seats of the offer', { bought: 3, trial: { seats: 3, card: true } }, 3],
+    ['a card and more seats bought', { bought: 4, trial: { seats: 3, card: true } }, 3],
     ['fewer users than the plan', { plan: 3, trial: { seats: 2 } }, 2],
     ['an offer without an end', { plan: 5, trial: { seats: 3, noEnd: true } }, 3],
     ['an offer that says no number', { plan: 2, trial: { seats: 'none' } }, 2],
@@ -308,6 +311,33 @@ describe('the number of users in a running trial', () => {
     '%s: inviting and joining hold one number',
     async (_name, terms, limit) => {
       await bothHold(await company(terms), limit);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('seats that change while a trial with a card runs', () => {
+  it(
+    'fewer: the next person is refused and nobody is put out; more again: the person comes',
+    async () => {
+      const c = await company({ bought: 3, trial: { seats: 3, card: true } });
+      const seats = (n: number) =>
+        sql('update auth.subscription set seats = $2::int where reference_id = $1::uuid', [
+          c.tenantId,
+          n,
+        ]);
+      expect(await joins(c, await invited(c))).toEqual(JOINED);
+      const waits = await invited(c);
+      await seats(2);
+      expect(await joins(c, waits)).toEqual(NO_PLACE);
+      expect((await invite(c)).data).toMatchObject({ code: 'SEAT_LIMIT', data: { limit: 2 } });
+      expect(await memberIds(c)).toHaveLength(2);
+      // The request path, as it reads the company anew, says the same number.
+      c.app = testApp();
+      expect(await seatsShown(c)).toMatchObject({ limit: 2 });
+      await seats(3);
+      expect(await joins(c, waits)).toEqual(JOINED);
+      expect(await memberIds(c)).toHaveLength(3);
     },
     TIMEOUT,
   );

@@ -128,7 +128,10 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
     issue?.path === 'planKey'
       ? issue.code === 'unknown'
         ? 'signup.planGone'
-        : 'signup.planUnpayable'
+        : issue.code === 'no_price'
+          ? // Asked only after the code: the offer was refused, and its plan has no price.
+            'signup.cannotGoOn'
+          : 'signup.planUnpayable'
       : issue?.path === 'seats'
         ? 'signup.seatsGone'
         : succeeded
@@ -168,10 +171,6 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
           <p role="alert" className="text-sm text-destructive">
             {t(reason)}
           </p>
-          {/* Asked only after the code: the offer was refused, and its plan is not for sale. */}
-          {issue?.path === 'planKey' && issue.code === 'no_price' ? (
-            <p className="text-sm">{t('signup.cannotGoOn')}</p>
-          ) : null}
           {notYours ? (
             <SignOut onSignedOut={leave} />
           ) : signupId !== '' ? (

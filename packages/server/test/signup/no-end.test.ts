@@ -11,6 +11,7 @@ import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
+import { provision } from '../../src/provision.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type TestPlanOptions, testPlan } from '../billing/support.ts';
 import { clientAddresses } from '../support/client-address.ts';
@@ -254,6 +255,12 @@ describe('an offer without an end', () => {
       'signup_started',
       'trial_started',
     ]);
+    // A run again, as after an interrupted one, makes no payment of it.
+    await provision(made.out.signupId, { auth: rig.auth });
+    expect(Object.keys(await funnelOf(made.out.signupId)).sort()).toEqual([
+      'signup_started',
+      'trial_started',
+    ]);
     const status = await ok<{ status: string; host: string }>(
       call(who, 'signup.status', { signupId: made.out.signupId }),
     );
@@ -328,6 +335,17 @@ describe('what follows an offer', () => {
       [{ days: 14, next: await nextOf({ status: 'draft' }) }, { kind: 'read_only' }],
       [{ days: 14, next: await nextOf({ status: 'ended' }) }, { kind: 'read_only' }],
       [{ days: 14, next: untitled }, { kind: 'read_only' }],
+      // One that nobody could go on with is not promised.
+      [{ days: 14, next: await nextOf({ days: 30, card: true }) }, { kind: 'read_only' }],
+      [{ days: 14, next: await nextOf({ maxUses: 1, uses: 1 }) }, { kind: 'read_only' }],
+      [
+        { days: 14, next: await nextOf({ validUntil: '2026-01-01T00:00:00Z' }) },
+        { kind: 'read_only' },
+      ],
+      [
+        { days: 14, next: await nextOf({ plan: await plan({ status: 'retired' }) }) },
+        { kind: 'read_only' },
+      ],
       [{ days: 14, card: true }, { kind: 'charged' }],
       // With a card there is a subscription: the price is charged, whatever offer is named as the next.
       [{ days: 14, card: true, next: published }, { kind: 'charged' }],
@@ -388,9 +406,14 @@ describe('an offer with a card sells the seats it allows', () => {
     expect(await sql('select 1 from platform.signups where email = $1', [who.email])).toEqual([]);
     expect(await readFakeInboxSince(who.email, since)).toEqual([]);
     expect(atService()).toEqual(before);
-    // The offer for everybody, without a code, the same.
+    // The offer for everybody, without a code and with one that gives nothing, the same.
     await offer({ plan: planKey, scope: 'plan', days: 14, card: true, limits: { seats: 5 } });
-    expect(await refused(start(who, { planKey, seats: 4 }))).toEqual(SEATS);
+    const ended = await offer({ plan: planKey, status: 'ended' });
+    for (const code of [undefined, 'no-such-code', ended.code]) {
+      const asked = { planKey, seats: 4, ...(code ? { offer: code } : {}) };
+      expect(await refused(call(who, 'signup.terms', asked))).toEqual(SEATS);
+      expect(await refused(start(who, asked))).toEqual(SEATS);
+    }
   });
 
   it.each<[string, Partial<OfferInput>, number]>([

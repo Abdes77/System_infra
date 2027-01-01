@@ -1,6 +1,6 @@
 -- An offer without an end (track TOF1, step TOF1S09a; docs/design/part-42.md 3.5, requirements Q42.107,
--- Q42.110 and Q42.112). Additive; the bodies of 5990 (`billing_state`) and of 0670 (`meter_note`) are
--- replaced, their names, arguments and columns stay. Nothing else of 59xx is touched.
+-- Q42.110 and Q42.112). Additive; the bodies of 5990 (`billing_state`), of 0670 (`meter_note`)
+-- and of 4201 (`offer_get`) are replaced, their names, arguments and columns stay. Nothing else of 59xx is touched.
 --
 -- ON AN OFFER WITHOUT AN END is a company whose offer has no days, that has no end of a trial, and that
 -- never had a subscription (the test of the trial's rule in `billing_state`: a first payment that never
@@ -8,12 +8,15 @@
 --
 -- 1. `billing_state` answers the features and the limits of that offer, as it does for a running trial. No
 --    state, no stage and no date changes for anybody, and no other company gets another answer. With the
---    first subscription the offer is over, and a company that cancelled does not come back to it.
+--    first subscription the offer is over, whatever state that one is in, and a company that cancelled does
+--    not come back to it.
 -- 2. `meter_note` takes what such a company uses for free, as it does in a trial: it stays so when a plan
 --    is bought later in the same month. Buying writes the subscription, whose trigger notes the use up to
 --    then by the rule of before.
 --
--- The two read the same rows by the same rule. `meter_note` does not ask `billing_state` for these
+-- 3. `offer_get` names the offer that follows only while a company could go on with it.
+--
+-- The first two read the same rows by the same rule. `meter_note` does not ask `billing_state` for these
 -- companies: it looks at every active company in each hourly pass.
 
 -- The state (body of 5990). Only its last block differs: whose offer is in force.
@@ -173,7 +176,8 @@ begin
       into v_features_off, v_limits
       from platform.trial_offers f
      where f.id = v_offer
-       and (v_state = 'trialing' or f.days is null);
+       and case when v_state = 'trialing' then f.days is not null or not v_ever_subscribed
+                else f.days is null end;
   end if;
 
   return query select v_state, v_stage, v_trial_out, v_restricted, v_shut, v_close, v_policy,
@@ -305,3 +309,52 @@ end;
 $$;
 
 revoke all on function platform.meter_note(pg_catalog.uuid[]) from public;
+
+-- What a visitor may see of a version (body of 4201, whose comment says every member). Only `next` differs:
+-- it is named while `tenant_take_offer` would give it to somebody, so not one that needs a card, is out of
+-- time or used up, or whose plan is retired.
+create or replace function platform_api.offer_get(p_offer_id pg_catalog.uuid)
+returns pg_catalog.jsonb
+language sql
+stable
+security definer
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+  select jsonb_build_object(
+           'plan', jsonb_build_object(
+             'name', p.name,
+             'description', p.description,
+             'limits', (
+               select coalesce(jsonb_object_agg(k.key, p.limits -> k.key), jsonb_build_object())
+                 from unnest(array['seats', 'records.count']) as k (key)
+                where jsonb_typeof(p.limits) = 'object' and p.limits ? k.key)),
+           'featuresOff', to_jsonb(array(
+             select pf.feature_key
+               from platform.plan_features pf
+              where pf.plan_key = p.key and pf.feature_key = any (o.features_off)
+              order by pf.feature_key)),
+           'limits', (
+             select coalesce(jsonb_object_agg(k.key, o.limits -> k.key), jsonb_build_object())
+               from unnest(array['seats', 'records.count']) as k (key)
+              where jsonb_typeof(o.limits) = 'object' and o.limits ? k.key),
+           'title', o.title,
+           'description', o.description,
+           'recordTypes', to_jsonb(o.record_types),
+           'next', (
+             select n.title
+               from platform.trial_offers n
+              where n.family = o.next_family and n.offered and n.status = 'active'
+                and not n.card_required
+                and (n.valid_until is null or n.valid_until > now())
+                and (n.max_uses is null or n.uses < n.max_uses)
+                and exists (select 1 from platform.plans q
+                             where q.key = n.plan_key and q.status = 'active')
+              limit 1))
+    from platform.trial_offers o
+    join platform.plans p on p.key = o.plan_key
+   where o.id = p_offer_id
+     and o.status = 'active'
+$fn$;
+
+revoke all on function platform_api.offer_get(pg_catalog.uuid) from public;
+grant execute on function platform_api.offer_get(pg_catalog.uuid) to erp_client, erp_admin;
