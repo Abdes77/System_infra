@@ -89,3 +89,27 @@ On the final tree, in databases made anew:
 - The whole `pnpm verify` and the browser suites.
 
 No frozen contract file was changed by the review.
+
+## Second look
+
+By somebody who saw neither the work nor the first review, after the places of a day (6 by one person on one offer, 60 from one address) and `signup_offer_undo` were added and `endSignupCheckout` was joined with `endSession`.
+
+**Accepted, with one repair made in place.**
+
+| # | Weight | Problem | Change |
+| --- | --- | --- | --- |
+| 1 | should | Somebody who started again over a limit (changed the seats once more than one may in a day, or came to a connection that is full) lost the payment page they had: their place was taken over first and the limit said after it. They were told to finish a signup whose page had just been ended. | `4243`: who holds a place of the offer already is counted before it is taken over, and keeps place and page (`offer_takes_over_limit`, used before and after the taking). Three tests, red before. One line of a test of the day's count expects `OFFER_HOLDS_LIMIT` now where it expected `OFFER_NOT_VALID`. |
+| 2 | small (tests) | No test went red without the 24 hours of an address, the signup itself left out of its address's count, an own place left out of those held at once, and `started` in `signup_offer_undo`. The ending of a page that is unknown, run out, complete without a subscription or paid in that moment had none at this place. | Cases added. |
+| 3 | small (docs) | The runbook quoted a text the page does not say; the threat model left `signup_offer_undo` out of the functions to narrow. | Corrected. Three places say less. |
+
+**Undo beside a taking over:** in every order the start that gives back has handed out no page, `signup_offer_undo` changes nothing for a place that was given back or paid, and no page that somebody can pay is without its place. When it falls between the two questions of `takePlace`, the other start is told that the terms have changed although the place is free again: left, the next try gets it.
+
+**`endSignupCheckout` after the join:** paid, paid in that moment, complete without a subscription: refused, the place stays. Unknown or run out: a new page. The payment service silent: nothing is given back.
+
+**Cost:** 100,000 signups, both indexes of `4244` used: 0.1 ms for a person and an address that are new, 11 ms for an address with 10,000 signups. The locks last as long as the one call.
+
+**Conditions broken, each in the file itself:** 25 in `4243` and 8 in the server. All red on the final tests but one, the first look of `endSignupCheckout` whether the signup was paid: the look after the session says the same.
+
+**Left:** a payment whose event is late counts as unpaid until the event is here. KOF5, the billing suites beyond the two named below and the browser suites were not run again.
+
+**Runs on the final tree:** `packages/server/test/signup`, `offer-places.test.ts`, the two isolation files, `signup-checkout-once.test.ts` and `checkout-once.test.ts`: 22 files, 1,533 passed. `packages/db/test/contract/{platform-api,client-role}.test.ts`, `packages/server/test/isolation/client-role.test.ts` and `apps/client/test/signup-offer.test.tsx` passed. Types of `packages/db` and `packages/server`, `biome check` on the changed files and the check `frozen`: nothing wrong. `start-values.test.ts` fails when it is the first file on a database made anew, because the feature keys are not there yet, and passes once they are: it is older than this step and was not changed.

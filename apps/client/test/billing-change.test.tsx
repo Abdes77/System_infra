@@ -1397,11 +1397,18 @@ describe('amounts', () => {
       expect(found(sample)).toBe(true);
     }
     const folder = join(process.cwd(), 'apps/client/src/views/billing');
+    // The one exception (TOF2S09): before a payment, the total beside "Pay" follows the number of
+    // seats in the field. It is allowed as written, once and in this file alone.
+    const total = { file: 'plan-cards.tsx', expression: 'unitAmount * seats' };
     for (const file of readdirSync(folder)) {
-      const code = readFileSync(join(folder, file), 'utf8').replace(
+      let code = readFileSync(join(folder, file), 'utf8').replace(
         /\/\*[\s\S]*?\*\/|\/\/.*$|'[^'\n]*'/gm,
         '',
       );
+      if (file === total.file) {
+        expect(code.split(total.expression)).toHaveLength(2);
+        code = code.replace(total.expression, '');
+      }
       expect(found(code), file).toBe(false);
     }
   });

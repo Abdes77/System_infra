@@ -1,22 +1,23 @@
 # TOF3: hand-over
 
 Chain E builds the whole track on `claude/final-build-tof3-e` (taken over from chain F's plan, `abf9c8081d`).
-In the branch: TOF1 up to S08 (`f1674db9ea`, with main `19a0e5aa2d`), TOF2 (`433c27913c`).
+In the branch: TOF1's joined head (`8f0834ab09`, S09a among it, with main `5a021f0f7d`), TOF2 with S05 and S09 (`7bac8290a7`). Main has moved since (`a068347301`) and is still to be joined.
 Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuild/state.json`.
 
 | Step | State | Waits for |
 | --- | --- | --- |
 | S01 | **done**, reviewed (`autobuild/reports/TOF3S01.md`) | |
-| S02 | next (TOF1S08 is in the branch) | |
+| S02 | **done**, reviewed | |
 | S03a, the database (`4242`) | **done**, reviewed | goes out only together with S03b |
-| S03b, the server and KOF5 | being built on `cfbb567d4c` (`4243`, `4244`: as many unpaid places as one person and one address may hold; `billing/places.ts`), local branch `tof3-s03b-local` | the commit "TOF1S09a: review" before it is joined |
+| S03b, the server and KOF5 | **done**, reviewed; the count of the places of a day was added after the first review and had a second look, which repaired one fault | |
 | S04a, the database (`4240`) | **done**, reviewed | goes out only after `4202` |
 | S04b, the signup | **done**, reviewed with a second look | |
 | S04c, staff's save with a price | **done**, reviewed | |
-| S05 to S08 | wait | S02, S04b; the whole of TOF1 and TOF2 |
+| S05 to S08 | S05 is next | S02, S04b; the whole of TOF1 and TOF2 |
 | S09 to S11 | wait | the second part of TUI26 (S04b) and TOF1's `5998`; the numbers 6190 to 6199 are given |
 | S12 | waits | all |
 
 - **Owed:** one whole run over S01, S03a and S04a on GitHub, through the one draft pull request of this branch (order 1031). `running.test.ts` once more when `5998` is in the branch.
 - **What S03b builds beyond its brief:** every later payment page takes the place again before it is made; a page for staff of the places held comes with S02 or S05. The chain session has the rest by message.
 - **Local databases:** `4201`, `4240` and `4242` were changed in place: drop `erp_test`, `erp_multi_*`, `erp_moved_*`, `erp_tpl_*` and run `pnpm db:setup` after a pull.
+- **Release:** S09a, S09ab and S09b of TOF1 go into `main` together, and with them what of TOF3 stands on them. `4240`, `4242`, `4243` and `4244` go out only together with the server of S03b.

@@ -12,6 +12,10 @@ export const plansListQuery = () =>
 export const planQuery = (key: string) =>
   queryOptions({ queryKey: ['plans', 'plan', key], queryFn: () => api.plans.get({ key }) });
 
+/** The prices of a plan (`plans.prices`); every write of a price answers with them. */
+export const pricesQuery = (key: string) =>
+  queryOptions({ queryKey: ['plans', 'prices', key], queryFn: () => api.plans.prices({ key }) });
+
 /** By `sort`, then key: the order in which `plans.list` answers. */
 const inOrder = (a: Plan, b: Plan): number => a.sort - b.sort || (a.key < b.key ? -1 : 1);
 
@@ -21,6 +25,8 @@ const inOrder = (a: Plan, b: Plan): number => a.sort - b.sort || (a.key < b.key 
  */
 export function storePlan(client: QueryClient, plan: Plan): void {
   client.setQueryData(planQuery(plan.key).queryKey, plan);
+  // The `version` of the prices changes with the plan's.
+  void client.invalidateQueries({ queryKey: pricesQuery(plan.key).queryKey });
   client.setQueryData(plansListQuery().queryKey, (old) =>
     old ? { plans: [...old.plans.filter((p) => p.key !== plan.key), plan].sort(inOrder) } : old,
   );

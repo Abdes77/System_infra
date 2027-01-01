@@ -677,10 +677,12 @@ describe('how many places one person and one address may hold unpaid (4243)', ()
     expect(await api().signup_offer_release(s.id)).toBe(true);
     expect(await close(s)).toBe(false);
     expect(await left(offer)).toBe(1);
-    // Who has paid is not closed and keeps the place.
+    // Who has paid is not closed and keeps the place, as it stands.
     expect(await take(next, offer, null)).toBe('held');
     await pay(next);
     expect(await close(next)).toBe(false);
+    expect(await api().signup_offer_undo(next.id)).toBe(false);
+    expect(await heldFor(next)).toBeGreaterThan(HOLD_SECONDS - 60);
     expect(await left(offer)).toBe(0);
     expect(await close({ ...s, id: uuid() })).toBe(false);
   });
@@ -694,6 +696,135 @@ describe('how many places one person and one address may hold unpaid (4243)', ()
       expect(await take(s, offer, ip)).toBe('held');
       expect(await rowOf(s)).toEqual({ offer, until: null, ip: null });
     }
+  });
+
+  it('a person takes a place of one offer six times in 24 hours; paid ones and those without a page do not count', async () => {
+    const offer = await twoVersions({ maxUses: 50 });
+    const person = { email: address(), userId: uuid() };
+    const again = async () => {
+      const s = await signup(person);
+      return [s, await take(s, offer.now, network())] as const;
+    };
+    const starts: Signup[] = [];
+    for (let n = 0; n < 6; n += 1) {
+      // Of any version: the offer is the same.
+      const s = await signup(person);
+      expect(await take(s, n % 2 ? offer.old : offer.now, network())).toBe('held');
+      await api().signup_offer_release(s.id);
+      starts.push(s);
+    }
+    const [refused, answer] = await again();
+    expect(answer).toBe(LIMIT);
+    expect(await rowOf(refused)).toEqual({ offer: null, until: null, ip: null });
+    // Another offer, and another person.
+    expect(await take(await signup(person), await version({ maxUses: 5 }), null)).toBe('held');
+    expect(await take(await signup(), offer.now, null)).toBe('held');
+    // One that was paid makes room, and so does one a day old.
+    await pay(starts[0] as Signup);
+    const [seventh, held] = await again();
+    expect(held).toBe('held');
+    expect((await again())[1]).toBe(LIMIT);
+    expect(await api().signup_offer_undo(seventh.id)).toBe(true);
+    expect(await api().signup_place_lost(seventh.id)).toBe(true);
+    expect(await api().signup_offer_undo(seventh.id)).toBe(false);
+    const [eighth, room] = await again();
+    expect(room).toBe('held');
+    await api().signup_offer_release(eighth.id);
+    expect((await again())[1]).toBe(LIMIT);
+    await sql(
+      `update platform.signups set created_at = created_at - interval '24 hours' where id = $1::uuid`,
+      [starts[1]?.id],
+    );
+    expect((await again())[1]).toBe('held');
+  });
+
+  it('over a limit, who holds a place of the offer already is told so first, and keeps that place', async () => {
+    const offer = await twoVersions({ maxUses: 50 });
+    const person = { email: address(), userId: uuid() };
+    const starts: Signup[] = [];
+    for (let n = 0; n < 6; n += 1) {
+      const s = await signup(person);
+      expect(await take(s, n % 2 ? offer.old : offer.now, network())).toBe('held');
+      if (n < 5) await api().signup_offer_release(s.id);
+      starts.push(s);
+    }
+    const sixth = starts[5] as Signup;
+    const next = await signup(person);
+    for (const version_ of [offer.old, offer.now]) {
+      expect(await take(next, version_, network())).toBe(LIMIT);
+    }
+    expect(await heldFor(sixth)).toBeGreaterThan(HOLD_SECONDS - 60);
+    expect(await left(offer.old)).toBe(49);
+    // With as many places as one may hold, one of them is still taken over: it is no place more.
+    const other = { email: address(), userId: uuid() };
+    const offers = await Promise.all([1, 2, 3].map(() => version({ maxUses: 5 })));
+    for (const o of offers) expect(await take(await signup(other), o, null)).toBe('held');
+    const again = await signup(other);
+    expect(await take(again, offers[0] as string, null)).toBe('OFFER_NOT_VALID');
+    const [before] = await api().signup_offer_mine(again.id, offers[0] as string);
+    await api().signup_offer_release(before as string);
+    expect(await take(again, offers[0] as string, null)).toBe('held');
+    // One that was paid is not started again, whatever the limits say.
+    await pay(next);
+    expect(await take(next, offer.now, network())).toBe('SIGNUP_NOT_STARTED');
+  });
+
+  it('an address that is full: who holds one of its places takes over their own, who comes from elsewhere keeps theirs', async () => {
+    const offer = await version({ maxUses: 50 });
+    const ip = network();
+    const [inside, outside] = [
+      { email: address(), userId: uuid() },
+      { email: address(), userId: uuid() },
+    ];
+    for (let n = 0; n < 8; n += 1) expect(await take(await signup(), offer, ip)).toBe('held');
+    // A signup whose person is gone counts like any other.
+    const nobodys = await signup();
+    expect(await take(nobodys, offer, ip)).toBe('held');
+    await sql('update platform.signups set user_id = null where id = $1::uuid', [nobodys.id]);
+    const mine = await signup(inside);
+    expect(await take(mine, offer, ip)).toBe('held');
+    const elsewhere = await signup(outside);
+    expect(await take(elsewhere, offer, network())).toBe('held');
+    expect(await take(await signup(outside), offer, ip)).toBe(LIMIT);
+    expect(await heldFor(elsewhere)).toBeGreaterThan(HOLD_SECONDS - 60);
+
+    const again = await signup(inside);
+    expect(await take(again, offer, ip)).toBe('OFFER_NOT_VALID');
+    expect(await api().signup_offer_mine(again.id, offer)).toEqual([mine.id]);
+    await api().signup_offer_release(mine.id);
+    expect(await take(again, offer, ip)).toBe('held');
+    // Their place of another offer is not taken over, so it counts.
+    expect(await take(await signup(inside), await version({ maxUses: 5 }), ip)).toBe(LIMIT);
+  });
+
+  it('from one address sixty places in 24 hours over all offers; paid ones do not count', async () => {
+    const [one, other] = [await version({ maxUses: 500 }), await version({ maxUses: 500 })];
+    const ip = network();
+    await sql(
+      `insert into platform.signups
+         (id, email, user_id, company_name, subdomain, plan_key, seats, status, trial_offer_id,
+          created_at, offer_held_until, offer_held_ip)
+       select gen_random_uuid(), 'ofp.' || n || '.' || $1 || '@example.test', gen_random_uuid(), 'OFP',
+              'ofpa' || n || left($1, 12), $2, 1, case when n between 60 and 100 then 'paid' else 'started' end,
+              $3::uuid, now() - case when n > 100 then interval '24 hours' else interval '3 hours' end,
+              now() - interval '1 hour', $1
+         from generate_series(1, 120) n`,
+      [ip, PLAN, one],
+    );
+    const last = await signup();
+    expect(await take(last, other, ip)).toBe('held');
+    // Taking one's own place again, here of the other offer, is no place more.
+    expect(await take(last, one, ip)).toBe('held');
+    expect(await take(last, other, ip)).toBe('held');
+    expect(await take(await signup(), other, ip)).toBe(LIMIT);
+    expect(await take(await signup(), other, network())).toBe('held');
+    expect(await api().signup_offer_undo(last.id)).toBe(true);
+    // Four people on two offers at one moment: the one place that is left goes to one of them.
+    const four = await Promise.all([1, 2, 3, 4].map(() => signup()));
+    const answers = await together(four, () =>
+      four.map((s, n) => take(s, n % 2 ? one : other, ip, apiOf(n))),
+    );
+    expect(answers.sort()).toEqual([LIMIT, LIMIT, LIMIT, 'held']);
   });
 
   it('a place that is gone is said before the limit; an unknown signup and a paid one as before', async () => {

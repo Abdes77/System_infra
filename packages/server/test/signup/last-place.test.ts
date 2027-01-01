@@ -482,6 +482,49 @@ describe('one person starts again', () => {
     expect(await left(o.id)).toBe(1);
   });
 
+  it.each(['unknown to the payment service', 'run out'])(
+    'the page before is %s: a new one, with the one place',
+    async (what) => {
+      const o = await offer({ maxUses: 2 });
+      const a = await visitor();
+      const first = idOf(okOf<Started>(await start(a, o.ask)).checkoutUrl);
+      if (what === 'run out') await stripeClient().checkout.sessions.expire(first);
+      else rig.mock.state.sessions.delete(first);
+      const second = okOf<Started>(await start(a, o.ask));
+      expect(open(a.email).map((s) => s.id)).toEqual([idOf(second.checkoutUrl)]);
+      expect(await left(o.id)).toBe(1);
+    },
+  );
+
+  it('the page before is complete and names no subscription: no second page, and the place stays', async () => {
+    const o = await offer({ maxUses: 2 });
+    const a = await visitor();
+    const first = idOf(okOf<Started>(await start(a, o.ask)).checkoutUrl);
+    Object.assign(rig.mock.state.sessions.get(first) as object, { status: 'complete' });
+    expect(issuesOf(await start(a, o.ask))).toEqual([
+      { path: 'planKey', code: 'payment_processing' },
+    ]);
+    expect(open(a.email)).toEqual([]);
+    expect(await left(o.id)).toBe(1);
+  });
+
+  it('the page before is paid in the moment it is to be ended: said, and no second page', async () => {
+    const o = await offer({ maxUses: 2 });
+    const a = await visitor();
+    const first = okOf<Started>(await start(a, o.ask));
+    const { sessions } = stripeClient().checkout;
+    const expire = sessions.expire.bind(sessions);
+    vi.spyOn(sessions, 'expire').mockImplementation((async (id: string) => {
+      await rig.hold(() => payCheckout(rig.mock, first.checkoutUrl as string));
+      return expire(id);
+    }) as never);
+    expect(issuesOf(await start(a, o.ask))).toEqual([
+      { path: 'planKey', code: 'payment_processing' },
+    ]);
+    expect(open(a.email)).toEqual([]);
+    expect(await left(o.id)).toBe(1);
+  });
+
   it('the page before was paid and its event is not here: no second page, and the place stays', async () => {
     const o = await offer({ maxUses: 2 });
     const a = await visitor();
@@ -510,6 +553,16 @@ it('a page that could not be made leaves no place held, and the next try finds i
   expect(await left(o.id)).toBe(1);
   okOf(await start(await visitor(), o.ask));
   expect(await left(o.id)).toBe(0);
+  // Seven tries while the payment service fails are not seven places of a day.
+  const late = await offer({ maxUses: 5 });
+  const b = await visitor();
+  for (let n = 0; n < 7; n += 1) {
+    vi.spyOn(sessions, 'create').mockRejectedValueOnce(
+      new (stripeClient().errors.StripeAPIError)({ type: 'api_error', message: 'failed' } as never),
+    );
+    expect((await start(b, late.ask)).status).toBeGreaterThanOrEqual(500);
+  }
+  okOf(await start(b, late.ask));
 });
 
 it('a place that a payment page holds counts when a trial without a card is proven', async () => {
@@ -532,6 +585,20 @@ it('a place that a payment page holds counts when a trial without a card is prov
   okOf(await start(await visitor(), o.ask));
   expect(await left(o.id)).toBe(0);
   expect(await platformApi().signup_mark_trial(started.signupId, 'a'.repeat(64))).toBe(false);
+});
+
+it('starting again more often than one may in a day: said, and the page of the last time can still be paid', async () => {
+  const o = await offer({ maxUses: 2 });
+  const a = await visitor();
+  let last: Started | undefined;
+  for (let n = 1; n <= 6; n += 1) last = okOf<Started>(await start(a, o.ask, { seats: n }));
+  const seen = await seenBy(a, o.ask);
+  expect(issuesOf(await start(a, o.ask, { seats: 7, seen }))).toEqual([TOO_MANY_PLACES]);
+  expect(open(a.email).map((s) => s.id)).toEqual([idOf(last?.checkoutUrl)]);
+  expect(await left(o.id)).toBe(1);
+  await payCheckout(rig.mock, last?.checkoutUrl as string);
+  expect((await platformApi().signup_get(last?.signupId as string))?.status).toBe('provisioned');
+  expect(await left(o.id)).toBe(1);
 });
 
 it('one person with as many unfinished signups as one may have: said, no page, and another person is free', async () => {

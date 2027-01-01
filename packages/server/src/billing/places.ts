@@ -6,7 +6,8 @@
 // One person holds one place of an offer. Starting again takes over the place of their signup before. That one
 // is closed first, so that no page is made for it any more (`signup_place_lost` in `createCheckout`), then its
 // page is ended, and only then its place is given back: wherever this stops, a page that can be paid has its
-// place, and the next start goes on from there. When the page was paid in such a moment it stays paid and keeps
+// place, and the next start goes on from there. Nothing of this begins for who is over a limit: they keep the page
+// they have. When the page was paid in such a moment it stays paid and keeps
 // its place, and the answer is the one of a payment on its way.
 import { PlatformApiError, platformApi } from '@erp/db';
 import { type CheckoutRefused, endSignupCheckout } from './open-checkout.ts';

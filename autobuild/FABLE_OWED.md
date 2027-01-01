@@ -395,6 +395,7 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | --- | --- | --- | --- |
 | TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
 | TWS1 | TWS1S12 | independent review of the website server, required before the merge: tenant isolation (host to tenant, a name on one surface, the triggers behind the yes, kept answers, the role check of health.ts) and permissions (who may say yes, the preview token, `lockExempt`, the staff's setting); done on Opus at high; Fable owed by COORDINATION section 13 point 1; files: `autobuild/archive/TWS1/steps/TWS1S12.md` | `git log --oneline --grep '^TWS1S'`, `autobuild/archive/TWS1/` |
+| TOF2 | TOF2S10 (review) | the one review of the whole diff of S02 to S10 (money: no amount charged but the one shown, nobody moved off the price they hold); reviewed on the second strongest tier at high effort, `autobuild/reports/TOF2S10.review.md` (order 1420) | git log --oneline --grep '^TOF2S10' |
 
 ## Track TOF3: offers with places and prices
 

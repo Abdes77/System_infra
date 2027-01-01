@@ -459,7 +459,7 @@ async function storeOffer(
   signupId: string,
   offer: TrialOfferMatch,
 ): Promise<{ trial: { days?: number; cardRequired: boolean } | null } | { refused: Issue }> {
-  // As in `withinTries`: a request without an address our proxies wrote is counted for its person alone.
+  // As in `withinTries`.
   const address = proxiedClientIp(context.headers) && clientAddressHash(context.headers);
   const place = await takePlace(signupId, offer.id, address);
   if (place === 'gone') return { trial: null };
@@ -703,9 +703,10 @@ export const signup = {
         verify: false,
       };
     } catch (error) {
-      // No page was handed out, so its place is free again. Were this to fail too, it runs out by itself.
+      // No page was handed out: its place is free again and was not one of the places of a day. Were this to
+      // fail too, it runs out by itself.
       if (trial) {
-        await platform.signup_offer_release(created.id).catch((failed: unknown) => {
+        await platform.signup_offer_undo(created.id).catch((failed: unknown) => {
           console.error(
             `signup: the place of ${created.id} was not given back`,
             scrubError(failed),

@@ -1326,6 +1326,12 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
       const r = await first('select platform_api.signup_place_lost($1::uuid) as lost', [signupId]);
       return (r as Row).lost as boolean;
     },
+    async signup_offer_undo(signupId) {
+      const r = await first('select platform_api.signup_offer_undo($1::uuid) as undone', [
+        signupId,
+      ]);
+      return (r as Row).undone as boolean;
+    },
     async signup_offer_close(signupId) {
       const r = await first('select platform_api.signup_offer_close($1::uuid) as closed', [
         signupId,

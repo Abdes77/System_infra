@@ -6617,7 +6617,7 @@ select v.family, s.id, s.status, s.offer_held_until
    and (s.status = 'paid' or (s.status = 'started' and s.offer_held_until > now()));
 ```
 
-A row that is `paid` for more than a few minutes is a payment whose company could not be made: it keeps its place, and it needs the steps of "A customer paid and is still read-only" above. **"Too many signups are not finished":** one person holds 3 unpaid places at most and one client address 10; they are free again by themselves. Both numbers are functions of `4243`; another number is a new migration.
+A row that is `paid` for more than a few minutes is a payment whose company could not be made: it keeps its place, and it needs the steps of "A customer paid and is still read-only" above. **"There are too many unfinished signups":** one person holds 3 unpaid places at most and one client address 10, and in 24 hours one person takes at most 6 places of one offer and one address 60 over all offers; who pays is not counted, nor is a try for which no payment page could be made. Who is refused keeps the payment page they have. All free themselves with time. The four numbers are functions of `4243`; another number is a new migration.
 
 **An offer with a price of its own.** `trials.offers.save` with `priceId`, the id of a finished price of the plan (`plans.prices`), in use or not. Another price makes a new version: whoever was shown the earlier one keeps it. To change the price give another `priceId`, to go back to the plan's price give `null`; left out it stays. A refusal stands at `priceId`:
 

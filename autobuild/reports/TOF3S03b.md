@@ -34,11 +34,15 @@ Red first: `terms_changed` after a lost place, the page of the same person ended
 - **No lock test beside `pg_locks` of part a:** `4243` adds two locks, only for an offer with a card and a limit.
 - **The purchase of two versions under load, the payment an hour late, a trial proven while a place is held** are tested at the functions (`offer-places.test.ts`), the last one also here.
 
+## After the review: places of a day
+
+`4243` also counts the places taken in 24 hours: 6 of one offer by one person, 60 from one client address over all offers, decided with the chain's session after the review. Who paid is not counted, and neither is a start for which no payment page could be made (`signup_offer_undo`, called by `signup.start`). The refusal is the same one, and its text says "try again later". It comes before the own place is taken over, so whoever is refused keeps the payment page they have (second look).
+
 ## Known, and left
 
 - Staff do not see the places held yet: the figures of the page of offers, S02 or S05. Until then the query in the runbook.
 
-Deploy: `pnpm db:migrate` before the new servers; `4242`, `4243`, `4244` and this server go out together. An old server beside the new one holds places by `signup_set_offer` without the two limits, and does not look at the place before it makes a page: so the change of servers is short, and no offer with a card and a limit is open in it (the runbook's condition of the release).
+Deploy: `pnpm db:migrate` before the new servers; `4242`, `4243`, `4244` and this server go out together. The change of servers is short, and no offer with a card and a limit is open in it (the runbook's condition of the release).
 
 Runs, on the join with TOF1S09a before its review: `packages/server/test/signup` and `test/billing` 1,724 passed, and `billing/ended-debt.test.ts` once not started, because it waited too long for a lock of the tests (passes alone); `packages/db/test/platform`, `test/contract` and `packages/server/test/isolation` 7,872 passed; `apps/client/test/signup*`, `packages/i18n`, `tools/kpi`, `packages/api-contract`, `packages/server/test/regions` and `packages/server-admin/test/trials` 2,917 passed and one over its time under load (passes alone); lint exit 0; check exit 0 but for the record of `docs/contracts/tenancy.md`, which comes with the final join. After the review: signup, offer places and the two isolation files 1,387 passed; billing 1,344 passed and one over its time under load (passes alone); KOF5 20 of 20. Whole run: owed, on GitHub.
 
@@ -51,5 +55,5 @@ takePlace(signupId, offerId, ipHash, deps?): 'held' | 'gone' | 'too_many' | 'pay
 endSignupCheckout(signupId, deps?): CheckoutRefused | null   // close the signup first
 BillingError.reason 'place_lost'                       // signup.start: seen/terms_changed
 signup.start: VALIDATION signup/too_many_unfinished
-platform_api.signup_take_place(signup, offer, ip_hash), signup_place_lost(signup), signup_offer_close(signup)
+platform_api.signup_take_place(signup, offer, ip_hash), signup_place_lost(signup), signup_offer_close(signup), signup_offer_undo(signup)
 ```

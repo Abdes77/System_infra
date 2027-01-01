@@ -219,6 +219,7 @@
   "EXECUTE on platform_api.signup_take_place",
   "EXECUTE on platform_api.signup_place_lost",
   "EXECUTE on platform_api.signup_offer_close",
+  "EXECUTE on platform_api.signup_offer_undo",
   "EXECUTE on platform_api.signup_mark_trial",
   "EXECUTE on platform_api.billing_subscription_attach",
   "EXECUTE on platform_api.billing_checkout_session",

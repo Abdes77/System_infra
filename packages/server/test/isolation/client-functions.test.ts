@@ -157,6 +157,7 @@ const SURFACE: Record<string, Surface> = {
   signup_take_place: at('CF-7', 'recommended'),
   signup_place_lost: at('CF-7'),
   signup_offer_close: at('CF-7', 'recommended'),
+  signup_offer_undo: at('CF-7', 'recommended'),
   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
   // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
   // since 4201 its own title, text and record types and the title of what follows.
@@ -1408,6 +1409,9 @@ describe('the chain, as erp_client, from no id at all', () => {
       ]);
       expect(await rowsOf(q, 'signup_offer_close', ['uuid'], [signupId])).toEqual([
         { signup_offer_close: false },
+      ]);
+      expect(await rowsOf(q, 'signup_offer_undo', ['uuid'], [signupId])).toEqual([
+        { signup_offer_undo: false },
       ]);
       expect(
         (
