@@ -293,6 +293,10 @@ describe('the page /_s/c', () => {
       expect(all('button', main).map((b) => b.attribs.value)).toEqual(['none']);
       expect(all('details', main)).toEqual([]);
       expect(says({}, visits)).toEqual(['closed', 'nowOpen']);
+      // The sentence of the signal offers a yes, which nobody can give here.
+      const refused = answer('none', 'no');
+      expect(says({ signal: true }, visits)).toEqual(['closed']);
+      expect(says({ signal: true, answer: refused }, visits)).toEqual(['closed', 'nowNone']);
     }
   });
 
@@ -449,4 +453,9 @@ it('the style sheet never shows what is hidden, and lays the question over the l
   expect(own).toHaveLength(2);
   for (const is of own) expect(is).not.toMatch(/(?:^|;)display:/);
   expect(own.join()).toMatch(/position:sticky;.*inset-block-end:0;/);
+  // Room for it is kept around what stands in the page, never at the edge of the window: each step of
+  // the focus inside the question would push the page on (KWS2 looks at it in a browser).
+  expect(css).not.toContain('scroll-padding');
+  const room = rules.filter(([, is]) => is?.includes('scroll-margin-block-end')).map(([at]) => at);
+  expect(room).toEqual(['body:has(>.visits:not([hidden])) :is(.site-header,main) *']);
 });

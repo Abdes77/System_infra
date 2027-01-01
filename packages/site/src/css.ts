@@ -59,9 +59,11 @@ const SPACES = new Map<unknown, string>([
 // further up and down than Latin ones, and two lines would touch.
 //
 // The question on visits (`visits`, render/consent.tsx) lies over the lower edge of the window and, at
-// the end of the page, above the footer, which it never covers; what gets the focus is scrolled out
-// from under it. Its three buttons are as wide as each other; on one line, what "Choose" opens
-// reaches back under the other two. It has no `display`, or `hidden` would not hide it.
+// the end of the page, above the footer, which it never covers; what gets the focus in the page is
+// scrolled out from under it. Only there: room kept at the edge of the window itself would push the
+// page on with each step of the focus inside the question. Its three buttons are as wide as each
+// other; on one line, what "Choose" opens reaches back under the other two. It has no `display`, or
+// `hidden` would not hide it.
 const BASE = `
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -128,7 +130,7 @@ padding-inline:max(var(--gutter),calc((100% - var(--wide))/2));border-block-star
 .visits{position:sticky;z-index:2;inset-block-end:0;max-block-size:75vh;overflow:auto;
 padding-block:var(--space);padding-inline:max(var(--gutter),calc((100% - var(--wide))/2));
 border-block-start:2px solid var(--line)}
-html:has(.visits:not([hidden])){scroll-padding-block-end:75vh}
+body:has(>.visits:not([hidden])) :is(.site-header,main) *{scroll-margin-block-end:75vh}
 .visits h2{font-size:1.25rem}
 .visits>*+*,.visits-form>*+*,.visits-page>form>*+*{margin-block-start:.5rem}
 .visits p{max-inline-size:60rem;font-size:.9375rem;line-height:1.4}

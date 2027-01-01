@@ -9,7 +9,8 @@
 // - The question on visits is in every page, hidden; on the page without a section of each showcase
 //   and the front page of each example site in each language it is shown, as the script would: 390 px
 //   and 1,280 px wide, "Choose" closed and open. So is the page `/_s/c` of each showcase. There is no
-//   reading when it cannot be seen, or when its three buttons differ in size or line.
+//   reading when it cannot be seen, when its three buttons differ in size or line, or when the page
+//   moves under it as the focus goes through it.
 // - Rules: all of axe-core with every impact, `minor` too, also those it has switched off or calls
 //   experimental (`target-size`, a paragraph that poses as a heading, …). Two kinds are left out:
 //   `color-contrast-enhanced` (7:1, level AAA; our colours promise 4.5:1, level AA) and the rules
@@ -179,6 +180,14 @@ const buttonPlaces = () =>
     },
   );
 
+/** Runs in the page: how far it is scrolled once the focus went through the shown question. */
+const scrolledByFocus = () => {
+  for (const button of document.querySelectorAll('.visits button, .visits summary')) button.focus();
+  const scrolled = Math.round(scrollY);
+  document.activeElement.blur();
+  return scrolled;
+};
+
 /** The question of one page, at both widths, "Choose" closed and open. */
 async function questionStates(page, { url, path: address }, scan) {
   for (const [width, height, state] of WIDTHS) {
@@ -186,6 +195,10 @@ async function questionStates(page, { url, path: address }, scan) {
     await page.goto(url, { waitUntil: 'load' });
     await page.evaluate(() => document.fonts.ready.then(() => null));
     await page.evaluate(showQuestion);
+    const scrolled = await page.evaluate(scrolledByFocus);
+    if (scrolled !== 0) {
+      throw new Error(`the focus in the question moves ${address}, ${state}, by ${scrolled} px`);
+    }
     for (const open of [false, true]) {
       if (open) await page.locator('.visits-buttons summary').click();
       const places = await page.evaluate(buttonPlaces);

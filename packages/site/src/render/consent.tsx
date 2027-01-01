@@ -206,12 +206,15 @@ export function Question(props: { input: KitInput; privacy: string | null }): Re
   );
 }
 
-/** The sentences on the present answer. */
-function presentOf({ answer, today, signal }: ConsentState): SiteTextKey[] {
-  if (answer?.what === 'none')
-    return signal ? ['visits.nowNone', 'visits.signal'] : ['visits.nowNone'];
+/**
+ * The sentences on the present answer. That of the signal offers a yes, so it stands only where one
+ * can be given (`open`).
+ */
+function presentOf({ answer, today, signal }: ConsentState, open: boolean): SiteTextKey[] {
+  const signalled: SiteTextKey[] = signal && open ? ['visits.signal'] : [];
+  if (answer?.what === 'none') return ['visits.nowNone', ...signalled];
   if (answer === null || standing(answer, today, signal) !== 'track') {
-    return [signal ? 'visits.signal' : 'visits.nowOpen'];
+    return signal ? signalled : ['visits.nowOpen'];
   }
   if (answer.basis === 'unasked') return ['visits.nowUnasked'];
   const allowed = answer.what === 'all' ? 'visits.nowAll' : 'visits.nowStats';
@@ -276,7 +279,7 @@ export function ConsentPageBody(
       {said === 'saved' && text('visits.saved')}
       {said === 'later' && text('visits.later')}
       {asks?.why === 'again' && text('visits.again')}
-      {presentOf(props).map((name) => text(name))}
+      {presentOf(props, input.base.visits === 'on').map((name) => text(name))}
       <ConsentForm
         input={input}
         answer={holds ? answer : null}
