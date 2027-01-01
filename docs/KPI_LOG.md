@@ -4060,6 +4060,7 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | S066 | K5 | signup 9.77 s; provisioning 1.62 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2027-01-01 | S081 | K6 | navigation p95 94.9 ms; shell 349.92 kB gzip | target met; visited p95 85.5 ms, hovered p95 94.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2027-01-01 | TUI02S13d | K6 | navigation p95 86.4 ms; shell 327.83 kB gzip | target met; visited p95 86.4 ms, hovered p95 78.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | K6 | navigation p95 95.1 ms; shell 327.81 kB gzip | target met; visited p95 95.1 ms, hovered p95 84.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2027-01-01 | TUI02S18 | K6 | navigation p95 78.5 ms; shell 328.07 kB gzip | target met; visited p95 75.5 ms, hovered p95 78.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2027-01-01 | TUI02S18 | KU2g | p95 595.3 ms | target met; at most 2000 ms; p50 551.1 ms; one page of 20 members with 5 roles each, 20 calls |
 | 2027-01-01 | TUI02S18 | K1 | 0 leaks | target met; 283 s, over the suite's 240 s: missed on time, complete run passed; 5407 cases, 0 failed; tenant procedures 408 of 408; `access.viewers` and `access.explain` covered |
