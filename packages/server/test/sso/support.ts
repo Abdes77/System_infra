@@ -10,7 +10,7 @@ import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import type { SsoConnection } from '../../src/sso/connections.ts';
 import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
 import { SAML_ACS_PATH } from '../../src/sso/saml.ts';
-import { readSsoState, SSO_SAML_COOKIE, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
+import { readSsoState, ssoCookie } from '../../src/sso/state.ts';
 import type { testApp } from '../../src/testing.ts';
 
 export const IDP = 'https://idp.test';
@@ -152,10 +152,10 @@ async function begin(app: App, t: Tenant, connection: SsoConnection, name: strin
   return { res, url: new URL(location(res)), setCookie, cookie: pair(setCookie) };
 }
 export const startOidc = (app: App, t: Tenant, connection: SsoConnection, to?: string) =>
-  begin(app, t, connection, SSO_STATE_COOKIE, to);
+  begin(app, t, connection, ssoCookie('oidc').name, to);
 /** As `startOidc`, with what the cookie holds. */
 export async function startSaml(app: App, t: Tenant, connection: SsoConnection, to?: string) {
-  const begun = await begin(app, t, connection, SSO_SAML_COOKIE, to);
+  const begun = await begin(app, t, connection, ssoCookie('saml').name, to);
   const state = readSsoState(begun.cookie, t.host, 'saml');
   if (!state?.requestId) throw new Error('no state');
   return { ...begun, state };

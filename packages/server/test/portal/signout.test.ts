@@ -6,9 +6,9 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { memoryRateStore } from '../../src/limits/rate.ts';
 import { BUILD_HEADER } from '../../src/middleware/build-check.ts';
 import {
-  PORTAL_COOKIE,
   PORTAL_SIGNOUT_PATH,
   PORTAL_SIGNOUTS_PER_MINUTE,
+  portalCookieName,
 } from '../../src/portal/index.ts';
 import { newPortalToken } from '../../src/portal/session.ts';
 import { portalApp } from '../../src/testing.ts';
@@ -92,7 +92,7 @@ describe('a sign-out ends its session', () => {
     } else {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true });
-      expect(res.headers.getSetCookie()[0]).toMatch(/^erp_portal=;.*Max-Age=0/);
+      expect(res.headers.getSetCookie()[0]).toMatch(/^__Host-erp_portal=;.*Max-Age=0/);
       expect(res.headers.get('retry-after')).toBeNull();
     }
     expect(res.headers.get('cache-control')).toBe('private, no-store');
@@ -103,9 +103,13 @@ describe('a sign-out ends its session', () => {
   it('without a session of this portal the refusals stand, and no session is ended', async () => {
     const t = await portalWith({ 'limits.enforce': 1, 'rate.tenant': 1 });
     const app = portalApp({ rateStore: memoryRateStore({ now: clock().now }) });
-    const forged = `${PORTAL_COOKIE}=${'A'.repeat(43)}`;
+    const forged = `${portalCookieName('https://portal.test/')}=${'A'.repeat(43)}`;
     expect((await app.fetch(signOut(t, forged))).status).toBe(200);
-    for (const cookie of [forged, `${PORTAL_COOKIE}=nonsense`, undefined]) {
+    for (const cookie of [
+      forged,
+      `${portalCookieName('https://portal.test/')}=nonsense`,
+      undefined,
+    ]) {
       expect((await app.fetch(signOut(t, cookie))).status).toBe(429);
     }
     const off = await portalWith({ 'limits.enforce': 1 });
@@ -131,7 +135,7 @@ describe('a sign-out ends its session', () => {
     const from = (address: string) => ({ 'x-forwarded-for': address });
     vi.stubEnv('TRUSTED_PROXY_HOPS', '1');
     const codes: number[] = [];
-    const madeUp = () => `${PORTAL_COOKIE}=${newPortalToken()}`;
+    const madeUp = () => `${portalCookieName('https://portal.test/')}=${newPortalToken()}`;
     for (let i = 0; i <= PORTAL_SIGNOUTS_PER_MINUTE; i += 1) {
       codes.push((await app.fetch(signOut(t, madeUp(), from('203.0.113.7')))).status);
     }
@@ -149,7 +153,8 @@ describe('a sign-out ends its session', () => {
     const app = portalApp();
     const behind = { 'x-forwarded-for': '203.0.113.9' };
     vi.stubEnv('TRUSTED_PROXY_HOPS', '1');
-    const madeUp = () => signOut(t, `${PORTAL_COOKIE}=${newPortalToken()}`, behind);
+    const madeUp = () =>
+      signOut(t, `${portalCookieName('https://portal.test/')}=${newPortalToken()}`, behind);
     const all = await Promise.all(
       Array.from({ length: PORTAL_SIGNOUTS_PER_MINUTE + 5 }, () => app.fetch(madeUp())),
     );
@@ -208,4 +213,24 @@ it('SR-7: a procedure of the portal answers POST only (see ../security/F-16-proc
   for (const method of ['HEAD', 'GET', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']) {
     expect([method, (await me(method)).status]).toEqual([method, 405]);
   }
+});
+
+it('SR-8: only the cookie the host alone can set counts', async () => {
+  const t = await portalWith({}, 2);
+  const app = portalApp();
+  const name = portalCookieName(`https://${t.host}/`);
+  const [me = '', other = ''] = [0, 1].map((n) => cookieOf(t, n).slice(name.length + 1));
+  expect(name).toBe('__Host-erp_portal');
+  const ask = (cookie: string) => app.fetch(portalCall(t.host, 'portal.me', cookie));
+  for (const planted of [`erp_portal=${other}`, `\u00a0${name}=${other}`]) {
+    for (const cookie of [`${planted}; ${name}=${me}`, `${name}=${me}; ${planted}`]) {
+      const res = await ask(cookie);
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(await res.json())).toContain(t.users[0]?.email ?? '-');
+    }
+    expect((await ask(planted)).status).toBe(401);
+  }
+  expect((await ask(`erp_portal=${me}`)).headers.getSetCookie()).toEqual([
+    'erp_portal=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
+  ]);
 });

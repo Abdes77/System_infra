@@ -8,17 +8,15 @@
 // the sign-in succeeded and opens nothing.
 import { ID_PATTERN } from '@erp/config';
 import { platformApi } from '@erp/db';
+import { cookieValues, hostCookie } from '../middleware/host-cookie.ts';
 import { secureCookies } from './instance.ts';
-import {
-  type CookieWriter,
-  cookieValues,
-  openCookieValue,
-  signCookieValue,
-} from './signin-step.ts';
+import { type CookieWriter, openCookieValue, signCookieValue } from './signin-step.ts';
 
 export const BROWSER_COOKIE = 'erp.browser';
-/** The routes that make sessions: `/api/auth`, `/api/sso` and `/api/handoff`. */
-const PATH = '/api';
+/** Its name here (../middleware/host-cookie.ts). */
+export const browserCookieName = (): string => hostCookie(BROWSER_COOKIE, secureCookies());
+/** The prefix of the name asks for `/`; the routes that make sessions are all under `/api`. */
+const path = (): string => (secureCookies() ? '/' : '/api');
 /** As long as browsers keep a cookie: longer than any session lasts. */
 const MAX_AGE = 400 * 24 * 60 * 60;
 
@@ -40,7 +38,7 @@ const BETWEEN = '.';
 export const browsersOf = (cookieHeader: string | null | undefined): string[] =>
   [
     ...new Set(
-      cookieValues(cookieHeader, BROWSER_COOKIE)
+      cookieValues(cookieHeader, browserCookieName())
         .flatMap((value) => value.split(BETWEEN))
         .filter(isId),
     ),
@@ -55,8 +53,8 @@ const naming = (browserId: string, cookieHeader: string | null | undefined): str
 /** The `Set-Cookie` line that names the sign-in `browserId`, and after it those of before. */
 export function browserCookie(browserId: string, cookieHeader: string | null | undefined): string {
   const parts = [
-    `${BROWSER_COOKIE}=${naming(browserId, cookieHeader)}`,
-    `Path=${PATH}`,
+    `${browserCookieName()}=${naming(browserId, cookieHeader)}`,
+    `Path=${path()}`,
     `Max-Age=${MAX_AGE}`,
     'HttpOnly',
     `SameSite=${sameSite() === 'none' ? 'None' : 'Lax'}`,
@@ -127,9 +125,9 @@ export async function browserAfter(rawCtx: unknown): Promise<void> {
     ctx.context.internalAdapter.deleteSession(made.token),
   );
   if (!browserId) return;
-  const attributes = { maxAge: MAX_AGE, path: PATH, httpOnly: true, secure: secureCookies() };
+  const attributes = { maxAge: MAX_AGE, path: path(), httpOnly: true, secure: secureCookies() };
   (ctx.setCookie as (name: string, value: string, options: object) => unknown)(
-    BROWSER_COOKIE,
+    browserCookieName(),
     naming(browserId, cookies),
     { ...attributes, sameSite: sameSite() },
   );

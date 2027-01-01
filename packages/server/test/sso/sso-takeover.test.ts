@@ -22,13 +22,7 @@ import {
   type SsoConnection,
   saveSsoConnection,
 } from '../../src/sso/connections.ts';
-import {
-  encodeSsoState,
-  readSsoState,
-  SSO_SAML_COOKIE,
-  SSO_STATE_COOKIE,
-  type SsoState,
-} from '../../src/sso/state.ts';
+import { encodeSsoState, readSsoState, type SsoState, ssoCookie } from '../../src/sso/state.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import {
@@ -139,7 +133,7 @@ async function known(w: Workspace, protocol: Protocol): Promise<Person> {
 
 /** A cookie this server signed, holding another state than the one it gave out. */
 const sealed = (state: SsoState, protocol: Protocol = 'oidc') =>
-  `${protocol === 'oidc' ? SSO_STATE_COOKIE : SSO_SAML_COOKIE}=${encodeSsoState(state, protocol)}`;
+  `${protocol === 'oidc' ? ssoCookie('oidc').name : ssoCookie('saml').name}=${encodeSsoState(state, protocol)}`;
 
 const xmlOf = (form: { SAMLResponse?: string }) =>
   Buffer.from(form.SAMLResponse ?? '', 'base64').toString('utf8');
