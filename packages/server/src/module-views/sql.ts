@@ -55,8 +55,37 @@ export function sql(strings: TemplateStringsArray, ...parts: SqlFragment[]): Sql
   return new Fragment(strings.reduce((text, piece, i) => `${text}${textOf(parts[i - 1])}${piece}`));
 }
 
-/** A constant text of SQL that another package exports (`AUDIT_VIEW` of @erp/db); never a value. */
-export const codeSql = (constant: string): SqlFragment => new Fragment(constant);
+/**
+ * How many functions of views run that were given something of a request (`givenRequest`). Each ends
+ * without a wait, so neither another request nor a module that is loaded meanwhile runs inside one:
+ * the count is of this very call and no other.
+ */
+let givenRequests = 0;
+
+/** `run` as a view answers with it: `codeSql` refuses inside. */
+const givenRequest =
+  <A extends unknown[], R>(run: (...given: A) => R) =>
+  (...given: A): R => {
+    givenRequests += 1;
+    try {
+      return run(...given);
+    } finally {
+      givenRequests -= 1;
+    }
+  };
+
+/**
+ * A constant text of SQL that another package exports (`AUDIT_VIEW` of @erp/db); never a value. It
+ * is made beside the view, when the module loads. In what a view calls up to its statement (`hidden`,
+ * `where`) it throws, a fault of the code: a value of the request goes through `bind`.
+ */
+export function codeSql(constant: string): SqlFragment {
+  if (givenRequests > 0) {
+    // Never the text itself: the message goes to the log.
+    throw new Error('codeSql is for constants, made when the module loads; a value takes `bind`');
+  }
+  return new Fragment(constant);
+}
 
 const BIND_TYPES = ['text', 'uuid', 'boolean', 'int', 'bigint', 'numeric', 'date', 'timestamptz'];
 type BindType =
@@ -251,6 +280,8 @@ interface SortKey {
   key: string;
   /** The value of each atom at what a cursor carries. */
   at: (carried: unknown) => unknown[];
+  /** Whether the key is one this order can have, where the type of a column does not say it. */
+  fits?: (key: unknown) => boolean;
 }
 
 function sortKey(column: Column, dir: 'asc' | 'desc', bind: Bind): SortKey {
@@ -307,7 +338,7 @@ function sortKey(column: Column, dir: 'asc' | 'desc', bind: Bind): SortKey {
 const isInt = (k: unknown): boolean =>
   Number.isInteger(k) && (k as number) >= -(2 ** 31) && (k as number) < 2 ** 31;
 
-/** A value of the view's own order. What a cursor carries was changed where it is no `int`. */
+/** A value of the view's own order. */
 function ownKey({ sql: given, dir }: SqlOrderKey): SortKey {
   const text = `(${textOf(given)})`;
   return {
@@ -315,11 +346,8 @@ function ownKey({ sql: given, dir }: SqlOrderKey): SortKey {
     notNull: true,
     atoms: [{ sql: text, cast: 'int', dir, notNull: true }],
     key: `to_jsonb(${text})`,
-    at: (k) => {
-      // Null is a row without a value, which is a fault of the code and no cursor.
-      if (k !== null && !isInt(k)) throw invalidCursor();
-      return [k];
-    },
+    at: (k) => [k],
+    fits: isInt,
   };
 }
 
@@ -387,7 +415,8 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
   const idSql = `(${textOf(options.id)})`;
   const idCast = options.idType ?? 'uuid';
   const version = options.version && textOf(options.version);
-  const { where, finish, order: own } = options;
+  const { finish, order: own } = options;
+  const where = options.where && givenRequest(options.where);
   if (own && (own.length === 0 || spec.defaultSort)) {
     throw new Error(`view ${spec.fullName}: an order of its own has a value and no defaultSort`);
   }
@@ -457,7 +486,10 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
     const idDir = atoms.at(-1)?.dir ?? 'asc';
     if (query.after) {
       const { k, id } = query.after;
-      if (k.length !== keys.length) throw invalidCursor();
+      // A key that does not fit was changed by who sent it.
+      if (k.length !== keys.length || keys.some(({ fits }, i) => fits?.(k[i]) === false)) {
+        throw invalidCursor();
+      }
       const at = keys.flatMap((key, i) => key.at(k[i]));
       conditions.push(afterSql(atoms, at, id, values, { idSql, idCast, idDir }));
     }
@@ -485,9 +517,12 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
     const missing = (name: string) =>
       new Error(`view ${spec.fullName}: "${name}" is notNull and has a row without a value`);
     const rows = raw.map((row): ViewRow<S> => {
-      for (const [i, { name, notNull, at }] of keys.entries()) {
-        if (notNull && at(row[`view_key_${i}`] ?? null).includes(null)) {
-          throw missing(name);
+      for (const [i, { name, notNull, at, fits }] of keys.entries()) {
+        const key = row[`view_key_${i}`] ?? null;
+        if (notNull && at(key).includes(null)) throw missing(name);
+        // Of a row it is the view's own fault, never the caller's cursor.
+        if (fits?.(key) === false) {
+          throw new Error(`view ${spec.fullName}: "${name}" has a row whose value is no int`);
         }
       }
       const own = shown.map(({ name, notNull }, i) => {
@@ -531,7 +566,7 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
     side,
     spec,
     {
-      hidden: options.hidden,
+      hidden: options.hidden && givenRequest(options.hidden),
       can: options.can,
       // The order by a hidden column would tell of its values.
       hiddenDefault: 'id',

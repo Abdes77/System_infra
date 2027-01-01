@@ -989,8 +989,9 @@ describe(`inbox.leads beside inbox.leads.list, seed ${SEED}`, () => {
   }
   const seenBy = ({ hidden }: InboxPerson, values: Record<string, unknown>) => {
     for (const name of hidden) {
-      // No field of the record: `twinRows` holds the twin to it, `records.list` has no such value.
-      if (name === 'lastInboundAt') continue;
+      // No field of the record: `twinRows` holds the twin to the time and the twin refuses whoever
+      // does not see the count; `records.list` has neither.
+      if (name === 'lastInboundAt' || name === 'unreadCount') continue;
       expect(values[name] ?? null, `${name} in the twin`).toBeNull();
     }
     return Object.fromEntries(

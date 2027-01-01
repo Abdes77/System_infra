@@ -93,7 +93,7 @@ export interface InboxPerson {
   userId: string;
   ask: Ask;
   /** The columns hidden from them, in the order of the view. */
-  hidden: (FieldColumn | 'lastInboundAt')[];
+  hidden: (FieldColumn | 'unreadCount' | 'lastInboundAt')[];
   /** Whether a lead is theirs to read; absent for somebody who may read none. */
   reads?: (lead: Lead) => boolean;
 }
@@ -212,8 +212,9 @@ export async function inboxPlace(seed: number, count: number): Promise<InboxPlac
     desk: await person('desk', ['lastMessagePreview'], byEmail),
     branch: await person('branch', [], (lead) => lead.unit === north || lead.unit === city),
     blind: await person('blind', ['name', 'channels', 'assignee'], all),
-    // The time the customer last wrote is often that of the last message, so it goes with it.
-    timeless: await person('timeless', ['lastMessageAt', 'lastInboundAt'], all),
+    // The time the customer last wrote is often that of the last message, so it goes with it; the
+    // unread count too, because the twin gives them no list at all.
+    timeless: await person('timeless', ['lastMessageAt', 'unreadCount', 'lastInboundAt'], all),
     // It is the time of a message, so it goes with their text and with the right to read them.
     textless: await person('textless', ['lastInboundAt'], all),
     messageless: await person('messageless', ['lastInboundAt'], all),

@@ -1,12 +1,13 @@
 // The code that reads a view comes in a chunk of its own beside the catalogue
 // (`src/data/modules/access.ts`; design part 60, 4.3): what a block draws until it is there, when it
-// does not come, and whose answers they are when somebody else signs in meanwhile. That a page without
+// does not come, or only one of the two does, and whose answers and whose rights they are when
+// somebody else signs in or the rights change meanwhile. That a page without
 // a view never loads it: `views.test.tsx`, `cost.test.tsx` and `../nav/ahead-modules.test.tsx`.
 import type { ModuleOneState, ModuleRowsQuery, ModuleRowsState, ModulesAccess } from '@erp/blocks';
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RuntimeApi } from '../../src/index.ts';
 import { type Deferred, deferred, fakeApi, meOf, tick } from '../data/helpers.tsx';
 import { type ViewServer, viewEntry, viewRow, viewServer } from './stand-in.ts';
@@ -15,10 +16,16 @@ const chunk = vi.hoisted(() => ({
   entries: [] as unknown[],
   loads: 0,
   waits: undefined as Promise<void> | undefined,
+  /** The loads of the catalogue, and what it waits for where that is not the code's. */
+  catalogues: 0,
+  catalogueWaits: undefined as Promise<void> | undefined,
 }));
-vi.mock('../../../module-registry/src/catalogue.json', () => ({ default: chunk.entries }));
 
-const VIEWS = [viewEntry('people.list'), viewEntry('people.seats', { kind: 'one' })];
+const VIEWS = [
+  viewEntry('people.list'),
+  viewEntry('people.seats', { kind: 'one' }),
+  viewEntry('people.pay', { feature: 'pay', grant: 'managePay' }),
+];
 chunk.entries.push(...VIEWS);
 const LIST: ModuleRowsQuery = { view: 'people.list' };
 
@@ -47,6 +54,11 @@ beforeEach(async () => {
     await chunk.waits;
     return original();
   });
+  vi.doMock('../../../module-registry/src/catalogue.json', async () => {
+    chunk.catalogues += 1;
+    await chunk.catalogueWaits;
+    return { default: chunk.entries };
+  });
   app = {
     ...(await import('@erp/blocks')),
     ...(await import('../../src/data/modules.ts')),
@@ -56,7 +68,10 @@ beforeEach(async () => {
   chunk.loads = 0;
   coming = deferred<void>();
   chunk.waits = coming.promise;
+  chunk.catalogues = 0;
+  chunk.catalogueWaits = undefined;
   server = viewServer(VIEWS, {
+    'people.pay': [viewRow('p')],
     'people.list': [viewRow('a'), viewRow('b')],
     'people.seats': [viewRow('seats')],
   });
@@ -161,6 +176,75 @@ it('code that does not come is an error of the block, and `refetch` tries again'
   expect(host.textContent).toBe('ab');
   expect(single.at(-1)?.status).toBe('success');
   expect(complaints).not.toHaveBeenCalled();
+});
+
+it.each(['code', 'catalogue'])(
+  'only the %s does not come: an error, and then both are asked for again',
+  async (failing) => {
+    const catalogue = deferred<void>();
+    chunk.catalogueWaits = catalogue.promise;
+    const [lost, there] = failing === 'code' ? [coming, catalogue] : [catalogue, coming];
+    await show(<Block />);
+    await vi.waitFor(() => expect([chunk.loads, chunk.catalogues]).toEqual([1, 1]));
+    there.resolve();
+    await turns();
+    expect(drawn.at(-1)?.status).toBe('pending');
+    lost.reject(new TypeError('Failed to fetch'));
+    await turns();
+    await turns();
+    expect(drawn.at(-1)).toMatchObject({ status: 'error', rows: [], error: { code: 'UNKNOWN' } });
+    expect(single.at(-1)).toMatchObject({ status: 'error', row: null, error: { code: 'UNKNOWN' } });
+    expect(server.count()).toBe(0);
+
+    await tick(5_000);
+    chunk.waits = undefined;
+    chunk.catalogueWaits = undefined;
+    await act(async () => drawn.at(-1)?.refetch());
+    await arrive();
+    // The file that had come is asked for too, and is there already: it runs once, as in a browser.
+    expect([chunk.loads, chunk.catalogues]).toEqual(failing === 'code' ? [2, 1] : [1, 2]);
+    expect(host.textContent).toBe('ab');
+    expect(single.at(-1)?.status).toBe('success');
+    expect(server.count()).toBe(2);
+    expect(complaints).not.toHaveBeenCalled();
+  },
+);
+
+const PAID = { features: ['core', 'pay'], grants: { managePay: true } };
+describe.each([
+  ['feature', { ...PAID, features: ['core'] }],
+  ['grant', { ...PAID, grants: {} }],
+])('a %s that changes while it loads', (_, without) => {
+  /** Draws a block over the view as a person with the first rights, who has the others before it came. */
+  async function changing(before: object, after: object): Promise<void> {
+    function Pay() {
+      drawn.push(app.useModuleRows({ view: 'people.pay' }));
+      return null;
+    }
+    signedIn = { ...meOf(), ...before };
+    await show(<Pay />);
+    signedIn = { ...meOf({ version: 2 }), ...after };
+    await act(async () => void client.setQueryData(['me'], signedIn));
+    await turns();
+    expect(new Set(drawn.map(({ status }) => status))).toEqual(new Set(['pending']));
+    expect(server.count()).toBe(0);
+    await arrive();
+    expect(chunk.loads).toBe(1);
+    expect(complaints).not.toHaveBeenCalled();
+  }
+
+  it('taken away: `unavailable`, and nothing is asked', async () => {
+    await changing(PAID, without);
+    expect(drawn.at(-1)).toMatchObject({ status: 'unavailable', rows: [], error: null });
+    expect(server.count()).toBe(0);
+  });
+
+  it('given: the rows', async () => {
+    await changing(without, PAID);
+    expect(drawn.at(-1)).toMatchObject({ status: 'success', rows: [{ id: 'p' }] });
+    expect(drawn.map(({ status }) => status)).not.toContain('unavailable');
+    expect(server.count()).toBe(1);
+  });
 });
 
 it('somebody else signs in while it loads: only the second is asked for, and only once', async () => {

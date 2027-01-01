@@ -713,9 +713,24 @@ describe('inbox.leads', () => {
       expect(everyText([cursor])).not.toMatch(time);
     }
     // Nor in a row: a lead whose customer wrote last has that very time as `lastInboundAt`.
-    expect((await ok(timeless, byName)).hidden).toEqual(['lastMessageAt', 'lastInboundAt']);
+    expect((await ok(timeless, byName)).hidden).toEqual([
+      'lastMessageAt',
+      'unreadCount',
+      'lastInboundAt',
+    ]);
     expect(everyText(rows)).not.toMatch(time);
-    expect(rows.some(({ values }) => Number(values.unreadCount) > 0)).toBe(true);
+    expect(rows.filter(({ values }) => 'unreadCount' in values)).toEqual([]);
+    // Nor by a question: the count is as unknown to them as a column that is not there.
+    for (const of of [
+      (column: string) => ({
+        filter: filter({ op: 'gt', left: { field: column }, right: { value: 0 } }),
+      }),
+      (column: string) => ({ sort: [{ column, dir: 'desc' }] }),
+    ]) {
+      const refused = await timeless.ask(VIEW, { ...byName, ...of('unreadCount') });
+      expect(refused.status).toBe(422);
+      expect(refused).toEqual(await timeless.ask(VIEW, { ...byName, ...of('x') }));
+    }
     // The check finds one where there is one.
     const { cursors: open } = await walk(admin, { limit: 6 });
     expect(everyText(open)).toMatch(time);

@@ -64,8 +64,9 @@ const leads = recordView(inboxLeads, {
       const none = { unreadCount: 0, lastInboundAt: null };
       return new Map(ids.map((id) => [id, states.get(id) ?? none]));
     },
-    // Where the customer wrote last, the two are the same time.
-    hiddenWith: { lastInboundAt: 'lastMessageAt' },
+    // Where the customer wrote last, the two are the same time. Who does not see the time of the last
+    // message gets no list from `inbox.leads.list`, the one procedure that tells the unread count.
+    hiddenWith: { unreadCount: 'lastMessageAt', lastInboundAt: 'lastMessageAt' },
     // It is the time of a message: who may read none, or not their text, is not told it.
     hiddenIf: { lastInboundAt: async (ctx) => hidesText(ctx.store, await bindingOf(ctx)) },
   },

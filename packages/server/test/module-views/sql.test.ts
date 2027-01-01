@@ -16,6 +16,7 @@ import {
 import type { FieldTypeKey } from '@erp/records';
 import { encodeCursor } from '@erp/records/query';
 import { f } from '@erp/settings-registry';
+import { ORPCError } from '@orpc/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../../../db/test/dated/scratch.ts';
 import { codeSql, sql, sqlView, type ViewHandler } from '../../src/module-views/index.ts';
@@ -456,6 +457,88 @@ describe('an order of its own', () => {
     const order = [{ sql: sql`nullif(t.rev, 1)`, dir: 'asc' }] as const;
     const wrong = sqlView(labels, { from, id, columns: { label }, order });
     await expect(ask(as(wrong), {})).rejects.toThrow('"order" is notNull and has a row without');
+  });
+
+  it('by a value that is no int is a fault of the code, and in a cursor one of the caller', async () => {
+    await insert(rows);
+    for (const wrong of [sql`t.rev + 0.5`, sql`t.rev::bigint * 4`, sql`t.nick`]) {
+      const order = [{ sql: wrong, dir: 'asc' }] as const;
+      const view = sqlView(labels, { from, id, columns: { label }, order });
+      const error = await ask(as(view)).catch((e) => e);
+      expect(error).not.toBeInstanceOf(ORPCError);
+      expect(error.message).toBe('view demo.labels: "order" has a row whose value is no int');
+    }
+    const { nextCursor } = await ask(as(down), { limit: 1 });
+    const { q, id: last } = decoded(nextCursor as string);
+    for (const k of [0.5, 2 ** 31, 'a']) {
+      const cursor = encodeCursor(q, { k: [k], id: last });
+      expect(await refusalOf(ask(as(down), { cursor })), String(k)).toEqual([
+        { path: 'cursor', code: 'invalid_cursor' },
+      ]);
+    }
+  });
+});
+
+// ---------- SQL from a constant ----------
+
+describe('`codeSql`', () => {
+  const options = { from, id, columns: { label } };
+  const open = () => codeSql('true');
+
+  it('throws in `where` and in `hidden`, a fault of the code, and is free again after it', async () => {
+    await insert([{ id: uuid(1) }]);
+    const hidden = () => {
+      open();
+      return [];
+    };
+    for (const wrong of [{ where: open }, { hidden }]) {
+      const error = await ask(as(sqlView(labels, { ...options, ...wrong }))).catch((e) => e);
+      expect(error).not.toBeInstanceOf(ORPCError);
+      expect(error.message).toContain('codeSql is for constants');
+      expect(statements).toEqual([]);
+      expect(open).not.toThrow();
+    }
+    // A constant made before is used as ever.
+    const constant = open();
+    const right = sqlView(labels, { ...options, where: () => sql`${constant} and true` });
+    expect(idsOf(await ask(as(right)))).toEqual([uuid(1)]);
+  });
+
+  it('is no matter of the other requests, nor of a module that loads while a view answers', async () => {
+    await insert([{ id: uuid(1) }]);
+    let arrived = () => {};
+    let goOn = () => {};
+    const waiting = new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    const slow = sqlView(labels, {
+      ...options,
+      where: () => null,
+      finish: async () => {
+        arrived();
+        await gate;
+        expect((await import('./late-constant.ts')).constant).toBeTypeOf('object');
+        return new Map();
+      },
+    });
+    const first = ask(as(slow));
+    await waiting;
+    try {
+      // While the first waits: a constant is made, and a wrong view beside it is still refused.
+      expect(open).not.toThrow();
+      const none = { read: () => Promise.reject(new Error('no read')), userId: ME };
+      const wrong = sqlView(labels, { ...options, hidden: () => [open() && 'label'] as const });
+      await expect(callView(as(wrong), none)).rejects.toThrow('codeSql is for constants');
+      expect(open).not.toThrow();
+    } finally {
+      // It holds the one connection of this file in a transaction.
+      goOn();
+      await first;
+    }
+    expect(idsOf(await first)).toEqual([uuid(1)]);
   });
 });
 

@@ -385,6 +385,20 @@ describe('what a maker takes from who asks', () => {
     expect(await onPlatform(`select key from platform.plans where name = 'written'`)).toEqual([]);
   });
 
+  it('no SQL: a text of the request put into `codeSql` is a fault, in both makers', async () => {
+    const columns = { text: { sql: sql`d.hostname` } };
+    const [from, id] = [sql`platform.tenant_domains d`, sql`d.tenant_id`];
+    const where = (_: unknown, { tenantId }: { tenantId: string }) =>
+      codeSql(`d.tenant_id = '${tenantId}'`);
+    for (const view of [
+      staffSqlView(customerList, { from, id, columns, where }),
+      customerSqlView(customerList, like, { from, id, columns, where }),
+    ]) {
+      // As SQL it would be a right statement: nothing but `codeSql` says no.
+      expect((await ask(impl.list.handler(view), { params: { tenantId: a } })).status).toBe(500);
+    }
+  });
+
   it('is asked by a member of the staff or not at all', async () => {
     const handler = staffListView(customerList, async () => [], {
       order: ({ id }) => [{ value: id, dir: 'asc' }],
