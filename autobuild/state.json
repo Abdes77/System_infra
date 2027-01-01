@@ -91,5 +91,5 @@
   "watchdog": "trig_01MKAKAArJomwF9JFQYmTkXg",
   "runner_started_at": "2026-12-29T23:12:45Z",
   "taken_over_at": "2026-12-31T21:40:23Z",
-  "reason": "merging the newer main, then briefs and gates by order 1263"
+  "reason": "parked by board order 1343; goes on from 5 or 7 January, see autobuild/handoff/TIMPSC/HANDOVER.md"
 }
