@@ -830,7 +830,8 @@ interface InvoicingRead {
  * another input, it is a new one, so a screen shows the payments read again before it offers a repeat.
  * The code of all this is loaded at its first use: a hook suspends meanwhile, and a failed load throws
  * a `BlockChunkError`; a change then rejects with `noAnswer: false` (`BlockDataError` and that
- * member), which says for sure that nothing was sent. Without the member nobody knows.
+ * member): nothing was sent. Without the member, a refusal with a code of the API did nothing either;
+ * after any other failure nobody knows whether the change was made.
  */
 export interface InvoicingRuntime {
   /**

@@ -1,6 +1,7 @@
 // What is loaded when it is first needed (TUI23S10b): the members of `print` (`print/access.ts`), the
-// writes of a record's timeline (`timeline/writes.ts`) and the invoices (`invoicing.ts`, T15I). When each is asked for, and what a call
-// gets when the code does not come, or comes when somebody else has signed in.
+// writes of a record's timeline (`timeline/writes.ts`) and the invoices (`invoicing.ts`, T15I).
+// When each is asked for, and what a call gets when the code does not come, or comes when somebody
+// else has signed in.
 import type { BlockRuntime, TimelineState } from '@erp/blocks';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
