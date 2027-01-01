@@ -4,14 +4,22 @@
 // itself, when the connection or the page is back and whenever the button is pressed; `SignOutGuard`, around every page,
 // meanwhile shows that in the place of the page. Used by the client and the staff app; the portal has
 // the same idea on its sign-in page (apps/portal/src/session.ts).
+// Each try names the sign-in it is for, and the server ends no other (`other`,
+// packages/server/src/auth/sign-out.ts). The page is then loaded anew, as whoever is signed in now.
 import { type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
 import { Button } from './components/ui/button';
 import { AuthLayout } from './layout/auth-layout';
 
-/** The server said the session ended, it refused, or there is no answer. */
-export type SignOutAnswer = 'done' | 'refused' | 'unknown';
-/** `left`: the server has said it, and the app is on its way to the page that follows. */
-type State = 'none' | 'refused' | 'unknown' | 'offline' | 'left';
+/**
+ * The server said the session ended, it refused, or there is no answer. `other`: the browser holds
+ * another sign-in by now, which was not ended.
+ */
+export type SignOutAnswer = 'done' | 'refused' | 'unknown' | 'other';
+/**
+ * `left`: the server has said it, and the app is on its way to the page that follows. `other`: the
+ * page is being loaded anew.
+ */
+type State = 'none' | 'refused' | 'unknown' | 'offline' | 'left' | 'other';
 
 /** How long it waits before it asks again by itself; the last of them without end. */
 export const SIGN_OUT_RETRIES_MS: readonly number[] = [2_000, 5_000, 15_000, 30_000];
@@ -69,26 +77,41 @@ const shownFor = (answer: SignOutAnswer): State =>
 /** True from the first answer that was not `done` until the server has said it. */
 export const stillSignedIn = (): boolean => leaving.running !== null;
 
+/** Loads the start page in the place of this one, which cannot be gone back to. */
+function loadAnew(): void {
+  // Kept whole by the browser all the same, and shown again: loaded then.
+  window.addEventListener('pageshow', (event) => event.persisted && window.location.reload());
+  window.location.replace('/');
+}
+
 /**
  * Keeps asking with `ask` after a first answer that was not `done`; resolves once it is. The pages are
  * covered from the first line on. A second sign-out meanwhile joins the first. `drop` forgets once more
- * what was on its way when the cover came, before the next page is led to.
+ * what was on its way when the cover came, before the next page is led to. At `other` it does not run, as
+ * what the device keeps may not be this person's: `anew` loads the page, and this never resolves, so
+ * nothing goes on here for them.
  */
 export function untilSignedOut(
   ask: () => Promise<SignOutAnswer>,
   first: SignOutAnswer,
   drop: () => unknown,
+  anew: () => void = loadAnew,
 ): Promise<void> {
   leaving.running ??= (async () => {
     let answer = first;
     let n = 0;
-    while (answer !== 'done') {
+    while (answer !== 'done' && answer !== 'other') {
       show(shownFor(answer));
       const last = SIGN_OUT_RETRIES_MS.length - 1;
       const early = await turn(SIGN_OUT_RETRIES_MS[Math.min(n, last)] as number);
       n = early ? 0 : n + 1;
       show(leaving.state, true);
       answer = await ask();
+    }
+    if (answer === 'other') {
+      show('other');
+      anew();
+      return new Promise<never>(() => {});
     }
     try {
       await drop();
@@ -100,6 +123,25 @@ export function untilSignedOut(
   return leaving.running;
 }
 
+/**
+ * The headers that say which sign-in is to end, for each try of one sign-out: the one of `userId` (when
+ * the page knows it), and, from the second try on, none that began after the first.
+ */
+export function signOutOf(userId: string | undefined): () => Record<string, string> {
+  let since: number | null = null;
+  return () => {
+    const ago = since === null ? null : Math.max(0, Date.now() - since);
+    since ??= Date.now();
+    return {
+      ...(userId ? { 'x-erp-sign-out-of': userId } : {}),
+      ...(ago === null ? {} : { 'x-erp-sign-out-asked-ago': String(ago) }),
+    };
+  };
+}
+
+const isOther = async (res: Response): Promise<boolean> =>
+  res.status === 409 && (await res.json().catch(() => null))?.code === 'ANOTHER_SESSION';
+
 /** Posts a sign-out with `send`, which gets the signal that gives it up after `limitMs`. */
 export async function askSignOut(
   send: (signal: AbortSignal) => Promise<Response>,
@@ -108,7 +150,9 @@ export async function askSignOut(
   const late = new AbortController();
   const limit = setTimeout(() => late.abort(), limitMs);
   try {
-    return (await send(late.signal)).ok ? 'done' : 'refused';
+    const res = await send(late.signal);
+    if (res.ok) return 'done';
+    return (await isOther(res)) ? 'other' : 'refused';
   } catch {
     return 'unknown';
   } finally {
@@ -149,13 +193,13 @@ export function SignOutGuard({
   }, [now]);
   // The focus was on what the page before had; the button is the only thing to do here.
   const button = useRef<HTMLButtonElement>(null);
-  const covered = now !== 'none' && now !== 'left';
+  const covered = now !== 'none' && now !== 'left' && now !== 'other';
   useEffect(() => {
     if (covered) button.current?.focus();
   }, [covered]);
 
   if (now === 'none') return children;
-  if (now === 'left') return null;
+  if (now === 'left' || now === 'other') return null;
   return (
     <main data-slot="still-signed-in">
       <AuthLayout title={<h1>{text(`title.${now}`)}</h1>}>

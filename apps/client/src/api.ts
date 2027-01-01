@@ -15,7 +15,7 @@ import {
   wipeOnUnauthenticated,
 } from '@erp/runtime';
 import { errorCode } from '@erp/ui/problem';
-import { askSignOut, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
+import { askSignOut, signOutOf, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -414,11 +414,16 @@ export const designDefaultQuery = () =>
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 
-async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+async function post(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<Response> {
   return fetch(path, {
     ...(signal ? { signal } : {}),
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
+    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__, ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -471,17 +476,27 @@ async function dropKept(): Promise<void> {
  * stands in the place of the page and says that the person is still signed in, and this asks again.
  * With unsent changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is
  * done, when they decline. `before` runs once it is certain; then the device's enrolment is revoked,
- * best effort, while the session lasts.
+ * best effort, while the session lasts. Never resolves when the browser holds another sign-in:
+ * that one is left alone, and the page is loaded anew (`untilSignedOut`).
  */
 export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
+  // Whom this page shows, and so whom the press is about; unknown at the platform address.
+  const who = ownerOf(queryClient)?.user.id;
   const view = offlineView();
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
-  const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal));
+  const which = signOutOf(who);
+  const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal, which()));
   const answer = await ask();
   endOwnWork();
+  // Not this person's sign-in: then what the device keeps may not be theirs either, and stays.
+  if (answer === 'other') {
+    queryClient.clear();
+    forgetSignup();
+    await untilSignedOut(ask, answer, dropKept);
+  }
   // First the cover, so that no page of the person asks anew for what is dropped.
   const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, dropKept);
   await dropKept();

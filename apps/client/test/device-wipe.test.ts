@@ -212,6 +212,31 @@ describe('signing out', () => {
     expect(await rawRows()).toEqual({ profiles: [], entries: [] });
   });
 
+  it('names the person of this page, and for another sign-in leaves what the device keeps', async () => {
+    await seedProfile('t1:u2');
+    const asked = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response('{"code":"ANOTHER_SESSION"}', { status: 409 }),
+    );
+    vi.stubGlobal('fetch', asked);
+    // The page is loaded anew, which this environment only says it cannot do.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    loaded = await loadApp();
+    const { queryClient, signOut } = loaded.app;
+    queryClient.setQueryData(['me'], ME);
+    queryClient.setQueryData(['billing', 'kept'], 'of the person');
+    const ended = vi.fn();
+    void signOut().then(ended, ended);
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    await turns();
+    expect(asked.mock.calls.map(([, init]) => init?.headers)).toMatchObject([
+      { 'x-erp-sign-out-of': ME.user.id },
+    ]);
+    expect(queryClient.getQueryData(['billing', 'kept'])).toBeUndefined();
+    expect((await rawRows()).profiles).toHaveLength(1);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
   it('wipes every profile when IndexedDB refuses the transaction of the wipe', async () => {
     await seedProfile(PROFILE);
     await seedProfile('t2:u2');

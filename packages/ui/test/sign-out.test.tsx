@@ -7,6 +7,7 @@ import {
   askSignOut,
   type SignOutAnswer,
   SignOutGuard,
+  signOutOf,
   stillSignedIn,
   untilSignedOut,
 } from '../src/sign-out';
@@ -138,6 +139,24 @@ describe('a sign-out that is not confirmed', () => {
 });
 
 describe('the answer of the server', () => {
+  it('says whose sign-in each try ends, and from the second on how long ago that was asked', async () => {
+    const which = signOutOf('u1');
+    expect(which()).toEqual({ 'x-erp-sign-out-of': 'u1' });
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(which()).toEqual({ 'x-erp-sign-out-of': 'u1', 'x-erp-sign-out-asked-ago': '7000' });
+    const unknown = signOutOf(undefined);
+    expect(unknown()).toEqual({});
+    expect(unknown()).toEqual({ 'x-erp-sign-out-asked-ago': '0' });
+  });
+
+  it('is `other` only when it names another sign-in', async () => {
+    const said = (body: string) => askSignOut(async () => new Response(body, { status: 409 }));
+    expect(await said('{"code":"ANOTHER_SESSION"}')).toBe('other');
+    for (const body of ['{"code":"REFRESH_REQUIRED"}', 'null', '', '<html>']) {
+      expect(await said(body)).toBe('refused');
+    }
+  });
+
   it('is done only with a good status, and nothing after the limit', async () => {
     const status = (n: number) => askSignOut(async () => new Response(null, { status: n }));
     expect(await Promise.all([200, 429, 500, 404].map(status))).toEqual([
@@ -152,5 +171,28 @@ describe('the answer of the server', () => {
     );
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await hangs).toBe('unknown');
+  });
+});
+
+// Last: the page this happens in is loaded anew and never used again, so its module keeps that state.
+describe('an answer that names another sign-in', () => {
+  it('ends the asking: nothing is dropped or drawn, and the page is loaded anew', async () => {
+    const anew = vi.fn();
+    const ended = vi.fn();
+    await act(async () => void untilSignedOut(ask, 'refused', drop, anew).then(ended, ended));
+    answer = 'other';
+    await pass(2_000);
+    expect([asked, anew.mock.calls.length]).toEqual([1, 1]);
+    await act(async () => {
+      for (const name of ['online', 'pageshow']) window.dispatchEvent(new Event(name));
+    });
+    await pass(3_600_000);
+    expect(asked).toBe(1);
+    expect(anew).toHaveBeenCalledTimes(1);
+    expect(order).toEqual([]);
+    expect(ended).not.toHaveBeenCalled();
+    expect(host.textContent).toBe('');
+    // Nothing is read for anybody in this page any more.
+    expect(stillSignedIn()).toBe(true);
   });
 });
