@@ -4,21 +4,7 @@
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": {
-    "id": "TWS12S14b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9516a503592a03084b4dd56b0c88f4e6dc4e5a06",
-    "issued": false,
-    "issued_at": "2027-01-01T16:56:48Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "58ea42c0feb342c0c258e1e55de16e9b14d0b088",
-    "tested": {
-      "commit": null,
-      "why": "the commit is not what the checks saw (autobuild/kpi.json)"
-    }
-  },
+  "current": null,
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -140,7 +126,7 @@
       "review": "applied"
     },
     "TWS12S14b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
@@ -148,8 +134,18 @@
           "tests_passed_on": null,
           "no_commit_because": "files changed while the checks ran, or could not be read",
           "at": "2027-01-01T16:56:45Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-01T18:47:47Z"
         }
-      }
+      },
+      "done_at": "2027-01-01T18:47:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS12S15": {
       "status": "todo",
@@ -177,7 +173,7 @@
     "TWS12S15",
     "TWS12S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
   "runner_started_at": "2026-12-31T21:56:13Z",
   "taken_over_at": "2027-01-01T17:32:29Z"
 }

@@ -1,5 +1,8 @@
 STATUS: DONE
 
+Package tests: exit 0 (GitHub run 53174001342, commit 9b9ad219ab93eca4827d2c06fe9371a07c13f0e7; code 3595530a09c4cc757ac6906d; autobuild/handoff/TWS12/runs/TWS12S14b.verify.json)
+Verify: exit 0 (GitHub run 53174001342, commit 9b9ad219ab93eca4827d2c06fe9371a07c13f0e7; code 3595530a09c4cc757ac6906d; autobuild/handoff/TWS12/runs/TWS12S14b.verify.json)
+
 Merge: 549007c45a50cc287d8c1c0e7979dd56746727be
 
 # TWS12S14b · After the merge of main
