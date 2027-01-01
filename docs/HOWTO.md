@@ -5519,3 +5519,19 @@ facts: async (_read, version) => ({ price: 2900, currency: 'EUR', trialDays: 14 
 - Tests: `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/experiment-rules`,
   `node tools/kpi/experiment-rules.mjs --only KTB6 --gate`, `node tools/kpi/experiments.mjs --only KTB7 --gate`.
 - A condition never stands outside `packages/experiment-rules`: a rule that is missing is added there with its tests.
+
+## Load many records from the server
+
+There is one way to write many records of several types with references: an intake project with a plan. Do not write a second loader. `records.import` (T06C) stays the way for one CSV of one type.
+
+1. **A project** of the person whose rights are to hold: `createProject` (`packages/server/src/intake/store.ts`).
+2. **The rows.** A file the server holds goes in with `addSource` (`intake/uploads.ts`), then `startCollect` reads it; a connected source stages pages with `stagePage` (`intake/stage.ts`). "Add a source of an import" says how.
+3. **The plan** of what goes where: `startPropose` for the rules' proposal, or `savePlan` with a whole plan, checked against that person's rights.
+4. **Preview:** `startPreview(t, projectId, planVersion)` (`intake/preview-read.ts`), then wait for the run and read it with `readPreview`.
+5. **Load:** `startLoad(t, { projectId, previewRunId, confirm })` (`intake/load-start.ts`). `confirm` must name the tables that change records, and the columns and tables that stay behind; a refusal (`confirm_updates`, `confirm_columns`) says which are missing. `confirm.leaveOut` must be true when the plan or the file needs a type, field or option the workspace lacks, else `configuration_needed`. The workspace needs `records.csv` too, else `imports_off`.
+
+`t` is the `TenantContext` of that person's request: `startLoad` refuses a support session, and no function here loads without a person. Never write the ledger, the links or an import of the intake yourself.
+
+What the caller gets for free: a preview before anything is written; the person's rights on every batch; the record quota; each row written once through stops and retries; references by the source's ids, also of a table to itself; re-import of the same file as `unchanged`; nothing set off (workflows, notifications, webhooks, integrations, AI) unless the project's `setsOff` names it; a report with sums, the skipped rows as CSV and a notice; cancel, restore and clean-up. There is no undo yet.
+
+`webhooks.fanout` is a second example of "Ask whether an import made a record" above.

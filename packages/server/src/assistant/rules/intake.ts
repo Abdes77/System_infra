@@ -33,4 +33,9 @@ defineRules('intake', {
   'setup.ops': { class: 'never', why: PRIVATE },
   'setup.settle': { class: 'never', why: WRITES },
   'setup.revert': { class: 'never', why: DELETES },
+  'preview.start': { class: 'never', why: WRITES },
+  'preview.get': { class: 'never', why: PRIVATE },
+  'load.start': { class: 'never', why: WRITES },
+  'report.get': { class: 'never', why: PRIVATE },
+  'report.skipped': { class: 'never', why: PRIVATE },
 });
