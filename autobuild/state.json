@@ -9,10 +9,15 @@
     "phase": "review",
     "attempt": 1,
     "base": "9516a503592a03084b4dd56b0c88f4e6dc4e5a06",
-    "issued": false,
-    "issued_at": "2027-01-01T15:16:13Z",
+    "issued": true,
+    "issued_at": "2027-01-01T16:56:48Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "58ea42c0feb342c0c258e1e55de16e9b14d0b088",
+    "tested": {
+      "commit": null,
+      "why": "the commit is not what the checks saw (autobuild/kpi.json)"
+    }
   },
   "steps": {
     "TWS12S01": {
