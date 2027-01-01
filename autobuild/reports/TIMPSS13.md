@@ -4,7 +4,7 @@ STATUS: DONE
 
 The server half (part A) is ready to merge as far as this step's local checks and the ruling on the whole run go. There is no whole green run yet (see `Whole run:`). No code was changed by this step.
 
-Whole run: GitHub's run 53125293797, on commit 9adaaa8442 with main 954aa3f539 in it: 12 of 14 jobs green, among them static, all three browser jobs, portal and second-factor. Red: `tests (4)`, only `packages/permissions/test/opened-fields.test.ts` (over its 5 s limit; red in main's own run 53124444360 too; repaired by 2e026384a0, which the chain session joins); `tests (8)`, `apps/client/test/chat.test.tsx` ("the plan has no AI chat …") and `packages/server/test/health/queue-lag.test.ts` ("stays 200 with a pointer due tomorrow", the database had too many clients). The chain session knows both as chance and repairs or passes them on; a second attempt of job 8 was begun and cancelled at its word, so nothing proves here that they pass. So there is no whole green run yet: the run of bundle 7, in which TIMPS lands, is that run, and its number comes from the chain session. These figures are those of the brief and of the ruling (board orders 1031, 1214, 1420); this step did not read GitHub itself.
+Whole run: GitHub's run 53125293797, on commit 9adaaa8442 with main 954aa3f539 in it: 12 of 14 jobs green, among them static, all three browser jobs, portal and second-factor. Red: `tests (4)`, only `packages/permissions/test/opened-fields.test.ts` (over its 5 s limit; red in main's own run 53124444360 too; repaired by 2e026384a0, which the chain session joins); `tests (8)`, `apps/client/test/chat.test.tsx` ("the plan has no AI chat …") and `packages/server/test/health/queue-lag.test.ts` ("stays 200 with a pointer due tomorrow", the database had too many clients). The chain session knows both as chance and repairs or passes them on; a second attempt of job 8 was begun and cancelled at its word, so nothing proves here that they pass. So there is no whole green run yet: the run of bundle 7, in which TIMPS lands, is that run, and its number comes from the chain session. These figures are those of the brief and of the ruling (board orders 1031, 1214, 1420); the builder did not read GitHub itself. The reviewer did: attempt 1 of the run has these three red tests and no other, `packages/permissions/test/opened-fields.test.ts` is red in main's run too, and GitHub's job `verify`, which only sums up the others, is red for them and not counted in the 14.
 
 ## Done when
 
@@ -19,18 +19,18 @@ Whole run: GitHub's run 53125293797, on commit 9adaaa8442 with main 954aa3f539 i
 | Labels | this report | `Requirements:`, `Ready:`, `Deploy:`, `Deleted files:`, `Screens owed:`, `Not verified:`, `Whole run:`, `Condition for undo:` |
 | The reviewer | not mine to do | reads the claims, changes no code, never runs the full verify |
 
-Requirements: where each is proved (`T` = packages/server/test; the tests ran in the whole run above, none of its red tests is among them; this step did not run them again).
+Requirements: where each is proved (`T` = packages/server/test; every file named here ran green in the whole run above, but for `load-once.slow.test.ts`, which no whole run takes in: S13a ran it; this step did not run them again).
 
-- Q40.130 one row step: `T/intake/rows.test.ts`; `T/intake/hand-over.test.ts` "hands over every kind of value cell for cell as the preview showed it". `prepareRow` is in `intake/rows.ts` and is what `preview.ts`, `preview-read.ts`, `hand-over.ts` and `known.ts` call.
+- Q40.130 one row step: `T/intake/rows.test.ts`; `T/intake/hand-over.test.ts` "hands over every kind of value cell for cell as the preview showed it". `prepareRow` is in `intake/rows.ts`; `preview.ts` (`judgeRows`, for preview and answer), `preview-read.ts`, `hand-over.ts` and `known.ts` call it.
 - Q40.131 row identity: `T/intake/rows.test.ts`, "the key of a row"; `T/intake/preview.test.ts` (identical and duplicate rows).
-- Q40.132 references, people, options: `T/intake/rows.test.ts`, "a reference" (also "never leaves its project or its workspace").
-- Q40.133 preview: `T/intake/preview.test.ts` ("writes nothing outside staging, its run and the log"), `preview-procedures.test.ts` (outdated).
-- Q40.134 hand-over: `T/intake/hand-over.test.ts`, with T06C's real job `records.import`.
+- Q40.132 references, people, options: `T/intake/rows.test.ts`, "a reference" ("says why there is no record, and the field decides on the row": also one the person cannot read; "never leaves its project or its workspace"); people and options: "names what a value is dropped for, in the plan and in the workspace, and never the value".
+- Q40.133 preview: `T/intake/preview.test.ts` ("writes nothing outside staging, its run and the log"), `preview-procedures.test.ts` ("is outdated once the plan changed"; `mayStillRefuse`).
+- Q40.134 hand-over: `T/intake/hand-over.test.ts`, with T06C's real job `records.import`; the one transaction: "the four writes".
 - Q40.135 load: `T/intake/load-start.test.ts` (refusals in order), `load.test.ts` ("between its two commits", references to the own table).
 - Q40.136 every row ends once: `T/intake/settle-load.test.ts` (past 100 errors, restore in a slice), `load.test.ts` (stopped after any commit; "every end leaves what a new preview goes on from"), `load-once.slow.test.ts` (KIMP4, run by S13a).
 - Q40.137 never over a person's work: `T/intake/hand-over.test.ts` ("leaves a record alone that was changed here"), `settle-load.test.ts` (`changed_during`).
-- Q40.138 rights of the moment: `T/intake/load.test.ts`, "between two batches" and the rights and choices of the moment; `hand-over.test.ts`, "the rights of now".
-- Q40.139 quotas and billing stage: `T/intake/load-start.test.ts` and `review-load.test.ts`, "the quota of records"; `T/jobs/accounts.test.ts` (`intake.preview`, `intake.load`), `T/billing-stage/matrix.test.ts`, `T/intake/sweep.test.ts` (`restricted`, `shut`).
+- Q40.138 rights of the moment: `T/intake/load.test.ts`, "between two batches" (a field read-only, the right to create gone, the person gone: no later row); `hand-over.test.ts`, "the rights of now".
+- Q40.139 quotas and billing stage: `T/intake/load-start.test.ts` and `review-load.test.ts`, "the quota of records"; `T/jobs/accounts.test.ts` (`intake.preview`, `intake.load`), `T/billing-stage/matrix.test.ts`, `T/intake/sweep.test.ts` (`restricted`, `shut`); no write by a load at work: `load.test.ts`, "the account is not open any more: nothing is written until it is again".
 - Q40.140 report: `T/intake/report.test.ts`, `report-parts.test.ts`, `run-hidden.test.ts`.
 - Q40.141 notices: `T/intake/report-parts.test.ts`, "the notice of a load"; `T/notifications/kinds.test.ts`.
 - Q40.142 isolation and permissions: `T/isolation-inputs/intake.ts`, `T/isolation-jobs/intake.ts`, `T/isolation/intake.test.ts` with cases 2, 4, 5, 6, 7, 13, 14, 16, 17, 18; `packages/permissions/test/matrix/part-40-load.test.ts`.
@@ -40,19 +40,19 @@ Requirements: where each is proved (`T` = packages/server/test; the tests ran in
 
 Ready:
 
-TIMPS, part A (the server half). Branch `claude/final-build-timps-e`; head da25fedcf4 (also on origin) plus the commit the coordinator makes for this step and its review (reports and build files, no code). Code as in 9adaaa8442, with main 954aa3f539 in it. Main has moved on since; per the brief it was not merged here, the chain session joins it.
+TIMPS, part A (the server half). Branch `claude/final-build-timps-e`; head 999d8b4f39 (this step; also on origin) plus the commit of its review and of the readings of K1 and K2 (reports, documents and build files, no code). Code as in 9adaaa8442, with main 954aa3f539 in it. Main has moved on since; per the brief it was not merged here, the chain session joins it.
 
 - Steps done: S01 to S10b (with S07a, S08a, S08b, S09b), S12a with the small repair after it, S13a, S13. S11 (undo over a real load) is moved to TIMPS2's closing.
-- KPIs: KIMP1b pass, KIMP7 pass (3 decisions), KIMP17 pass (through a load, without undo); KIMP4 0 twice and 0 lost (S13a); KIMP5 pass, 100,000 records: load 19.26 min, preview 0.21 min (S13a, PostgreSQL `fsync` off); K3 list p95 33.7 ms, grouped total 509.7 ms (last reading in `autobuild/kpi.json`), target met; K1 0 leaks in 5,036 cases and K2 26,761 of 26,761 (S12a, before the later merges of main). KIMP6 not met here. K6 is TIMPSB's.
+- KPIs: KIMP1b pass, KIMP7 pass (3 decisions), KIMP17 pass (through a load, without undo); KIMP4 0 twice and 0 lost (S13a); KIMP5 pass, 100,000 records: load 19.26 min, preview 0.21 min (S13a, PostgreSQL `fsync` off); K3 list p95 33.7 ms, grouped total 509.7 ms (last reading in `autobuild/kpi.json`), target met; K1 0 leaks (5,476 cases, 174 of 174 tables, 414 of 414 procedures, 90 of 90 jobs) and K2 28,434 of 28,434, measured by the session on this code on 1 January 2027, both with `--gate`, exit 0. KIMP6 not met here. K6 is TIMPSB's.
 - This is part A. Part B (`autobuild/specs/TIMPSB/`) still brings the import page `/settings/data-imports` for preview, confirm, progress and report; its frame comes from TIMPSC. Until then an import runs only through the API, and the key `intake.core` stays off.
 - Undo is not in what lands: Q40.143 and KIMP6 are open, see `Condition for undo:`.
 - Requirements proved as listed above. Nothing is owed on Fable (`autobuild/FABLE_OWED.md`, line `TIMPS | TIMPSS12a`).
 - Open, low or medium, in `autobuild/FINDINGS.md`, none high: among them TIMPS-F1 and TIMPS-F2 (by number only; both also in main). S12a's review also named one low fault of main (M1 of that review) to the chain session.
-- One file waits for a person: `packages/server/test/intake/zz-review.test.ts`, a scratch file of a reviewer with four tests that print. It is committed; a safety check refused its deletion.
+- One file waits for a person: `packages/server/test/intake/zz-review.test.ts`, a scratch file of a reviewer with four tests that print. It is committed and runs in every whole run (7 s on GitHub); a safety check refused its deletion.
 - For the board: the `Screens owed:` below. May start, once TIMPS is in main: TIMPSB (also needs TIMPSC in main), the steps of TIMPVW that need TIMPS in main (S06), and TIMPS2's closing (S11, also needs TIMPS2 in main).
 - `Deploy:`, `Deleted files:`, `Whole run:` and `Not verified:` as in this report.
 
-Deploy: nothing. `git diff --stat 954aa3f539...HEAD` (159 files): no migration, no online step, no change of a dependency or lockfile, no feature key added, no deployment or workflow file. `.env.example` gains `KIMP4_SEED`, read by one slow test only; no process needs it to start. `package.json` gains the script `kpi:intake`. No start-up check of this track.
+Deploy: nothing. `git diff --stat 954aa3f539...HEAD` (159 files before this step, which adds only reports and documents): no migration, no online step, no change of a dependency or lockfile, no feature key added, no deployment or workflow file. `.env.example` gains `KIMP4_SEED`, read by one slow test only; no process needs it to start. `package.json` gains the script `kpi:intake`. No start-up check of this track. What the worker does anew: it registers the jobs `intake.preview` and `intake.load`, which nothing queues while `intake.core` is off, and `webhooks.fanout` asks for each change whether an import wrote it (an ordinary save goes out as before: `T/webhooks/fanout.test.ts`).
 
 Deleted files: none. `git diff --name-status --diff-filter=D` is empty for `954aa3f539...HEAD` and for `origin/main...HEAD` (without `autobuild/archive`); the gate's `deleted` is ok.
 
@@ -65,12 +65,12 @@ Not verified:
 - A whole green run on this code (see `Whole run:`). Nothing here shows that the three red tests pass.
 - This tree with the main of today; no merge of main was made.
 - The full `pnpm verify`, the browser suite and the tests of the packages were not run by this step.
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` by this track after S12a's small repair and the merges of main. The K1 and K2 values now in `autobuild/kpi.json` came in with merges of main.
+- K1 and K2 are not in this list: measured on this code, see `Ready:`.
 - Speed with `fsync` on, across a network, beside other workspaces, and of an import that updates records. Two workers on one load. The cost of counting records before each batch in a very large workspace.
 - `node tools/test/count.mjs --compare`: it needs the reports of a whole run.
 - Undo in any form (S11).
 
-Deviations: rule 7 asks for `pnpm verify`; the brief forbids a whole run here, so only its phases typecheck, lint and check were run. `pnpm accept:run` rewrites `docs/acceptance/suites.json`, which this step does not own; the file was written back to its content at HEAD.
+Deviations: rule 7 asks for `pnpm verify`; the brief forbids a whole run here, so only its phases typecheck, lint and check were run. `pnpm accept:run` rewrites `docs/acceptance/suites.json`, which this step does not own; the builder wrote the file back, but the step's commit holds new times of the three items all the same (all `pass`), most likely from the gate's own run of the command. `docs/BUILD_REPORT.md` is corrected by the reviewer in five places.
 
 Skipped: none; no live check belongs to this step.
 
