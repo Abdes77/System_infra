@@ -10,7 +10,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorCode } from '../../api';
-import { billingRule, customerOf } from '../../views/care/billing-alert';
+import { billingRule, customerOf, priceAlertPlan } from '../../views/care/billing-alert';
 import { overviewQuery } from '../../views/care/nav';
 import { type AlertsSearch, validateAlertsSearch } from '../../views/care/routes';
 import { conflictReason, issueText, REFUSALS, StaffPage, useMay } from '../../views/page-parts';
@@ -49,6 +49,8 @@ function placeOf(alert: AlertEntry): { kind: AlertPlace['kind']; href: string } 
     return { kind: 'credits', href: `/credits/${encodeURIComponent(String(params.month ?? ''))}` };
   }
   if (rule === 'isolation_defect') return { kind: 'isolation', href: '#isolation-checks' };
+  const plan = priceAlertPlan(alert);
+  if (plan !== null) return { kind: 'plan', href: `/plans/${encodeURIComponent(plan)}` };
   // The server writes `none` for an id it does not know: no place has that name.
   if (subjectId === null || subjectId === '' || subjectId === 'none') return null;
   const id = encodeURIComponent(subjectId);
@@ -92,6 +94,7 @@ function Alerts() {
     operations: useMay('jobs.read'),
     credits: useMay('credits.read'),
     isolation: true,
+    plan: useMay('tenants.read'),
   };
 
   const [toast, setToast] = useState<ToastMessage | null>(null);

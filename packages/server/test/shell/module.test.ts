@@ -6,9 +6,11 @@ import { type PublicPlan, platformApi } from '@erp/db';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
-import { stripeClient } from '../../src/billing/index.ts';
+import { stripeClient, subscriptionFields } from '../../src/billing/index.ts';
+import { saveSubscription } from '../../src/billing/store.ts';
 import { setPublicPlansForTests } from '../../src/shell/plans.ts';
 import type { ShellEntry } from '../../src/shell/registry.ts';
+import { linedPlan, retirePlans } from '../billing/price-lines.ts';
 import { type StripeMock, testPlan } from '../billing/support.ts';
 import { supportSession } from '../device/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -89,6 +91,7 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks());
 afterAll(async () => {
   setPublicPlansForTests(null);
+  await retirePlans();
   vi.unstubAllEnvs();
   await removeSupportStaff();
   await mock?.close();
@@ -173,7 +176,8 @@ describe('shell.module', () => {
   });
 
   it('for a trial names the plan in force alone, with its price', async () => {
-    await putInState(ws.tenantId, { planKey: plan.pro, trialOff: [FEATURE] });
+    const billingUserId = ws.members.admin.userId;
+    await putInState(ws.tenantId, { planKey: plan.pro, billingUserId, trialOff: [FEATURE] });
     expect(await ask(ws.members.admin.session)).toMatchObject({
       reason: 'trial',
       plans: [{ key: plan.pro, price: month(2500) }],
@@ -239,6 +243,87 @@ describe('who may buy and whom to ask', () => {
     );
     // A session of one workspace is nobody in the other.
     expect((await moduleOf(ws.members.admin.session, other.host, 'module')).status).toBe(401);
+  });
+});
+
+describe('the price a company holds (TOF2S08)', () => {
+  /** A plan in force that the company of `ws` signed up for at 9.00 and that costs 12.00 now. */
+  async function held(features: string[], trialOff: string[] | null) {
+    const p = await linedPlan({ mock, stripe: stripeClient() }, 'mdheld', { features });
+    const line = await p.sell({ amountMinor: 900 });
+    await p.sell({ amountMinor: 1200 });
+    listed = [...listed, p.key];
+    await platformSql(
+      `insert into platform.signups
+         (id, email, user_id, company_name, subdomain, plan_key, seats, status, tenant_id, price_id)
+       select gen_random_uuid(), $2, $3::uuid, t.name, t.subdomain, $4, 1, 'provisioned', t.id, $5::uuid
+         from platform.tenants t where t.id = $1::uuid`,
+      [ws.tenantId, ws.members.admin.email, ws.members.admin.userId, p.key, line.id],
+    );
+    await putInState(ws.tenantId, {
+      planKey: p.key,
+      billingUserId: ws.members.admin.userId,
+      trialOff,
+    });
+    // Everybody is told of the module, whatever they may do.
+    extra.entries = extra.entries.map(({ right: _, ...e }) => e);
+    return p;
+  }
+
+  it('is told to the billing user alone; the other plans have the price of now', async () => {
+    const p = await held(['core'], null);
+    const buyer = await ask(ws.members.admin.session);
+    expect(buyer).toMatchObject({ canBuy: true, current: month(900) });
+    const member = await ask(ws.members.sales.session);
+    expect(member).toMatchObject({ canBuy: false, current: null });
+    for (const { plans } of [buyer, member]) {
+      expect(plans.map((offered) => offered.key)).toEqual([plan.pro, plan.big]);
+      expect(plans[0]?.price).toEqual(month(2500));
+    }
+    expect(JSON.stringify(member)).not.toContain(p.key);
+  });
+
+  it('a trial, whose plan is offered and in force: its held price for who may buy, for others the one of now', async () => {
+    const p = await held(['core', FEATURE], [FEATURE]);
+    expect(await ask(ws.members.admin.session)).toMatchObject({
+      reason: 'trial',
+      plans: [{ key: p.key, price: month(900) }],
+      current: month(900),
+    });
+    expect(await ask(ws.members.sales.session)).toMatchObject({
+      plans: [{ key: p.key, price: month(1200) }],
+      current: null,
+    });
+  });
+
+  it('a company that pays: the price on its subscription; none, never the one of now, while Stripe does not say it', async () => {
+    const payer = await crmWorkspace(plan.basic);
+    const p = await linedPlan({ mock, stripe: stripeClient() }, 'mdpaid', { features: ['core'] });
+    const line = await p.sell({ amountMinor: 900 });
+    await p.sell({ amountMinor: 1200 });
+    listed = [...listed, p.key];
+    const { admin } = payer.members;
+    await putInState(payer.tenantId, { planKey: p.key, billingUserId: admin.userId });
+    const session = await stripeClient().checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price: line.stripePriceId as string, quantity: 1 }],
+      customer_email: admin.email,
+      success_url: `https://${payer.host}/`,
+    });
+    await mock.pay(session.id);
+    const id = mock.state.sessions.get(session.id)?.subscription as string;
+    const sub = await stripeClient().subscriptions.retrieve(id);
+    await saveSubscription(payer.tenantId, p.key, subscriptionFields(sub));
+    expect((await ask(admin.session, payer)).current).toEqual(month(900));
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { errors, subscriptions } = stripeClient();
+    vi.spyOn(subscriptions, 'list').mockRejectedValue(
+      new errors.StripeConnectionError({ type: 'api_error', message: 'down' }),
+    );
+    const silent = await ask(admin.session, payer);
+    expect(silent).toMatchObject({ canBuy: true, current: null });
+    expect(silent.plans[0]?.price).toEqual(month(2500));
   });
 });
 

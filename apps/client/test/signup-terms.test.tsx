@@ -378,6 +378,33 @@ describe('what the terms say', () => {
     }
   });
 
+  it('a price without a total (an amount that is rounded up): per seat, no total line, and it goes on', async () => {
+    const price: Price = { amount: 2991, currency: 'huf', interval: 'month', tax: 'unspecified' };
+    stub.terms.mockResolvedValue(answer({ price, seats: 3, total: null }));
+    stub.start.mockResolvedValue(paid);
+    await open();
+    const said = host.querySelector('[data-slot="signup-terms-price"]')?.textContent ?? '';
+    expect(said).toContain('2,991 per seat and month');
+    // No total is made up from the amount per seat: the payment page shows what is charged.
+    expect(host.querySelector('[data-slot="signup-terms-total"]')).toBeNull();
+    expect(terms()).not.toContain('Total');
+    expect(terms()).not.toContain('8,973');
+    expect(said).toContain(tx('taxAdded'));
+    expect(terms()).not.toContain(tx('planUnpayable'));
+    expect(unavailable()).toBe(false);
+    expect(accessProblems(host)).toEqual([]);
+    await send();
+    expect(stub.start.mock.calls[0]?.[0].seen).toEqual({
+      offerId: null,
+      days: null,
+      amount: 2991,
+      currency: 'huf',
+      interval: 'month',
+      tax: 'unspecified',
+    });
+    expect(assign).toHaveBeenCalledWith(PAY);
+  });
+
   it('a price that cannot be read now, without a card: said, and it goes on', async () => {
     stub.terms.mockResolvedValue(cardless({}, { price: null, priceUnknown: true }));
     stub.start.mockResolvedValue(startCode);

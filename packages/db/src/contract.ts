@@ -372,6 +372,36 @@ export interface OwnPlan extends SeatBounds {
   /** Feature keys of the plan, sorted. */
   features: string[];
 }
+/** A price of a plan as a line whose amount never changes (`platform.plan_prices`, migration 4220). */
+export interface PlanPrice {
+  id: string;
+  planKey: string;
+  /** Who sells at this price: the key and the name of a row of `platform.sellers`. */
+  seller: string;
+  sellerName: string;
+  /** True: a price of Stripe's live mode. */
+  livemode: boolean;
+  currency: string;
+  /** Per user and interval, in the minor units of `@erp/money`. */
+  amountMinor: number;
+  interval: 'month' | 'year';
+  tax: 'exclusive' | 'inclusive';
+  /** Null while the price is being made at Stripe. */
+  stripePriceId: string | null;
+  inUse: boolean;
+  /** Since when it is, or last was, in use; null: it never was. */
+  usedFrom: Date | null;
+}
+/** What a plan is sold for in one mode (`platform_api.plan_prices_in_use`, migration 4220). */
+export interface PlanPricesInUse {
+  /** A line of the plan and mode is, or once was, in use. One that was only made does not count. */
+  everInUse: boolean;
+  /** The currency a visitor is shown; null: no line was ever put in use, or no such plan. */
+  saleCurrency: string | null;
+  prices: PlanPrice[];
+}
+/** What is wrong with the price at Stripe (`platform_api.billing_price_differs`, migration 4220). */
+export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
 export interface ClosedTenant {
   tenantId: string;
@@ -458,6 +488,11 @@ export interface Signup extends SignupInput {
   status: SignupStatus;
   tenantId: string | null;
   createdAt: Date;
+  /**
+   * The line it was shown and pays (`signup_set_price`, migration 4220). Absent, never null, while
+   * none is stored: such a signup reads as tenancy.md §3 lists it.
+   */
+  priceId?: string;
 }
 /** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
 export interface TrialOfferMatch {
@@ -492,6 +527,40 @@ export interface TakenOffer {
   taken: boolean;
   planKey: string;
   offerId: string;
+}
+/**
+ * The offer a company could go on with now (`platform_api.tenant_next_offer`, migration 4203), by the rules
+ * of `tenant_take_offer`; the people of the company are not counted and no payment is asked for.
+ */
+export interface NextOffer {
+  /** The version `tenant_take_offer` is asked for. */
+  id: string;
+  planKey: string;
+  /** Language maps. */
+  title: Record<string, string> | null;
+  description: Record<string, string> | null;
+  /** Null: no end. */
+  days: number | null;
+  /** The keys of the record types it is limited to; null: all. */
+  recordTypes: string[] | null;
+  /** What it leaves out, and its own limits as they are stored (`storedMap` reads them). */
+  featuresOff: string[];
+  limits: Record<string, number> | null;
+  /** Of its plan with what staff gave this company, as `tenant_runtime` puts them together. */
+  features: string[];
+  planLimits: Record<string, number>;
+}
+/** The offer in force, as its company is told of it (`platform_api.tenant_present_offer`, migration 4203). */
+export type PresentOffer = Pick<NextOffer, 'title' | 'description' | 'days' | 'recordTypes'>;
+/** How a company came to an offer it went on with (`platform_api.tenant_offer_change`, migration 4203). */
+export interface OfferChange {
+  offerId: string;
+  planKey: string;
+  /** When, in the words of the database: the same text in every answer about this change. */
+  at: string;
+  /** The version it was on before, and that version's plan. */
+  beforeOfferId: string | null;
+  beforePlanKey: string | null;
 }
 export interface HandoffTicket {
   id: string;
@@ -649,6 +718,41 @@ export interface PlatformApi {
    * nothing was written.
    */
   tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
+  /**
+   * The offer `tenant_take_offer` would give the tenant now, or null (migration 4203). It takes no lock.
+   * `TENANT_NOT_FOUND`.
+   */
+  tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
+  /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
+  tenant_offer_change(tenantId: string): Promise<OfferChange | null>;
+  /** The offer in force; null: none is (migration 4203). `TENANT_NOT_FOUND`. */
+  tenant_present_offer(tenantId: string): Promise<PresentOffer | null>;
+  /**
+   * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
+   * seller. Whether the plan may be sold at all is not said here.
+   */
+  plan_prices_in_use(planKey: string, livemode: boolean): Promise<PlanPricesInUse>;
+  /** One price, in use or not; null: no such line. */
+  plan_price_get(id: string): Promise<PlanPrice | null>;
+  /** The price a Stripe price is the line of; null: none. */
+  plan_price_by_stripe(stripePriceId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores a price in use of the signup's plan on a `started` signup that has none. True: the signup
+   * has this price, now or since before. False: nothing was written.
+   */
+  signup_set_price(signupId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price of the signup the company came from, in use or not, while the company never had a
+   * subscription; only of its present plan and of this mode. Else null.
+   */
+  tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
+  /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */
+  tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
+  /**
+   * Opens the alert that the price at Stripe is not what the line says, one per line.
+   * `INVALID_PRICE_REASON`, `PRICE_NOT_FOUND`.
+   */
+  billing_price_differs(priceId: string, reason: PriceDiffersReason): Promise<void>;
   /**
    * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
    * no member, an invited person included.
@@ -2387,7 +2491,9 @@ export type PlatformErrorCode =
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY'
-  | 'INVALID_TOTALS';
+  | 'INVALID_TOTALS'
+  | 'PRICE_NOT_FOUND'
+  | 'INVALID_PRICE_REASON';
 
 // ---------- write path (tenancy.md §5) ----------
 

@@ -64,6 +64,7 @@ import {
   servesNoteFresh,
 } from '@erp/jobs';
 import { PLAN_KEY } from '@erp/server';
+import { scrubError } from '@erp/server/adapters';
 import { deployMode } from '@erp/server/domain';
 import { pendingCreditMonths } from '../credits/run.ts';
 import {
@@ -93,6 +94,7 @@ import {
   defineAlertRule,
   evaluateRules,
   fitsParamKind,
+  mailWrittenAlerts,
 } from './alerts.ts';
 import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
 import { claimSlot } from './cursors.ts';
@@ -629,10 +631,16 @@ export function ruleSlot(now: Date, everySeconds: number): string {
   return new Date(Math.floor(now.getTime() / ms) * ms).toISOString();
 }
 
+/** How often the alerts that no rule writes are looked through for the mail. */
+const WRITTEN_EVERY_SECONDS = 60;
+
 /**
  * The `rules` part of the fleet tick: each rule whose interval is due is claimed
  * (`<prefix>.rule.<code>`, one statement) and evaluated, one rule per unit, while at least
- * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction.
+ * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction. After the
+ * rules, so that a mail that hangs keeps none of them from being evaluated, a tick without that
+ * restriction mails the alerts the server of the clients wrote (`mailWrittenAlerts`): once a minute,
+ * claimed like a rule (`<prefix>.written_alerts`), so of two ticks at once only one sends them.
  */
 export function rulesPart(
   rules: readonly AlertRule[] = FLEET_RULES,
@@ -668,7 +676,22 @@ export function rulesPart(
         totals.resolved += result.resolved;
         totals.emailed += result.emailed;
       }
-      return totals.evaluated > 0
+      if (ctx.tenantIds === undefined && ctx.left() >= FLEET_STOP_MARGIN_MS) {
+        try {
+          const slot = ruleSlot(ctx.now, WRITTEN_EVERY_SECONDS);
+          if (await claimSlot(`${ctx.cursorPrefix}.written_alerts`, slot)) {
+            totals.emailed += await mailWrittenAlerts({
+              now: ctx.now,
+              forMs: ctx.left(),
+              ...(deps.alert ? { deps: deps.alert } : {}),
+            });
+          }
+        } catch (error) {
+          // The next claim looks again.
+          console.error(`fleet: alert.written_failed ${scrubError(error)}`);
+        }
+      }
+      return totals.evaluated + totals.emailed > 0
         ? { ran: true, units: totals.evaluated, detail: { ...totals } }
         : { ran: false, units: 0 };
     },

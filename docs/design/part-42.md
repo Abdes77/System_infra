@@ -86,7 +86,7 @@ All tables are in the platform schema; this part has no tenant table and writes 
 - A unique index on `(plan_key, seller, livemode, currency, interval) where in_use`: at most one in use.
 - A check: `in_use` needs a `stripe_price_id`.
 
-Added columns, all nullable or with a default: `plans.sale_currency text` (which currency a visitor is shown when a plan has several; the first price in use sets it), `signups.price_id uuid`, `tenant_billing.price_id uuid` (a copy for staff's lists, never what decides a charge).
+Added columns, all nullable or with a default: `plans.sale_currency text` (which currency a visitor is shown when a plan has several; it stays while a line of it is in use in this mode, else it becomes that of the line in use put in use first), `signups.price_id uuid`, `tenant_billing.price_id uuid` (a copy for staff's lists, never what decides a charge).
 
 Functions (none replaces an existing one):
 
@@ -94,8 +94,9 @@ Functions (none replaces an existing one):
 | --- | --- | --- |
 | `plan_price_add(...)` | staff | Writes the line. The same id and content again: the same line; other content: `PRICE_EXISTS` |
 | `plan_price_ready(id, stripe_price_id)` | staff | Sets the Stripe id once |
-| `plan_price_use(id)` | staff | In the caller's transaction, under a lock on the plan: takes the old one out of use, puts this one in. Null for "none": `plan_price_stop(id)` |
-| `plan_prices_in_use(plan, livemode)` | client | The plan's prices in use, and whether it has any line in this mode. Whether the plan may be sold at all stays with `judgeSale` |
+| `plan_price_use(id)` | staff | In the caller's transaction, under a lock on the plan: takes the old one out of use, puts this one in. Null for "none": `plan_price_stop(id)`; a line that was never used stays ready |
+| `plan_price_hold_started(id)` | staff | Gives a line in use to every signup of its plan that has no price and whose company never subscribed. Called when a price is taken over, in the same transaction |
+| `plan_prices_in_use(plan, livemode)` | client | The plan's prices in use, and whether any of its lines was ever in use in this mode. Whether the plan may be sold at all stays with `judgeSale` |
 | `plan_price_get(id)`, `plan_price_by_stripe(stripe_price_id)` | client | One line |
 | `signup_set_price(signup, price)` | client | Only while the signup is `started` and has no price, and only a price of its plan that is in use |
 | `tenant_held_price(tenant, livemode)` | client | The price of the signup the company came from, while it never had a subscription and that price is of its present plan; else null. TOF3 puts a price staff gave before it |
@@ -105,7 +106,7 @@ Functions (none replaces an existing one):
 
 One function, `priceFor(tenant, plan)` in `packages/server/src/billing/prices.ts`; everything that shows or charges a price asks it. The first line that fits:
 
-1. The company has a current subscription and the plan is its own (`tenant_own_plan`, never the lookup key of the price: a line's price has none): **the price on that subscription**, read from Stripe.
+1. The company has a current subscription and the plan is its own (the plan of our line of that price, or of its lookup key; when neither names it, `tenant_own_plan` decides, never the absence of a key): **the price on that subscription**, read from Stripe.
 2. The plan is its own and `tenant_held_price` answers: that price, also when it is no longer in use.
 3. Otherwise: the price in use for the plan, in `sale_currency`, by the month before by the year.
 
@@ -114,11 +115,11 @@ For a signup: the stored price of the signup, always. A company that chooses **a
 ### 3.3 Stripe
 
 - **Mode.** `billingMode()` reads the key, as `tenant-payments/config.ts` does (`_test_` in the key: test; no key on a developer's machine or in CI: the stand-in, which counts as test). Every read of a price names the mode; a line of the other mode is never shown, sold or changed. A signup that stored a test price cannot be paid in live mode: `no_price`. So the change of the key at go-live needs no clean-up of prices.
-- **Making one** (`makePrice`, called from the staff server only). The line first, with its id; then the Stripe product (the product of the plan's newest line, else one with the fixed id `erp_plan_<key>`, else made); then the Stripe price with the idempotency key `price:<id>` and the line's id in its metadata; then the answer is compared with the line; then the Stripe id is stored. Stripe forgets idempotency keys after a day, so a second try first looks among the product's prices for one that carries the line's id. Stopped anywhere, "Finish" on the page does the rest; twice makes one. Amounts go through `adapters/stripe-decimals.ts`.
-- **No lookup key is moved, and none is set on a new price.** Existing subscriptions are recognised by theirs; a moved key would cut them from their plan. Our line leads as soon as a plan has one.
-- **Taking over** (`adopt`): the price found today by lookup key becomes the plan's first line, in use, after staff saw its amount; only while the plan has no line in this mode, and not a price whose `tax_behavior` is unspecified (staff set it at Stripe, or make a line). Until then the plan is sold as today. A plan that has lines but none in use is not sold (`no_price`); it never falls back to the lookup key.
+- **Making one** (`makePrice`, called from the staff server only). The line first, with its id; then the Stripe product (the product of the plan's newest line, else one with the fixed id `erp_plan_<key>`, else made); then the Stripe price with the idempotency key `price:<id>` and the line's id in its metadata; then the answer is compared with the line; then the Stripe id is stored. Stripe forgets idempotency keys after a day, so a second try first looks for one that carries the line's id, on the plan's own product and on those of all its lines in this mode. Stopped anywhere, "Finish" on the page does the rest; twice makes one. Amounts go through `adapters/stripe-decimals.ts`.
+- **No lookup key is moved, and none is set on a new price.** Existing subscriptions are recognised by theirs; a moved key would cut them from their plan. Our line leads as soon as one was in use; a line that was only made stops no sale.
+- **Taking over** (`adopt`): the price found today by lookup key becomes the plan's first line, in use, after staff saw its amount; only while no line of the plan was ever in use in this mode, and not a price whose `tax_behavior` is unspecified (staff set it at Stripe first). Signups and trials that began at that price get the line in the same transaction. While a plan is sold by lookup key, no other price can be put in use before this (`take_over_first`). Until then the plan is sold as today. A plan of which a line was once in use and none is now is not sold (`no_price`); it never falls back to the lookup key.
 - **Checking.** Before a Checkout is made, the Stripe price of the line is read fresh. If it is archived or differs in amount, currency, interval or tax, nothing is sold, and staff get the alert `billing_price_differs`. The page of a plan shows the same check.
-- **A subscription's plan** is found by our line of its Stripe price, then by lookup key, then as today (`events.ts`). This step comes before anybody can put a second price in use.
+- **A subscription's plan** is found by our line of its Stripe price, then by lookup key, then as today (`events.ts`). A signup's payment without a stored price is compared the same way. This step comes before anybody can put a second price in use.
 - The build uses the stand-in only (`tools/stripe-mock`). No step calls Stripe, in either mode, and none buys anything. The commands for test mode and live mode go into `docs/HUMAN_TODO.md` 5.3, item 2.
 
 ### 3.4 `4200_offers.sql` (TOF1): the offer, completed
@@ -314,12 +315,12 @@ No new block. `NOT FROM BLOCKS: signup, /billing, admin: they exist as hand-code
 - **Q42.203** `priceUse` works inside a transaction it is given and is undone with it.
 - **Q42.204** `makePrice`, stopped after each of its parts and run again, and run twice at once, gives one line and one Stripe price.
 - **Q42.205** The amount Stripe answers differs from the line: not usable, and said.
-- **Q42.206** A signup stores its price; after a change of the price its Checkout has the old amount, for a trial without a card also 14 days later.
+- **Q42.206** A signup stores its price; after a change of the price its Checkout has the old amount, for a trial without a card also 14 days later, and also when the trial began before the plan's price was taken over.
 - **Q42.207** A paying company adds a user after a price change: preview, charge and the page show the price it holds, also when that price has no lookup key. On another plan it gets the price in use. A company without a subscription sees the amount it would pay beside the button, with `billing.self_service` off.
 - **Q42.208** A subscription on a price without lookup key gets the right plan by `created`, `updated` and a late event, each delivered twice.
 - **Q42.209** A payment for another price than the signup's is not taken for it (`billing_unmatched_open`).
 - **Q42.210** Lines of test mode are neither shown nor sold with a live key, and the other way round (with made-up keys and the stand-in; nothing is called).
-- **Q42.211** A plan without lines is sold as before this part. A plan with lines and none in use is not sold.
+- **Q42.211** While no line of a plan was ever in use, it is sold as before this part, drafts or not. Once one was in use, lines alone decide: none in use is not sold.
 - **Q42.212** Staff see, make, take over, use and stop prices in the browser, at 360 px and by keyboard; `support` sees only; each change is in the log.
 - **Q42.213** O1 to O8 of `docs/design/part-43.md` 10.2 each have a test that names them.
 

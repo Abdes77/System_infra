@@ -257,6 +257,11 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
   },
   {
     table: 'tenant_billing',
+    column: 'price_id',
+    reason: 'a copy for the lists of staff; it never decides a charge',
+  },
+  {
+    table: 'tenant_billing',
     column: 'end_hold_for',
     reason:
       'the last paid day the hold of an ended workspace counts for; the day itself is Stripe’s',

@@ -145,7 +145,63 @@ export const plans = platformSchema.table('plans', {
   name: text('name').notNull(),
   stripePriceId: text('stripe_price_id').unique(),
   limits: jsonb('limits').notNull().default({}),
+  /** The currency a visitor is shown, kept by `plan_price_use` and `plan_price_stop` (migration 4220). */
+  saleCurrency: text('sale_currency'),
 });
+
+/** Who sells (migration 4220): only read; a second company is a second row, by migration. */
+export const sellers = platformSchema.table('sellers', {
+  key: text('key').primaryKey(),
+  name: text('name').notNull(),
+  country: text('country').notNull(),
+  active: boolean('active').notNull().default(true),
+});
+
+/**
+ * Every price of a plan as a line (migration 4220): written only through `platform_api.plan_price_*`.
+ * The database refuses a change of what a line says, and its removal.
+ */
+export const planPrices = platformSchema.table(
+  'plan_prices',
+  {
+    id: uuid('id').primaryKey(),
+    planKey: text('plan_key')
+      .notNull()
+      .references(() => plans.key),
+    seller: text('seller')
+      .notNull()
+      .default('us')
+      .references(() => sellers.key),
+    livemode: boolean('livemode').notNull(),
+    currency: text('currency').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    interval: text('interval', { enum: ['month', 'year'] }).notNull(),
+    tax: text('tax', { enum: ['exclusive', 'inclusive'] })
+      .notNull()
+      .default('exclusive'),
+    stripePriceId: text('stripe_price_id').unique(),
+    inUse: boolean('in_use').notNull().default(false),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    usedFrom: at('used_from'),
+    usedUntil: at('used_until'),
+  },
+  (t) => [
+    uniqueIndex('plan_prices_in_use_key')
+      .on(t.planKey, t.seller, t.livemode, t.currency, t.interval)
+      .where(sql`${t.inUse}`),
+    index('plan_prices_plan_idx').on(t.planKey, t.livemode),
+    check('plan_prices_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('plan_prices_amount_check', sql`${t.amountMinor} between 1 and 9007199254740991`),
+    check('plan_prices_interval_check', sql`${t.interval} in ('month', 'year')`),
+    check('plan_prices_tax_check', sql`${t.tax} in ('exclusive', 'inclusive')`),
+    check('plan_prices_stripe_check', sql`${t.stripePriceId} ~ '^[!-~]{1,255}$'`),
+    check(
+      'plan_prices_in_use_check',
+      sql`not ${t.inUse} or (${t.stripePriceId} is not null and ${t.usedFrom} is not null and ${t.usedUntil} is null)`,
+    ),
+  ],
+);
 
 export const planFeatures = platformSchema.table(
   'plan_features',
@@ -230,6 +286,8 @@ export const tenantBilling = platformSchema.table('tenant_billing', {
   billingUserId: uuid('billing_user_id'),
   pastDueSince: at('past_due_since'),
   updatedAt: at('updated_at').notNull().defaultNow(),
+  /** A copy for staff's lists (migration 4220); it never decides a charge. */
+  priceId: uuid('price_id').references(() => planPrices.id),
   /**
    * The hold of a workspace whose subscription is over (migration 5990): open until `endHoldUntil`
    * (infinity: until it was told), for a last paid day up to `endHoldFor`, set at `endHoldAt`.
@@ -258,6 +316,8 @@ export const signups = platformSchema.table('signups', {
   createdAt: at('created_at').notNull().defaultNow(),
   /** The region its workspace will live in, set by `signup_set_region` (migration 3110). */
   region: text('region').notNull().default('eu'),
+  /** The price it was shown and pays (migration 4220). */
+  priceId: uuid('price_id').references(() => planPrices.id),
 });
 
 /**

@@ -1614,6 +1614,81 @@ export type PlanSaveInput = z.infer<typeof planSaveInputSchema>;
 
 const planKey = z.object({ key: z.string() });
 
+// The prices of a plan as lines whose amount never changes (`platform.plan_prices`, TOF2S04, Q42.212).
+// Amounts are per user and interval, in the minor units of `@erp/money`; currencies in capitals.
+const priceInterval = z.enum(['month', 'year']);
+const lineTax = z.enum(['exclusive', 'inclusive']);
+
+export const planPriceLineSchema = z.object({
+  id: z.string(),
+  /** Who sells at this price. */
+  seller: z.object({ key: z.string(), name: z.string() }),
+  /** True: a price of Stripe's live mode. Lines of the mode that is not `mode` are only read. */
+  livemode: z.boolean(),
+  currency: z.string(),
+  amountMinor: z.number().int(),
+  interval: priceInterval,
+  tax: lineTax,
+  /**
+   * `making`: its Stripe price is not there yet, `plans.priceMake` with the same id and content goes on.
+   * `ready`: made, never in use, also when it was stopped. `stopped`: it was in use and is not now.
+   */
+  state: z.enum(['making', 'ready', 'in_use', 'stopped']),
+  createdAt: z.string(),
+  /** Since when it is, or last was, in use; null: it never was. */
+  usedFrom: z.string().nullable(),
+  usedUntil: z.string().nullable(),
+  /**
+   * The open companies on the plan that have this price: noted for their current subscription, or, without
+   * one, held from their signup. See `unnoted` for those this cannot count.
+   */
+  tenantCount: z.number().int(),
+  /**
+   * What Stripe says of its price now. `archived`, `differs`, `missing`: nothing is sold at it.
+   * `not_answered`: nothing is known. Null: `making`, or a line of the other mode, which is not asked about.
+   */
+  check: z.enum(['ok', 'archived', 'differs', 'missing', 'not_answered']).nullable(),
+});
+export type PlanPriceLine = z.infer<typeof planPriceLineSchema>;
+
+/** The prices of a plan, those of both modes; the answer of `plans.prices` and of every `plans.price*`. */
+export const planPricesSchema = z.object({
+  key: z.string(),
+  /** The mode of this server's key; null: none is set, lines are listed and every write is refused. */
+  mode: z.object({ livemode: z.boolean(), source: z.enum(['stripe', 'standin']) }).nullable(),
+  /** The currency a visitor is shown when lines of several are in use. */
+  saleCurrency: z.string().nullable(),
+  /** Changes when the plan is saved, and when a line is made, finished, put in use or stopped. */
+  version: z.string(),
+  /**
+   * While no line was ever in use in this mode: the price the plan is sold at by its lookup key, which
+   * `plans.priceAdopt` takes over. `unspecified`: the tax has to be set at Stripe first.
+   */
+  today: z
+    .object({
+      amountMinor: z.number().int(),
+      currency: z.string(),
+      interval: priceInterval,
+      tax: z.enum(['exclusive', 'inclusive', 'unspecified']),
+    })
+    .nullable(),
+  /**
+   * Why `today` is null though the plan may be sold at such a price: Stripe did not say (`not_answered`),
+   * or there is one that cannot be shown (`not_readable`). Null: `today` is the whole answer.
+   */
+  todayProblem: z.enum(['not_answered', 'not_readable']).nullable(),
+  /**
+   * The open companies on the plan with a current subscription of which no line is noted yet: they paid
+   * before there was one, and are noted at their next payment event. No line's `tenantCount` has them.
+   */
+  unnoted: z.number().int(),
+  /** The newest first. */
+  lines: z.array(planPriceLineSchema),
+});
+export type PlanPrices = z.infer<typeof planPricesSchema>;
+
+const priceMove = z.object({ key: z.string(), id: z.string(), expectedVersion: z.string() });
+
 /** Plans as data (Q6.33, Q6.46). Every write answers with the plan after the change. */
 const plans = {
   list: adminProcedure('tenants.read').output(z.object({ plans: z.array(planSchema) })),
@@ -1631,6 +1706,51 @@ const plans = {
   setLimit: adminProcedure('plans.write')
     .input(z.object({ key: z.string(), limitKey: z.string(), value: z.number().int().nullable() }))
     .output(planSchema),
+  /** The prices of a plan, with what is needed to judge them. It asks Stripe, and waits a few seconds at most. */
+  prices: adminProcedure('tenants.read').input(planKey).output(planPricesSchema),
+  /**
+   * Makes a price; it is not in use by that. `expectedVersion` of every `price*`: the `version` the
+   * decision was made on (`CONFLICT`, `stale`, when it is another by now). `id`: from `newId()`, one per
+   * opened form. The same id and content again goes on with a line that was not finished, or answers the
+   * finished one, whatever the version.
+   */
+  priceMake: adminProcedure('plans.write')
+    .input(
+      z.object({
+        key: z.string(),
+        id: z.string(),
+        currency: z.string(),
+        amountMinor: z.number().int(),
+        interval: priceInterval,
+        tax: lineTax,
+        expectedVersion: z.string(),
+      }),
+    )
+    .output(planPricesSchema),
+  /**
+   * Takes over the price the plan is sold at by its lookup key, as its first line in use; the signups and
+   * trials that began at it keep it. `seen`: `today` as it was shown. Nothing changes at Stripe.
+   */
+  priceAdopt: adminProcedure('plans.write')
+    .input(
+      z.object({
+        key: z.string(),
+        seen: z.object({
+          amountMinor: z.number().int(),
+          currency: z.string(),
+          interval: priceInterval,
+        }),
+        expectedVersion: z.string(),
+      }),
+    )
+    .output(planPricesSchema),
+  /**
+   * Puts a price in use, in place of the one of its currency and interval, once Stripe said that it is
+   * what the line says. `CONFLICT`, `take_over_first`: the plan is still sold by its lookup key.
+   */
+  priceUse: adminProcedure('plans.write').input(priceMove).output(planPricesSchema),
+  /** Takes a price out of use and puts none in. Who has it keeps it. */
+  priceStop: adminProcedure('plans.write').input(priceMove).output(planPricesSchema),
 };
 
 /** The stage rules of a plan or tenant (`platform.billing_policy`, docs/design/part-06.md 2.14). */

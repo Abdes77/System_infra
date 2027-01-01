@@ -41,6 +41,11 @@ defineRules('billing', {
     why: 'It is about paying for the subscription, which the user does on the billing page.',
     page: '/billing',
   },
+  takeOffer: {
+    class: 'never',
+    why: 'It changes what the workspace has and how long it goes on, which the user does on the billing page.',
+    page: '/billing',
+  },
   portal: {
     class: 'never',
     why: 'It is about paying for the subscription, which the user does on the billing page.',

@@ -1,6 +1,8 @@
 // The Stripe stand-in and the credits command are plain JavaScript; the credit tests use these
-// parts of them, `lifecycle/settles.test.ts` those of the connected accounts, and
-// `lifecycle/ended-walk.test.ts` those of the server's own billing tests, whose helpers it shares.
+// parts of them, `lifecycle/settles.test.ts` those of the connected accounts, `prices/` its
+// products and prices, with what the plans of `packages/server/test/billing/price-lines.ts` take,
+// and `lifecycle/ended-walk.test.ts` those of the server's own billing tests, whose helpers it
+// shares.
 declare module '*/stripe-mock/server.mjs' {
   type Step = (...args: string[]) => Promise<unknown>;
   export interface ConnectStandIn {
@@ -22,6 +24,21 @@ declare module '*/stripe-mock/server.mjs' {
       refunds: { object: { id: string; amount: number; status: string; payment_intent: string } }[];
     };
   }
+  export interface StandInPrice {
+    id: string;
+    product: string;
+    lookup_key: string | null;
+    unit_amount: number | null;
+    metadata?: Record<string, string>;
+    [field: string]: unknown;
+  }
+  export interface StandInPrices {
+    /** Every request for a product or a price so far. */
+    asked: string[];
+    fail(part: string, when?: 'before' | 'after', times?: number): void;
+    answerAmount(amount: number): void;
+    makeUnlike(fields: Record<string, unknown>): void;
+  }
   interface SubscriptionStandIn extends Record<string, unknown> {
     items: { data: { current_period_start: number; current_period_end: number }[] };
   }
@@ -32,8 +49,16 @@ declare module '*/stripe-mock/server.mjs' {
     /** The address the Stripe client is pointed at. */
     url: string;
     port: number;
+    /** The webhook secret. */
     secret: string;
+    prices: StandInPrices;
+    addPrice(input: {
+      lookup_key: string;
+      unit_amount: number;
+      tax_behavior?: string;
+    }): StandInPrice;
     state: {
+      prices: Map<string, StandInPrice>;
       customers: Map<string, { id: string; balance: number; currency: string | null }>;
       subscriptions: Map<string, SubscriptionStandIn>;
       sessions: Map<string, { subscription: string | null }>;

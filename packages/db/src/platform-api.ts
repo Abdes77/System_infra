@@ -49,11 +49,15 @@ import type {
   MeterClaim,
   MeterDue,
   MeterMetric,
+  NextOffer,
   OAuthState,
+  OfferChange,
   OfferedPlan,
   PaymentAccountRow,
+  PlanPrice,
   PlatformApi,
   PlatformErrorCode,
+  PresentOffer,
   PublicPlan,
   RecordTypeMoveReport,
   RecordTypeMoveRequests,
@@ -142,6 +146,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_OFFER',
   'SHELF_BUSY',
   'INVALID_TOTALS',
+  'PRICE_NOT_FOUND',
+  'INVALID_PRICE_REASON',
 ]);
 
 /**
@@ -579,6 +585,24 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+  ...(r.price_id === null ? {} : { priceId: r.price_id as string }),
+});
+
+/** A row of the functions of migration 4220 that answer a price. */
+const planPriceOf = (r: Row): PlanPrice => ({
+  id: r.id as string,
+  planKey: r.plan_key as string,
+  seller: r.seller as string,
+  sellerName: r.seller_name as string,
+  livemode: r.livemode as boolean,
+  currency: r.currency as string,
+  // An int8 comes as text; the table's check keeps it an exact number.
+  amountMinor: Number(r.amount_minor),
+  interval: r.interval as PlanPrice['interval'],
+  tax: r.tax as PlanPrice['tax'],
+  stripePriceId: r.stripe_price_id as string | null,
+  inUse: r.in_use as boolean,
+  usedFrom: r.used_from as Date | null,
 });
 
 const offeredPlanOf = (r: Row): OfferedPlan => ({
@@ -946,6 +970,51 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         features: r.features as string[],
       };
     },
+    async plan_prices_in_use(planKey, livemode) {
+      const list = await rows('select * from platform_api.plan_prices_in_use($1::text, $2::bool)', [
+        planKey,
+        livemode,
+      ]);
+      const plan = list[0] as Row;
+      return {
+        everInUse: plan.ever_in_use as boolean,
+        saleCurrency: plan.sale_currency as string | null,
+        prices: list.filter((r) => r.id !== null).map(planPriceOf),
+      };
+    },
+    async plan_price_get(id) {
+      const r = await first('select * from platform_api.plan_price_get($1::uuid)', [id]);
+      return r ? planPriceOf(r) : null;
+    },
+    async plan_price_by_stripe(stripePriceId) {
+      const r = await first('select * from platform_api.plan_price_by_stripe($1::text)', [
+        stripePriceId,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_set_price(signupId, priceId) {
+      const r = await first('select platform_api.signup_set_price($1::uuid, $2::uuid) as stored', [
+        signupId,
+        priceId,
+      ]);
+      return (r as Row).stored as boolean;
+    },
+    async tenant_held_price(tenantId, livemode) {
+      const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
+        tenantId,
+        livemode,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async tenant_price_note(tenantId, priceId) {
+      await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
+    },
+    async billing_price_differs(priceId, reason) {
+      await rows('select platform_api.billing_price_differs($1::uuid, $2::text)', [
+        priceId,
+        reason,
+      ]);
+    },
     async closed_tenants_of(userId) {
       const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
       return list.map(
@@ -1278,6 +1347,22 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         versionId,
       ]);
       return (r as Row).offer as TakenOffer;
+    },
+    async tenant_next_offer(tenantId) {
+      const r = await first('select platform_api.tenant_next_offer($1::uuid) as offer', [tenantId]);
+      return ((r as Row).offer as NextOffer | null) ?? null;
+    },
+    async tenant_offer_change(tenantId) {
+      const r = await first('select platform_api.tenant_offer_change($1::uuid) as change', [
+        tenantId,
+      ]);
+      return ((r as Row).change as OfferChange | null) ?? null;
+    },
+    async tenant_present_offer(tenantId) {
+      const r = await first('select platform_api.tenant_present_offer($1::uuid) as offer', [
+        tenantId,
+      ]);
+      return ((r as Row | null)?.offer as PresentOffer | null) ?? null;
     },
     async billing_set_past_due(tenantId, since) {
       await rows('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [

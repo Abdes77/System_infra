@@ -1,7 +1,14 @@
 // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
 // subscriptions owned by the organization with quantity = seats, verified webhooks applied
 // once each, and the seat limit taken from the subscription.
-import { type BillingState, platformApi, type TenantRuntime, type WorkspaceEnd } from '@erp/db';
+import {
+  type BillingState,
+  platformApi,
+  platformApiIn,
+  type SqlRunner,
+  type TenantRuntime,
+  type WorkspaceEnd,
+} from '@erp/db';
 import { workspaceEndOf } from './end.ts';
 import { allowanceIn } from './state.ts';
 import { seatsAndEnd, subscriptionSeats } from './store.ts';
@@ -96,6 +103,7 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
+export { mayGoOn, nextOfferOf, presentOfferOf, type ShownNextOffer } from './next-offer.ts';
 export {
   type EndedCheckout,
   endStoredCheckout,
@@ -111,6 +119,21 @@ export {
   pluginPlans,
 } from './plugin.ts';
 export {
+  type BillingMode,
+  billingMode,
+  chargedPrice,
+  checkLine,
+  compareWithLine,
+  type LineCheck,
+  type PriceChoice,
+  planOfPrice,
+  priceFor,
+  type ShownPrice,
+  salePrice,
+  shownPrice,
+  storedPrice,
+} from './prices.ts';
+export {
   EVENT_STRIPE_MS,
   idOf,
   putChargeRefunds,
@@ -123,13 +146,24 @@ export {
   revenueOfEvent,
   subscriptionOfInvoice,
 } from './revenue.ts';
-export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
+export {
+  assertSignupSale,
+  judgeSale,
+  openedAsOwn,
+  openOwnPlan,
+  SaleError,
+  type SaleRefusal,
+} from './sale.ts';
 export {
   isPriceAway,
+  priceOfLine,
   priceView,
+  type Sale,
   type SalePrice,
   type SaleTax,
+  saleOf,
   salePriceOf,
+  saleUnasked,
 } from './sale-price.ts';
 export {
   allowanceIn,
@@ -169,6 +203,7 @@ export {
   updateSubscription,
   usesStripeMock,
 } from './stripe.ts';
+export { recordOffer, TakeOfferError, takeNextOffer, wentOnWith } from './take-offer.ts';
 export type { BillingDeps } from './types.ts';
 export {
   receiveWebhook,
@@ -204,14 +239,17 @@ export async function tenantLimits(
  * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
  * trial's own where its offer names one, with a card never above the bought seats, else the one of the
  * plan, the overrides and the bought seats. Put together as the request path does (`runtimeReader`),
- * but read now, not from its copy. Null: no number, or no such tenant.
+ * but read now, not from its copy. Null: no number, or no such tenant. `on`: the open transaction of the
+ * platform to read it in, on its one connection; whoever holds the lock of the seats (../auth/seats.ts)
+ * gives it, and sees what the transaction wrote.
  */
-export async function seatsInForce(tenantId: string): Promise<number | null> {
-  const runtime = await platformApi().tenant_runtime(tenantId);
+export async function seatsInForce(tenantId: string, on?: SqlRunner): Promise<number | null> {
+  const api = on ? platformApiIn(on) : platformApi();
+  const runtime = await api.tenant_runtime(tenantId);
   if (!runtime) return null;
   const [bought, billing] = await Promise.all([
-    subscriptionSeats(tenantId),
-    platformApi().billing_state(tenantId),
+    subscriptionSeats(tenantId, on),
+    api.billing_state(tenantId),
   ]);
   const limits = limitsWithSeats(runtime.limits, bought);
   const current = { features: [...runtime.features], limits };

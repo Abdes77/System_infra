@@ -400,6 +400,38 @@ describe('signup.terms', () => {
     expect(said).toEqual(['exclusive', 'inclusive', 'unspecified', 'unspecified', 'unspecified']);
   });
 
+  it('an amount we can only say rounded up: told per user, without a total, and it is sold', async () => {
+    const planKey = await plan({ unitAmount: 299_050 });
+    Object.assign(priceObject(planKey), { currency: 'huf' });
+    const who = await visitor();
+    const said = await terms(who, { planKey, seats: 3 });
+    expect(said.price).toEqual({
+      amount: 2991,
+      currency: 'huf',
+      interval: 'month',
+      tax: 'unspecified',
+    });
+    expect(said.total).toBeNull();
+    const out = await started(start(who, { planKey, seats: 3, seen: seenOf(said) }));
+    expect(out.checkoutUrl).toBeTruthy();
+    priceObject(planKey).unit_amount = 299_000;
+    expect(await terms(who, { planKey, seats: 3 })).toMatchObject({
+      price: { amount: 2990 },
+      total: 8970,
+    });
+  });
+
+  it('a price that divides the number of users: no amount per user is true, so none is told or sold', async () => {
+    const planKey = await plan();
+    Object.assign(priceObject(planKey), { transform_quantity: { divide_by: 10, round: 'up' } });
+    const who = await visitor();
+    const said = await terms(who, { planKey, seats: 3 });
+    expect(said).toMatchObject({ price: null, total: null });
+    expect(await refusedWith(start(who, { planKey, seen: seenOf(said) }))).toEqual([
+      { path: 'planKey', code: 'no_price' },
+    ]);
+  });
+
   it('the price is asked again each time: a new one is told at once', async () => {
     const planKey = await plan();
     const who = await visitor();

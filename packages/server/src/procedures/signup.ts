@@ -2,8 +2,8 @@
 // workspace may choose; `terms` says what a signup gives and costs and writes nothing
 // (docs/design/part-42.md 4.1); `start` validates the company name, the subdomain and the region, judges the
 // plan and the seats as `billing.checkout` does (`judgeSale` in ../billing/sale.ts), all before the
-// first write, then creates the signup, stores its region (before anything can be paid), records the
-// funnel event `signup_started`, gives it the trial offer it is entitled to (docs/design/part-06.md
+// first write, then creates the signup, stores its region and the price it was shown (before anything
+// can be paid; Q42.206), records the funnel event `signup_started`, gives it the trial offer it is entitled to (docs/design/part-06.md
 // 4.3) and returns the Checkout URL, or for a card-less trial mails a six-digit code instead (no
 // Checkout, no Stripe object); `verify` checks that code, then makes the signup a `trial` and
 // provisions it, or (refused) lets it go on as a paid one; `status` follows the signup until its
@@ -50,14 +50,16 @@ import {
   judgeSale,
   limitsWithSeats,
   PLAN_KEY,
-  priceObjectOf,
+  priceOfLine,
+  type Sale,
   SaleError,
   type SalePrice,
   type SaleRefusal,
   type SaleTax,
-  salePriceOf,
+  saleOf,
+  salePrice,
+  saleUnasked,
   signupPayment,
-  stripeClient,
 } from '../billing/index.ts';
 import { deployMode, resolveWorkspace, tenantDomain } from '../domain.ts';
 import { rateStore } from '../limits/rate.ts';
@@ -237,23 +239,27 @@ async function soldTo(
   };
 }
 
-/** The price of a plan at this moment; `away`: it cannot be read, which is not "no price". */
-interface PriceNow {
-  price: SalePrice | null;
+/**
+ * The price of a plan at this moment and where it came from, read once; `away`: it cannot be read, which
+ * is not "no price".
+ */
+interface PriceNow extends Sale {
   away: boolean;
 }
 
 /**
- * The price a signup is told of and compared with. While the payment service does not answer, a signup
- * that needs neither a card nor a payment goes on without it; for any other (`pays`) the error stays.
+ * The price a signup is told of, compared with and given. While the payment service does not answer, a
+ * signup that needs neither a card nor a payment goes on: with the price of our line, which needs no
+ * request, or without one when the plan is sold by its lookup key. For any other (`pays`) the error stays.
  */
 async function priceNow(planKey: string, pays: boolean): Promise<PriceNow> {
   try {
-    return { price: await salePriceOf(planKey), away: false };
+    return { ...(await saleOf(planKey)), away: false };
   } catch (error) {
     if (pays || !isPriceAway(error)) throw error;
     console.error('signup: the price of a plan could not be read', scrubError(error));
-    return { price: null, away: true };
+    const sale = await saleUnasked(planKey);
+    return { ...sale, away: sale.choice?.by === 'lookup' };
   }
 }
 
@@ -270,6 +276,42 @@ interface Seen {
 
 /** The terms are no longer those the visitor saw: the page asks for them again. */
 export const TERMS_CHANGED: Issue = { path: 'seen', code: 'terms_changed' };
+
+const samePrice = (a: SalePrice, b: SalePrice | null): boolean =>
+  a.amount === b?.amount &&
+  a.currency === b.currency &&
+  a.interval === b.interval &&
+  a.tax === b.tax;
+
+/**
+ * Stores on a new signup the line its price came from (`now`, which was compared with what was seen), so
+ * that it is charged that one whatever happens to the plan's price (Q42.206). False: the price changed
+ * since it was read, and nothing of the signup may go on. A plan sold by its lookup key is asked for
+ * once more: staff may have taken that price over as a line since; the same terms are stored, others are
+ * a change. Who sent nothing they saw (`shown` false) was shown nothing: they get the price of now, and
+ * one more try.
+ */
+async function keepPrice(
+  platform: PlatformApi,
+  signup: { id: string; planKey: string },
+  now: Sale,
+  shown: boolean,
+): Promise<boolean> {
+  const lineNow = async () => {
+    const choice = await salePrice(signup.planKey);
+    return choice?.by === 'line' ? choice.line : null;
+  };
+  const keeps = (priceId: string) => platform.signup_set_price(signup.id, priceId);
+  const { choice, price } = now;
+  if (!choice) return true;
+  const line = choice.by === 'line' ? choice.line : await lineNow();
+  if (!line) return true;
+  if (shown && !samePrice(priceOfLine(line), price)) return false;
+  if (await keeps(line.id)) return true;
+  if (shown) return false;
+  const again = await lineNow();
+  return again !== null && keeps(again.id);
+}
 
 /** Whether what was seen holds now. `seen` is read here and nowhere else; a price that is away is skipped. */
 function stillHolds(seen: Seen, offer: TrialOfferMatch | null, { price, away }: PriceNow): boolean {
@@ -498,13 +540,19 @@ export const signup = {
       const issue = saleIssue(gone, input.planKey !== undefined);
       throw errors.VALIDATION({ data: { issues: [issue] } });
     }
-    const { price, away } = await priceNow(planKey, !offer || offer.cardRequired);
+    const { choice, price, away } = await priceNow(planKey, !offer || offer.cardRequired);
     return {
       plan: { key: planKey, name: said.name, description: said.description },
       offer: offer && shown && offerTerms(offer, shown, seats),
-      price,
+      ...(choice?.by === 'line' ? { seller: choice.line.sellerName } : {}),
+      price: price && {
+        amount: price.amount,
+        currency: price.currency,
+        interval: price.interval,
+        tax: price.tax,
+      },
       seats,
-      total: price && price.amount * seats,
+      total: price && !price.rounded ? price.amount * seats : null,
       ...(away ? { priceUnknown: true as const } : {}),
       ...(withoutCode !== undefined && (!offer || offer.id === withoutCode?.id)
         ? { codeUnused: true as const }
@@ -537,16 +585,13 @@ export const signup = {
     if ('refused' in sold) throw errors.VALIDATION({ data: { issues: [sold.refused] } });
     const { planKey, offer } = sold;
     const pays = !offer || offer.cardRequired;
-    let priced: boolean;
-    if (input.seen) {
-      const now = await priceNow(planKey, pays);
-      if (!stillHolds(input.seen, offer, now)) {
-        throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
-      }
-      priced = now.price !== null;
-    } else {
-      priced = !pays || !!(await priceObjectOf(stripeClient(), planKey, { fresh: true }));
+    // Read once: what is compared with `seen` is what is stored below. A trial without a card that sends
+    // nothing it saw needs nothing of the payment service.
+    const now = input.seen || pays ? await priceNow(planKey, pays) : await saleUnasked(planKey);
+    if (input.seen && !stillHolds(input.seen, offer, { away: false, ...now })) {
+      throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
     }
+    const priced = input.seen ? now.price !== null : now.choice !== null;
     if (pays && !priced) {
       throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: 'no_price' }] } });
     }
@@ -567,6 +612,11 @@ export const signup = {
       const issue = error instanceof PlatformApiError ? PLATFORM_ISSUES[error.code] : undefined;
       if (issue) throw errors.VALIDATION({ data: { issues: [issue] } });
       throw error;
+    }
+    // Before anything that lasts or reaches anybody: a signup refused here was mailed no code and has no
+    // payment page, so it can never go on.
+    if (!(await keepPrice(platform, { id: created.id, planKey }, now, input.seen !== undefined))) {
+      throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
     }
     await platform.funnel_track(created.id, null, 'signup_started');
     const trial = offer && (await storeOffer(platform, created.id, offer));
