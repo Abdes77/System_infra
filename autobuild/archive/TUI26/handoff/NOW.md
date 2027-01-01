@@ -1,5 +1,7 @@
 # TUI26 is closed (1 January 2027)
 
+It is in main: pull requests 376, 382, 346 and 389 (13f5841fd8, GitHub run 53163040373, every job green).
+
 All 18 steps are built, reviewed and through their gates. A cancelled workspace stays open until its last paid day, is then shut, its data is kept at least 90 days, and then it can be deleted. Nothing is online; `lifecycle.auto_delete` is off for everybody and stays off.
 
 ## At the release
