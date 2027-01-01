@@ -7,7 +7,8 @@
 // against the newest day's value of its metric (`records` and `storage_bytes` are written by the
 // daily sweep and by the job `limits.measure`), one of period `month` against the sum of the UTC
 // month (`ai_tokens`). A quota without a value is no quota. `checkQuota` refuses in `enforce` mode
-// and only counts `over.<key>` in `observe` mode (`mode.ts`). The one exception is
+// and for a tenant with `limits.enforce_quotas` 1 (`amountsHold`), and only counts `over.<key>`
+// otherwise (`observe`, `mode.ts`). The one exception is
 // `ai.tokens_month` of a tenant whose use above it is billed (`QuotaContext.billedBeyond`): neither
 // refused nor counted. This file imports nothing of `billing/`: the portal may load it.
 import { ERRORS } from '@erp/api-contract';
@@ -277,6 +278,12 @@ export interface QuotaContext {
    * `quota-count`).
    */
   count?: ((atMost: number) => Promise<number>) | undefined;
+  /**
+   * Whether the call only repeats a create that was carried out (`commandRan` of
+   * `limits/record-count.ts`), which adds nothing. Asked only for `records.count`, once its limit is
+   * reached and refuses; without it the quota refuses.
+   */
+  repeats?: (() => Promise<boolean>) | undefined;
 }
 
 /** The largest limit of records that is held against the number of the moment. */
@@ -331,9 +338,11 @@ export async function ceilingRefusal(
  * answers the refusal. An unknown key throws: a site naming a quota nobody defined is a bug.
  * A limit of `records.count` that refuses and is at most `EXACT_RECORDS_MAX` is held against the
  * records there are now (`ctx.count`, never further than the limit plus one), not against the last
- * measure; a count that fails fails the call. The number is of the moment it is read: of calls that
- * run at the same time each counts before the others have saved, so together they can pass the limit
- * by at most one less than there are.
+ * measure; a count that fails fails the call. A create that was carried out before (`ctx.repeats`)
+ * is not refused. The number is of the moment it is read: calls that run at the same time do not see
+ * what the others are adding, so single creates may end above the limit by at most one less than
+ * there are, and the next one is refused. The job of an import asks again at each record
+ * (`limits/record-room.ts`).
  */
 export async function quotaRefusal(
   ctx: QuotaContext,
@@ -353,6 +362,7 @@ export async function quotaRefusal(
     : usedOf(await (ctx.cache ?? processCache).usageNow(ctx.tenantId), quota);
   if (used + add - 1 < limit) return null;
   if (key === AI_TOKENS_MONTH.key && (await ctx.billedBeyond?.())) return null;
+  if (key === RECORDS_COUNT.key && amountsHold(ctx.limits) && (await ctx.repeats?.())) return null;
   return reached(ctx, { key, used, limit });
 }
 

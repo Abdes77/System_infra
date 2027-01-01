@@ -210,7 +210,8 @@ async function finish(input: BookSlotInput, hold: HoldRow): Promise<RecordRow> {
   const typeId = input.bindings.schedule_booking.typeId;
   let record: RecordRow;
   try {
-    await askForRecords(input.db.tenantId);
+    // A command whose record was saved before its hold was confirmed is finished, not refused.
+    await askForRecords(input.db.tenantId, input.commandId);
     record = await input.store.create(typeId, {
       id: hold.bookingId,
       values: bookingValues(input, hold.startsAt, hold.endsAt),

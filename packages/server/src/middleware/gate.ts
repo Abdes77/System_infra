@@ -17,7 +17,7 @@ import type { ProcedureMeta } from '@erp/api-contract';
 import { billedBeyondOf } from '../billing/beyond.ts';
 import { grantHeld, holdsGrant } from '../context.ts';
 import { quotaRefusal } from '../limits/quota.ts';
-import { liveRecordsOf } from '../limits/record-count.ts';
+import { commandRan, liveRecordsOf } from '../limits/record-count.ts';
 import type { RequestContext } from './context.ts';
 import { stageRefusal } from './stage.ts';
 
@@ -32,6 +32,11 @@ export interface GateDeps {
   holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
   /** Builds the access between feature and grant; absent: `ctx` already carries it. */
   access?: ((ctx: RequestContext) => Promise<RequestContext>) | undefined;
+  /**
+   * The `commandId` of a call of `records.create`, as it was sent; given for no other procedure.
+   * Asked only once the limit of records refuses: a create that was carried out is answered again.
+   */
+  commandId?: (() => Promise<unknown>) | undefined;
 }
 
 const keysOf = (grant: string | readonly string[]): readonly string[] =>
@@ -93,6 +98,7 @@ export async function gateProcedure(
         usage: ctx.usage,
         billedBeyond: () => billedBeyondOf({ tenantId, limits, billing }),
         count: liveRecordsOf(tenantId),
+        repeats: async () => commandRan(tenantId, await deps.commandId?.()),
       },
       meta.quota,
     );

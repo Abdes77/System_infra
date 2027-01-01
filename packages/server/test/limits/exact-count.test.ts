@@ -7,6 +7,7 @@ import type { ConfigObject } from '@erp/config';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordStore, SchemaView } from '@erp/records';
 import { createRecordStore } from '@erp/records';
@@ -15,12 +16,14 @@ import { insertRawRecords, testRecordTable } from '@erp/records/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { confirmProposal, ProposalRefusal } from '../../src/ai/actions.ts';
 import { createConversation, digestOf } from '../../src/ai/conversations.ts';
+import { runAction } from '../../src/assistant/run.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox } from '../../src/inbox/binding.ts';
-import { ingestStaged } from '../../src/inbox/ingest.ts';
+import { ingestHooks, ingestStaged } from '../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { stageInbound } from '../../src/inbox/stage.ts';
+import { INBOX_SWEEP_JOB, sweepInbox } from '../../src/inbox/sweep.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { EXACT_RECORDS_MAX, quotaRefusal } from '../../src/limits/quota.ts';
 import { liveRecordsOf } from '../../src/limits/record-count.ts';
@@ -271,6 +274,70 @@ describe('at a limit of 500 the 501st record is refused', () => {
     });
   });
 
+  it('by imports that were taken before one of them was written: the last one ends and says why', async () => {
+    await fillTo(c, LIMIT - 5);
+    const csv = `name,stage\r\n${'Together,lead\r\n'.repeat(4)}`;
+    const ids: string[] = [];
+    for (let n = 0; n < 3; n++) {
+      const res = await admin().call('records.importStart', { typeId: DEAL, mode: 'create', csv });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      ids.push((res.data as { importId: string }).importId);
+    }
+    await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
+    expect(await liveOf(c)).toBe(LIMIT);
+    const ended = await ws.db.read((tx) =>
+      tx.query<{ status: string; errors: unknown }>(
+        `select status, errors from tenant.imports
+          where tenant_id = $1::uuid and id = any($2::uuid[]) order by status`,
+        [tx.tenantId, ids],
+      ),
+    );
+    expect(ended.map((e) => e.status)).toEqual(['done', 'failed', 'failed']);
+    for (const { errors } of ended.slice(1)) {
+      expect(errors).toEqual([{ row: expect.any(Number), field: null, message: 'quota_exceeded' }]);
+    }
+  });
+
+  it('but never the repeat of a create that was carried out', async () => {
+    const { key } = await keyFor(ws, ROLE_IDS.admin);
+    const ctx = await contextOf(ws, ws.members.admin, [], { limits: HOLDS });
+    const ways: Record<string, (input: object) => Promise<{ ok: boolean; data: unknown }>> = {
+      member: async (input) => {
+        const res = await admin().call('records.create', input);
+        return { ok: res.status === 200, data: res.data };
+      },
+      key: async (input) => {
+        const res = await v1(app, ws.host, key, 'records/create', input);
+        return { ok: res.status === 200, data: res.body };
+      },
+      assistant: async (input) => {
+        const res = await runAction(ctx, 'records.create', input, 'confirmed');
+        return { ok: res.ok, data: 'data' in res ? res.data : undefined };
+      },
+    };
+    for (const [name, send] of Object.entries(ways)) {
+      await fillTo(c, LIMIT - 1);
+      const input = { typeId: DEAL, values: dealOf(name), commandId: newId() };
+      const first = await send(input);
+      expect(first.ok, `${name}: ${JSON.stringify(first.data)}`).toBe(true);
+      expect(await send(input), name).toEqual(first);
+      // A command of its own is a record of its own.
+      expect((await send({ ...input, commandId: newId() })).ok, name).toBe(false);
+      expect(await liveOf(c)).toBe(LIMIT);
+    }
+    // A command that was carried out opens no other procedure.
+    const [ran] = await ws.db.read((tx) =>
+      tx.query<{ id: string }>(
+        'select command_id::text as id from tenant.command_log where tenant_id = $1::uuid limit 1',
+        [tx.tenantId],
+      ),
+    );
+    const csv = 'name,stage\r\nStarted,lead\r\n';
+    const start = { typeId: DEAL, mode: 'create', csv, commandId: ran?.id };
+    expect((await admin().call('records.importStart', start)).status).not.toBe(200);
+    expect(await liveOf(c)).toBe(LIMIT);
+  });
+
   it('by a workflow', async () => {
     const source = await c.store.create(DEAL, { values: dealOf('Source') as never });
     await holdsAtTheLimit(c, async () => {
@@ -447,6 +514,65 @@ describe('at a limit of 500 the 501st record is refused', () => {
     expect(await liveOf(c)).toBe(LIMIT);
   });
 
+  it('the sweep starts no message while there is no room, but one whose record is saved is finished', async () => {
+    const t = {
+      tenantId: ws.tenantId,
+      db: ws.db,
+      schema: c.schema,
+      bindings: (await inboxRecords(ws.tenantId)).bindings,
+    } as InboxTenant;
+    const channel = await addChannel(t, 'test');
+    /** Stages a message, leaves its event behind and answers how often a sweep started it since. */
+    const sweptEvents = async (messageId: string) => {
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_messages set updated_at = now() - interval '1 hour'
+            where tenant_id = $1::uuid and message_id = $2::uuid`,
+          [tx.tenantId, messageId],
+        ),
+      );
+      // A scheduled run: no event.
+      const { event: _, ...scheduled } = jobContext(t, messageId);
+      await sweepInbox({ ...scheduled, job: INBOX_SWEEP_JOB } as JobContext);
+      const [found] = await t.db.read((tx) =>
+        tx.query<{ n: number }>(
+          `select count(*)::int as n from tenant.outbox
+            where tenant_id = $1::uuid and topic = 'inbox.message.staged'
+              and payload->>'messageId' = $2`,
+          [tx.tenantId, messageId],
+        ),
+      );
+      return found?.n ?? 0;
+    };
+
+    // The run stops after the records of the message, which took the last room.
+    await fillTo(c, LIMIT - 3);
+    const cut = await stageInbound(t.db, channel, testMessage({ text: 'Cut off' }));
+    ingestHooks.afterStep = (step) => {
+      if (step === 3) throw new Error('cut off');
+    };
+    try {
+      await expect(ingestStaged(jobContext(t, cut.messageId))).rejects.toThrow('cut off');
+    } finally {
+      ingestHooks.afterStep = null;
+    }
+    expect(await liveOf(c)).toBe(LIMIT);
+    const waiting = await stageInbound(t.db, channel, testMessage({ text: 'Waits' }));
+
+    const waits = await sweptEvents(waiting.messageId);
+    expect(await sweptEvents(waiting.messageId)).toBe(waits);
+    const before = await sweptEvents(cut.messageId);
+    expect(await sweptEvents(cut.messageId)).toBe(before + 1);
+    await ingestStaged(jobContext(t, cut.messageId));
+    expect(await messageRow(t, cut.messageId)).toMatchObject({ state: 'stored' });
+    expect(await liveOf(c)).toBe(LIMIT);
+
+    await fillTo(c, LIMIT - 3);
+    expect(await sweptEvents(waiting.messageId)).toBe(waits + 1);
+    await ingestStaged(jobContext(t, waiting.messageId));
+    expect(await messageRow(t, waiting.messageId)).toMatchObject({ state: 'stored' });
+  });
+
   it('by a booking: by a member, and by a Calendly delivery', async () => {
     const bindings = await bindSchedule(ws.db, actor, c.schema);
     const t: ScheduleTenant = { tenantId: ws.tenantId, db: ws.db, schema: c.schema, bindings };
@@ -484,6 +610,36 @@ describe('at a limit of 500 the 501st record is refused', () => {
       expect(again?.id === slot.id).toBe(!made);
       return made;
     });
+
+    // A booking that stopped after its record, which took the last room: the same command finishes it.
+    await fillTo(c, LIMIT - 1);
+    const from = new Date('2031-03-10T05:00:00Z');
+    const [slot] = await scheduleSlots({ ...given, from, days: 1 });
+    if (!slot) throw new Error('no slot is free');
+    const input = {
+      ...given,
+      db: ws.db,
+      actor,
+      slotId: slot.id,
+      customer: { name: 'Ada Lovelace', email: 'ada@example.test' },
+      title: 'Intro call',
+      commandId: newId(),
+      source: 'manual' as const,
+    };
+    const stops: RecordStore = {
+      ...store,
+      create: async (...args) => {
+        await store.create(...args);
+        throw new Error('cut off');
+      },
+    };
+    await expect(bookSlot({ ...input, store: stops })).rejects.toThrow('cut off');
+    expect(await liveOf(c)).toBe(LIMIT);
+    const made = await bookSlot(input);
+    expect((await holdsOf(ws.tenantId)).find((h) => h.booking_id === made.id)?.state).toBe(
+      'confirmed',
+    );
+    expect(await liveOf(c)).toBe(LIMIT);
 
     let hour = 10;
     await holdsAtTheLimit(c, async () => {

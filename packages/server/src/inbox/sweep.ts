@@ -298,8 +298,9 @@ async function lostDrafts(
 /**
  * The staged slice: none while the tenant's offer leaves out a kind of record a message becomes
  * (`InboxRecords.offered`), or while its limit of records has no room for all a message may become
- * (a lead, a conversation, the message). The ingest would leave such a row as it is, so an event every five
- * minutes would change nothing for ever; the first sweep after the tenant has the kinds starts it.
+ * (a lead, a conversation, the message); then only the messages that have their record already. The
+ * ingest would leave the others as they are, so an event every five minutes would change nothing for
+ * ever; the first sweep after the tenant has the kinds, or the room, starts them.
  * Without a usable binding the slice is as it was: the ingest's failure says so.
  */
 async function stagedSlice(
@@ -309,12 +310,17 @@ async function stagedSlice(
   const found = await candidates(ctx.db, 'staged');
   if (found.rows.length === 0) return found;
   try {
-    const { offered } = await inboxRecords(ctx.tenantId, {
+    const { store, bindings, offered } = await inboxRecords(ctx.tenantId, {
       requestId: ctx.idempotencyKey,
       ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
     });
-    const takes = offered && (await roomForRecords(ctx.tenantId, INBOX_TYPE_KEYS.length));
-    return takes ? found : { rows: [], more: false };
+    if (!offered) return { rows: [], more: false };
+    if (await roomForRecords(ctx.tenantId, INBOX_TYPE_KEYS.length)) return found;
+    // A message whose record was saved before its run was cut off needs no room.
+    const ids = found.rows.map((row) => row.messageId);
+    const saved = await store.getMany(bindings.inbox_message.typeId, ids);
+    const savedIds = new Set(saved.map((record) => record.id));
+    return { rows: found.rows.filter((row) => savedIds.has(row.messageId)), more: false };
   } catch (error) {
     if (error instanceof InboxBindingError) return found;
     throw error;

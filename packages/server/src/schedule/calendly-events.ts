@@ -43,7 +43,7 @@ import { newId } from '@erp/db/id';
 import type { RecordStore, ValuesPatch } from '@erp/records';
 import { plainLine } from '@erp/scheduling';
 import { z } from 'zod';
-import { askForRecords, roomForRecords } from '../limits/record-room.ts';
+import { askForRecords, needRecordRoom } from '../limits/record-room.ts';
 import { verifyWebhookSignature } from '../workflows/hook-signature.ts';
 import type { ScheduleBindings } from './binding.ts';
 import { cancelBooking } from './book.ts';
@@ -245,7 +245,7 @@ async function writeRecord(
   const typeId = scope.bindings.schedule_booking.typeId;
   scope.guard.check = liveHold(hold.bookingId);
   try {
-    await askForRecords(scope.db.tenantId);
+    await askForRecords(scope.db.tenantId, hold.commandId);
     await scope.store.create(typeId, {
       id: hold.bookingId,
       values: bookingValues(scope.bindings, invitee, hold),
@@ -409,7 +409,7 @@ async function created(scope: Scope, invitee: CalendlyInvitee): Promise<Calendly
   // day, so a tenant that has them by then gets the booking.
   if (!scope.offered) throw new ForbiddenError();
   // No room for another record: the same. `writeRecord` asks again, and counts.
-  if (!(await roomForRecords(scope.db.tenantId))) await askForRecords(scope.db.tenantId);
+  await needRecordRoom(scope.db.tenantId);
 
   const typeId = scope.bindings.schedule_booking.typeId;
   const hold: HoldRow = {

@@ -58,8 +58,9 @@ import {
   type TenantWriteTx,
 } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
-import { type FieldDef, type Literal, QueryLimitError } from '@erp/records';
+import { type FieldDef, type Literal, QueryLimitError, type RecordStore } from '@erp/records';
 import { BULK_BATCH_ROWS, SLICE_MS } from '../limits/bulk.ts';
+import { isRecordsFull, needImportRoom } from '../limits/record-room.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import {
   type DryRow,
@@ -400,7 +401,16 @@ async function runSlice(
     await endFailed(ctx, row, [{ row: 0, field: null, message: 'no_access' }], 0);
     return;
   }
-  const { access, store } = importer;
+  const { access } = importer;
+  // A record is created only while there is room for it (`limits/record-room.ts`): the start asked
+  // for all rows at once, and other records came since.
+  const store: RecordStore = {
+    ...importer.store,
+    create: async (typeId, input) => {
+      await needImportRoom(ctx.tenantId);
+      return importer.store.create(typeId, input);
+    },
+  };
   const type = access.schema.types.find((t) => t.id === row.type_id);
   if (!type) {
     await endFailed(ctx, row, [{ row: 1, field: null, message: 'not_found' }], 1);
@@ -533,6 +543,13 @@ async function runSlice(
           return { again: { afterSeconds: RECORDS_IMPORT_PAUSE_SECONDS } };
         }
         const reason = { row: 1, field: null, message: 'match_unavailable' };
+        await endFailed(ctx, row, [reason, ...found], failed + 1);
+        return;
+      }
+      // No room for another record: this row and those after it are not written, and the import says
+      // why. The rows written before stay.
+      if (isRecordsFull(error)) {
+        const reason = { row: rowNumber, field: null, message: 'quota_exceeded' };
         await endFailed(ctx, row, [reason, ...found], failed + 1);
         return;
       }

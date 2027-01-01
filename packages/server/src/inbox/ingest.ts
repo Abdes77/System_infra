@@ -234,8 +234,10 @@ async function ingestOnce(
   // The offer has no conversations, messages or leads: the row stays `staged`, nothing is written
   // and nothing is tried again until it has them (`sweep.ts` then starts this job).
   if (!offered) return;
-  // No room for another record: the same, until there is (`sweep.ts`).
-  if (!(await roomForRecords(ctx.tenantId))) return;
+  // No room for another record: the same, until there is (`sweep.ts`). A message whose record was
+  // saved before its run was cut off needs none and is finished.
+  const saved = await store.get(bindings.inbox_message.typeId, messageId);
+  if (!saved && !(await roomForRecords(ctx.tenantId))) return;
   // A new identity's name from the provider, before step 2 and with no transaction open.
   const message = await withProfileName(ctx, channel, parsed.data);
   const keys = normalizeLeadKeys(channel.kind, provenKeys(channel.kind, message));
@@ -914,7 +916,7 @@ async function createOnce(
   gone?: RecordGone,
 ): Promise<void> {
   try {
-    await askForRecords(tenantId);
+    await askForRecords(tenantId, input.commandId);
     await store.create(typeId, { ...input, values: input.values as ValuesPatch });
   } catch (error) {
     if (await store.get(typeId, input.id)) return;

@@ -42,6 +42,7 @@ import { inboxRecords } from '../../../src/inbox/records.ts';
 import { sendHooks } from '../../../src/inbox/send/job.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { SWEEP_BATCH, sweepInbox } from '../../../src/inbox/sweep.ts';
+import { setRecordRoomLimits } from '../../../src/limits/record-room.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import {
   addChannel,
@@ -587,6 +588,29 @@ describe('inbox.reply: the gates', () => {
     await run(w.t, conversationId);
     expect(await turnsOf(w.t, conversationId)).toHaveLength(turns.length);
     expect(model.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe('inbox.reply: no room for another record', () => {
+  it('hands over once and at once, without a model call', async () => {
+    const w = await world({ settings: OPEN });
+    const model = scripted([textStep(REPLY)]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'Hello?' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await threadOf(w.t, conversationId)).toMatchObject({
+      paused_until: 'infinity',
+      reason: 'ai',
+    });
+    expect(await eventCount(w.t, 'inbox.ai.handed_over', 'conversationId', conversationId)).toBe(1);
   });
 });
 

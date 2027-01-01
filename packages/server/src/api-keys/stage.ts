@@ -29,7 +29,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { over } from '../limits/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
-import { liveRecordsOf } from '../limits/record-count.ts';
+import { commandRan, liveRecordsOf } from '../limits/record-count.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { busySeconds } from '../middleware/busy.ts';
 import { clientIp } from '../middleware/client-ip.ts';
@@ -134,6 +134,15 @@ function procedureOf(request: Request): ProcedureMeta | undefined {
   const { pathname } = new URL(request.url);
   if (request.method !== 'POST' || !pathname.startsWith(`${PREFIX}/`)) return undefined;
   return METAS.get(pathname.slice(PREFIX.length + 1));
+}
+
+/** The `commandId` in the JSON body of a request, of which the handler still reads its own copy. */
+async function sentCommandId(request: Request): Promise<unknown> {
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => null);
+  return (body as { commandId?: unknown } | null)?.commandId;
 }
 
 /** The request's headers for a handler, without the cookie and any that holds the credential. */
@@ -268,8 +277,11 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     if (context === 'role_gone') return fail(c, 'FORBIDDEN');
 
     if (meta.quota !== undefined) {
+      const repeats = async () =>
+        new URL(request.url).pathname === `${PREFIX}/records/create` &&
+        commandRan(tenant.id, await sentCommandId(request));
       const exceeded = await quotaRefusal(
-        { ...quota, count: liveRecordsOf(tenant.id) },
+        { ...quota, count: liveRecordsOf(tenant.id), repeats },
         meta.quota,
       );
       if (exceeded) return fail(c, 'QUOTA_EXCEEDED', exceeded);

@@ -826,6 +826,7 @@
           "not_found": "This list no longer exists.",
           "forbidden": "You may no longer import into this list.",
           "match_unavailable": "On a list of this size, records cannot be found by the match field.",
+          "quota_exceeded": "The workspace has no room for more records. The rows before this stay.",
           "rows_missing": "The remaining rows of the file are no longer stored. Import them again.",
           "match_unusable": "The match field cannot be used.",
           "match_not_indexed": "Records cannot be found by the match field, because it is not indexed.",

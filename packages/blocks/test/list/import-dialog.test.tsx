@@ -669,6 +669,7 @@ describe('import dialog: a job', () => {
     ['not_found', 0, null, 'This list no longer exists.'],
     ['forbidden', 1, null, 'You may no longer import into this list.'],
     ['match_unavailable', 1, null, 'records cannot be found by the match field'],
+    ['quota_exceeded', 702, null, 'The workspace has no room for more records.'],
     ['rows_missing', 702, null, 'The remaining rows of the file are no longer stored.'],
     ['match_unusable', 1, null, 'The match field cannot be used.'],
     ['match_not_indexed', 1, null, 'because it is not indexed'],

@@ -30,6 +30,25 @@ async function publishedTypes(tenantId: string): Promise<SchemaView> {
   return schema;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Whether a command of this id was carried out in the company (`tenant.command_log`). A create that
+ * is sent again with it writes nothing: the store answers what it made, or refuses the id
+ * (records.md §6.14). Anything that is no id of a command was not.
+ */
+export async function commandRan(tenantId: string, commandId: unknown): Promise<boolean> {
+  if (typeof commandId !== 'string' || !UUID.test(commandId)) return false;
+  const rows = await getTenantDb(tenantId).read((tx) =>
+    tx.query(
+      `select 1 from tenant.command_log
+        where tenant_id = $1::uuid and command_id = $2::uuid limit 1`,
+      [tx.tenantId, commandId],
+    ),
+  );
+  return rows.length > 0;
+}
+
 /** The company's live records now, counted no further than `atMost`; a count that fails throws. */
 export const liveRecordsOf =
   (tenantId: string) =>

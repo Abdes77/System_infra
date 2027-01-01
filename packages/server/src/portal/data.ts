@@ -22,7 +22,7 @@ import {
 import { ORPCError } from '@orpc/server';
 import { heldFileDownload, heldFiles } from '../files/held.ts';
 import { quotaRefusal } from '../limits/quota.ts';
-import { liveRecordsOf } from '../limits/record-count.ts';
+import { commandRan, liveRecordsOf } from '../limits/record-count.ts';
 import { mapped } from '../store-errors.ts';
 import { PortalSessionEnded } from './access.ts';
 import type { PortalContext, PortalUserInfo } from './context.ts';
@@ -105,9 +105,18 @@ export async function recordLabel(
  * company keeps is nothing an outsider learns. The contract's data of the code is those numbers,
  * so the error has a status and a message only.
  */
-async function withinRecordQuota({ tenant, limits, usage }: PortalContext): Promise<void> {
+async function withinRecordQuota(
+  { tenant, limits, usage }: PortalContext,
+  commandId: string | undefined,
+): Promise<void> {
   const refused = await quotaRefusal(
-    { tenantId: tenant.id, limits, usage, count: liveRecordsOf(tenant.id) },
+    {
+      tenantId: tenant.id,
+      limits,
+      usage,
+      count: liveRecordsOf(tenant.id),
+      repeats: () => commandRan(tenant.id, commandId),
+    },
     'records.count',
   );
   if (refused === null) return;
@@ -174,7 +183,7 @@ export const portalData = {
         // The right before the quota: who may not create is told so, never that a limit is reached.
         if (!(await user.store.allows(typeId, 'create'))) throw new ForbiddenError();
         await onlyReadableReferences(user, typeId, rest.values);
-        await withinRecordQuota(user);
+        await withinRecordQuota(user, rest.commandId);
         return user.store.create(typeId, rest);
       }),
     ),
