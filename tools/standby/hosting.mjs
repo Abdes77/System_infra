@@ -79,17 +79,40 @@ const OPS_ROLE = 'erp_ops';
 const NOT_PLAIN = Object.freeze([...FENCE_ALLOWED, OPS_ROLE]);
 const NOT_PLAIN_URL = new RegExp(`://(${NOT_PLAIN.join('|')})[:@]`, 'i');
 
-/**
- * Every name `value` could connect as: the name as the driver reads it (percent-decoded), and each
- * `user` of the query, which the driver sends instead. Empty for what is no URL or does not decode.
- */
-function namesOf(value) {
+/** `name` percent-decoded, or as it is written where it does not decode, as the driver does. */
+function decoded(name) {
   try {
-    const parsed = new URL(value);
-    return [decodeURIComponent(parsed.username), ...parsed.searchParams.getAll('user')];
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
+/** The name and each `user` of the query of a text `new URL` reads; empty for any other text. */
+function namesOfUrl(value) {
+  try {
+    const { username, searchParams } = new URL(value);
+    return [decoded(username), ...searchParams.getAll('user')];
   } catch {
     return [];
   }
+}
+
+/**
+ * Every name `value` could connect as: the name, and each `user` of the query, which the driver sends
+ * instead. Read as a URL and, beside it, as the driver cuts the text itself (`parseUrl` of postgres):
+ * it also takes what `new URL` refuses, such as several hosts with their ports or a `#` in the password.
+ */
+function namesOf(value) {
+  const at = value.indexOf('://');
+  if (at < 0) return [];
+  const [, authority, rest] = /^([^/?]*)(.*)$/s.exec(value.slice(at + 3));
+  const userinfo = authority.slice(0, Math.max(0, authority.lastIndexOf('@')));
+  return [
+    decoded(userinfo.split(':')[0]),
+    ...namesOfUrl(`postgres://x${rest}`).slice(1),
+    ...namesOfUrl(value),
+  ];
 }
 
 /** The role of NOT_PLAIN that `value` connects as, or undefined; the text as it is written counts too. */
@@ -104,7 +127,7 @@ function connectsAsOps(value) {
   const names = namesOf(value);
   return (
     /^postgres(ql)?:\/\//i.test(value) &&
-    names.length > 0 &&
+    namesOfUrl(value).length > 0 &&
     names.every((name) => name === OPS_ROLE)
   );
 }

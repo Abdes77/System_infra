@@ -13,8 +13,9 @@
 // With STANDBY_URLS set and no `--target`, both commands read the standby of each pair too (track T12H,
 // T12HS15c): a line `<target> <id> standby: A`, the findings of `--check` under the same name, and one
 // line for each pair whose sides differ, with the way out. `--check` exits 1 on such a pair: a switch
-// to that standby would change which role holds the rights. A standby that could not be read is a line
-// with the code of the error alone, and either command exits 1.
+// to that standby would change which role holds the rights. A side that could not be read, the
+// primary too, is a line with the code of the error alone: the other side is told, and either command
+// exits 1.
 // Exits 1 with the reason on a bad command line or an error of a database.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -196,6 +197,24 @@ function pairsOf(target, env) {
   return target === undefined && named ? loadStandbyConfig(env).pairs : [];
 }
 
+/**
+ * The states of the primaries `tenantUrls`, each asked by itself: `{ states, unread }`, `unread` the
+ * ids that could not be read. One that is gone hides no other, its own standby least of all.
+ */
+async function primaryStates(name, tenantUrls) {
+  const states = [];
+  const unread = new Set();
+  for (const [id, url] of Object.entries(tenantUrls)) {
+    try {
+      states.push(...(await reachStates(name, { [id]: url })));
+    } catch (e) {
+      states.push({ line: `${name} ${id}: not read (${codeOf(e)})`, state: null });
+      unread.add(id);
+    }
+  }
+  return { states, unread };
+}
+
 /** The standbys of `pairs`: their lines, those of `--check` with `check`; the exit code. */
 async function standbyLines(name, pairs, { check, out }) {
   let code = 0;
@@ -245,7 +264,10 @@ export async function main(argv, io = {}, env = process.env) {
     const { platformUrl, tenantUrls } = loadDbEnv('migrator', commandEnv(target, env));
     const name = targetName(target, env);
     const pairs = pairsOf(target, env);
-    const states = await reachStates(name, tenantUrls);
+    const { states, unread } =
+      pairs.length > 0
+        ? await primaryStates(name, tenantUrls)
+        : { states: await reachStates(name, tenantUrls), unread: new Set() };
     for (const { line } of states) out(line);
     const check = command === 'check';
     const standbyCode = pairs.length > 0 ? await standbyLines(name, pairs, { check, out }) : 0;
@@ -257,10 +279,10 @@ export async function main(argv, io = {}, env = process.env) {
       unlike = true;
       out(`${name} ${pair.id}: ${problem}`);
     }
-    if (!check) return standbyCode;
+    if (!check) return unread.size > 0 ? 1 : standbyCode;
 
     let code = standbyCode === 0 && !unlike && states.every(({ state }) => state === 'B') ? 0 : 1;
-    const places = Object.entries(tenantUrls);
+    const places = Object.entries(tenantUrls).filter(([id]) => !unread.has(id));
     if (!Object.values(tenantUrls).includes(platformUrl)) places.push(['platform', platformUrl]);
     for (const [id, url] of places) {
       const sql = connect(url);
@@ -272,6 +294,10 @@ export async function main(argv, io = {}, env = process.env) {
         if (id !== 'platform') {
           for (const line of await namedSinceLines(sql)) out(`${name} ${id}: ${line}`);
         }
+      } catch (e) {
+        if (pairs.length === 0) throw e;
+        out(`${name} ${id}: not read (${codeOf(e)})`);
+        code = 1;
       } finally {
         await sql.end({ timeout: 5 });
       }

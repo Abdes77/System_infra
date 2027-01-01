@@ -149,6 +149,14 @@ describe('a pair whose sides differ', () => {
           err: [],
         });
       }
+      // So is a primary that is gone: what an operator asks then is the state of its standby.
+      const lost = 'postgres://erp_migrator:x@127.0.0.1:1/erp';
+      const old = { MIGRATOR_PLATFORM_DATABASE_URL: lost, MIGRATOR_TENANT_DATABASE_URL: lost };
+      const told = ['env main: not read (ECONNREFUSED)', 'env main standby: A'];
+      expect(await reach(p, ['--state'], old)).toEqual({ code: 1, out: told, err: [] });
+      const checked = await reach(p, ['--check'], old);
+      expect(checked).toMatchObject({ code: 1, err: [] });
+      expect(checked.out.slice(0, 2)).toEqual(told);
 
       // The standby alone in B, and a side without a record.
       await bring(p, 'a', 'A');

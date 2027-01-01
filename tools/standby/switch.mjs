@@ -1188,6 +1188,12 @@ export function reportOf(state) {
     }
     const reach = preflightStage?.result?.[name]?.reach;
     if (reach) lines.push(`  Before this switch ${reach}.`);
+    const problems = preflightStage?.result?.[name]?.openProblems;
+    if (problems?.length > 0) {
+      lines.push(
+        `  The preflight found this of the roles at the standby of "${name}", which serves now: ${problems.join('; ')}. Repair what still holds.`,
+      );
+    }
   }
   const hosting = state.stages.find((s) => s.id === 'hosting');
   for (const [target, r] of Object.entries(hosting?.result ?? {})) {

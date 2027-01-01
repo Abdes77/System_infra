@@ -1102,6 +1102,10 @@ describe('the addresses of erp_ops (opsVariables of admin)', () => {
         newUrl('erp%5Fops', 'st'),
         `${newUrl('erp_admin', 'st')}?user=erp_ops`,
         `${newUrl('erp_admin', 'st')}?user=erp_admin&user=erp_ops`,
+        // What `new URL` refuses and the driver takes: several hosts with their ports, a `#`.
+        `postgres://erp%5Fops:${NEW_PW}@one.example.test:5432,two.example.test:5432/st`,
+        `postgres://erp_admin:${NEW_PW}@one.example.test:5432,two.example.test:5432/st?user=erp_ops`,
+        `postgres://erp%5Fops:${NEW_PW}#x@one.example.test/st`,
       ]) {
         for (const ops of [values, { SWITCH_ADMIN_OPS: 'none' }]) {
           expect(refusal(envOps({ ...ops, [at]: value })), value).toContain(
