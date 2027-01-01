@@ -54,6 +54,7 @@ import {
   tooLarge,
 } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
+import { cookieNamesStage } from './middleware/host-cookie.ts';
 import {
   hostingRefusal,
   hostingRefusalResponse,
@@ -226,6 +227,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // One tenant-state reader for the staff gate and the oRPC stage, so one clock moves both.
   const runtime = paymentAwareReader(deps.now);
 
+  // 0. cookies whose name only looks like one of ours (middleware/host-cookie.ts).
+  app.use('/api/*', cookieNamesStage(['__Secure-erp.session_token']));
   // 1. request id and error mapping.
   app.use('/api/*', requestIdStage());
   // The public API answers plain JSON, also what the stages below refuse.

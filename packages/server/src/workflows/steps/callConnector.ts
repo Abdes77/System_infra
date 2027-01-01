@@ -11,12 +11,15 @@
 //   3. With no transaction open, `callConnector` (`src/connectors/call.ts`) as the principal's
 //      actor, `source: 'workflow'`, the run and step run ids, and the step run id as the
 //      idempotency key: a job repeated after a crash between the call and its commit sends the
-//      same key, so the outside system can tell the second call from a new one.
+//      same key, so the outside system can tell the second call from a new one. A step that a person
+//      retried sends the key of the try whose call may have arrived (`callKey`), and makes none when it is
+//      known to have arrived and nothing uses the answer (`callTaken`). Once the step's time
+//      is over no call goes out (`signal`).
 //   4. The outcome: `ok` → done with `output: { status, …declared }`, the same under
 //      `vars[saveAs]`, and the reserved call kept in the step's commit (`settleUsage` with 1); a
 //      transient failure (a timeout, a 5xx or 429) is thrown, so the job is retried with the same
-//      key and the same reservation; any other failure fails `connector_refused` with the call's
-//      code as the detail (a code, never a value), and its commit gives the reserved call back. What the call returns holds no secret: the gate cleans what it injected, and
+//      key and the same reservation; any other failure fails `connector_refused` (`repeat_refused` when
+//      the other system refused the key of an earlier try) with the call's code as the detail (a code, never a value), and its commit gives the reserved call back. What the call returns holds no secret: the gate cleans what it injected, and
 //      `callConnector` what the connector names (`cleanSecrets`).
 import { commitChange, type Json, type JsonObject } from '@erp/db';
 import type { FValue } from '@erp/formula';
@@ -29,6 +32,7 @@ import { STEP_RUN_OPEN } from '../runs.ts';
 import { lockUsage, monthUsage, reserveUsage, settleUsage } from '../usage.ts';
 import type { StepContext, StepOutcome } from './index.ts';
 import { defineStepRunner } from './registry.ts';
+import { callKey, callTaken } from './tries.ts';
 
 type CallConnectorStep = Extract<Step, { type: 'callConnector' }>;
 type InputMember = CallConnectorStep['input'][string];
@@ -121,12 +125,17 @@ function reserveCall(ctx: StepContext, limit: number): Promise<Reservation> {
 
 defineStepRunner('callConnector', async (ctx): Promise<StepOutcome> => {
   const step = ctx.step as CallConnectorStep;
+  const taken = callTaken(ctx);
+  if (taken !== null && step.saveAs === undefined)
+    return { kind: 'done', output: { status: taken } };
   const input = await inputOf(ctx, step);
+  ctx.job.signal.throwIfAborted();
   const reservation = await reserveCall(ctx, workflowLimitsOf(ctx.limits).callsPerMonth);
   if (reservation === 'limit') return { kind: 'fail', code: 'limit_calls' };
   // Closed meanwhile (a cancel): nothing is called, and `advanceRun` records nothing.
   if (reservation === 'closed') return { kind: 'done' };
 
+  const idempotencyKey = callKey(ctx);
   const result = await callConnector(ctx.job.db, ctx.principal.actor, {
     connectionId: step.connectionId,
     operation: step.operation,
@@ -135,14 +144,17 @@ defineStepRunner('callConnector', async (ctx): Promise<StepOutcome> => {
     source: 'workflow',
     runId: ctx.run.id,
     stepRunId: ctx.stepRun.id,
-    idempotencyKey: ctx.stepRun.id,
+    idempotencyKey,
+    signal: ctx.job.signal,
     features: ctx.features,
   });
   if (!result.ok) {
     if (result.transient) throw new ConnectorCallTransientError(result.code);
+    // Its answer to the key of an earlier try; a connection that is off is no answer of theirs.
+    const repeat = idempotencyKey !== ctx.stepRun.id && result.status !== undefined;
     return {
       kind: 'fail',
-      code: 'connector_refused',
+      code: repeat ? 'repeat_refused' : 'connector_refused',
       detail: result.code,
       // The call was refused: the reserved call is given back.
       inCommit: (tx) => settleUsage(tx, ctx.stepRun.id, 'calls', 0),
