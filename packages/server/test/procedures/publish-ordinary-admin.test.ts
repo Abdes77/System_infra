@@ -202,4 +202,19 @@ describe('the administrator of a company on the CRM template', () => {
       expect(await judged(with_(before), with_(after(over)), reader.id)).not.toEqual([]);
     }
   });
+
+  it('changes a role whose rules depend on where its holder is', async () => {
+    const [unit, team] = [newId(), newId()];
+    const root = { op: 'in', left: { field: unit }, right: [{ var: 'user.orgUnits' }] };
+    const ofMyUnits = { allow: true, when: { v: 1, root } };
+    const own = (rules: object) =>
+      stackOf(objects, [
+        field(unit, 'x_unit', { typeId: DEAL, type: 'orgUnit', orgUnitDefault: 'creator' }),
+        role(team, 'x_team', { rules: { [DEAL]: rules } }),
+      ]);
+    const before = own({ read: ofMyUnits });
+    for (const rules of [{}, { read: { allow: true } }, { read: ofMyUnits, update: ofMyUnits }]) {
+      await passes(before, own(rules));
+    }
+  });
 });
