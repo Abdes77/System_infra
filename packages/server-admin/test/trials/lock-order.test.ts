@@ -348,6 +348,28 @@ describe('staff, payment events and the AI meter on one tenant', () => {
       { timeout: 4_000, interval: 20 },
     );
 
+  /**
+   * The process that waits for the holder of the tenant's row, first in line: it alone holds the
+   * lock of the row's place, and those behind it wait for that lock in the order they came.
+   */
+  const firstInLine = (tenantId: string): Promise<number> =>
+    vi.waitFor(
+      async () => {
+        const rows = await sql<{ pid: number }>(
+          `select l.pid from pg_locks l, platform.tenants t
+            where t.id = $1::uuid and l.granted and l.locktype = 'tuple'
+              and l.relation = 'platform.tenants'::regclass
+              and l.database = (select oid from pg_database where datname = current_database())
+              and format('(%s,%s)', l.page, l.tuple) = t.ctid::text
+              and cardinality(pg_blocking_pids(l.pid)) > 0`,
+          [tenantId],
+        );
+        expect(rows, 'one waits for the holder of the tenant').toHaveLength(1);
+        return rows[0]?.pid as number;
+      },
+      { timeout: 4_000, interval: 20 },
+    );
+
   /** A payment event. Whatever it saves, it locks the tenant first (5993), so it stands behind the staff changes. */
   const saveSubscription = (status: 'active' | 'canceled') => (tenantId: string) =>
     sql(`${tag('event', tenantId)} select platform_api.auth_subscription_save($1::jsonb)`, [
@@ -415,30 +437,30 @@ describe('staff, payment events and the AI meter on one tenant', () => {
               ).toEqual([]),
             { timeout: 4_000, interval: 20 },
           );
-          // One after the other, each once the one before it waits: the plan change stands behind
-          // the staff change, which waits for the pass, and the second staff change behind it.
-          const planning = setPlan(tenantId);
-          planning.catch(() => {});
-          const planner = await waiting('plan', tenantId);
+          // One after the other, each once the one before it waits. The plan change is the last: it
+          // writes a new version of the tenant's row, and who waits for the old one then races for
+          // the new one. An extension that lost to the subscription is refused, and rightly so.
+          const staffing = staffToo(tenantId);
+          staffing.catch(() => {});
+          const staffer = await firstInLine(tenantId);
           await vi.waitFor(
             async () =>
               expect(
                 await sql(
                   `select 1 from unnest(pg_blocking_pids($1::int)) as b(pid)
                     where $2::int = any(pg_blocking_pids(b.pid))`,
-                  [planner, pid],
+                  [staffer, pid],
                 ),
-                'the staff change waits for the pass',
+                'the first staff change waits for the pass',
               ).toHaveLength(1),
             { timeout: 4_000, interval: 20 },
           );
-          const staffing = staffToo(tenantId);
-          staffing.catch(() => {});
-          await waiterFor(planner);
-          // Behind the first staff change in the queue for the meter.
           const paying = event(tenantId);
           paying.catch(() => {});
           await waiting('event', tenantId);
+          const planning = setPlan(tenantId);
+          planning.catch(() => {});
+          await waiting('plan', tenantId);
           await vi.waitFor(
             async () => {
               // All four wait, for the pass or behind one that does (other files may wait too).
