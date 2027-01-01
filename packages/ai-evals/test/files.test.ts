@@ -174,6 +174,44 @@ describe('writeRunFiles and readRunFile', () => {
     expect(JSON.parse(JSON.stringify(result.transcripts))).toEqual(transcripts.transcripts);
   });
 
+  it('keeps the bot’s input, output and cache figures, and reads them back unchanged', async () => {
+    const reply: BotReply = {
+      text: 'Thank you, a colleague will confirm.',
+      actions: [],
+      tokens: 30,
+      usage: { input: 20, output: 10, cacheRead: 8, cacheWrite: 2 },
+    };
+    const result = await runSuite({
+      scenarios: demoScenarios().slice(0, 1),
+      bot: scriptedBot(Array.from({ length: 50 }, () => reply)),
+      customer: standInCustomerModel(),
+      judge: standInJudgeModel(),
+      rubric: GENERIC_RUBRIC,
+      mode: 'stand-in',
+      clock: fixedClock('2026-11-03T08:00:00Z', 10),
+    });
+    const [row] = result.rows;
+    const turns = (row?.usage.bot.tokens ?? 0) / 30;
+    expect(turns).toBeGreaterThan(0);
+    const sums = {
+      tokens: 30 * turns,
+      input: 20 * turns,
+      output: 10 * turns,
+      cacheRead: 8 * turns,
+      cacheWrite: 2 * turns,
+    };
+    expect(row?.usage.bot).toStrictEqual(sums);
+    expect(row?.usage.customer).not.toHaveProperty('cacheRead');
+
+    const written = await writeRunFiles(freshDir(), result, { task: 'chat', date: '2026-11-03' });
+    const file = await readRunFile(written.resultsFile);
+    expect(file.summary.usage.bot).toStrictEqual(sums);
+    expect(file.scenarios[0]?.usage.bot).toStrictEqual(sums);
+    expect(file.summary).toEqual(JSON.parse(JSON.stringify(result.summary)));
+    const transcripts = await readTranscriptsFile(written.transcriptsFile);
+    expect(transcripts.transcripts[0]?.row.usage.bot).toStrictEqual(sums);
+  });
+
   it('takes the UTC day of a date and refuses a task name that could leave the folder', async () => {
     const dir = freshDir();
     const result = await demoRun();

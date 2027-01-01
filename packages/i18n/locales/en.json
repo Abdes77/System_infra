@@ -2981,7 +2981,8 @@
       "sendFailed": "The code could not be sent. Try again.",
       "codeRefused": "That code was not accepted. Check it or ask for a new one.",
       "authenticatorRefused": "That code was not accepted. Wait for the next code and try again.",
-      "enrolFailed": "The authenticator could not be set up with that code. Try again."
+      "enrolFailed": "The authenticator could not be set up with that code. Try again.",
+      "enrolClosed": "The time to set up your authenticator is over. Ask a colleague who manages staff to open it again on the page Users, then sign in once more."
     },
     "tenantsList": {
       "search": "Search tenants",
@@ -3783,7 +3784,7 @@
       "none": "There are no staff users yet.",
       "add": "Add user",
       "addTitle": "Add a staff user",
-      "addDescription": "The person signs in with this email address and sets up an authenticator at the first sign-in. You can only give roles whose permissions you hold yourself.",
+      "addDescription": "The person signs in with this email address and sets up an authenticator at the first sign-in, within three days. You can only give roles whose permissions you hold yourself.",
       "name": "Name",
       "email": "Email",
       "role": "Role",
@@ -3796,6 +3797,8 @@
       "disabled": "Disabled",
       "enrolled": "Enrolled",
       "notEnrolled": "Not yet",
+      "enrolmentClosed": "Not set up in time",
+      "openEnrolment": "Open setup again",
       "disable": "Disable",
       "enable": "Enable",
       "save": "Add user",
@@ -3810,7 +3813,8 @@
         "unknown_role": "This role does not exist.",
         "exceeds_own_rights": "You cannot give a role, or change a person, with permissions that you do not hold yourself.",
         "last_manager": "This change would leave nobody able to manage staff.",
-        "own_account": "You cannot change your own account."
+        "own_account": "You cannot change your own account.",
+        "already_enrolled": "This person has an authenticator already."
       }
     },
     "creditsPage": {
