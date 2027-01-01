@@ -6244,6 +6244,7 @@
         "prospect": "One person"
       },
       "statusValue": {
+        "draft": "Draft",
         "active": "Active",
         "ended": "Ended",
         "expired": "Expired",
@@ -6281,7 +6282,7 @@
         "unknown_feature": "A chosen feature does not exist.",
         "unknown_offer": "Nothing was saved: this offer no longer exists.",
         "not_allowed": "Nothing was saved: this kind of offer does not take one of the values.",
-        "immutable": "Nothing was saved: the kind of an offer cannot be changed.",
+        "immutable": "Nothing was saved: of an offer that is published this cannot be changed. Make a new offer instead.",
         "code_taken": "Another offer has this code already.",
         "plan_offer_exists": "This plan already has an active offer. End that one first.",
         "days": {

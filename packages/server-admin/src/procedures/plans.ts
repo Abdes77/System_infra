@@ -27,7 +27,7 @@ const STAFF_FEATURE = 'admin.core';
  */
 const OVERRIDE_ONLY_FEATURE = 'staff';
 /** A language tag of a description: `en`, `nl`, `pt-BR`. */
-const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
+export const LANGUAGE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8}){0,3}$/;
 const NAME_MAX = 200;
 const DESCRIPTION_MAX = 2000;
 /** The range of a PostgreSQL `int`. */
