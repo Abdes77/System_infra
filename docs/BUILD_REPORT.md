@@ -10199,7 +10199,7 @@ no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
 | QU09.9 to QU09.12, QU09.25, QU09.26 | the look of `form`, `detail`, `calendar` and `list`; `copyFrom`, `showDelete`, a tab's `feature`, `createLabel`; the block `print.button` | met; a report export still reads a tab whose feature is off |
 | QU09.13 to QU09.19 | CRM pages: interactions, timeline on company, contact and deal, quotes and lines, "New quote" on a deal, calendar, template upgrade | met; the calendar entry's page is `tasks_meetings_entry` |
 | QU09.20 to QU09.22 | phone, keyboard, screen reader, right-to-left; suites of the CRM pages; rights and hostile input | met, with the known faults below |
-| QU09.23 | acceptance: suites, KPIs, pictures | readings below; the full verify is pending |
+| QU09.23 | acceptance: suites, KPIs, pictures | met but for two missed times; readings below |
 | QU09.24 | these documents | met |
 
 **KPIs** (step TUI09S18, on the tree with main `2efc83bb8f`):
@@ -10215,7 +10215,7 @@ no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
 | KU9c log a call from an open deal | three acts, shown without a reload | three acts, shown | met |
 
 **Suites.** `pnpm test:e2e`: 286 passed, 0 failed, run in three parts, not whole in one go. `pnpm test:a11y`: 80
-passed. full verify: VERIFY-PENDING
+passed. full verify: exit 0 in 5,144 s, 176,038 passed, 0 failed.
 
 **Room the browser suites have left.** `test:a11y`: 500.5 s of its 566 s. `test:e2e`: 2,431 s in three parts,
 each of which builds and starts its servers anew, where one run has 2,400 s; main's last whole run took 2,235.8 s for
