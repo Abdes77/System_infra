@@ -1939,6 +1939,9 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
@@ -2200,6 +2203,9 @@ importers:
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client
+      '@erp/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)

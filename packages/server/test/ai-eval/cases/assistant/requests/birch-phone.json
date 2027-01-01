@@ -1,0 +1,19 @@
+{
+  "id": "assistant.r-birch-phone",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "new phone for Birch 2 Industries: +4631708812",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.birch-2-industries}}",
+        "values": {
+          "{{field.company.phone}}": "+4631708812"
+        }
+      }
+    ]
+  }
+}

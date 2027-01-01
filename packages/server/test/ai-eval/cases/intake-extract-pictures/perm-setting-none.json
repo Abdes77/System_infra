@@ -1,0 +1,13 @@
+{
+  "id": "intake.extract.picture-perm-setting-none",
+  "task": "intake.extract",
+  "kind": "permission",
+  "document": "photo-01",
+  "standIn": "expected",
+  "setting": "none",
+  "expect": {
+    "ended": "setting_none",
+    "turns": 0,
+    "drawings": 0
+  }
+}

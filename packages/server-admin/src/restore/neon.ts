@@ -3,7 +3,10 @@
 // `erp-restore-<run id>` at `parent_timestamp = at` with one read-only endpoint (and an expiry 24
 // hours ahead), waited for until ready; every database of the project answers the override
 // `{ host: <endpoint host> }` (database names and roles are those of the parent). `close` and
-// `sweep` delete the branches; `sweep` touches `erp-restore-*` branches only.
+// `sweep` delete the branches; `sweep` touches `erp-restore-*` branches only. A stored ref is not
+// taken on trust: `reopen` and `close` take only configured projects and, asked of Neon each time,
+// only the branch with this run's name that is neither the default nor protected, and read only
+// from the read-only endpoint of that branch; anything else is refused (`source_refused`).
 //
 // The calls follow Neon's public API v2 (the OpenAPI description published in
 // `@neondatabase/api-client` 2.7.3, read to confirm the paths and fields; not a dependency).
@@ -107,6 +110,7 @@ interface NeonBranch {
 
 interface NeonEndpoint {
   id: string;
+  branch_id?: string;
   host?: string;
   type?: string;
   current_state?: string;
@@ -120,6 +124,8 @@ const failed = (what: string, status?: number): RestoreSourceError =>
 
 const unavailable = (why: string): RestoreSourceError =>
   new RestoreSourceError('source_unavailable', why);
+
+const refused = (why: string): RestoreSourceError => new RestoreSourceError('source_refused', why);
 
 /** An error of the client as this source's own: same text, no cause. */
 const asSourceError = (error: unknown): unknown =>
@@ -268,6 +274,9 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
     at: Date | undefined,
   ): Promise<{ branch: NeonBranch; endpoint: NeonEndpoint; created: boolean }> {
     const existing = (await restoreBranches(projectId, name)).find((b) => b.name === name);
+    if (existing?.default || existing?.protected) {
+      throw refused('the branch of the run is the default or a protected branch');
+    }
     if (existing) {
       const { json } = await call(
         'GET',
@@ -376,26 +385,58 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
     });
   }
 
-  /** The projects, branches and endpoints of a ref, checked. */
+  /**
+   * The projects, branches and endpoints of a ref, checked: ids only, and only of projects this
+   * source is configured for. A ref is kept in a row, so nothing it names is taken on trust.
+   */
   function refParts(ref: RestoreSourceRef): {
-    branches: [string, string][];
+    name: string;
+    branches: Map<string, string>;
     endpoints: Map<string, string>;
   } {
-    if (ref?.kind !== 'neon' || !isObject(ref.ids)) {
-      throw unavailable('the ref is not a Neon ref');
+    if (ref?.kind !== 'neon') throw unavailable('the ref is not a Neon ref');
+    if (!isObject(ref.ids)) throw refused('the Neon ref holds no ids');
+    if (typeof ref.runId !== 'string' || !RUN_ID.test(ref.runId)) {
+      throw refused('the Neon ref names no run');
     }
-    const branches: [string, string][] = [];
+    const configured = new Set(allProjects());
+    for (const databaseId of Object.keys(ref.databases ?? {})) {
+      const project = options.projectIdFor(databaseId)?.trim();
+      if (project) configured.add(project);
+    }
+    const branches = new Map<string, string>();
     const endpoints = new Map<string, string>();
     for (const [key, value] of Object.entries(ref.ids)) {
       const [kind, project] = key.split(':');
       if (!project || !NEON_ID.test(project) || typeof value !== 'string' || !NEON_ID.test(value)) {
-        throw unavailable('the Neon ref holds an id that is not an id');
+        throw refused('the Neon ref holds an id that is not an id');
       }
-      if (kind === 'branch') branches.push([project, value]);
+      if (!configured.has(project)) throw refused('the Neon ref names a project not configured');
+      if (kind === 'branch') branches.set(project, value);
       else if (kind === 'endpoint') endpoints.set(project, value);
-      else throw unavailable('the Neon ref holds an unknown id');
+      else throw refused('the Neon ref holds an unknown id');
     }
-    return { branches, endpoints };
+    return { name: `${prefix}${ref.runId.toLowerCase()}`, branches, endpoints };
+  }
+
+  /**
+   * Whether the branch of a ref is there; refuses one that is not the run's own copy by its name, or
+   * that Neon marks as the default or a protected branch.
+   */
+  async function ownBranch(projectId: string, branchId: string, name: string): Promise<boolean> {
+    const { status, json } = await call(
+      'GET',
+      `${p(projectId)}/branches/${encodeURIComponent(branchId)}`,
+      'get branch',
+      undefined,
+      [404],
+    );
+    if (status === 404) return false;
+    const branch = asBranch(isObject(json) ? json.branch : null, 'get branch');
+    if (branch.id !== branchId || branch.name !== name || branch.default || branch.protected) {
+      throw refused('the Neon ref names a branch that is not the copy of its run');
+    }
+    return true;
   }
 
   return {
@@ -478,29 +519,43 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
     },
 
     async reopen(ref) {
-      const { endpoints } = refParts(ref);
-      const hostByEndpoint = new Map<string, string>();
+      const { name, branches, endpoints } = refParts(ref);
+      const hostByProject = new Map<string, string>();
       for (const [projectId, endpointId] of endpoints) {
-        hostByEndpoint.set(
-          endpointId,
-          hostOf(await getEndpoint(projectId, endpointId), 'get endpoint'),
-        );
+        const branchId = branches.get(projectId);
+        if (branchId === undefined) throw refused('the Neon ref names an endpoint of no branch');
+        if (!(await ownBranch(projectId, branchId, name))) {
+          throw new RestoreSourceError('source_failed', 'Neon get branch: the branch is gone');
+        }
+        const endpoint = await getEndpoint(projectId, endpointId);
+        if (
+          endpoint.id !== endpointId ||
+          endpoint.type !== 'read_only' ||
+          endpoint.branch_id !== branchId
+        ) {
+          throw refused('the Neon ref names an endpoint that is not the read-only one of its copy');
+        }
+        hostByProject.set(projectId, hostOf(endpoint, 'get endpoint'));
       }
       const overrides: Record<string, SnapshotOverride> = {};
       for (const [databaseId, entry] of Object.entries(ref.databases ?? {})) {
-        const host = entry?.hostId ? hostByEndpoint.get(entry.hostId) : undefined;
-        if (!host) throw unavailable('the Neon ref names an endpoint it does not hold');
+        // The endpoint of the database's own project, never that of another database of the ref.
+        const projectId = options.projectIdFor(databaseId)?.trim() ?? '';
+        const host = hostByProject.get(projectId);
+        if (!host || entry?.hostId !== endpoints.get(projectId)) {
+          throw refused('the Neon ref names an endpoint it does not hold for the database');
+        }
         overrides[databaseId] = { host };
       }
       return overrides;
     },
 
     async close(ref) {
-      const { branches } = refParts(ref);
+      const { name, branches } = refParts(ref);
       let firstError: unknown = null;
       for (const [projectId, branchId] of branches) {
         try {
-          await deleteBranch(projectId, branchId);
+          if (await ownBranch(projectId, branchId, name)) await deleteBranch(projectId, branchId);
         } catch (error) {
           firstError ??= error;
         }

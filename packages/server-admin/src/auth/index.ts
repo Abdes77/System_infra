@@ -65,6 +65,7 @@ export {
   setStaffUserDisabled,
   setStaffUserRole,
   staffEmailTaken,
+  staffIdsOfRole,
   staffWithoutAuthenticator,
   writeStaffUserRow,
 } from './user-store.ts';

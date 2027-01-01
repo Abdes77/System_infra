@@ -39,7 +39,7 @@ import { hostingRefusal, hostingRefusalResponse, withRetryAfter } from './hostin
 import { procedureErrors } from './procedure-errors.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
-import type { RuntimeReader } from './tenant-state.ts';
+import type { FreshRuntimeReader } from './tenant-state.ts';
 
 /**
  * Whether a session's sign-in methods were switched off (T05S14a F1): on the platform address by
@@ -98,7 +98,7 @@ export function checkLazyAccess(metas: ReadonlyMap<string, ProcedureMeta>): void
 /** What the checks of a request need, the same for every procedure and signed-in route. */
 export interface AuthorizeDeps {
   auth?: ClientAuth | undefined;
-  runtime: RuntimeReader;
+  runtime: FreshRuntimeReader;
   /** Whether the user holds a grant; default: the grants of the user's roles. */
   holdsGrant?: ((ctx: RequestContext, grant: string) => Promise<boolean>) | undefined;
   /** The cache of role assignments; default the loader's shared one (30 s). */
@@ -266,9 +266,11 @@ async function authorizeInState(
   if (host.tenant) {
     // A switched-off session of an active tenant was refused above, before the limits.
     if (runtime?.status !== 'active') return refuse('NOT_FOUND');
+    const { id } = host.tenant;
     ctx = {
       ...ctx,
       runtime,
+      runtimeNow: (o) => (o?.fresh ? deps.runtime.fresh(id) : deps.runtime.get(id)),
       features: runtime.features,
       limits: runtime.limits,
       db: getTenantDb(host.tenant.id),

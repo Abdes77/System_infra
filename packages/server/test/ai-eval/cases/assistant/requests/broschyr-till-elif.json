@@ -1,0 +1,19 @@
+{
+  "id": "assistant.r-broschyr-till-elif",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "lägg Translate brochure på Elif Demir, Nadia hinner inte",
+  "expect": {
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.translate-brochure}}",
+        "values": {
+          "{{field.task.assignee}}": "{{member.editor}}"
+        }
+      }
+    ]
+  }
+}

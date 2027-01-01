@@ -45,6 +45,8 @@ import {
   readHeader,
 } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
+import { measureTenantUsage } from '../../src/usage-sweep.ts';
+import { setLimits } from '../email/tenant-support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
 
 /** The hook the mocked importer's store calls after each of its writes, and the writes made. */
@@ -971,6 +973,17 @@ describe('the guard on large types', () => {
       chunks: 1,
     });
     expect(hooks.writes).toBe(0);
+    // A full workspace waits as well: nobody knows yet whether a row would make a record.
+    const { records } = await measureTenantUsage(ws.tenantId);
+    await setLimits(ws.tenantId, { 'records.count': records, 'limits.enforce': 1 });
+    try {
+      expect(await runImport(contextOf(id))).toEqual({
+        again: { afterSeconds: RECORDS_IMPORT_PAUSE_SECONDS },
+      });
+      expect(await stateOf(id)).toMatchObject({ status: 'running', errors: [], chunks: 1 });
+    } finally {
+      await setLimits(ws.tenantId, { 'records.count': null, 'limits.enforce': null });
+    }
     // Asked for the quota meanwhile, what cannot be looked up counts as a create.
     const waiting = await prepareImport(
       await rightsOf(full),

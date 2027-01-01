@@ -73,9 +73,13 @@ describe('the database role erp_admin in a tenant database', () => {
     'offline_working_sets',
     'offline_devices',
   ];
-  const readOnlyForAdmin = (privilege: string) =>
-    ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
-    !privilege.startsWith('SELECT ');
+  // A turn of the assistant is its user's (tenant migration 4610): staff have no right on it.
+  const ADMIN_NOTHING = ['assistant_turns'];
+  const on = (tables: string[], privilege: string) =>
+    tables.some((t) => privilege.endsWith(` on tenant.${t}`));
+  const notForAdmin = (privilege: string) =>
+    on(ADMIN_NOTHING, privilege) ||
+    (on(ADMIN_READ_ONLY, privilege) && !privilege.startsWith('SELECT '));
 
   it('holds on tenant tables what erp_client holds, minus writes to the record index (§1.7)', async () => {
     for (const db of tenantDatabases()) {
@@ -87,12 +91,10 @@ describe('the database role erp_admin in a tenant database', () => {
       expect(client, db.id).toContain('SELECT on tenant.audit_log');
       expect(client, db.id).toContain('SELECT on tenant.audit_log_v2');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
-      expect(of('erp_admin').sort(), db.id).toEqual(
-        client.filter((p) => !readOnlyForAdmin(p)).sort(),
-      );
+      expect(of('erp_admin').sort(), db.id).toEqual(client.filter((p) => !notForAdmin(p)).sort());
       expect(
         of('erp_admin')
-          .filter((p) => ADMIN_READ_ONLY.some((t) => p.endsWith(` on tenant.${t}`)))
+          .filter((p) => on([...ADMIN_READ_ONLY, ...ADMIN_NOTHING], p))
           .sort(),
         db.id,
       ).toEqual([

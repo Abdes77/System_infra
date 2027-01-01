@@ -287,8 +287,12 @@ key default 1 check (id = 1)`), `mode text not null default 'on' check (mode in
 | `parts` | `jsonb not null default '[]'` | parts so far (references) |
 | `permit` | `jsonb` | D6, with which changes are used |
 | `yes_proposal_id` | `uuid` | the one proposal a "yes" may confirm (D8) |
+| `yes_statement_hash` | `text` | sha-256 of the sentence that "yes" confirms; there only together with `yes_proposal_id` |
+| `grounds`, `grounds_overflow` | `jsonb not null default '{}'`, `boolean not null default false` | as in `ai_messages`: the ids an answer stands on |
 | `steps`, `tool_calls`, `saves`, `tokens` | `int not null default 0` | |
 | `cost_micro_usd` | `bigint not null default 0` | from `costOf` |
+| `attempts` | `int not null default 0` | raised when a call takes the lease |
+| `cut_steps` | `int not null default 0` | steps cut off by time since the last finished one |
 | `access_digest` | `text not null` | |
 | `lease_id` `uuid`, `lease_until` `timestamptz` | | D10 |
 | `created_at`, `updated_at`, `expires_at` | `timestamptz not null` | one day |

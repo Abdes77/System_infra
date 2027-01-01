@@ -30,6 +30,13 @@ import { impl, procedures } from '../../src/procedures/index.ts';
 import { type TestApp, testApp } from '../../src/testing.ts';
 import { grant } from '../ai/support.ts';
 import {
+  documentMaker,
+  invoicingWorkspace,
+  memberOf,
+  storedInvoice,
+  templateRole,
+} from '../invoicing/support.ts';
+import {
   AMOUNT,
   crmWorkspace,
   DEAL,
@@ -330,6 +337,10 @@ describe('points 2 and 3: what is not offered', () => {
       'changes.since',
       'assistant.settingsGet',
       'assistant.settingsSet',
+      'assistant.send',
+      'assistant.continue',
+      'assistant.turn',
+      'assistant.cancel',
     ];
     for (const path of paths) {
       for (const approval of ['none', 'confirmed', 'permit'] as const) {
@@ -407,58 +418,132 @@ describe('point 4: the approval', () => {
     expect(holdsGrant).not.toHaveBeenCalled();
   });
 
-  // Books that are closed or opened again: only the person's own yes to the card lets it through.
-  it.each(['finance.periods.lock', 'finance.periods.reopen'])(
-    '%s never runs without the card, whatever the switches and a permit say',
-    async (path) => {
-      const rule = ruleOf(path);
-      expect(rule?.class).toBe('always');
-      expect(rule).not.toHaveProperty('covers');
-      const freest = {
-        class: rule?.class ?? 'never',
-        mode: 'on',
-        autosave: true,
-        askBeforeSaving: false,
-        covered: true,
-        reacts: false,
-        savesInTurn: 0,
-        dayAllowed: true,
-      } as const;
-      expect(decide({ ...freest, class: 'write' })).toBe('run');
-      expect(decide(freest)).toBe('ask');
-      const calls: string[] = [];
-      const count = () => {
-        calls.push(path);
-        throw new ORPCError('CONFLICT', { status: 409 });
-      };
-      const periods = {
-        ...procedures.finance.periods,
-        lock: impl.finance.periods.lock.handler(count),
-        reopen: impl.finance.periods.reopen.handler(count),
-      };
-      const finance = { ...procedures.finance, periods };
-      const router = { ...procedures, finance } as unknown as AnyRouter;
-      const input = {
-        legalEntityId: newId(),
-        area: 'all',
-        through: '2026-01-31',
+  // Books that are closed or opened again, an invoice that is posted for good or credited, its
+  // payments and what the next one prints: only the person's own yes to the card lets it through.
+  it.each([
+    'finance.periods.lock',
+    'finance.periods.reopen',
+    'invoicing.documents.post',
+    'invoicing.documents.credit',
+    'invoicing.payments.record',
+    'invoicing.payments.void',
+    'invoicing.settings.set',
+  ])('%s never runs without the card, whatever the switches and a permit say', async (path) => {
+    const rule = ruleOf(path);
+    expect(rule?.class).toBe('always');
+    expect(rule).not.toHaveProperty('covers');
+    const freest = {
+      class: rule?.class ?? 'never',
+      mode: 'on',
+      autosave: true,
+      askBeforeSaving: false,
+      covered: true,
+      reacts: false,
+      savesInTurn: 0,
+      dayAllowed: true,
+    } as const;
+    expect(decide({ ...freest, class: 'write' })).toBe('run');
+    expect(decide(freest)).toBe('ask');
+    const calls: string[] = [];
+    const count = () => {
+      calls.push(path);
+      throw new ORPCError('CONFLICT', { status: 409 });
+    };
+    const periods = {
+      ...procedures.finance.periods,
+      lock: impl.finance.periods.lock.handler(count),
+      reopen: impl.finance.periods.reopen.handler(count),
+    };
+    const finance = { ...procedures.finance, periods };
+    const invoicing = {
+      documents: {
+        ...procedures.invoicing.documents,
+        post: impl.invoicing.documents.post.handler(count),
+        credit: impl.invoicing.documents.credit.handler(count),
+      },
+      payments: {
+        ...procedures.invoicing.payments,
+        record: impl.invoicing.payments.record.handler(count),
+        void: impl.invoicing.payments.void.handler(count),
+      },
+      settings: {
+        ...procedures.invoicing.settings,
+        set: impl.invoicing.settings.set.handler(count),
+      },
+    };
+    const router = { ...procedures, finance, invoicing } as unknown as AnyRouter;
+    const period = {
+      legalEntityId: newId(),
+      area: 'all',
+      through: '2026-01-31',
+      expectedVersion: 1,
+    };
+    const input = {
+      'finance.periods.lock': period,
+      'finance.periods.reopen': { ...period, reason: 'A late invoice' },
+      'invoicing.documents.post': {
+        id: newId(),
         expectedVersion: 1,
-        ...(path.endsWith('reopen') ? { reason: 'A late invoice' } : {}),
-      };
-      const holdsGrant = vi.fn(async () => true);
-      const { runtime } = contexts.admin;
-      const features = [...runtime.features, 'finance.periods'];
-      const admin = { ...contexts.admin, runtime: { ...runtime, features } } as TenantContext;
-      const run = (approval: Approval) =>
-        runAction(admin, path, input, approval, { router, holdsGrant });
-      for (const approval of ['none', 'permit'] as const) {
-        expect(await run(approval), approval).toEqual({ ok: false, code: 'NOT_APPROVED' });
-      }
-      expect(calls).toEqual([]);
-      expect(await run('confirmed')).toEqual(REACHED);
-      expect(calls).toEqual([path]);
-    },
-  );
+        commandId: newId(),
+        expectedTotal: { amount: 125_000, currency: 'SEK' },
+      },
+      'invoicing.documents.credit': { id: newId(), commandId: newId() },
+      'invoicing.payments.record': {
+        documentId: newId(),
+        paidOn: '2026-01-31',
+        amount: { amount: -1_000, currency: 'SEK' },
+        method: 'bank',
+        commandId: newId(),
+      },
+      'invoicing.payments.void': { id: newId(), reason: 'Recorded twice' },
+      'invoicing.settings.set': { legalEntityId: newId(), patch: { paymentTermsDays: 20 } },
+    }[path];
+    const holdsGrant = vi.fn(async () => true);
+    const { runtime } = contexts.admin;
+    const features = [...runtime.features, 'finance.periods', 'invoicing.core'];
+    const admin = { ...contexts.admin, runtime: { ...runtime, features } } as TenantContext;
+    const run = (approval: Approval) =>
+      runAction(admin, path, input, approval, { router, holdsGrant });
+    for (const approval of ['none', 'permit'] as const) {
+      expect(await run(approval), approval).toEqual({ ok: false, code: 'NOT_APPROVED' });
+    }
+    expect(calls).toEqual([]);
+    expect(await run('confirmed')).toEqual(REACHED);
+    expect(calls).toEqual([path]);
+  });
+
+  // Such a call has no card, so nobody can have confirmed the amount, whatever the caller says.
+  it('posts no invoice and no credit note without the total, also when it is told confirmed', async () => {
+    const own = await invoicingWorkspace();
+    const { tenantId, host, members } = own.ws;
+    const maker = documentMaker(own, await memberOf(own, templateRole('admin')));
+    const header = { legal_entity: await maker.sweden(), buyer_name: 'Kim Berg' };
+    const [{ id }, { id: other }] = [await maker.draft(header), await maker.draft(header)];
+    const admin = await contextOf(members.admin.session, host);
+    const act = (path: string, input: Record<string, unknown>) =>
+      runAction(admin, path, { commandId: newId(), ...input }, 'confirmed');
+    const post = 'invoicing.documents.post';
+    const expectedTotal = { amount: 12_500, currency: 'SEK' };
+    const refusedThenPosted = async (draft: string) => {
+      const input = { id: draft, expectedVersion: 1 };
+      expect(await act(post, input)).toEqual({
+        ok: false,
+        code: 'VALIDATION',
+        issues: [{ path: 'expectedTotal', code: 'required' }],
+      });
+      expect(await storedInvoice(tenantId, draft)).toMatchObject({ status: 'draft', number: null });
+      expect(await act(post, { ...input, expectedTotal })).toMatchObject({ ok: true });
+      expect(await storedInvoice(tenantId, draft)).toMatchObject({ status: 'posted' });
+    };
+    await refusedThenPosted(id);
+    const credited = output(await act('invoicing.documents.credit', { id }));
+    await refusedThenPosted(String(credited.id));
+    // A person's own call stays as it is.
+    const mine = { id: other, expectedVersion: 1, commandId: newId() };
+    expect(await overHttp(app, members.admin.session, host, post, mine)).toMatchObject({
+      ok: true,
+    });
+  }, 60_000);
 
   it('a word nobody knows, or none at all, approves nothing', async () => {
     const { calls, router } = counting();

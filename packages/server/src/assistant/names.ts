@@ -3,7 +3,14 @@
 // `list` or `get` procedure of its group behind the gate (`callAsUser`), through the caller's
 // record store, or from the caller's own configuration. A reader lives for one card, and so does
 // what it read. An id without a name ends the card (`CardHiddenError`): nobody can judge it.
-import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } from '@erp/config';
+import {
+  effectiveConfig,
+  type LiveObject,
+  parseConfigDoc,
+  type ResolvedField,
+  type ResolvedRecordType,
+  type StoredObject,
+} from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
@@ -15,6 +22,8 @@ import { readableComment } from '../comments/store.ts';
 import { findRegistration } from '../finance/registrations.ts';
 import { boundInbox, messageItemOf } from '../inbox/leads.ts';
 import { InboxBindingError } from '../inbox/records.ts';
+import { columns, invoicingTypes } from '../invoicing/context.ts';
+import { shownPayment } from '../invoicing/payments.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { passesGate } from '../middleware/gate.ts';
 import { reportable } from '../middleware/procedure-errors.ts';
@@ -90,8 +99,19 @@ const nameOf = (value: unknown, rows?: CardRow[]): Named | null =>
     ? { value: oneLine(value), ...(rows ? { rows } : {}) }
     : null;
 
+/** The names of records that are not saved yet, by record id, with their type. */
+export type UnsavedNames = ReadonlyMap<string, { typeId: string; name: string }>;
+
+/** Whether the system alone fills the field of the type: a value sent for it is dropped. */
+export const isFilled = (type: ResolvedRecordType, field: ResolvedField): boolean =>
+  field.computed !== undefined || isSystemField(type, field);
+
 /** The reader of one card of `input`. */
-export async function cardReader(ctx: TenantContext, input: unknown): Promise<CardReader> {
+export async function cardReader(
+  ctx: TenantContext,
+  input: unknown,
+  unsaved?: UnsavedNames,
+): Promise<CardReader> {
   const lang = await localeOf(ctx);
   const own = (key: string) => assistantText(`assistant.card.${key}`, lang);
   const text = (map: Record<string, string>) => oneLine(textIn(map, lang));
@@ -139,7 +159,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       name: found.name,
       fields: found.fields
         .filter((f) => !f.unpublished && !access.hidden.includes(f.id))
-        .map((f) => (f.computed || isSystemField(found, f) ? { ...f, filled: true } : f)),
+        .map((f) => (isFilled(found, f) ? { ...f, filled: true } : f)),
     };
   }
   async function values(typeId: string, id: unknown): Promise<Members> {
@@ -149,6 +169,8 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
   /** The label of a record; without one the first text the caller sees of it. */
   async function recordName(typeId: string, id: string, rows?: CardRow[]): Promise<Named | null> {
     const shown = type(typeId);
+    const waiting = unsaved?.get(id);
+    if (waiting?.typeId === shown.id) return nameOf(waiting.name, rows);
     const labels = await ctx.store.labels(shown.id, [id]);
     if (!Object.hasOwn(labels, id)) return null;
     const label = nameOf(labels[id], rows);
@@ -353,6 +375,36 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const place = [country, region, scheme, vatNumber].filter(Boolean).join(' ');
       return nameOf(place, rowOf('entity', entity));
     },
+    // A draft has no number yet: it is known by its buyer, as a posting would fill that in, by what
+    // kind of document it is, its company and its day.
+    invoice: async (id) => {
+      const types = passes('invoicing.documents.calculate') ? invoicingTypes(ctx.schema) : null;
+      if (types === null) return null;
+      const held = await values(types.invoice.id, id);
+      const fields = columns(types.invoice);
+      const at = (column: string) => held[fields[column] ?? ''];
+      const customer =
+        types.customer !== null && isUuid(at('customer_id'))
+          ? await recordName(types.customer.id, String(at('customer_id'))).catch(noName)
+          : null;
+      const kind = byId(type(types.invoice.id).fields, fields.kind ?? '')?.options;
+      const called = kind && byId(kind, String(at('kind')));
+      const day = at('issue_date');
+      const rows = [
+        ...(called ? [row('kind', text(called.label))] : []),
+        ...rowOf('entity', await kinds.entity(String(at('legal_entity_id')), {})),
+        ...(typeof day === 'string' ? [row('day', day, 'date')] : []),
+      ];
+      return nameOf(at('number'), rows) ?? nameOf(at('buyer_name') || customer?.value, rows);
+    },
+    // By its amount, its day and its invoice, to who may list the payments of that invoice.
+    payment: async (id) => {
+      const found = passes('invoicing.payments.list') ? await shownPayment(ctx, id) : null;
+      const invoice = found && (await kinds.invoice(found.documentId, {}));
+      if (!found || !invoice) return null;
+      const rows = [row('paidOn', found.paidOn, 'date'), ...rowOf('invoice', invoice)];
+      return { value: found.amount, type: 'money', rows };
+    },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),
     device: async (id) => {
@@ -401,9 +453,10 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const found = counters.find((c) => c.scope === scope && c.fieldId === fieldId);
       return nameOf(found?.sample);
     },
-    file: async (id, { typeId, recordId }) => {
+    file: async (id, { typeId, recordId, fieldId }) => {
       if (recordId !== undefined) {
-        const { files } = await call<{ files: Listed[] }>('files.info', { typeId, recordId });
+        const of = { typeId, recordId, fieldId };
+        const { files } = await call<{ files: Listed[] }>('files.info', of);
         const held = byId(files, id);
         if (held) return nameOf(held.name);
       }

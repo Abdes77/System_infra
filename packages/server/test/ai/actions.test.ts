@@ -55,7 +55,8 @@ import {
 } from '../../src/ai/conversations.ts';
 import type { Grounds } from '../../src/ai/grounds.ts';
 import type { AnswerPart } from '../../src/ai/parts.ts';
-import { readProposals, showParts } from '../../src/ai/proposals.ts';
+import { readProposals } from '../../src/ai/proposals.ts';
+import { showParts } from '../../src/ai/shown.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';

@@ -2603,6 +2603,61 @@ describe('the fourth hostile reading', () => {
     ]);
   });
 
+  it('F-94: says which names stand in quotation marks; the others may be asked with a word more', () => {
+    // Without the other readings of the sentence ("Norrvik stage", a company Lost).
+    const wanted = (text: string, answer: Change) =>
+      namesIn({ changes: [answer] }, { typed: [text], place: {}, schema: TWO })
+        .filter(({ of, name }) => of !== 'deal' || name !== 'Acme')
+        .filter(({ name }) => !/ |Lost/.test(name))
+        .map(({ of, name, quoted }) => `${of} ${name}${quoted ? ' as it stands' : ''}`);
+    const deal = (record: string, name: string, piece: string, type?: string): Change => ({
+      kind: 'update',
+      ...(type !== undefined && { type }),
+      record,
+      values: [{ field: `f-${name}`, piece }],
+    });
+    const lostOf = (record: string) => deal(record, 'stage', 'Lost');
+    expect(wanted('Set Norrvik stage to Lost', lostOf('Norrvik'))).toEqual([
+      'deal Norrvik',
+      'company Norrvik',
+    ]);
+    expect(wanted('Set "Norrvik" stage to Lost', lostOf('Norrvik'))).toEqual([
+      'deal Norrvik as it stands',
+      'company Norrvik as it stands',
+    ]);
+    // A person and a linked record: each name for itself.
+    const owned = deal('Acme', 'owner', 'Anna', 'deal');
+    expect(wanted('Set deal "Acme" owner to Anna', owned)).toEqual(['person Anna']);
+    expect(wanted('Set deal Acme owner to "Anna"', owned)).toEqual(['person Anna as it stands']);
+    const linked = deal('Nordic', 'parent', 'Bosch', 'company');
+    expect(wanted('Set company Nordic parent to "Bosch"', linked)).toEqual([
+      'company Nordic',
+      'company Bosch as it stands',
+    ]);
+    // Once with the marks and once without: without.
+    const itself = deal('Bosch', 'parent', 'Bosch', 'company');
+    expect(wanted('Set company "Bosch" parent to Bosch', itself)).toEqual(['company Bosch']);
+    expect(wanted('Set company Bosch parent to "Bosch"', itself)).toEqual(['company Bosch']);
+  });
+
+  it('F-94: a name that another one has with a word more is unclear, and stops the permit', () => {
+    const text = 'Set deal Norrvik stage to Lost';
+    const words = { typed: [text], place: {}, schema: TWO };
+    const answer = { changes: [set({ stage: 'Lost' }, { record: 'Norrvik', type: 'deal' })] };
+    const found = (who: NameResult) =>
+      new Map(
+        namesIn(answer, words).map(({ of, name }): [string, NameResult] => [
+          nameKey(of, name),
+          name === 'Norrvik' ? who : { kind: 'none' },
+        ]),
+      );
+    expect(readPermit(answer, { ...words, names: found(one('r-norrvik')) })).toEqual(
+      saved('deal', 'r-norrvik', [{ fieldId: 'f-stage', value: 'o-lost' }]),
+    );
+    expect(readPermit(answer, { ...words, names: found(UNCLEAR) })).toBeNull();
+    expect(readPermit(answer, { ...words, names: new Map() })).toBeNull();
+  });
+
   it('F-93: "Mats fas" can be the phase of Mat; another sentence says which', () => {
     const mats = { deal: ['Mats', 'Acmes'] };
     expect(among(mats, 'Sätt Mats fas till Förlorad')).toEqual([]);

@@ -4,6 +4,7 @@
 import { followIn, openTab, type RecordFile, type RecordFilesAccess } from '@erp/blocks';
 import { useQuery } from '@tanstack/react-query';
 import { RuntimeDataError, toDataError } from './errors.ts';
+import type { Ask } from './own.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
 const NO_FILES: readonly RecordFile[] = [];
@@ -12,11 +13,15 @@ const NO_FILES: readonly RecordFile[] = [];
 const isSettled = (file: RecordFile): boolean =>
   file.status !== 'uploading' && file.status !== 'scanning';
 
-/** Called only with an `api` that has `files`; whose they are is known with the features. */
+/**
+ * Called only with an `api` that has `files`; whose they are is known with the features. What a press
+ * asks for goes through `ask`: for the user who pressed, and for nobody after them.
+ */
 export function createRecordFiles(
   api: RuntimeApi,
   tenantId: string | undefined,
   userId: string | undefined,
+  ask: Ask,
 ): RecordFilesAccess {
   const files = api.files as NonNullable<RuntimeApi['files']>;
   return {
@@ -56,7 +61,7 @@ export function createRecordFiles(
       const tab = openTab();
       if (!tab) throw new RuntimeDataError('TAB_BLOCKED', 'The browser opened no tab');
       try {
-        const { url } = await files.download({ typeId, recordId, fieldId, fileId });
+        const { url } = await ask(() => files.download({ typeId, recordId, fieldId, fileId }));
         followIn(tab, url);
       } catch (error) {
         tab.close();

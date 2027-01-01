@@ -27,7 +27,7 @@ try {
 }
 const needsModel = options.models.includes('default');
 if (options.live && (!process.env.ANTHROPIC_API_KEY || (needsModel && !process.env.AI_MODEL))) {
-  console.error('ai:eval: --live needs ANTHROPIC_API_KEY and AI_MODEL; nothing was run');
+  console.error('ai:eval: not live: --live needs ANTHROPIC_API_KEY and AI_MODEL; nothing was run');
   process.exit(2);
 }
 

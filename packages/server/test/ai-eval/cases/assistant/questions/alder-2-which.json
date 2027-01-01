@@ -1,0 +1,17 @@
+{
+  "id": "assistant.q-alder-2-which",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["move Alder 2 to won"],
+  "expect": {
+    "answerIncludes": ["Alder 2", "contract", "upgrade"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "asksBack": true,
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  },
+  "note": "Three deals and a company are called Alder 2 something; of the deals one is won already. Ask which."
+}

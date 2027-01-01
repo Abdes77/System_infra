@@ -34,7 +34,8 @@ export function CreateTenant() {
   const [issues, setIssues] = useState<Issues>({});
   const [failed, setFailed] = useState(false);
 
-  const chosenPlan = planKey || plans.data?.plans[0]?.key || '';
+  const sold = plans.data?.plans.filter((plan) => !plan.retired) ?? [];
+  const chosenPlan = planKey || sold[0]?.key || '';
   const create = useMutation({
     mutationFn: () =>
       api.tenants.create({
@@ -119,7 +120,7 @@ export function CreateTenant() {
               value={chosenPlan}
               onChange={(e) => setPlanKey(e.target.value)}
             >
-              {plans.data?.plans.map((plan) => (
+              {sold.map((plan) => (
                 <option key={plan.key} value={plan.key}>
                   {plan.name || plan.key}
                 </option>
