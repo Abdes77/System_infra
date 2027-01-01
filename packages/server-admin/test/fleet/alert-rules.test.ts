@@ -396,6 +396,29 @@ describe('the rules', () => {
         { tenantId: 'uuid', siteId: 'uuid', count: 'count' },
       ],
       [
+        'sites_reported',
+        'critical',
+        'tenant',
+        300,
+        { tenantId: 'uuid', siteId: 'uuid', count: 'count' },
+      ],
+      [
+        'sites_failing',
+        'warning',
+        'platform',
+        300,
+        {
+          requests: 'count',
+          errors: 'count',
+          errorsPercent: 'number',
+          slow: 'count',
+          slowPercent: 'number',
+          sites: 'count',
+        },
+      ],
+      ['sites_refusing', 'warning', 'platform', 300, { count: 'count', sites: 'count' }],
+      ['sites_entries_failing', 'warning', 'platform', 300, { count: 'count', sites: 'count' }],
+      [
         'ads_wrong_account',
         'critical',
         'tenant',
@@ -616,7 +639,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 21 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 25 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

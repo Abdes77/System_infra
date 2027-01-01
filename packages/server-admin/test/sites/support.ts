@@ -15,6 +15,9 @@ export const STOP = 'staff.sites.stop';
 export const END_STOP = 'staff.sites.endStop';
 export const LOOK = 'staff.sites.look';
 export const CLEAR = 'staff.sites.clear';
+export const REPORTS_LIST = 'staff.sites.reports.list';
+export const REPORTS_CLOSE = 'staff.sites.reports.close';
+export const BUILD = 'staff.sites.build';
 export const GET_SWITCH = 'staff.sites.getSwitch';
 export const SWITCH = 'staff.sites.switch';
 export const GIVE_MAIN = 'staff.sites.giveMainDomain';
@@ -80,7 +83,10 @@ export async function company(): Promise<TestTenant> {
 export async function removeCompanies(): Promise<void> {
   const mine = made.splice(0);
   const ids = mine.map((one) => one.tenantId);
-  for (const table of ['site_states', 'site_domains', 'tenant_operations']) {
+  for (const table of [
+    ...['site_measures', 'site_reports', 'site_states', 'site_domains'],
+    'tenant_operations',
+  ]) {
     await platformSql(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [ids]);
   }
   for (const id of ids) await purgeTenant(id);

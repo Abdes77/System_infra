@@ -1426,6 +1426,41 @@ export const siteReports = platformSchema.table(
     check('site_reports_note_check', sql`${t.note} is null or ${t.state} = 'done'`),
     index('site_reports_state_idx').on(t.state, t.at.desc(), t.id),
     index('site_reports_site_idx').on(t.tenantId, t.siteId, t.at.desc(), t.id),
+    // Migration 4568.
+    index('site_reports_at_idx').on(t.at.desc(), t.id),
+    index('site_reports_email_idx').on(t.at).where(sql`${t.email} is not null`),
+    index('site_reports_alarm_idx')
+      .on(t.tenantId, t.siteId, t.at)
+      .where(sql`${t.state} = 'open' and ${t.newSender}`),
+  ],
+);
+
+/**
+ * How the websites do, as numbers by website and hour, kept 72 hours (migration 4568): erp_client
+ * adds to it through `platform_api.site_measures_add`.
+ */
+export const siteMeasures = platformSchema.table(
+  'site_measures',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site in `tenant.sites` of the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    hour: at('hour').notNull(),
+    kind: text('kind', {
+      enum: ['requests', 'errors', 'slow', 'refused', 'failed_entries'],
+    }).notNull(),
+    count: bigint('count', { mode: 'number' }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.siteId, t.hour, t.kind] }),
+    check(
+      'site_measures_kind_check',
+      sql`${t.kind} in ('requests', 'errors', 'slow', 'refused', 'failed_entries')`,
+    ),
+    check('site_measures_count_check', sql`${t.count} > 0`),
+    index('site_measures_hour_idx').on(t.hour),
   ],
 );
 

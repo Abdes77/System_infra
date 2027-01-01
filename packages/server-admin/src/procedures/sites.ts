@@ -9,21 +9,30 @@ import { NotFoundError } from '@erp/records';
 import { normaliseHostname } from '@erp/server';
 import { isHostname } from '@erp/server/domain';
 import {
+  AutomationMissingError,
+  builderNow,
+  buildSite,
   clearStaffSite,
+  closeSiteReport,
+  decodeReportsCursor,
   decodeSitesCursor,
   EndStopError,
   endStaffStop,
   giveMainDomain,
+  listSiteReports,
   listStaffSites,
   logMainDomain,
   lookAtFlagged,
   MainDomainError,
+  ReportDoneError,
+  readSiteReport,
   readStaffSite,
   SiteFlagError,
   SiteSwitchChangedError,
   stopStaffSite,
   storedSiteSwitch,
   storeSiteSwitch,
+  WISH_MAX,
 } from '../sites/index.ts';
 import { type StaffTenantAccess, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
@@ -48,12 +57,10 @@ const idIssues = (ids: Record<string, string>): Issue[] =>
   );
 
 /** The reason without what the database cannot store, and what is wrong with it. */
-function reasonOf(text: string): { reason: string; issues: Issue[] } {
+function reasonOf(text: string, path = 'reason'): { reason: string; issues: Issue[] } {
   const reason = cleanReason(text);
-  const issues = reasonIssues(text);
-  if (issues.length === 0 && reason.length < REASON_MIN) {
-    issues.push({ path: 'reason', code: 'too_short' });
-  }
+  const issues = reasonIssues(text).map(({ code }) => ({ path, code }));
+  if (issues.length === 0 && reason.length < REASON_MIN) issues.push({ path, code: 'too_short' });
   return { reason, issues };
 }
 
@@ -69,6 +76,8 @@ interface Opened extends Named {
 /** The refusals of `../sites` as errors of the contract. */
 function refusalOf(errors: unknown, error: unknown): unknown {
   if (error instanceof NotFoundError) return (errors as Raise).NOT_FOUND?.();
+  if (error instanceof ReportDoneError) return conflict(errors, 'already_done');
+  if (error instanceof AutomationMissingError) return conflict(errors, 'automation_missing');
   if (
     error instanceof EndStopError ||
     error instanceof MainDomainError ||
@@ -210,6 +219,64 @@ export const sitesClear = impl.staff.sites.clear.handler(async ({ input, context
     await record(context, site, { ...cleared, reason });
     return shown(site);
   });
+});
+
+// A report is a platform row and the company is not told of it: no tenant database is opened here.
+export const sitesReportsList = impl.staff.sites.reports.list.handler(async ({ input, errors }) => {
+  const { state, tenantId, siteId } = input;
+  const cursor = input.cursor === undefined ? null : decodeReportsCursor(input.cursor);
+  refuse(errors, [
+    ...(tenantId === undefined ? [] : idIssues({ tenantId })),
+    ...(siteId === undefined ? [] : idIssues({ siteId })),
+    ...(input.cursor !== undefined && cursor === null
+      ? [{ path: 'cursor', code: 'invalid_cursor' }]
+      : []),
+  ]);
+  return listSiteReports({ state, tenantId, siteId }, cursor);
+});
+
+export const sitesReportsClose = impl.staff.sites.reports.close.handler(
+  async ({ input, context, errors }) => {
+    const { reason: note, issues } = reasonOf(input.note, 'note');
+    refuse(errors, [...idIssues({ id: input.id }), ...issues]);
+    const id = input.id.toLowerCase();
+    try {
+      await authDb('admin').transaction(async (tx) => {
+        const { staffId } = context.staff;
+        const { tenantId, siteId } = await closeSiteReport(tx, { id, note, staffId });
+        await context.audit.record(tx, { target: `tenant:${tenantId}`, detail: { siteId } });
+      });
+      return await readSiteReport(id);
+    } catch (error) {
+      throw refusalOf(errors, error);
+    }
+  },
+);
+
+export const sitesBuild = impl.staff.sites.build.handler(async ({ input, context, errors }) => {
+  const wish = input.wish === undefined ? '' : cleanReason(input.wish);
+  const { siteId } = input;
+  refuse(errors, [
+    ...idIssues({ tenantId: input.tenantId, ...(siteId === undefined ? {} : { siteId }) }),
+    ...([...wish].length > WISH_MAX ? [{ path: 'wish', code: 'too_long' }] : []),
+  ]);
+  const tenantId = input.tenantId.toLowerCase();
+  await tenantNameOf(errors, tenantId);
+  try {
+    // First, so that a company's log tells of no visit that did nothing.
+    const start = builderNow();
+    const db = await staffTenantDb(context, tenantId, 'sites_write', 'admin');
+    const { buildId } = await buildSite(db, start, {
+      siteId: siteId?.toLowerCase() ?? null,
+      wish: wish === '' ? null : wish,
+      staffId: context.staff.staffId,
+      requestId: context.requestId,
+    });
+    await context.audit.record(undefined, { target: `tenant:${tenantId}`, detail: { buildId } });
+    return { started: true as const, buildId };
+  } catch (error) {
+    throw refusalOf(errors, error);
+  }
 });
 
 export const sitesGetSwitch = impl.staff.sites.getSwitch.handler(() => storedSiteSwitch());

@@ -233,6 +233,7 @@ export {
   type StaffSite,
   type StaffSiteDetail,
   type StaffSiteLook,
+  type StaffSiteReport,
   type StaffSiteStatus,
   siteStatusSchema,
   siteStopCodeSchema,

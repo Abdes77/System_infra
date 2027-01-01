@@ -3,8 +3,8 @@
 // the answer: who said yes, a visitor, the page somebody came to, and the entry, order or record of
 // an outcome. Each statement names the columns it takes, so a new column does not show by itself.
 import type { StaffSiteDetail } from '@erp/api-contract-admin';
-import type { TenantDb, TenantReadTx } from '@erp/db';
-import { readSite, WAITS_FOR_STAFF, YES_HOLDS } from '@erp/server/sites';
+import { authDb, type TenantDb, type TenantReadTx } from '@erp/db';
+import { readSite, siteBuilder, WAITS_FOR_STAFF, YES_HOLDS } from '@erp/server/sites';
 import { addressesOf, mainAndFree } from './list.ts';
 
 /** The days the sums go back. */
@@ -114,6 +114,28 @@ const outcomesOf = (rows: readonly SumRow[]): StaffSiteDetail['sums']['outcomes'
     };
   });
 
+/** The hours the numbers of a website go back, the one that runs among them. */
+export const MEASURED_HOURS = 24;
+
+async function measuresOf(tenantId: string, siteId: string): Promise<StaffSiteDetail['measures']> {
+  const rows = await authDb('admin').query<{ kind: string; n: string }>(
+    `select kind, sum(count)::text as n from platform.site_measures
+      where tenant_id = $1::uuid and site_id = $2::uuid
+        and hour > date_trunc('hour', now()) - make_interval(hours => $3::int)
+      group by kind`,
+    [tenantId, siteId, MEASURED_HOURS],
+  );
+  const of = (kind: string) => Number(rows.find((row) => row.kind === kind)?.n ?? 0);
+  return {
+    hours: MEASURED_HOURS,
+    requests: of('requests'),
+    errors: of('errors'),
+    slow: of('slow'),
+    refused: of('refused'),
+    failedEntries: of('failed_entries'),
+  };
+}
+
 /** The website `siteId` of the tenant `db` is of; `NotFoundError` when the tenant has none of this id. */
 export async function readStaffSite(
   db: TenantDb,
@@ -179,5 +201,7 @@ export async function readStaffSite(
       flaggedAt: iso(row.flagged_at),
     })),
     sums: { days: SUM_DAYS, outcomes: outcomesOf(sums), visits: null },
+    measures: await measuresOf(tenantId, siteId),
+    canBuild: siteBuilder() !== null,
   };
 }

@@ -35,6 +35,9 @@ describe('staff.sites', () => {
       'staff.sites.stop': 'sites.manage',
       'staff.sites.endStop': 'sites.manage',
       'staff.sites.giveMainDomain': 'sites.mainDomain',
+      'staff.sites.reports.list': 'sites.read',
+      'staff.sites.reports.close': 'sites.manage',
+      'staff.sites.build': 'sites.manage',
       'staff.sites.getSwitch': 'sites.read',
       'staff.sites.switch': 'sites.switch',
     });
@@ -96,7 +99,18 @@ describe('staff.sites', () => {
         .concat(['section', 'text', 'texts', 'versionId', 'waits'])
         .sort(),
     );
-    const fields = new Set(own.filter((p) => p !== look).flatMap((p) => fieldsOf(p.output)));
+    // A report is what a stranger typed, and says what page they were on: these fields and no other.
+    const reports = own.filter((p) => p.path.startsWith('staff.sites.reports.'));
+    expect(reports).toHaveLength(2);
+    expect([...new Set(reports.flatMap((p) => fieldsOf(p.output)))].sort()).toEqual(
+      ['at', 'doneAt', 'doneBy', 'email', 'id', 'mainAddress', 'newSender', 'nextCursor', 'note']
+        .concat(['page', 'private', 'reason', 'reports', 'siteId', 'state', 'suspect'])
+        .concat(['tenantId', 'tenantName', 'text', 'versionId'])
+        .sort(),
+    );
+    const fields = new Set(
+      own.filter((p) => p !== look && !reports.includes(p)).flatMap((p) => fieldsOf(p.output)),
+    );
     expect(fields).toContain('lastYes');
     expect(
       [...fields].filter((f) => /user|visitor|record|source|landing|page|email/i.test(f)),

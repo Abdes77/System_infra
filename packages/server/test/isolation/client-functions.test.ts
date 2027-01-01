@@ -384,6 +384,9 @@ const SURFACE: Record<string, Surface> = {
   // ... and what a visitor reports of a website (migration 4565; pg_temp last): written once for each
   // command, for a tenant and a site of that tenant, and read by no function of the client role.
   site_report_put: at('CF-8'),
+  // ... and the numbers of a website by the hour (migration 4568; pg_temp last): only added to, for a
+  // tenant and a site of that tenant, and read by no function of the client role.
+  site_measures_add: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
@@ -555,6 +558,8 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 const array = (values: readonly string[]): string => `{${values.join(',')}}`;
 const HOUR = 3_600_000;
 const later = (ms: number): string => new Date(Date.now() + ms).toISOString();
+/** The hour that runs, as `site_measures_add` takes it. */
+const wholeHour = (): string => `${later(0).slice(0, 13)}:00:00.000Z`;
 
 /** A session row for `auth_session_insert`. */
 const sessionRow = (userId: string, tenantId: string, extra: Row = {}): string =>
@@ -796,6 +801,11 @@ describe('the client role’s function surface (CF-1)', () => {
             ...[newId(), newId(), tenantId, siteId, newId(), false],
             ...['home', 'fraud', 'A made-up report', null, false, true],
           ],
+        ],
+        [
+          'site_measures_add',
+          ['jsonb'],
+          [JSON.stringify([{ tenantId, siteId, hour: wholeHour(), kind: 'requests', count: 7 }])],
         ],
         ['site_states_of', ['uuid'], [tenantId]],
       ] as const;

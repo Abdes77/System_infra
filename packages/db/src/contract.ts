@@ -1013,6 +1013,13 @@ export interface PlatformApi {
    */
   site_report_put(tenantId: string, siteId: string, report: SiteReportInput): Promise<boolean>;
   /**
+   * Adds 1 to 500 counts of websites (`platform.site_measures`) and answers how many rows changed.
+   * `INVALID_BATCH`, and nothing written, for a wrong one among them; a site without a name is left
+   * out. With `limitMs` it is cancelled after that time and throws `PlatformTimeout`; whether it was
+   * counted is then unknown.
+   */
+  site_measures_add(rows: readonly SiteMeasure[], limitMs?: number): Promise<number>;
+  /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
    * (docs/design/part-14.md 3.1): nothing is written.
@@ -2060,6 +2067,20 @@ export interface SiteStateRow extends SiteStateCopy {
   lookAfter: string | null;
   /** How many looks of that day failed. */
   lookFailed: number;
+}
+
+/** What is counted of a website by the hour; the values of `platform.site_measures.kind`. */
+export type SiteMeasureKind = 'requests' | 'errors' | 'slow' | 'refused' | 'failed_entries';
+
+/** One count of `platform_api.site_measures_add` (migration 4568). */
+export interface SiteMeasure {
+  tenantId: string;
+  siteId: string;
+  /** The start of a UTC hour as `Date.toISOString` writes it. */
+  hour: string;
+  kind: SiteMeasureKind;
+  /** 1 to 999,999,999. */
+  count: number;
 }
 
 /** Why a visitor reports a website; the values of `platform.site_reports.reason`. */

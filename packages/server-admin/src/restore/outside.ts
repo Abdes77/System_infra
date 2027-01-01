@@ -47,6 +47,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.site_domains': { treatment: 'keep', reason: 'website names: DNS, certificates and the hosting project are outside facts' },
   'platform.site_states': { treatment: 'keep', reason: 'a copy for the list of staff of website rows a restore keeps too; the jobs `sites.state` and `sites.states` write the live state again' },
   'platform.site_reports': { treatment: 'keep', reason: 'what visitors reported to staff and what staff made of it: a record of the outside world' },
+  'platform.site_measures': { treatment: 'keep', reason: 'how many requests the websites had: what happened outside, kept 72 hours' },
   'platform.tenant_billing': { treatment: 'keep', reason: 'billing state; Stripe is the truth for money' },
   'platform.billing_notices': { treatment: 'keep', reason: 'records the outside world: billing reminders already claimed or mailed are never mailed again' },
   'platform.revenue_entries': { treatment: 'keep', reason: 'what a tenant paid is a record of the outside world; Stripe is the truth for money' },

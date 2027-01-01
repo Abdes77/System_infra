@@ -820,6 +820,26 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 1 },
     ],
   },
+  // The numbers of a website by the hour (TWS12S07b, migration 4568): a tenant and a site that are not
+  // one another's add nothing, whichever of the two is B's.
+  site_measures_add: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [
+          {
+            tenantId: t.tenantId,
+            siteId: t.siteId,
+            hour: `${later(0).slice(0, 13)}:00:00.000Z`,
+            kind: 'requests',
+            count: 3,
+          },
+        ],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // What a visitor reports of a website (TWS12S07a, migration 4565): a tenant and a site that are not
   // one another's are refused, whichever of the two is B's; the command and the version are labels.
   site_report_put: {

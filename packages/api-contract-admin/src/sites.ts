@@ -122,6 +122,21 @@ export const staffSiteDetailSchema = staffSiteSchema.extend({
      */
     visits: count.nullable(),
   }),
+  /** What the platform counted of it in the last 24 hours, the one that runs among them. */
+  measures: z.object({
+    hours: count,
+    requests: count,
+    /** Requests that ended in an error of ours. */
+    errors: count,
+    /** Those that took longer than a second. */
+    slow: count,
+    /** Sendings the door refused as those of robots. */
+    refused: count,
+    /** Entries of visitors that could not be stored. */
+    failedEntries: count,
+  }),
+  /** Whether `build` can start anything: nobody makes websites yet. */
+  canBuild: z.boolean(),
 });
 export type StaffSiteDetail = z.infer<typeof staffSiteDetailSchema>;
 
@@ -167,6 +182,52 @@ export const staffSiteLookSchema = z.object({
   cut: z.boolean(),
 });
 export type StaffSiteLook = z.infer<typeof staffSiteLookSchema>;
+
+/** Why a visitor reports a website. */
+export const siteReportReasonSchema = z.enum([
+  'false_identity',
+  'asks_for_secrets',
+  'fraud',
+  'illegal',
+  'harmful',
+  'copied',
+  'other',
+]);
+
+/**
+ * What a visitor reported. `text`, `email` and everything in them are a stranger's: show them as text,
+ * and make no link of them. Nobody knows more about the sender than what stands here.
+ */
+export const staffSiteReportSchema = z.object({
+  id: z.string(),
+  tenantId: z.string(),
+  tenantName: z.string(),
+  siteId: z.string(),
+  /** As in the list of websites. */
+  mainAddress: z.string().nullable(),
+  /** The version the visitor saw or, on the website itself, the one that was live. */
+  versionId: z.string(),
+  /** Made from a private link to that version. */
+  private: z.boolean(),
+  /** The key of the page in the version's document. */
+  page: z.string(),
+  reason: siteReportReasonSchema,
+  text: z.string(),
+  /** Gone 90 days after the report. */
+  email: z.string().nullable(),
+  /** The door let it through without trust: it may be a robot's. */
+  suspect: z.boolean(),
+  /** The first report of this sender for this website that day. */
+  newSender: z.boolean(),
+  state: z.enum(['open', 'done']),
+  at: z.string(),
+  doneAt: z.string().nullable(),
+  /** The staff id. */
+  doneBy: z.string().nullable(),
+  /** What staff made of it. */
+  note: z.string().nullable(),
+});
+export type StaffSiteReport = z.infer<typeof staffSiteReportSchema>;
 
 /** The switch of every website of every company. */
 export const siteSwitchSchema = z.object({
@@ -254,6 +315,47 @@ export const sites = {
   clear: adminProcedure('sites.manage')
     .input(z.object({ ...named, versionId: z.string(), flagId: z.string(), reason: z.string() }))
     .output(staffSiteDetailSchema),
+  /**
+   * What visitors reported with "Report this site". The company is not told of it and its log gets no
+   * row. Every report is deleted 24 months after it was made.
+   */
+  reports: {
+    /** 50 a page, the newest first. `VALIDATION` `invalid_cursor` as in `sites.list`. */
+    list: adminProcedure('sites.read')
+      .input(
+        z.object({
+          state: z.enum(['open', 'done']).optional(),
+          tenantId: z.string().optional(),
+          siteId: z.string().optional(),
+          cursor: z.string().optional(),
+        }),
+      )
+      .output(
+        z.object({ reports: z.array(staffSiteReportSchema), nextCursor: z.string().nullable() }),
+      ),
+    /**
+     * Works one off; `note` says in 3 to 500 characters what was made of it and stands with the report
+     * alone. `CONFLICT` `already_done` when somebody did before: the first note stays.
+     */
+    close: adminProcedure('sites.manage')
+      .input(z.object({ id: z.string(), note: z.string() }))
+      .output(staffSiteReportSchema),
+  },
+  /**
+   * Asks the automation to propose a website: a new one, or with `siteId` a version of one the company
+   * has. What it makes is a proposal; only a person of the company can put it online. `wish` is staff's
+   * own text of at most 1,000 characters for the automation. `CONFLICT` `automation_missing` while there
+   * is no such automation: nothing is started then.
+   */
+  build: adminProcedure('sites.manage')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        siteId: z.string().optional(),
+        wish: z.string().optional(),
+      }),
+    )
+    .output(z.object({ started: z.literal(true), buildId: z.string() })),
   getSwitch: adminProcedure('sites.read').output(siteSwitchSchema),
   /**
    * Shows or hides every website of every company. `expected` is the state the person saw: when it is
