@@ -22462,3 +22462,4 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - TBLK4S06: on a change of language the page stays drawn as it was until it is ready in the new one, so what was typed or chosen on it stays. After *Try again* the focus goes to the title, unless the person moved it.
 - TBLK4S06: a screen of the assistant takes `ours` off where it stands on a shipped page: the assistant wrote it. It shows only, so nothing changes today.
 - TBLK4S06: Escape in a drawer closes the dialog first also when the dialog is another host's (the company's drawer over the file's dialog): `DrawerHost` then looks whether a dialog is on screen, and only while the address names one.
+- TBLK4S06 (review): what opened a drawer is kept behind the element focused in it, as is done for the dialog: over a shipped page a drawer of the company can take the place of the file's (a record link in a dialog), and closing it then gave the focus to nothing.

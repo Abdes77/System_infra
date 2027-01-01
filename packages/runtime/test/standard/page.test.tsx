@@ -129,6 +129,34 @@ describe('a page that ships with the app', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("gives the focus back to the page when a drawer of the company took the place of the file's", async () => {
+    const { file, ids } = things();
+    const [, , ask] = file.pages;
+    if (!ask) throw new Error('no dialog');
+    ask.root = block('stack', { testId: 'ask' }, { children: [block('opener')] });
+    app = await mountPage(await catalog(), HERE, { pages: listOf(file).pages });
+    const opener = button('Show one');
+    await act(async () => opener?.focus());
+    await click(opener);
+    await act(async () => button('Ask')?.focus());
+    await click(button('Ask'));
+    // A link to a record in a dialog opens in the drawer, where the file's own stands.
+    const link = [...(dialogs()[0]?.querySelectorAll('button') ?? [])].find(
+      (b) => b.textContent === 'Open the deal',
+    );
+    await act(async () => link?.focus());
+    await click(link);
+    await quiet();
+    expect(drawers().map((el) => el.getAttribute('data-page-id'))).toEqual(['deal']);
+    expect(dialogs().map((el) => el.getAttribute('data-page-id'))).toEqual([ids.ask]);
+    await pressEscape();
+    expect(dialogs()).toEqual([]);
+    expect(drawers()[0]?.contains(document.activeElement)).toBe(true);
+    await pressEscape();
+    expect(app.href()).toBe(HERE);
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("a link to a record opens the company's page of its type", async () => {
     app = await mountPage(await catalog(), HERE, { pages: listOf(things().file).pages });
     await click(button('Open the deal'));
