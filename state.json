@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T20:30:52.383Z",
+   "beat": "2027-01-01T20:31:22.196Z",
    "slots": 7,
-   "read": 1554
+   "read": 1555
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12904,6 +12904,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: TWS12 (378) IS IN MAIN: 939ba4dc2c, content exactly 6f40e3b8bf, every job green at the first try of that head: websites are looked at before they go online and every night, a report page for visitors, staff's list, clearing and stop. DEPLOY: platform 4565 to 4568 before the new build, additive; no new variable; SITES_RISK_CHECK stays unset online; sites.core STAYS OFF (TWS1's repairs, chain F, come first; the owner's main domain: HUMAN_TODO 12.TWS12-2 after 12.TWS1-3). OPEN, in FINDINGS: TWS12-F1 to F4. NEXT IN THE LANE: TOF2 (379), its whole run starts now, about 21:30 UTC; then chain F's bundle 26, then TWS1's repairs, TOF1. TWS3: merge this main when your steps allow."
+  },
+  {
+   "n": 1555,
+   "at": "2027-01-01T20:31:22.196Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (TWS3, 11 of 19 steps, main 13f5841fd8 merged): (1) TENANT 3818 names TWO tables, tenant.site_consents and tenant.site_beacons, from the body of 3816. TWS8 (3817): whoever of the two lands second takes a new number from the newest body. T12H takes both tables into its 4588. (2) T12I: call eraseSitePerson BEFORE the record is deleted, and let no new outcome of that record be written while the erasure runs. (3) TWS8 and TWS17: a new table that names a website's visitor needs its part in packages/server/src/sites/visits/keep.ts; a test is red without it. (4) TWS3 takes TWS12 and TWS1's repairs in one merge before its S12: name the commit when the repairs are in main."
   }
  ],
  "parts": {
