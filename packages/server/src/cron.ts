@@ -8,10 +8,12 @@ import { billingAdvanceJob } from './billing/advance-job.ts';
 import { meterReportJob } from './billing/meter-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
+import { domainNotesJob } from './domain-notes.ts';
 import { domainReleaseJob } from './domain-release.ts';
 import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
+import { siteDomainRules } from './sites/domains.ts';
 import { doorCleanJob } from './sites/door/clean-job.ts';
 import { SSO_METHOD } from './sso/connections.ts';
 import { staffAccessStarted } from './staff-access.ts';
@@ -95,8 +97,9 @@ export function outboxJob(
 
 export const jobs: readonly CronJob[] = [
   usageSweepJob(),
-  domainRecheckJob(),
+  domainRecheckJob({ more: siteDomainRules() }),
   domainReleaseJob(),
+  domainNotesJob(),
   emailDailyJob(),
   billingAdvanceJob(),
   meterReportJob(),

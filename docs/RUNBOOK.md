@@ -1938,8 +1938,9 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   (`platform.hostname_holds`) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
   value of `AUTH_SECRET` into `HOSTNAME_HASH_KEY` of the client project of every
   region, the same value in each, and leave it there. Without it
-  the domains of customers who left are forgotten; those connected now are noted again within an
-  hour or so, and a customer who was told a TXT record gets another value.
+  the domains of customers who left are forgotten; those connected now, closed workspaces included,
+  are noted again within an hour or so (job `domain-notes`), and a customer who was told a TXT record
+  gets another value.
 - A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
   (needs the grant `customize`). Each open page and each device follows at the next start, when the
   page is shown again, or within about 15 minutes, and wipes its copy.
@@ -5128,8 +5129,8 @@ Never write `closed_for` by hand.
 **A deletion waits for domains** (alert `deletion_names`, or `progress.waitingFor` is `names`). The data of the workspace is deleted, but the workspace is not reported as deleted yet: domains it had connected still stand at the hosting provider. The client project takes them off once a minute and the deletion goes on by itself; it never gives up and nobody can cancel it. After 6 hours you are told. Nothing of the workspace answers on them but the page "closed".
 
 1. See which: `lifecycle.operations` shows the operation's `progress.names`.
-2. See why: the client project's log says "the hosting still holds a name of the deleted tenant" with the reason. Usual ones: the provider is down (wait); `HOSTING_API_TOKEN` is no longer valid, or `HOSTING_PROJECT_ID` or `HOSTING_PORTAL_PROJECT_ID` is missing on the client project (set it and deploy); the scheduled call of the client project does not run; the client project runs an older release than the staff project (deploy it).
-3. By hand, when the provider refuses the removal: take the name off the domains of the project in the provider's own dashboard (the client project for a workspace's name, the portal project for a portal's). Change nothing in the database. The next run finds the name gone, writes the note that keeps it from a stranger, and removes the row.
+2. See why: the client project's log says "the hosting still holds a name of the deleted tenant" with the reason. Usual ones: the provider is down (wait); `HOSTING_API_TOKEN` is no longer valid, or `HOSTING_PROJECT_ID`, `HOSTING_PORTAL_PROJECT_ID` or (for a website's name) `HOSTING_SITE_PROJECT_ID` is missing on the client project (set it and deploy); the scheduled call of the client project does not run; the client project runs an older release than the staff project (deploy it).
+3. By hand, when the provider refuses the removal: take the name off the domains of the project in the provider's own dashboard (the client project for a workspace's name, the portal project for a portal's, the websites' project for a website's). Change nothing in the database. The next run finds the name gone, writes the note that keeps it from a stranger, and removes the row.
 
 **Releasing and rolling back while a deletion waits for domains.** A staff process of a release before this phase does not know it and would begin the deletion anew and finish it with the domains still at the hosting. So both staff processes (the admin project and the staff worker) get this release together; while one is older, set `LIFECYCLE_TICKS=off` on it. The staff worker needs `APP_ENV=production` like the admin project; without it a deletion it runs does not wait for the domains, and its log says `deletion.domains_not_awaited`. Do not roll the staff project back while `lifecycle.operations` shows a deletion with `progress.phase` `names`.
 
@@ -5577,7 +5578,7 @@ And one act of staff is only half done there (finding `TS6B-F22`): after **"Open
 | `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. With `code` `NO_ANSWER` the list, or a credential in it, did not come within 10 s: the role check then refuses the process too, because nobody knows what was not looked at. | Check the platform database and `DATABASE_SECRET_KEYS`. |
 | `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
 | `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
-| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. An idle dedicated database is not asked at all, so that it can sleep: it is checked once somebody writes to it. |
+| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s, or within 2 s once another one had failed; its role was not checked. The databases of the registry are checked side by side. | Check that database. An idle dedicated database is not asked at all, so that it can sleep: it is checked once somebody writes to it. |
 | `db.role_unsafe {"id","reason"}` | The login role that a sealed credential of this database names may see too much (the reasons: "refuses to start: unsafe database role"). It is said by client and staff processes; they refuse to start, and `/api/health` answers 503. | Repair the role at that database, or take it out of service at once: `pnpm db:databases set --id <id> --state disabled` (refused while tenants are on it: then repair the role). Within a minute the check passes again. |
 | `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
 
@@ -6565,3 +6566,31 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 **Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. The limits and what is left out are read live, so a change of them also reaches running trials within 30 seconds. The days, limits and other values of the start offer are a first offer to test.
 
 **A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.
+
+## The website of a company that does not pay (track TWS1)
+
+What happens to a company's websites when it does not pay is a setting of staff, `unpaid.website` of the module `sites`. The company neither sees nor changes it.
+
+| Value | Access restricted (from day 14) | Access shut (from day 30) |
+| --- | --- | --- |
+| `until_shut` (without a choice) | online; takes no new orders or bookings | offline |
+| `keep` | the same | online, to be looked at only: whatever is sent is refused, forms too; a withdrawal and a cancelling go on |
+| `until_restricted` | offline | offline |
+
+The days are those of the company's billing policy. Offline is the plain 404 for every address of the site. A company that is closed (by staff, or at the end of a trial nobody paid) or deleted, one that cancelled and whose paid time is over, a paused or stopped site and a switch or feature that is off win over every value. A change shows within 90 seconds.
+
+**Set it.** In the admin app, `/setting-presets` (right `plans.write`), under the module `sites`: "Website of a company that does not pay", "Set".
+
+- **For every company of a plan:** choose the plan's preset there. For all companies set it for each plan: there is no wider value. "Remove" takes it back.
+- **For one company:** give it a named preset.
+  1. See which preset it has now: `/tenants/<id>?tab=plan`, "Preset". A company has one named preset at most: if it has one, set the value there, and mind who else has it.
+  2. Else open the plan's preset on `/setting-presets`, note its values, and set each in the new one too ("New named preset"). **A named preset takes the place of the plan's whole preset**, so what is not copied falls back to the default, and what the plan's preset gets later does not reach this company.
+  3. Set the website's value in the new preset the same way.
+  4. `/tenants/<id>?tab=plan`, "Preset", "Change preset". Choosing the plan's preset there takes it back.
+- **The name of a named preset** (lower-case letters, digits, `_`, `-`, at most 40) stands in the company's own export (`tenant_overrides.setting_preset`). Give it one that says nothing about payment.
+
+The staff audit says who set which setting in which preset, not the value.
+
+**How long `keep` holds.** A failed payment never closes a company. So a site that is kept stays online until staff close the company, change the setting or stop the site, or until the company cancels and its paid time is over (`platform_api.workspace_end`, `cancelled`). A subscription that ended because nobody paid is no cancellation.
+
+**A log line `settings.module.invalid_value`** with the module `sites`: the stored value is none of the three, and `until_shut` applies. Set it again.

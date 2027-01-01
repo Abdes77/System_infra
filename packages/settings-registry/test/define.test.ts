@@ -92,6 +92,7 @@ describe('defineSetting', () => {
       labelKey: 'demo:settings.x',
       helpKey: null,
       sensitive: false,
+      staffOnly: false,
     });
     expect(declaration.schema).toBe(base.field.schema);
     expect(Object.isFrozen(declaration)).toBe(true);
@@ -123,6 +124,13 @@ describe('defineSetting', () => {
     ['an unknown scope', { scopes: ['default'] }],
     ['an unknown scope name', { scopes: ['business'] }],
     ['a scope listed twice', { scopes: ['tenant', 'tenant'] }],
+    ['staffOnly with the usual scopes', { staffOnly: true }],
+    ['staffOnly with both scopes', { staffOnly: true, scopes: ['preset', 'tenant'] }],
+    ['staffOnly in the tenant alone', { staffOnly: true, scopes: ['tenant'] }],
+    [
+      'staffOnly that a tenant may edit',
+      { staffOnly: true, scopes: ['preset'], tenantEditable: true },
+    ],
   ])('refuses %s', (_name, change) => {
     expect(() => defineSetting({ ...base, ...change } as never)).toThrow(SettingDeclarationError);
   });
@@ -135,6 +143,16 @@ describe('defineSetting', () => {
         default: 'x'.repeat(MAX_VALUE_BYTES),
       }),
     ).toThrow(/too_large/);
+  });
+
+  it('keeps staffOnly, with the scope of the presets alone', () => {
+    const declaration = defineSetting({ ...base, scopes: ['preset'], staffOnly: true });
+    expect(declaration).toMatchObject({
+      staffOnly: true,
+      scopes: ['preset'],
+      tenantEditable: false,
+    });
+    expect(defineSetting({ ...base, scopes: ['preset'] }).staffOnly).toBe(false);
   });
 
   it('accepts tenantEditable with tenant among its scopes', () => {

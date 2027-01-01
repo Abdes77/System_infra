@@ -107,7 +107,8 @@
         "voice.recordings.sweep",
         "payments.daily",
         "screens.share.expire",
-        "personal.sweep"
+        "personal.sweep",
+        "sites.clean"
       ]
     },
     {

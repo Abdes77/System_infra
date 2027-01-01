@@ -27,6 +27,11 @@ export interface SettingSpec<F extends AnyField> {
   helpKey?: string;
   /** Audit and logs say "changed", never the value. Default false. */
   sensitive?: boolean;
+  /**
+   * Only staff know of it: `settings.module.*` answers a tenant as if there were no such setting.
+   * Default false; true needs scopes to be exactly `['preset']`.
+   */
+  staffOnly?: boolean;
 }
 
 /** One declared setting: everything the resolver, the store, the docs and a form need. */
@@ -42,6 +47,7 @@ export interface SettingDeclaration<T = unknown> {
   readonly labelKey: string;
   readonly helpKey: string | null;
   readonly sensitive: boolean;
+  readonly staffOnly: boolean;
 }
 
 function deepFreeze<T>(value: T): T {
@@ -87,6 +93,10 @@ export function defineSetting<F extends AnyField>(
   if (tenantEditable && !scopes.includes('tenant')) {
     refuse(`${name}: tenantEditable needs the scope "tenant".`);
   }
+  const staffOnly = spec.staffOnly ?? false;
+  if (staffOnly && (scopes.length !== 1 || scopes[0] !== 'preset')) {
+    refuse(`${name}: staffOnly needs the scope "preset" and no other.`);
+  }
 
   const schema = spec.field.schema as z.ZodType<FieldValue<F>>;
   const checked = validateSetting({ schema }, spec.default);
@@ -108,6 +118,7 @@ export function defineSetting<F extends AnyField>(
     labelKey: spec.labelKey,
     helpKey: spec.helpKey ?? null,
     sensitive: spec.sensitive ?? false,
+    staffOnly,
   });
 }
 

@@ -55,6 +55,8 @@ import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
+import { siteDomains } from './site-domains.ts';
+import { siteImages, sites } from './sites.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
 import { views } from './views.ts';
@@ -125,6 +127,9 @@ export const contract = {
   portalUsers,
   portalLinks,
   portalDomains,
+  sites,
+  siteImages,
+  siteDomains,
   voice,
   views,
   billing,
