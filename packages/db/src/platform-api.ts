@@ -116,6 +116,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'SIGNUP_PROVISIONED',
   'REGION_CLOSED',
   'OFFER_NOT_VALID',
+  'OFFER_HOLDS_LIMIT',
   'HAS_SUBSCRIPTION',
   'NOT_OPEN',
   'NO_OFFER',
@@ -1313,6 +1314,23 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         offerId,
       ]);
       return signupOf(r as Row);
+    },
+    async signup_take_place(signupId, offerId, ipHash) {
+      const r = await first(
+        'select * from platform_api.signup_take_place($1::uuid, $2::uuid, $3::text)',
+        [signupId, offerId, ipHash],
+      );
+      return signupOf(r as Row);
+    },
+    async signup_place_lost(signupId) {
+      const r = await first('select platform_api.signup_place_lost($1::uuid) as lost', [signupId]);
+      return (r as Row).lost as boolean;
+    },
+    async signup_offer_close(signupId) {
+      const r = await first('select platform_api.signup_offer_close($1::uuid) as closed', [
+        signupId,
+      ]);
+      return (r as Row).closed as boolean;
     },
     async signup_offer_mine(signupId, offerId) {
       const found = await rows(

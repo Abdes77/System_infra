@@ -6604,9 +6604,20 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 
 ## Places and prices of an offer (track TOF3)
 
-**Condition of the release:** migrations `4240` and `4242` go out only together with the server part of TOF3S03, which ends with S03b. Until that part is in the release nothing of this track is landed. No offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server.
+**Condition of the release:** migrations `4240`, `4242`, `4243` and `4244` go out together with the server part of TOF3S03 (`packages/server/src/billing/places.ts`), never without it. No offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server.
 
 Set how often an offer may be used before you publish it: a payment page that is open already is counted only when it is paid, for at most 70 minutes.
+
+**"The offer is gone" although fewer people have paid:** payment pages that are open hold places, each for at most 100 minutes. This names them by signup and time, for no one outside the team:
+
+```sql
+select v.family, s.id, s.status, s.offer_held_until
+  from platform.signups s join platform.trial_offers v on v.id = s.trial_offer_id
+ where v.card_required and v.max_uses is not null
+   and (s.status = 'paid' or (s.status = 'started' and s.offer_held_until > now()));
+```
+
+A row that is `paid` for more than a few minutes is a payment whose company could not be made: it keeps its place, and it needs the steps of "A customer paid and is still read-only" above. **"Too many signups are not finished":** one person holds 3 unpaid places at most and one client address 10; they are free again by themselves. Both numbers are functions of `4243`; another number is a new migration.
 
 **An offer with a price of its own.** `trials.offers.save` with `priceId`, the id of a finished price of the plan (`plans.prices`), in use or not. Another price makes a new version: whoever was shown the earlier one keeps it. To change the price give another `priceId`, to go back to the plan's price give `null`; left out it stays. A refusal stands at `priceId`:
 

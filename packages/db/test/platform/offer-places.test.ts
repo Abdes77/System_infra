@@ -532,6 +532,184 @@ describe('one person, one place', () => {
   });
 });
 
+describe('how many places one person and one address may hold unpaid (4243)', () => {
+  const take = (s: Signup, offer: string, ip: string | null, by = api()) =>
+    outcome(by.signup_take_place(s.id, offer, ip).then(() => 'held'));
+  const LIMIT = 'OFFER_HOLDS_LIMIT';
+  const rowOf = async (s: Signup) =>
+    (
+      await sql(
+        `select trial_offer_id::text as offer, offer_held_until as until, offer_held_ip as ip
+           from platform.signups where id = $1::uuid`,
+        [s.id],
+      )
+    )[0];
+
+  it('a person: three offers at once; the fourth takes nothing; one given back, paid or run out makes room', async () => {
+    const person = { email: address(), userId: uuid() };
+    const offers = await Promise.all([1, 2, 3, 4, 5, 6].map(() => version({ maxUses: 5 })));
+    const signups = await Promise.all(offers.map(() => signup(person)));
+    const [a, b, c, d, e, f] = signups as [Signup, Signup, Signup, Signup, Signup, Signup];
+    const [o1, o2, o3, o4, o5, o6] = offers as [string, string, string, string, string, string];
+    const ip = network();
+    for (const [s, o] of [
+      [a, o1],
+      [b, o2],
+      [c, o3],
+    ] as const) {
+      expect(await take(s, o, ip)).toBe('held');
+    }
+    expect((await rowOf(a))?.ip).toBe(ip);
+    expect(await take(d, o4, network())).toBe(LIMIT);
+    expect(await rowOf(d)).toEqual({ offer: null, until: null, ip: null });
+    expect(await left(o4)).toBe(5);
+    await api().signup_offer_release(a.id);
+    expect(await take(d, o4, ip)).toBe('held');
+    await pay(b);
+    expect(await take(e, o5, ip)).toBe('held');
+    expect(await take(f, o6, ip)).toBe(LIMIT);
+    await holdEnds(c, -1);
+    expect(await take(f, o6, ip)).toBe('held');
+    // Taking one's own place again is no second one.
+    expect(await take(f, o6, ip)).toBe('held');
+  });
+
+  it('an address, 20 people at once: ten; the others take nothing, and another address is free', async () => {
+    const offer = await version({ maxUses: 50 });
+    const signups = await Promise.all(TWENTY.map(() => signup()));
+    const ip = network();
+    const answers = await together(signups, () =>
+      signups.map((s, n) => take(s, offer, ip, apiOf(n))),
+    );
+    expect(answers.filter((a) => a === 'held')).toHaveLength(10);
+    expect(answers.filter((a) => a === LIMIT)).toHaveLength(10);
+    expect(await left(offer)).toBe(40);
+    const late = signups[answers.indexOf(LIMIT)] as Signup;
+    const first = signups[answers.indexOf('held')] as Signup;
+    expect(await take(first, offer, ip)).toBe('held');
+    expect(await take(late, offer, network())).toBe('held');
+    expect(await take(await signup(), offer, null)).toBe('held');
+    await api().signup_offer_release(first.id);
+    expect(await take(await signup(), offer, ip)).toBe('held');
+  });
+
+  it('one person, four offers at once: three', async () => {
+    const person = { email: address(), userId: uuid() };
+    const offers = await Promise.all([1, 2, 3, 4].map(() => version({ maxUses: 5 })));
+    const signups = await Promise.all(offers.map(() => signup(person)));
+    const answers = await together(signups, () =>
+      signups.map((s, n) => take(s, offers[n] as string, null, apiOf(n))),
+    );
+    expect(answers.sort()).toEqual([LIMIT, 'held', 'held', 'held']);
+  });
+
+  it('two takings on two offers at one moment wait for each other, by the person and by the address', async () => {
+    const ip = network();
+    const person = { email: address(), userId: uuid() };
+    for (const _ of [1, 2]) {
+      expect(await take(await signup(person), await version({ maxUses: 5 }), null)).toBe('held');
+    }
+    const many = await version({ maxUses: 50 });
+    for (let n = 0; n < 9; n += 1) expect(await take(await signup(), many, ip)).toBe('held');
+    for (const [who, hash] of [
+      [person, null],
+      [{}, ip],
+    ] as const) {
+      const [one, other] = [await signup(who), await signup(who)];
+      const [o1, o2] = [await version({ maxUses: 5 }), await version({ maxUses: 5 })];
+      await connected('client', async (c) => {
+        await c.query('begin');
+        await c.query(
+          'select 1 from platform_api.signup_take_place($1::uuid, $2::uuid, $3::text)',
+          [one.id, o1, hash],
+        );
+        let answered = false;
+        const second = take(other, o2, hash).finally(() => {
+          answered = true;
+        });
+        await new Promise((done) => setTimeout(done, 300));
+        expect(answered).toBe(false);
+        await c.query('commit');
+        expect(await second).toBe(LIMIT);
+      });
+    }
+  });
+
+  it('a place is lost when it was given back, and when less of it is left than a page can be paid', async () => {
+    const lost = (s: Signup) => api().signup_place_lost(s.id);
+    const offer = await version({ maxUses: 5 });
+    const s = await signup();
+    expect(await lost(s)).toBe(false);
+    expect(await take(s, offer, null)).toBe('held');
+    expect(await lost(s)).toBe(false);
+    await holdEnds(s, 71 * 60);
+    expect(await lost(s)).toBe(false);
+    await holdEnds(s, 69 * 60);
+    expect(await lost(s)).toBe(true);
+    await api().signup_offer_release(s.id);
+    expect(await lost(s)).toBe(true);
+    // Who has paid needs no page.
+    await pay(s);
+    expect(await lost(s)).toBe(false);
+    expect(await lost({ ...s, id: uuid() })).toBe(false);
+  });
+
+  it('a closed signup gets no page and its place stays held until it is given back, runs out or is taken again', async () => {
+    const lost = (s: Signup) => api().signup_place_lost(s.id);
+    const close = (s: Signup) => api().signup_offer_close(s.id);
+    const offer = await version({ maxUses: 1 });
+    const person = { email: address(), userId: uuid() };
+    const [s, next] = [await signup(person), await signup(person)];
+    // One that holds nothing is not closed, and a page without an offer is made for it.
+    expect(await close(s)).toBe(false);
+    expect(await lost(s)).toBe(false);
+    expect(await take(s, offer, null)).toBe('held');
+    expect(await close(s)).toBe(true);
+    expect(await lost(s)).toBe(true);
+    expect(await left(offer)).toBe(0);
+    expect(await heldFor(s)).toBeGreaterThan(HOLD_SECONDS - 60);
+    expect(await take(await signup(), offer, null)).toBe('OFFER_NOT_VALID');
+    // The next start of the same person finds it, also when the one that closed it went no further.
+    expect(await api().signup_offer_mine(next.id, offer)).toEqual([s.id]);
+    expect(await take(s, offer, null)).toBe('held');
+    expect(await lost(s)).toBe(false);
+    expect(await close(s)).toBe(true);
+    expect(await api().signup_offer_release(s.id)).toBe(true);
+    expect(await close(s)).toBe(false);
+    expect(await left(offer)).toBe(1);
+    // Who has paid is not closed and keeps the place.
+    expect(await take(next, offer, null)).toBe('held');
+    await pay(next);
+    expect(await close(next)).toBe(false);
+    expect(await left(offer)).toBe(0);
+    expect(await close({ ...s, id: uuid() })).toBe(false);
+  });
+
+  it('an offer without a card or without a limit holds nothing and is never refused for it', async () => {
+    const person = { email: address(), userId: uuid() };
+    const ip = network();
+    for (const v of [{ card: false }, { maxUses: null }, { maxUses: null }, { card: false }]) {
+      const s = await signup(person);
+      const offer = await version({ maxUses: 5, ...v });
+      expect(await take(s, offer, ip)).toBe('held');
+      expect(await rowOf(s)).toEqual({ offer, until: null, ip: null });
+    }
+  });
+
+  it('a place that is gone is said before the limit; an unknown signup and a paid one as before', async () => {
+    const person = { email: address(), userId: uuid() };
+    for (const _ of [1, 2, 3]) {
+      expect(await take(await signup(person), await version({ maxUses: 5 }), null)).toBe('held');
+    }
+    const full = await version({ maxUses: 1, uses: 1 });
+    const s = await signup(person);
+    expect(await take(s, full, null)).toBe('OFFER_NOT_VALID');
+    expect(await take({ ...s, id: uuid() }, full, null)).toBe('SIGNUP_NOT_FOUND');
+    await pay(s);
+    expect(await take(s, full, null)).toBe('SIGNUP_NOT_STARTED');
+  });
+});
+
 it('two versions of one family: provisioning while others take places, 20 rounds without a deadlock', async () => {
   for (let round = 0; round < 20; round++) {
     const offer = await twoVersions({ maxUses: 3 });

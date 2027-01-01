@@ -60,6 +60,7 @@ import {
   salePrice,
   saleUnasked,
   signupPayment,
+  takePlace,
 } from '../billing/index.ts';
 import { deployMode, resolveWorkspace, tenantDomain } from '../domain.ts';
 import { rateStore } from '../limits/rate.ts';
@@ -137,7 +138,9 @@ export function saleIssue(refusal: SaleRefusal, named = true): Issue {
 /** Of a payment page or a trial that is refused: its issue; null for any other error. */
 function refusalIssue(error: unknown, named = true): Issue | null {
   if (error instanceof SaleError) return saleIssue(error.refusal, named);
-  return error instanceof BillingError ? { path: 'planKey', code: error.reason } : null;
+  if (!(error instanceof BillingError)) return null;
+  // Another start of the same person took its place over while the page was made.
+  return error.reason === 'place_lost' ? TERMS_CHANGED : { path: 'planKey', code: error.reason };
 }
 
 /**
@@ -206,6 +209,26 @@ function offerSeatsIssue(
 }
 
 /**
+ * A plan that is not public, for whoever gets the offer that opens it, and for nobody else: `plan_by_offer`
+ * knows nothing of the places that payment pages hold, and an offer for the whole plan names nobody, so it
+ * opens none and is not what such a plan is sold with (`signup_plan_by_offer` refuses it too). One answer
+ * whatever the reason is, before the seats are judged.
+ */
+async function openedByOffer(
+  platform: PlatformApi,
+  planKey: string,
+  code: string | null,
+  email: string,
+): Promise<OfferedPlan | null> {
+  const plan = await platform.plan_by_offer(planKey, code, email);
+  const offer = plan && (await platform.trial_offer_resolve(planKey, code, email));
+  if (!offer) return null;
+  // No code and no address: the offer for the whole plan, of which there is one at most.
+  const forAll = await platform.trial_offer_resolve(planKey, null, '');
+  return forAll?.id === offer.id ? null : plan;
+}
+
+/**
  * The plan and the seats a visitor asks for, judged as every sale is, and the offer they get with it;
  * or the one issue. It writes nothing.
  */
@@ -216,17 +239,21 @@ async function soldTo(
 ): Promise<Sold | { refused: Issue }> {
   const { code, seats, withoutOffer } = asked;
   const planKey = asked.planKey ?? PLAN_KEY;
+  const named = asked.planKey !== undefined;
   const judged = await judgeSale<OfferedPlan>(platform, {
     planKey,
     seats,
     // Without an offer none opens a plan either: only a public one is sold.
-    opened: async () => (withoutOffer ? null : platform.plan_by_offer(planKey, code, email)),
+    opened: async () => (withoutOffer ? null : openedByOffer(platform, planKey, code, email)),
   });
-  if ('refused' in judged)
-    return { refused: saleIssue(judged.refused, asked.planKey !== undefined) };
+  if ('refused' in judged) return { refused: saleIssue(judged.refused, named) };
   if (withoutOffer) return { planKey, plan: judged.plan, offer: null, shown: null };
   // Always asked: a plan offer and a prospect offer apply without a code.
   const offer = await platform.trial_offer_resolve(planKey, code, email);
+  // It went since `openedByOffer` looked.
+  if (!offer && !('name' in judged.plan)) {
+    return { refused: saleIssue({ path: 'planKey', code: 'plan_not_available' }, named) };
+  }
   // With any code, whatever became of it: the work is the same for one that gives an offer.
   const withoutCode = code ? await platform.trial_offer_resolve(planKey, null, email) : undefined;
   const shown = offer && (await platform.offer_get(offer.id));
@@ -419,24 +446,30 @@ async function placeOf(found: { tenantId: string | null }, host: string): Promis
   return { region: ref.region, here, makes: here || !isRegionalDeployment() };
 }
 
+/** As many unpaid places of offers as one person, or one client address, may hold (`takePlace`). */
+export const TOO_MANY_PLACES: Issue = { path: 'signup', code: 'too_many_unfinished' };
+
 /**
- * The offer `trial_offer_resolve` gave a new signup, stored on it: `signup_set_offer` checks it again,
- * and one that stopped being valid in between is no offer (null), so the signup goes on without a
- * trial. `cardRequired` false: the card-less trial, a code step and no Checkout.
+ * The offer `trial_offer_resolve` gave a new signup, stored on it with its place (`takePlace`), and what the
+ * answer says of it: `cardRequired` false: the card-less trial, a code step and no Checkout; `days` absent: no
+ * end. Null: it stopped being valid in between, or its last place went, so it is no offer.
  */
 async function storeOffer(
-  platform: PlatformApi,
+  context: RequestContext,
   signupId: string,
   offer: TrialOfferMatch,
-): Promise<{ days?: number; cardRequired: boolean } | null> {
-  try {
-    await platform.signup_set_offer(signupId, offer.id);
-  } catch (error) {
-    if (error instanceof PlatformApiError && error.code === 'OFFER_NOT_VALID') return null;
-    throw error;
+): Promise<{ trial: { days?: number; cardRequired: boolean } | null } | { refused: Issue }> {
+  // As in `withinTries`: a request without an address our proxies wrote is counted for its person alone.
+  const address = proxiedClientIp(context.headers) && clientAddressHash(context.headers);
+  const place = await takePlace(signupId, offer.id, address);
+  if (place === 'gone') return { trial: null };
+  if (place === 'too_many') return { refused: TOO_MANY_PLACES };
+  if (place !== 'held') {
+    const code = place === 'payment_processing' ? place : 'already_paid';
+    return { refused: { path: 'planKey', code } };
   }
-  // `days` absent: no end.
-  return { ...(offer.days === null ? {} : { days: offer.days }), cardRequired: offer.cardRequired };
+  const { days, cardRequired } = offer;
+  return { trial: { ...(days === null ? {} : { days }), cardRequired } };
 }
 
 /** The issue of a sixth code to one address within the hour (`CODES_PER_ADDRESS`). */
@@ -639,14 +672,17 @@ export const signup = {
     if (!(await keepPrice(platform, { id: created.id, planKey }, now, input.seen !== undefined))) {
       throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
     }
-    const trial = offer && (await storeOffer(platform, created.id, offer));
-    // The offer went after its price was stored: nobody gets the price of an offer without the offer.
-    if (!trial && now.ofOffer !== undefined) {
+    const stored = offer ? await storeOffer(context, created.id, offer) : { trial: null };
+    if ('refused' in stored) throw errors.VALIDATION({ data: { issues: [stored.refused] } });
+    const { trial } = stored;
+    // The offer went since it was compared: nobody is charged at once who was shown a trial, nor gets the
+    // price of an offer without the offer. A page that sends nothing it saw goes on at the plan's price.
+    if (offer && !trial && (input.seen || now.ofOffer !== undefined)) {
       throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
     }
-    await platform.funnel_track(created.id, null, 'signup_started');
 
     if (trial && !trial.cardRequired) {
+      await platform.funnel_track(created.id, null, 'signup_started');
       // The card-less trial: the address is proven first, by a code; no Stripe object exists.
       const sent = await sendSignupCode(created.id, user.email);
       if (sent !== 'sent') throw errors.VALIDATION({ data: { issues: [TOO_MANY_CODES] } });
@@ -657,6 +693,7 @@ export const signup = {
       };
     }
     try {
+      await platform.funnel_track(created.id, null, 'signup_started');
       const checkoutUrl = await checkoutOf(context, { id: created.id, seats }, trial?.days);
       if (!trial) return { signupId: created.id, checkoutUrl };
       return {
@@ -666,6 +703,15 @@ export const signup = {
         verify: false,
       };
     } catch (error) {
+      // No page was handed out, so its place is free again. Were this to fail too, it runs out by itself.
+      if (trial) {
+        await platform.signup_offer_release(created.id).catch((failed: unknown) => {
+          console.error(
+            `signup: the place of ${created.id} was not given back`,
+            scrubError(failed),
+          );
+        });
+      }
       // The plan, its price or the offer that opened it went since the check above: no session was made.
       const issue = refusalIssue(error, named);
       if (issue) throw errors.VALIDATION({ data: { issues: [issue] } });

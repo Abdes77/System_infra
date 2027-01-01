@@ -888,6 +888,22 @@ export interface PlatformApi {
    * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`, also when `signup_offer_mine` names a signup.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /**
+   * `signup_set_offer` for a client address (`ipHash`: `clientAddressHash`; null: none is known): besides, one
+   * person and one address may hold only so many places at once without having paid (migration 4243). Over that
+   * `OFFER_HOLDS_LIMIT`, and no place is taken.
+   */
+  signup_take_place(signupId: string, offerId: string, ipHash: string | null): Promise<Signup>;
+  /**
+   * Whether a started signup had a place of an offer and holds it no longer for as long as a payment page made
+   * now can be paid, or is closed (migration 4243). False for one that never held any.
+   */
+  signup_place_lost(signupId: string): Promise<boolean>;
+  /**
+   * Closes a started signup that holds a place: no payment page is made for it any more (`signup_place_lost`),
+   * and its place stays held until `signup_offer_release` (migration 4243). False: it holds none, or is paid.
+   */
+  signup_offer_close(signupId: string): Promise<boolean>;
   /** The other started signups of the same person that hold a place of this offer, in any version. */
   signup_offer_mine(signupId: string, offerId: string): Promise<string[]>;
   /** Gives the place of a started signup back; false: it held none, or it is paid and keeps it. */
@@ -2432,6 +2448,7 @@ export type PlatformErrorCode =
   | 'SIGNUP_PROVISIONED'
   | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
+  | 'OFFER_HOLDS_LIMIT'
   /** `tenant_take_offer` and why it wrote nothing. */
   | 'HAS_SUBSCRIPTION'
   | 'NOT_OPEN'

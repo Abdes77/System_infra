@@ -32,7 +32,9 @@ export type BillingRefusal =
   /** The signup was paid a moment ago; the payment is not in effect yet. */
   | 'payment_processing'
   /** The signup is paid (or a trial): there is nothing to pay. */
-  | 'already_paid';
+  | 'already_paid'
+  /** The signup holds its place of an offer no longer: another one of the same person took it over. */
+  | 'place_lost';
 
 /** Stripe's bounds of `subscription_data[trial_period_days]`. */
 export const TRIAL_DAYS_MAX = 730;
@@ -194,7 +196,7 @@ async function priceOfSignup(
  * the same it gets the same one; once it was paid, `BillingError` `payment_processing`, then
  * `already_paid`. The price is the signup's own (`priceOfSignup`), asked of Stripe each time and refused
  * (`no_price`) when it is not what our line says; with another one the session before is expired. Before a new session is made the plan and the seats are judged again
- * (`SaleError`), never for a signup that was paid.
+ * (`SaleError`), never for a signup that was paid, and one that gave its place of an offer back gets none (`place_lost`).
  */
 export async function createCheckout(
   input: CheckoutInput,
@@ -220,7 +222,10 @@ export async function createCheckout(
     signup.id,
     checkoutParams({ ...input, email: signup.email, priceId: price.id }),
     { ...deps, stripe },
-    () => assertSignupSale(api, { ...signup, seats: input.seats }),
+    async () => {
+      await assertSignupSale(api, { ...signup, seats: input.seats });
+      if (await api.signup_place_lost(signup.id)) throw new BillingError('place_lost');
+    },
   );
   if ('session' in opened) return opened.session;
   throw new BillingError(paidRefusal(opened.refused));

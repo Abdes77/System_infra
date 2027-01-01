@@ -3108,6 +3108,7 @@
       "newCodeWait_other": "You can ask for a new code in {{count}} seconds.",
       "tooManyCodes": "Too many codes were sent to your address. Try again in an hour.",
       "tooManyTries": "Too many tries. Wait a minute, then try again.",
+      "tooManyUnfinished": "There are too many unfinished signups from you or from your internet connection. Finish one you began, or try again in two hours.",
       "userChanged": "This browser is now signed in to another account. Fill in the form for that account.",
       "signedOut": "You are not signed in any more. Sign in again to go on; your entries are kept.",
       "signedInAs": "Signed in as {{email}}",

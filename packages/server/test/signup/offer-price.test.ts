@@ -328,7 +328,7 @@ describe('the price goes with the offer', () => {
       const made: string[] = [];
       for (const more of [{ seen }, {}]) {
         over.api = {
-          signup_set_offer: async (signupId: string) => {
+          signup_take_place: async (signupId: string) => {
             made.push(signupId);
             throw new PlatformApiError('OFFER_NOT_VALID');
           },

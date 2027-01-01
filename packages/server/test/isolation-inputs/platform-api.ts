@@ -211,6 +211,26 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
+  // What one person and one address may hold (TOF3S03b, 4243): as `signup_set_offer`; whether a place was lost
+  // is a yes or no of one signup, no for one that never held any.
+  signup_take_place: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => `k1ip${newId().slice(-12)}` },
+    ],
+  },
+  signup_place_lost: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
+  // No page is made any more for a signup that holds a place; B's signup holds none (false).
+  signup_offer_close: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
   signup_offer_release: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },

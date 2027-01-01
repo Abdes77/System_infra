@@ -404,6 +404,7 @@ Fable stood above 70 % of the account's week (board orders 1420 and 1455), so th
 | --- | --- | --- | --- |
 | TOF3 | TOF3S04b (review) | money and sign-up: an offer is shown, stored and paid at its own price, and never without the offer; `withoutOffer`; no payment page after a refused trial of such an offer. `autobuild/reports/TOF3S04b.review.md` | git log --oneline --grep '^TOF3S04b' |
 | TOF3 | TOF3S04c (review) | money, a write by staff: which price an offer may name, the question to the payment service before the transaction, opening an offer again. `autobuild/reports/TOF3S04c.review.md` | git log --oneline --grep '^TOF3S04c' |
+| TOF3 | TOF3S03b (review) | money and sign-up: the last place of an offer, taking over one's own place, the page that is ended, how many places may be held unpaid. `autobuild/reports/TOF3S03b.review.md` | git log --oneline --grep '^TOF3S03b' |
 
 ## Track TOF1: offers, second half
 

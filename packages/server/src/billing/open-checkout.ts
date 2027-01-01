@@ -50,6 +50,9 @@
 //  5. The overdue payment is applied as its event would have been: marked paid, provisioned, attached.
 //     When that fails half way the signup is `paid`, `signup.status` finishes the workspace and then
 //     attaches the subscription (`finishSignupPayment`): no event may ever do it.
+//  8. Another signup of the same person takes over its place of an offer (./places.ts): it is closed, so
+//     `mayMake` refuses it, then `endSignupCheckout` ends the page and raises the version: a page being made
+//     then was allowed before, has the version of before, and is not stored and not handed out.
 //  9. A session of before, of an old server beside a new one, or paid all the same: its subscription is
 //     the second one of the workspace, cancelled with the trace (`applySignupCheckout`). The subject
 //     of the trace is the workspace, not the signup: it exists by then (a payment provisions first), the
@@ -327,6 +330,30 @@ export async function signupPayment(
   const session = await storedSession(owner, stripe, sessionId);
   if (session?.status !== 'complete') return null;
   return (await afterPayment(owner, stripe, deps, session))?.refused ?? null;
+}
+
+/**
+ * Ends the payment page of a signup that nobody is to pay any more, if it has one; the caller has made sure that
+ * `mayMake` refuses a new one. Null: nobody can pay it, and a page that is being made now will not be handed out.
+ * Else it was paid before, and stays so.
+ */
+export async function endSignupCheckout(
+  signupId: string,
+  deps: BillingDeps = {},
+): Promise<CheckoutRefused | null> {
+  const stripe = deps.stripe ?? stripeClient();
+  const owner = signupOwner(signupId, deps.platform ?? platformApi(), { ...deps, stripe });
+  for (let round = 0; round < ROUNDS; round += 1) {
+    if (await owner.hasPaid()) return 'has_subscription';
+    const { sessionId, version } = await owner.read();
+    const session = sessionId ? await storedSession(owner, stripe, sessionId) : null;
+    const paid = session && (await endSession(owner, stripe, deps, session));
+    if (paid) return paid.refused;
+    // Its event came since the look above, or the purchase is over and the signup was never paid by it.
+    if (session && (await owner.hasPaid())) return 'has_subscription';
+    if (await owner.store(version, null, null)) return null;
+  }
+  throw new Error('billing: too many Checkout requests of one buyer at once');
 }
 
 /**

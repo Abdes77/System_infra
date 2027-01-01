@@ -1181,7 +1181,7 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
-    it("platform functions signup_offer_mine and signup_offer_release: with B's started signup learn no id but those of B's person and write only that signup's hold", async () => {
+    it("platform functions signup_offer_mine, signup_offer_close and signup_offer_release: with B's started signup learn no id but those of B's person and write only that signup's hold", async () => {
       const offerId = newId();
       await withConn('migrator', 'platform', (c) =>
         c.query(
@@ -1192,11 +1192,13 @@ describe('the platform functions, as erp_client', () => {
         ),
       );
       const mine = 'select * from platform_api.signup_offer_mine($1::uuid, $2::uuid)';
+      const close = 'select platform_api.signup_offer_close($1::uuid) as r';
       const release = 'select platform_api.signup_offer_release($1::uuid) as r';
       try {
         await rolledBack('client', async (c) => {
           const was = await writesOf(c);
           expect(await c.query(mine, [w.b.ids.signupId, offerId])).toEqual([]);
+          expect(await c.query(close, [w.b.ids.signupId])).toEqual([{ r: false }]);
           expect(await c.query(release, [w.b.ids.signupId])).toEqual([{ r: false }]);
           expect(written(was, await writesOf(c))).toEqual([]);
           await c.query('select 1 from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
@@ -1205,6 +1207,7 @@ describe('the platform functions, as erp_client', () => {
           ]);
           // B's own signup is not named to itself, and the answer to a release says no more than yes.
           expect(await c.query(mine, [w.b.ids.signupId, offerId])).toEqual([]);
+          expect(await c.query(close, [w.b.ids.signupId])).toEqual([{ r: true }]);
           expect(await c.query(release, [w.b.ids.signupId])).toEqual([{ r: true }]);
           expect(written(was, await writesOf(c))).toEqual(['platform.signups update']);
         });

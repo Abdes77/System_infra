@@ -152,6 +152,11 @@ const SURFACE: Record<string, Surface> = {
   // recommends narrowing.
   signup_offer_mine: at('CF-7'),
   signup_offer_release: at('CF-7', 'recommended'),
+  // CF-7 too: as many unpaid places as one person and one client address may hold, and whether a signup
+  // lost its place, or is closed while it holds one, of step TOF3S03b (migration 4243; pg_temp last).
+  signup_take_place: at('CF-7', 'recommended'),
+  signup_place_lost: at('CF-7'),
+  signup_offer_close: at('CF-7', 'recommended'),
   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
   // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
   // since 4201 its own title, text and record types and the title of what follows.
@@ -1398,6 +1403,21 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(await rowsOf(q, 'signup_offer_release', ['uuid'], [signupId])).toEqual([
         { signup_offer_release: false },
       ]);
+      expect(await rowsOf(q, 'signup_place_lost', ['uuid'], [signupId])).toEqual([
+        { signup_place_lost: false },
+      ]);
+      expect(await rowsOf(q, 'signup_offer_close', ['uuid'], [signupId])).toEqual([
+        { signup_offer_close: false },
+      ]);
+      expect(
+        (
+          await q(callText('signup_take_place', ['uuid', 'uuid', 'text']), [
+            signupId,
+            newId(),
+            'cfip',
+          ])
+        ).code,
+      ).toBe('P0001');
       // What a visitor may see of an offer (migration 4200): asked for any id; one that is no offer,
       // here B's signup, is null.
       expect(await rowsOf(q, 'offer_get', ['uuid'], [w.b.ids.signupId])).toEqual([

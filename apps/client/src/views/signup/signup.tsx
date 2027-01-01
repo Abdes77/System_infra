@@ -52,6 +52,7 @@ type Problem =
   | 'seatsOfOffer'
   | 'tooManyCodes'
   | 'tooManyTries'
+  | 'tooManyUnfinished'
   | 'selfSignupOff'
   | 'userChanged'
   | 'signedOut'
@@ -75,6 +76,7 @@ const ISSUE_PROBLEMS: Record<string, Problem> = {
   'planKey:standard_unavailable': 'standardUnavailable',
   'email:too_many_codes': 'tooManyCodes',
   'signup:too_many_tries': 'tooManyTries',
+  'signup:too_many_unfinished': 'tooManyUnfinished',
   'signup:self_signup_off': 'selfSignupOff',
   'seen:terms_changed': 'termsChanged',
 };
