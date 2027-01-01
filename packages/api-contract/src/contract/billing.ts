@@ -25,6 +25,9 @@ export const billingStateNameSchema = z.enum([
 
 const exempt = { feature: 'core', scope: 'tenant', lockExempt: true } as const;
 
+/** Whether an amount holds the tax; `unspecified`: the price does not say. */
+const priceTaxSchema = z.enum(['exclusive', 'inclusive', 'unspecified']);
+
 export const billingStatusSchema = z.object({
   plan: z.object({ key: z.string(), name: z.string() }),
   seats: seatsSchema,
@@ -87,6 +90,28 @@ export const billingStatusSchema = z.object({
   payOpensDays: z.number().int().optional(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
+  /**
+   * What `billing.checkout` would sell now for the plan of the workspace: the price it holds since its
+   * signup, else the one of now. Given to the billing user, signed in by themselves, of a workspace
+   * without a current subscription; absent when nothing would be sold, or when the price cannot be said
+   * quickly. It is shown, never sent back.
+   */
+  toPay: z
+    .object({
+      /** Per seat and interval, in minor units. */
+      unitAmount: z.number().int(),
+      /** Lower case. */
+      currency: z.string(),
+      interval: z.enum(['month', 'year']),
+      tax: priceTaxSchema,
+      /** The name of the company that sells; absent: it is not known here. */
+      seller: z.string().optional(),
+      /** The users there are, at least the plan's smallest number. */
+      seats: z.number().int(),
+      /** `unitAmount` for all `seats`, per `interval`. */
+      total: z.number().int(),
+    })
+    .optional(),
 });
 
 /**
@@ -164,9 +189,10 @@ export type BillingCancelRefusal = (typeof BILLING_CANCEL_REFUSALS)[number];
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
 
 /**
- * A plan the workspace may choose, with its per-seat price: a public, active one, or its own; `price`
+ * A plan the workspace may choose, with its per-seat price: a public, active one, or its own. Of its own
+ * plan `price` is the one it holds, of another one the price of now. `price`
  * is null when the plan has no Stripe price by the month or year, or one in a currency Stripe does not
- * list (the server logs which plan).
+ * list (the server logs which plan), and when it cannot be read now.
  */
 export const billingPlanSchema = z.object({
   key: z.string(),
@@ -180,8 +206,11 @@ export const billingPlanSchema = z.object({
       unitAmount: z.number().int(),
       currency: z.string(),
       interval: z.enum(['month', 'year']),
+      tax: priceTaxSchema.optional(),
     })
     .nullable(),
+  /** True when `price` is not what a new customer of the plan gets now. Left out otherwise. */
+  held: z.literal(true).optional(),
   /**
    * True when the workspace's subscription is in another currency than this plan: it cannot be
    * chosen (`billing.preview` and `billing.change` answer `plan_not_available`). Left out otherwise.

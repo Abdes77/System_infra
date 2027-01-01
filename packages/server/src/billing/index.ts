@@ -131,7 +131,14 @@ export {
   revenueOfEvent,
   subscriptionOfInvoice,
 } from './revenue.ts';
-export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
+export {
+  assertSignupSale,
+  judgeSale,
+  openedAsOwn,
+  openOwnPlan,
+  SaleError,
+  type SaleRefusal,
+} from './sale.ts';
 export {
   isPriceAway,
   priceOfLine,

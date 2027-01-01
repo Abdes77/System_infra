@@ -2,21 +2,30 @@
 // and who may buy (autobuild/steps/TUI01S02.md). It answers only what `me.shell` shows locked, by
 // the same rules (`locksOf`); everything else is the same `NOT_FOUND`, so nobody learns from it
 // that a module exists, is switched off or is open. Prices are read here, when the page is opened.
-import { priceObjectOf, priceView, stripeClient } from '../billing/index.ts';
+import { type ShownPrice, salePrice, shownPrice } from '../billing/index.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { locksOf } from '../shell/locks.ts';
 import { shellEntries } from '../shell/registry.ts';
 import { isBillingUser } from '../shell/rights.ts';
 import { impl } from './base.ts';
-import { payerOf } from './billing.ts';
+import { payerOf, payingOf, priceToShow } from './billing.ts';
 
 /** The most plans one answer offers. */
 const PLANS_MAX = 3;
 
-/** The price of a plan; null without one, and while Stripe does not answer. */
-async function priceOrNone(planKey: string): Promise<ReturnType<typeof priceView>> {
+/** A price of the answer: per seat and interval. */
+type ModulePrice = Pick<ShownPrice, 'unitAmount' | 'currency' | 'interval'>;
+
+/** The price `read` gives of a plan; null without one, and while Stripe does not answer. */
+async function priceOrNone(
+  planKey: string,
+  read: () => Promise<ShownPrice | null>,
+): Promise<ModulePrice | null> {
   try {
-    return priceView(planKey, await priceObjectOf(stripeClient(), planKey));
+    const price = await read();
+    if (!price) return null;
+    const { unitAmount, currency, interval } = price;
+    return { unitAmount, currency, interval };
   } catch (error) {
     console.warn('shell.module.price_failed', {
       planKey,
@@ -37,10 +46,27 @@ export const shell = {
     const { entry, reason, inForce } = lock;
     const offered = lock.plans.slice(0, PLANS_MAX);
     const canBuy = isBillingUser(t);
-    // Each plan once: for a trial the plan offered is the plan in force.
-    const keys = [...new Set([...offered, ...(inForce ? [inForce] : [])].map((plan) => plan.key))];
-    const [prices, payer] = await Promise.all([
-      Promise.all(keys.map(async (key) => [key, await priceOrNone(key)] as const)),
+    // What the workspace pays is its billing user's matter: nobody else is told the price it holds, and for
+    // them the plan in force, when it is offered (a trial), has the price of now.
+    const held = canBuy ? inForce?.key : undefined;
+    const now = offered.map((plan) => plan.key).filter((key) => key !== held);
+    const ofNow = async () =>
+      Promise.all(
+        now.map(async (key) => {
+          const price = await priceOrNone(key, async () => shownPrice(await salePrice(key)));
+          return [key, price] as const;
+        }),
+      );
+    const ofHeld = async () =>
+      held
+        ? priceOrNone(
+            held,
+            async () => (await priceToShow(await payingOf(t.tenant.id), held)).price,
+          )
+        : null;
+    const [prices, current, payer] = await Promise.all([
+      ofNow(),
+      ofHeld(),
       canBuy ? null : payerOf(t),
     ]);
     const priceOf = new Map(prices);
@@ -50,8 +76,12 @@ export const shell = {
       aboutKey: entry.soldApart.aboutKey,
       ...(entry.icon && { icon: entry.icon }),
       reason,
-      plans: offered.map(({ key, name }) => ({ key, name, price: priceOf.get(key) ?? null })),
-      current: (inForce && priceOf.get(inForce.key)) ?? null,
+      plans: offered.map(({ key, name }) => ({
+        key,
+        name,
+        price: (key === held ? current : priceOf.get(key)) ?? null,
+      })),
+      current,
       canBuy,
       payer,
     };
