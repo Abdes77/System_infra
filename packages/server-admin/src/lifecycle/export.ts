@@ -170,6 +170,22 @@ export const PLATFORM_TABLES = [
     ],
   },
   {
+    table: 'site_domains',
+    column: 'tenant_id',
+    order: 'hostname',
+    columns: [
+      'hostname',
+      'tenant_id',
+      'site_id',
+      'kind',
+      'status',
+      'requested_at',
+      'verified_at',
+      'checked_at',
+      'failing_since',
+    ],
+  },
+  {
     table: 'tenant_overrides',
     column: 'tenant_id',
     order: 'tenant_id',
@@ -233,6 +249,11 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
     table: 'tenant_billing',
     column: 'clock_event_at',
     reason: 'when the clock of non-payment was last written, to order the writes',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'price_id',
+    reason: 'a copy for the lists of staff; it never decides a charge',
   },
   {
     table: 'tenant_billing',

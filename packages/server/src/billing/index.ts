@@ -13,6 +13,7 @@ export {
   StripeCurrencyError,
   toStripe,
 } from '../adapters/stripe-decimals.ts';
+export { runsAtStripe } from './ask-end.ts';
 export { type BeyondInput, billedBeyondOf } from './beyond.ts';
 export {
   type Cancelled,
@@ -95,7 +96,13 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
-export { finishSignupPayment, signupPayment } from './open-checkout.ts';
+export {
+  type EndedCheckout,
+  endStoredCheckout,
+  finishSignupPayment,
+  signupPayment,
+  WorkspaceClosedError,
+} from './open-checkout.ts';
 export {
   billingPlugin,
   PLAN_KEY,
@@ -103,6 +110,21 @@ export {
   type PluginPlan,
   pluginPlans,
 } from './plugin.ts';
+export {
+  type BillingMode,
+  billingMode,
+  chargedPrice,
+  checkLine,
+  compareWithLine,
+  type LineCheck,
+  type PriceChoice,
+  planOfPrice,
+  priceFor,
+  type ShownPrice,
+  salePrice,
+  shownPrice,
+  storedPrice,
+} from './prices.ts';
 export {
   EVENT_STRIPE_MS,
   idOf,
@@ -116,13 +138,24 @@ export {
   revenueOfEvent,
   subscriptionOfInvoice,
 } from './revenue.ts';
-export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
+export {
+  assertSignupSale,
+  judgeSale,
+  openedAsOwn,
+  openOwnPlan,
+  SaleError,
+  type SaleRefusal,
+} from './sale.ts';
 export {
   isPriceAway,
+  priceOfLine,
   priceView,
+  type Sale,
   type SalePrice,
   type SaleTax,
+  saleOf,
   salePriceOf,
+  saleUnasked,
 } from './sale-price.ts';
 export {
   allowanceIn,
@@ -228,3 +261,4 @@ export async function tenantLimitsAndEnd(
     end: cancelled || stage === 'shut' ? await workspaceEndOf(tenantId) : null,
   };
 }
+

@@ -1,0 +1,248 @@
+// What stands before the website server in its process (track TWS1, apps/site; autobuild/SPEC.md
+// Q45.106, Q45.112): `/api/health`, the 503 while the settings are unfit, and the plain refusal of a
+// request whose address or host is written in a way no browser writes it.
+//
+// The process starts whatever is missing, and the health answer says what is wrong: a variable that
+// is missing or does not belong here never takes the websites of all tenants away. This project
+// holds the database addresses of the role `client` with `DATABASE_SECRET_KEYS`, the object store and
+// the keys of the websites; `secrets.json` names every other secret and `foreignDbUrls` the addresses
+// of other roles, and one that is set is a `foreign_key`. tools/dev and the deploy-build check read
+// the same file.
+import {
+  appRegionProblem,
+  assertSafeDbRole,
+  foreignDbUrls,
+  pingDb,
+  UnsafeDbRoleError,
+} from '@erp/db';
+import { getPath } from 'hono/utils/url';
+import { databaseKeysMissing } from '../domain.ts';
+import { ttlCache } from '../middleware/cache.ts';
+import { hostnameOf } from '../middleware/host.ts';
+import { siteAssets } from './assets.ts';
+import { doorState } from './door/index.ts';
+import { plainAnswer, sealAnswer } from './headers.ts';
+import { sitesDomain, sitesDomainProblem } from './host.ts';
+import { PREVIEW_PATH } from './preview.ts';
+import secrets from './secrets.json' with { type: 'json' };
+
+/** Answered on every host before the order, so no website can show a page of its own there. */
+export const SITE_HEALTH_PATH = '/api/health';
+
+/** How long a database role found safe or unsafe is not asked again. */
+const ROLE_TTL_MS = 60_000;
+
+/**
+ * How long a page waits, from its start, for the check that tells the role for the first time: it
+ * takes less time than the first page needs of the database. A database that does not answer is no
+ * reason to refuse: after this the page goes on, and most likely ends as a 503 of its own.
+ */
+export const ROLE_WAIT_MS = 1_000;
+
+/** How long after the start of a check that found nothing out a page starts the next one. */
+export const ROLE_RETRY_MS = 1_000;
+
+/** Every secret this process may hold; the last one comes with TWS15. */
+export const SITE_SECRETS: readonly string[] = secrets.allowed;
+/**
+ * Every secret that has no business here, without the addresses of our own roles (`foreignDbUrls`).
+ * `DATABASE_URL`, `POSTGRES_...` and `PGPASSWORD` are set by a database's integration at the hosting
+ * company without anybody asking, with the role that owns the database.
+ */
+export const FOREIGN_SECRETS: readonly string[] = Object.values(secrets.refused).flat();
+
+/** The names of the variables that are set and do not belong here, sorted; never a value. */
+export const foreignSecrets = (env: NodeJS.ProcessEnv = process.env): string[] =>
+  [
+    ...FOREIGN_SECRETS.filter((name) => (env[name] ?? '').trim() !== ''),
+    ...foreignDbUrls(env),
+  ].sort();
+
+/** What makes every address of this process answer 503. */
+function settingsProblems(): string[] {
+  const problems: string[] = [];
+  if (sitesDomain() === '') problems.push('sites_domain_missing');
+  else if (sitesDomainProblem() !== null) problems.push('sites_domain_invalid');
+  // Without this every website would be one of another region: a 404, which search engines believe.
+  if (appRegionProblem() !== null) problems.push('app_region_invalid');
+  return problems;
+}
+
+export interface SiteHealth {
+  ok: boolean;
+  /** Only when there is one. */
+  problems?: string[];
+  /** Told, and no reason for a 503: pages are served with a closed door. */
+  door: ReturnType<typeof doorState>;
+  /** Told as `door` is: which of the script and the fonts are not there. */
+  assets: { missing: readonly string[] };
+}
+
+/** The database as the health answer asks it; tests give others. */
+export interface SiteDatabase {
+  /** Throws `UnsafeDbRoleError` for a role that could see across tenants. */
+  role(): Promise<void>;
+  ping(): Promise<void>;
+}
+
+interface DatabaseCheck {
+  /** Whether the database answers and the role is safe; many questions at once are one. */
+  answers(): Promise<boolean>;
+  /**
+   * Whether the role was found unsafe, asked before each page. Until a check came to an end it is
+   * waited for, `ROLE_WAIT_MS` at most; a role once found safe costs a page nothing any more, and
+   * one found unsafe stays refused until a check says otherwise.
+   */
+  refused(): Promise<boolean>;
+}
+
+function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
+  // A clock nobody sets: with the time of day one set back would stop the retries and keep a finding.
+  const now = (): number => performance.now();
+  const roles = ttlCache<boolean>(ROLE_TTL_MS, now);
+  /** What the last check that came to an end found. */
+  let safe: boolean | undefined;
+  /** The check that runs, and what ends with it or after `ROLE_WAIT_MS`; it never rejects. */
+  let checking: { done: Promise<boolean>; waited: Promise<void> } | undefined;
+  let asking: Promise<boolean> | undefined;
+  let requestsAskFrom = Number.NEGATIVE_INFINITY;
+
+  const check = async (): Promise<boolean> => {
+    try {
+      await role();
+      safe = true;
+    } catch (error) {
+      if (!(error instanceof UnsafeDbRoleError)) throw error;
+      console.error(`site app: unsafe database role (${error.reason})`);
+      safe = false;
+    }
+    roles.set('', safe);
+    return safe;
+  };
+  const roleIsSafe = async (): Promise<boolean> => {
+    const kept = roles.get('');
+    if (kept !== undefined) return kept;
+    if (checking === undefined) {
+      const done = check();
+      const waited = new Promise<void>((go) => {
+        const limit = setTimeout(go, ROLE_WAIT_MS);
+        const ended = () => {
+          clearTimeout(limit);
+          checking = undefined;
+          go();
+        };
+        done.then(ended, ended);
+      });
+      checking = { done, waited };
+    }
+    return checking.done;
+  };
+  const ask = async (): Promise<boolean> => {
+    try {
+      if (!(await roleIsSafe())) return false;
+      await ping();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  return {
+    answers() {
+      asking ??= ask().finally(() => {
+        asking = undefined;
+      });
+      return asking;
+    },
+    async refused() {
+      if (safe === true) return false;
+      if (now() >= requestsAskFrom) {
+        requestsAskFrom = now() + ROLE_RETRY_MS;
+        // A database that is away is no reason to refuse: the app says so itself.
+        roleIsSafe().catch(() => {});
+      }
+      if (safe === undefined) await checking?.waited;
+      return safe === false;
+    },
+  };
+}
+
+/** What the adapter knows of a request besides the `Request`: the message as it was sent. */
+export interface SentMessage {
+  incoming?: { url?: string | undefined; rawHeaders: readonly string[] };
+}
+
+/** `.` or `..` as a part of a path, also written `%2e`: resolved before the app sees the address. */
+const DOT_PART = /(?:^|\/)(?:\.|%2e){1,2}(?:\/|$)/i;
+
+/**
+ * Whether the message names two hosts, or an address no browser sends as it stands. The network
+ * keeps an answer under the address as it was sent, and may go by another of the two hosts than we.
+ */
+function notToBeRead({ incoming }: SentMessage): boolean {
+  if (incoming === undefined) return false;
+  const hosts = incoming.rawHeaders.filter((name, i) => i % 2 === 0 && /^host$/i.test(name));
+  const [path = ''] = (incoming.url ?? '').split(/[?#]/, 1);
+  // `GET http://other/ HTTP/1.1` names a second host in its address.
+  return hosts.length > 1 || !path.startsWith('/') || DOT_PART.test(path);
+}
+
+/**
+ * Whether the address of `request` is one. The adapter takes some hosts by their letters that are none
+ * (`xn--` with nothing real behind it): whoever read the address later would throw, and each such
+ * request would be told as an error of ours.
+ */
+function hasAddress(request: Request): boolean {
+  try {
+    return hostnameOf(request) !== '';
+  } catch {
+    return false;
+  }
+}
+
+/** The answer to a request that is not read; kept by nobody, whatever address it named. */
+export const unreadable = (status: 400 | 500 = 400): Response =>
+  sealAnswer(plainAnswer(status), { hostname: '', secretAddress: true });
+
+/** The whole process: the app of the websites with what is answered before it. */
+export function siteEntry(
+  app: { fetch(request: Request): Response | Promise<Response> },
+  database: SiteDatabase = {
+    role: () => assertSafeDbRole('client'),
+    ping: () => pingDb('client'),
+  },
+): (request: Request, sent?: SentMessage) => Promise<Response> {
+  const { answers, refused } = databaseCheck(database);
+
+  async function health(): Promise<Response> {
+    const problems = [
+      ...settingsProblems(),
+      ...(appRegionProblem() === null && databaseKeysMissing() ? ['database_keys_missing'] : []),
+      ...foreignSecrets().map((name) => `foreign_key:${name}`),
+      ...((await answers()) ? [] : ['database']),
+    ];
+    const ok = problems.length === 0;
+    const told: SiteHealth = {
+      ok,
+      ...(ok ? {} : { problems }),
+      door: doorState(),
+      assets: { missing: siteAssets().missing },
+    };
+    return Response.json(told, { status: ok ? 200 : 503 });
+  }
+
+  return async (request, sent = {}) => {
+    if (notToBeRead(sent) || !hasAddress(request)) return unreadable();
+    const path = getPath(request);
+    const sealed = (answer: Response, secretAddress: boolean): Response =>
+      sealAnswer(answer, { hostname: hostnameOf(request), secretAddress });
+    if (path === SITE_HEALTH_PATH && (request.method === 'GET' || request.method === 'HEAD')) {
+      return sealed(await health(), true);
+    }
+    // An unsafe role is the one thing a hosted function refuses for, which has no `start()` that
+    // would end (tenancy.md 4.3): from there row security would no longer keep the tenants apart.
+    if (settingsProblems().length > 0 || (await refused())) {
+      return sealed(plainAnswer(503), path.startsWith(PREVIEW_PATH));
+    }
+    return app.fetch(request);
+  };
+}

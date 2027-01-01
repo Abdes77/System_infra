@@ -73,9 +73,23 @@ The independent review (`TOF1S07join.review.md`) found nothing lost and asked fo
 | `offers/`, `limits/exact-count`, `inbox/inbound-storage`, `inbox/ai/reply`, `limits/import-job`, the two of `packages/db` | each passes |
 | `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
 
+Run on `aa184cb60e`, 1 January 2027: `packages/permissions`, `packages/config`, `packages/db/test/platform`, `packages/server/test/{offers,limits,workflows,permissions,procedures,inbox,schedule,jobs,isolation,request-path,signup}`, `packages/server-admin/test/trials`: 636 of 637 files, 37,741 tests passed, 1 failed. The one is main's `packages/permissions/test/opened-fields.test.ts` ("with two roles held, read and written"): it computes for 7 seconds on this machine and has 5, alone too; with more time it passes. Neither it nor the code it tests differs from main. Its limit was not raised. `typecheck`, `lint` and `check` exit 0.
+
 **Not run:** the six parts of the long gate on the joined state, browser suites, the KPIs again. The whole run is GitHub's.
 
 ## Main 954aa3f539
 
 Taken in after the review (TOF1's first half is in it). Five files met, all of them documents or records: `docs/DECISIONS.md`, `docs/KPI_LOG.md` and `docs/contracts/permissions.md` keep both sides, `tools/contract-frozen.json` the hashes of the joined files, `autobuild/state.json` this track's own run. Main has a new §2.17 in permissions.md (what roles open together), so `limitWrites` is §2.18, its text unchanged. No code of the two sides met: main builds no record store and no policy that it did not build before, and what a company's offer leaves out is taken off after the roles were joined.
 
+
+## Main 19a0e5aa2d and 5a021f0f7d
+
+Taken in after TOF1S08b (TUI26's first part; TWS1, the websites). One file of code met: `packages/db/src/platform-api.ts`. Main gave every call its time limit and the counts of strangers their share of the pool; the one transaction of this track (a signup is provisioned with its offer's lock) goes through main's new way too. `tenancy.md` keeps this track's three rows of offers beside main's `provision_tenant`, whose new body (4502) is that of 3111 with one check more. Four hashes of `tenancy.md` were recorded anew as before.
+
+## TOF1S09a (16fe832ac9)
+
+Joined after that. Git found no conflict in code; `typecheck` found one place where the two sides meet: S09a asks whoever works out what a company may use for the seats it bought (`AllowanceOf`), and main's websites gave two values. `siteAllowance` hands the seats on; the workspace's own question (`procedures/sites.ts`) is about features alone and gives none. In `docs/HUMAN_TODO.md` two items had the number 7.TOF1-2: S09a's is 7.TOF1-3.
+
+**Runs on the joined head `8f0834ab09`:** `typecheck`, `lint` and `check` 0. The tests of the database, the contract, the jobs, the signup, the offers, limits, billing, menu, sign-in, request path, websites, staff trials and lifecycle, and the seed: 344 files, 7,588 passed, 1 failed. `apps/` and `packages/runtime/`: 413 files, 10,842 passed. The browser suites `offers`, `signup-trial` and `signup`: 6 passed.
+
+The one that failed is "each reminder, the trial reminders, restricted and shut are mailed once …" of `packages/server/test/billing/advance-notices.test.ts`, at its limit of 5 s, each time it ran on this machine. It sweeps seven times over every company of the test database, which holds 4,936 here. `billing_state` for all of them takes 0.28 to 0.53 s with the body of 5990 and the same with that of 5998, so the change is not what it waits for. Nothing was changed for it; GitHub's run on a new database decides.

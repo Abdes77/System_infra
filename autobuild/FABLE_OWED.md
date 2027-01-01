@@ -394,9 +394,19 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
+| TOF2 | TOF2S10 (review) | the one review of the whole diff of S02 to S10 (money: no amount charged but the one shown, nobody moved off the price they hold); reviewed on the second strongest tier at high effort, `autobuild/reports/TOF2S10.review.md` (order 1420) | git log --oneline --grep '^TOF2S10' |
+| TWS1 | TWS1S12 | independent review of the website server, required before the merge: tenant isolation (host to tenant, a name on one surface, the triggers behind the yes, kept answers, the role check of health.ts) and permissions (who may say yes, the preview token, `lockExempt`, the staff's setting); done on Opus at high; Fable owed by COORDINATION section 13 point 1; files: `autobuild/archive/TWS1/steps/TWS1S12.md` | `git log --oneline --grep '^TWS1S'`, `autobuild/archive/TWS1/` |
+
+## Track TOF1: offers, second half
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
+| TOF1 | TOF1S08b (review) | independent review of the start values, the check on offer names and the browser test of two offers (done on Opus; `autobuild/reports/TOF1S08b.review.md`) | git log --oneline --grep '^TOF1S08b' |
 
 ## Track TOF1, second half: an offer without an end
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TOF1 | TOF1S09a (review) | independent review of money: migration 5998 (`billing_state`, `meter_note`), who applies an offer, the signup on an offer without an end, the seats of an offer with a card; done on Opus at high (Fable at its weekly limit, board order 1420); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09a'; `autobuild/reports/TOF1S09a.review.md` |
+| TOF1 | TOF1S09ab (review) | independent review of permissions and money: `kindsKey` of `me.get`, offers without an end and with kinds can be saved, the seats of an offer with a card at save, publish and offering again; done on Opus at high (board order 1438); part of S10's one Fable review of this half | git log --oneline --grep '^TOF1S09ab'; `autobuild/reports/TOF1S09ab.review.md` |

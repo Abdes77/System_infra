@@ -62,6 +62,8 @@ const SURFACE: Record<string, Surface> = {
   tenant_runtime: at('CF-2'),
   // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
   portal_domain_resolve: at('CF-2'),
+  // ... and from a public website name (track TWS1, migration 4500): the tenant's and the site's id.
+  site_host: at('CF-2'),
   // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
   // part of what `sweep_tenants` answers.
   database_tenants: at('CF-TS6C-1'),
@@ -163,6 +165,17 @@ const SURFACE: Record<string, Surface> = {
   // CF-7 too: the workspace's present plan, of the second reading of that step (migration 5988; pg_temp
   // last): by tenant id, its key, whether it is active, its seat bounds and feature keys.
   tenant_own_plan: at('CF-7'),
+  // CF-7 too: prices as lines, of step TOF2S02 (migration 4220; pg_temp last): the lines of a plan that
+  // are in use and one line by its id, which name no company; the line stored on a started signup, the
+  // one a company without a subscription holds, a copy for staff's lists by the tenant id the server
+  // passes, and the alert about a line. No amount can be written.
+  plan_prices_in_use: at('CF-7'),
+  plan_price_get: at('CF-7'),
+  plan_price_by_stripe: at('CF-7'),
+  signup_set_price: at('CF-7', 'recommended'),
+  tenant_held_price: at('CF-7'),
+  tenant_price_note: at('CF-7', 'recommended'),
+  billing_price_differs: at('CF-7'),
   // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
   // those the user is a member of, with id, name, closing time and one of two reasons.
   closed_tenants_of: at('CF-3'),
@@ -420,8 +433,20 @@ const SURFACE: Record<string, Surface> = {
   // ... and who held a name last (migration 2090; pg_temp last), by a keyed hash.
   hostname_hold: at('CF-8'),
   hostname_held_by_other: at('CF-8'),
+  // CF-8 too: the website names of track TWS1 (migration 4500; pg_temp last), keyed by the tenant id
+  // the server passes like the portal names; and the one switch of every website (4501), which
+  // names no tenant and can only be read.
+  site_domain_list: at('CF-8'),
+  site_domain_request: at('CF-8'),
+  site_domain_activate: at('CF-8'),
+  site_domain_check_record: at('CF-8'),
+  site_domain_deactivate: at('CF-8'),
+  site_domain_due: at('CF-8'),
+  site_switch: at('CF-8'),
   // ... and which names a deletion waits for (migration 2091): by region, for the job alone.
   hostnames_leaving: at('CF-8'),
+  // ... and which names are connected (migration 6001): by region, for the job alone.
+  hostnames_connected: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
@@ -638,9 +663,9 @@ describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
-    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
-    // what companies paid (migration 4312), and the function the triggers of 0670 run, which
-    // nobody may call.
+    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the five of price lines
+    // (migration 4220), the two readers of what companies paid (migration 4312), and the function the
+    // triggers of 0670 run, which nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -653,6 +678,11 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_removal_add',
       'finder_removal_take_back',
       'meter_limits_changed',
+      'plan_price_add',
+      'plan_price_hold_started',
+      'plan_price_ready',
+      'plan_price_stop',
+      'plan_price_use',
       'revenue_of',
       'revenue_workspaces_of',
       'signup_create_staff',
@@ -777,9 +807,11 @@ describe('the client role’s function surface (CF-1)', () => {
       // The registry's values make the portal functions and `domain_request` refuse early, so
       // they also get valid calls that walk their whole bodies (T20ES01, migration 2002), in this
       // order inside the transaction: a fresh portal name of A requested, activated, resolved,
-      // checked, due and removed, and a fresh workspace name of A requested.
+      // checked, due and removed, and a fresh workspace name of A requested. Then the same for a
+      // fresh website name of A, own and free (TWS1S01, migration 4500).
       const fresh = `p${newId().replaceAll('-', '').slice(-12)}.example.test`;
       const tenantId = w.a.ids.tenantId;
+      const siteId = newId();
       const valid = [
         ['portal_domain_request', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
         ['portal_domain_activate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
@@ -792,6 +824,26 @@ describe('the client role’s function surface (CF-1)', () => {
         ['portal_domain_due', ['uuid'], [tenantId]],
         ['portal_domain_deactivate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
         ['domain_request', ['uuid', 'text'], [tenantId, `cf-workspace.${fresh}`]],
+        [
+          'site_domain_request',
+          ['uuid', 'uuid', 'text', 'text'],
+          [tenantId, siteId, `cf-site.${fresh}`, 'custom'],
+        ],
+        [
+          'site_domain_request',
+          ['uuid', 'uuid', 'text', 'text'],
+          [tenantId, siteId, `cf-free.${fresh}`, 'subdomain'],
+        ],
+        ['site_domain_activate', ['uuid', 'text'], [tenantId, `cf-site.${fresh}`]],
+        ['site_host', ['text'], [`cf-site.${fresh}`]],
+        [
+          'site_domain_check_record',
+          ['uuid', 'text', 'bool'],
+          [tenantId, `cf-site.${fresh}`, false],
+        ],
+        ['site_domain_due', ['uuid'], [tenantId]],
+        ['site_domain_list', ['uuid'], [tenantId]],
+        ['site_domain_deactivate', ['uuid', 'text'], [tenantId, `cf-site.${fresh}`]],
       ] as const;
       calls.push(
         ...valid.map(([name, types, params]) => ({
@@ -892,6 +944,8 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(byHost?.tenant_id).toBe(w.b.ids.tenantId);
       const [byPortal] = await rowsOf(q, 'portal_domain_resolve', ['text'], [portalOfB]);
       expect(byPortal?.tenant_id).toBe(w.b.ids.tenantId);
+      const [bySite] = await rowsOf(q, 'site_host', ['text'], [w.b.ids.siteHost]);
+      expect(bySite?.tenant_id).toBe(w.b.ids.tenantId);
     });
   });
 
@@ -1403,7 +1457,7 @@ describe('the chain, as erp_client, from no id at all', () => {
     });
   });
 
-  it('CF-8 admitted: B’s domains, portal names and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
+  it('CF-8 admitted: B’s domains, portal names, website names and stage are read; the switch of every website is read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
     await rolledBack(async (q) => {
       expect((await q(callText('domain_list', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
       const portalNames = await rowsOf(
@@ -1416,6 +1470,16 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(
         (await q(callText('portal_domain_due', ['uuid']), [w.b.ids.tenantId])).code,
       ).toBeNull();
+      const siteNames = [[w.b.ids.siteHost, 'active']];
+      for (const name of ['site_domain_list', 'site_domain_due']) {
+        const names = await rowsOf(q, name, ['uuid'], [w.b.ids.tenantId]);
+        expect(
+          names.map((d) => [d.hostname, d.status]),
+          name,
+        ).toEqual(siteNames);
+      }
+      const [websites] = await rowsOf(q, 'site_switch', [], []);
+      expect(Object.keys(websites ?? {})).toEqual(['is_on', 'changed_at']);
       expect((await q(callText('email_domains_of', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
       expect(
         (await q(callText('fx_rates_on', ['text', 'date']), ['ecb', '2026-01-02'])).code,

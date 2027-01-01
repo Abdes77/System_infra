@@ -1,0 +1,36 @@
+Full pnpm verify: S09-build, on commit 1c6168daaa825a6b6a31f1f2e2c6a5c77295b7ce and the working tree, written by a script, 2026-12-31, 14:33 to 16:03 UTC
+exit code: 1, seconds: 5386
+code unchanged while it ran: yes
+erp_test rebuilt before (new); page-data-settings alone before:       Tests  66 passed (66)
+      Tests  1 failed | 174601 passed | 113 skipped (174715)
+verify: FAILED at "pnpm test"
+verify: pnpm test exited with 1 after 5385.9 s
+verify: failed in 5386.0 s at "pnpm test"
+red:
+ FAIL  |node-fresh| packages/server/test/sites/images.test.ts [ packages/server/test/sites/images.test.ts ]
+ FAIL  |node| packages/server/test/procedures/email.test.ts > staff email procedures stay in the staff contract (T09CS13) > the tenant contract has no emailOps group and no pause or resume but those of scheduled imports and webhook endpoints
+ ❯ made packages/server/test/sites/images.test.ts:95:32
+ ❯ packages/server/test/procedures/email.test.ts:601:26
+ ❯ packages/server/test/sites/images.test.ts:101:10
+AssertionError: expected [ 'importSchedules.pause', …(4) ] to deeply equal [ 'importSchedules.pause', …(2) ]
+KINB9 p95 6060 ms (20 conversations; missing 0, double 0)
+e2e/admin/plans-billing.spec.ts:118:30 lint/performance/useDomNodeTextContent  FIXABLE  ━━━━━━━━━━━━
+e2e/admin/signin.spec.ts:6:8 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+e2e/admin/templates.spec.ts:34:77 lint/performance/useDomNodeTextContent  FIXABLE  ━━━━━━━━━━━━━━━━━
+e2e/connections.spec.ts:85:37 lint/performance/useDomNodeTextContent  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+packages/permissions/test/matrix/part-ts10a-pages.test.ts:534:12 lint/correctness/noUnusedFunctionParameters  FIXABLE  ━━━━━━━━━━
+packages/scheduling/src/rules.ts:79:20 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+packages/scheduling/src/rules.ts:80:21 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+packages/scheduling/test/availability.test.ts:211:19 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+packages/server/src/inbox/email/body/clean.ts:34:16 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/body/clean.ts:71:18 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━━
+packages/server/src/inbox/email/body/clean.ts:84:18 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/body/clean.ts:98:21 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/classify.ts:102:5 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/compose.ts:103:36 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/compose.ts:111:24 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/compose.ts:122:32 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/compose.ts:141:25 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/compose.ts:142:25 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/email/compose.ts:188:40 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━
+packages/server/src/inbox/messenger/credentials.ts:52:21 lint/complexity/useLiteralKeys  FIXABLE  ━━━━━━━━━━

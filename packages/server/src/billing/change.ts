@@ -10,9 +10,9 @@ import { type PlatformApi, platformApi } from '@erp/db';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
 import { StripeCurrencyError } from '../adapters/stripe-decimals.ts';
-import { priceObjectOf } from './checkout.ts';
 import { keepSubscription, tokenOf } from './events.ts';
 import { noteBillingChange } from './grace.ts';
+import { chargedPrice, type PriceChoice, planOfPrice, priceFor } from './prices.ts';
 import { idOf } from './revenue.ts';
 import { judgeSale, openedAsOwn } from './sale.ts';
 import { customerOfTenant, findSubscription, SEATED_STATUSES, subscriptionSeats } from './store.ts';
@@ -93,6 +93,13 @@ export interface CheckedChange {
   plan: { key: string };
   price: Stripe.Price;
   seats: number;
+  /**
+   * Since when (Unix seconds) a change to this plan gets this price, as far as it is known: when our line
+   * of it was put in use (the database's clock); for a plan still sold by its lookup key, when Stripe made
+   * the price (Stripe's clock), which cannot be after it got the key. Left out for the price the
+   * subscription has already.
+   */
+  priceSince?: number;
 }
 
 /** True when the subscription stays on the price it has: nothing is bought, only the seats change. */
@@ -125,10 +132,10 @@ export const sameCurrency = (a: Stripe.Price, b: Stripe.Price): boolean =>
  * Runs the checks of a change in the design's order; throws `PlanChangeError` on the first refusal.
  *
  * A company that stays on its plan keeps the price it pays (Q42.207), whatever the plan is sold at now
- * and whether its own price is still active: the price in use is then not asked for. Its plan is the one
- * the platform says (`tenant_own_plan`); a failure of that is thrown, never answered with the price in
- * use. That the price held has no lookup key, or another one, decides nothing. Only a key that is
- * `planKey` spares the question: such a price is already one of that plan.
+ * and whether its own price is still active. Its plan is the one of the price it holds (`planOfPrice`: our
+ * line of it, else its lookup key) or the one the platform says (`tenant_own_plan`); a failure is thrown,
+ * never answered with the price in use. Another plan costs that plan's price in use, asked for and
+ * compared with our line afresh at the preview and at the change (`priceFor`, `chargedPrice`).
  */
 export async function checkPlanChange(
   request: PlanChangeRequest,
@@ -140,7 +147,10 @@ export async function checkPlanChange(
   }
   const api: PlatformApi = deps.platform ?? platformApi();
   const { planKey, seats } = request;
-  const runsOn = current.item.price.lookup_key;
+  const stripe = deps.stripe ?? stripeClient();
+  const asked: BillingDeps = { ...deps, platform: api, stripe };
+  const held = current.item.price;
+  const { planKey: runsOn } = await planOfPrice(held, asked);
   const opened = openedAsOwn(api, request.tenantId, runsOn);
   const judged = await judgeSale(api, { planKey, seats, opened });
   if ('refused' in judged) {
@@ -150,11 +160,9 @@ export async function checkPlanChange(
   const { plan } = judged;
   const used = await request.seatsInUse();
   if (seats < used) return refuse({ kind: 'seat_limit', used, limit: seats });
-  const stays =
-    runsOn === plan.key || (await api.tenant_own_plan(request.tenantId))?.key === plan.key;
-  const price = stays
-    ? current.item.price
-    : await priceObjectOf(deps.stripe ?? stripeClient(), plan.key);
+  const { tenantId } = request;
+  const choice = await priceFor({ tenantId, planKey: plan.key, subscribed: held }, asked);
+  const price = await chargedPrice(choice, asked);
   if (!price) return refuse({ kind: 'validation', path: 'planKey', code: 'no_price' });
   // For this subscription the plan cannot be chosen; amounts of two currencies are never compared.
   if (!sameCurrency(price, current.item.price)) {
@@ -168,7 +176,14 @@ export async function checkPlanChange(
   if (metered && !sameInterval(current.item.price, price)) {
     return refuse({ kind: 'validation', path: 'planKey', code: 'metered_interval' });
   }
-  return { current, plan, price, seats };
+  return { current, plan, price, seats, ...sinceOf(choice, price) };
+}
+
+/** `CheckedChange.priceSince` of a price that was chosen, where something says it. */
+function sinceOf(choice: PriceChoice | null, price: Stripe.Price): { priceSince?: number } {
+  if (choice?.by === 'lookup') return { priceSince: price.created };
+  const used = choice?.by === 'line' ? choice.line.usedFrom : null;
+  return used ? { priceSince: Math.floor(used.getTime() / 1000) } : {};
 }
 
 /** True when Stripe refused the request for its `proration_date`. */
@@ -186,6 +201,18 @@ const keepsInterval = ({ current, price }: CheckedChange): boolean =>
 /** True when the change keeps the current billing period; the end of a trial always stays. */
 const keepsPeriod = (change: CheckedChange): boolean =>
   change.current.subscription.status === 'trialing' || keepsInterval(change);
+
+/**
+ * True when the plan's price was put in use, or made, after the second of the preview the customer agreed
+ * to (`prorationDate`: the client sends back the second its preview used). That preview was of another
+ * price, and the amount due now does not always tell: to a cheaper plan, or during a trial, nothing is due
+ * now at either price, and the customer would pay the new one from the next invoice on without having
+ * seen it. Seconds are compared, of two clocks (this server's, and the database's or Stripe's), so this is
+ * a net, for a client that does not send back the price it was shown (`price` of `billing.change`, which
+ * the procedure compares).
+ */
+const newerThanPreview = (change: CheckedChange, prorationDate: number): boolean =>
+  !keepsPrice(change) && change.priceSince !== undefined && change.priceSince > prorationDate;
 
 /** What Stripe is asked for: the same for the preview of a change and for the change itself. */
 const termsOf = (change: CheckedChange) => ({
@@ -357,9 +384,9 @@ async function lookIfAnswered(changing: Changing): Promise<Seen | null> {
 
 /**
  * Saves the subscription with its seats and its plan, in one step, unless its token is an old one. The
- * price of the change names its plan also when Stripe gave its lookup key to a newer price meanwhile
- * (`priceObjectOf` keeps a price for five minutes). When the price stays, nothing was bought: the plan
- * follows the lookup key of the price, or stays as the platform has it at the save. Named here, a change
+ * price of the change names its plan also when it has no line and Stripe gave its lookup key to a newer
+ * price meanwhile. When the price stays, nothing was bought: the plan
+ * follows the price (`planOfPrice`), or stays as the platform has it at the save. Named here, a change
  * of seats decided on an older plan would write that plan over a newer one.
  */
 const keep = ({ api, deps, tenantId, change }: Changing, { sub, token }: Seen) =>
@@ -453,14 +480,16 @@ async function follow(changing: Changing, made: Seen | null): Promise<boolean> {
 }
 
 /**
- * The plan the company is on after the change. Where the price stayed and its lookup key does not name
- * the plan, the save may have ended on another one than was asked for (`keep`), so the platform is asked.
+ * The plan the company is on after the change. Where the price stayed and is not one of the plan
+ * (`planOfPrice`), the save may have ended on another one than was asked for (`keep`), so the platform is asked.
  * The change is made by then and has to reach the audit: a failure here is logged, not thrown.
  */
-async function planAfter({ api, tenantId, change }: Changing): Promise<string> {
-  const { current, plan } = change;
-  if (!keepsPrice(change) || current.item.price.lookup_key === plan.key) return plan.key;
+async function planAfter({ api, deps, tenantId, change }: Changing): Promise<string> {
+  const { price, plan } = change;
+  if (!keepsPrice(change)) return plan.key;
   try {
+    const of = await planOfPrice(price, { ...deps, platform: api });
+    if (of.planKey === plan.key) return plan.key;
     return (await api.tenant_own_plan(tenantId))?.key ?? plan.key;
   } catch (error) {
     console.error('billing: the plan after a change could not be read', scrubError(error));
@@ -474,7 +503,9 @@ async function planAfter({ api, tenantId, change }: Changing): Promise<string> {
  *  1. The token of the subscription (`tokenOf`: another one after every save and every event), then
  *     the subscription from Stripe. When it is no longer what was checked, it is saved and the change
  *     refused. With the amount due now that the customer has `seen`, so is a change for which Stripe
- *     says another amount for the same second (`amount_changed`). When Stripe gives no figures, the
+ *     says another amount for the same second (`amount_changed`), and one to a plan whose price was put
+ *     in use or made after that second (`newerThanPreview`: the same code, since the amount due now can be
+ *     the same at both prices). When Stripe gives no figures, the
  *     subscription is looked at once more: `changed_meanwhile` when it changed since.
  *  2. The token again: another one means that something was written meanwhile. `changed_meanwhile`, and
  *     Stripe was asked for nothing.
@@ -511,6 +542,10 @@ export async function applyPlanChange(
     return changedMeanwhile();
   }
   if (seen) {
+    // Before Stripe is asked for figures: they would be those of a price the customer was not shown.
+    if (newerThanPreview(change, prorationDate)) {
+      return refuse({ kind: 'validation', path: 'dueNow', code: 'amount_changed' });
+    }
     let dueNow: Money;
     try {
       ({ dueNow } = await previewPlanChange(change, prorationDate, { stripe }));

@@ -54,17 +54,21 @@ export type AllowanceOf = (
   bought: number | null,
 ) => { features: string[]; limits: Record<string, number> };
 
-/** Reads `tenant_runtime` and `billing_state` through `platformApi`; one reader per app. */
+/**
+ * Reads `tenant_runtime` and `billing_state` through `platformApi`; one reader per app. `ttlMs`: how
+ * long it keeps a tenant (the site app keeps it shorter, ../sites/serve.ts).
+ */
 export function runtimeReaderWith(
   limitsOf: LimitsOf | { limitsAndEndOf: LimitsAndEndOf },
   now?: () => number,
   allowanceOf?: AllowanceOf,
+  ttlMs: number = RUNTIME_TTL_MS,
 ): FreshRuntimeReader {
   const limitsAndEndOf: LimitsAndEndOf =
     typeof limitsOf === 'function'
       ? async (tenantId, runtime) => ({ limits: await limitsOf(tenantId, runtime), end: null })
       : limitsOf.limitsAndEndOf;
-  const cache = ttlCache<TenantState>(RUNTIME_TTL_MS, now);
+  const cache = ttlCache<TenantState>(ttlMs, now);
   const fresh = async (tenantId: string): Promise<TenantState | null> => {
     const found = await platformApi().tenant_runtime(tenantId);
     if (!found) {

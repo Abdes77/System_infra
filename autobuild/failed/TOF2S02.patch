@@ -1,0 +1,2147 @@
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index ccb401befe..b14be8b5ac 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -263,6 +263,7 @@ is named after its row.
+ | CF-7 (TUI08S12c, second reading) | a payment makes a workspace only for the signup in our own metadata, and a payment of one subscription does not settle the debt of another (migration `5987`; `pg_temp` last): `billing_unmatched_open` opens the alert `billing_unmatched` about a paid Checkout session that was refused; `billing_current_subscriptions` answers the Stripe ids of a tenant's current subscriptions and of their customers | admitted: the billing webhook calls both after the signature check, `signup.status` the first for a session it read from Stripe itself | a caller can write a false alert (ids and a reason of a closed list, no free text; it cannot close one), or, knowing a tenant id, learn the Stripe ids of its current subscriptions and their customers (the customer it could learn before, by `auth_customer_of_tenant`), which open nothing without the platform's Stripe key | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/billing-unmatched.test.ts`, `packages/server/test/billing/signup-purchase.test.ts` |
+ | CF-7 (TUI08S14) | the plan an offer opens (migration `5986`; `pg_temp` last): `plan_by_offer` answers the key and the seat bounds of an active plan with a valid campaign offer for that code or prospect offer for that address; `signup_plan_by_offer` answers the same of the plan of a signup that stored such an offer, while the offer is valid | admitted: `signup.start` calls the first for the signed-in user's own address, at most 20 times a minute per user with a code, 60 from one client address (`clientIp`) with a code and 60 per user without (per server process), `signup.start`, `signup.verify` and `signup.status` the second for the user's own signup | little beside `trial_offer_resolve` and `signup_get`, which the client role holds: a caller that names a plan and an address learns that staff offered that plan to it, and the seat bounds of a plan that is not public; no row for anything that does not open a plan, whatever the reason | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/billing-plan-by-offer.test.ts` |
+ | CF-7 (TUI08S14, second reading) | the plan a workspace is on (migration `5988`; `pg_temp` last): `tenant_own_plan` answers its key, whether it is active, its seat bounds and its feature keys | admitted: `billing.plans`, `billing.checkout`, `billing.preview` and `billing.change` call it for the workspace of the signed-in billing user, with the tenant id the server passes, and compare the plan asked for with its answer | a caller that knows a tenant id learns the seat bounds and the feature keys of that tenant's plan, also of one that is not public; the plan key is in `tenant_runtime`, which the client role holds; never a plan by its key, nor a name or description | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/billing-plan-by-offer.test.ts`, `packages/server/test/billing/own-plan.test.ts` |
++| CF-7 (TOF2S02) | prices as lines (migration `4220`; `pg_temp` last): `plan_prices_in_use` answers the lines of a plan that are in use in one mode, whether one ever was, and the plan's currency; `plan_price_get` and `plan_price_by_stripe` answer one line; `signup_set_price` stores a line in use on a started signup of its plan that has none; `tenant_held_price` answers the line of the signup a company came from while it never subscribed; `tenant_price_note` keeps a copy of a company's line for staff's lists; `billing_price_differs` opens the alert that the price at Stripe is not what the line says. The functions that make a line and put it in or out of use are for the staff's role alone, and no role writes the tables | admitted: nothing outside the tests calls them yet; the signup, the billing pages and the billing webhook will, with the signup and tenant ids the server passes; recommended for narrowing with the rest of CF-7: `signup_set_price`, `tenant_price_note` | a caller that names a plan learns its amounts, currency, seller, mode and Stripe price ids, also of a plan that is not public, and that such a plan has prices; with the id of a line (random) also a price that was only made; never who made a line, nor a company or person. A started signup whose id it knows given another price in use of the same plan, never an amount of its own; with a tenant id, the price that company was shown, and a false copy in staff's lists, by which nothing is charged; a false alert about a line (the plan's key and one of three reasons, no free text). No amount can be changed and no line removed, by the owner of the table either | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps and the cases of the price lines), `packages/db/test/platform/plan-prices.test.ts` |
+ | CF-3 (TUI08, closed workspace) | the closed workspaces of a person (migration `5989`; `pg_temp` last): `closed_tenants_of` answers, for a user id, the id, the name, the closing time and one of two reasons of each closed workspace that user is a member of | admitted: `tenants.mine` calls it with the id of the signed-in user; the membership is read in the function, so an invited person, a former member and a stranger get no row | a caller that knows a user id learns which closed workspaces that user belongs to, since when and why; the membership and the name are in `auth_member_by_user` and `resolve_host`, which the client role holds | `client-functions.test.ts` (SURFACE), `packages/server/test/isolation/platform-api.test.ts` (the swaps), `packages/db/test/platform/closed-workspace.test.ts`, `packages/server/test/procedures/tenants-closed.test.ts` |
+ | CF-7 (TAB2S09) | what a company paid (migration `4312`; `pg_temp` last): `revenue_put` stores the lines of an invoice, a refund or a dispute, and finds the company and the person itself, by the subscription id it is passed or by a stored line of the invoice; it answers two counts and names nobody. `revenue_of` and `revenue_workspaces_of` are for the staff's role alone | admitted: the webhook of the client instance calls it with ids it read at Stripe, which the database cannot see | with a Stripe subscription or invoice id of another company (random, in no answer to a tenant): whether a subscription is a company's, and forged rows of revenue, so wrong figures of the platform's tests; no access and no bill depends on them | `isolation/experiment-figures.test.ts` (`TAB2 attack 4` and `5`) |
+ | CF-8 (T01AS23) | the rest of the surface: custom domains (`domain_request`, `domain_activate`, `domain_check_record`, `domain_deactivate`, `domain_due`, `domain_list`; reaching only the named tenant's rows, the deactivation ending that tenant's sessions on that host), `usage_add`, `funnel_track`, `job_cursor_get` and `job_cursor_set`, the published templates, `billing_stage`, `handoff_staff` (the staff display name of a hand-off id, which the sessions of CF-3 show), and the reference rates `fx_rates_put` and `fx_rates_on` (public data of no tenant; a stored day and currency is never changed; `pg_temp` last since migration 1499), and tenant mail (track T09C: `email_domain_add`, `email_domain_set`, `email_domain_remove`, `email_domains_of`, `email_domains_due`, `email_send_note`, `email_send_find`, `email_tenant_info`, `email_tenant_pause`; `pg_temp` last since migration 0914), and the inbox routes (track TINB: `inbox_route_claim`, `inbox_route_release`, `inbox_route_find`, `inbox_routes_of`; `pg_temp` last since migration 3600; track TINB2: `inbox_route_release_channel`, and `inbox_route_find` answering no closed tenant and no tenant whose billing stage is `shut`, since migration 3610), and the OAuth states (track TOAU: `oauth_state_put`, `oauth_state_peek`, `oauth_state_take`; `pg_temp` last since migration 3741), and the Calendly routes (track TSCH: `schedule_route_claim`, `schedule_route_release`, `schedule_route_find`; `pg_temp` last since migration 3722), and the platform's default design pack (track TDSNS: `design_default`, no argument, one pack key the same for every caller; migration 0060), and the scripts (track T19A: `script_run_target`, `scripts_of_tenant`; `pg_temp` last since migration 1901), and the pacing, stops and alarm count of the advertising transport (track TADH: `ads_pace_take`, `ads_hold_get`, `ads_hold_put`, `ads_hold_clear`, `ads_alarm_note`; `pg_temp` last since migration 4100), and our manager credential at each advertising platform (track TADH: `ads_manager_get`, `ads_manager_lease`, `ads_manager_store`, `ads_manager_release`, `ads_manager_verified`; `pg_temp` last since migration 4101; not executable by `erp_admin`), and the note that a vendor refused our own OAuth client (track TOAU: `oauth_client_refusal_note`; `pg_temp` last since migration 3742; `oauth_refresh_outcome_note`, `oauth_refreshed_at`; since migration 3743), and the automations (track TSI1: `automation_state` and `automation_totals_put`, keyed by the tenant id the server passes, and `automation_content`, platform data of no tenant; a totals row holds counts and figures only; `pg_temp` last since migration 4401; `packages/db/test/automation-tables.test.ts`) | admitted: each is a call of an allowed route or job, keyed by tenant (tenancy.md §3); the reference rates belong to no tenant; `email_send_find` is keyed by the provider's message id instead, which the events route looks up only after the event's signature was checked; `inbox_route_claim`, `inbox_route_release` and `inbox_routes_of` are keyed by the tenant id the server passes (tenancy.md §3), a claim never takes an account id another tenant or channel holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row (`inbox_route_release_channel` only while that row still names the given channel); `inbox_route_find` is keyed by the provider's account id instead, read from an unproven webhook body only to find the route and the secret (the signature is checked with that secret before anything is written), like `email_send_find`, and answers only the tenant and channel id, and nothing for a closed or shut tenant (`billing_stage`); `oauth_state_put` is keyed by the tenant id the server passes (tenancy.md §3) and touches only that tenant's rows; `oauth_state_take` and `oauth_state_peek` are keyed by the SHA-256 of a state that only the browser of the flow holds (a 32-byte random value) and answer nothing for an unknown or expired hash or a tenant that is not active; a row `take` answers is gone; `peek` answers the row without consuming it; the box opens only for its own hash (and tenant). The module settings of track TSET (`module_setting_presets_of`, `module_setting_preset_name`; `pg_temp` last since migration 3791) are admitted too: presets are platform data of no tenant, read by name, and a tenant's assigned preset name, read by the tenant id the server passes (tenancy.md §3), reveals no more than `tenant_runtime`'s plan (CF-2); `schedule_route_claim` and `schedule_route_release` are keyed the same way by the tenant id the server passes, a claim never takes a route key another tenant or connection holds (`ROUTE_TAKEN`) and a release deletes only the named tenant's own row; `schedule_route_find` is keyed by the route key of the open webhook route, read from the unproven request only to find the route and the secret, and answers only the tenant and connection id; `script_run_target` and `scripts_of_tenant` are keyed by the tenant id the server passes (tenancy.md §3; the server always passes the host's tenant, design part 19 section 5 case 9), only read, return no code (neither selects `source` or `compiled`), and reveal a script's key, name, purpose, role key, hosts, version number and flags of the named tenant only; `ads_pace_take`, `ads_hold_get`, `ads_hold_put` and `ads_hold_clear` are keyed by an advertising platform and a bucket or account name and belong to no tenant (one app serves all tenants there), a tenant's share and `ads_alarm_note` by the tenant id the server passes (tenancy.md §3); they answer a time, a number of stops or nothing, never an id; the five `ads_manager_*` are keyed by the platform alone, one row of no tenant: `ads_manager_get` answers the credential sealed (`box`) or encrypted (`inbox`), and the keys of both live in the client process, not in the database; the id of a running lease is never answered, and a store writes only under it; `oauth_client_refusal_note` and `oauth_refresh_outcome_note` write rows per connector type, of no tenant, and answer nothing, `oauth_refreshed_at` answers when a refresh of a connector type last worked; the assistant's mode (track TAS8: `assistant_mode`; migration 4601) is admitted too: it takes no argument, only reads, and answers one of four words, the same for every caller, so it reveals nothing of any tenant | a tenant's custom domain removed or a name held, usage and funnel counts falsified, a job cursor moved, a support staff member's display name read, a tenant's sending domain removed or held or its external mail paused, a tenant's name, subdomain and mail pause read (`email_tenant_info`), the tenant and message of a known provider message id read (`email_send_find`), a free provider account id claimed for a tenant or a tenant's own route released (its webhooks then find no tenant), the tenant and channel id of a known account id read (`inbox_route_find`), a tenant's account ids listed (`inbox_routes_of`), an OAuth state stored for a tenant (at most 20 live, ten minutes each), the tenant, connection id and sealed verifier of a state whose hash is known read (`oauth_state_peek`) or that state used up (`oauth_state_take`), a free Calendly route key claimed for a tenant or a tenant's own one released, the tenant and connection id of a known route key read (`schedule_route_find`), a tenant's script keys, names, role keys, hosts and stop flags read (`script_run_target`, `scripts_of_tenant`), the advertising requests of a platform, an account or a tenant's share held back (`ads_pace_take`, `ads_hold_put`: a window of at most an hour, a stop of at most 24 hours) or a stop's streak reset (`ads_hold_clear`), whether a known account id is stopped read (`ads_hold_get`), a false staff alarm raised for a tenant (`ads_alarm_note`), the platform's own account ids and the state of our manager credential read (`ads_manager_get`), its row held for at most 120 seconds at a time (`ads_manager_lease`) or its box replaced or removed under a lease the caller took, so that managed requests of that platform stop until staff set the credential again (`ads_manager_store`), a false staff alert that a vendor refuses our client or refuses with an unknown code (`oauth_client_refusal_note`, `oauth_refresh_outcome_note`) | `client-functions.test.ts` ("CF-8 admitted" case), `packages/server/test/isolation/platform-api.test.ts`, `packages/db/test/domain-safety.test.ts`, `packages/db/test/inbox-tables.test.ts`, `packages/db/test/inbox-routes-2.test.ts`, `packages/db/test/oauth-tables.test.ts`, `packages/db/test/platform-api-scripts.test.ts`, `packages/db/test/module-settings-tables.test.ts`, `packages/db/test/schedule-routes.test.ts`, `packages/db/test/ads-pace.test.ts`, `packages/db/test/ads-managers.test.ts`, `packages/db/test/assistant-tables.test.ts` |
+diff --git a/packages/db/migrations/platform/4220_plan_prices.sql b/packages/db/migrations/platform/4220_plan_prices.sql
+new file mode 100644
+index 0000000000..0b91bd5668
+--- /dev/null
++++ b/packages/db/migrations/platform/4220_plan_prices.sql
+@@ -0,0 +1,588 @@
++-- Prices as lines (track TOF2, step TOF2S02; docs/design/part-42.md 3.1; Q42.201 to Q42.203).
++-- Additive; it replaces nothing. It runs before 59xx on a new database and uses nothing of it.
++--
++-- 1. `sellers` and `plan_prices`: every price of a plan is a line. Its amount never changes, no line
++--    is ever removed, and at most one per plan, seller, mode, currency and interval is in use. The
++--    database refuses it, to the owner of the table too.
++-- 2. `plans.sale_currency`, `signups.price_id`, `tenant_billing.price_id`.
++-- 3. For staff (erp_admin alone): `plan_price_add`, `_ready`, `_use`, `_stop`, `_hold_started`. None
++--    commits: each lives and dies with the transaction of its caller.
++-- 4. For the client and staff: what reads a line, and what notes one. No answer says who made a line.
++--
++-- Locks are taken in one order: the plan, then lines, then signups.
++-- Every function: `pg_temp` last in its search_path, every table and type named with its schema, no
++-- dynamic SQL, executable by name only.
++
++create table platform.sellers (
++  key text primary key,
++  name text not null,
++  country text not null,
++  active boolean not null default true,
++  constraint sellers_key_check check (key ~ '^[a-z][a-z0-9_]{0,39}$'),
++  constraint sellers_name_check check (char_length(name) between 1 and 200),
++  constraint sellers_country_check check (country ~ '^[A-Z]{2}$')
++);
++insert into platform.sellers (key, name, country) values ('us', 'Vanyre Group LLC', 'US');
++
++create table platform.plan_prices (
++  id uuid primary key,
++  plan_key text not null references platform.plans (key),
++  seller text not null default 'us' references platform.sellers (key),
++  -- True: a price of Stripe's live mode.
++  livemode boolean not null,
++  currency text not null,
++  -- Per user and interval, in the minor units of @erp/money; an exact number in TypeScript.
++  amount_minor bigint not null,
++  interval text not null,
++  tax text not null default 'exclusive',
++  -- Null while the price is being made at Stripe.
++  stripe_price_id text unique,
++  in_use boolean not null default false,
++  -- Null: taken over from Stripe.
++  created_by uuid,
++  created_at timestamptz not null default now(),
++  -- Since when it is, or last was, in use; null: it never was.
++  used_from timestamptz,
++  used_until timestamptz,
++  constraint plan_prices_currency_check check (currency ~ '^[A-Z]{3}$'),
++  constraint plan_prices_amount_check check (amount_minor between 1 and 9007199254740991),
++  constraint plan_prices_interval_check check (interval in ('month', 'year')),
++  constraint plan_prices_tax_check check (tax in ('exclusive', 'inclusive')),
++  constraint plan_prices_stripe_check check (stripe_price_id ~ '^[!-~]{1,255}$'),
++  constraint plan_prices_in_use_check check (
++    not in_use or (stripe_price_id is not null and used_from is not null and used_until is null)
++  )
++);
++create unique index plan_prices_in_use_key
++  on platform.plan_prices (plan_key, seller, livemode, currency, interval) where in_use;
++create index plan_prices_plan_idx on platform.plan_prices (plan_key, livemode);
++
++-- The default privileges of 0001 gave erp_admin every verb. Staff write only through the functions.
++revoke insert, update, delete, truncate on platform.sellers, platform.plan_prices from erp_admin;
++
++create function platform.plan_prices_guard() returns pg_catalog.trigger
++language plpgsql
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++begin
++  if tg_op <> 'UPDATE' then
++    raise exception 'a price is a record: no line is removed'
++      using errcode = 'restrict_violation';
++  end if;
++  if new.id is distinct from old.id
++     or new.plan_key is distinct from old.plan_key
++     or new.seller is distinct from old.seller
++     or new.livemode is distinct from old.livemode
++     or new.currency is distinct from old.currency
++     or new.amount_minor is distinct from old.amount_minor
++     or new.interval is distinct from old.interval
++     or new.tax is distinct from old.tax
++     or new.created_by is distinct from old.created_by
++     or new.created_at is distinct from old.created_at
++     or (old.stripe_price_id is not null
++         and new.stripe_price_id is distinct from old.stripe_price_id)
++     -- That a line was once in use is never forgotten: `everInUse` reads it.
++     or (old.used_from is not null and new.used_from is null)
++  then
++    raise exception 'price % is a record: what it says cannot be changed', old.id
++      using errcode = 'restrict_violation';
++  end if;
++  return new;
++end;
++$fn$;
++revoke all on function platform.plan_prices_guard() from public;
++create trigger plan_prices_guard before update or delete on platform.plan_prices
++  for each row execute function platform.plan_prices_guard();
++create trigger plan_prices_guard_truncate before truncate on platform.plan_prices
++  for each statement execute function platform.plan_prices_guard();
++
++-- The currency a visitor is shown when a plan has several.
++alter table platform.plans
++  add column sale_currency text
++    constraint plans_sale_currency_check check (sale_currency ~ '^[A-Z]{3}$');
++-- The price a signup was shown and pays.
++alter table platform.signups add column price_id uuid references platform.plan_prices (id);
++-- A copy for staff's lists: it never decides a charge.
++alter table platform.tenant_billing add column price_id uuid references platform.plan_prices (id);
++
++-- ---------- staff ----------
++
++-- The one rule of `plans.sale_currency`: it stays while a line of it is in use in this mode; else it
++-- is that of the line in use in this mode since the longest; none in use: it stays. The caller holds
++-- the lock on the plan.
++create function platform.plan_sale_currency_follow(
++  p_plan_key pg_catalog.text,
++  p_livemode pg_catalog.bool
++) returns pg_catalog.void
++language plpgsql
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_currency pg_catalog.text;
++begin
++  if exists (
++    select 1
++      from platform.plans p
++      join platform.plan_prices l on l.plan_key = p.key and l.currency = p.sale_currency
++     where p.key = p_plan_key and l.livemode = p_livemode and l.in_use
++  ) then
++    return;
++  end if;
++  select l.currency into v_currency
++    from platform.plan_prices l
++   where l.plan_key = p_plan_key and l.livemode = p_livemode and l.in_use
++   order by l.used_from, l.id
++   limit 1;
++  if v_currency is not null then
++    update platform.plans p set sale_currency = v_currency where p.key = p_plan_key;
++  end if;
++end;
++$fn$;
++revoke all on function platform.plan_sale_currency_follow(pg_catalog.text, pg_catalog.bool)
++  from public;
++
++-- Writes a line, not in use and not ready. The same id and content again: the same line, also when
++-- another member of staff asks (who made it stays the first). Other content: PRICE_EXISTS.
++create function platform_api.plan_price_add(
++  p_id pg_catalog.uuid,
++  p_plan_key pg_catalog.text,
++  p_seller pg_catalog.text,
++  p_livemode pg_catalog.bool,
++  p_currency pg_catalog.text,
++  p_amount_minor pg_catalog.int8,
++  p_interval pg_catalog.text,
++  p_tax pg_catalog.text,
++  p_created_by pg_catalog.uuid
++) returns setof platform.plan_prices
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_line platform.plan_prices;
++begin
++  insert into platform.plan_prices as l
++    (id, plan_key, seller, livemode, currency, amount_minor, "interval", tax, created_by)
++  values
++    (p_id, p_plan_key, p_seller, p_livemode, p_currency, p_amount_minor, p_interval, p_tax,
++     p_created_by)
++  on conflict (id) do nothing;
++  select * into v_line from platform.plan_prices l where l.id = p_id;
++  if v_line.plan_key is distinct from p_plan_key
++     or v_line.seller is distinct from p_seller
++     or v_line.livemode is distinct from p_livemode
++     or v_line.currency is distinct from p_currency
++     or v_line.amount_minor is distinct from p_amount_minor
++     or v_line.interval is distinct from p_interval
++     or v_line.tax is distinct from p_tax then
++    raise exception 'PRICE_EXISTS';
++  end if;
++  return next v_line;
++end;
++$fn$;
++
++-- Sets the Stripe id, once. The same again changes nothing; another one, or one that another line
++-- has: PRICE_EXISTS.
++create function platform_api.plan_price_ready(
++  p_id pg_catalog.uuid,
++  p_stripe_price_id pg_catalog.text
++) returns setof platform.plan_prices
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_line platform.plan_prices;
++begin
++  if p_stripe_price_id is null then
++    raise exception 'PRICE_NOT_READY';
++  end if;
++  select * into v_line from platform.plan_prices l where l.id = p_id for update;
++  if not found then
++    raise exception 'PRICE_NOT_FOUND';
++  end if;
++  if v_line.stripe_price_id <> p_stripe_price_id then
++    raise exception 'PRICE_EXISTS';
++  end if;
++  if v_line.stripe_price_id is null then
++    begin
++      update platform.plan_prices l set stripe_price_id = p_stripe_price_id where l.id = p_id;
++    exception when unique_violation then
++      raise exception 'PRICE_EXISTS';
++    end;
++  end if;
++  return query select * from platform.plan_prices l where l.id = p_id;
++end;
++$fn$;
++
++-- Puts a line in use and takes the one before it out, under a lock on the plan: of two calls at once
++-- the second waits, then sees what the first did. The lock holds up no signup (their foreign key takes
++-- `key share`). The time is read under the lock, so that it follows the order of the calls.
++create function platform_api.plan_price_use(p_id pg_catalog.uuid)
++returns setof platform.plan_prices
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_line platform.plan_prices;
++  v_now pg_catalog.timestamptz;
++begin
++  perform 1 from platform.plans p
++   where p.key = (select l.plan_key from platform.plan_prices l where l.id = p_id)
++     for no key update;
++  if not found then
++    raise exception 'PRICE_NOT_FOUND';
++  end if;
++  select * into v_line from platform.plan_prices l where l.id = p_id for no key update;
++  if v_line.stripe_price_id is null then
++    raise exception 'PRICE_NOT_READY';
++  end if;
++  if not v_line.in_use then
++    v_now := clock_timestamp();
++    update platform.plan_prices l set in_use = false, used_until = v_now
++     where l.plan_key = v_line.plan_key
++       and l.seller = v_line.seller
++       and l.livemode = v_line.livemode
++       and l.currency = v_line.currency
++       and l.interval = v_line.interval
++       and l.in_use;
++    update platform.plan_prices l set in_use = true, used_from = v_now, used_until = null
++     where l.id = p_id;
++    perform platform.plan_sale_currency_follow(v_line.plan_key, v_line.livemode);
++  end if;
++  return query select * from platform.plan_prices l where l.id = p_id;
++end;
++$fn$;
++
++-- Takes a line out of use and puts none in. A line that is not in use stays as it is.
++create function platform_api.plan_price_stop(p_id pg_catalog.uuid)
++returns setof platform.plan_prices
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_line platform.plan_prices;
++begin
++  perform 1 from platform.plans p
++   where p.key = (select l.plan_key from platform.plan_prices l where l.id = p_id)
++     for no key update;
++  if not found then
++    raise exception 'PRICE_NOT_FOUND';
++  end if;
++  select * into v_line from platform.plan_prices l where l.id = p_id for no key update;
++  if v_line.in_use then
++    update platform.plan_prices l set in_use = false, used_until = clock_timestamp()
++     where l.id = p_id;
++    perform platform.plan_sale_currency_follow(v_line.plan_key, v_line.livemode);
++  end if;
++  return query select * from platform.plan_prices l where l.id = p_id;
++end;
++$fn$;
++
++-- Gives a line in use to every signup of its plan that has none and whose company, if there is one
++-- already, never subscribed (the condition of `v_ever_subscribed` in 0641): a trial begun before the
++-- first line keeps the price it was shown. Answers how many got it.
++create function platform_api.plan_price_hold_started(p_id pg_catalog.uuid)
++returns pg_catalog.int4
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_line platform.plan_prices;
++  v_count pg_catalog.int4;
++begin
++  select * into v_line from platform.plan_prices l where l.id = p_id for share;
++  if not found then
++    raise exception 'PRICE_NOT_FOUND';
++  end if;
++  if not v_line.in_use then
++    raise exception 'PRICE_NOT_IN_USE';
++  end if;
++  -- The rows first, so that the next statement, with a snapshot of its own, sees the company and the
++  -- subscription of a signup it had to wait for.
++  perform 1 from platform.signups s
++   where s.plan_key = v_line.plan_key and s.price_id is null
++     and not exists (
++       select 1 from auth.subscription b
++        where b.reference_id = s.tenant_id
++          and b.status not in ('incomplete', 'incomplete_expired', 'paused'))
++   order by s.id
++     for no key update of s;
++  update platform.signups s set price_id = p_id
++   where s.plan_key = v_line.plan_key and s.price_id is null
++     and not exists (
++       select 1 from auth.subscription b
++        where b.reference_id = s.tenant_id
++          and b.status not in ('incomplete', 'incomplete_expired', 'paused'));
++  get diagnostics v_count = row_count;
++  return v_count;
++end;
++$fn$;
++
++-- ---------- the client ----------
++
++-- One line by its id, in use or not. Never who made it.
++create function platform_api.plan_price_get(p_id pg_catalog.uuid)
++returns table (
++  id pg_catalog.uuid,
++  plan_key pg_catalog.text,
++  seller pg_catalog.text,
++  seller_name pg_catalog.text,
++  livemode pg_catalog.bool,
++  currency pg_catalog.text,
++  amount_minor pg_catalog.int8,
++  "interval" pg_catalog.text,
++  tax pg_catalog.text,
++  stripe_price_id pg_catalog.text,
++  in_use pg_catalog.bool,
++  used_from pg_catalog.timestamptz
++)
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select l.id, l.plan_key, l.seller, s.name, l.livemode, l.currency, l.amount_minor, l.interval,
++         l.tax, l.stripe_price_id, l.in_use, l.used_from
++    from platform.plan_prices l
++    join platform.sellers s on s.key = l.seller
++   where l.id = p_id
++$fn$;
++
++create function platform_api.plan_price_by_stripe(p_stripe_price_id pg_catalog.text)
++returns table (
++  id pg_catalog.uuid,
++  plan_key pg_catalog.text,
++  seller pg_catalog.text,
++  seller_name pg_catalog.text,
++  livemode pg_catalog.bool,
++  currency pg_catalog.text,
++  amount_minor pg_catalog.int8,
++  "interval" pg_catalog.text,
++  tax pg_catalog.text,
++  stripe_price_id pg_catalog.text,
++  in_use pg_catalog.bool,
++  used_from pg_catalog.timestamptz
++)
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select g.* from platform_api.plan_price_get(
++    (select l.id from platform.plan_prices l where l.stripe_price_id = p_stripe_price_id)) g
++$fn$;
++
++-- Always one row at least: whether a line of the plan was ever in use in this mode, the plan's
++-- currency, and beside them each line in use (null columns: none). A line that was only made does not
++-- count, and is not answered.
++create function platform_api.plan_prices_in_use(
++  p_plan_key pg_catalog.text,
++  p_livemode pg_catalog.bool
++) returns table (
++  ever_in_use pg_catalog.bool,
++  sale_currency pg_catalog.text,
++  id pg_catalog.uuid,
++  plan_key pg_catalog.text,
++  seller pg_catalog.text,
++  seller_name pg_catalog.text,
++  livemode pg_catalog.bool,
++  currency pg_catalog.text,
++  amount_minor pg_catalog.int8,
++  "interval" pg_catalog.text,
++  tax pg_catalog.text,
++  stripe_price_id pg_catalog.text,
++  in_use pg_catalog.bool,
++  used_from pg_catalog.timestamptz
++)
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select exists (select 1 from platform.plan_prices u
++                  where u.plan_key = p_plan_key and u.livemode = p_livemode
++                    and u.used_from is not null),
++         (select p.sale_currency from platform.plans p where p.key = p_plan_key),
++         g.*
++    from (select 1) one
++    left join (platform.plan_prices l cross join lateral platform_api.plan_price_get(l.id) g)
++      on l.plan_key = p_plan_key and l.livemode = p_livemode and l.in_use
++   order by g.currency, g.interval, g.seller
++$fn$;
++
++-- Stores the price on a started signup of the line's plan while the line is in use. True: the signup
++-- has this price, now or since before. The line is read first and `for share`: a `plan_price_use` at
++-- that moment is seen before or after, never in between.
++create function platform_api.signup_set_price(
++  p_signup_id pg_catalog.uuid,
++  p_price_id pg_catalog.uuid
++) returns pg_catalog.bool
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_line platform.plan_prices;
++  v_signup platform.signups;
++begin
++  select * into v_line from platform.plan_prices l where l.id = p_price_id for share;
++  if not found then
++    return false;
++  end if;
++  select * into v_signup from platform.signups s where s.id = p_signup_id for no key update;
++  if not found then
++    return false;
++  end if;
++  if v_signup.price_id is not null then
++    return v_signup.price_id = p_price_id;
++  end if;
++  if v_signup.status <> 'started' or v_signup.plan_key <> v_line.plan_key or not v_line.in_use then
++    return false;
++  end if;
++  update platform.signups s set price_id = p_price_id where s.id = p_signup_id;
++  return true;
++end;
++$fn$;
++
++-- The line of the signup the company came from, in use or not: while the company never had a
++-- subscription (`v_ever_subscribed` in 0641), and only of its present plan and of this mode.
++create function platform_api.tenant_held_price(
++  p_tenant_id pg_catalog.uuid,
++  p_livemode pg_catalog.bool
++) returns table (
++  id pg_catalog.uuid,
++  plan_key pg_catalog.text,
++  seller pg_catalog.text,
++  seller_name pg_catalog.text,
++  livemode pg_catalog.bool,
++  currency pg_catalog.text,
++  amount_minor pg_catalog.int8,
++  "interval" pg_catalog.text,
++  tax pg_catalog.text,
++  stripe_price_id pg_catalog.text,
++  in_use pg_catalog.bool,
++  used_from pg_catalog.timestamptz
++)
++language sql
++stable
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++  select g.*
++    from platform.tenants t
++    join platform.signups u on u.tenant_id = t.id
++    cross join lateral platform_api.plan_price_get(u.price_id) g
++   where t.id = p_tenant_id
++     and g.plan_key = t.plan_key
++     and g.livemode = p_livemode
++     and not exists (
++       select 1 from auth.subscription s
++        where s.reference_id = p_tenant_id
++          and s.status not in ('incomplete', 'incomplete_expired', 'paused'))
++   order by u.created_at desc, u.id desc
++   limit 1
++$fn$;
++
++-- Keeps the copy for staff's lists. TENANT_NOT_FOUND, PRICE_NOT_FOUND.
++create function platform_api.tenant_price_note(
++  p_tenant_id pg_catalog.uuid,
++  p_price_id pg_catalog.uuid
++) returns pg_catalog.void
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++begin
++  if not exists (select 1 from platform.tenants t where t.id = p_tenant_id) then
++    raise exception 'TENANT_NOT_FOUND';
++  end if;
++  if p_price_id is not null
++     and not exists (select 1 from platform.plan_prices l where l.id = p_price_id) then
++    raise exception 'PRICE_NOT_FOUND';
++  end if;
++  insert into platform.tenant_billing as b (tenant_id, price_id)
++  values (p_tenant_id, p_price_id)
++  on conflict (tenant_id) do update
++     set price_id = excluded.price_id, updated_at = now()
++   where b.price_id is distinct from excluded.price_id;
++end;
++$fn$;
++
++-- Opens the alert that the price at Stripe is not what the line says, or brings the open one up to
++-- date: one open per line. The plan's key and one of three reasons, no amount.
++create function platform_api.billing_price_differs(
++  p_price_id pg_catalog.uuid,
++  p_reason pg_catalog.text
++) returns pg_catalog.void
++language plpgsql
++security definer
++set search_path = pg_catalog, platform, pg_temp
++as $fn$
++declare
++  v_plan_key pg_catalog.text;
++begin
++  if p_reason is null or p_reason not in ('archived', 'differs', 'missing') then
++    raise exception 'INVALID_PRICE_REASON';
++  end if;
++  select l.plan_key into v_plan_key from platform.plan_prices l where l.id = p_price_id;
++  if not found then
++    raise exception 'PRICE_NOT_FOUND';
++  end if;
++  insert into platform.alerts
++    (id, key, rule, severity, code, subject_kind, subject_id, params)
++  values
++    (gen_random_uuid(), 'billing_price_differs:' || p_price_id::pg_catalog.text,
++     'billing_price_differs', 'critical', 'billing_price_differs', 'platform',
++     p_price_id::pg_catalog.text,
++     jsonb_build_object('planKey', v_plan_key, 'reason', p_reason))
++  on conflict (key) where resolved_at is null do update
++     set params = excluded.params, last_seen_at = now();
++end;
++$fn$;
++
++-- ---------- who may call ----------
++
++revoke all on function platform_api.plan_price_add(
++  pg_catalog.uuid, pg_catalog.text, pg_catalog.text, pg_catalog.bool, pg_catalog.text,
++  pg_catalog.int8, pg_catalog.text, pg_catalog.text, pg_catalog.uuid
++) from public;
++revoke all on function platform_api.plan_price_ready(pg_catalog.uuid, pg_catalog.text) from public;
++revoke all on function platform_api.plan_price_use(pg_catalog.uuid) from public;
++revoke all on function platform_api.plan_price_stop(pg_catalog.uuid) from public;
++revoke all on function platform_api.plan_price_hold_started(pg_catalog.uuid) from public;
++revoke all on function platform_api.plan_price_get(pg_catalog.uuid) from public;
++revoke all on function platform_api.plan_price_by_stripe(pg_catalog.text) from public;
++revoke all on function platform_api.plan_prices_in_use(pg_catalog.text, pg_catalog.bool) from public;
++revoke all on function platform_api.signup_set_price(pg_catalog.uuid, pg_catalog.uuid) from public;
++revoke all on function platform_api.tenant_held_price(pg_catalog.uuid, pg_catalog.bool) from public;
++revoke all on function platform_api.tenant_price_note(pg_catalog.uuid, pg_catalog.uuid) from public;
++revoke all on function platform_api.billing_price_differs(pg_catalog.uuid, pg_catalog.text)
++  from public;
++
++grant execute on function platform_api.plan_price_add(
++  pg_catalog.uuid, pg_catalog.text, pg_catalog.text, pg_catalog.bool, pg_catalog.text,
++  pg_catalog.int8, pg_catalog.text, pg_catalog.text, pg_catalog.uuid
++) to erp_admin;
++grant execute on function platform_api.plan_price_ready(pg_catalog.uuid, pg_catalog.text)
++  to erp_admin;
++grant execute on function platform_api.plan_price_use(pg_catalog.uuid) to erp_admin;
++grant execute on function platform_api.plan_price_stop(pg_catalog.uuid) to erp_admin;
++grant execute on function platform_api.plan_price_hold_started(pg_catalog.uuid) to erp_admin;
++
++grant execute on function platform_api.plan_price_get(pg_catalog.uuid) to erp_client, erp_admin;
++grant execute on function platform_api.plan_price_by_stripe(pg_catalog.text)
++  to erp_client, erp_admin;
++grant execute on function platform_api.plan_prices_in_use(pg_catalog.text, pg_catalog.bool)
++  to erp_client, erp_admin;
++grant execute on function platform_api.signup_set_price(pg_catalog.uuid, pg_catalog.uuid)
++  to erp_client, erp_admin;
++grant execute on function platform_api.tenant_held_price(pg_catalog.uuid, pg_catalog.bool)
++  to erp_client, erp_admin;
++grant execute on function platform_api.tenant_price_note(pg_catalog.uuid, pg_catalog.uuid)
++  to erp_client, erp_admin;
++grant execute on function platform_api.billing_price_differs(pg_catalog.uuid, pg_catalog.text)
++  to erp_client, erp_admin;
+diff --git a/packages/db/src/contract.ts b/packages/db/src/contract.ts
+index 47234d926d..d5de5e733c 100644
+--- a/packages/db/src/contract.ts
++++ b/packages/db/src/contract.ts
+@@ -284,6 +284,36 @@ export interface OwnPlan extends SeatBounds {
+   /** Feature keys of the plan, sorted. */
+   features: string[];
+ }
++/** A price of a plan as a line whose amount never changes (`platform.plan_prices`, migration 4220). */
++export interface PlanPrice {
++  id: string;
++  planKey: string;
++  /** Who sells at this price: the key and the name of a row of `platform.sellers`. */
++  seller: string;
++  sellerName: string;
++  /** True: a price of Stripe's live mode. */
++  livemode: boolean;
++  currency: string;
++  /** Per user and interval, in the minor units of `@erp/money`. */
++  amountMinor: number;
++  interval: 'month' | 'year';
++  tax: 'exclusive' | 'inclusive';
++  /** Null while the price is being made at Stripe. */
++  stripePriceId: string | null;
++  inUse: boolean;
++  /** Since when it is, or last was, in use; null: it never was. */
++  usedFrom: Date | null;
++}
++/** What a plan is sold for in one mode (`platform_api.plan_prices_in_use`, migration 4220). */
++export interface PlanPricesInUse {
++  /** A line of the plan and mode is, or once was, in use. One that was only made does not count. */
++  everInUse: boolean;
++  /** The currency a visitor is shown; null: no line was ever put in use, or no such plan. */
++  saleCurrency: string | null;
++  prices: PlanPrice[];
++}
++/** What is wrong with the price at Stripe (`platform_api.billing_price_differs`, migration 4220). */
++export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
+ /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
+ export interface ClosedTenant {
+   tenantId: string;
+@@ -370,6 +400,11 @@ export interface Signup extends SignupInput {
+   status: SignupStatus;
+   tenantId: string | null;
+   createdAt: Date;
++  /**
++   * The line it was shown and pays (`signup_set_price`, migration 4220). Absent, never null, while
++   * none is stored: such a signup reads as tenancy.md §3 lists it.
++   */
++  priceId?: string;
+ }
+ /** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
+ export interface TrialOfferMatch {
+@@ -503,6 +538,32 @@ export interface PlatformApi {
+   plans_public(): Promise<PublicPlan[]>;
+   /** The plan the tenant is on now, whatever its status (migration 5988); null: no such tenant. */
+   tenant_own_plan(tenantId: string): Promise<OwnPlan | null>;
++  /**
++   * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
++   * seller. Whether the plan may be sold at all is not said here.
++   */
++  plan_prices_in_use(planKey: string, livemode: boolean): Promise<PlanPricesInUse>;
++  /** One price, in use or not; null: no such line. */
++  plan_price_get(id: string): Promise<PlanPrice | null>;
++  /** The price a Stripe price is the line of; null: none. */
++  plan_price_by_stripe(stripePriceId: string): Promise<PlanPrice | null>;
++  /**
++   * Stores a price in use of the signup's plan on a `started` signup that has none. True: the signup
++   * has this price, now or since before. False: nothing was written.
++   */
++  signup_set_price(signupId: string, priceId: string): Promise<boolean>;
++  /**
++   * The price of the signup the company came from, in use or not, while the company never had a
++   * subscription; only of its present plan and of this mode. Else null.
++   */
++  tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
++  /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */
++  tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
++  /**
++   * Opens the alert that the price at Stripe is not what the line says, one per line.
++   * `INVALID_PRICE_REASON`, `PRICE_NOT_FOUND`.
++   */
++  billing_price_differs(priceId: string, reason: PriceDiffersReason): Promise<void>;
+   /**
+    * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
+    * no member, an invited person included.
+@@ -1981,7 +2042,9 @@ export type PlatformErrorCode =
+   | 'INVALID_OFFER'
+   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
+   | 'SHELF_BUSY'
+-  | 'INVALID_TOTALS';
++  | 'INVALID_TOTALS'
++  | 'PRICE_NOT_FOUND'
++  | 'INVALID_PRICE_REASON';
+ 
+ // ---------- write path (tenancy.md §5) ----------
+ 
+diff --git a/packages/db/src/platform-api.ts b/packages/db/src/platform-api.ts
+index 2813584766..dce313ef59 100644
+--- a/packages/db/src/platform-api.ts
++++ b/packages/db/src/platform-api.ts
+@@ -46,6 +46,7 @@ import type {
+   OAuthState,
+   OfferedPlan,
+   PaymentAccountRow,
++  PlanPrice,
+   PlatformApi,
+   PlatformErrorCode,
+   PublicPlan,
+@@ -120,6 +121,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
+   'INVALID_OFFER',
+   'SHELF_BUSY',
+   'INVALID_TOTALS',
++  'PRICE_NOT_FOUND',
++  'INVALID_PRICE_REASON',
+ ]);
+ 
+ /**
+@@ -364,6 +367,24 @@ const signupOf = (r: Row): Signup => ({
+   status: r.status as Signup['status'],
+   tenantId: r.tenant_id as string | null,
+   createdAt: r.created_at as Date,
++  ...(r.price_id === null ? {} : { priceId: r.price_id as string }),
++});
++
++/** A row of the functions of migration 4220 that answer a price. */
++const planPriceOf = (r: Row): PlanPrice => ({
++  id: r.id as string,
++  planKey: r.plan_key as string,
++  seller: r.seller as string,
++  sellerName: r.seller_name as string,
++  livemode: r.livemode as boolean,
++  currency: r.currency as string,
++  // An int8 comes as text; the table's check keeps it an exact number.
++  amountMinor: Number(r.amount_minor),
++  interval: r.interval as PlanPrice['interval'],
++  tax: r.tax as PlanPrice['tax'],
++  stripePriceId: r.stripe_price_id as string | null,
++  inUse: r.in_use as boolean,
++  usedFrom: r.used_from as Date | null,
+ });
+ 
+ const offeredPlanOf = (r: Row): OfferedPlan => ({
+@@ -597,6 +618,51 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
+         features: r.features as string[],
+       };
+     },
++    async plan_prices_in_use(planKey, livemode) {
++      const list = await rows('select * from platform_api.plan_prices_in_use($1::text, $2::bool)', [
++        planKey,
++        livemode,
++      ]);
++      const plan = list[0] as Row;
++      return {
++        everInUse: plan.ever_in_use as boolean,
++        saleCurrency: plan.sale_currency as string | null,
++        prices: list.filter((r) => r.id !== null).map(planPriceOf),
++      };
++    },
++    async plan_price_get(id) {
++      const r = await first('select * from platform_api.plan_price_get($1::uuid)', [id]);
++      return r ? planPriceOf(r) : null;
++    },
++    async plan_price_by_stripe(stripePriceId) {
++      const r = await first('select * from platform_api.plan_price_by_stripe($1::text)', [
++        stripePriceId,
++      ]);
++      return r ? planPriceOf(r) : null;
++    },
++    async signup_set_price(signupId, priceId) {
++      const r = await first('select platform_api.signup_set_price($1::uuid, $2::uuid) as stored', [
++        signupId,
++        priceId,
++      ]);
++      return (r as Row).stored as boolean;
++    },
++    async tenant_held_price(tenantId, livemode) {
++      const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
++        tenantId,
++        livemode,
++      ]);
++      return r ? planPriceOf(r) : null;
++    },
++    async tenant_price_note(tenantId, priceId) {
++      await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
++    },
++    async billing_price_differs(priceId, reason) {
++      await rows('select platform_api.billing_price_differs($1::uuid, $2::text)', [
++        priceId,
++        reason,
++      ]);
++    },
+     async closed_tenants_of(userId) {
+       const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
+       return list.map(
+diff --git a/packages/db/src/schema/platform.ts b/packages/db/src/schema/platform.ts
+index e286d9127b..101ae49ca3 100644
+--- a/packages/db/src/schema/platform.ts
++++ b/packages/db/src/schema/platform.ts
+@@ -119,8 +119,64 @@ export const plans = platformSchema.table('plans', {
+   name: text('name').notNull(),
+   stripePriceId: text('stripe_price_id').unique(),
+   limits: jsonb('limits').notNull().default({}),
++  /** The currency a visitor is shown, kept by `plan_price_use` and `plan_price_stop` (migration 4220). */
++  saleCurrency: text('sale_currency'),
+ });
+ 
++/** Who sells (migration 4220): only read; a second company is a second row, by migration. */
++export const sellers = platformSchema.table('sellers', {
++  key: text('key').primaryKey(),
++  name: text('name').notNull(),
++  country: text('country').notNull(),
++  active: boolean('active').notNull().default(true),
++});
++
++/**
++ * Every price of a plan as a line (migration 4220): written only through `platform_api.plan_price_*`.
++ * The database refuses a change of what a line says, and its removal.
++ */
++export const planPrices = platformSchema.table(
++  'plan_prices',
++  {
++    id: uuid('id').primaryKey(),
++    planKey: text('plan_key')
++      .notNull()
++      .references(() => plans.key),
++    seller: text('seller')
++      .notNull()
++      .default('us')
++      .references(() => sellers.key),
++    livemode: boolean('livemode').notNull(),
++    currency: text('currency').notNull(),
++    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
++    interval: text('interval', { enum: ['month', 'year'] }).notNull(),
++    tax: text('tax', { enum: ['exclusive', 'inclusive'] })
++      .notNull()
++      .default('exclusive'),
++    stripePriceId: text('stripe_price_id').unique(),
++    inUse: boolean('in_use').notNull().default(false),
++    createdBy: uuid('created_by'),
++    createdAt: at('created_at').notNull().defaultNow(),
++    usedFrom: at('used_from'),
++    usedUntil: at('used_until'),
++  },
++  (t) => [
++    uniqueIndex('plan_prices_in_use_key')
++      .on(t.planKey, t.seller, t.livemode, t.currency, t.interval)
++      .where(sql`${t.inUse}`),
++    index('plan_prices_plan_idx').on(t.planKey, t.livemode),
++    check('plan_prices_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
++    check('plan_prices_amount_check', sql`${t.amountMinor} between 1 and 9007199254740991`),
++    check('plan_prices_interval_check', sql`${t.interval} in ('month', 'year')`),
++    check('plan_prices_tax_check', sql`${t.tax} in ('exclusive', 'inclusive')`),
++    check('plan_prices_stripe_check', sql`${t.stripePriceId} ~ '^[!-~]{1,255}$'`),
++    check(
++      'plan_prices_in_use_check',
++      sql`not ${t.inUse} or (${t.stripePriceId} is not null and ${t.usedFrom} is not null and ${t.usedUntil} is null)`,
++    ),
++  ],
++);
++
+ export const planFeatures = platformSchema.table(
+   'plan_features',
+   {
+@@ -202,6 +258,8 @@ export const tenantBilling = platformSchema.table('tenant_billing', {
+   billingUserId: uuid('billing_user_id'),
+   pastDueSince: at('past_due_since'),
+   updatedAt: at('updated_at').notNull().defaultNow(),
++  /** A copy for staff's lists (migration 4220); it never decides a charge. */
++  priceId: uuid('price_id').references(() => planPrices.id),
+ });
+ 
+ export const signups = platformSchema.table('signups', {
+@@ -221,6 +279,8 @@ export const signups = platformSchema.table('signups', {
+   createdAt: at('created_at').notNull().defaultNow(),
+   /** The region its workspace will live in, set by `signup_set_region` (migration 3110). */
+   region: text('region').notNull().default('eu'),
++  /** The price it was shown and pays (migration 4220). */
++  priceId: uuid('price_id').references(() => planPrices.id),
+ });
+ 
+ /**
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index c6a58794a8..5008f782dc 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -308,5 +308,12 @@
+   "EXECUTE on platform_api.automation_content",
+   "EXECUTE on platform_api.automation_totals_put",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
+-  "EXECUTE on platform_api.personal_switch"
++  "EXECUTE on platform_api.personal_switch",
++  "EXECUTE on platform_api.plan_prices_in_use",
++  "EXECUTE on platform_api.plan_price_get",
++  "EXECUTE on platform_api.plan_price_by_stripe",
++  "EXECUTE on platform_api.signup_set_price",
++  "EXECUTE on platform_api.tenant_held_price",
++  "EXECUTE on platform_api.tenant_price_note",
++  "EXECUTE on platform_api.billing_price_differs"
+ ]
+diff --git a/packages/db/test/platform/plan-prices-migrate.slow.test.ts b/packages/db/test/platform/plan-prices-migrate.slow.test.ts
+new file mode 100644
+index 0000000000..d05f3e25bd
+--- /dev/null
++++ b/packages/db/test/platform/plan-prices-migrate.slow.test.ts
+@@ -0,0 +1,75 @@
++// Migration platform/4220 (TOF2S02) in both orders: on a new database it runs before 59xx, on one that
++// exists it runs after the 59xx that are applied there. Both end with the same tables and functions.
++import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { afterAll, expect, it } from 'vitest';
++import { defaultMigrationsDir, migrate } from '../../src/migrate.ts';
++import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
++
++const FILE = '4220_plan_prices.sql';
++const databases = scratchDatabases('erp_planprices_');
++const without = mkdtempSync(join(tmpdir(), 'erp-planprices-'));
++afterAll(() => rmSync(without, { recursive: true, force: true }));
++
++/** Columns, constraints, indexes, triggers, rights and functions of what the file makes. */
++const PICTURE = `
++  select string_agg(x.what, e'\\n' order by x.what) from (
++    select table_name || '.' || column_name || ' ' || data_type || ' ' || is_nullable || ' '
++           || coalesce(column_default, '') as what
++      from information_schema.columns
++     where table_schema = 'platform'
++       and (table_name in ('sellers', 'plan_prices') or column_name in ('price_id', 'sale_currency'))
++    union all
++    select conrelid::regclass || ' ' || conname || ' ' || pg_get_constraintdef(oid)
++      from pg_constraint
++     where conrelid in ('platform.sellers'::regclass, 'platform.plan_prices'::regclass)
++        or confrelid = 'platform.plan_prices'::regclass
++    union all
++    select indexdef from pg_indexes where schemaname = 'platform' and tablename = 'plan_prices'
++    union all
++    select pg_get_triggerdef(oid) from pg_trigger
++     where tgrelid = 'platform.plan_prices'::regclass and not tgisinternal
++    union all
++    select relname || ' ' || relacl::text from pg_class
++     where oid in ('platform.sellers'::regclass, 'platform.plan_prices'::regclass)
++    union all
++    select pg_get_functiondef(p.oid) || coalesce(p.proacl::text, '')
++      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
++     where n.nspname in ('platform', 'platform_api')
++       and p.proname ~ '^(plan_price|plan_sale|signup_set_price|tenant_held|tenant_price|billing_price)'
++  ) x`;
++
++it(
++  'a new database migrates from nothing, and one that already has 59xx takes the file afterwards',
++  async () => {
++    symlinkSync(join(defaultMigrationsDir, 'tenant'), join(without, 'tenant'));
++    mkdirSync(join(without, 'platform'));
++    for (const f of readdirSync(join(defaultMigrationsDir, 'platform'))) {
++      if (f.endsWith('.sql') && f !== FILE) {
++        copyFileSync(join(defaultMigrationsDir, 'platform', f), join(without, 'platform', f));
++      }
++    }
++    const [fresh, existing] = [databases.create(), databases.create()];
++    const there = `select to_regclass('platform.plan_prices') is not null
++      || ' ' || (to_regprocedure('platform_api.tenant_own_plan(uuid)') is not null)`;
++    await fresh.migrate();
++    expect(fresh.psql(there)).toBe('true true');
++
++    await migrate({ env: existing.env, migrationsDir: without, log: () => {} });
++    expect(existing.psql(there)).toBe('false true');
++    // A signup from before: it stays, without a price.
++    existing.psql(
++      `insert into platform.plans (key, name) values ('before', 'Before');
++       insert into platform.signups (id, email, company_name, subdomain, plan_key, seats)
++       values (gen_random_uuid(), 'a@example.test', 'A', 'before-4220', 'before', 1)`,
++    );
++    const { applied } = await existing.migrate();
++    expect(applied.map((f) => f.name)).toEqual([FILE]);
++    expect(existing.psql(`select price_id is null from platform.signups`)).toBe('t');
++    const picture = existing.psql(PICTURE);
++    expect(picture).toContain('plan_prices_in_use_key');
++    expect(picture).toBe(fresh.psql(PICTURE));
++  },
++  2 * SCRATCH_TIMEOUT_MS,
++);
+diff --git a/packages/db/test/platform/plan-prices.test.ts b/packages/db/test/platform/plan-prices.test.ts
+new file mode 100644
+index 0000000000..824d91447c
+--- /dev/null
++++ b/packages/db/test/platform/plan-prices.test.ts
+@@ -0,0 +1,859 @@
++// Migration platform/4220 (TOF2S02, Q42.201 to Q42.203): prices as lines. O1: the amount of a line
++// never changes. O2: one price per plan, currency and interval is in use, set in a transaction the
++// caller gives. Most cases run in a transaction that is rolled back. A line cannot be deleted, so the
++// cases that commit use plan keys of their own, never one another file knows.
++import { beforeAll, describe, expect, it } from 'vitest';
++import type { DbRole, Row, SqlRunner } from '../../src/contract.ts';
++import { platformApi } from '../../src/platform-api.ts';
++import { createTestTenant, pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
++
++const RUN = uuid().replaceAll('-', '').slice(-10);
++const PLAN = `ppr_${RUN}`;
++const OTHER = `ppr_${RUN}_o`;
++const TWENTY = `ppr_${RUN}_t`;
++const LOCKS = `ppr_${RUN}_l`;
++const CLIENT = `ppr_${RUN}_c`;
++const CLIENT_OTHER = `ppr_${RUN}_d`;
++
++const NEW_PLAN = `insert into platform.plans (key, name) values ($1, 'Prices')`;
++const migrator = (text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++
++/** Runs `fn` as `role` with the plans `PLAN` and `OTHER`, always rolled back. */
++const rolledBack = <T>(role: DbRole, fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
++  withConn(role, 'platform', async (c) => {
++    await c.query('begin');
++    try {
++      for (const key of [PLAN, OTHER]) await c.query(NEW_PLAN, [key]);
++      return await fn(c);
++    } finally {
++      await c.query('rollback');
++    }
++  });
++
++/** What a statement is refused with (its SQLSTATE, or the code a function raises); else `accepted`. */
++async function outcome(c: SqlRunner, text: string, params: unknown[] = []): Promise<string> {
++  await c.query('savepoint attempt');
++  try {
++    await c.query(text, params);
++    await c.query('release savepoint attempt');
++    return 'accepted';
++  } catch (error) {
++    await c.query('rollback to savepoint attempt');
++    const e = error as { code: string; message: string };
++    return e.code === 'P0001' ? e.message : e.code;
++  }
++}
++
++interface Line {
++  id?: string;
++  plan?: string;
++  seller?: string;
++  live?: boolean;
++  currency?: string;
++  amount?: number | string;
++  interval?: string;
++  tax?: string;
++  by?: string | null;
++}
++const ADD = `select * from platform_api.plan_price_add(
++  $1::uuid, $2::text, $3::text, $4::bool, $5::text, $6::int8, $7::text, $8::text, $9::uuid)`;
++const BY = uuid();
++const values = (l: Line, id: string) => [
++  id,
++  l.plan ?? PLAN,
++  l.seller ?? 'us',
++  l.live ?? false,
++  l.currency ?? 'EUR',
++  l.amount ?? 900,
++  l.interval ?? 'month',
++  l.tax ?? 'exclusive',
++  l.by === undefined ? BY : l.by,
++];
++/** A line that was only made. */
++async function draft(c: SqlRunner, l: Line = {}): Promise<string> {
++  const id = l.id ?? uuid();
++  await c.query(ADD, values(l, id));
++  return id;
++}
++const READY = 'select * from platform_api.plan_price_ready($1::uuid, $2::text)';
++const USE = 'select * from platform_api.plan_price_use($1::uuid)';
++const STOP = 'select * from platform_api.plan_price_stop($1::uuid)';
++const HOLD = 'select platform_api.plan_price_hold_started($1::uuid) as n';
++/** A line that is ready, not in use. */
++async function ready(c: SqlRunner, l: Line = {}): Promise<string> {
++  const id = await draft(c, l);
++  await c.query(READY, [id, `price_${id}`]);
++  return id;
++}
++async function used(c: SqlRunner, l: Line = {}): Promise<string> {
++  const id = await ready(c, l);
++  await c.query(USE, [id]);
++  return id;
++}
++const lineOf = async (c: SqlRunner, id: string): Promise<Row> =>
++  (await c.query('select * from platform.plan_prices where id = $1::uuid', [id]))[0] as Row;
++const inUse = async (c: SqlRunner, plan = PLAN) =>
++  (
++    await c.query(
++      'select id from platform.plan_prices where plan_key = $1 and in_use order by id',
++      [plan],
++    )
++  ).map((r) => r.id);
++const currencyOf = async (c: SqlRunner, plan = PLAN) =>
++  (await c.query('select sale_currency from platform.plans where key = $1', [plan]))[0]
++    ?.sale_currency;
++
++async function signup(
++  c: SqlRunner,
++  s: { plan?: string; status?: string; tenant?: string | null; price?: string | null } = {},
++): Promise<string> {
++  const id = uuid();
++  await c.query(
++    `insert into platform.signups
++       (id, email, user_id, company_name, subdomain, plan_key, seats, status, tenant_id, price_id)
++     values ($1::uuid, $2, $3::uuid, 'Prices', $4, $5, 1, $6, $7::uuid, $8::uuid)`,
++    [
++      id,
++      `p-${id}@example.test`,
++      uuid(),
++      `p${id.replaceAll('-', '').slice(-14)}`,
++      s.plan ?? PLAN,
++      s.status ?? 'started',
++      s.tenant ?? null,
++      s.price ?? null,
++    ],
++  );
++  return id;
++}
++async function company(c: SqlRunner, plan = PLAN): Promise<string> {
++  const id = uuid();
++  await c.query(
++    `insert into platform.tenants (id, subdomain, name, region, database_id, plan_key)
++     values ($1::uuid, $2, 'Prices', 'eu', 'main', $3)`,
++    [id, `p${id.replaceAll('-', '').slice(-14)}`, plan],
++  );
++  return id;
++}
++async function subscribe(c: SqlRunner, tenant: string, status: string): Promise<string> {
++  const id = uuid();
++  await c.query(
++    `insert into auth.organization (id, name, slug, created_at)
++     values ($1::uuid, 'Prices', $2, now()) on conflict (id) do nothing`,
++    [tenant, `ppr-${tenant}`],
++  );
++  await c.query(
++    `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status, seats)
++     values ($1::uuid, $2, $3::uuid, $4, $5, 1)`,
++    [id, PLAN, tenant, `sub_${id}`, status],
++  );
++  return id;
++}
++const priceOf = async (c: SqlRunner, id: string) =>
++  (await c.query('select price_id from platform.signups where id = $1::uuid', [id]))[0]?.price_id;
++
++describe('a line is a record (4220)', () => {
++  it('O1: the amount of a line, and everything else it says, never changes, for the owner either', async () => {
++    await rolledBack('migrator', async (c) => {
++      const id = await used(c);
++      const before = await lineOf(c, id);
++      const changes = [
++        'id = gen_random_uuid()',
++        `plan_key = '${OTHER}'`,
++        `seller = 'second'`,
++        'livemode = true',
++        `currency = 'USD'`,
++        'amount_minor = amount_minor + 1',
++        'amount_minor = 1',
++        `"interval" = 'year'`,
++        `tax = 'inclusive'`,
++        'created_by = null',
++        'created_by = gen_random_uuid()',
++        `created_at = created_at - interval '1 second'`,
++        `stripe_price_id = 'price_other'`,
++        'stripe_price_id = null',
++        'in_use = false, used_from = null',
++      ];
++      await c.query(
++        `insert into platform.sellers (key, name, country) values ('second', 'B', 'DE')`,
++      );
++      for (const change of changes) {
++        const text = `update platform.plan_prices set ${change} where id = $1::uuid`;
++        expect(await outcome(c, text, [id]), change).toBe('23001');
++      }
++      // A maker that is null (taken over from Stripe) is not filled in later.
++      const adopted = await draft(c, { by: null, currency: 'USD' });
++      const maker =
++        'update platform.plan_prices set created_by = gen_random_uuid() where id = $1::uuid';
++      expect(await outcome(c, maker, [adopted])).toBe('23001');
++      expect(await lineOf(c, id)).toEqual(before);
++    });
++  });
++
++  it('O1: no line is removed: not by delete, by truncate, by a cascade or with its plan', async () => {
++    await rolledBack('migrator', async (c) => {
++      const lines = [await used(c), await draft(c)];
++      for (const id of lines) {
++        const gone = 'delete from platform.plan_prices where id = $1::uuid';
++        expect(await outcome(c, gone, [id])).toBe('23001');
++      }
++      expect(await outcome(c, 'truncate platform.plan_prices cascade')).toBe('23001');
++      expect(await outcome(c, 'truncate platform.sellers cascade')).toBe('23001');
++      for (const text of [
++        'delete from platform.plans where key = $1',
++        `update platform.plans set key = key || 'x' where key = $1`,
++      ]) {
++        expect(await outcome(c, text, [PLAN])).toBe('23503');
++      }
++      expect(await outcome(c, `delete from platform.sellers where key = 'us'`)).toBe('23503');
++      for (const id of lines) expect(await lineOf(c, id)).toBeDefined();
++    });
++  });
++
++  it('O1: erp_admin reads both tables and writes neither', async () => {
++    await rolledBack('admin', async (c) => {
++      const id = await used(c);
++      for (const text of [
++        `update platform.plan_prices set amount_minor = 1 where id = '${id}'`,
++        `update platform.plan_prices set in_use = false where id = '${id}'`,
++        `delete from platform.plan_prices where id = '${id}'`,
++        'truncate platform.plan_prices',
++        `insert into platform.plan_prices (id, plan_key, livemode, currency, amount_minor, "interval")
++         values (gen_random_uuid(), '${PLAN}', false, 'EUR', 1, 'month')`,
++        `insert into platform.sellers (key, name, country) values ('x', 'X', 'DE')`,
++        `update platform.sellers set name = 'X'`,
++        'delete from platform.sellers',
++        'truncate platform.sellers cascade',
++      ]) {
++        expect(await outcome(c, text), text).toBe('42501');
++      }
++      expect(await lineOf(c, id)).toMatchObject({ amount_minor: '900', in_use: true });
++      expect(await c.query('select * from platform.sellers')).toEqual([
++        { key: 'us', name: 'Vanyre Group LLC', country: 'US', active: true },
++      ]);
++    });
++  });
++
++  it('refuses a line that is none, and one in use without a Stripe price', async () => {
++    await rolledBack('migrator', async (c) => {
++      const bad: [Line, string][] = [
++        [{ amount: 0 }, '23514'],
++        [{ amount: -1 }, '23514'],
++        [{ amount: '9007199254740992' }, '23514'],
++        [{ currency: 'eur' }, '23514'],
++        [{ currency: 'EURO' }, '23514'],
++        [{ interval: 'week' }, '23514'],
++        [{ tax: 'unspecified' }, '23514'],
++        [{ plan: `${PLAN}_none` }, '23503'],
++        [{ seller: 'none' }, '23503'],
++      ];
++      for (const [line, code] of bad) {
++        expect(await outcome(c, ADD, values(line, uuid())), JSON.stringify(line)).toBe(code);
++      }
++      const most = await draft(c, { amount: '9007199254740991' });
++      expect((await platformApiLine(c, most)).amount_minor).toBe('9007199254740991');
++      const force =
++        'update platform.plan_prices set in_use = true, used_from = now() where id = $1::uuid';
++      expect(await outcome(c, force, [most])).toBe('23514');
++      // A second one in use, past the function: the index.
++      await used(c);
++      expect(await outcome(c, force, [await ready(c, { amount: 950 })])).toBe('23505');
++    });
++  });
++});
++
++const platformApiLine = async (c: SqlRunner, id: string): Promise<Row> =>
++  (await c.query('select * from platform_api.plan_price_get($1::uuid)', [id]))[0] as Row;
++
++describe.each(['migrator', 'admin'] as const)('the functions of staff, as erp_%s', (role) => {
++  it('plan_price_add: the same id and content is the same line; other content is refused', async () => {
++    await rolledBack(role, async (c) => {
++      const id = uuid();
++      const [first] = await c.query(ADD, values({}, id));
++      expect(first).toMatchObject({
++        id,
++        plan_key: PLAN,
++        amount_minor: '900',
++        created_by: BY,
++        stripe_price_id: null,
++        in_use: false,
++        used_from: null,
++      });
++      expect(await c.query(ADD, values({}, id))).toEqual([first]);
++      // A colleague who finishes it: the same line, and who made it stays.
++      expect(await c.query(ADD, values({ by: uuid() }, id))).toEqual([first]);
++      for (const other of [
++        { plan: OTHER },
++        { seller: 'none' },
++        { live: true },
++        { currency: 'USD' },
++        { amount: 901 },
++        { interval: 'year' },
++        { tax: 'inclusive' },
++      ] satisfies Line[]) {
++        const code = await outcome(c, ADD, values(other, id));
++        expect(code, JSON.stringify(other)).toBe('PRICE_EXISTS');
++      }
++      expect(await lineOf(c, id)).toEqual(first);
++    });
++  });
++
++  it('plan_price_ready: once; the same id again changes nothing, another or a taken one is refused', async () => {
++    await rolledBack(role, async (c) => {
++      const id = await draft(c);
++      const [first] = await c.query(READY, [id, `price_${id}`]);
++      expect(first).toMatchObject({ id, stripe_price_id: `price_${id}`, in_use: false });
++      expect(await c.query(READY, [id, `price_${id}`])).toEqual([first]);
++      expect(await outcome(c, READY, [id, 'price_other'])).toBe('PRICE_EXISTS');
++      const second = await draft(c);
++      expect(await outcome(c, READY, [second, `price_${id}`])).toBe('PRICE_EXISTS');
++      expect(await outcome(c, READY, [second, null])).toBe('PRICE_NOT_READY');
++      expect(await outcome(c, READY, [second, ''])).toBe('23514');
++      expect(await outcome(c, READY, [uuid(), 'price_x'])).toBe('PRICE_NOT_FOUND');
++    });
++  });
++
++  it('plan_price_use: not before it is ready; the old line goes out as the new one comes in; twice changes nothing', async () => {
++    await rolledBack(role, async (c) => {
++      const old = await draft(c);
++      expect(await outcome(c, USE, [old])).toBe('PRICE_NOT_READY');
++      expect(await outcome(c, USE, [uuid()])).toBe('PRICE_NOT_FOUND');
++      await c.query(READY, [old, `price_${old}`]);
++      const [first] = await c.query(USE, [old]);
++      expect(first).toMatchObject({ in_use: true, used_from: expect.any(Date), used_until: null });
++      expect(await c.query(USE, [old])).toEqual([first]);
++
++      const next = await ready(c, { amount: 1200 });
++      const [now] = await c.query(USE, [next]);
++      expect(await inUse(c)).toEqual([next]);
++      const out = await lineOf(c, old);
++      expect(out).toMatchObject({ in_use: false, used_from: first?.used_from });
++      expect(out.used_until).toEqual(now?.used_from);
++
++      // Each other plan, mode, currency and interval has one of its own.
++      const beside = [
++        await used(c, { live: true }),
++        await used(c, { currency: 'USD' }),
++        await used(c, { interval: 'year' }),
++      ];
++      expect(await inUse(c)).toEqual([next, ...beside].sort());
++      await used(c, { plan: OTHER });
++      expect(await inUse(c)).toEqual([next, ...beside].sort());
++      // A line that was in use before can come back.
++      await c.query(USE, [old]);
++      expect(await inUse(c)).toEqual([old, ...beside].sort());
++      expect((await lineOf(c, old)).used_until).toBeNull();
++    });
++  });
++
++  it('plan_price_stop: a draft and a ready line stay as they are; one in use goes out, once', async () => {
++    await rolledBack(role, async (c) => {
++      for (const id of [await draft(c), await ready(c)]) {
++        const before = await lineOf(c, id);
++        expect(await c.query(STOP, [id])).toEqual([before]);
++        expect(await lineOf(c, id)).toEqual(before);
++      }
++      const id = await used(c);
++      const [stopped] = await c.query(STOP, [id]);
++      expect(stopped).toMatchObject({ in_use: false, used_until: expect.any(Date) });
++      expect(await c.query(STOP, [id])).toEqual([stopped]);
++      expect(await inUse(c)).toEqual([]);
++      expect(await outcome(c, STOP, [uuid()])).toBe('PRICE_NOT_FOUND');
++    });
++  });
++
++  it('everInUse: not for a draft or a ready line; for a line in use and a stopped one, in its mode only', async () => {
++    await rolledBack(role, async (c) => {
++      const ever = async (live = false) => {
++        const rows = await c.query('select * from platform_api.plan_prices_in_use($1, $2)', [
++          PLAN,
++          live,
++        ]);
++        return [rows[0]?.ever_in_use, rows.filter((r) => r.id !== null).map((r) => r.id)];
++      };
++      expect(await ever()).toEqual([false, []]);
++      const id = await draft(c);
++      expect(await ever()).toEqual([false, []]);
++      await c.query(READY, [id, `price_${id}`]);
++      expect(await ever()).toEqual([false, []]);
++      await c.query(USE, [id]);
++      expect(await ever()).toEqual([true, [id]]);
++      expect(await ever(true)).toEqual([false, []]);
++      await c.query(STOP, [id]);
++      expect(await ever()).toEqual([true, []]);
++    });
++  });
++
++  it.each([false, true])(
++    'the sale currency follows the lines in use of the mode (livemode %s)',
++    async (live) => {
++      await rolledBack(role, async (c) => {
++        expect(await currencyOf(c)).toBeNull();
++        const eur = await used(c, { live });
++        expect(await currencyOf(c)).toBe('EUR');
++        // A second currency does not change what a visitor is shown.
++        const usd = await used(c, { live, currency: 'USD' });
++        const gbp = await used(c, { live, currency: 'GBP' });
++        expect(await currencyOf(c)).toBe('EUR');
++        // Another line of the same currency: it stays. So it does while one of it is left.
++        const dearer = await used(c, { live, amount: 1200 });
++        const year = await used(c, { live, interval: 'year' });
++        await c.query(STOP, [dearer]);
++        expect(await currencyOf(c)).toBe('EUR');
++        // None of it left: that of the line in use since the longest.
++        await c.query(STOP, [year]);
++        expect(await currencyOf(c)).toBe('USD');
++        // It does not go back by itself.
++        await c.query(USE, [eur]);
++        expect(await currencyOf(c)).toBe('USD');
++        await c.query(STOP, [usd]);
++        expect(await currencyOf(c)).toBe('GBP');
++        // None in use: it stays.
++        await c.query(STOP, [eur]);
++        await c.query(STOP, [gbp]);
++        expect(await inUse(c)).toEqual([]);
++        expect(await currencyOf(c)).toBe('GBP');
++        expect(await currencyOf(c, OTHER)).toBeNull();
++      });
++    },
++  );
++
++  it('the sale currency: a line in use of the other mode does not hold it', async () => {
++    await rolledBack(role, async (c) => {
++      await used(c, { currency: 'USD' });
++      expect(await currencyOf(c)).toBe('USD');
++      await used(c, { live: true });
++      expect(await currencyOf(c)).toBe('EUR');
++    });
++  });
++
++  it('plan_price_hold_started: every signup of the plan without a price whose company never subscribed', async () => {
++    await rolledBack(role, async (c) => {
++      const kept = await used(c);
++      const line = await used(c, { amount: 1200 });
++      const of = async (...states: string[]) => {
++        const tenant = await company(c);
++        for (const state of states) await subscribe(c, tenant, state);
++        return signup(c, { status: 'provisioned', tenant });
++      };
++      const gets = {
++        'without a company': await signup(c),
++        'paid, not provisioned': await signup(c, { status: 'paid' }),
++        'a trial': await of(),
++        'a trial whose first payment never came': await of(
++          'incomplete',
++          'incomplete_expired',
++          'paused',
++        ),
++      };
++      const stays = {
++        'a payer': await of('active'),
++        'a payer in a trial': await of('trialing'),
++        'a former payer': await of('canceled'),
++        'one that tried twice': await of('incomplete', 'past_due'),
++        'another plan': await signup(c, { plan: OTHER }),
++      };
++      const has = await signup(c, { price: kept });
++      expect(await c.query(HOLD, [line])).toEqual([{ n: Object.keys(gets).length }]);
++      for (const [name, id] of Object.entries(gets)) expect(await priceOf(c, id), name).toBe(line);
++      for (const [name, id] of Object.entries(stays)) expect(await priceOf(c, id), name).toBeNull();
++      expect(await priceOf(c, has)).toBe(kept);
++      expect(await c.query(HOLD, [line])).toEqual([{ n: 0 }]);
++      // Only a line in use is given.
++      expect(await outcome(c, HOLD, [kept])).toBe('PRICE_NOT_IN_USE');
++      expect(await outcome(c, HOLD, [uuid()])).toBe('PRICE_NOT_FOUND');
++    });
++  });
++});
++
++describe('at the same moment', () => {
++  /** Resolves when the session `pid` waits for a lock. */
++  const waits = (pid: number) =>
++    withConn('migrator', 'platform', (c) =>
++      pollUntil(
++        async () =>
++          (await c.query('select cardinality(pg_blocking_pids($1::int)) > 0 as waits', [pid]))[0]
++            ?.waits as boolean,
++      ),
++    );
++  const pidOf = async (c: SqlRunner) =>
++    (await c.query('select pg_backend_pid() as pid'))[0]?.pid as number;
++
++  it('O2: twenty plan_price_use at once, each on its own connection, leave exactly one in use, and never none or two', async () => {
++    const ids = await withConn('admin', 'platform', async (c) => {
++      await c.query(NEW_PLAN, [TWENTY]);
++      await used(c, { plan: TWENTY });
++      const made: string[] = [];
++      for (let i = 0; i < 20; i += 1) made.push(await ready(c, { plan: TWENTY, amount: 1000 + i }));
++      return made;
++    });
++    let done = false;
++    const seen = new Set<number>();
++    const watching = withConn('migrator', 'platform', async (c) => {
++      while (!done) seen.add((await inUse(c, TWENTY)).length);
++    });
++    try {
++      await Promise.all(ids.map((id) => withConn('admin', 'platform', (c) => c.query(USE, [id]))));
++    } finally {
++      done = true;
++      await watching;
++    }
++    const lines = await migrator('select * from platform.plan_prices where plan_key = $1', [
++      TWENTY,
++    ]);
++    expect(lines.filter((l) => l.in_use)).toHaveLength(1);
++    expect(ids).toContain(lines.find((l) => l.in_use)?.id);
++    expect([...seen]).toEqual([1]);
++    // Each was in use once, one after the other: none ends before it began.
++    expect(lines.filter((l) => l.used_from !== null)).toHaveLength(21);
++    const [wrong] = await migrator(
++      `select count(*)::int as n from platform.plan_prices
++        where plan_key = $1 and used_until < used_from`,
++      [TWENTY],
++    );
++    expect(wrong?.n).toBe(0);
++  });
++
++  it('O2: it lives and dies with the transaction it is given: rolled back, the old price stays in use', async () => {
++    const [old] = await withConn('admin', 'platform', (c) => inUse(c, TWENTY));
++    const before = await withConn('admin', 'platform', (c) => lineOf(c, old as string));
++    await withConn('admin', 'platform', async (c) => {
++      const next = await ready(c, { plan: TWENTY, amount: 5000 });
++      await c.query('begin');
++      await c.query(USE, [next]);
++      expect(await inUse(c, TWENTY)).toEqual([next]);
++      await c.query('rollback');
++      expect(await inUse(c, TWENTY)).toEqual([old]);
++      expect(await lineOf(c, old as string)).toEqual(before);
++    });
++  });
++
++  it('a change of price holds up no new signup, and signup_set_price sees it before or after, never in between', async () => {
++    await migrator(NEW_PLAN, [LOCKS]);
++    await withConn('admin', 'platform', async (c) => {
++      const old = await used(c, { plan: LOCKS });
++      const next = await ready(c, { plan: LOCKS, amount: 1200 });
++      for (const [end, stored] of [
++        ['rollback', true],
++        ['commit', false],
++      ] as const) {
++        await c.query('begin');
++        await c.query(USE, [next]);
++        const answer = await withConn('admin', 'platform', async (other) => {
++          await other.query(`set lock_timeout = '10s'`);
++          const id = await signup(other, { plan: LOCKS });
++          const pid = await pidOf(other);
++          const asked = other.query(
++            'select platform_api.signup_set_price($1::uuid, $2::uuid) as stored',
++            [id, old],
++          );
++          await waits(pid);
++          await c.query(end);
++          return (await asked)[0]?.stored;
++        });
++        expect(answer, end).toBe(stored);
++      }
++    });
++  });
++
++  it('taking over a first price while a signup asks for it: both end, and the signup has it', async () => {
++    const plan = `${LOCKS}2`;
++    await migrator(NEW_PLAN, [plan]);
++    await withConn('admin', 'platform', async (c) => {
++      const line = await ready(c, { plan });
++      const id = await signup(c, { plan });
++      await c.query('begin');
++      await c.query(USE, [line]);
++      await withConn('admin', 'platform', async (other) => {
++        const pid = await pidOf(other);
++        const asked = other.query(
++          'select platform_api.signup_set_price($1::uuid, $2::uuid) as stored',
++          [id, line],
++        );
++        await waits(pid);
++        expect(await c.query(HOLD, [line])).toEqual([{ n: 1 }]);
++        await c.query('commit');
++        expect(await asked).toEqual([{ stored: true }]);
++      });
++      expect(await priceOf(c, id)).toBe(line);
++    });
++  });
++
++  it('plan_price_hold_started waits for a signup that is being provisioned, and passes over one that then subscribed', async () => {
++    const plan = `${LOCKS}3`;
++    await migrator(NEW_PLAN, [plan]);
++    await withConn('admin', 'platform', async (c) => {
++      const line = await used(c, { plan });
++      const id = await signup(c, { plan, status: 'paid' });
++      await c.query('begin');
++      await c.query('select 1 from platform.signups where id = $1::uuid for update', [id]);
++      const tenant = await company(c, plan);
++      await c.query(
++        `update platform.signups set tenant_id = $2::uuid, status = 'provisioned' where id = $1::uuid`,
++        [id, tenant],
++      );
++      await subscribe(c, tenant, 'active');
++      await withConn('admin', 'platform', async (other) => {
++        const pid = await pidOf(other);
++        const asked = other.query(HOLD, [line]);
++        await waits(pid);
++        await c.query('commit');
++        expect(await asked).toEqual([{ n: 0 }]);
++      });
++      expect(await priceOf(c, id)).toBeNull();
++    });
++  });
++});
++
++describe('the functions of the client, as erp_client', () => {
++  const api = platformApi('client');
++  const fx = { old: '', now: '', year: '', draft: '', other: '' };
++  const admin = <T>(fn: (c: SqlRunner) => Promise<T>) => withConn('admin', 'platform', fn);
++
++  beforeAll(async () => {
++    await admin(async (c) => {
++      for (const key of [CLIENT, CLIENT_OTHER]) await c.query(NEW_PLAN, [key]);
++      fx.old = await used(c, { plan: CLIENT });
++      fx.now = await used(c, { plan: CLIENT, amount: 1200, tax: 'inclusive' });
++      fx.year = await used(c, { plan: CLIENT, amount: 9900, interval: 'year' });
++      fx.draft = await draft(c, { plan: CLIENT, amount: 1300 });
++      fx.other = await used(c, { plan: CLIENT_OTHER });
++    });
++  });
++
++  const now = () => ({
++    id: fx.now,
++    planKey: CLIENT,
++    seller: 'us',
++    sellerName: 'Vanyre Group LLC',
++    livemode: false,
++    currency: 'EUR',
++    amountMinor: 1200,
++    interval: 'month',
++    tax: 'inclusive',
++    stripePriceId: `price_${fx.now}`,
++    inUse: true,
++    usedFrom: expect.any(Date),
++  });
++
++  it('plan_prices_in_use, plan_price_get and plan_price_by_stripe answer lines, never who made them', async () => {
++    const sale = await api.plan_prices_in_use(CLIENT, false);
++    expect(sale).toMatchObject({ everInUse: true, saleCurrency: 'EUR' });
++    expect(sale.prices).toHaveLength(2);
++    expect(sale.prices[0]).toEqual(now());
++    expect(sale.prices[1]).toMatchObject({ id: fx.year, interval: 'year', amountMinor: 9900 });
++    expect(await api.plan_prices_in_use(CLIENT, true)).toEqual({
++      everInUse: false,
++      saleCurrency: 'EUR',
++      prices: [],
++    });
++    expect(await api.plan_prices_in_use(`${CLIENT}_none`, false)).toEqual({
++      everInUse: false,
++      saleCurrency: null,
++      prices: [],
++    });
++    expect(await api.plan_price_get(fx.now)).toEqual(now());
++    expect(await api.plan_price_by_stripe(`price_${fx.now}`)).toEqual(now());
++    expect(await api.plan_price_get(fx.old)).toMatchObject({ inUse: false, amountMinor: 900 });
++    expect(await api.plan_price_get(fx.draft)).toMatchObject({
++      stripePriceId: null,
++      inUse: false,
++      usedFrom: null,
++    });
++    expect(await api.plan_price_get(uuid())).toBeNull();
++    expect(await api.plan_price_by_stripe('price_none')).toBeNull();
++    const raw = await withConn('client', 'platform', async (c) => [
++      ...(await c.query('select * from platform_api.plan_prices_in_use($1, false)', [CLIENT])),
++      await platformApiLine(c, fx.now),
++      ...(await c.query('select * from platform_api.plan_price_by_stripe($1)', [
++        `price_${fx.now}`,
++      ])),
++    ]);
++    expect(raw).toHaveLength(4);
++    for (const row of raw) expect(Object.keys(row)).not.toContain('created_by');
++    expect(JSON.stringify(raw)).not.toContain(BY);
++  });
++
++  it('signup_set_price: a price in use of its plan, once; every refusal writes nothing', async () => {
++    const make = (s: Parameters<typeof signup>[1] = {}) =>
++      admin((c) => signup(c, { plan: CLIENT, ...s }));
++    const id = await make();
++    expect(await api.signup_get(id)).not.toHaveProperty('priceId');
++    for (const [name, price] of [
++      ['a line that is no longer in use', fx.old],
++      ['a line that was only made', fx.draft],
++      ['a line of another plan', fx.other],
++      ['no line', uuid()],
++    ] as const) {
++      expect(await api.signup_set_price(id, price), name).toBe(false);
++      expect((await api.signup_get(id))?.priceId, name).toBeUndefined();
++    }
++    expect(await api.signup_set_price(uuid(), fx.now)).toBe(false);
++    for (const status of ['paid', 'trial', 'provisioned']) {
++      const later = await make({ status });
++      expect(await api.signup_set_price(later, fx.now), status).toBe(false);
++      expect((await api.signup_get(later))?.priceId, status).toBeUndefined();
++    }
++    expect(await api.signup_set_price(id, fx.now)).toBe(true);
++    expect((await api.signup_get(id))?.priceId).toBe(fx.now);
++    // The same again; another one.
++    expect(await api.signup_set_price(id, fx.now)).toBe(true);
++    expect(await api.signup_set_price(id, fx.year)).toBe(false);
++    expect((await api.signup_get(id))?.priceId).toBe(fx.now);
++    // It has the price it was shown, also when that is no longer in use.
++    const early = await make({ price: fx.old });
++    expect(await api.signup_set_price(early, fx.old)).toBe(true);
++    expect(await api.signup_set_price(early, fx.now)).toBe(false);
++  });
++
++  it('tenant_held_price: until the company subscribes, of its present plan and of the mode', async () => {
++    const { tenantId } = await createTestTenant({ planKey: CLIENT });
++    expect(await api.tenant_held_price(tenantId, false)).toBeNull();
++    await admin((c) =>
++      signup(c, { plan: CLIENT, status: 'provisioned', tenant: tenantId, price: fx.old }),
++    );
++    const held = { id: fx.old, inUse: false, amountMinor: 900, planKey: CLIENT };
++    expect(await api.tenant_held_price(tenantId, false)).toMatchObject(held);
++    expect(await api.tenant_held_price(tenantId, true)).toBeNull();
++    expect(await api.tenant_held_price(uuid(), false)).toBeNull();
++    // Another plan: not its price; back on the first one: again.
++    await api.tenant_set_plan(tenantId, CLIENT_OTHER);
++    expect(await api.tenant_held_price(tenantId, false)).toBeNull();
++    await api.tenant_set_plan(tenantId, CLIENT);
++    expect(await api.tenant_held_price(tenantId, false)).toMatchObject(held);
++    // A first payment that never came is no subscription; anything else is, also when it ended.
++    for (const status of ['incomplete', 'incomplete_expired', 'paused']) {
++      await admin((c) => subscribe(c, tenantId, status));
++      expect(await api.tenant_held_price(tenantId, false), status).toMatchObject(held);
++    }
++    for (const status of ['active', 'trialing', 'past_due', 'unpaid', 'canceled']) {
++      const id = await admin((c) => subscribe(c, tenantId, status));
++      expect(await api.tenant_held_price(tenantId, false), status).toBeNull();
++      await admin((c) => c.query('delete from auth.subscription where id = $1::uuid', [id]));
++    }
++    expect(await api.tenant_held_price(tenantId, false)).toMatchObject(held);
++    await admin(async (c) => {
++      await c.query('delete from auth.subscription where reference_id = $1::uuid', [tenantId]);
++      await c.query('delete from auth.organization where id = $1::uuid', [tenantId]);
++    });
++  });
++
++  it('tenant_price_note: keeps the copy, with or without a billing row, and takes it away', async () => {
++    const { tenantId } = await createTestTenant({ planKey: CLIENT });
++    const copy = async () =>
++      (
++        await migrator('select price_id from platform.tenant_billing where tenant_id = $1::uuid', [
++          tenantId,
++        ])
++      )[0]?.price_id;
++    for (const price of [fx.now, fx.now, fx.old, null]) {
++      expect(await api.tenant_price_note(tenantId, price)).toBeUndefined();
++      expect(await copy()).toBe(price);
++    }
++    await expect(api.tenant_price_note(uuid(), fx.now)).rejects.toMatchObject({
++      code: 'TENANT_NOT_FOUND',
++    });
++    await expect(api.tenant_price_note(tenantId, uuid())).rejects.toMatchObject({
++      code: 'PRICE_NOT_FOUND',
++    });
++  });
++
++  it('billing_price_differs: one open alert per line, with the plan key and the reason, no amount', async () => {
++    const key = `billing_price_differs:${fx.now}`;
++    const alerts = () =>
++      migrator(
++        `select rule, code, severity, subject_kind, subject_id, params,
++                resolved_at is not null as resolved
++           from platform.alerts where key = $1 order by first_seen_at`,
++        [key],
++      );
++    const alert = {
++      rule: 'billing_price_differs',
++      code: 'billing_price_differs',
++      severity: 'critical',
++      subject_kind: 'platform',
++      subject_id: fx.now,
++      params: { planKey: CLIENT, reason: 'archived' },
++      resolved: false,
++    };
++    try {
++      await api.billing_price_differs(fx.now, 'archived');
++      expect(await alerts()).toEqual([alert]);
++      await api.billing_price_differs(fx.now, 'missing');
++      const again = { ...alert, params: { planKey: CLIENT, reason: 'missing' } };
++      expect(await alerts()).toEqual([again]);
++      await migrator('update platform.alerts set resolved_at = now() where key = $1', [key]);
++      await api.billing_price_differs(fx.now, 'differs');
++      expect((await alerts()).map((a) => a.resolved)).toEqual([true, false]);
++      for (const reason of ['because', '', null]) {
++        await expect(api.billing_price_differs(fx.now, reason as never)).rejects.toMatchObject({
++          code: 'INVALID_PRICE_REASON',
++        });
++      }
++      await expect(api.billing_price_differs(uuid(), 'differs')).rejects.toMatchObject({
++        code: 'PRICE_NOT_FOUND',
++      });
++    } finally {
++      await migrator('delete from platform.alerts where key = $1', [key]);
++    }
++  });
++
++  it('the functions of staff and both tables are refused', async () => {
++    await withConn('client', 'platform', async (c) => {
++      await c.query('begin');
++      for (const text of [
++        'select * from platform.plan_prices',
++        'select * from platform.sellers',
++        `update platform.plan_prices set amount_minor = 1`,
++        'delete from platform.plan_prices',
++        'truncate platform.plan_prices',
++        `insert into platform.sellers (key, name, country) values ('x', 'X', 'DE')`,
++      ]) {
++        expect(await outcome(c, text), text).toBe('42501');
++      }
++      expect(await outcome(c, ADD, values({ plan: CLIENT }, uuid()))).toBe('42501');
++      expect(await outcome(c, READY, [fx.draft, 'price_x'])).toBe('42501');
++      for (const text of [USE, STOP, HOLD]) {
++        expect(await outcome(c, text, [fx.now]), text).toBe('42501');
++      }
++      await c.query('rollback');
++    });
++  });
++});
++
++describe('every function of 4220', () => {
++  it('is security definer with a fixed search_path, granted by name', async () => {
++    const staff = ['add', 'hold_started', 'ready', 'stop', 'use'].map((n) => `plan_price_${n}`);
++    const client = [
++      'billing_price_differs',
++      'plan_price_by_stripe',
++      'plan_price_get',
++      'plan_prices_in_use',
++      'signup_set_price',
++      'tenant_held_price',
++      'tenant_price_note',
++    ];
++    const rows = await migrator(
++      `select p.proname::text as name, p.prosecdef as definer,
++              array_to_string(p.proconfig, ';') as config,
++              (select string_agg(a.grantee::regrole::text, ',' order by a.grantee::regrole::text)
++                 from aclexplode(p.proacl) a where a.grantee <> p.proowner) as grantees
++         from pg_proc p
++        where p.pronamespace = 'platform_api'::regnamespace and p.proname = any($1::text[])`,
++      [`{${[...staff, ...client].join(',')}}`],
++    );
++    const want = (name: string, grantees: string) => ({
++      name,
++      definer: true,
++      config: 'search_path=pg_catalog, platform, pg_temp',
++      grantees,
++    });
++    const byName = (a: Row, b: Row) => (String(a.name) < String(b.name) ? -1 : 1);
++    expect([...rows].sort(byName)).toEqual(
++      [
++        ...staff.map((n) => want(n, 'erp_admin')),
++        ...client.map((n) => want(n, 'erp_admin,erp_client')),
++      ].sort(byName),
++    );
++  });
++});
+diff --git a/packages/server/test/isolation-inputs/definer-functions.ts b/packages/server/test/isolation-inputs/definer-functions.ts
+index c2b0c30e85..16ec513ac8 100644
+--- a/packages/server/test/isolation-inputs/definer-functions.ts
++++ b/packages/server/test/isolation-inputs/definer-functions.ts
+@@ -37,6 +37,30 @@ export const definers: DefinerInputs = {
+     ],
+   },
+   'platform_api.revenue_workspaces_of': { args: [{ type: 'uuid[]', value: (t) => [t.ownerId] }] },
++  // The staff's functions of price lines, erp_admin only (migration 4220): a new line of the world's
++  // plan; the others name no line and are refused (PRICE_NOT_FOUND). Every session is rolled back.
++  'platform_api.plan_price_add': {
++    args: [
++      { type: 'uuid', value: () => newId() },
++      { type: 'text', value: () => 'isolation' },
++      { type: 'text', value: () => 'us' },
++      { type: 'boolean', value: () => false },
++      { type: 'text', value: () => 'EUR' },
++      { type: 'bigint', value: () => 900 },
++      { type: 'text', value: () => 'month' },
++      { type: 'text', value: () => 'exclusive' },
++      { type: 'uuid', value: () => newId() },
++    ],
++  },
++  'platform_api.plan_price_ready': {
++    args: [
++      { type: 'uuid', value: () => newId() },
++      { type: 'text', value: () => 'price_k1' },
++    ],
++  },
++  'platform_api.plan_price_use': { args: [{ type: 'uuid', value: () => newId() }] },
++  'platform_api.plan_price_stop': { args: [{ type: 'uuid', value: () => newId() }] },
++  'platform_api.plan_price_hold_started': { args: [{ type: 'uuid', value: () => newId() }] },
+   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
+   'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+   // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant
+diff --git a/packages/server/test/isolation-inputs/platform-api.ts b/packages/server/test/isolation-inputs/platform-api.ts
+index 2f5cf9abbd..0347c06131 100644
+--- a/packages/server/test/isolation-inputs/platform-api.ts
++++ b/packages/server/test/isolation-inputs/platform-api.ts
+@@ -35,6 +35,13 @@ export const ACROSS_TENANTS: Record<string, string> = {
+     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
+   meter_due:
+     'the AI use beyond the allowance that is due, per tenant and month (migration 0670): its id only says where a page starts, answers amounts, plan key, customer and subscription id, writes nothing',
++  plan_prices_in_use:
++    'the prices of a plan that are in use (migration 4220): takes a plan key and a mode, answers price lines, which name no company and no person',
++  plan_price_get:
++    'one price line (migration 4220): takes the id of a line, which names no company and no person',
++  plan_price_by_stripe: 'the same line by the id of its Stripe price (migration 4220)',
++  billing_price_differs:
++    'the alert that a price at Stripe is not what its line says (migration 4220): takes the id of a line and one of three reasons, writes the plan key and the reason, answers nothing',
+ };
+ 
+ /** A running test of the platform, data of no tenant, which `world.ts` plants for the calls below. */
+@@ -203,6 +210,47 @@ export const functions: PlatformInputs = {
+     ],
+     trusted: ['tenantId'],
+   },
++  // Price lines (migration 4220) are data of no tenant (ACROSS_TENANTS): the four have their own cases
++  // in platform-api.test.ts.
++  plan_prices_in_use: {
++    args: [
++      { type: 'text', value: () => 'isolation' },
++      { type: 'boolean', value: () => false },
++    ],
++  },
++  plan_price_get: { args: [{ type: 'uuid', value: () => newId() }] },
++  plan_price_by_stripe: { args: [{ type: 'text', value: () => 'price_k1_none' }] },
++  billing_price_differs: {
++    args: [
++      { type: 'uuid', value: () => newId() },
++      { type: 'text', value: () => 'differs' },
++    ],
++  },
++  // The price of a signup (migration 4220): with an id that is no line the answer is false and nothing
++  // changes, whatever the signup; the client app passes the signup it just created for its own user.
++  // With a line of B's plan: its own case in platform-api.test.ts.
++  signup_set_price: {
++    args: [
++      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
++      { type: 'uuid', value: () => newId() },
++    ],
++  },
++  // B's own id answers at most a price line, which names no company (migration 4220); B's ids of
++  // another kind name no tenant: no row.
++  tenant_held_price: {
++    args: [
++      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
++      { type: 'boolean', value: () => false },
++    ],
++  },
++  // The copy for staff's lists (migration 4220): the tenant id is the one the webhook passes, as for
++  // `billing_set_past_due`; B's ids of another kind name no tenant (TENANT_NOT_FOUND).
++  tenant_price_note: {
++    args: [
++      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
++      { type: 'uuid', value: () => null },
++    ],
++  },
+   // By user id (migration 5989): a workspace of B, open or closed, is no row of A's owner; B's ids of
+   // another kind name no user.
+   closed_tenants_of: {
+diff --git a/packages/server/test/isolation/client-functions.test.ts b/packages/server/test/isolation/client-functions.test.ts
+index 26dbbcaf0f..bcbcb5b40b 100644
+--- a/packages/server/test/isolation/client-functions.test.ts
++++ b/packages/server/test/isolation/client-functions.test.ts
+@@ -152,6 +152,17 @@ const SURFACE: Record<string, Surface> = {
+   // CF-7 too: the workspace's present plan, of the second reading of that step (migration 5988; pg_temp
+   // last): by tenant id, its key, whether it is active, its seat bounds and feature keys.
+   tenant_own_plan: at('CF-7'),
++  // CF-7 too: prices as lines, of step TOF2S02 (migration 4220; pg_temp last): the lines of a plan that
++  // are in use and one line by its id, which name no company; the line stored on a started signup, the
++  // one a company without a subscription holds, a copy for staff's lists by the tenant id the server
++  // passes, and the alert about a line. No amount can be written.
++  plan_prices_in_use: at('CF-7'),
++  plan_price_get: at('CF-7'),
++  plan_price_by_stripe: at('CF-7'),
++  signup_set_price: at('CF-7', 'recommended'),
++  tenant_held_price: at('CF-7'),
++  tenant_price_note: at('CF-7', 'recommended'),
++  billing_price_differs: at('CF-7'),
+   // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
+   // those the user is a member of, with id, name, closing time and one of two reasons.
+   closed_tenants_of: at('CF-3'),
+@@ -580,9 +591,9 @@ describe('the client role’s function surface (CF-1)', () => {
+   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
+     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
+     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
+-    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the two readers of
+-    // what companies paid (migration 4312), and the function the triggers of 0670 run, which
+-    // nobody may call.
++    // writers of the place catalogue (track TLFC, migrations 3900 and 3902), the five of price lines
++    // (migration 4220), the two readers of what companies paid (migration 4312), and the function the
++    // triggers of 0670 run, which nobody may call.
+     const notClient = catalog
+       .filter((f) => f.schema === 'platform_api' && !f.client)
+       .map((f) => f.name);
+@@ -595,6 +606,11 @@ describe('the client role’s function surface (CF-1)', () => {
+       'finder_removal_add',
+       'finder_removal_take_back',
+       'meter_limits_changed',
++      'plan_price_add',
++      'plan_price_hold_started',
++      'plan_price_ready',
++      'plan_price_stop',
++      'plan_price_use',
+       'revenue_of',
+       'revenue_workspaces_of',
+       'signup_create_staff',
+diff --git a/packages/server/test/isolation/platform-api.test.ts b/packages/server/test/isolation/platform-api.test.ts
+index 6cc2aa3da6..58d9fb73bf 100644
+--- a/packages/server/test/isolation/platform-api.test.ts
++++ b/packages/server/test/isolation/platform-api.test.ts
+@@ -203,6 +203,10 @@ describe('the platform functions, as erp_client', () => {
+       'billing_notices_claim_region',
+       'intake_profiles_by_signature',
+       'meter_due',
++      'plan_prices_in_use',
++      'plan_price_get',
++      'plan_price_by_stripe',
++      'billing_price_differs',
+     ]);
+     const swapless = Object.entries(platformInputs)
+       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
+@@ -281,6 +285,81 @@ describe('the platform functions, as erp_client', () => {
+     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+   });
+ 
++  // ACROSS_TENANTS: the price lines (migration 4220). As erp_client with an id of no line: nothing, or a
++  // refusal. With a line of B's plan, planted in a transaction that is rolled back (a line cannot be
++  // deleted): exactly the columns of a line, never who made it, and no id of a tenant; only the alert
++  // writes, and only `alerts`.
++  it('platform functions of price lines: answer lines without their maker and no id of either tenant; the alert writes only alerts', async () => {
++    const [draft, line, maker] = [newId(), newId(), newId()];
++    for (const name of ['plan_price_get', 'plan_price_by_stripe', 'billing_price_differs']) {
++      const args = platformInputs[name]?.args ?? [];
++      const answer = await callAsClient(
++        name,
++        args,
++        args.map((a) => a.value(w.a.ids)),
++      );
++      expect(answer.rows, name).toEqual([]);
++      expect(answer.code, name).toBe(name === 'billing_price_differs' ? 'P0001' : null);
++    }
++    const columns =
++      'amount_minor currency id in_use interval livemode plan_key seller seller_name stripe_price_id tax used_from';
++    const ofPlan = `${columns} ever_in_use sale_currency`.split(' ').sort().join(' ');
++    const none = await callAsClient(
++      'plan_prices_in_use',
++      platformInputs.plan_prices_in_use?.args ?? [],
++      ['isolation', false],
++    );
++    expect(none.rows).toHaveLength(1);
++    expect(none.rows[0]).toMatchObject({ ever_in_use: false, sale_currency: null, id: null });
++    await rolledBack('migrator', async (c) => {
++      for (const id of [draft, line]) {
++        await c.query(
++          `select platform_api.plan_price_add(
++             $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', $3::uuid)`,
++          [id, SIGNUP_PLAN, maker],
++        );
++      }
++      await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [line, `price_${line}`]);
++      await c.query('select platform_api.plan_price_use($1::uuid)', [line]);
++      const was = await writesOf(c);
++      const inUse = await c.query(
++        'select * from platform_api.plan_prices_in_use($1::text, $2::bool)',
++        [SIGNUP_PLAN, false],
++      );
++      expect(inUse.map((r) => r.id)).toEqual([line]);
++      expect(
++        Object.keys(inUse[0] ?? {})
++          .sort()
++          .join(' '),
++      ).toBe(ofPlan);
++      const got = await c.query('select * from platform_api.plan_price_get($1::uuid)', [line]);
++      const byStripe = await c.query('select * from platform_api.plan_price_by_stripe($1::text)', [
++        `price_${line}`,
++      ]);
++      for (const rows of [got, byStripe]) {
++        expect(rows).toHaveLength(1);
++        expect(
++          Object.keys(rows[0] ?? {})
++            .sort()
++            .join(' '),
++        ).toBe(columns);
++      }
++      expect(written(was, await writesOf(c)), 'the reads write nothing').toEqual([]);
++      await c.query(`select platform_api.billing_price_differs($1::uuid, 'differs')`, [line]);
++      expect(written(was, await writesOf(c))).toEqual(['platform.alerts insert']);
++      const alerts = await c.query('select * from platform.alerts where key = $1', [
++        `billing_price_differs:${line}`,
++      ]);
++      expect(alerts).toHaveLength(1);
++      for (const rows of [inUse, got, byStripe, alerts]) {
++        expect(JSON.stringify(rows)).not.toContain(maker);
++        expect(leaksOf(rows, w.a, [])).toEqual([]);
++        expect(leaksOf(rows, w.b, [])).toEqual([]);
++      }
++    });
++    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
++  });
++
+   // ACROSS_TENANTS: `billing_advance` (migration 0644) takes no id and acts on every tenant, so
+   // every call runs in a transaction that is rolled back. As erp_client: with A overdue for 60
+   // days (`billing_set_past_due`, in the same transaction) it stores A as `shut` and writes
+@@ -809,6 +888,49 @@ describe('the platform functions, as erp_client', () => {
+       await bUnchanged();
+     });
+ 
++    it("platform functions signup_set_price, tenant_held_price and tenant_price_note (migration 4220): with B's ids learn yes, a line and nothing, and write only that signup's price and B's copy", async () => {
++      const [line, foreign] = [newId(), newId()];
++      await rolledBack('migrator', async (c) => {
++        for (const [id, plan] of [
++          [line, SIGNUP_PLAN],
++          [foreign, PLAN],
++        ] as const) {
++          await c.query(
++            `select platform_api.plan_price_add(
++               $1::uuid, $2, 'us', false, 'EUR', 900, 'month', 'exclusive', null)`,
++            [id, plan],
++          );
++          await c.query('select platform_api.plan_price_ready($1::uuid, $2)', [id, `price_${id}`]);
++          await c.query('select platform_api.plan_price_use($1::uuid)', [id]);
++        }
++        const set = 'select platform_api.signup_set_price($1::uuid, $2::uuid) as r';
++        let was = await writesOf(c);
++        expect(await c.query(set, [w.b.ids.signupId, foreign]), 'of another plan').toEqual([
++          { r: false },
++        ]);
++        expect(written(was, await writesOf(c))).toEqual([]);
++        expect(await c.query(set, [w.b.ids.signupId, line])).toEqual([{ r: true }]);
++        expect(written(was, await writesOf(c))).toEqual(['platform.signups update']);
++        was = await writesOf(c);
++        const held = await c.query('select * from platform_api.tenant_held_price($1::uuid, $2)', [
++          w.b.ids.tenantId,
++          false,
++        ]);
++        expect(leaksOf(held, w.b, [])).toEqual([]);
++        expect(written(was, await writesOf(c))).toEqual([]);
++        expect(
++          await c.query('select platform_api.tenant_price_note($1::uuid, $2::uuid) as r', [
++            w.b.ids.tenantId,
++            line,
++          ]),
++        ).toEqual([{ r: '' }]);
++        expect(written(was, await writesOf(c)).map((t) => t.split(' ')[0])).toEqual([
++          'platform.tenant_billing',
++        ]);
++      });
++      await bUnchanged();
++    });
++
+     // Neither table names a tenant in a column the catalog check knows (whole.ts): the entries of
+     // `readFingerprint` (world.ts) are made by hand.
+     it("a payment alert about B, and a payment page of B's signup, are changes of B", async () => {

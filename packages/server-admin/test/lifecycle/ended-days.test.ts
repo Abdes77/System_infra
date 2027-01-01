@@ -34,7 +34,6 @@ import {
   stubStores,
   unique,
   useFakeInbox,
-  waiterFor,
 } from './delete-support.ts';
 
 useFakeInbox();
@@ -342,6 +341,21 @@ describe('a deletion that waits since the days were 30', () => {
     expect(await untouched(w.id)).toBe(true);
   });
 
+  /**
+   * How many wait for a row of backend `pid`, or to write in the table behind somebody who waits to lock it whole:
+   * opening a workspace does that (`reopen.ts`) in another file, and it is not the one that is meant here.
+   */
+  const writersWaiting = async (pid: number): Promise<number> => {
+    const waiting = await sql<{ pid: number }>(
+      `select pid from pg_locks
+        where not granted
+          and ((locktype = 'transactionid' and $1::int = any(pg_blocking_pids(pid)))
+               or (relation = 'platform.tenant_operations'::regclass and mode = 'RowExclusiveLock'))`,
+      [pid],
+    );
+    return waiting.length;
+  };
+
   it.each([
     ['the runner takes', `state = 'running', lease_until = now() + interval '1 hour'`, 'running'],
     ['staff take over', `requested_by = gen_random_uuid()`, 'queued'],
@@ -356,7 +370,7 @@ describe('a deletion that waits since the days were 30', () => {
       let waits = 0;
       for (let i = 0; i < 100 && waits === 0; i += 1) {
         await new Promise((done) => setTimeout(done, 20));
-        waits = await waiterFor(me?.pid as number);
+        waits = await writersWaiting(me?.pid as number);
       }
       await c.query('commit');
       return { report: await run, blocked: waits };

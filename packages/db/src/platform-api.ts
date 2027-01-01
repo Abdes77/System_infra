@@ -52,6 +52,7 @@ import type {
   OAuthState,
   OfferedPlan,
   PaymentAccountRow,
+  PlanPrice,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
@@ -65,6 +66,8 @@ import type {
   SigninSession,
   Signup,
   SignupInput,
+  SiteDomain,
+  SiteHostRow,
   SqlRunner,
   StoredCheckout,
   SubscriptionSaved,
@@ -78,9 +81,12 @@ import type {
   WorkspaceEnd,
 } from './contract.ts';
 import { PlatformApiError, PlatformTimeout } from './contract.ts';
+import { noteDatabaseId } from './database-ids.ts';
+import { dbLimits, dbLimitsOfNewPool } from './db-limits.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
+import { shareOf } from './platform-share.ts';
 import { storedMap } from './stored-map.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
@@ -136,6 +142,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_OFFER',
   'SHELF_BUSY',
   'INVALID_TOTALS',
+  'PRICE_NOT_FOUND',
+  'INVALID_PRICE_REASON',
 ]);
 
 /**
@@ -175,16 +183,24 @@ const LOCK_NOT_AVAILABLE = '55P03';
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
+/** Connections of the platform's pool unless the process set its own number (`setDbLimits`). */
+const POOL_SIZE = 4;
+
 /** One small pool per platform URL; the connections close themselves when idle. */
 function poolOf(role: DbRole, env?: Env): Sql {
   assertNotDispatch(role, 'platform database');
   const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
+    const size = dbLimitsOfNewPool()?.platformConnections;
+    const limitMs = platformLimitMs(role);
     sql = postgres(platformUrl, {
-      max: 4,
+      max: size ?? POOL_SIZE,
       idle_timeout: 20,
       onnotice: () => {},
+      ...(size === undefined ? {} : ONLY_ITS_CONNECTIONS),
+      // Not the driver's 30 s: as long as one that gets no answer waits, nobody else has its place.
+      ...(limitMs === undefined ? {} : { connect_timeout: limitMs / 1000 }),
       types: JSON_TYPES,
     });
     pools.set(platformUrl, sql);
@@ -192,12 +208,195 @@ function poolOf(role: DbRole, env?: Env): Sql {
   return sql;
 }
 
+const doorPools = new WeakMap<Sql, LeasingPool>();
+
+/**
+ * `pool` as the counts of the door get it: in a process with `platformConnections` of two or more
+ * they have all but one at most, else all.
+ */
+function doorPool(pool: Sql): LeasingPool {
+  const size = dbLimits()?.platformConnections;
+  if (size === undefined || size < 2) return pool;
+  let share = doorPools.get(pool);
+  if (!share) {
+    share = shareOf(pool, size - 1);
+    doorPools.set(pool, share);
+  }
+  return share;
+}
+
+/**
+ * For a pool that may never open one connection more than its `max`: the driver otherwise reads the
+ * types it does not know on a further connection of its own, the first time it meets one.
+ */
+export const ONLY_ITS_CONNECTIONS = { eager_types: true } as const;
+
+/** One statement on the connection of `onOneConnection`. */
+export type RunStatement = (
+  text: string,
+  params?: readonly unknown[],
+  options?: { simple: boolean },
+) => Promise<postgres.RowList<postgres.Row[]>>;
+
+/** The type `unknown` of PostgreSQL: the server finds the type itself, as for a parameter without one. */
+const UNKNOWN_OID = 705;
+
+/**
+ * The parameters of a statement with a limit, so that the driver has no type to ask the server for. A
+ * statement cancelled while that question is unanswered never settles in the driver (4.2.0), and its
+ * connection would be lost to the pool for good. Texts, numbers and nulls go as the text they are;
+ * an array or an object is still asked for, for only the type tells how it is written: give it as
+ * JSON text. The stand-in of a tenant's pool has no `typed`; it closes such a connection itself
+ * (`sharingPool` of tenant-db.ts).
+ */
+const untold = (conn: Partial<postgres.ReservedSql>, params: readonly unknown[]): never[] =>
+  params.map((value) =>
+    conn.typed && (value === null || typeof value === 'string' || typeof value === 'number')
+      ? conn.typed((value === null ? null : String(value)) as never, UNKNOWN_OID)
+      : value,
+  ) as never[];
+
+/** What `onOneConnection` needs of a pool. */
+export type LeasingPool = Pick<Sql, 'reserve'>;
+
+/**
+ * The error of a statement that ran past the process's limit (`setDbLimits`): shaped as a connection
+ * that timed out, so `isDbUnavailable` takes it for a database that does not answer.
+ */
+const noAnswer = (limitMs: number): Error =>
+  Object.assign(new Error(`the database did not answer within ${limitMs} ms`), {
+    code: 'ETIMEDOUT',
+    syscall: 'query',
+  });
+
+/**
+ * Runs `work` with a connection of `pool` held for it. With `limitMs` each statement has that long,
+ * the first one together with the wait for the connection. When a limit passes, the caller gets the
+ * error at once, the running statements are cancelled and no later one is sent; the connection goes
+ * back only when the server has served the cancel and they have settled, as in `pingDb`, so a late
+ * cancel never reaches the next statement on it. One given back inside a transaction is closed by
+ * the driver. So each statement with a limit has to settle once it is cancelled, whatever the server
+ * does: see `untold`.
+ */
+export function onOneConnection<T>(
+  pool: LeasingPool,
+  limitMs: number | undefined,
+  work: (run: RunStatement) => Promise<T>,
+): Promise<T> {
+  let late: Error | undefined;
+  let giveUp: (error: Error) => void = () => {};
+  const gaveUp = new Promise<never>((_, reject) => {
+    giveUp = reject;
+  });
+  gaveUp.catch(() => {});
+  /** After `ms` the limit has passed, unless stopped before. */
+  const watch = (ms: number, cancel: () => void): (() => void) => {
+    if (limitMs === undefined) return () => {};
+    const timer = setTimeout(() => {
+      if (!late) {
+        late = noAnswer(limitMs);
+        giveUp(late);
+        cancel();
+      }
+    }, ms);
+    return () => clearTimeout(timer);
+  };
+  const running = new Set<Promise<unknown> & { cancel(): Promise<void> }>();
+  let served: Promise<unknown> = Promise.resolve();
+  const cancelAll = (): void => {
+    served = Promise.allSettled([...running].flatMap((query) => [query.cancel(), query]));
+  };
+  const since = performance.now();
+  const lease = pool.reserve();
+  const held = (async (): Promise<T> => {
+    const stop = watch(limitMs ?? 0, () => void lease.cancel().catch(() => {}));
+    let conn: postgres.ReservedSql;
+    try {
+      conn = await lease;
+    } catch (error) {
+      throw late ?? error;
+    } finally {
+      stop();
+    }
+    let first = true;
+    const run: RunStatement = async (text, params = [], options) => {
+      if (late) throw late;
+      const left = (limitMs ?? 0) - (first ? performance.now() - since : 0);
+      first = false;
+      const sent = limitMs === undefined ? (params as never[]) : untold(conn, params);
+      const query = conn.unsafe(text, sent, options);
+      running.add(query);
+      const stopStatement = watch(Math.max(0, left), cancelAll);
+      try {
+        return await query;
+      } catch (error) {
+        throw late ?? error;
+      } finally {
+        stopStatement();
+        running.delete(query);
+      }
+    };
+    try {
+      if (late) throw late;
+      return await Promise.race([work(run), gaveUp]);
+    } finally {
+      await served;
+      conn.release();
+    }
+  })();
+  held.catch(() => {});
+  return Promise.race([held, gaveUp]);
+}
+
+/**
+ * One transaction on a connection of `onOneConnection`, as the driver's own: a throw of `fn` rolls it
+ * back, and a statement that failed fails it, also when `fn` caught the error.
+ */
+function heldTransaction<T>(
+  pool: LeasingPool,
+  limitMs: number | undefined,
+  mode: string,
+  fn: (run: RunStatement) => Promise<T>,
+): Promise<T> {
+  return onOneConnection(pool, limitMs, async (run) => {
+    let failed: { error: unknown } | undefined;
+    let ending = false;
+    await run(`begin ${mode}`);
+    let result: T;
+    try {
+      result = await fn(async (text, params, options) => {
+        if (ending) throw new Error('the transaction has ended');
+        try {
+          return await run(text, params, options);
+        } catch (error) {
+          failed ??= { error };
+          throw error;
+        }
+      });
+      if (failed) throw failed.error;
+    } catch (error) {
+      ending = true;
+      // On a lost connection there is nothing left to roll back: the first error is the answer.
+      await run('rollback').catch(() => {});
+      throw failed && (error as { code?: unknown } | null)?.code === '25P02' ? failed.error : error;
+    }
+    ending = true;
+    const done = await run('commit');
+    if (done.command !== 'COMMIT') throw new Error('the server rolled the transaction back');
+    return result;
+  });
+}
+
+/** The limit of a platform statement of `role` in this process: none for the migrator. */
+const platformLimitMs = (role: DbRole): number | undefined =>
+  role === 'migrator' ? undefined : dbLimits()?.statementMs;
+
 const HOST_CHANGES_KEY = Symbol.for('erp.db.hostChanges');
 
 /**
  * How many times this process changed which tenant a hostname belongs to (a tenant provisioned, a
- * custom domain requested, activated, checked or ended): a cache of hostname to tenant compares it
- * with the count it saw and starts afresh when it moved (`workspaceResolver` of `@erp/server`).
+ * custom domain requested, activated, checked or ended, a website's name requested, activated or
+ * ended): a cache of hostname to tenant compares it with the count it saw and starts afresh when it moved (`workspaceResolver` of `@erp/server`).
  * On `globalThis`, so a second copy of this package in the process (an online step) counts too.
  */
 export function hostChanges(): number {
@@ -242,14 +441,16 @@ export const PERSONAL_SWITCH_LIMIT_MS = 4000;
 
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
- * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
+ * database does not answer within `ownLimitMs` (5 s, or the shorter limit of a process that called
+ * `setDbLimits`), and the query is then cancelled, so a slow
  * database cannot fill the pool with waiting pings (see `withinLimit`).
  */
 export async function pingDb(
   role: DbRole = 'client',
   env?: Env,
-  limitMs: number = PING_LIMIT_MS,
+  ownLimitMs: number = PING_LIMIT_MS,
 ): Promise<void> {
+  const limitMs = Math.min(ownLimitMs, platformLimitMs(role) ?? ownLimitMs);
   await withinLimit(poolOf(role, env), limitMs, (conn) => conn.unsafe('select 1'));
 }
 
@@ -263,7 +464,7 @@ export async function pingDb(
  * answer it was meant to stop, and it must not then stop the next query sent on that backend.
  */
 async function withinLimit(
-  pool: Sql,
+  pool: LeasingPool,
   limitMs: number,
   send: (conn: postgres.ReservedSql) => postgres.PendingQuery<postgres.Row[]>,
 ): Promise<postgres.Row[]> {
@@ -380,6 +581,24 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+  ...(r.price_id === null ? {} : { priceId: r.price_id as string }),
+});
+
+/** A row of the functions of migration 4220 that answer a price. */
+const planPriceOf = (r: Row): PlanPrice => ({
+  id: r.id as string,
+  planKey: r.plan_key as string,
+  seller: r.seller as string,
+  sellerName: r.seller_name as string,
+  livemode: r.livemode as boolean,
+  currency: r.currency as string,
+  // An int8 comes as text; the table's check keeps it an exact number.
+  amountMinor: Number(r.amount_minor),
+  interval: r.interval as PlanPrice['interval'],
+  tax: r.tax as PlanPrice['tax'],
+  stripePriceId: r.stripe_price_id as string | null,
+  inUse: r.in_use as boolean,
+  usedFrom: r.used_from as Date | null,
 });
 
 const offeredPlanOf = (r: Row): OfferedPlan => ({
@@ -474,6 +693,23 @@ const listedDomainOf = (r: Row): ListedDomain => ({
   verifiedAt: r.verified_at as Date | null,
 });
 
+/** A row of `site_domain_list`, `site_domain_request` or `site_domain_activate`. */
+const siteDomainOf = (r: Row): SiteDomain => ({
+  ...listedDomainOf(r),
+  siteId: r.site_id as string,
+  kind: r.kind as SiteDomain['kind'],
+});
+
+/** A row of `site_host`. */
+const siteHostOf = (r: Row): SiteHostRow => ({
+  tenantId: r.tenant_id as string,
+  siteId: r.site_id as string,
+  tenantStatus: r.tenant_status as SiteHostRow['tenantStatus'],
+  kind: r.kind as SiteHostRow['kind'],
+  mainHostname: r.main_hostname as string,
+  freeHostname: r.free_hostname as string | null,
+});
+
 /** A row of `resolve_host` or `portal_domain_resolve`. */
 const tenantRefOf = (r: Row): TenantRef => ({
   tenantId: r.tenant_id as string,
@@ -503,8 +739,16 @@ const signupArgs = (i: SignupInput): unknown[] => [
 ];
 const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::int';
 
-/** Sends one statement with its parameters and answers its rows; with `limitMs`, `withinLimit`. */
-type Send = (text: string, params: unknown[], limitMs?: number) => Promise<readonly Row[]>;
+/**
+ * Sends one statement with its parameters and answers its rows; with `limitMs`, `withinLimit`; with
+ * `strangers`, from the share of the pool that the counts of the door have (`doorPool`).
+ */
+type Send = (
+  text: string,
+  params: unknown[],
+  limitMs?: number,
+  strangers?: boolean,
+) => Promise<readonly Row[]>;
 /** Runs `ask` in a read committed transaction of its own. */
 type Alone = <T>(ask: (send: Send) => Promise<T>) => Promise<T>;
 
@@ -516,20 +760,36 @@ type Alone = <T>(ask: (send: Send) => Promise<T>) => Promise<T>;
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
-  const pool = () => poolOf(role ?? currentDbRole(), env);
-  const alone: Alone = async <T>(ask: (send: Send) => Promise<T>) =>
-    (await pool().begin('isolation level read committed', (tx) =>
-      ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
-    )) as T;
+  const pool = (as: DbRole) => poolOf(as, env);
+  const alone: Alone = async <T>(ask: (send: Send) => Promise<T>) => {
+    const as = role ?? currentDbRole();
+    const mode = 'isolation level read committed';
+    if (dbLimits() === null) {
+      return (await pool(as).begin(mode, (tx) =>
+        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+      )) as T;
+    }
+    return heldTransaction(pool(as), platformLimitMs(as), mode, (run) =>
+      ask((text, params) => run(text, params)),
+    );
+  };
   return apiOver(
-    async (text, params, limitMs) =>
-      limitMs === undefined
-        ? pool().unsafe<Row[]>(text, params as never[])
-        : withinLimit(pool(), limitMs, (conn) =>
-            conn.unsafe<Row[]>(text, typedTexts(conn, params)),
-          ),
+    async (text, params, limitMs, strangers = false) => {
+      const as = role ?? currentDbRole();
+      const from = strangers ? doorPool(pool(as)) : pool(as);
+      const ownMs = platformLimitMs(as);
+      if (limitMs !== undefined) {
+        return withinLimit(from, Math.min(limitMs, ownMs ?? limitMs), (conn) =>
+          conn.unsafe<Row[]>(text, typedTexts(conn, params)),
+        );
+      }
+      return dbLimits() === null
+        ? pool(as).unsafe<Row[]>(text, params as never[])
+        : onOneConnection(from, ownMs, (run) => run(text, params));
+    },
     alone,
     alone,
+    () => platformUrlOf(role ?? currentDbRole(), commandEnv(undefined, env)),
   );
 }
 
@@ -560,12 +820,23 @@ export function platformApiIn(tx: SqlRunner): PlatformApi {
   );
 }
 
-/** `alone`: what needs a transaction of its own; `joined`: statements that need one, an open one too. */
-function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
-  /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
-  async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
+/**
+ * `alone`: what needs a transaction of its own; `joined`: statements that need one, an open one too.
+ * `platformUrl`: of the database that is asked; not given for an open transaction (`tenant_runtime`).
+ */
+function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => string): PlatformApi {
+  /**
+   * The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`).
+   * `strangers`: it counts what strangers send, and leaves a connection to the others (`doorPool`).
+   */
+  async function rows(
+    text: string,
+    params: unknown[] = [],
+    limitMs?: number,
+    strangers = false,
+  ): Promise<Row[]> {
     try {
-      return (await send(text, params, limitMs)).map((row) => ({ ...row }));
+      return (await send(text, params, limitMs, strangers)).map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
     }
@@ -585,8 +856,15 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
       return r ? tenantRefOf(r) : null;
     },
     async tenant_runtime(tenantId) {
+      // Read before the question: another role or environment may be the process's own after it.
+      // An open transaction may see what nobody else does yet: its answer is not kept.
+      const askedOf = platformUrl?.();
+      const askedAt = Date.now();
       const r = await first('select * from platform_api.tenant_runtime($1::uuid)', [tenantId]);
       if (!r) return null;
+      if (askedOf !== undefined) {
+        noteDatabaseId(askedOf, tenantId, r.database_id as string, askedAt);
+      }
       const runtime: TenantRuntime = {
         status: r.status as TenantRuntime['status'],
         databaseId: r.database_id as string,
@@ -687,6 +965,51 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
         active: r.active as boolean,
         features: r.features as string[],
       };
+    },
+    async plan_prices_in_use(planKey, livemode) {
+      const list = await rows('select * from platform_api.plan_prices_in_use($1::text, $2::bool)', [
+        planKey,
+        livemode,
+      ]);
+      const plan = list[0] as Row;
+      return {
+        everInUse: plan.ever_in_use as boolean,
+        saleCurrency: plan.sale_currency as string | null,
+        prices: list.filter((r) => r.id !== null).map(planPriceOf),
+      };
+    },
+    async plan_price_get(id) {
+      const r = await first('select * from platform_api.plan_price_get($1::uuid)', [id]);
+      return r ? planPriceOf(r) : null;
+    },
+    async plan_price_by_stripe(stripePriceId) {
+      const r = await first('select * from platform_api.plan_price_by_stripe($1::text)', [
+        stripePriceId,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_set_price(signupId, priceId) {
+      const r = await first('select platform_api.signup_set_price($1::uuid, $2::uuid) as stored', [
+        signupId,
+        priceId,
+      ]);
+      return (r as Row).stored as boolean;
+    },
+    async tenant_held_price(tenantId, livemode) {
+      const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
+        tenantId,
+        livemode,
+      ]);
+      return r ? planPriceOf(r) : null;
+    },
+    async tenant_price_note(tenantId, priceId) {
+      await rows('select platform_api.tenant_price_note($1::uuid, $2::uuid)', [tenantId, priceId]);
+    },
+    async billing_price_differs(priceId, reason) {
+      await rows('select platform_api.billing_price_differs($1::uuid, $2::text)', [
+        priceId,
+        reason,
+      ]);
     },
     async closed_tenants_of(userId) {
       const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
@@ -2114,6 +2437,7 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
         'select d.count, d.expires_at from platform_api.door_count($1::text, $2::int) d',
         [key, seconds],
         limitMs,
+        true,
       );
       return r ? { count: r.count as number, expiresAt: r.expires_at as Date } : null;
     },
@@ -2122,6 +2446,7 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
         'select d.count, d.expires_at from platform_api.door_count_all($1::text::jsonb) d order by d.place',
         [jsonText(counters.map(({ key, seconds, max }) => [key, seconds, max]))],
         limitMs,
+        true,
       );
       return counted.map((r) => ({ count: r.count as number, expiresAt: r.expires_at as Date }));
     },
@@ -2130,6 +2455,7 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
         'select platform_api.door_use($1::uuid, $2::timestamptz) as first',
         [ticketId, iso(until)],
         limitMs,
+        true,
       );
       return (r as Row).first as boolean;
     },
@@ -2255,11 +2581,88 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
         requestedAt: new Date(r.requested_at as string | Date),
       }));
     },
+    async hostnames_connected(region, after, limit) {
+      const found = await rows(
+        'select * from platform_api.hostnames_connected($1::text, $2::uuid, $3::integer)',
+        [region, after, limit],
+      );
+      return (found as Row[]).map((r) => ({
+        tenantId: String(r.tenant_id),
+        hostname: String(r.hostname),
+      }));
+    },
     async portal_domain_due(tenantId) {
       const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [
         tenantId,
       ]);
       return result.map(dueDomainOf);
+    },
+    async site_domain_list(tenantId) {
+      const result = await rows('select * from platform_api.site_domain_list($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(siteDomainOf);
+    },
+    async site_domain_request(tenantId, siteId, hostname, kind) {
+      return changingHosts(async () => {
+        try {
+          const result = await rows(
+            'select * from platform_api.site_domain_request($1::uuid, $2::uuid, $3::text, $4::text)',
+            [tenantId, siteId, hostname, kind],
+          );
+          return result.map(siteDomainOf);
+        } catch (error) {
+          // The keys refuse a second row for one name, and a second free address of one site,
+          // should the locks ever be bypassed.
+          const { code, constraint_name: key } = (error ?? {}) as Record<string, unknown>;
+          if (code === '23505') {
+            throw new PlatformApiError(
+              key === 'site_domains_subdomain_key' ? 'TOO_MANY_DOMAINS' : 'HOSTNAME_TAKEN',
+            );
+          }
+          throw error;
+        }
+      });
+    },
+    async site_domain_activate(tenantId, hostname) {
+      return changingHosts(async () => {
+        const result = await rows(
+          'select * from platform_api.site_domain_activate($1::uuid, $2::text)',
+          [tenantId, hostname],
+        );
+        return result.map(siteDomainOf);
+      });
+    },
+    async site_domain_check_record(tenantId, hostname, ok) {
+      const r = await first(
+        'select platform_api.site_domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+        [tenantId, hostname, ok],
+      );
+      return ((r as Row).failing_since as Date | null) ?? null;
+    },
+    async site_domain_deactivate(tenantId, hostname) {
+      await changingHosts(() =>
+        rows('select platform_api.site_domain_deactivate($1::uuid, $2::text)', [
+          tenantId,
+          hostname,
+        ]),
+      );
+    },
+    async site_domain_due(tenantId) {
+      const result = await rows('select * from platform_api.site_domain_due($1::uuid)', [tenantId]);
+      return result.map(dueDomainOf);
+    },
+    async site_host(hostname) {
+      const r = await first('select * from platform_api.site_host($1::text)', [hostname]);
+      return r ? siteHostOf(r) : null;
+    },
+    async site_switch() {
+      const r = await first('select * from platform_api.site_switch()', []);
+      // Off as well when nothing is answered: no website is served on a doubt.
+      return {
+        on: r?.is_on === true,
+        changedAt: (r?.changed_at as Date | undefined) ?? new Date(0),
+      };
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(
@@ -2368,15 +2771,20 @@ export interface AuthDb extends SqlRunner {
   transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T>;
 }
 
-function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
+function sqlRunner(run: RunStatement): SqlRunner {
   return {
     async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
       // Never the simple protocol: one text is one statement.
-      const rows = await sql.unsafe(text, params as never[], { simple: false });
+      const rows = await run(text, params, { simple: false });
       return rows.map((row) => ({ ...row })) as unknown as R[];
     },
   };
 }
+
+const statementsOn =
+  (sql: Sql | postgres.TransactionSql): RunStatement =>
+  (text, params = [], options) =>
+    sql.unsafe(text, params as never[], options);
 
 /**
  * The platform connection of the process role (or `role`) for the adapters of the sign-in
@@ -2386,17 +2794,29 @@ function sqlRunner(sql: Sql | postgres.TransactionSql): SqlRunner {
  */
 export function authDb(role?: DbRole, env?: Env): AuthDb {
   if (role !== undefined) assertNotDispatch(role, 'authDb');
-  const pick = (): Sql => poolOf(role ?? currentDbRole(), env);
+  const pick = (): { pool: Sql; limitMs: number | undefined } => {
+    const as = role ?? currentDbRole();
+    return { pool: poolOf(as, env), limitMs: platformLimitMs(as) };
+  };
   return {
-    query: (text, params) => sqlRunner(pick()).query(text, params),
+    query: (text, params) => {
+      const { pool, limitMs } = pick();
+      return dbLimits() === null
+        ? sqlRunner(statementsOn(pool)).query(text, params)
+        : onOneConnection(pool, limitMs, (run) => sqlRunner(run).query(text, params));
+    },
     async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
       // A failure once `begin` succeeded belongs to a started transaction (connection-failure.ts).
       let started = false;
+      const begun = (run: RunStatement): Promise<T> => {
+        started = true;
+        return fn(sqlRunner(run));
+      };
       try {
-        return (await pick().begin((tx) => {
-          started = true;
-          return fn(sqlRunner(tx));
-        })) as T;
+        const { pool, limitMs } = pick();
+        return (await (dbLimits() === null
+          ? pool.begin((tx) => begun(statementsOn(tx)))
+          : heldTransaction(pool, limitMs, '', begun))) as T;
       } catch (failure) {
         if (started) markInTransaction(failure);
         throw failure;

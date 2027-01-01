@@ -20,20 +20,36 @@
       "review": "applied"
     },
     "TOF1S07a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T08:18:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF1S07b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T08:18:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF1S08a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T11:37:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF1S08b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T11:47:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF1S09a": {
       "status": "todo",
@@ -62,6 +78,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TOF1S09ab": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [

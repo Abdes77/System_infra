@@ -588,10 +588,31 @@ itself.
    without it):
    `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
-   records. It adds only what is missing, so running it again changes nothing.
-   - Confirm: it prints `seed:platform start values: trial of plan standard added`, and the admin
-     app shows the offer on `/trials`; staff change the values there.
-7.TOF1-2 (Claude Code, once, **before** the release that brings TOF1S09a, where offers exist already)
+   records. It also adds the plan "Limited", which no visitor is shown, and the free version as a
+   draft, which nobody gets until you publish it (7.TOF1-2). It adds only what is missing, so running
+   it again changes nothing. (If staff give the draft another code, the next run adds the first draft
+   anew; end the one you do not want.)
+   - Confirm: it prints `seed:platform start values: trial of plan standard added`, `plan limited
+     added` and `offer start-free of plan limited added as a draft`, and the admin app shows both
+     offers on `/trials`, the second with the word "Draft"; staff change the values there.
+7.TOF1-2 (staff, in the admin app, only when you want a free version; nothing happens by itself)
+   **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
+   tasks, no AI and no mail to outside addresses. It can be published once the release with "offers
+   without an end" is live; until then the page refuses an offer without a number of days.
+   1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
+      what you like, and press "Publish". Its link can then be copied from its row.
+   2. So that a company can go on with it after the trial: open the trial of the plan Standard. Under
+      "Limit to add" choose "Enforce amounts such as records and storage (1 yes)", press "Add limit" and
+      type 1 in its field. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
+      slow down whoever works fast. Choose the free version under "What follows", and save. Companies
+      that are in a trial keep what they have; new ones get this.
+   3. Open the plan Standard on `/plans` and switch on `billing.offers`. If it is not in the list, the
+      release that brings it is not live, or `pnpm seed:platform` has not run after it.
+   - Confirm: open the copied link in a private window. The page names the offer, says that it has no
+     end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
+     ends, and a third user is refused with a sentence that says why.
+   - To stop it: end the offer on `/trials`. Nobody new gets it, and the companies on it keep it.
+7.TOF1-3 (Claude Code, once, **before** the release that brings TOF1S09a, where offers exist already)
    **Look at the offers that ask for a card.** From that release on, such an offer never allows more
    people than the seats the customer pays for. An offer that allows more refuses whoever signs up
    with fewer seats, so it needs a lower number of users first. This lists them; it changes nothing:
@@ -1719,10 +1740,13 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
 
 From `docs/design/part-45.md`, section 17. Nothing is switched on before these are done; the build runs against stand-ins.
 
-12.TWS1-1 (**owner**, before the first site is online) **Buy a separate domain for the websites** (question C45-1), at least two years ahead, and set `SITES_DOMAIN` in the hosting projects `client`, `admin` and `site`.
+12.TWS1-1 (**owner**, before the first site is online) **Buy a separate domain for the websites**: `vanyresites.com`, the owner's answer to C45-1 (26 December 2026), at least two years ahead, and set `SITES_DOMAIN` in the hosting projects `client`, `admin` and `site`.
    - Confirm: the name is not the app's domain nor under it.
-12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.<sites-domain>`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes), with TWS15 also `VISITOR_TOKEN_KEY` (32 random bytes, the same in the project `client`; it signs only the link from the owner's price page to signup), and no payment, sign-in, model or connection key in this project.
+12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.vanyresites.com`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes), with TWS15 also `VISITOR_TOKEN_KEY` (32 random bytes, the same in the project `client`; it signs only the link from the owner's price page to signup), and no payment, sign-in, model or connection key in this project.
    - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
+12.TWS1-3 (Claude, after 12.TWS1-2 and **before `sites.core` is switched on for any company**) **Measure again whether the websites slow the app down**, with the database on a machine of its own, as it is on the hosting. On the build machine, where the database shares the processors with the app, this target was missed on 1 January 2027: the record list took 1.20 times as long with the websites beside it (1.38 in the run before), the home page 1.03 (1.27); allowed is 1.05 (`docs/KPI_LOG.md`, KWS7). Until it is met, `sites.core` stays off and is in no plan.
+   - Command: `node tools/kpi/sites.mjs --only KWS7 --part timing --gate`. It makes its database on the PostgreSQL server of the machine it runs on, so it has to be given one on another machine first; that is part of this work.
+   - Confirm: the record list and the home page at most 1.05 times, in a reading that counts.
 12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The lawyer must also know this: when somebody sends a form, books or buys, the campaign's name in the page's own address (its `utm` values) is kept with the enquiry **also after a refusal** or without an answer; click ids, the landing address and the referring page are not. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
    - Confirm: the texts' version is noted as `wording` 1.
 12.TWS9-1 (**owner**, before `payments.tenant` is switched on) **Switch on Stripe Connect** in the Stripe account: fill in the platform profile; choose accounts whose fees and losses Stripe handles; add the webhook for connected accounts; set `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET` in the project `client`, and `STRIPE_CONNECT_SECRET_KEY` also in the worker (it looks again at payments); neither ever in `site`.
@@ -1731,7 +1755,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - (from TWS9) The webhook for connected accounts: address `https://app.<domain>/api/hooks/payments`, "events on connected accounts", with exactly these types: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated`, `account.application.deauthorized`. Its signing secret is `STRIPE_CONNECT_WEBHOOK_SECRET`. Add no other type: each one about a payment of ours leaves an audit row that is kept.
    - (from TWS9) Where the two values are, in Stripe's dashboard (from memory; the menus may have moved): the key under Developers, API keys, "Secret key" (`sk_live_...`; for the live check that of test mode, `sk_test_...`); the signing secret (`whsec_...`) on the page of the webhook just made. Test mode and live mode each have their own key and their own webhook. Set them as variables of the hosting project and the worker, never in a document, a mail or a chat.
    - (from TWS9) The notices to a tenant's admins are mails from the platform unless the tenant has the notification centre: set `RESEND_API_KEY` and `EMAIL_FROM` in the worker too.
-   - (from TWS9) `payments.tenant` stays **off for every tenant** until both functions in `packages/server/src/tenant-payments/seams.ts` are the real ones and that change had its independent review. `countStranger` is filled; `isActiveSiteAddress` is not (track TWS1), so no payment can start yet.
+   - (from TWS9) `payments.tenant` stays **off for every tenant** until both functions in `packages/server/src/tenant-payments/seams.ts` are the real ones and that change had its independent review. Both are filled now (`isActiveSiteAddress` by step TWS1S08d), and that change had its independent review (`autobuild/reports/TWS1S08d.review.md`). The review itself changed how the site is read (in the caller's open transaction: `live` in `sites/serve.ts`, `checkOwnAddresses` in `prepare.ts`); somebody other than its author still has to read that part.
    - (from TWS9) The hosting company's own request log shows paths, and the token of a pay address is part of the path. Check who may read the logs of the project `client`, and give it to nobody who does not need it.
    - (from TWS9) Set `STRIPE_CONNECT_SECRET_KEY` in the project `admin` too: staff who cancel a refund of a closed workspace have Stripe asked first (`docs/RUNBOOK.md`, "A deletion waits for refunds"). A deletion waits for open refunds by itself, so workspaces with payments may be deleted, by hand or automatically. What still holds for `lifecycle.auto_delete`: 12.T11F-2, about invoices and other documents.
    - (from TWS9) The live check is `pnpm test:live payments` with `LIVE_STRIPE_CONNECT_ACCOUNT`, and a second run with `LIVE_STRIPE_CONNECT_SESSIONS` (the line "from TWS9S01b" above says how). Nothing was compared with the real Stripe. Tick each when seen:

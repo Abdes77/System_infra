@@ -83,6 +83,14 @@ const shared = offerKindsReader((tenantId) => platformApi().tenant_offer_kinds(t
  */
 export const offerKinds = (tenantId: string): Promise<OfferKinds> => shared.get(tenantId);
 
+/**
+ * A short text for these kinds: the same as long as they are the same ones, in whatever order they are
+ * stored; undefined for all. `me.get` carries it, so an open page knows that they changed. No key of a
+ * record type has a space in it.
+ */
+export const kindsKeyOf = (kinds: OfferKinds): string | undefined =>
+  kinds === null ? undefined : [...new Set(kinds)].sort().join(' ');
+
 /** For the process that changed the company's offer: its next access reads the kinds anew. */
 export const forgetOfferKinds = (tenantId: string): void => shared.forget(tenantId);
 

@@ -115,6 +115,9 @@ const ENTRY_FUNCTIONS = [
   'failEvent',
   // TS10AS04 (part 33): pure derivations of names and a hash from ids and a plan; no database.
   'fieldColumn',
+  // TWS1S08b: the names, never the values, of the database addresses in the environment that a
+  // process of the client's role has no use for; no database.
+  'foreignDbUrls',
   'generatedTableName',
   'getTenantDb',
   // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
@@ -229,10 +232,13 @@ const ENTRY_FUNCTIONS = [
   'restoreStagePut',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
+  // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes
+  // numbers, answers nothing and opens nothing.
   // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
   'servedDatabaseRegions',
   'servesDatabase',
   'servingRegion',
+  'setDbLimits',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.
@@ -514,6 +520,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // TWS1S11b: a part of the platform's own pool for the counts of the door (`reserve` of the pool
+        // platform-api.ts hands it); it sends nothing, opens no pool and never sees a tenant's.
+        'platform-share.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
         // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction

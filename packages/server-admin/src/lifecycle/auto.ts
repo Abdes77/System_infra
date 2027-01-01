@@ -1,33 +1,35 @@
 // The automatic deletion of closed tenants (track T11F, docs/design/part-11.md 2.12; owner B4 in
 // docs/REQUIREMENTS.md section 9): the hourly part `autoDeletions` of the lifecycle tick
-// (`LIFECYCLE_HOURLY`). Only status `closed` starts it: an `active` tenant, and any billing state
-// (non-payment never deletes data), is never read as due.
+// (`LIFECYCLE_HOURLY`). Only a tenant that is gone starts it: one of status `closed`, and one that is shut
+// because its subscription ended (track TUI26, decision D8). Since when comes from `platform_api.workspace_end`
+// for both (`GONE_AT_SQL`, `gone_at` below; of a closed one it is its `closed_at`). A tenant anybody can use,
+// and one that owes (non-payment never deletes data), is never read as due.
 //
 // Nothing is made or mailed for a tenant without the feature key `lifecycle.auto_delete`: off
 // everywhere until staff set it. The key, and whether somebody can be told, are part of the queries,
 // before their limits, so tenants without them never hide others.
 //
 // Each run, within the tenants of the seam, on the tick's time `now`:
-//   1 a `queued` automatic deletion whose tenant is not `closed`, or was closed again after the
-//     operation was made (reopened in between), is `cancelled` with `not_closed`; one whose
+//   1 a `queued` automatic deletion whose tenant is not gone, or is gone again since after the
+//     operation was made (reopened, or paid, in between), is `cancelled` with `not_closed`; one whose
 //     tenant's key is off, or was switched off since it was made (`keyLostSql`), gets the mark `progress.paused` and stays `queued`: the tick leaves it
 //     alone from then on, key on or not (`pausedDeletionSql` of `@erp/db`);
 //     After the look at the clock (below), one whose tenant is by now kept more than 7 days longer (made
 //     before its days were 90, say) is `cancelled` with `extended`, as `lifecycle.setRetention` does: nobody
 //     is told a day that is not kept, and it is made and announced anew before the right one;
 //   2 a `closed` tenant whose `closed_at` is null gets `closed_at = now` (it counts from then);
-//   3 each `closed` tenant with the key, with a person responsible for payment who has a usable
+//   3 each tenant that is gone and has the key, with a person responsible for payment who has a usable
 //     address (nobody told, nothing deleted: it is looked at again each hour, and the alert
 //     `deletion_untold` tells staff once its day has passed), and with `deleteAt - 7 days <= now`
 //     (`DELETE_AT_SQL`: the day of `platform_api.workspace_end`) gets a `queued` `delete` operation with
 //     `not_before = max(deleteAt, now + 7 days)`, `requested_by` null and `reason` `automatic`,
 //     unless the tenant has a `queued`, `running` or `done` deletion, one `failed` in the last 24
 //     hours, or one cancelled by staff (any code but those of `NO_HOLD`)
-//     made since the current `closed_at`: staff's hold lasts until the tenant is closed again.
+//     made since its `gone_at`: staff's hold lasts until the tenant is gone anew.
 //     Before that the tenant's own database is asked for posted financial documents
 //     (`postedDocuments` of `delete.ts`). With one, nothing is queued and nobody is told: the operation
 //     is written `cancelled` with `posted_documents` at once, which is a hold like that of staff, so
-//     the tenant takes no place in the limit again until it is closed anew, and staff see it
+//     the tenant takes no place in the limit again until it is gone anew, and staff see it
 //     (`deletion_withheld`). No answer: nothing is made this hour (`createFailed`), the others go on;
 //     a database that hangs or cannot be reached is not asked again in this run, neither here nor for
 //     the notices (`posted-asks.ts`): its other tenants wait for the next hour (`databaseSkipped`).
@@ -65,6 +67,7 @@ import {
   autoDeleteOnSql,
   DELETE_AT_SQL,
   EXTENDED,
+  GONE_AT_SQL,
   keyLostSql,
   type LifecyclePartContext,
   type LifecyclePartReport,
@@ -105,13 +108,13 @@ const CREATE_RESERVE_MS = 1_000;
 const NOTICE_RESERVE_MS = 5_000;
 
 /**
- * True for a deletion `o` cancelled since tenant `t` was closed that holds off a new one: staff
- * cancelled it, or it met a posted financial document.
+ * True for a deletion `o` cancelled since tenant row `t` is gone (`GONE_AT_SQL`) that holds off a new one:
+ * staff cancelled it, or it met a posted financial document. Never null.
  */
-export const heldSql = (o: string, t: string): string =>
-  `(${o}.state = 'cancelled'
-    and coalesce(${o}.error_code, '') not in (${NO_HOLD.map((code) => `'${code}'`).join(', ')})
-    and ${o}.created_at >= ${t}.closed_at)`;
+export const heldSql = (o: string): string =>
+  `(case when ${o}.state = 'cancelled'
+              and coalesce(${o}.error_code, '') not in (${NO_HOLD.map((code) => `'${code}'`).join(', ')})
+         then coalesce(${o}.created_at >= ${GONE_AT_SQL}, false) else false end)`;
 
 /**
  * True for a tenant `t` that may not get a new automatic deletion
@@ -123,11 +126,13 @@ export const blockedSql = (now: string): string => `exists (
      and ((o.state in ('queued', 'running', 'done') and not ${pausedDeletionSql('o')})
           or (o.state = 'failed'
               and coalesce(o.finished_at, o.created_at) > ${now}::timestamptz - make_interval(secs => ${FAILED_PAUSE_MS / 1000}))
-          or ${heldSql('o', 't')}))`;
+          or ${heldSql('o')}))`;
 
-/** Never a tenant of another region (`servedByStaffSql`, finding TS7B-F4). */
-export const dueSql = (now: string): string => `t.status = 'closed' and t.closed_at is not null
-  and ${servedByStaffSql('t')}
+/**
+ * True for a tenant `t` whose automatic deletion is to be made at `$now`: closed, or shut because its
+ * subscription ended. Never a tenant of another region (`servedByStaffSql`, finding TS7B-F4).
+ */
+export const dueSql = (now: string): string => `${servedByStaffSql('t')}
   and ${whenAutoDeletedSql(
     `${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz`,
   )}`;
@@ -179,8 +184,7 @@ async function leftInOtherRegions(
   const [left] = await db.query<{ n: number }>(
     `select count(*)::int as n
        from platform.tenants t
-      where t.status = 'closed' and t.closed_at is not null
-        and not ${servedByStaffSql('t')}
+      where not ${servedByStaffSql('t')}
         and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
         and not ${blockedSql('$1')}
         and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
@@ -207,7 +211,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     const tenants = ctx.tenantIds ? [...ctx.tenantIds] : null;
 
     // 1. what is withdrawn, whatever this process's clock says: a waiting automatic deletion of a
-    // tenant no longer closed, or closed again since
+    // tenant no longer gone, or gone again since
     const stale = await db.query(
       `update platform.tenant_operations o
           set state = 'cancelled', error_code = $2, finished_at = now()
@@ -215,8 +219,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
           and o.requested_by is null and o.reason = $3
           and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
           and not exists (select 1 from platform.tenants t
-                           where t.id = o.tenant_id and t.status = 'closed'
-                             and t.closed_at <= o.created_at)
+                           where t.id = o.tenant_id and ${GONE_AT_SQL} <= o.created_at)
       returning o.id`,
       [tenants, NOT_CLOSED, AUTOMATIC_REASON],
     );
@@ -296,12 +299,13 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     // 3. the deletions now due. The databases take turns, so that one that is away and has many tenants
     // due never fills the batch.
     const candidates = await db.query<{ id: string; database_id: string }>(
-      `select t.id::text as id, t.database_id
-         from platform.tenants t
-        where ${dueSql('$1')} and ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
-          and ($2::uuid[] is null or t.id = any($2::uuid[]))
-        order by row_number() over (partition by t.database_id order by t.closed_at, t.id),
-                 t.closed_at, t.id
+      `select d.id::text as id, d.database_id
+         from (select t.id, t.database_id, ${GONE_AT_SQL} as gone_at
+                 from platform.tenants t
+                where ${dueSql('$1')} and ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
+                  and ($2::uuid[] is null or t.id = any($2::uuid[]))) d
+        order by row_number() over (partition by d.database_id order by d.gone_at, d.id),
+                 d.gone_at, d.id
         limit ${CREATE_BATCH}`,
       [now, tenants],
     );

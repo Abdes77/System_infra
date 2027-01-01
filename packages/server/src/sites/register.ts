@@ -1,0 +1,47 @@
+// The one place that sets the readers and adds the list lines of the websites' seams. Every process
+// that needs them calls `registerSites()` when it starts: `createApp` (apps/client and
+// apps/workspace), `registerServerJobs` (the job runner: apps/worker and the cron route) and
+// apps/site. A track adds its line here and nowhere else, so that no process has a seam another
+// one lacks (packages/server/test/sites/register.test.ts compares them).
+import { eraseKeys, onSitePersonErased } from './erase.ts';
+import { loaderKeys } from './loaders.ts';
+import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
+import { pickerSet } from './pick.ts';
+import { passEveryLook, standInAllowed } from './stand-in.ts';
+import { riskCheckSet } from './store.ts';
+import { consentKeys, onConsentBack, visitorSeams } from './visitor.ts';
+
+let registered = false;
+
+/** Registers the seams of the websites in this process; a second call changes nothing. */
+export function registerSites(): void {
+  if (registered) return;
+  // In the order of the keys.
+  onConsentBack('outcomes', clearOutcomeVisitor);
+  onSitePersonErased('outcomes', eraseOutcomePerson);
+  if (process.env.SITES_RISK_CHECK === 'stand-in') {
+    // The process goes on: its other work does not depend on it, and no site goes online.
+    if (standInAllowed()) passEveryLook();
+    else
+      console.error(
+        'sites: SITES_RISK_CHECK=stand-in is ignored: APP_ENV is not development or test, or this is a hosted deployment',
+      );
+  }
+  registered = true;
+}
+
+/**
+ * What is registered in this process, sorted: `consent:<key>`, `erase:<key>`, `loader:<key>`, `look`
+ * (somebody looks at suspicious websites), `picker` and `visitor` (when both the reader and the check
+ * under the lock are set).
+ */
+export function siteSeamKeys(): string[] {
+  return [
+    ...consentKeys().map((key) => `consent:${key}`),
+    ...eraseKeys().map((key) => `erase:${key}`),
+    ...loaderKeys().map((key) => `loader:${key}`),
+    ...(riskCheckSet() ? ['look'] : []),
+    ...(pickerSet() ? ['picker'] : []),
+    ...(visitorSeams().set ? ['visitor'] : []),
+  ].sort();
+}

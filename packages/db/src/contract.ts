@@ -372,6 +372,36 @@ export interface OwnPlan extends SeatBounds {
   /** Feature keys of the plan, sorted. */
   features: string[];
 }
+/** A price of a plan as a line whose amount never changes (`platform.plan_prices`, migration 4220). */
+export interface PlanPrice {
+  id: string;
+  planKey: string;
+  /** Who sells at this price: the key and the name of a row of `platform.sellers`. */
+  seller: string;
+  sellerName: string;
+  /** True: a price of Stripe's live mode. */
+  livemode: boolean;
+  currency: string;
+  /** Per user and interval, in the minor units of `@erp/money`. */
+  amountMinor: number;
+  interval: 'month' | 'year';
+  tax: 'exclusive' | 'inclusive';
+  /** Null while the price is being made at Stripe. */
+  stripePriceId: string | null;
+  inUse: boolean;
+  /** Since when it is, or last was, in use; null: it never was. */
+  usedFrom: Date | null;
+}
+/** What a plan is sold for in one mode (`platform_api.plan_prices_in_use`, migration 4220). */
+export interface PlanPricesInUse {
+  /** A line of the plan and mode is, or once was, in use. One that was only made does not count. */
+  everInUse: boolean;
+  /** The currency a visitor is shown; null: no line was ever put in use, or no such plan. */
+  saleCurrency: string | null;
+  prices: PlanPrice[];
+}
+/** What is wrong with the price at Stripe (`platform_api.billing_price_differs`, migration 4220). */
+export type PriceDiffersReason = 'archived' | 'differs' | 'missing';
 /** A closed workspace of a member (`platform_api.closed_tenants_of`, migration 5989). */
 export interface ClosedTenant {
   tenantId: string;
@@ -458,6 +488,11 @@ export interface Signup extends SignupInput {
   status: SignupStatus;
   tenantId: string | null;
   createdAt: Date;
+  /**
+   * The line it was shown and pays (`signup_set_price`, migration 4220). Absent, never null, while
+   * none is stored: such a signup reads as tenancy.md §3 lists it.
+   */
+  priceId?: string;
 }
 /** The trial offer a signup gets (`platform_api.trial_offer_resolve`, docs/design/part-06.md 3.3). */
 export interface TrialOfferMatch {
@@ -603,7 +638,7 @@ export type FunnelEvent =
 /** A name a deletion waits for (`hostnames_leaving`). */
 export interface LeavingHostname {
   tenantId: string;
-  kind: 'workspace' | 'portal';
+  kind: 'workspace' | 'portal' | 'site';
   hostname: string;
   status: 'pending' | 'active';
   requestedAt: Date;
@@ -649,6 +684,32 @@ export interface PlatformApi {
    * nothing was written.
    */
   tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
+  /**
+   * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
+   * seller. Whether the plan may be sold at all is not said here.
+   */
+  plan_prices_in_use(planKey: string, livemode: boolean): Promise<PlanPricesInUse>;
+  /** One price, in use or not; null: no such line. */
+  plan_price_get(id: string): Promise<PlanPrice | null>;
+  /** The price a Stripe price is the line of; null: none. */
+  plan_price_by_stripe(stripePriceId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores a price in use of the signup's plan on a `started` signup that has none. True: the signup
+   * has this price, now or since before. False: nothing was written.
+   */
+  signup_set_price(signupId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price of the signup the company came from, in use or not, while the company never had a
+   * subscription; only of its present plan and of this mode. Else null.
+   */
+  tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
+  /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */
+  tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
+  /**
+   * Opens the alert that the price at Stripe is not what the line says, one per line.
+   * `INVALID_PRICE_REASON`, `PRICE_NOT_FOUND`.
+   */
+  billing_price_differs(priceId: string, reason: PriceDiffersReason): Promise<void>;
   /**
    * The closed workspaces the user is a member of (migration 5989), by name; none for anybody who is
    * no member, an invited person included.
@@ -1190,6 +1251,37 @@ export interface PlatformApi {
   portal_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
   /** As `domain_due`, for the tenant's portal names. */
   portal_domain_due(tenantId: string): Promise<DueDomain[]>;
+  /** Every name of the tenant's websites (`platform.site_domains`) with its clocks; oldest first. */
+  site_domain_list(tenantId: string): Promise<SiteDomain[]>;
+  /**
+   * Adds a name to the tenant's site and returns every website name of the tenant, oldest first. A
+   * `custom` name is pending, at most 3 for one site; a `subdomain` (the site's free address) is
+   * active at once, one for each site. `TENANT_NOT_FOUND`, `INVALID_HOSTNAME`, `HOSTNAME_TAKEN` (a
+   * workspace, a portal or a website of any tenant has it), `RESERVED_HOSTNAME` (`custom`: at or
+   * under the parent domain of any tenant's workspace address; `subdomain`: a reserved first
+   * label), `TOO_MANY_DOMAINS`. The caller has checked that the site is the tenant's.
+   */
+  site_domain_request(
+    tenantId: string,
+    siteId: string,
+    hostname: string,
+    kind: SiteDomain['kind'],
+  ): Promise<SiteDomain[]>;
+  /**
+   * Activates the tenant's pending website name (the caller has verified its DNS record) and
+   * returns the tenant's website names. `DOMAIN_NOT_FOUND` when the tenant has no such name.
+   */
+  site_domain_activate(tenantId: string, hostname: string): Promise<SiteDomain[]>;
+  /** As `domain_check_record`, for the tenant's website name. `DOMAIN_NOT_FOUND`. */
+  site_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /** Deletes the tenant's website name. `DOMAIN_NOT_FOUND` when the tenant has no such name. */
+  site_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /** As `domain_due`, for the tenant's `custom` website names; a subdomain is never checked. */
+  site_domain_due(tenantId: string): Promise<DueDomain[]>;
+  /** The site of an active website name; a pending or unknown name: null. */
+  site_host(hostname: string): Promise<SiteHostRow | null>;
+  /** The one switch of every website; `on` is false when the table has no row. */
+  site_switch(): Promise<{ on: boolean; changedAt: Date }>;
   /**
    * Notes in `platform.hostname_holds` that the tenant holds the name of the hash (a keyed hash the
    * database cannot make; packages/server/src/domain-proof.ts). False for an unknown tenant. `asOf`:
@@ -1200,9 +1292,19 @@ export interface PlatformApi {
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
    * At most `limit` names of the workspaces the region serves whose deletion holds until their names
-   * are off the hosting (migration 2091), the one looked at longest ago first. `INVALID_LIMIT`.
+   * are off the hosting (migrations 2091 and 4503), the one looked at longest ago first. `INVALID_LIMIT`.
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
+  /**
+   * The connected names of the next `limit` workspaces after `after` (null: from the first) that have
+   * any and that the region serves, closed ones included (migration 6001), by the workspaces' ids; all
+   * names of each. `INVALID_LIMIT`.
+   */
+  hostnames_connected(
+    region: string,
+    after: string | null,
+    limit: number,
+  ): Promise<{ tenantId: string; hostname: string }[]>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
@@ -2255,6 +2357,27 @@ export interface ListedDomain extends DueDomain {
   verifiedAt: Date | null;
 }
 
+/** A name of a tenant's website (`platform.site_domains`, migration 4500). */
+export interface SiteDomain extends ListedDomain {
+  siteId: string;
+  /** `subdomain`: the site's free address; `custom`: a domain of the tenant's own. */
+  kind: 'subdomain' | 'custom';
+}
+
+/** What an active website name leads to (`platform_api.site_host`). */
+export interface SiteHostRow {
+  tenantId: string;
+  siteId: string;
+  /** `closed` for a closed tenant, whose names are still answered. */
+  tenantStatus: 'active' | 'closed';
+  /** The kind of the name asked. */
+  kind: SiteDomain['kind'];
+  /** The site's active `custom` name verified first, else the name asked. */
+  mainHostname: string;
+  /** The site's active `subdomain` name, or null. */
+  freeHostname: string | null;
+}
+
 export type PlatformErrorCode =
   | 'INVALID_SUBDOMAIN'
   | 'RESERVED_SUBDOMAIN'
@@ -2309,7 +2432,9 @@ export type PlatformErrorCode =
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
   | 'SHELF_BUSY'
-  | 'INVALID_TOTALS';
+  | 'INVALID_TOTALS'
+  | 'PRICE_NOT_FOUND'
+  | 'INVALID_PRICE_REASON';
 
 // ---------- write path (tenancy.md §5) ----------
 

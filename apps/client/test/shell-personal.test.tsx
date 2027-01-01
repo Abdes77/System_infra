@@ -69,11 +69,13 @@ interface MeOptions {
   user?: string;
   permissionsVersion?: number;
   stage?: string;
+  kindsKey?: string;
 }
 const meWith = (
   features: string[],
-  { user = 'u1', permissionsVersion = 1, stage = 'active' }: MeOptions = {},
+  { user = 'u1', permissionsVersion = 1, stage = 'active', kindsKey }: MeOptions = {},
 ) => ({
+  ...(kindsKey === undefined ? {} : { kindsKey }),
   user: { id: user, email: `${user}@example.test`, name: `Person ${user}` },
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
@@ -255,6 +257,29 @@ describe('the shell and the personal layer', () => {
     await tick(31_000);
     expect(configReads()).toBe(3);
     fake.api.me.get.mockResolvedValue(meWith(['core'], { permissionsVersion: 3 }));
+    await tick(31_000);
+    expect(configReads()).toBe(4);
+  });
+
+  it('shell kinds: other kinds of record, and all of them once a plan is paid, lead to one reading each', async () => {
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact task' }));
+    await mountApp();
+    // The same kinds again and again are no change.
+    await tick(120_000);
+    expect(configReads()).toBe(1);
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { kindsKey: 'contact' }));
+    await tick(31_000);
+    expect(configReads()).toBe(2);
+    // Paid: no text any more, and the payment changed the stage in the same answer.
+    fake.api.me.get.mockResolvedValue(meWith(['core'], { stage: 'restricted' }));
+    await tick(31_000);
+    expect(configReads()).toBe(3);
+    await tick(120_000);
+    expect(configReads()).toBe(3);
+    // An offer that names kinds, for a page that was told of none.
+    fake.api.me.get.mockResolvedValue(
+      meWith(['core'], { stage: 'restricted', kindsKey: 'contact task' }),
+    );
     await tick(31_000);
     expect(configReads()).toBe(4);
   });

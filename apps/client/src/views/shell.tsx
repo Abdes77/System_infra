@@ -175,7 +175,8 @@ function readConfigAgain({ join = false } = {}): void {
  *
  * - `me` carries another `permissionsVersion` (another role, another published version): buttons and
  *   fields follow within a poll; another non-payment stage (in `restricted` the server sends the
- *   configuration as read-only, so the save buttons go, and come back when paid); or other features
+ *   configuration as read-only, so the save buttons go, and come back when paid); other kinds of
+ *   record that the offer allows to change, or all of them once a plan is paid; or other features
  *   of the personal layer (a feature taken away or given, the stop for everyone). Several of them in
  *   one answer lead to one reading.
  * - The change feed names the subject of the personal layer: a setting of it changed.
@@ -189,18 +190,22 @@ function useConfigFollows(me: Me | undefined): void {
     .filter((key) => key.startsWith(PERSONAL_FEATURES))
     .sort()
     .join(' ');
-  const seen = useRef({ userId, permissionsVersion, stage, personal });
+  // None is an answer too: all kinds.
+  const kindsKey = me?.kindsKey;
+  const seen = useRef({ userId, permissionsVersion, stage, personal, kindsKey });
   useEffect(() => {
     if (userId === undefined) return;
     const was = seen.current;
-    seen.current = { userId, permissionsVersion, stage: stage ?? was.stage, personal };
+    seen.current = { userId, permissionsVersion, stage: stage ?? was.stage, personal, kindsKey };
     // The first `me`, or another user's: `meQuery` dropped the configuration held before it.
     if (was.userId !== userId) return;
     const otherStage = stage !== undefined && was.stage !== undefined && was.stage !== stage;
-    if (was.permissionsVersion !== permissionsVersion || otherStage || was.personal !== personal) {
-      readConfigAgain();
-    }
-  }, [userId, permissionsVersion, stage, personal]);
+    const other =
+      was.permissionsVersion !== permissionsVersion ||
+      was.personal !== personal ||
+      was.kindsKey !== kindsKey;
+    if (other || otherStage) readConfigAgain();
+  }, [userId, permissionsVersion, stage, personal, kindsKey]);
 
   // Without a feature of the personal layer its settings change nothing here, and an answer of the
   // feed that re-reads everything costs such a workspace no request more.
