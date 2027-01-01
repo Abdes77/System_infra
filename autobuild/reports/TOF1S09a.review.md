@@ -26,3 +26,10 @@ Every repair is right, and nothing was found that it breaks. `billing_state`, `m
 - **Release condition (MUST 2, the rest):** the sentence on the next offer is true only with S09b. Written into the report's `Deploy:`, the hand-over and `docs/DECISIONS.md`.
 - **NOTE:** the line of `docs/DECISIONS.md` on `offer_get` said too much. Put right.
 - **NOTE:** "Try again" stays under "it cannot go on": a price may be there a moment later.
+
+## Third look
+
+At what was changed after the second look, `git diff cfbb567d4 a3b0b812c`: the new export in the list of `packages/db/test/write-path/exports.test.ts`, which the first gate had found missing, and the condition of the release in the documents. The reason given for the export is true of its code and of its four callers, no check is weaker, and the query of `docs/HUMAN_TODO.md` was run and is right. No MUST.
+
+- **SHOULD, three, all put right:** the condition stood the old way in two files of the hand-over; `HANDOVER.md` still called S09a not begun; item 7.TOF1-2 did not say that an offer for more users than the plan sells at most needs a new version in any case.
+- **NOTE, put right:** the new entry stood between another entry and its comment.

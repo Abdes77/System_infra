@@ -598,7 +598,8 @@ itself.
    `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
    - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
      `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
-     the offer allows users.
+     the offer allows users. Where the offer allows more users than `seat_max`, only a new version
+     helps: no number of seats is enough for it.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)

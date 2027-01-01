@@ -9,7 +9,8 @@ By the coordinator's order 1420 chain E finishes this track. Branch `claude/fina
 | S06a | Done as **TOF1S06aa**: `fcc87d3c56` (review). Platform migration 4201 (six files) |
 | S06b | Done with the commit titled `TOF1S06b: review`. Platform migration 4202 |
 | S07a, S07b, S08a, S08b | Chain E, `claude/final-build-tof1-s07-e` |
-| S09a, S09ab, S09b, S09c, S10 | Not begun. Nothing half-built exists |
+| S09a | Chain E, `claude/final-build-tof1-s09-e`: built and reviewed; `S09.md` beside this file says where it stands. Platform migration 5998 |
+| S09ab, S09b, S09c, S10 | Not begun. Nothing half-built exists |
 
 `main` was not merged here. The first half's reviewed head `2e3bafa953` (`claude/final-build-tof1-f`, `main` a41261b5da with TUI26's first part in it) is merged by chain E into its own branch. A trial merge of it with this branch conflicts only in `autobuild/{PLAN_REVIEW.md,plan.json,state.json}` and the briefs of the first half (keep this branch's run files; the first half's stand in `autobuild/archive/TOF1A`), `docs/DECISIONS.md` (both sides) and `tools/contract-frozen.json` (`pnpm contract:record`). No sign-in file conflicts.
 
@@ -32,7 +33,7 @@ By the coordinator's order 1420 chain E finishes this track. Branch `claude/fina
 
 ## Decisions held here
 
-- **An offer with a card never allows more people than the seats it sells** (orders 1398 and 1410, TOF1-F1; default until the owner answers): `second/s09a/seats.md`. At the signup in S09a, at save, publish and reoffer in S09ab. Nothing of it is built. Offers without a card are not touched.
+- **An offer with a card never allows more people than the seats it sells** (orders 1398 and 1410, TOF1-F1; default until the owner answers): `second/s09a/seats.md`. At the signup in S09a, at save, publish and reoffer in S09ab. The part of S09a is built, that of S09ab is not. Offers without a card are not touched.
 - A published version never changes: the trigger of 4202 holds it in the database, one test per column. The only exception is the exact repair of limits of 5984.
 - The date to shut is cleared by a trigger on `tenant_billing` when an offer is taken, as 5985 does; reviewed and kept.
 - The order of locks is the header of `4201_offers.sql`; the drawings from the code are in the reviews of S06aa and S06b. S09b is held to it.

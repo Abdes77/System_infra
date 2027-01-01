@@ -27,7 +27,7 @@ Read on 1 January 2027, by reading and `git merge-tree` only; no test was run. P
 
 **An orphan found:** the removal of `not_yet` for `recordTypes` (`packages/server-admin/src/procedures/trials.ts:358`) was S07a's; s07-e's handoff (`autobuild/handoff/TOF1/S07.md`) leaves it to "the other half of the track". No step has it. It goes to S09ab with its cases in `versions.test.ts:432-460` and the remark at `packages/api-contract-admin/src/contract.ts:1630`.
 
-Nothing is dropped. S09a has Q42.107, 110 and 112; S09ab has Q42.108 and the rest of 107 and 110. The split costs one more gate and review (S09ab: about 65 minutes of tests, and a review). S09a goes to `main` only with S09ab.
+Nothing is dropped. S09a has Q42.107, 110 and 112; S09ab has Q42.108 and the rest of 107 and 110. The split costs one more gate and review (S09ab: about 65 minutes of tests, and a review). S09a, S09ab and S09b go into `main` together.
 
 ## 2. Files both change
 

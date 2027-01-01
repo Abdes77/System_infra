@@ -9,7 +9,7 @@ This brief was checked against TUI26's code in bundle 23 (`8b77e0815d`, which ho
 
 Depends on: TOF1S06b. Requirements Q42.107, Q42.110, Q42.112.
 
-**What waits for TOF1S09ab**, because it needs S07a, S07b and S08a, which another session builds: `kindsKey` and the open pages that follow it, the amounts and kinds of the small plan on such an offer (Q42.108), "with every kind" after a payment, and the two refusals `not_yet` in `trials.offers.save` with their text. Until then nobody can save or publish an offer without an end, and **S09a does not go to `main` without S09ab**.
+**What waits for TOF1S09ab**, because it needs S07a, S07b and S08a, which another session builds: `kindsKey` and the open pages that follow it, the amounts and kinds of the small plan on such an offer (Q42.108), "with every kind" after a payment, and the two refusals `not_yet` in `trials.offers.save` with their text. Until then nobody can save or publish an offer without an end, and **S09a, S09ab and S09b go into `main` together**.
 
 ## Outcome
 
