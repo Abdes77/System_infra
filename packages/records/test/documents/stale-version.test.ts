@@ -58,6 +58,9 @@ const person = (invoice: Partial<TypePolicy> = {}): AccessPolicy => ({
   all: rule(),
 });
 const status = () => fieldOf(w.invoice, 'status').id;
+/** For the cases with dozens of writes: 1 to 3 s alone, several times that on a busy machine. */
+const CASE_MS = 30_000;
+
 const WRITERS = [
   ['who sees the status', () => person()],
   ['who does not', () => person({ hidden: [status()] })],
@@ -252,50 +255,58 @@ describe.each(CASES)('a wrong version of a $kind, for a writer $who', ({ kind, p
     ).toEqual({ draft: 'done', posted: POSTED('id') });
   });
 
-  it('stale version: with a value that is refused, the issues of a draft', async () => {
-    const [first, unit] = [text(kind, 0), unitOf(kind)];
-    const broken = { path: first, code: 'invalid_type' };
-    for (const version of [1, 2, 9]) {
-      expect(await save(version, () => ({ [first]: 5 }))).toEqual(alike([broken]));
-      expect(await save(version, () => ({ [unit]: newId() }))).toEqual(
-        alike([{ path: unit, code: 'unknown_org_unit' }]),
-      );
-    }
-    expect(await save(0, () => ({ [first]: 5 }))).toEqual(alike([VERSION, broken]));
-    if (kind === 'line') return;
-    const entity = fieldOf(w.invoice, 'legal_entity').id;
-    for (const version of [1, 2, 9]) {
-      expect(await save(version, () => ({ [entity]: newId() }))).toEqual(
-        alike([{ path: entity, code: 'unknown_entity' }]),
-      );
-    }
-  });
+  it(
+    'stale version: with a value that is refused, the issues of a draft',
+    async () => {
+      const [first, unit] = [text(kind, 0), unitOf(kind)];
+      const broken = { path: first, code: 'invalid_type' };
+      for (const version of [1, 2, 9]) {
+        expect(await save(version, () => ({ [first]: 5 }))).toEqual(alike([broken]));
+        expect(await save(version, () => ({ [unit]: newId() }))).toEqual(
+          alike([{ path: unit, code: 'unknown_org_unit' }]),
+        );
+      }
+      expect(await save(0, () => ({ [first]: 5 }))).toEqual(alike([VERSION, broken]));
+      if (kind === 'line') return;
+      const entity = fieldOf(w.invoice, 'legal_entity').id;
+      for (const version of [1, 2, 9]) {
+        expect(await save(version, () => ({ [entity]: newId() }))).toEqual(
+          alike([{ path: entity, code: 'unknown_entity' }]),
+        );
+      }
+    },
+    CASE_MS,
+  );
 
-  it('checkWrite: with another version than the stored one the state is left to the write', async () => {
-    const dry = (values: Sent, more: object) =>
-      both((_store, type, id) =>
-        checkWrite(depsOf(policy()), {
-          action: 'update',
-          typeId: type.id,
-          id,
-          values: values as never,
-          ...more,
-        }),
-      );
-    const first = text(kind, 0);
-    const broken = [{ path: first, code: 'invalid_type' }];
-    for (const expectedVersion of [0, 1.5, 1, 2, 9]) {
-      expect(await dry({ [first]: 'Other' }, { expectedVersion })).toEqual(alike('done'));
-      expect(await dry({ [first]: 5 }, { expectedVersion })).toEqual(alike(broken));
-    }
-    for (const more of [{ expectedVersion: 3 }, {}, { expectedVersion: undefined }]) {
-      expect(await dry({ [first]: 'Other' }, more)).toEqual({
-        draft: 'done',
-        posted: POSTED(first),
-      });
-      expect(await dry({ [first]: 5 }, more)).toEqual({ draft: broken, posted: POSTED(first) });
-    }
-  });
+  it(
+    'checkWrite: with another version than the stored one the state is left to the write',
+    async () => {
+      const dry = (values: Sent, more: object) =>
+        both((_store, type, id) =>
+          checkWrite(depsOf(policy()), {
+            action: 'update',
+            typeId: type.id,
+            id,
+            values: values as never,
+            ...more,
+          }),
+        );
+      const first = text(kind, 0);
+      const broken = [{ path: first, code: 'invalid_type' }];
+      for (const expectedVersion of [0, 1.5, 1, 2, 9]) {
+        expect(await dry({ [first]: 'Other' }, { expectedVersion })).toEqual(alike('done'));
+        expect(await dry({ [first]: 5 }, { expectedVersion })).toEqual(alike(broken));
+      }
+      for (const more of [{ expectedVersion: 3 }, {}, { expectedVersion: undefined }]) {
+        expect(await dry({ [first]: 'Other' }, more)).toEqual({
+          draft: 'done',
+          posted: POSTED(first),
+        });
+        expect(await dry({ [first]: 5 }, more)).toEqual({ draft: broken, posted: POSTED(first) });
+      }
+    },
+    CASE_MS,
+  );
 
   it('setRecordOwner: the right version is told the state, any other what a draft is told', async () => {
     const give = (expectedVersion: number, ownerId: string) =>
@@ -337,9 +348,21 @@ describe('a wrong version, besides', () => {
     },
   );
 
-  it.each(WRITERS)(
-    'stale version: a line moved out of or into a posted document, for a writer %s',
-    async (_who, policy) => {
+  // One case for each way of the move: together they came over the time limit on a busy machine.
+  it.each(
+    WRITERS.flatMap(([who, policy]) =>
+      (
+        [
+          ['draft', 'draft'],
+          ['draft', 'posted'],
+          ['posted', 'draft'],
+          ['posted', 'posted'],
+        ] as const
+      ).map(([from, to]) => [from, to, who, policy] as const),
+    ),
+  )(
+    'stale version: a line moved out of a document in %s into one in %s, for a writer %s',
+    async (from, to, _who, policy) => {
       const at = fieldOf(w.line, 'invoice').id;
       /** The line of a document in state `from`, sent to one in state `to`. */
       const move = async (from: State, to: State, expectedVersion: number, more: Sent = {}) => {
@@ -365,65 +388,62 @@ describe('a wrong version, besides', () => {
         });
       };
       const broken = { path: text('line', 0), code: 'invalid_type' };
-      for (const [from, to] of [
-        ['draft', 'draft'],
-        ['draft', 'posted'],
-        ['posted', 'draft'],
-        ['posted', 'posted'],
-      ] as const) {
-        const name = `${from} to ${to}`;
-        const fixed = from === 'posted' || to === 'posted';
-        expect(await move(from, to, 0), name).toEqual([VERSION]);
-        expect(await move(from, to, 9), name).toEqual(STALE);
-        expect(await move(from, to, 9, { [text('line', 0)]: 5 }), name).toEqual([broken]);
-        expect(await move(from, to, 1, { [text('line', 0)]: 'Other' }), name).toEqual({
-          conflict: [text('line', 0)],
-        });
-        for (const version of [2, 3]) {
-          expect(await move(from, to, version), name).toEqual(fixed ? POSTED(at) : 'done');
-        }
+      const fixed = from === 'posted' || to === 'posted';
+      expect(await move(from, to, 0)).toEqual([VERSION]);
+      expect(await move(from, to, 9)).toEqual(STALE);
+      expect(await move(from, to, 9, { [text('line', 0)]: 5 })).toEqual([broken]);
+      expect(await move(from, to, 1, { [text('line', 0)]: 'Other' })).toEqual({
+        conflict: [text('line', 0)],
+      });
+      for (const version of [2, 3]) {
+        expect(await move(from, to, version)).toEqual(fixed ? POSTED(at) : 'done');
       }
     },
   );
 
-  it('any version: a line whose document its writer cannot read says document_parent, whatever else', async () => {
-    const at = fieldOf(w.line, 'invoice').id;
-    const parent = [{ path: at, code: 'document_parent' }];
-    const none = person({ read: { allow: false } });
-    for (const state of STATES) {
-      const { id } = await record('line', state);
-      for (const expectedVersion of [0, 1, 2, 3, 9]) {
-        const values = { [text('line', 0)]: 5 } as never;
-        const typeId = w.line.id;
-        for (const run of [
-          (store: RecordStore) => store.update(typeId, id, { expectedVersion, values }),
-          (store: RecordStore) => store.remove(typeId, id, { expectedVersion }),
-          () => checkWrite(depsOf(none), { action: 'update', typeId, id, values, expectedVersion }),
-          () => setRecordOwner(depsOf(none), typeId, id, { expectedVersion, ownerId: 'x' }),
-        ]) {
-          expect(await refused(none, w.line, id, run), `${state} ${expectedVersion}`).toEqual(
-            parent,
-          );
+  it(
+    'any version: a line whose document its writer cannot read says document_parent, whatever else',
+    async () => {
+      const at = fieldOf(w.line, 'invoice').id;
+      const parent = [{ path: at, code: 'document_parent' }];
+      const none = person({ read: { allow: false } });
+      for (const state of STATES) {
+        const { id } = await record('line', state);
+        for (const expectedVersion of [0, 1, 2, 3, 9]) {
+          const values = { [text('line', 0)]: 5 } as never;
+          const typeId = w.line.id;
+          for (const run of [
+            (store: RecordStore) => store.update(typeId, id, { expectedVersion, values }),
+            (store: RecordStore) => store.remove(typeId, id, { expectedVersion }),
+            () =>
+              checkWrite(depsOf(none), { action: 'update', typeId, id, values, expectedVersion }),
+            () => setRecordOwner(depsOf(none), typeId, id, { expectedVersion, ownerId: 'x' }),
+          ]) {
+            expect(await refused(none, w.line, id, run), `${state} ${expectedVersion}`).toEqual(
+              parent,
+            );
+          }
         }
       }
-    }
-    // Moved into a document the writer cannot read, by a wrong version too.
-    const { id } = await record('line', 'draft');
-    const own = { op: 'eq', left: { field: 'id' }, right: { value: '' } };
-    for (const state of STATES) {
-      const target = await record('document', state);
-      const line = await w.store.get(w.line.id, id);
-      const when = { v: 1, root: { ...own, right: { value: line?.values[at] } } } as never;
-      const policy = person({ read: { allow: true, when } });
-      for (const expectedVersion of [0, 1, 3, 9]) {
-        expect(
-          await refused(policy, w.line, id, (store) =>
-            store.update(w.line.id, id, { expectedVersion, values: { [at]: target.invoice } }),
-          ),
-        ).toEqual(parent);
+      // Moved into a document the writer cannot read, by a wrong version too.
+      const { id } = await record('line', 'draft');
+      const own = { op: 'eq', left: { field: 'id' }, right: { value: '' } };
+      for (const state of STATES) {
+        const target = await record('document', state);
+        const line = await w.store.get(w.line.id, id);
+        const when = { v: 1, root: { ...own, right: { value: line?.values[at] } } } as never;
+        const policy = person({ read: { allow: true, when } });
+        for (const expectedVersion of [0, 1, 3, 9]) {
+          expect(
+            await refused(policy, w.line, id, (store) =>
+              store.update(w.line.id, id, { expectedVersion, values: { [at]: target.invoice } }),
+            ),
+          ).toEqual(parent);
+        }
       }
-    }
-  });
+    },
+    CASE_MS,
+  );
 
   it('a new line has no version: a posted document says so', async () => {
     const lineOf = (invoice: string) =>
