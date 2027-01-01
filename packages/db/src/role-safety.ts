@@ -14,7 +14,7 @@ import { errorFields, type ListWait, roleCheckIds } from './region-sweep.ts';
 import { appRegionProblem } from './regions.ts';
 import { databaseUrl, listDatabases } from './registry.ts';
 import { unsafeReason } from './role-check.ts';
-import { databaseUsedAt, noteDatabaseUse } from './tenant-db.ts';
+import { databaseUsedAt } from './tenant-db.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export { unsafeReason, unsafeRoleReason } from './role-check.ts';
@@ -28,11 +28,11 @@ const ORDER: UnsafeDbRoleReason[] = [
 
 /**
  * What a check says while it runs, beside its answer. `unsafe`: a role is unsafe; the answer, which
- * waits for other databases a little longer, will be the refusal. `unseen`: something was not looked
- * at, which refuses nobody: the answer speaks for the rest only. `databaseId` is a database that only
- * the registry knows; null is, for `unsafe`, one the environment names, and for `unseen` whatever the
- * registry's list would have named. A dedicated database left out because it is asleep, and one
- * whose credential does not open, are not told: this process reads neither.
+ * waits for other databases a little longer, will be the refusal. `unseen`, said at the end: something
+ * was not looked at, which refuses nobody: the answer speaks for the rest only. `databaseId` is a
+ * database that only the registry knows; null is, for `unsafe`, one the environment names, and for
+ * `unseen` whatever the registry's list would have named. Not told are one whose credential does not
+ * open, which this process cannot read, and a dedicated one left out because it is asleep.
  */
 export interface RoleWord {
   found: 'unsafe' | 'unseen';
@@ -242,10 +242,16 @@ const IN_USE_MS = 300_000;
 const lately = (at: number | undefined): boolean =>
   at !== undefined && Math.abs(Date.now() - at) < IN_USE_MS;
 
+/** The registry's databases a check of this process found unsafe and none saw safe since, by role and id. */
+const unsafeSince = new Set<string>();
+/** Starts as a new process does; for tests. Internal to this package. */
+export const forgetUnsafeRoles = (): void => unsafeSince.clear();
+
 /**
  * `ids` without the dedicated databases of `listed` nobody wrote to lately (`touched_at`, touch.ts)
  * and this process did not use lately either: they are asleep or about to be. One that is used again
- * is looked at by the next check.
+ * is looked at by the next check. One that was found unsafe is looked at by every check, asleep or
+ * not: a refusal about it stands and ends by what was seen.
  */
 function withoutIdle(
   kind: 'client' | 'admin',
@@ -256,7 +262,8 @@ function withoutIdle(
     (entry) =>
       entry.kind === 'dedicated' &&
       !lately(entry.touchedAt?.getTime()) &&
-      !lately(databaseUsedAt(entry.id, kind)),
+      !lately(databaseUsedAt(entry.id, kind)) &&
+      !unsafeSince.has(`${kind}:${entry.id}`),
   );
   return ids.filter((id) => !idle.some((entry) => entry.id === id));
 }
@@ -284,6 +291,8 @@ async function checkAll(
 ): Promise<void> {
   const look = lookAt(kind, say);
   const own = Object.entries(tenantUrls).filter(([, url]) => url !== platformUrl);
+  /** What nothing was found out about yet: the list of the registry (null), then what it names. */
+  const unseen = new Set<string | null>([null]);
   const listed =
     (id: string): Look =>
     async (signal) => {
@@ -291,17 +300,15 @@ async function checkAll(
       try {
         url = await answerWithin(REGISTRY_CHECK_MS, databaseUrl(id, kind, env));
         const reason = await unsafeReason(url, kind, REGISTRY_CHECK_MS, signal);
+        unseen.delete(id);
+        unsafeSince[reason ? 'add' : 'delete'](`${kind}:${id}`);
         if (reason) {
           say({ found: 'unsafe', databaseId: id });
           console.error(`db.role_unsafe ${JSON.stringify({ id, reason })}`);
-          // Who is refused for it uses it no more: it still counts as used, so that the next check
-          // looks at it again and does not pass without it.
-          if (lately(databaseUsedAt(id, kind))) noteDatabaseUse(id, kind);
         }
         return reason;
       } catch (error) {
         if (url === '' && error instanceof NoAnswerError) throw error;
-        say({ found: 'unseen', databaseId: id });
         console.error(
           `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
         );
@@ -310,26 +317,31 @@ async function checkAll(
     };
   const lookUp = async (): Promise<Look[]> => {
     const late: Look[] = [];
+    let listFailed = false;
     const wait: ListWait = {
       limitMs: CHECK_MS,
       onListFailed: (error) => {
+        listFailed = true;
         if (error instanceof NoAnswerError) late.push(() => Promise.reject(error));
-        else say({ found: 'unseen', databaseId: null });
       },
     };
     // The one question that `roleCheckIds` asks too; a list that cannot be read leaves nothing out.
     const list = answerWithin(CHECK_MS, listDatabases({ role: kind, env })).catch(() => []);
     const ids = await roleCheckIds(kind, env, wait);
+    if (!listFailed) unseen.delete(null);
     // Which of the named ones are the client's to look at is known only now.
     const named = own.filter(([id]) => ids.includes(id) || appRegionProblem(env) !== null);
     const others = ids.filter((id) => !Object.hasOwn(tenantUrls, id));
-    return [
-      ...late,
-      ...(kind === 'client' ? distinct(named).map(look) : []),
-      ...(others.length > 0 ? withoutIdle(kind, others, await list) : []).map(listed),
-    ];
+    const awake = others.length > 0 ? withoutIdle(kind, others, await list) : [];
+    for (const id of awake) unseen.add(id);
+    return [...late, ...(kind === 'client' ? distinct(named).map(look) : []), ...awake.map(listed)];
   };
-  await lookAll([platformUrl, ...(kind === 'admin' ? distinct(own) : [])].map(look), lookUp());
+  try {
+    await lookAll([platformUrl, ...(kind === 'admin' ? distinct(own) : [])].map(look), lookUp());
+  } finally {
+    // Also those that got no turn, or whose look was dropped, because the refusal stood already.
+    for (const databaseId of unseen) say({ found: 'unseen', databaseId });
+  }
 }
 
 /**

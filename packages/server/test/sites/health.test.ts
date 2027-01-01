@@ -607,6 +607,74 @@ describe('what is answered before the websites', () => {
     }
   });
 
+  it('a refusal stands for each database it was about until that one was seen, whatever else was found', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      for (const word of [
+        { found: 'unseen', databaseId: 'eu2' },
+        { found: 'unseen', databaseId: null },
+      ] as const) {
+        const role = vi.fn(async (_hear?: RoleHearer): Promise<void> => {});
+        const ask = entry({ role, ping: async () => {} });
+        const after = async (ms: number, check: (hear: RoleHearer) => void, unsafe: boolean) => {
+          role.mockImplementation(async (hear) => {
+            if (hear) check(hear);
+            if (unsafe) throw new UnsafeDbRoleError('bypassrls');
+          });
+          vi.advanceTimersByTime(ms);
+          await ask(get('/'));
+          await new Promise((done) => setTimeout(done, 0));
+          return (await ask(get('/'))).status;
+        };
+        const unsafeAt =
+          (databaseId: string, ...more: Parameters<RoleHearer>[0][]) =>
+          (hear: RoleHearer) => {
+            for (const said of [{ found: 'unsafe', databaseId } as const, ...more]) hear(said);
+          };
+        const statuses = [
+          await after(0, unsafeAt('eu2'), true),
+          // Another one is refused, and the first was not looked at.
+          await after(ROLE_TTL_MS, unsafeAt('na1', word), true),
+          await after(ROLE_TTL_MS, (hear) => hear({ ...word, databaseId: 'eu2' }), false),
+          // Seen safe, and so it is no more part of a later refusal.
+          await after(ROLE_TTL_MS, () => {}, false),
+          await after(ROLE_TTL_MS, unsafeAt('na1', word), true),
+          await after(ROLE_TTL_MS, (hear) => hear({ ...word, databaseId: 'eu2' }), false),
+        ];
+        expect(statuses, JSON.stringify(word)).toEqual([503, 503, 503, 200, 503, 200]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('once the role was known, a check that fails is made again after 5 s, whoever asks', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    try {
+      const role = vi.fn(async (): Promise<void> => {});
+      const ask = entry({ role, ping: async () => {} });
+      expect((await ask(get('/'))).status).toBe(200);
+      role.mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.1'));
+      vi.advanceTimersByTime(ROLE_TTL_MS);
+      const second = async () => {
+        const page = (await ask(get('/'))).status;
+        await new Promise((done) => setTimeout(done, 0));
+        const told = await problemsOf(await ask(get()));
+        vi.advanceTimersByTime(1_000);
+        return [page, told, role.mock.calls.length];
+      };
+      for (const checks of [2, 2, 2, 2, 2, 3]) {
+        expect(await second()).toEqual([200, ['database'], checks]);
+      }
+      role.mockImplementation(async () => {});
+      vi.advanceTimersByTime(ROLE_UNSEEN_MS);
+      expect((await ask(get())).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('what names two hosts or an address with dots in its path is not read', async () => {
     const sent = (url: string, rawHeaders: string[] = ['Host', `bakery.${SITES}`]) =>
       entry()(get('/'), { incoming: { url, rawHeaders } });

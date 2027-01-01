@@ -460,7 +460,7 @@
         "resume": "Put a website online again",
         "saveVersion": "Save a version of a website",
         "versions": "List the versions of a website",
-        "withdraw": "Take back an approval of a website"
+        "withdraw": "Take back an approval of a website and end its private links"
       }
     },
     "card": {

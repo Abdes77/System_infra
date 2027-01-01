@@ -142,13 +142,14 @@ describe('sites.clean', () => {
   it('removes old versions nobody decided about, and leaves every other', async () => {
     const siteId = await emptySite(t);
     const old = await versions(t, siteId, 1, 181, 2);
+    const [linked] = (await versions(t, siteId, 8, 400)) as [string];
     const [approved, fedBack, flagged] = (await versions(t, siteId, 3, 400, 3)) as [
       string,
       string,
       string,
     ];
     const young = await versions(t, siteId, 6, 179);
-    const newest = await versions(t, siteId, 7, 400);
+    const newest = await versions(t, siteId, 9, 400);
     const alone = await versions(t, await emptySite(t), 1, 400);
     const theirs = await versions(other, await emptySite(other), 1, 400, 2);
     await tenantSql(t, 'client', [
@@ -161,18 +162,19 @@ describe('sites.clean', () => {
       ],
     ]);
     const gone = [
-      await preview(t, old[0] as string, 100),
+      await preview(t, old[0] as string, -100),
       await preview(t, approved, -1),
       await preview(t, newId(), 100),
     ];
-    const kept = await preview(t, approved, 1);
+    // A link that runs keeps its version until it is over.
+    const kept = [await preview(t, approved, 1), await preview(t, linked, 1)];
     const theirPreview = await preview(other, theirs[0] as string, -1);
 
     expect(await cleanSites(context(t))).toBeUndefined();
     expect(await versionsLeft(t)).toEqual(
-      [approved, fedBack, flagged, ...young, ...newest, ...alone].sort(),
+      [approved, fedBack, flagged, linked, ...young, ...newest, ...alone].sort(),
     );
-    expect(await previewsLeft(t)).toEqual([kept]);
+    expect(await previewsLeft(t)).toEqual([...kept].sort());
     expect(await versionsLeft(other)).toEqual([...theirs].sort());
     expect(await previewsLeft(other)).toEqual([theirPreview]);
     expect(await cleanings(t)).toEqual([
@@ -182,6 +184,16 @@ describe('sites.clean', () => {
     // Nothing left: nothing is written.
     expect(await cleanSites(context(t))).toBeUndefined();
     expect(await cleanings(t)).toHaveLength(1);
+    await tenantSql(t, 'migrator', [
+      [
+        `update tenant.site_previews set expires_at = now()
+          where tenant_id = $1::uuid and version_id = $2::uuid`,
+        [t.tenantId, linked],
+      ],
+    ]);
+    await cleanSites(context(t));
+    expect(await versionsLeft(t)).not.toContain(linked);
+    expect(await previewsLeft(t)).toEqual([kept[0]]);
   });
 
   it('works in slices of 200, killed between two and in the middle of one, and twice at once', async () => {

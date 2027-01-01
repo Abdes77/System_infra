@@ -117,7 +117,8 @@ describe('a private link', () => {
     expect(await open()).toBeNull();
     await expires('1 hour');
     expect((await open())?.versionId).toBe(versionId);
-    await tenantSql(t, 'client', [
+    // The app's role cannot delete it while the link runs (4509); a restore can.
+    await tenantSql(t, 'migrator', [
       [
         'delete from tenant.site_versions where tenant_id = $1::uuid and id = $2::uuid',
         [t.tenantId, versionId],
@@ -316,6 +317,31 @@ describe('the end of private links', () => {
     });
     expect(await endPreviews(db(), person(), { siteId, versionId })).toBe(0);
     expect(await tracesOf(t, siteId)).toEqual(after);
+  });
+
+  it('one that is over goes without a word, and is not counted beside one that runs', async () => {
+    const { siteId, versionId } = await shown();
+    const over = () =>
+      tenantSql(t, 'migrator', [
+        [
+          `update tenant.site_previews set expires_at = now() - interval '1 second'
+            where tenant_id = $1::uuid and version_id = $2::uuid`,
+          [t.tenantId, versionId],
+        ],
+      ]);
+    await over();
+    const before = await tracesOf(t, siteId);
+    expect(await endPreviews(db(), person(), { siteId, versionId })).toBe(0);
+    expect(await tracesOf(t, siteId)).toEqual(before);
+    await makePreview(db(), person(), { siteId, versionId });
+    await over();
+    await makePreview(db(), person(), { siteId, versionId });
+    expect(await endPreviews(db(), person(), { siteId, versionId })).toBe(1);
+    expect(await linksOf(versionId)).toBe(0);
+    expect((await tracesOf(t, siteId)).audit.at(-1)).toEqual({
+      action: 'site.preview.end',
+      detail: { versionId, links: 1 },
+    });
   });
 
   it('a version of another site or tenant is not there, and its links stay', async () => {

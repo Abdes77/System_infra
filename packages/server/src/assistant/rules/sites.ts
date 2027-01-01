@@ -53,7 +53,8 @@ defineRules('sites', {
   },
   withdraw: {
     class: 'always',
-    about: 'Takes back the approval of a version that is not online.',
+    about:
+      'Takes back the approval of a version that is not online and ends all private links to it.',
     words: ['homepage', 'disapprove', 'undo', 'reject'],
     repeat: 'safe',
     ids: { siteId: 'site', versionId: 'siteVersion' },

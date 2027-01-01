@@ -672,7 +672,7 @@ export async function createSite(
         return made;
       },
     });
-    // Only now: the address of a site that was not made was never shown and is free again.
+    // Only now: the address of a site that was not made was never shown and is to be free again.
     await holdSiteSubdomain(db.tenantId, address);
     return { ...stateOf(row), address };
   } catch (error) {
@@ -919,14 +919,14 @@ export async function approveVersion(
   }
 }
 
-/** Ends every private link to the version, those that are over among them; how many there were. */
+/** Ends every private link to the version; how many of them ran. Those that are over go unnamed. */
 export async function endLinks(tx: TenantWriteTx, versionId: string): Promise<number> {
-  const gone = await tx.query(
+  const gone = await tx.query<{ ran: boolean }>(
     `delete from tenant.site_previews
-      where tenant_id = $1::uuid and version_id = $2::uuid returning 1`,
+      where tenant_id = $1::uuid and version_id = $2::uuid returning expires_at > now() as ran`,
     [tx.tenantId, versionId],
   );
-  return gone.length;
+  return gone.filter((link) => link.ran).length;
 }
 
 /**

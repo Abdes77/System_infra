@@ -45,8 +45,9 @@ export const ROLE_WAIT_MS = 1_000;
 export const ROLE_RETRY_MS = 1_000;
 
 /**
- * How long a role found safe counts when the check could not see every database: each look opens a
- * connection to all of them, so not as often as after one that found nothing out.
+ * How long a role found safe counts when the check could not see every database, and how long after
+ * one that failed nothing is asked once the role was known: each look opens a connection to all of
+ * them, so not as often as after one that found nothing out in a new process.
  */
 export const ROLE_UNSEEN_MS = 5_000;
 
@@ -107,7 +108,7 @@ export interface SiteHealth {
 export interface SiteDatabase {
   /**
    * Throws `UnsafeDbRoleError` for a role that could see across tenants. `hear` is told of it at
-   * once, and of what could not be looked at.
+   * once, and of what was not looked at.
    */
   role(hear?: RoleHearer): Promise<void>;
   ping(): Promise<void>;
@@ -131,7 +132,9 @@ function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
   /** What was found last, and until when it is not asked again. */
   let safe: boolean | undefined;
   let countsUntil = Number.NEGATIVE_INFINITY;
-  /** The databases the last refusal was about. */
+  /** Until when a check that failed is not made again; the role was known before. */
+  let failedUntil = Number.NEGATIVE_INFINITY;
+  /** The databases the refusal is about: each found unsafe and not seen safe since. */
   let unsafeAt: ReadonlySet<string | null> = new Set();
   /** The check that runs, and what ends with its finding or after `ROLE_WAIT_MS`. */
   let checking: { done: Promise<boolean>; waited: Promise<void> } | undefined;
@@ -141,6 +144,9 @@ function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
   const check = async (found: () => void): Promise<boolean> => {
     const unsafe = new Set<string | null>();
     const unseen = new Set<string | null>();
+    /** Those the refusal is about that this check did not look at. */
+    const left = (): (string | null)[] =>
+      [...unsafeAt].filter((id) => unseen.has(null) || unseen.has(id));
     const settle = (isSafe: boolean, ms: number): boolean => {
       safe = isSafe;
       countsUntil = now() + ms;
@@ -148,7 +154,7 @@ function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
     };
     try {
       await role((word) => {
-        if (word.found === 'unseen') {
+        if (word.found !== 'unsafe') {
           unseen.add(word.databaseId);
           return;
         }
@@ -157,18 +163,21 @@ function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
         found();
       });
     } catch (error) {
-      if (!(error instanceof UnsafeDbRoleError)) throw error;
+      if (!(error instanceof UnsafeDbRoleError)) {
+        if (safe !== undefined) failedUntil = now() + ROLE_UNSEEN_MS;
+        throw error;
+      }
       console.error(`site app: unsafe database role (${error.reason})`);
-      unsafeAt = unsafe;
+      unsafeAt = new Set([...unsafe, ...left()]);
       return settle(false, ROLE_TTL_MS);
     }
-    // Nothing unsafe among what was seen; the database the refusal is about may not have been.
-    const stands =
-      safe === false && (unseen.has(null) || [...unsafeAt].some((id) => unseen.has(id)));
-    return settle(!stands, unseen.size === 0 ? ROLE_TTL_MS : ROLE_UNSEEN_MS);
+    // Nothing unsafe among what was seen; a database the refusal is about may not have been.
+    unsafeAt = new Set(left());
+    return settle(unsafeAt.size === 0, unseen.size === 0 ? ROLE_TTL_MS : ROLE_UNSEEN_MS);
   };
   const roleIsSafe = async (): Promise<boolean> => {
     if (safe !== undefined && now() < countsUntil) return safe;
+    if (now() < failedUntil) throw new Error('site app: the database role could not be checked');
     if (checking === undefined) {
       let go = (): void => {};
       const waited = new Promise<void>((resolve) => {

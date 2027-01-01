@@ -2,6 +2,8 @@
 -- row PD-10): `platform.hostname_holds` (2090) has it from the making of the site on, without an end, and
 -- it is given to no other workspace (`claimSiteSubdomain`, packages/server/src/sites/domains.ts). The job
 -- `domain-notes` notes the connected names again each hour, so it has to read the free addresses too.
+-- It cannot see here whether the site of an address was made, which the tenant's database knows: the
+-- address of one that was not may be noted for its workspace before the job `sites.clean` gives it back.
 --
 -- Additive: `hostnames_connected` with the body of 6001, the websites' names of both kinds in place of
 -- the customer's own alone; `create or replace` keeps its grants.

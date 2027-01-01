@@ -51,19 +51,22 @@ export async function forgetDeletedRecord(ctx: JobContext): Promise<JobResult> {
 export const SITES_CLEAN_JOB = 'sites.clean';
 /** The most rows, and the most addresses, one run removes. */
 export const CLEAN_SLICE = 200;
-/** A version without a decision and without a flag is kept this long. */
+/** A version without a decision and without a flag is kept this long, and while a private link runs. */
 export const VERSION_KEPT_DAYS = 180;
 /** An address is asked about when it is this old: `createSite` claims it before it makes the site. */
 export const ADDRESS_WAIT_MS = 3_600_000;
 
 const DAY_MS = 86_400_000;
 
-/** Versions `v` before $2 with no decision and no flag, but the newest of each site. */
+/** Versions `v` before $2 with no decision, no flag and no link that runs, but the newest of a site. */
 const OLD_VERSION = `v.tenant_id = $1::uuid and v.created_at < $2::timestamptz
   and not exists (select from tenant.site_approvals a
                    where a.tenant_id = v.tenant_id and a.version_id = v.id)
   and not exists (select from tenant.site_flags f
                    where f.tenant_id = v.tenant_id and f.version_id = v.id)
+  and not exists (select from tenant.site_previews r
+                   where r.tenant_id = v.tenant_id and r.version_id = v.id
+                     and r.expires_at > now())
   and exists (select from tenant.site_versions n
                where n.tenant_id = v.tenant_id and n.site_id = v.site_id and n.number > v.number)`;
 /** Private links `p` that ended before $2, or whose version is gone. */
@@ -72,8 +75,9 @@ const OLD_PREVIEW = `p.tenant_id = $1::uuid and (p.expires_at <= $2::timestamptz
                   where v.tenant_id = p.tenant_id and v.id = p.version_id))`;
 
 async function removeVersions(tx: TenantWriteTx, before: string): Promise<number> {
-  // Locked first and judged again after: a decision or flag that was being written holds the row and
-  // is passed over; one that comes later finds the row taken and is refused (4504, 4508).
+  // Locked first and judged again after: a decision, flag or link that was being written holds the
+  // row and is passed over; one that comes later finds the row taken and is refused (4504, 4508, and
+  // `judgePreview`).
   const locked = await tx.query<{ id: string }>(
     `select v.id::text as id from tenant.site_versions v where ${OLD_VERSION}
       order by v.id limit $3 for update of v skip locked`,

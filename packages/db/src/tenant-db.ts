@@ -647,8 +647,8 @@ const usedAt = new Map<string, number>();
 export const databaseUsedAt = (databaseId: string, role: DbRole): number | undefined =>
   usedAt.get(`${role}:${databaseId}`);
 
-/** Notes a use now. Internal to this package. */
-export function noteDatabaseUse(databaseId: string, role: DbRole): void {
+/** Notes a use now. */
+function noteDatabaseUse(databaseId: string, role: DbRole): void {
   usedAt.set(`${role}:${databaseId}`, Date.now());
 }
 

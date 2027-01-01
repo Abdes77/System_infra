@@ -101,12 +101,13 @@ export async function makePreview(
   return { token, expiresAt };
 }
 
-/** There is no link to end: leaves the change without a trace. */
+/** No link runs: leaves the change without a trace. */
 class NoLinks extends Error {}
 
 /**
- * Ends every private link to a version of the site, whatever its state; how many there were. Without one
- * nothing is written. Support may do it too: it only ends something.
+ * Ends every private link to a version of the site, whatever its state; how many ran. When none did
+ * nothing is written, and those that are over are left to `sites.clean`. Support may do it too: it only
+ * ends something.
  */
 export async function endPreviews(
   db: TenantDb,

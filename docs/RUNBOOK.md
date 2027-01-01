@@ -57,6 +57,8 @@ into a new branch, look at it, and only then switch to it.
 6. Open the application and sign in to a customer. Keep the old branch for a week, then delete
    it in the console.
 
+**When a tenant database alone was put back,** and the platform database was not: a website made after that moment is missing in it, while its address still stands in the platform database, and the daily job `sites.clean` takes a free address (`kind` `subdomain`) without a website for one that was never used. So look before step 5, with the moment in place of `<moment>`: `psql "$PLATFORM_DATABASE_URL" -c "select tenant_id, site_id, kind, hostname from platform.site_domains where requested_at > '<moment>' order by requested_at"` (the address of the admin project), and for each row in the restored database, as `erp_migrator`: `psql "$RESTORE_URL" -c "set app.tenant_id = '<tenant_id>'" -c "select id from tenant.sites where id = '<site_id>'"` (without the first statement no row is ever shown). No row: the website is gone. Its free address is given to no other company, for it stays held. Once the job has taken it back, which the first query then shows (within about a day after the switch), tell the company to make the website again under the same name: it gets the address again. Made earlier it gets another ending. A domain of its own (`kind` `custom`) is not given back by the job.
+
 If any plan or tenant has had `ai.overage`: switch the client project's cron off before step 5 and
 follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before
 switching it on again, or AI use is lost or billed twice.
@@ -5143,7 +5145,7 @@ Never write `closed_for` by hand.
 
 **Releasing and rolling back while a deletion waits for domains.** A staff process of a release before this phase does not know it and would begin the deletion anew and finish it with the domains still at the hosting. So both staff processes (the admin project and the staff worker) get this release together; while one is older, set `LIFECYCLE_TICKS=off` on it. The staff worker needs `APP_ENV=production` like the admin project; without it a deletion it runs does not wait for the domains, and its log says `deletion.domains_not_awaited`. Do not roll the staff project back while `lifecycle.operations` shows a deletion with `progress.phase` `names`.
 
-**What else is kept of its domains.** For each domain of its own that was connected, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else. The name cannot be read from it without the key.
+**What else is kept of its domains.** For each domain of its own that was connected, and for the free address of each of its websites, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else, and a website address people know must not show somebody else's website ("Give a held website address to another company"). The name cannot be read from it without the key.
 
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
 
@@ -6887,6 +6889,33 @@ psql "$PLATFORM_DATABASE_URL" -c 'update platform.site_switch set "on" = false, 
 Set `"on" = true` to bring them back. Until TWS12 there is no staff page for it, and this statement leaves no line in the staff audit: note who did it and why.
 
 **When a company's database gives no answer,** pause and staff stop cannot be read, and the hosting network goes on showing the page it holds for up to about 11 minutes. The switch and `sites.core` stand in the platform's data and do not depend on that database: use these if it must be gone for sure. A visitor's browser keeps style sheets and pictures it has already loaded.
+
+## Give a held website address to another company (track TWS1)
+
+The free address of a website (`<label>.<SITES_DOMAIN>`) stays held for the company that had it, without an end and also after its deletion. Another company that wants the same label gets the next ending (`-2`). Staff can free one by hand.
+
+**When:** the company that had it was deleted or has agreed in writing, no website stands at the address, and the other company has a good reason for exactly this label (it took over the business, say). **When not:** while the address is connected; when people may still look for the former company there (its address is printed or linked, or it took data by forms); for a company that only likes the label better. For a domain of a customer's own never: whoever has that domain proves it with the TXT record the screen shows.
+
+1. In a clone with `pnpm install` done, set the key of the notes: the value of `HOSTNAME_HASH_KEY` of the client project, or, where that is empty there, of `AUTH_SECRET`. With another key the hash is another one and step 3 finds no row. Then the name, in lower case, and its hash:
+
+   ```
+   read -rs HOSTNAME_HASH_KEY && export HOSTNAME_HASH_KEY
+   NAME=<label>.<SITES_DOMAIN>
+   HASH=$(node --import tsx --input-type=module -e "const { hostnameHash } = await import('./packages/server/src/domain-proof.ts'); console.log(hostnameHash(process.argv[1]))" "$NAME")
+   ```
+2. Only `erp_migrator` may read and delete the notes; the roles of the product may not. Set `MIGRATOR_PLATFORM_DATABASE_URL` to its direct address.
+3. Look who holds it. An empty `tenant_id`: that company was deleted. One row is expected; none: the label is not held, or the key is another one.
+
+   ```
+   psql "$MIGRATOR_PLATFORM_DATABASE_URL" -c "select h.tenant_id, t.name, t.status, h.held_at from platform.hostname_holds h left join platform.tenants t on t.id = h.tenant_id where h.name_hash = '$HASH'"
+   ```
+4. Free it. `DELETE 1` is right; `DELETE 0` with a row in step 3 means that a website still has the address: stop.
+
+   ```
+   psql "$MIGRATOR_PLATFORM_DATABASE_URL" -c "delete from platform.hostname_holds h where h.name_hash = '$HASH' and not exists (select from platform.site_domains d where d.hostname = '$NAME') returning h.tenant_id, h.held_at"
+   ```
+5. Have the other company make its website now, with the label as its name: an address is chosen when a website is made, and one that exists keeps the address it has. Until then anybody may take the label. From then on it is held for that company.
+6. This leaves no line in the staff audit: note who did it, when, for whom and why. Then `unset HOSTNAME_HASH_KEY`.
 
 ## The website server answers 503 (track TWS1)
 

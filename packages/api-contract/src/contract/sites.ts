@@ -115,7 +115,7 @@ export const sites = {
   previewLink: procedure({ ...manage, effect: 'change' })
     .input(versionInput)
     .output(z.object({ url: z.string(), expiresAt: z.string() })),
-  /** Ends every private link to a version at once; `ended` says how many. Without one nothing is written. */
+  /** Ends every private link to a version at once; `ended` says how many ran. Without one nothing is written. */
   endPreviewLinks: procedure({ ...manage, lockExempt: true, effect: 'change' })
     .input(versionInput)
     .output(z.object({ ended: z.number().int() })),

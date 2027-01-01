@@ -529,6 +529,15 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
       expect(await change('admin', `${free} 'new', live_approval_id = null`)).toBe(PERSON_ONLY);
       expect(await change('admin', `${free} 'live'`)).toBe(PERSON_ONLY);
       expect(await siteNow(site)).toMatchObject({ status: 'stopped', live: yes });
+      // Nor is it made one that never was: nobody empties the live pointer, in no state.
+      for (const role of ['client', 'admin'] as const) {
+        expect(await change(role, 'live_approval_id = null'), role).toBe(FIXED);
+      }
+      expect(await change('admin', `${free} 'paused', live_approval_id = null`)).toBe(FIXED);
+      await must('admin', site.tenant, setSite(site.id, `${free} 'paused'`));
+      const emptied = `status = 'stopped', stopped_code = 'fake_bank', live_approval_id = null`;
+      expect(await change('admin', emptied)).toBe(FIXED);
+      expect(await change('admin', 'live_approval_id = null')).toBe(FIXED);
       // One that never was ends it as `new` too.
       const other = await agreed();
       await must('admin', other.site.tenant, stop(other.site.id));
@@ -711,6 +720,51 @@ describe.each(tenantDatabases())('database $id', ({ target }) => {
     await flag(site, flagged);
     const evidence = `delete from tenant.site_versions ${where(flagged)}`;
     expect(await as('client', site.tenant, (c) => c.query(evidence))).toBe(FIXED);
+  });
+
+  it('a version that a running private link names is not deleted, one whose links are over is', async () => {
+    const site = await newSite();
+    const version = await newVersion(site);
+    const link = (over: JsonObject) =>
+      add('site_previews', {
+        tenant_id: site.tenant,
+        token_hash: `${newId()}${newId()}`.replaceAll('-', ''),
+        version_id: version,
+        ...over,
+      });
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const gone = `delete from tenant.site_versions where id = '${version}'`;
+    const remove = (role: Role) => as(role, site.tenant, (c) => c.query(gone));
+    await must('client', site.tenant, link({ expires_at: inDays(-1) }));
+    await must('client', site.tenant, link({ expires_at: inDays(1) }));
+    expect(await remove('client')).toBe(FIXED);
+    expect(await remove('admin')).toBe(FIXED);
+    // A link that is being made holds the version, as the store takes it: the deletion waits for it.
+    const other = await newVersion(site);
+    const making = heldConn('client', target);
+    try {
+      await making.run(async (c) => {
+        await begin(c, site.tenant);
+        await c.query('select 1 from tenant.site_versions where id = $1::uuid for key share', [
+          other,
+        ]);
+        await link({ version_id: other, expires_at: inDays(1) })(c);
+        const waits = as('client', site.tenant, (d) =>
+          d.query(`delete from tenant.site_versions where id = '${other}'`),
+        );
+        await pause(100);
+        await c.query('commit');
+        expect(await waits).toBe(FIXED);
+      });
+    } finally {
+      making.close();
+    }
+    await must('client', site.tenant, (c) =>
+      c.query(`delete from tenant.site_previews where expires_at > now() and version_id = $1`, [
+        version,
+      ]),
+    );
+    expect(await remove('client')).toBe('ok');
   });
 
   it('the triggers cannot be switched off by an app role, and run as the role that writes', async () => {

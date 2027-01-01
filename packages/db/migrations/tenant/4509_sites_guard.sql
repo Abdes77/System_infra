@@ -1,9 +1,13 @@
--- `tenant_fn.sites_guard` of 4502, whole, with two rules more (track TWS1); the rules all the triggers
--- of the websites share stand in 4502.
+-- `tenant_fn.sites_guard` of 4502, whole, with three rules more, and `tenant_fn.site_versions_guard` of
+-- 4503, whole, with one (track TWS1); the rules all the triggers of the websites share stand in 4502.
 -- * Both pointers take a yes to going live only, not one for a test.
 -- * Staff (`erp_admin`) move no pointer to a yes and make no site `live`, out of whatever state. They
 --   stop, change what a stop says and end it: as `paused`, or as `new` when the site was never live.
 --   The word is SITE_PERSON_ONLY.
+-- * The live pointer may name another yes and is never emptied (SITE_ROW_FIXED): so it says of every
+--   site whether it was live, and a stop of one that was never ends as `new`.
+-- * A version that a running private link names is not deleted (SITE_ROW_FIXED): what a link shows is
+--   the version it was made for.
 -- Rows are not changed: a pointer that stands is asked about when it moves or its site becomes live.
 create or replace function tenant_fn.sites_guard() returns trigger
 language plpgsql
@@ -61,6 +65,9 @@ begin
   -- Staff end a stop in the pause; a site that was never live may also be `new` again.
   if was_status = 'stopped' and new.status = 'new' and was_live is not null then
     raise exception using errcode = '42501', message = 'SITE_PERSON_ONLY';
+  end if;
+  if was_live is not null and new.live_approval_id is null then
+    raise exception using errcode = '42501', message = 'SITE_ROW_FIXED';
   end if;
 
   -- The live pointer is asked about again whenever the site becomes live, so that a version
@@ -121,5 +128,38 @@ begin
     raise exception using errcode = '42501', message = 'SITE_PERSON_ONLY';
   end if;
   return new;
+end
+$fn$;
+
+create or replace function tenant_fn.site_versions_guard() returns trigger
+language plpgsql
+security invoker
+set search_path = pg_catalog, pg_temp
+as $fn$
+begin
+  if current_user = 'erp_migrator' then
+    if tg_op = 'DELETE' then
+      return old;
+    end if;
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    raise exception using errcode = '42501', message = 'SITE_ROW_FIXED';
+  end if;
+  -- The version's row is locked by this deletion. An approval or a flag that is being written holds
+  -- it too (`for key share`, 4504 and 4508), and so does a private link that is being made
+  -- (packages/server/src/sites/preview.ts), so this waited for it and sees it now; one that comes
+  -- later finds the row taken and is refused. The links are only read: no lock is added.
+  if current_setting('transaction_isolation') not in ('read committed', 'read uncommitted')
+     or exists (select from tenant.site_approvals a
+                 where a.tenant_id = old.tenant_id and a.version_id = old.id)
+     or exists (select from tenant.site_flags f
+                 where f.tenant_id = old.tenant_id and f.version_id = old.id)
+     or exists (select from tenant.site_previews p
+                 where p.tenant_id = old.tenant_id and p.version_id = old.id
+                   and p.expires_at > now()) then
+    raise exception using errcode = '42501', message = 'SITE_ROW_FIXED';
+  end if;
+  return old;
 end
 $fn$;
