@@ -22,8 +22,16 @@ interface Open {
   end: () => void;
 }
 
-/** A connection of `role` to `target` that is opened on the first run and kept while in use. */
-export function heldConn(role: DbRole, target: DbTarget, idleMs = 1000): HeldConn {
+/**
+ * A connection of `role` to `target` that is opened on the first run and kept while in use. `env` is
+ * asked when it is opened: another environment than the process's own.
+ */
+export function heldConn(
+  role: DbRole,
+  target: DbTarget,
+  idleMs = 1000,
+  env?: () => NodeJS.ProcessEnv,
+): HeldConn {
   let open: Open | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let turn: Promise<unknown> = Promise.resolve();
@@ -34,10 +42,15 @@ export function heldConn(role: DbRole, target: DbTarget, idleMs = 1000): HeldCon
       end = resolve;
     });
     const conn = new Promise<SqlRunner>((resolve, reject) => {
-      withConn(role, target, async (c) => {
-        resolve(c);
-        await ended;
-      }).catch(reject);
+      withConn(
+        role,
+        target,
+        async (c) => {
+          resolve(c);
+          await ended;
+        },
+        env?.(),
+      ).catch(reject);
     });
     return { conn, end };
   };

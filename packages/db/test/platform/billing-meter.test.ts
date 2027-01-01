@@ -8,7 +8,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MeterDue, SqlRunner } from '../../src/contract.ts';
 import { PlatformApiError, platformApi } from '../../src/index.ts';
-import { closeConnections, newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { closeConnections, unsafeDbEnv, newTenantId as uuid, withConn } from '../../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS } from '../dated/scratch.ts';
 import { feedCopies } from '../feed-copy.ts';
 import { heldConn } from '../held-conn.ts';
@@ -20,7 +20,11 @@ vi.hoisted(() => vi.resetModules());
 // over 2 s the server writes twice a second into its own log what each session of this database does or waits
 // for; GitHub prints that log at the end of the job. To be removed with the finding.
 vi.setConfig({ testTimeout: 30_000 });
-const watcher = heldConn('migrator', 'platform', 60_000);
+// As the superuser: another role sees of autovacuum no more than that it is there.
+const watcher = heldConn('client', 'platform', 60_000, () => ({
+  ...process.env,
+  ...unsafeDbEnv('superuser'),
+}));
 const NOTE = `do $note$ declare s record; begin
   for s in select * from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() loop
     raise log 'billing-meter stands still: pid % (%), %, waits for % %, statement since %: %', s.pid, s.backend_type,
