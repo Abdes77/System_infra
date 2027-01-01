@@ -414,6 +414,9 @@ describe('a view', () => {
   });
 
   it('operations answer that there are none, and so do settings without the right', async () => {
+    // The client has them, so it is the right that is missing: nothing is asked.
+    const get = vi.fn(async () => ({ module: 'people', hash: 'h', settings: [], issues: [] }));
+    const api = apiOf({ settings: { module: { get } } as unknown as RuntimeApi['settings'] });
     const settings: string[] = [];
     function Settings() {
       settings.push(useModuleSettings('people').status);
@@ -426,12 +429,18 @@ describe('a view', () => {
           <Settings />
         </Suspense>
       </>,
+      api,
     );
     expect(modules().operation('people.remove')).toBeNull();
     expect(await modules().run('people.remove', {})).toEqual({ status: 'unavailable' });
     await vi.waitFor(() => expect(settings.at(-1)).toBe('unavailable'));
     expect(modules().settingsHref('people')).toBeNull();
+    expect(get).not.toHaveBeenCalled();
     expect(server.count()).toBe(1);
+    signedIn = me({ features: ['core', 'settings.module'], grants: { customize: true } });
+    await rereadMe();
+    await vi.waitFor(() => expect(settings.at(-1)).toBe('ready'));
+    expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('has the row of the contract', () => {

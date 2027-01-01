@@ -24,3 +24,30 @@ Two lines were added to docs/DECISIONS.md.
 - `apps/client` with `apps/workspace`: 3607 passed. `packages/runtime` with `packages/config`: 4954 passed. These are the two runs the builder could not finish.
 - `tblk4.sh static` green; `tblk4.sh shell` 343.47 kB (1.21 over main); `blocks-first ok`; `pnpm ai:catalogue` and `pnpm i18n:test-language` change nothing.
 - Not run: the browser suites (`test:e2e`, `test:a11y`) and the whole run, which follows this review.
+
+## Join with main (b5cbac3672), independent review
+
+Judged: the joins 8669bb4136 (main a41261b5da: TBLK2, TUI02) and 64c581ed58 (bundle 5, no conflict and no hand-made change), by a reviewer who wrote neither. Lock file, generated catalogues and `autobuild/` left out. **No fault in the joined code; no product code was changed.** One test proved less than its name said and is repaired; three gaps are closed with tests.
+
+### Findings
+
+1. **Low, repaired: "so do settings without the right" proved nothing about the right** (`views.test.tsx`). Its client had no `settings` at all, which alone answers `unavailable`: with the question for the right taken out of `module-settings/access.ts` the case still passed. Its client now has them, nothing may be asked without the right, and with the right the module is read once. With the question taken out it now fails.
+2. **Low, closed: `holds` had no test of its own.** New `packages/runtime/test/modules/rights.test.ts`: lists, empty list, a grant that is off or no boolean, names every object has, `__proto__`, inherited grants, no feature, no grants.
+3. **Low, closed: main's rest between the two factors of a sign-in meets our rule for a lost answer** and no test did. It is right as it is: the read that compares waits for the end of the rest, goes out once and says "saved". New case in `settings.test.tsx`.
+4. **Low, closed: no test had a view and settings on one page over the one `modules`.** New case: each is read once, `modules` is new at most once for each of the two parts, then stays the same over a new `me` and a save.
+5. **Medium, open, for the track session (`autobuild/` was not mine to change):** the list `ACCESS` of `autobuild/steps/tblk4.sh` names neither `packages/runtime/src/data/modules.ts` nor `packages/runtime/src/data/modules/`. The shared rule `rights.ts` stands there now, so `judged` would let a later change of it pass without a new review.
+
+### Checked without a finding
+
+- `holds` against both old rules, 3780 combinations of features and grants. Two differences, both towards "no" and neither possible in the app: our old rule threw for a list of grants without `me.grants`; main's said yes to an entry without a feature where the workspace has a feature named ''. Retired entries and unknown names are kept out before it, by a map. It decides only what is shown and asked; the server's procedures decide.
+- `modules`: made once from the views, with `settings` and `settingsHref` over it. TBLK2's own-`call` guard holds for both. Writes under way are kept per person and survive a new `modules`; what was loaded is nobody's.
+- The tests changed in the join: each change is forced. The assertion dropped in `settings.test.tsx` was about a branch that is gone; the provider's case proves the same. `cost.test.tsx` kept the four pages, the texts, the requests and the declarations. `page-rest.test.ts` and `personal-lists.test.ts` only decide the new block, rightly. `settings.test.ts` still proves that no settings name a procedure.
+- `apps/client/src/api.ts`: both sides' events are there, in an order that changes neither; the preview clients share the window's, the offline queue has its own.
+- Nothing doubled or dead found in the joined files.
+
+### What ran, on the final tree
+
+- `packages/runtime/test/modules`, `packages/runtime/test/data`, `packages/module-registry`, `apps/client/test/api-settings.test.ts`, and the two changed tests of `packages/blocks`, two workers: 931 passed in 49 files.
+- `bash autobuild/steps/tblk4.sh static`: typecheck, lint and check green.
+
+Not verified: the browser suites, the builder's and the client's other tests, the first load (`shell`), and the whole run, which follows on GitHub.

@@ -15,6 +15,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MODULE_PATTERN } from '../../../settings-registry/src/names.ts';
 import { ME_KEY, moduleSettingsKey } from '../../src/data/keys.ts';
+import { beginRest, endRest } from '../../src/data/live/resting.ts';
 import { MODULE_NAME, REGISTRY_RIGHTS } from '../../src/data/module-settings/catalogue.ts';
 import { withModuleSettings } from '../../src/data/module-settings.ts';
 import { persistQueries } from '../../src/device/persist.ts';
@@ -47,7 +48,14 @@ vi.mock('../../../module-registry/src/catalogue.json', () => {
   const at = { href: '/settings/names', labelKey: 'desk:by_name' };
   return {
     default: [
-      { name: 'desk.rows', kind: 'rows', labelKey: 'desk:rows', procedure: 'desk.rows' },
+      {
+        name: 'desk.rows',
+        kind: 'rows',
+        labelKey: 'desk:rows',
+        procedure: 'desk.rows',
+        feature: 'desk.core',
+        columns: {},
+      },
       entry('shell', { settings: [{ key: 'motto', labelKey: 'desk:motto', elsewhere: at }] }),
       entry('personal', { page: '/settings/personal' }),
       bound('desk', ['customize', 'desk.manage'], {
@@ -236,6 +244,9 @@ const serverReset = async ({ key, expectedVersion }: ResetInput) => {
 type DeskInput = { entity?: string; expectedVersion: number; rules: Doc };
 const serverCall = async (procedure: string, input: unknown): Promise<unknown> => {
   if (procedure === 'desk.get') return structuredClone(desk);
+  if (procedure === 'desk.rows') {
+    return { rows: [{ id: 'a', values: {} }], nextCursor: null, hidden: [] };
+  }
   if (procedure === 'mode.get' || procedure === 'closed.get') return { mode };
   if (procedure === 'mode.set') {
     mode = (input as { mode: string }).mode;
@@ -387,6 +398,8 @@ beforeEach(() => {
   client = createRuntimeQueryClient({ poll: false });
 });
 afterEach(async () => {
+  // Also after a case that failed inside a rest.
+  await endRest(async () => true);
   await act(async () => root.unmount());
   host.remove();
 });
@@ -1046,6 +1059,30 @@ describe('a write to the registry', () => {
     expect(now().values).toMatchObject({ greeting: 'Welcome', count: '8' });
   });
 
+  it('a lost answer between the two factors of a sign-in is compared once, after them', async () => {
+    await open();
+    requests = [];
+    set.mockImplementationOnce(async (input) => {
+      await serverSet(input);
+      beginRest();
+      throw lost();
+    });
+    const ended: unknown[] = [];
+    await act(async () => {
+      void now()
+        .saveOne?.('greeting', 'Welcome', { version: null })
+        .then((outcome) => ended.push(outcome));
+    });
+    await settle();
+    expect(ended).toEqual([]);
+    expect(requests).toEqual(['settings.module.set']);
+    await act(async () => endRest(async () => true));
+    await settle();
+    expect(ended).toEqual([SAVED]);
+    expect(now().values.greeting).toBe('Welcome');
+    expect(requests).toEqual(['settings.module.set', 'settings.module.get']);
+  });
+
   it('a lost answer is compared also after the clock of the device was set back', async () => {
     await open();
     set.mockImplementationOnce(async (input) => {
@@ -1617,5 +1654,53 @@ describe('the catalogue', () => {
     await show();
     expect(seen).toHaveLength(2);
     expect(requests).toEqual([]);
+  });
+
+  it('a page with a view and settings reads each once, and `modules` then stays the same', async () => {
+    vi.resetModules();
+    const fresh = await import('../../src/index.ts');
+    const blocks = await import('@erp/blocks');
+    const seen: unknown[] = [];
+    let rowsNow: string | undefined;
+    let deskNow: SettingsAccess | undefined;
+    function Look() {
+      const { modules } = blocks.useBlockRuntime('Look');
+      if (seen.at(-1) !== modules) seen.push(modules);
+      return null;
+    }
+    function View() {
+      rowsNow = blocks.useModuleRows({ view: 'desk.rows' }).status;
+      return null;
+    }
+    function Desk() {
+      deskNow = blocks.useModuleSettings('desk') as SettingsAccess;
+      return null;
+    }
+    const other = fresh.createRuntimeQueryClient({ poll: false });
+    await act(async () =>
+      root.render(
+        <fresh.RuntimeDataProvider api={api} queryClient={other}>
+          <Look />
+          <View />
+          <Suspense>
+            <Desk />
+          </Suspense>
+        </fresh.RuntimeDataProvider>,
+      ),
+    );
+    await vi.waitFor(async () => {
+      await settle();
+      expect([rowsNow, deskNow?.status]).toEqual(['success', 'ready']);
+    });
+    // New once for the views and once for the settings, whichever came first.
+    const made = seen.length;
+    expect(made).toBeLessThanOrEqual(3);
+    expect([...requests].sort()).toEqual(['desk.get', 'desk.rows']);
+    await act(async () => other.invalidateQueries({ queryKey: ME_KEY }));
+    await settle();
+    expect(seen).toHaveLength(made);
+    expect(await done(() => deskNow?.saveAll?.({ zone: 'CET' }))).toEqual(SAVED);
+    expect(deskNow?.values.zone).toBe('CET');
+    expect(seen).toHaveLength(made);
   });
 });
