@@ -90,11 +90,7 @@ export function SiteActions({
     ...common,
     field: 'wish',
     send: (_about, wish) => api.staff.sites.build({ ...name, ...(wish === '' ? {} : { wish }) }),
-    done: () => {
-      // A list that was being read for the first time was held up for this answer.
-      void client.invalidateQueries({ queryKey: listKey });
-      return t('sites.act.build.done');
-    },
+    done: () => t('sites.act.build.done'),
     refused: refusedOf('build'),
   });
   const main = useQuestion<{ on: boolean }, StaffSiteDetail>({
@@ -132,12 +128,9 @@ export function SiteActions({
   const lookRefused = refusalOf(look.error);
 
   // The main domain: which company may have it, and whether this website has it.
+  const owner = useQuery({ ...overridesQuery(site.tenantId), enabled: mayMain && mayTenants });
   const domain = mainDomainOf(window.location.hostname);
-  const owner = useQuery({
-    ...overridesQuery(site.tenantId),
-    enabled: mayMain && mayTenants && domain !== null,
-  });
-  const names = domain === null ? [] : [domain, `www.${domain}`];
+  const names = [domain, `www.${domain}`];
   const held = names.filter((one) => site.addresses.some((address) => address.hostname === one));
   /** Null: it cannot be read with this role, or could not be read; the server still decides. */
   const owns = owner.data
@@ -206,11 +199,6 @@ export function SiteActions({
       {mayManage ? null : (
         <p className="m-0 text-sm text-muted-foreground">{t('sites.one.mayNotStop')}</p>
       )}
-      {mayMain && domain === null ? (
-        <p data-slot="main-no-name" className="m-0 text-sm text-muted-foreground">
-          {t('sites.act.mainOn.noName')}
-        </p>
-      ) : null}
       {mayMain && owns === false && !mayTake ? (
         <p data-slot="main-not-here" className="m-0 text-sm text-muted-foreground">
           {t('sites.act.mainOn.notHere')}
@@ -316,11 +304,9 @@ export function SiteActions({
               ])
             : t('sites.look.failed')
         }
-        onClear={(shown) => {
-          // A drawer that fades out still takes a press: the question would stand over the next one.
-          if (!looked.open) return;
-          clear.ask({ versionId: shown.versionId, flagId: shown.flagId, number: shown.number });
-        }}
+        onClear={(shown) =>
+          clear.ask({ versionId: shown.versionId, flagId: shown.flagId, number: shown.number })
+        }
       >
         <Ask
           state={clear.state}

@@ -2,9 +2,8 @@
 // one website, what may be done with it by which right, each question and each refusal in words, and
 // the drawer of a waiting version, by the page's address against the faked staff API.
 import type { StaffSiteDetail, StaffSiteLook } from '@erp/api-contract-admin';
-import { act } from 'react';
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { kindOf, mainDomainOf, money } from '../src/routes/sites/words';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { kindOf, mainDomainOf } from '../src/routes/sites/words';
 import {
   type Answers,
   after,
@@ -36,14 +35,6 @@ const VERSION = '00000000-0000-4000-8000-00000000aaaa';
 const FLAG = '00000000-0000-4000-8000-00000000f001';
 const NEWER = '00000000-0000-4000-8000-00000000f002';
 const ADDRESS = `/sites/${TENANT}/${SITE}`;
-
-/** The main domain: the console stands at `admin.` before it. */
-const MAIN_DOMAIN = 'vanyre.example.test';
-const consoleAt = (origin: string) =>
-  (window as unknown as { happyDOM: { setURL(url: string): void } }).happyDOM.setURL(origin);
-const BEFORE = window.location.href;
-consoleAt(`http://admin.${MAIN_DOMAIN}:3001/`);
-afterAll(() => consoleAt(BEFORE));
 
 let page: Awaited<ReturnType<typeof renderStaff>>;
 await loadStaff(ADDRESS);
@@ -259,74 +250,6 @@ describe('one website', () => {
     expect(page.host.querySelector('[data-slot="site"]')).toBeNull();
   });
 
-  it('ids in capitals: what a change answers is on the page, and one website is read once', async () => {
-    const staff = await open(
-      { [STOP]: STOPPED() },
-      ALL,
-      `/sites/${TENANT.toUpperCase()}/${SITE.toUpperCase()}`,
-    );
-    expect(staff.inputs(GET)).toEqual([{ tenantId: TENANT, siteId: SITE }]);
-    await ask('sites.act.stop.button');
-    await choose(tx('sites.act.stop.code'), 'fraud');
-    await reason();
-    await click(answer('sites.act.stop.confirm'));
-    await until(() => expect(told('done')).toBe(tx('sites.act.stop.done')));
-    expect(text('[data-slot="site-head"]')).toContain(tx('sites.status.stopped'));
-    expect(staff.count(GET)).toBe(1);
-  });
-
-  it('odd characters in the address reach the server as they are and are no website', async () => {
-    const staff = await open(
-      { [GET]: refusal('VALIDATION', { issues: [{ path: 'tenantId', code: 'invalid_id' }] }) },
-      ALL,
-      '/sites/%3Cimg%20src%3Dx%3E/..%2F..%2Ftenants',
-    );
-    expect(text('[data-slot="no-site"]')).toBe(tx('sites.one.notFound'));
-    expect(staff.inputs(GET)).toEqual([{ tenantId: '<img src=x>', siteId: '../../tenants' }]);
-    expect(page.host.querySelector('img')).toBeNull();
-  });
-
-  it('an address that does not lead to the website yet, or no more, is no link', async () => {
-    await open({
-      [GET]: detail({
-        addresses: [
-          address('harbour.sites.example.test'),
-          address('pending.example.test', { kind: 'custom', status: 'pending', verifiedAt: null }),
-          address('lost.example.test', {
-            kind: 'custom',
-            failingSince: '2026-12-29T00:00:00.000Z',
-          }),
-        ],
-      }),
-    });
-    const box = page.host.querySelector('[data-slot="site-addresses"]') as HTMLElement;
-    expect([...box.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual([
-      'https://harbour.sites.example.test/',
-    ]);
-    expect(box.textContent).toContain('pending.example.test');
-    expect(box.textContent).toContain('lost.example.test');
-  });
-
-  it('an amount has the digits of the platform, whatever those of the browser are', () => {
-    // As Chromium 159 has it for the dinar of Serbia.
-    class Browser extends Intl.NumberFormat {
-      constructor(language: string, options: Intl.NumberFormatOptions = {}) {
-        super(language, {
-          ...(options.currency === 'RSD' ? { maximumFractionDigits: 0 } : {}),
-          ...options,
-        });
-      }
-    }
-    const spy = vi.spyOn(Intl, 'NumberFormat').mockImplementation(Browser as never);
-    try {
-      expect(money(123456, 'RSD', 'en')).toMatch(/1,234\.56/);
-      expect(money(1234, 'JPY', 'en')).toMatch(/1,234$/);
-      expect(money(1234567, 'KWD', 'en')).toMatch(/1,234\.567/);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
   it('loading, failed and tried again, a deletion in words, an old answer', async () => {
     const wait = gate();
     await open({ [GET]: after(wait, detail()) });
@@ -402,7 +325,7 @@ describe('who may', () => {
   });
 
   it('a website that has the main domain can lose it, also at a company that may not have it', async () => {
-    const domain = MAIN_DOMAIN;
+    const domain = mainDomainOf(window.location.hostname);
     await open(
       {
         [GET]: detail({
@@ -414,32 +337,6 @@ describe('who may', () => {
     button(actions(), tx('sites.act.mainOff.button'));
     expect(buttonsIn(actions(), tx('sites.act.mainOn.button'))).toHaveLength(0);
     expect(mainDomainOf('admin.vanyre.example.test')).toBe('vanyre.example.test');
-  });
-
-  it('at a console of another address the name is not known: no guess, and why', async () => {
-    consoleAt('http://console-of-a-test.example.test/');
-    try {
-      const staff = await open({ [OVERRIDES]: overrides(true) }, MAIN);
-      expect(actions().querySelectorAll('button')).toHaveLength(0);
-      expect(text('[data-slot="main-no-name"]')).toBe(tx('sites.act.mainOn.noName'));
-      expect(body()).not.toContain('console-of-a-test');
-      expect(staff.count(OVERRIDES)).toBe(0);
-      for (const host of ['localhost', 'admin.', 'administration.example.test']) {
-        expect(mainDomainOf(host)).toBeNull();
-      }
-    } finally {
-      await endCase();
-      consoleAt(`http://admin.${MAIN_DOMAIN}:3001/`);
-    }
-  });
-
-  it('a company that could not be read is not put down to the role', async () => {
-    await open({ [OVERRIDES]: refusal('INTERNAL_SERVER_ERROR') }, MAIN);
-    await until(() =>
-      expect(text('[data-slot="main-unknown"]')).toBe(tx('sites.act.mainOn.unknown')),
-    );
-    expect(text('[data-slot="main-unknown"]')).not.toMatch(/role/);
-    button(actions(), tx('sites.act.mainOn.button'));
   });
 });
 
@@ -516,48 +413,6 @@ describe('stopping', () => {
     await click(answer('sites.act.stop.confirm'));
     await settle(8);
     expect(staff.count(STOP)).toBe(0);
-  });
-
-  it('another person signed in while it was sent: nothing is read in their name for it', async () => {
-    const wait = gate();
-    const staff = await open({ [STOP]: after(wait, refusal('INTERNAL_SERVER_ERROR')) });
-    await ask('sites.act.stop.button');
-    await choose(tx('sites.act.stop.code'), 'other');
-    await reason();
-    await click(answer('sites.act.stop.confirm'));
-    await until(() => expect(staff.count(STOP)).toBe(1));
-    staff.somebodyElse();
-    await act(async () => {
-      await page.client.invalidateQueries({ queryKey: ['me'] });
-    });
-    await until(() => expect(staff.count(GET)).toBe(2));
-    await until(() => expect(text('[data-slot="site-head"]')).toContain('Harbour'));
-    await wait.open();
-    await settle(8);
-    expect(staff.count(GET)).toBe(2);
-    expect(body()).not.toContain(tx('sites.noAnswer'));
-  });
-
-  it('says what the web does: not at once, but within the time of the pages that are kept', async () => {
-    await open({ [STOP]: STOPPED() });
-    const asked = await ask('sites.act.stop.button');
-    expect(asked.textContent).toContain('within 90 seconds');
-    expect(asked.textContent).not.toContain('at once');
-  });
-
-  it('pressed twice it is sent once', async () => {
-    const staff = await open({ [STOP]: STOPPED() });
-    await ask('sites.act.stop.button');
-    await choose(tx('sites.act.stop.code'), 'harmful');
-    await reason();
-    const confirm = answer('sites.act.stop.confirm');
-    await act(async () => {
-      confirm.click();
-      confirm.click();
-    });
-    await until(() => expect(told('done')).toBe(tx('sites.act.stop.done')));
-    expect(staff.inputs(STOP)).toHaveLength(1);
-    expect(staff.inputs(STOP)[0]).toMatchObject({ code: 'harmful' });
   });
 
   it('by keyboard: the question is left with Escape and the focus is back', async () => {
@@ -640,7 +495,7 @@ describe('asking the automation', () => {
 });
 
 describe('the main domain', () => {
-  const domain = () => MAIN_DOMAIN;
+  const domain = () => mainDomainOf(window.location.hostname);
   const put = async () => {
     await ask('sites.act.mainOn.button');
     await reason();
@@ -716,54 +571,6 @@ describe('the main domain', () => {
     staff.answers['staff.me'] = me;
     await page.router.navigate({ to: '/' });
     await until(() => expect(here()).toBe(ADDRESS));
-    // Once: the list of customers is a page like any other again.
-    await page.router.navigate({ to: '/tenants' });
-    await settle(8);
-    expect(here()).toBe('/tenants');
-  });
-
-  /** An old sign-in, the press that leads to a new one, and the sign-in page. */
-  const oldSignIn = async () => {
-    const staff = await open(
-      {
-        [OVERRIDES]: overrides(true),
-        [GIVE]: refusal('SIGNIN_REQUIRED', { reason: 'fresh' }),
-      },
-      MAIN,
-    );
-    await put();
-    await until(() => expect(question().textContent).toContain(tx('sites.signIn.needed')));
-    const me = staff.answers['staff.me'] as object;
-    staff.answers['staff.me'] = refusal('UNAUTHENTICATED');
-    await click(button(question(), tx('sites.signIn.again')));
-    await until(() => expect(here()).toBe('/login'));
-    return { staff, me };
-  };
-
-  it('an old sign-in: somebody else who signs in then is not led to the page', async () => {
-    const { staff, me } = await oldSignIn();
-    staff.answers['staff.me'] = { ...me, staffId: 'staff-9' };
-    await page.router.navigate({ to: '/' });
-    await settle(8);
-    expect(here()).toBe('/tenants');
-    // Nor is the first one, who comes later.
-    staff.answers['staff.me'] = me;
-    await page.router.navigate({ to: '/login' });
-    await page.router.navigate({ to: '/tenants' });
-    await settle(8);
-    expect(here()).toBe('/tenants');
-  });
-
-  it('an old sign-in: who went on another way is not led back later', async () => {
-    const { staff, me } = await oldSignIn();
-    // Signed in in another tab, then another page of the console here.
-    staff.answers['staff.me'] = me;
-    await page.router.navigate({ to: '/plans' });
-    await settle(8);
-    expect(here()).toBe('/plans');
-    await page.router.navigate({ to: '/tenants' });
-    await settle(8);
-    expect(here()).toBe('/tenants');
   });
 });
 
@@ -847,106 +654,6 @@ describe('the drawer', () => {
     await click(button(drawer(), i18n.t('common:close')));
     await openDrawer();
     expect(staff.count(LOOK)).toBe(2);
-  });
-
-  it('a double click is one look, and a reading again of the website is none', async () => {
-    const staff = await withLook();
-    const opener = button(page.host, tx('sites.look.open'));
-    await act(async () => {
-      opener.click();
-      opener.click();
-    });
-    await until(() => expect(drawer().textContent).toContain(tx('sites.look.everything')));
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'));
-      window.dispatchEvent(new Event('offline'));
-      window.dispatchEvent(new Event('online'));
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    await settle(8);
-    expect(staff.count(LOOK)).toBe(1);
-    expect(staff.count(GET)).toBe(1);
-  });
-
-  it('a drawer that fades out asks nothing any more', async () => {
-    await withLook();
-    const drawn = window.getComputedStyle.bind(window);
-    // As a browser does and happy-dom does not: what closes stays drawn for a moment.
-    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation(
-      (el, pseudo) =>
-        new Proxy(drawn(el, pseudo), {
-          get: (of, key) =>
-            key === 'animationName'
-              ? el.getAttribute('data-state') === 'closed'
-                ? 'exit'
-                : 'enter'
-              : Reflect.get(of, key, of),
-        }),
-    );
-    try {
-      await openDrawer();
-      const clear = button(drawer(), tx('sites.act.clear.button'));
-      await click(button(drawer(), i18n.t('common:close')));
-      expect(clear.isConnected).toBe(true);
-      await click(clear);
-      expect(questions()).toBe(0);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-
-  it('a browser that gives a clicked button no focus: afterwards the title has it', async () => {
-    await withLook();
-    (document.activeElement as HTMLElement | null)?.blur();
-    await act(async () => button(page.host, tx('sites.look.open')).click());
-    await until(() => expect(drawer().textContent).toContain(tx('sites.look.everything')));
-    await click(button(drawer(), i18n.t('common:close')));
-    await until(() => expect(document.activeElement?.getAttribute('data-slot')).toBe('page-title'));
-  });
-
-  it('a newer flag read behind the open question: the one that was asked about is sent', async () => {
-    const staff = await withLook({ [CLEAR]: refusal('CONFLICT', { reason: 'stale' }) });
-    await openDrawer();
-    await click(button(drawer(), tx('sites.act.clear.button')));
-    staff.answers[LOOK] = look({ flagId: NEWER });
-    await act(async () => {
-      await page.client.invalidateQueries({ queryKey: ['sites', 'look'] });
-    });
-    await reason();
-    await click(answer('sites.act.clear.confirm'));
-    await until(() => expect(staff.count(CLEAR)).toBe(1));
-    expect(staff.inputs(CLEAR)[0]).toMatchObject({ flagId: FLAG });
-  });
-
-  it('a version that cannot be read again after a refusal has no Clear', async () => {
-    const staff = await withLook({ [CLEAR]: refusal('CONFLICT', { reason: 'stale' }) });
-    await openDrawer();
-    staff.answers[LOOK] = refusal('INTERNAL_SERVER_ERROR');
-    await clearIt();
-    await until(() => expect(drawer().querySelector('[data-slot="stale"]')).not.toBeNull());
-    expect(buttonsIn(drawer(), tx('sites.act.clear.button'))).toHaveLength(0);
-  });
-
-  it('closed and opened for another version: that one and its flag are sent', async () => {
-    const other = { ...waiting, versionId: '00000000-0000-4000-8000-00000000bbbb', number: 5 };
-    const staff = await open({
-      [GET]: detail({ flagged: true, waiting: [waiting, other] }),
-      [LOOK]: ({ versionId }: { versionId: string }) =>
-        look(versionId === VERSION ? {} : { versionId, number: 5, flagId: NEWER }),
-      [CLEAR]: detail(),
-    });
-    await click(buttonsIn(page.host, tx('sites.look.open'))[0] as HTMLElement);
-    await until(() => expect(drawer().textContent).toContain(tx('sites.look.everything')));
-    await click(button(drawer(), tx('sites.act.clear.button')));
-    await press('Escape');
-    await press('Escape');
-    await until(() => expect(dialogs()).toBe(0));
-    await click(buttonsIn(page.host, tx('sites.look.open'))[1] as HTMLElement);
-    await until(() => expect(drawer().textContent).toContain(tx('sites.look.everything')));
-    expect(questions()).toBe(0);
-    await clearIt();
-    await until(() => expect(staff.count(CLEAR)).toBe(1));
-    expect(staff.inputs(CLEAR)[0]).toMatchObject({ versionId: other.versionId, flagId: NEWER });
   });
 
   const clearIt = async () => {

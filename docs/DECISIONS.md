@@ -19519,5 +19519,3 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS12S10: an old sign-in signs staff out and, once the same person has signed in again in the same tab, leads back to the website's page; the sign-in page itself is not changed.
 - TWS12S10: the part "Reports" shows the open ones unless another state is chosen, and reports are worked off one by one.
 - TWS12S10: sites-list.test.tsx said that a row has no link of its own yet; the row now leads to the website's page and the case says so.
-- TWS12S10: (review) at a console whose host does not begin with `admin.` (test hosting, a preview) neither "Put on" nor "Take off the main domain" is offered and the page says why: the name of the domain is not known there, and a question that names another domain than the one the server gives would be false.
-- TWS12S10: (review) an address that is not connected yet, or whose DNS entry is wrong, is no link on the page of a website: it does not lead to that website.

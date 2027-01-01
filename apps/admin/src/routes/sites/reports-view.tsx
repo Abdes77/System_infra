@@ -4,7 +4,7 @@
 import type { StaffSiteReport } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import { Badge, Button } from '@erp/ui';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { LoadMore, useKeepFocus } from '../../views/care/keep-focus';
 import { Field, PageState } from '../../views/page-parts';
 import { CARD, type Read, Stale, Told, type ToldMessage } from '../catalogue/parts';
@@ -36,23 +36,6 @@ export function SiteReportsView(props: SiteReportsViewProps) {
   const rows = useRef<HTMLUListElement>(null);
   const keepFocus = useKeepFocus();
   const count = list.data?.length;
-  /** The report the question is about. Its button goes with the change: the card takes the focus. */
-  const asked = useRef<string | null>(null);
-  const done = !question.open && props.told?.tone === 'done';
-  useEffect(() => {
-    if (!done) return;
-    const card = [...(rows.current?.children ?? [])].find(
-      (one) => (one as HTMLElement).dataset.report === asked.current,
-    );
-    (card as HTMLElement | undefined)?.focus();
-  }, [done]);
-  const onClose = props.onClose;
-  const ask = onClose
-    ? (id: string) => {
-        asked.current = id;
-        onClose(id);
-      }
-    : null;
   return (
     <section
       {...keepFocus}
@@ -82,7 +65,7 @@ export function SiteReportsView(props: SiteReportsViewProps) {
           )}
         </Field>
       </div>
-      {onClose === null ? (
+      {props.onClose === null ? (
         <p className="m-0 text-sm text-muted-foreground">{t('sites.reports.readOnly')}</p>
       ) : null}
       <p role="status" data-slot="reports-found" className="sr-only">
@@ -110,7 +93,7 @@ export function SiteReportsView(props: SiteReportsViewProps) {
                 <Report
                   key={report.id}
                   report={report}
-                  onClose={ask}
+                  onClose={props.onClose}
                   onNavigate={props.onNavigate}
                 />
               ))}

@@ -134,7 +134,7 @@ export function useQuestion<About, Result>({
       close();
       tell({ tone: 'done', text: done(result, about) });
     },
-    onError: (error, { about }, isMine) => {
+    onError: (error, { about }) => {
       if (errorCode(error) === 'SIGNIN_REQUIRED') {
         setSignIn(true);
         setProblem(t('sites.signIn.needed'));
@@ -151,8 +151,6 @@ export function useQuestion<About, Result>({
         setProblem(t(`pageParts.issue.${answer.code}`));
         return;
       }
-      // Somebody else is signed in by now: nothing is read in their name, for it stands in a log.
-      if (isMine?.() === false) return;
       readAgain();
       close();
       tell({ tone: 'warning', text: answer ? refused(answer.code, about) : noAnswer });

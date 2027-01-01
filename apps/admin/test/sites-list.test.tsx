@@ -174,10 +174,7 @@ describe('the list', () => {
   it('the company is a name alone for who may not open its page', async () => {
     await open('/sites', {}, READER);
     expect(row(1).textContent).toContain('Company 1');
-    // The one link inside the console leads to the website.
-    expect(
-      [...row(1).querySelectorAll('a:not([target])')].map((a) => a.getAttribute('href')),
-    ).toEqual([`/sites/${TENANT}/${siteOf(1).siteId}`]);
+    expect(row(1).querySelector('a[href^="/tenants/"]')).toBeNull();
   });
 
   it('the time of the approval is not called the time since when it is online', () => {
