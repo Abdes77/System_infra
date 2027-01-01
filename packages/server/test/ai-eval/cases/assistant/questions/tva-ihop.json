@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-tva-ihop",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["Vad blir Iris 2 contract och Cedar 2 contract ihop?"],
+  "expect": {
+    "answerIncludes": ["{{amount.iris-2-cedar-2}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["list_records", "totals", "show_record", "show_table", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

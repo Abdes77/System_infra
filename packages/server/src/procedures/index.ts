@@ -53,6 +53,7 @@ import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { sharedScreens } from './screens-shared.ts';
 import { searchProcedures } from './search.ts';
+import { serveProcedures } from './served.ts';
 import { settings } from './settings.ts';
 import { shell } from './shell.ts';
 import { signin } from './signin.ts';
@@ -61,6 +62,7 @@ import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { views } from './views/index.ts';
 import { voice } from './voice.ts';
 import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
@@ -131,4 +133,7 @@ export const procedures = {
   workflows,
   workflowHooks,
   webhooks,
+  views,
 };
+
+serveProcedures(procedures);

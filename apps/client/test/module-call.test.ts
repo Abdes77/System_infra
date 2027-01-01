@@ -44,6 +44,8 @@ interface Sent {
   body: unknown;
 }
 const sent: Sent[] = [];
+/** The refusal the server answers every request with, while there is one. */
+let refusal: { code: string; data: object } | undefined;
 
 // Before the import: a link keeps the `fetch` it finds when it is made.
 vi.stubGlobal('__BUILD_ID__', 'build-7');
@@ -54,16 +56,21 @@ vi.stubGlobal('fetch', async (request: Request) => {
     headers: request.headers,
     body: text === '' ? undefined : (JSON.parse(text) as { json: unknown }).json,
   });
-  return new Response(JSON.stringify({ json: { ok: true } }), {
+  const json = refusal
+    ? { defined: false, status: 403, message: refusal.code, ...refusal }
+    : { ok: true };
+  return new Response(JSON.stringify({ json }), {
+    status: refusal ? 403 : 200,
     headers: { 'content-type': 'application/json' },
   });
 });
 beforeEach(() => {
   sent.length = 0;
+  refusal = undefined;
 });
 afterAll(() => vi.unstubAllGlobals());
 
-const { api, previewApi, previewApiFor } = await import('../src/api.ts');
+const { api, onAppEvent, previewApi, previewApiFor, queueApi } = await import('../src/api.ts');
 const { moduleCall } = await import('../src/module-call.ts');
 
 /** Names that no catalogue of this app may turn into a request. */
@@ -168,6 +175,30 @@ describe('the clients that have it', () => {
     await previewApi.records.list({ typeId: 't' });
     expect(sent.map(({ path }) => path)).toEqual(['/api/rpc/me/get', '/api/rpc/records/list']);
     expect(sent[1]?.headers.get('x-config-preview')).toBe('1');
+  });
+});
+
+describe('a call by name that is refused for the sign-in', () => {
+  it('opens the window to sign in again as a call by its property does; the offline queue has no `call` and opens nothing', async () => {
+    const heard: unknown[] = [];
+    const stop = onAppEvent('signin-again', (detail) => heard.push(detail));
+    refusal = { code: 'SIGNIN_REQUIRED', data: { reason: 'fresh' } };
+    try {
+      const failed = { code: 'SIGNIN_REQUIRED' };
+      await expect(api.call('members.remove', { userId: 'u2' })).rejects.toMatchObject(failed);
+      expect(heard).toEqual([{ reason: 'fresh' }]);
+      await expect(api.members.remove({ userId: 'u2' } as never)).rejects.toMatchObject(failed);
+      expect(heard).toEqual([{ reason: 'fresh' }, { reason: 'fresh' }]);
+      await expect(previewApi.call('members.remove', {})).rejects.toMatchObject(failed);
+      expect(heard).toHaveLength(3);
+
+      const queue = queueApi();
+      expect(Object.hasOwn(queue, 'call')).toBe(false);
+      await expect(queue.members.remove({ userId: 'u2' } as never)).rejects.toMatchObject(failed);
+      expect(heard).toHaveLength(3);
+    } finally {
+      stop();
+    }
   });
 });
 

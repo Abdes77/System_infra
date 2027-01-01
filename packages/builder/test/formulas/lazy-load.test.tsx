@@ -68,8 +68,10 @@ describe('LazyFormulaEditor without its chunk', () => {
     expect(button?.textContent).toBe('Try again');
     expect(button?.type).toBe('button');
     await click(button);
-    await wait();
-    expect(host.querySelector('textarea')?.value).toBe('amount * 2');
+    await vi.waitFor(async () => {
+      await wait();
+      expect(host.querySelector('textarea')?.value).toBe('amount * 2');
+    }, 4_000);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('input')?.value).toBe('typed by the person');
     expect(chunk.asked).toBe(2);
@@ -86,10 +88,14 @@ describe('LazyFormulaEditor without its chunk', () => {
     await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).not.toBeNull());
     for (let n = 0; n < 2; n++) {
       await click(host.querySelector('button'));
-      await wait();
-      expect(host.querySelector('[role="alert"]')?.textContent).toBe(
-        'The formula editor still could not be loaded. Copy what you typed in this form, then load the page again.',
-      );
+      // Asked again and answered: the text alone is there from the first time.
+      await vi.waitFor(async () => {
+        await wait();
+        expect(chunk.asked).toBe(n + 2);
+        expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+          'The formula editor still could not be loaded. Copy what you typed in this form, then load the page again.',
+        );
+      }, 4_000);
       expect(host.querySelector('input')?.value).toBe('typed by the person');
       expect(document.activeElement).toBe(host.querySelector('button'));
     }

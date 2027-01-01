@@ -17,10 +17,9 @@ defineRules('billing', {
     grounds: 'overflow',
   },
   preview: {
-    class: 'read',
-    about: 'Calculates what a change of plan or seats would cost, without changing anything.',
-    words: ['subscription', 'price', 'cost', 'quote'],
-    grounds: 'overflow',
+    class: 'never',
+    why: 'It sends the plan and the number of seats asked for to the payment provider.',
+    page: '/billing',
   },
   change: {
     class: 'never',
@@ -28,6 +27,16 @@ defineRules('billing', {
     page: '/billing',
   },
   checkout: {
+    class: 'never',
+    why: 'It is about paying for the subscription, which the user does on the billing page.',
+    page: '/billing',
+  },
+  cancel: {
+    class: 'never',
+    why: 'It ends the subscription, which the user does on the billing page.',
+    page: '/billing',
+  },
+  resume: {
     class: 'never',
     why: 'It is about paying for the subscription, which the user does on the billing page.',
     page: '/billing',

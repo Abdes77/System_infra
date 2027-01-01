@@ -478,6 +478,33 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       written_version: 1,
     },
   }),
+  // TIMPC (migration 4010): a proposal nobody settled, for a field the workspace lacks.
+  intake_setup: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      revision: newId(),
+      state: 'proposed',
+      wishes: {
+        language: 'en',
+        types: [{ key: 't', label: `Visit ${tenantId}`, pluralLabel: `Visits ${tenantId}` }],
+        fields: [],
+        options: [],
+      },
+      items: [
+        {
+          key: 't',
+          kind: 'type',
+          label: `Visit ${tenantId}`,
+          detail: '',
+          objectId: newId(),
+          choice: 'create',
+          notes: [],
+        },
+      ],
+      plan_version: 1,
+    },
+  }),
   import_schedules: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -1417,6 +1444,35 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       seq: 0,
       columns: ['tenant_id', 'id', 'type_id'],
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
+    },
+  }),
+  // What a test put into use (TAB3, migration 4322): by the AI, not undone. Neither app role may
+  // delete it: their delete cases answer 42501.
+  experiment_applies: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      test_id: newId(),
+      kind: 'test.kind',
+      subject: 'subject-1',
+      version: 'b',
+      before: { ref: 'old' },
+      after: { ref: 'new' },
+      by: 'ai',
+      reason: 'won',
+    },
+  }),
+  // A turn of the assistant (TAS1, migration 4610), just begun: no call works on it yet.
+  assistant_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      state: 'working',
+      text: 'Which deals close this week?',
+      access_digest: 'a'.repeat(64),
+      created_at: '2029-12-31T00:00:00Z',
+      expires_at: '2030-01-01T00:00:00Z',
     },
   }),
   // A file given to the assistant (TAS9, migration 4630), not read yet.

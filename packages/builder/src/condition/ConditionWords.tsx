@@ -11,6 +11,8 @@ export interface ConditionWordsProps {
   names: ConditionNames;
   /** Words the caller adds behind a line. */
   mark?(line: Extract<WordsNode, { kind: 'line' }>): string | null;
+  /** The caller says itself whom the condition reaches every record for. */
+  noReachAll?: boolean | undefined;
 }
 
 /** Variables of the caller's own server, so the note knows which of them may be empty. */
@@ -95,7 +97,7 @@ export function ReachAll({
   );
 }
 
-export function ConditionWords({ node, names, mark }: ConditionWordsProps) {
+export function ConditionWords({ node, names, mark, noReachAll = false }: ConditionWordsProps) {
   const { t, i18n } = useTranslation('builder');
   const given = useContext(WordsVariables);
   const variables = given ?? roleVariables((key) => key);
@@ -104,7 +106,7 @@ export function ConditionWords({ node, names, mark }: ConditionWordsProps) {
   return (
     <div data-slot="condition-words" className="flex min-w-0 flex-col gap-2 text-sm break-words">
       <Node node={node} say={say} mark={mark} />
-      <ReachAll node={node} variables={variables} />
+      {noReachAll ? null : <ReachAll node={node} variables={variables} />}
     </div>
   );
 }

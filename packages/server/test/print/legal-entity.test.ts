@@ -274,9 +274,11 @@ describe('a print document', () => {
       const html = await htmlOf(admin, SHEET, { recordId: deal.id });
       expect(html).toContain('Unknown company');
       expect(html).not.toContain('Secret of another');
-      // The formula value that is no person and no company of the workspace stays the id.
-      expect(html).toContain(`For [${id}] only`);
-      pages.push(html.replaceAll(id, '<id>'));
+      // The formula value that is no person and no company of the workspace prints as the neutral
+      // words, never as the id.
+      expect(html).toContain('For [Not available] only');
+      expect(html).not.toContain(id);
+      pages.push(html);
     }
     expect(pages[0]).toBe(pages[1]);
   }, 60_000);

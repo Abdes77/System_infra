@@ -72,6 +72,17 @@ export async function tenantReportOf(db: TenantDb, testId: string, now: Date): P
   return storedReport(await db.read((tx) => figures(tx, db.tenantId, testId, now)));
 }
 
+/**
+ * `tenantReportOf` for whoever decides by it (tenant-verdict.ts): also with the split counts that no tick has kept yet,
+ * as `reportToDecide` on the platform. All is read in one `db.read`, which in a change is its own transaction.
+ */
+export function tenantReportToDecide(db: TenantDb, testId: string, now: Date): Promise<TestReport> {
+  return db.read(async (tx) => {
+    const stored = await figures(tx, db.tenantId, testId, now);
+    return storedReport(stored, await newCounts(tx, db.tenantId, stored));
+  });
+}
+
 /** `tenantReportOf` with the totals of the same reading, as staff read them. */
 export async function tenantReportAndFigures(
   db: TenantDb,

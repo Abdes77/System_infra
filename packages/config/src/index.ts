@@ -6,7 +6,7 @@
 // the patches of overrides and their merge (T04S14) are in `./merge`. The kind `workflow` (part 8,
 // T08CS01) is checked by `workflowObjectBodySchema`, the body schema of `@erp/workflow`; its formulas
 // and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
-// body needs `access.rules` (T12CS06) is in `./access-rules`. The kind `view` (part 9, T09BS01) is
+// body needs `access.rules` (T12CS06) and `access.tags` (TUI02S05) is in `./access-rules`. The kind `view` (part 9, T09BS01) is
 // checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names. The delegation
 // rule on publish and rollback (T12DS06) is `roleDelegationIssues` in `./delegation-check`. The kind
 // `data_source` (part 9, T09FS01) is checked by `dataSourceObjectBodySchema`; what its input and
@@ -14,9 +14,23 @@
 // role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
 // The role variables and the check of a role condition, for the browser code that may not import
-// `@erp/permissions` itself (the condition editor of the builder, TUI02).
-export { parseRoleCondition, ROLE_VARIABLES, type RoleVariable } from '@erp/permissions';
-export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
+// `@erp/permissions` itself (the condition editor of the builder, TUI02), and the expansion of tag
+// rules, which the role editor's words are compared with.
+// The staff app shows this limit and does not depend on `@erp/permissions`.
+export {
+  expandTagRules,
+  parseRoleCondition,
+  ROLE_VARIABLES,
+  ROLES_PER_USER_DEFAULT,
+  ROLES_PER_USER_KEY,
+  type RoleVariable,
+} from '@erp/permissions';
+export {
+  type AccessRuleUnits,
+  type AccessTagUnits,
+  accessRuleUnits,
+  accessTagUnits,
+} from './access-rules.ts';
 export * from './contract.ts';
 export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
 export {
@@ -94,6 +108,8 @@ export {
   portalRolesPerUserLimit,
   type RoleAudience,
 } from './portal.ts';
+// What a portal role is not shown of a stored calculation, for the words of the role editor.
+export { portalPolicy, type StoredRead, storedReads } from './portal-policy.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export {
   dataSourceKept,

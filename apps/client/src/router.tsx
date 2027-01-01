@@ -1,6 +1,6 @@
-// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
+// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/signed-in`, `/login/password`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/outputs`, `/settings`, `/settings/ai-replies`, `/settings/channels`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/knowledge`, `/settings/legal-entities`, `/settings/modules`, `/settings/modules/<module>`, `/settings/personal`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/usage`, `/settings/voice`, `/shared/<id>`, `/my/<id>`) and `/billing` (a chunk of its own; the only page a locked workspace opens, and open to every member). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/outputs`, `/settings`, `/settings/ai-replies`, `/settings/channels`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/knowledge`, `/settings/legal-entities`, `/settings/modules`, `/settings/modules/<module>`, `/settings/personal`, `/settings/scheduling`, `/settings/shared`, `/settings/sign-in`, `/settings/staff-access`, `/settings/usage`, `/settings/voice`, `/shared/<id>`, `/my/<id>`) and `/billing` (a chunk of its own; the only page a locked workspace opens, and open to every member). On `app.<domain>`: `/login`, `/login/password`, `/signup`, `/signup/done`, `/account` (the person's own ways of signing in and their sign-ins) and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
@@ -17,20 +17,27 @@ import {
 import {
   configQuery,
   errorCode,
+  keepWanted,
   meQuery,
   myTenantsQuery,
   needsSecondFactor,
   queryClient,
+  sessionSignal,
 } from './api';
 import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 import {
-  loginHref,
-  nextSearch,
+  accountSearch,
+  forgetLeft,
+  PASSWORD_PATH,
   SECOND_FACTOR_PATH,
-  secondFactorHref,
-  sharedNext,
+  safeNext,
+  secondFactorTo,
+  signinSearch,
+  takeLongNext,
+  wantedPath,
+  withKept,
 } from './next-path';
 import { isAway } from './offline-view';
 import { chunkPending, pageChunk } from './page-chunk';
@@ -40,7 +47,6 @@ import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { Home } from './views/home';
-import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
@@ -50,7 +56,7 @@ import {
   OrganisationPending,
   OrganisationRoute,
 } from './views/settings/org-pages';
-import { registry, TenantShell } from './views/shell';
+import { loadBlocks, registry, TenantShell } from './views/shell';
 import { askedOf } from './views/signup/asked';
 
 // The settings pages for members, the groups, the domain and navigation are their own chunks: the start
@@ -98,8 +104,13 @@ const read = <T, K extends QueryKey>(query: FetchQueryOptions<T, Error, T, K>): 
 /** Resolves to true when a session exists; false for "not signed in"; any other error is thrown. */
 async function hasSession(): Promise<boolean> {
   try {
-    if (isAppHost()) await queryClient.fetchQuery(myTenantsQuery());
-    else await read(meQuery());
+    if (isAppHost()) {
+      const { ownerQuery } = await sessionSignal();
+      // One after the other: when somebody else signs in between the two, their list stands under
+      // the name of the person before until the change is heard, never the other way round.
+      await queryClient.fetchQuery(ownerQuery());
+      await queryClient.fetchQuery(myTenantsQuery());
+    } else await read(meQuery());
     return true;
   } catch (error) {
     if (errorCode(error) === 'UNAUTHENTICATED') return false;
@@ -107,17 +118,43 @@ async function hasSession(): Promise<boolean> {
   }
 }
 
+/** The id of the person `me` names; undefined when it names nobody: their page stays shut then. */
+const personHere = (): string | undefined => cachedMe()?.user?.id;
+
 const rootRoute = createRootRoute({ component: Root });
+
+// The pages with the sign-in form are chunks of their own (this one and the invitation's, below):
+// whoever is signed in never needs them.
+const LoginPage = pageChunk(
+  () => import('./views/login'),
+  (m) => m.LoginPage,
+);
 
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
-  validateSearch: nextSearch,
-  beforeLoad: async ({ search }) => {
+  validateSearch: (search: Record<string, unknown>) => signinSearch(search),
+  beforeLoad: async ({ search, location }) => {
+    // The page is wanted whatever session there is; with `workspace` it asks whose that one is.
+    if (search.again || search.error || search.workspace) return;
     // Someone who is signed in has nothing to do here. A failure other than "not signed in"
     // (a user who is not a member, a locked workspace) leaves the page to sign in again.
-    if (await hasSession().catch(() => false)) throw redirect({ href: search.next ?? '/' });
+    if (await hasSession().catch(() => false)) {
+      forgetLeft();
+      const wanted = withKept(search, location.state, personHere());
+      throw redirect({ href: wantedPath(wanted) ?? '/' });
+    }
   },
+  loader: () => LoginPage.load(),
+  component: LoginPage,
+});
+
+// The last words in a tab that a workspace's page opened for a sign-in (`SignedInPage` of
+// login.tsx): the path is one a hand-off may lead to, which `/login` is not.
+const signedInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/signed-in',
+  loader: () => LoginPage.load(),
   component: LoginPage,
 });
 
@@ -130,9 +167,55 @@ const SecondFactorPage = pageChunk(
 const secondFactorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: SECOND_FACTOR_PATH,
-  validateSearch: nextSearch,
+  validateSearch: (search: Record<string, unknown>) => signinSearch(search, true),
   loader: () => SecondFactorPage.load(),
   component: SecondFactorPage,
+});
+
+// On both kinds of address; the page finds out itself whether a password can be set here.
+const PasswordPage = pageChunk(
+  () => import('./views/login-password'),
+  (m) => m.PasswordPage,
+);
+
+const passwordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: PASSWORD_PATH,
+  validateSearch: (search: Record<string, unknown>) => signinSearch(search),
+  loader: () => PasswordPage.load(),
+  component: PasswordPage,
+});
+
+const AccountPage = pageChunk(
+  () => import('./views/account'),
+  (m) => m.AccountPage,
+);
+
+// The person's own account, on the platform only. Outside the guard of the other pages: without a
+// session it keeps the wanted page in the address of the sign-in, not in the history entry.
+const accountRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/account',
+  validateSearch: accountSearch,
+  beforeLoad: async ({ location }) => {
+    if (!isAppHost()) return;
+    // Asked first and without `ownerQuery`, whose refusal would lead to `/login` without the path.
+    const { platformOwner } = await sessionSignal();
+    if ((await platformOwner()) !== null) {
+      const signedIn = await hasSession().catch((error) => {
+        if (!needsSecondFactor(error)) throw error;
+        throw redirect({ href: secondFactorTo(location.publicHref) });
+      });
+      if (signedIn) return;
+    }
+    // A wanted path that is too long for the address of the sign-in is left out.
+    const next = safeNext(location.publicHref) ?? '/account';
+    throw redirect({ href: `/login?next=${encodeURIComponent(next)}` });
+  },
+  loader: async () => {
+    if (isAppHost()) await AccountPage.load();
+  },
+  component: () => (isAppHost() ? <AccountPage /> : <NotFound />),
 });
 
 const authRoute = createRoute({
@@ -142,17 +225,20 @@ const authRoute = createRoute({
     const signedIn = await hasSession().catch((error) => {
       // A session that still needs its second factor gets it first, then the page asked for.
       if (!needsSecondFactor(error)) throw error;
-      throw redirect({ href: secondFactorHref(location.publicHref) });
+      throw redirect({ href: secondFactorTo(location.publicHref) });
     });
-    if (!signedIn) throw redirect({ href: loginHref(sharedNext(location.pathname)) });
+    if (!signedIn) throw redirect({ to: '/login', state: keepWanted(location) });
     if (!isAppHost()) {
+      // Back from a sign-in on the platform, whose link did not name the wanted path.
+      const long = takeLongNext(personHere());
+      if (long && location.pathname === '/') throw redirect({ href: long });
       // A locked workspace opens only the payment page, and needs no configuration for it.
       if ((await read(meQuery())).locked) {
         if (location.pathname !== '/billing') throw redirect({ to: '/billing' });
         return;
       }
-      // The configuration is needed by every page of a workspace.
-      await read(configQuery());
+      // The configuration and the blocks are needed by every page of a workspace.
+      await Promise.all([read(configQuery()), loadBlocks()]);
     }
   },
   component: () => (isAppHost() ? <Outlet /> : <TenantShell />),
@@ -173,13 +259,13 @@ const indexRoute = createRoute({
   // Without a page (or on the app host) it goes on to `Home`, whose effect stays the
   // fallback. No loop: only `/` goes anywhere. Every visit runs it again.
   gcTime: 0,
-  loader: () => {
+  loader: async () => {
+    if (isAppHost()) return TenantPicker.load();
     dropNavigation();
     const pageId = homePageId();
     if (pageId !== undefined) {
       throw redirect({ to: '/p/$pageId', params: { pageId }, replace: true });
     }
-    return isAppHost() ? TenantPicker.load() : undefined;
   },
   // While the picker's chunk loads; a workspace's `/` shows nothing (QDSN.8).
   pendingComponent: () => (isAppHost() ? <PickerPending /> : null),
@@ -460,7 +546,10 @@ export const router = createRouter({
   stringifySearch,
   routeTree: rootRoute.addChildren([
     loginRoute,
+    signedInRoute,
     secondFactorRoute,
+    passwordRoute,
+    accountRoute,
     acceptInvitationRoute,
     signupRoute,
     signupDoneRoute,

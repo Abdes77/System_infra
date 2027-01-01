@@ -28,6 +28,7 @@ export interface WantedField {
 /**
  * The options of a wish in their order (`order`, then position), with clean labels. A repeated key
  * is ignored, and options with equal labels are one. A list that went through once stays as it is.
+ * It is open while one of them is: an id that is also the name of another option is still no name.
  */
 export function wantedOptions(options: readonly (WishOption | WantedOption)[]): WantedOption[] {
   const seen = new Set<string>();
@@ -43,6 +44,7 @@ export function wantedOptions(options: readonly (WishOption | WantedOption)[]): 
     if (same) {
       same.keys.push(...keys);
       if (same.outcome === undefined && o.outcome !== undefined) same.outcome = o.outcome;
+      if (o.open) same.open = true;
     } else {
       byLabel.set(labelKey(label), { ...o, label, keys });
     }
@@ -120,15 +122,23 @@ function byLabelKey(existing: readonly FieldOption[]): Map<string, string> {
   return ids;
 }
 
+/**
+ * How many more options a field takes. One that stands in a column of a table takes none: the table may
+ * hold the values of the template alone, and then refuses every record with another one (records.md §2.2).
+ */
+export const roomIn = ({ column, options = [] }: Pick<FieldBody, 'column' | 'options'>): number =>
+  column === undefined ? OPTIONS_MAX - options.length : 0;
+
 /** The options of one field as `fitsField` counts them; a caller may count more ones in. */
 export interface OptionLabels {
-  count: number;
+  /** How many more the field takes; below 0 when it has more than a field may have. */
+  room: number;
   /** The `labelKey` of every label. */
   labels: Set<string>;
 }
 
-export function optionLabels(existing: readonly FieldOption[]): OptionLabels {
-  return { count: existing.length, labels: new Set(byLabelKey(existing).keys()) };
+export function optionLabels(field: Pick<FieldBody, 'column' | 'options'>): OptionLabels {
+  return { room: roomIn(field), labels: new Set(byLabelKey(field.options ?? []).keys()) };
 }
 
 /** The `labelKey` of wished options, kept: many fields of one name are each asked for room. */
@@ -144,11 +154,11 @@ function wishedKey(option: WantedOption): string {
 }
 
 /**
- * Whether a field with the options `have` can take the wished ones: it has them all, or there are at
- * most 200 together.
+ * Whether a field with the options `have` can take the wished ones: it has them all, or there is room
+ * for those it lacks.
  */
 export function hasRoom(wished: readonly WantedOption[], have: OptionLabels): boolean {
-  let room = OPTIONS_MAX - have.count;
+  let { room } = have;
   for (const o of wished) {
     if (!have.labels.has(wishedKey(o)) && --room < 0) return false;
   }
@@ -166,7 +176,7 @@ export function fitsField(wanted: WantedField, field: FieldBody, have?: OptionLa
       return field.targetTypeId === wanted.targetTypeId;
     case 'choice':
     case 'multiChoice':
-      return hasRoom(wanted.options, have ?? optionLabels(field.options ?? []));
+      return hasRoom(wanted.options, have ?? optionLabels(field));
     default:
       return true;
   }

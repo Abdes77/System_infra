@@ -163,6 +163,10 @@
 //        for (customer.subscription.deleted: "or when a subscription with `cancel_at_period_end: true`
 //        reaches the end of its billing period", docs.stripe.com/billing/subscriptions/cancel, read on
 //        30 December 2026). One that is not set to end, or is over, is refused.
+//   POST /mock/subscriptions/:id/last-day {seconds}   (`toLastDay(id, seconds)`) the time passes until
+//        its period ends in so many seconds: the whole period, and a `cancel_at` with it, move back by
+//        the same time (customer.subscription.updated). Nothing ends or is renewed by that, and what
+//        its invoices say stays. One that is over, or whose period ends sooner, is refused.
 //   POST /mock/sessions/:id/decline   (`decline(id)`) the first payment of a Checkout is declined
 //        and the customer leaves: an `incomplete` subscription with an open, attempted invoice
 //        (customer.subscription.created, invoice.payment_failed). Its invoice can still be paid
@@ -2277,6 +2281,28 @@ export async function startStripeMock(options = {}) {
     return sub;
   }
 
+  /** The time passes until the period of a subscription ends in `seconds`: it moves back whole. */
+  async function toLastDay(subId, seconds) {
+    const sub = subscriptionOf(subId);
+    if (!Number.isInteger(seconds) || seconds < 1) {
+      throw badRequest('seconds must be a whole number of 1 or more', 'seconds');
+    }
+    const passed = seatItem(sub).current_period_end - (now() + seconds);
+    if (ENDED_STATUSES.includes(sub.status) || passed < 0) {
+      throw badRequest(`The subscription '${subId}' has no such time left.`);
+    }
+    const previous = { items: clone(sub.items), cancel_at: sub.cancel_at };
+    for (const item of sub.items.data) {
+      item.current_period_start -= passed;
+      item.current_period_end -= passed;
+      const whole = wholeEnds.get(item.id);
+      if (whole !== undefined) wholeEnds.set(item.id, whole - passed);
+    }
+    if (sub.cancel_at !== null) sub.cancel_at -= passed;
+    await send('customer.subscription.updated', sub, previous);
+    return sub;
+  }
+
   /** The end a subscription is set to comes now, as when its last period runs out. */
   async function endPeriod(subId) {
     const sub = subscriptionOf(subId);
@@ -2696,7 +2722,7 @@ export async function startStripeMock(options = {}) {
       }
     }
     m = path.match(
-      /^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel|trial-end|period-end|expire)$/,
+      /^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel|trial-end|period-end|last-day|expire)$/,
     );
     if (m) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
@@ -2707,6 +2733,7 @@ export async function startStripeMock(options = {}) {
       if (m[2] === 'trial-end') return json(res, 200, await endTrial(m[1], input.outcome));
       if (m[2] === 'expire') return json(res, 200, await expireIncomplete(m[1]));
       if (m[2] === 'period-end') return json(res, 200, await endPeriod(m[1]));
+      if (m[2] === 'last-day') return json(res, 200, await toLastDay(m[1], input.seconds));
       return json(res, 200, await cancel(m[1]));
     }
     if (path === '/mock/prices') {
@@ -2870,6 +2897,7 @@ export async function startStripeMock(options = {}) {
     expireIncomplete,
     cancel,
     endPeriod,
+    toLastDay,
     endTrial,
     addPrice,
     invoicing,

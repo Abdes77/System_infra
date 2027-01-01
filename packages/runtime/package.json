@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@orpc/client": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "fake-indexeddb": "catalog:",
@@ -24,6 +25,7 @@
     "@erp/db": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/ui": "workspace:*",

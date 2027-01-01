@@ -306,8 +306,8 @@ export const trialsOffersEnd = impl.trials.offers.end.handler(
   },
 );
 
-/** A trial is extended to at most this long from now: 365 days. */
-const EXTEND_MAX_MS = 365 * 24 * 60 * 60 * 1000;
+/** A trial is extended to at most this long from now: 365 days. (`tenants.reopen` keeps to it too.) */
+export const EXTEND_MAX_MS = 365 * 24 * 60 * 60 * 1000;
 
 /**
  * `trials.extend`: sets the end of a card-less trial to `until` with the reason: no earlier than its present

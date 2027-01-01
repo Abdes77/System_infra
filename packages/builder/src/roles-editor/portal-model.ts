@@ -1,16 +1,10 @@
 // What a role for the customers of the portal reaches (design part 20, 2.9 to 2.11): how the rule of
-// an action reads as a choice, and the rule each choice writes. Pure. The rest of a role's rules
-// goes through `withType`, which keeps fields, tag rules, named actions and link rules as they are.
+// an action reads as a choice, and the rule each choice writes. Pure. Everything else of a role's
+// rules stays exactly as it is (`withRule` of `reach.ts`), refusals written out included.
 import type { LiveObject, LocalizedText, RoleBody } from '@erp/config';
 import type { Expr } from '@erp/records/expr';
-import {
-  OWN_RECORDS,
-  type RoleRules,
-  type RuleAction,
-  setActionWhen,
-  type TypeRule,
-  withType,
-} from './model.ts';
+import { OWN_RECORDS, type RoleRules, type RuleAction, type TypeRule } from './model.ts';
+import { withRule } from './reach.ts';
 
 /** The feature that lets a tenant have a customer portal, and roles for its people. */
 export const PORTAL_FEATURE = 'portal';
@@ -46,9 +40,15 @@ const plainLinks = (via: NonNullable<NonNullable<ActionRule>['via']>): boolean =
   via.every((entry) => same(Object.keys(entry), ['field'])) &&
   new Set(via.map((entry) => entry.field)).size === via.length;
 
+const RULE_MEMBERS: ReadonlySet<string> = new Set(['allow', 'when', 'via']);
+/** Whether a rule holds a member nothing here knows: what it means cannot be said. */
+export const holdsMore = (rule: ActionRule): boolean =>
+  Object.keys(rule ?? {}).some((member) => !RULE_MEMBERS.has(member));
+
 /** The choice a rule stands for; `condition` for whatever no other choice would write as it is. */
 export function reachOf(rule: ActionRule): Reach {
   if (rule?.allow !== true) return 'none';
+  if (holdsMore(rule)) return 'condition';
   if (rule.via !== undefined) {
     return rule.when === undefined && plainLinks(rule.via) ? 'linked' : 'condition';
   }
@@ -57,15 +57,19 @@ export function reachOf(rule: ActionRule): Reach {
   return same(rule.when, OWN_RECORDS) ? 'own' : 'condition';
 }
 
-/** The rule of one action replaced; `undefined` allows nothing. */
-function withRule(
+/**
+ * The rule of one action replaced; `undefined` allows nothing. A stored rule that allows nothing
+ * already (`allow: false`) then stays as it is.
+ */
+function withAction(
   rules: RoleRules,
   typeId: string,
   action: RuleAction,
   next: ActionRule,
 ): RoleRules {
-  const { [action]: _old, ...rest } = rules[typeId] ?? {};
-  return withType(rules, typeId, next ? { ...rest, [action]: next } : rest);
+  if (next !== undefined) return withRule(rules, typeId, action, { set: next });
+  const nothing = reachOf(rules[typeId]?.[action]) === 'none';
+  return nothing ? rules : withRule(rules, typeId, action, { remove: true });
 }
 
 /**
@@ -88,12 +92,12 @@ export function setReach(
     all: { allow: true },
     condition: undefined,
   };
-  return withRule(rules, typeId, action, written[reach]);
+  return withAction(rules, typeId, action, written[reach]);
 }
 
 /**
- * The rules with another condition for an action; the rule's links are kept. A rule left without a
- * condition and without links allows nothing: for customers it never falls open.
+ * The rules with another condition for an action; the links and every other member of a rule that
+ * allows something are kept. A rule left without a condition and without links allows nothing.
  */
 export function setReachWhen(
   rules: RoleRules,
@@ -101,10 +105,13 @@ export function setReachWhen(
   action: RuleAction,
   when: Expr | undefined,
 ): RoleRules {
-  const links = rules[typeId]?.[action]?.via;
-  return when === undefined && links === undefined
-    ? withRule(rules, typeId, action, undefined)
-    : setActionWhen(rules, typeId, action, when);
+  const stored = rules[typeId]?.[action];
+  const { when: _old, ...rest } = stored?.allow === true ? stored : { allow: true };
+  if (when === undefined && !('via' in rest && rest.via !== undefined)) {
+    return withAction(rules, typeId, action, undefined);
+  }
+  const next = when === undefined ? rest : { ...rest, when };
+  return withAction(rules, typeId, action, next as ActionRule);
 }
 
 /** A field a rule can be linked through, and the record type it leads to. */

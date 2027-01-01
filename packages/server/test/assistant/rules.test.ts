@@ -92,13 +92,58 @@ describe('the rows', () => {
     }
   });
 
-  it('repeat by command id exactly when the input takes one', () => {
+  it('repeat by command id exactly when the input takes one, or say why not', () => {
+    // `command` promises that the same command gives the first result, and that evidence of it is found.
+    // A row here breaks that promise and runs once at most: the stricter of the two.
+    const ONCE: Readonly<Record<string, string>> = {
+      'personal.pages.create':
+        'the page is the only memory of its command: the same one makes a second page after a removal',
+    };
     const inputs = new Map(contractToJson(contract).procedures.map((p) => [p.path, p.input]));
+    const once: string[] = [];
     for (const [path, rule] of rules) {
       if (rule.class !== 'write' && rule.class !== 'always') continue;
       const takesOne = JSON.stringify(inputs.get(path)).includes('"commandId":');
-      expect(rule.repeat === 'command', path).toBe(takesOne);
+      if (takesOne && rule.repeat === 'once' && Object.hasOwn(ONCE, path)) once.push(path);
+      else expect(rule.repeat === 'command', path).toBe(takesOne);
     }
+    expect(once).toEqual(Object.keys(ONCE));
+  });
+
+  // A proposal waits up to an hour: without the version the user saw, its Confirm would replace what a
+  // colleague saved meanwhile, unseen.
+  it('need every version that the contract leaves optional, or say why not', () => {
+    const WITHOUT: Readonly<Record<string, string>> = {
+      'finance.periods.lock':
+        'its card shows the day the lock stands at now, so another lock is another card',
+      'invoicing.settings.set':
+        'its handler refuses a change without the version once settings are saved (`stale_version`)',
+      'money.packs.apply':
+        'it brings the entity to the one shipped version, whatever was applied: no choice to lose',
+      'org.groupSave': 'its handler refuses a change without the version (`version_required`)',
+      'org.unitSave': 'its handler refuses a change without the version (`version_required`)',
+    };
+    const inputs = new Map(contractToJson(contract).procedures.map((p) => [p.path, p.input]));
+    const left: string[] = [];
+    const asked: string[] = [];
+    for (const [path, rule] of rules) {
+      if (rule.class !== 'write' && rule.class !== 'always') continue;
+      const { properties = {}, required = [] } = (inputs.get(path) ?? {}) as {
+        properties?: Record<string, unknown>;
+        required?: string[];
+      };
+      // No row needs what its input does not have, or what the contract asks for already.
+      for (const name of Object.keys(rule.needs ?? {})) {
+        expect(Object.keys(properties), path).toContain(name);
+        expect(required, path).not.toContain(name);
+      }
+      for (const name of Object.keys(properties)) {
+        if (!/version$|rev$/i.test(name) || required.includes(name)) continue;
+        (rule.needs?.[name] ? asked : left).push(path);
+      }
+    }
+    expect(asked).toEqual(['builder.rollback']);
+    expect(left.sort()).toEqual(Object.keys(WITHOUT));
   });
 
   it('name only pages the client has', () => {
@@ -174,12 +219,17 @@ describe('the rows', () => {
     expect(own.filter(([, rule]) => rule.class !== 'never').map(([path]) => path)).toEqual([]);
     // One file writes the switch: a second one would need a look at what the assistant may call.
     const files = readdirSync('packages/server/src', { recursive: true, encoding: 'utf8' });
-    const writers = files.filter(
-      (file) =>
-        file.endsWith('.ts') &&
-        /tenant\.assistant_settings/.test(readFileSync(`packages/server/src/${file}`, 'utf8')),
-    );
-    expect(writers).toEqual(['procedures/assistant.ts']);
+    const naming = (sql: RegExp) =>
+      files
+        .filter(
+          (file) =>
+            file.endsWith('.ts') && sql.test(readFileSync(`packages/server/src/${file}`, 'utf8')),
+        )
+        .sort();
+    const write = /\b(insert into|update|delete from|truncate)\s+tenant\.assistant_settings\b/;
+    expect(naming(write)).toEqual(['procedures/assistant.ts']);
+    // The one other file that names the table reads it, for the settings page and before each save.
+    expect(naming(/assistant_settings/)).toEqual(['assistant/state.ts', 'procedures/assistant.ts']);
   });
 
   it('of class write are listed in docs/HOWTO.md as in the check', () => {
@@ -324,6 +374,15 @@ describe('the grounds of the rows of files and inbox', () => {
     expect(groundsOf('inbox.leads.suggestions.list', { items: [pair] })).toEqual({ [A]: [R1, R3] });
   });
 
+  it('are those its handler told for the view of the leads, whose rows say no type', () => {
+    const rule = ruleOf('views.inbox.leads');
+    if (rule?.class !== 'read' || typeof rule.grounds !== 'function') throw new Error('no read');
+    expect(rule.grounds({ rows: [] }, {}, { [A]: [R1] })).toEqual({ [A]: [R1] });
+    expect(rule.grounds({ rows: [] }, {}, {})).toEqual({});
+    // A handler that told nothing left the records unknown.
+    expect(rule.grounds({ rows: [] }, {})).toBe('overflow');
+  });
+
   // Messages name their conversation without its type, a call's path and a sent message can hold
   // a record's values.
   it('are overflow where the output does not name every record', () => {
@@ -369,6 +428,7 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
   it('are overflow for what main brought that can hold a record nobody names', () => {
     for (const path of [
       'access.explain',
+      'access.viewers',
       'finance.vat.history',
       'importSchedules.list',
       'inbox.conversations.replyOptions',

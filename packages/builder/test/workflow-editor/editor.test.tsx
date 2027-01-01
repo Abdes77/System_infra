@@ -26,6 +26,7 @@ import {
   settle,
   setWidth,
 } from './helpers.tsx';
+import { appears } from './wait.ts';
 
 let view: Mounted | undefined;
 afterEach(async () => {
@@ -87,7 +88,8 @@ describe('the page of one workflow', () => {
     expect(slot('workflow-tree')?.textContent).toContain('0 steps');
     expect(slot('workflow-no-steps')?.textContent).toContain('cannot be published');
     await settle(600);
-    expect(slot('check-checking')).toBeNull();
+    // The check in the browser is loaded when it is first needed.
+    await appears(() => (slot('check-checking') ? null : true), 'it is still checking');
     expect(slot('check-none')).toBeNull();
     expect(host.textContent).not.toContain('workflowEditor');
   });

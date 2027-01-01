@@ -58,6 +58,7 @@ import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { exportAccess } from '../print/access.ts';
 import { buildPrint } from '../print/build.ts';
 import { emailOf } from '../print/email.ts';
+import { attachedFileName } from '../print/file-name.ts';
 import { PrintRenderError } from '../print/load.ts';
 import {
   attachFinish,
@@ -558,7 +559,15 @@ export const print = {
       // download does.
       await needExport(ctx, output);
       attachableField(ctx, typeId, fieldId);
-      const ref = { outputId: output.id, userId: user.id, fileId: output.fileId as string };
+      const ref = {
+        outputId: output.id,
+        userId: user.id,
+        fileId: output.fileId as string,
+        fileName: attachedFileName(
+          ctx.config.pages.find((p) => p.id === output.pageId),
+          output,
+        ),
+      };
       const target = { typeId: record.typeId, recordId: record.id, fieldId };
       // 1. The file becomes an attachment no sweep removes for a day.
       await attachStart(db, actor, ref);

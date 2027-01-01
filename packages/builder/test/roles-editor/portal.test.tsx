@@ -10,11 +10,11 @@ import { byLabel, click, type Mounted, setValue } from '../forms/helpers.tsx';
 import {
   COMPANY,
   live,
+  mayPublish,
   memorySource,
   NAME_FIELD,
   openSection,
   roleButton,
-  SALES,
   select,
   settle,
 } from './helpers.tsx';
@@ -353,7 +353,7 @@ describe('what an action reaches', () => {
     await choose(host, read, 'condition');
     expect(bodyOf(source).rules).toEqual({});
     expect(notes(host, read)).toBe('Not allowed until the condition has a finished line.');
-    const editor = () => host.querySelector('[data-slot="expr-editor"]') as HTMLElement;
+    const editor = () => host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
     await click(editor().querySelector('.ruleGroup-addRule'));
     await settle();
     await setValue(editor().querySelector('select.rule-fields'), NAME_FIELD);
@@ -486,19 +486,253 @@ describe('a refusal at the draft', () => {
 
   const refuse = (source: ReturnType<typeof memorySource>, code: string) => {
     source.apply = async () => {
-      const issues = [{ path: `objects.${SALES}`, code }];
+      const issues = [{ path: `objects.${CUSTOMER}`, code }];
       throw Object.assign(new Error('Invalid input'), { data: { issues } });
     };
   };
   it.each([
     ['portal_role_grant', 'A role for customers cannot hold permissions of members.'],
     ['audience_changed', 'cannot be changed once it was published. Make a new role.'],
-  ])('%s is said in words, and the role is shown as the draft has it', async (code, words) => {
-    const source = await customers();
+  ])(
+    '%s is said in words at the role, once, and the role is shown as the draft has it',
+    async (code, words) => {
+      const source = await customers();
+      const host = await open(source, PORTAL, 'x_customer');
+      refuse(source, code);
+      await choose(host, 'Read: Companies', 'record');
+      expect(host.querySelector('[data-slot="role-refusal"]')?.textContent).toContain(words);
+      expect(host.textContent?.split(words)).toHaveLength(2);
+      expect(host.querySelector('[data-slot="builder-error"]')).toBeNull();
+      expect(host.querySelector('[data-slot="roles-refused"]')?.textContent).toContain('Customer');
+      const [mark] =
+        roleButton(host, 'x_customer').getAttribute('aria-describedby')?.split(' ') ?? [];
+      expect(host.querySelector(`[id="${mark}"]`)?.textContent).toBe('Refused');
+      expect(select(host, 'Read: Companies').value).toBe('none');
+    },
+  );
+});
+
+describe('what is not finished', () => {
+  const read = 'Read: Companies';
+  const empty = { v: 1, root: { op: 'empty', arg: { field: NAME_FIELD } } } as never;
+  const editor = (host: ParentNode) =>
+    host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
+
+  it('holds publishing back until a link or a line is there, or the choice is left', async () => {
+    const source = await customers({ [COMPANY]: { delete: { allow: true } } });
     const host = await open(source, PORTAL, 'x_customer');
-    refuse(source, code);
-    await choose(host, 'Read: Companies', 'record');
-    expect(host.querySelector('[data-slot="builder-error"]')?.textContent).toContain(words);
-    expect(select(host, 'Read: Companies').value).toBe('none');
+    expect(mayPublish(host)).toBe(true);
+    await choose(host, 'Read: Contacts', 'linked');
+    expect(mayPublish(host)).toBe(false);
+    await click(box(host, 'Read: Contacts', 'Employer'));
+    await settle();
+    expect(mayPublish(host)).toBe(true);
+    await choose(host, read, 'condition');
+    expect(mayPublish(host)).toBe(false);
+    await choose(host, read, 'none');
+    expect(mayPublish(host)).toBe(true);
+    // Leaving the role leaves what was begun in it.
+    await choose(host, read, 'condition');
+    await click(roleButton(host, 'sales'));
+    expect(mayPublish(host)).toBe(true);
+  });
+
+  it('an unfinished condition is not saved and holds publishing', async () => {
+    const source = await customers({ [COMPANY]: { read: { allow: true, when: empty } } });
+    const host = await open(source, PORTAL, 'x_customer');
+    await click(editor(host).querySelector('.ruleGroup-addRule'));
+    await settle();
+    expect(mayPublish(host)).toBe(false);
+    expect(notes(host, read)).toBe('Not stored yet: finish the condition.');
+    // The first one taken away: what is left is no condition yet, and the stored one stays.
+    await click(editor(host).querySelector('.rule-remove'));
+    await settle();
+    expect(source.calls).toHaveLength(0);
+    expect(bodyOf(source).rules[COMPANY]?.read).toEqual({ allow: true, when: empty });
+    expect(mayPublish(host)).toBe(false);
+    // Another choice ends it.
+    await choose(host, read, 'own');
+    expect(mayPublish(host)).toBe(true);
+    expect(bodyOf(source).rules[COMPANY]?.read).toEqual({ allow: true, when: OWN_RECORDS });
+  });
+
+  it('a condition emptied on a rule with links is a choice, and holds nothing back', async () => {
+    const via = [{ field: PARENT }];
+    const source = await customers({ [COMPANY]: { read: { allow: true, when: empty, via } } });
+    const host = await open(source, PORTAL, 'x_customer');
+    await click(editor(host).querySelector('.rule-remove'));
+    await settle();
+    expect(bodyOf(source).rules[COMPANY]?.read).toEqual({ allow: true, via });
+    expect(mayPublish(host)).toBe(true);
+  });
+
+  // Review of the merge of main 76bcacd23a: the list still says "Records that match a condition",
+  // no line stands there and nothing is held back, while the links alone are the rule. The page
+  // says so, with the fields.
+  it('says that the links alone decide where a rule with links has no condition', async () => {
+    const alone = 'There is no condition now, so the links alone decide: Parent.';
+    const via = [{ field: PARENT }];
+    const source = await customers({
+      [COMPANY]: {
+        read: { allow: true, when: empty, via },
+        // Never had one: a link that asks for more than reading has no choice of its own.
+        update: { allow: true, via: [{ field: PARENT, action: 'update' }, { field: newId() }] },
+        delete: { allow: true, when: empty },
+      },
+    } as Rules);
+    const host = await open(source, PORTAL, 'x_customer');
+    expect(notes(host, read)).not.toContain('the links alone');
+    expect(notes(host, 'Update: Companies')).toContain(
+      'There is no condition now, so the links alone decide: Parent, A field that no longer exists.',
+    );
+    await click(editor(host).querySelector('.rule-remove'));
+    await settle();
+    expect(select(host, read).value).toBe('condition');
+    expect(notes(host, read)).toContain(alone);
+    // A line begun changes nothing of what is stored: it is still said.
+    await click(editor(host).querySelector('.ruleGroup-addRule'));
+    await settle();
+    expect(notes(host, read)).toContain(alone);
+    expect(notes(host, read)).toContain('Not stored yet: finish the condition.');
+    // Without links an emptied condition allows nothing, and says that.
+    const remove = select(host, 'Delete: Companies')
+      .closest('[data-slot="role-action"]')
+      ?.querySelector('.rule-remove');
+    await click(remove as HTMLElement);
+    await settle();
+    expect(notes(host, 'Delete: Companies')).toBe(
+      'Not allowed until the condition has a finished line.',
+    );
+  });
+
+  it('is gone after a refusal: what is stored shows again', async () => {
+    const source = await customers({ [COMPANY]: { read: { allow: true, when: empty } } });
+    const host = await open(source, PORTAL, 'x_customer');
+    source.apply = async () => {
+      throw Object.assign(new Error('Invalid input'), { data: { issues: [] } });
+    };
+    await click(editor(host).querySelector('.rule-remove'));
+    await settle();
+    expect(select(host, read).value).toBe('condition');
+    expect(editor(host).querySelectorAll('.rule')).toHaveLength(1);
+    expect(notes(host, read)).toBe('');
+    expect(mayPublish(host)).toBe(true);
+  });
+});
+
+describe('a stored rule', () => {
+  it('that allows nothing stays as it is', async () => {
+    const refused = { allow: false, via: [{ field: PARENT }] };
+    const source = await customers({
+      [COMPANY]: { read: refused, update: { allow: false } },
+    } as Rules);
+    const host = await open(source, PORTAL, 'x_customer');
+    const read = 'Read: Companies';
+    expect(select(host, read).value).toBe('none');
+    await choose(host, 'Delete: Companies', 'own');
+    expect(bodyOf(source).rules[COMPANY]).toEqual({
+      read: refused,
+      update: { allow: false },
+      delete: { allow: true, when: OWN_RECORDS },
+    });
+    await choose(host, read, 'condition');
+    expect(notes(host, read)).not.toContain('links');
+    const editor = () => host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
+    await click(editor().querySelector('.ruleGroup-addRule'));
+    await click(editor().querySelector('.rule-remove'));
+    await settle();
+    // Emptied again: what is stored stays.
+    expect(bodyOf(source).rules[COMPANY]?.read).toEqual(refused);
+  });
+
+  it('with links or role variables is only shown without a feature for them', async () => {
+    const not = { v: 1, root: { op: 'not', arg: PORTAL_RECORD.root } } as never;
+    const source = await customers({
+      [COMPANY]: {
+        read: { allow: true, when: PORTAL_RECORD },
+        update: { allow: true, when: not },
+        delete: { allow: true, when: OWN_RECORDS },
+      },
+      [CONTACT]: { read: { allow: true, via: [{ field: EMPLOYER }] } },
+    });
+    const host = await open(source, ['core', 'builder'], 'x_customer');
+    for (const label of ['Read: Companies', 'Update: Companies', 'Read: Contacts']) {
+      expect(select(host, label).disabled).toBe(true);
+      expect(notes(host, label)).toContain('Your plan does not include this kind of rule');
+    }
+    expect(box(host, 'Read: Contacts', 'Employer')?.disabled).toBe(true);
+    const words = select(host, 'Update: Companies').closest('[data-slot="role-action"]');
+    expect(words?.querySelector('[data-slot="condition-words"]')?.textContent).toContain(
+      "the portal user's own record",
+    );
+    expect(words?.querySelector('[data-slot="condition-editor"] button')).toBeNull();
+    // What needs no feature stays a choice.
+    expect(select(host, 'Delete: Companies').disabled).toBe(false);
+  });
+});
+
+describe('what holds for every role', () => {
+  const TAGS = [...PORTAL, 'access.tags'];
+  const typeBox = (host: ParentNode) =>
+    host.querySelector('[data-slot="role-type"][data-type-key="x_contact"]') as HTMLElement;
+  const tagged = (id: string, key: string, name: string, order: number, tags: string[]) =>
+    field(id, key, name, order, { typeId: CONTACT, type: 'text', unique: true, tags });
+
+  it('tag rules, named actions and what a field is in the end stand for customers too', async () => {
+    const source = await customers(
+      { [CONTACT]: { read: { allow: true }, create: { allow: true } } },
+      { tagRules: { secret: 'hidden' } },
+    );
+    await source.apply(source.state(), [tagged(newId(), 'x_code', 'Code', 40, ['secret'])]);
+    const host = await open(source, TAGS, 'x_customer');
+    expect(host.querySelectorAll('[data-slot="role-work"] [data-slot="role-tags"]')).toHaveLength(
+      1,
+    );
+    const parts = [...typeBox(host).querySelectorAll('button[aria-expanded="false"]')];
+    for (const part of parts) await click(part);
+    await settle();
+    expect(typeBox(host).querySelector('[data-slot="role-tags"]')).not.toBeNull();
+    expect(typeBox(host).querySelector('[data-action="actions.export"]')).not.toBeNull();
+    const code = typeBox(host).querySelector('[data-field-key="x_code"]') as HTMLElement;
+    expect(code.querySelector('select')?.value).toBe('visible');
+    expect(code.querySelector('[data-slot="role-field-state"]')?.textContent).toBe(
+      'Hidden by the tag Secret',
+    );
+  });
+
+  it('the stricter of a field and its tags says what customers can try or choose', async () => {
+    const LINK = newId();
+    const rules = {
+      [CONTACT]: {
+        read: { allow: true },
+        create: { allow: true, via: [{ field: LINK }] },
+        fields: { [FRIENDS]: 'readonly' },
+      },
+    } as Rules;
+    const make = async (tagRules: RoleBody['tagRules']) => {
+      const source = await customers(rules, { tagRules });
+      await source.apply(source.state(), [
+        tagged(newId(), 'x_code', 'Code', 40, ['secret']),
+        field(LINK, 'x_boss', 'Boss', 50, {
+          typeId: CONTACT,
+          type: 'reference',
+          targetTypeId: COMPANY,
+          tags: ['secret'],
+        }),
+      ]);
+      return open(source, TAGS, 'x_customer');
+    };
+    const tried = (host: ParentNode) =>
+      typeBox(host).querySelector('[data-slot="portal-note"]')?.textContent;
+    const open_ = await make({});
+    expect(tried(open_)).toBe('A customer can find out by trying whether a value exists: Code');
+    expect(notes(open_, 'Create: Contacts')).toContain('The customer then chooses the record');
+    for (const access of ['readonly', 'hidden'] as const) {
+      view?.unmount();
+      const host = await make({ secret: access });
+      expect(tried(host)).toBe('');
+      expect(notes(host, 'Create: Contacts')).not.toContain('The customer then chooses');
+      expect(notes(host, 'Create: Contacts')).toContain('the field “Boss” is read-only or hidden');
+    }
   });
 });

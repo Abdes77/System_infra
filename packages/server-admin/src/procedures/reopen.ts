@@ -18,13 +18,22 @@
 // to the customer is not taken back here (docs/RUNBOOK.md); a later closing makes a new one with a new
 // notice. The retention row and an export under way stay as they are.
 //
+// The old `closed_at` becomes `tenant_overrides.gone_floor` (migration 5990), never lower than one that stands
+// and never a time to come: whatever staff do to the dates later, the workspace does not count as gone since
+// before this closing, so no deletion comes earlier than `lifecycle.retention` said while it was closed.
+//
+// Opening gives no access back that had ended: a workspace whose subscription was cancelled and whose last
+// paid day has passed is open again and still shut. The answer then has `shut: true`: it buys again, or staff
+// give it a later day (`overrides.setStage`). That is read once more after Stripe was asked, since what Stripe says
+// is saved then: a subscription that ended unheard shuts it.
+//
 // The closing set the subscriptions to end with their paid period. That is taken back after the commit
 // (../lifecycle/closing.ts), so that no closed workspace is ever charged; it is asked for in the transaction,
 // and what Stripe does not do at once the hourly part does. The answer says what became of them.
 import { authDb, type SqlRunner } from '@erp/db';
 import { rebuildPointers } from '@erp/jobs';
 import { neverPaid } from '../auth/tenant-data.ts';
-import { NOT_CLOSED } from '../lifecycle/auto.ts';
+import { GONE_SQL, NOT_CLOSED } from '../lifecycle/auto.ts';
 import { askForTakingBack, subscriptionAfterOpening } from '../lifecycle/closing.ts';
 import { removalBegunSql } from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
@@ -32,6 +41,7 @@ import { impl } from './base.ts';
 import { hasOpenRestoreRun } from './delete.ts';
 import { cleanReason, futureTime, reasonIssues } from './overrides.ts';
 import { conflict, type Issue, refuse } from './plans.ts';
+import { EXTEND_MAX_MS } from './trials.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -123,6 +133,9 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
   if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
   const until = input.until === undefined ? null : futureTime(input.until, new Date());
   if (typeof until === 'string') issues.push({ path: 'until', code: until });
+  else if (until && until.getTime() > Date.now() + EXTEND_MAX_MS) {
+    issues.push({ path: 'until', code: 'too_far' });
+  }
   issues.push(...reasonIssues(input.reason));
   refuse(errors, issues);
   const reason = cleanReason(input.reason);
@@ -137,9 +150,10 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
       plan_key: string;
       status: string;
       closed_at: Date | null;
+      closed_text: string | null;
     }>(
-      `select name, subdomain, plan_key, status, closed_at from platform.tenants
-        where id = $1::uuid`,
+      `select name, subdomain, plan_key, status, closed_at, closed_at::text as closed_text
+         from platform.tenants where id = $1::uuid`,
       [input.tenantId],
     );
     if (!tenant) throw errors.NOT_FOUND();
@@ -180,9 +194,18 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     await tx.query(
       `update platform.tenant_overrides
           set override_reason = $2, override_by = $3::uuid, override_at = now(),
-              shut_until = case when $4::boolean then null else shut_until end
+              shut_until = case when $4::boolean then null else shut_until end,
+              gone_floor = case when $5::text is null then gone_floor
+                                else greatest(gone_floor, least($5::text::timestamptz, now())) end
         where tenant_id = $1::uuid`,
-      [input.tenantId, reason, context.staff.staffId, cleared !== null],
+      [
+        input.tenantId,
+        reason,
+        context.staff.staffId,
+        cleared !== null,
+        // As text: a Date of this process has no microseconds.
+        tenant.closed_text,
+      ],
     );
     // After the rows above: its trigger takes the lock of the AI meter (0670; tenant-lock.ts, 4.). Before
     // the lock of `endDeletions`: a deletion takes the meter too before it writes its operation.
@@ -231,12 +254,18 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     input.tenantId.toLowerCase(),
     context.staff.staffId,
   );
+  // Open again it is gone only when its subscription ended and access with it.
+  const [left] = await authDb('admin').query<{ gone: boolean }>(
+    `select ${GONE_SQL} as gone from platform.tenants t where t.id = $1::uuid`,
+    [input.tenantId],
+  );
   return {
     id: input.tenantId.toLowerCase(),
     name: opened.name,
     subdomain: opened.subdomain,
     status: 'active' as const,
     planKey: opened.plan_key,
+    ...(left?.gone === true ? { shut: true as const } : {}),
     ...(subscription ? { subscription } : {}),
   };
 });

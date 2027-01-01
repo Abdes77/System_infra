@@ -210,6 +210,10 @@ const BAD: Record<Table, Record<string, [string, JsonObject][]>> = {
       ['an ended test without an outcome', { ...inState('ended'), outcome: null }],
       ['a watched test with an outcome', { state: 'watching', outcome: 'applied' }],
     ],
+    experiments_return_wanted_len: [
+      ['an empty code of a return', { return_wanted: '' }],
+      ['a code of a return of 81 characters', { return_wanted: 'c'.repeat(81) }],
+    ],
   },
   experiment_units: {
     experiment_units_unit_len: [
@@ -275,6 +279,8 @@ const GOOD: Record<Table, JsonObject[]> = {
     { goals: times(4, { key: 'g' }), stages: times(40, { no: 1 }), forecast: { days: 30 } },
     { waived: ['w'.repeat(4094)], waived_by: newId(), waived_rev: 3, limits_rev: 3 },
     ...['a', 'b', 'c', 'd'].map((winner) => ({ winner, state: 'waits' })),
+    { state: 'watching', return_wanted: 'c' },
+    { state: 'watching', return_wanted: '\u{1f600}'.repeat(80) },
     ...[
       'applied',
       'returned',
@@ -762,6 +768,8 @@ describe('the shape of the test tables', () => {
         experiment_units_user_idx: '(user_id) WHERE (user_id IS NOT NULL)',
         experiment_units_count_idx:
           '(test_id, stage, goals_done) INCLUDE (seen_at, due_at) WHERE counted',
+        experiment_units_split_idx:
+          '(test_id, stage, seen_at, unit) INCLUDE (version) WHERE counted',
         experiment_switches_pkey: 'UNIQUE (scope)',
         experiment_index_pkey: 'UNIQUE (tenant_id, test_id)',
         experiment_index_test_key: 'UNIQUE (test_id)',
