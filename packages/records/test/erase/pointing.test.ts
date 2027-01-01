@@ -142,6 +142,62 @@ describe.each(STORES)('%s storage', (store) => {
     expect((await walk('links', [person], 1000)).flat()).toEqual([binned]);
   });
 
+  if (store === 'table')
+    it('finds a list that has a column of its own, and what was left of it', async () => {
+      // The column the sample gives a list of choices, given to a list of records.
+      const schema = {
+        types: w.schema.types.map((t) => ({
+          ...t,
+          fields: t.fields.map((f) =>
+            t.id === w.type.id && f.key === 'multi_choice'
+              ? {
+                  id: f.id,
+                  key: f.key,
+                  type: 'multiReference' as const,
+                  column: f.column as string,
+                }
+              : f,
+          ),
+        })),
+      };
+      const fieldId = idOf(w.type, 'multi_choice');
+      const [one, other] = [newId(), newId()];
+      const s = w.storeOf(schema);
+      const made: string[] = [];
+      for (const [n, list] of [[one], [other, one], [other], [other, one]].entries()) {
+        const row = await s.create(w.type.id, {
+          values: {
+            [idOf(w.type, 'text')]: `List ${n}`,
+            [idOf(w.type, 'email')]: `list${n}@erase.example.test`,
+            [fieldId]: list,
+          },
+        });
+        made.push(row.id);
+      }
+      await s.remove(w.type.id, made[3] as string, { expectedVersion: 1 });
+      // And one whose value is from before the column: it lies in `extra`, beside another one.
+      await w.owner((c) =>
+        c.query(`update ${w.table} set extra = extra || $2::jsonb where id = $1::uuid`, [
+          made[2],
+          JSON.stringify({ [fieldId]: [one] }),
+        ]),
+      );
+      const columns = await w.owner((c) =>
+        c.query<{ id: string }>(
+          `select id::text as id from ${w.table} where id = any($1::uuid[]) and c_jsonb ? $2`,
+          [made, one],
+        ),
+      );
+      expect(columns).toHaveLength(3);
+      const got = await w.db.read((tx) =>
+        recordsPointingAt(tx, schema, {
+          ...{ typeId: w.type.id, viaFieldId: fieldId, ids: [one] },
+          limit: 1000,
+        }),
+      );
+      expect(got).toEqual({ ids: [...made].sort(), next: null });
+    });
+
   it('finds nothing of another tenant, also with its ids', async () => {
     const elsewhere = await world(store);
     const { type } = w;

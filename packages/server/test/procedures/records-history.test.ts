@@ -321,83 +321,91 @@ describe('records.history of an emptied record', () => {
 
 describe('the inbox and a lead that was emptied', () => {
   // An admin's erasure is a member's decision: the field stays empty although the conversation still
-  // says the address. An erasure by the system is none, so there the conversation says it no more.
+  // says the address. An erasure by the system is none: there the address comes back as long as the
+  // conversation says it, as a new fact of it, and stays away once it says it no more.
   it.each([
-    ['by an admin', newId(), true],
-    ['by the system', null, false],
-  ])('writes nothing erased back, takes no mark for a value: %s', async (_name, userId, said) => {
-    const t = await inboxTenant('inerased');
-    const system = { userId: null, staffId: null, requestId: 'test.erase' };
-    const map = JSON.parse(
-      readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'),
-    ) as LeadMap;
-    const binding = await bindLeads(t.db, system, t.schema, map);
-    const inbox = await inboxRecords(t.tenantId, { schemaOf: async () => t.schema });
-    const { typeId, fields } = binding;
-    const field = (key: 'name' | 'address' | 'service' | 'score') => fields[key] as string;
-    const lead = await inbox.store.create(typeId, { values: { [field('name')]: 'Nora Planted' } });
-    let hour = 0;
-    const assess = (service: string, score: number, address = true) =>
-      writeAssessment(
-        t.db,
-        inbox,
-        binding,
-        lead.id,
-        LeadAssessment.parse({
-          facts: [
-            ...(address
-              ? [
-                  {
-                    key: 'address',
-                    value: '12 Planted Street',
-                    confidence: 1,
-                    quote: 'their words',
-                  },
-                ]
-              : []),
-            { key: 'service', value: service, confidence: 1, quote: 'their words' },
-          ],
-          score,
-          qualified: true,
-          status: 'qualified',
-          reasons: ['Everything needed is known.'],
-          missing: [],
-          disqualifyCode: null,
-          area: null,
-        }),
-        {
-          contactFacts: true,
-          actor: system,
-          // Two hours later each time: an assessment within the hour may not be written.
-          now: () => {
-            hour += 2;
-            return new Date(Date.UTC(2027, 0, 1, hour));
+    ['by an admin', newId(), true, false],
+    ['by the system', null, false, false],
+    ['by the system, the address said again', null, true, true],
+  ])(
+    'takes no mark for a value, and of its own accord writes nothing erased back: %s',
+    async (_name, userId, said, back) => {
+      const t = await inboxTenant('inerased');
+      const system = { userId: null, staffId: null, requestId: 'test.erase' };
+      const map = JSON.parse(
+        readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'),
+      ) as LeadMap;
+      const binding = await bindLeads(t.db, system, t.schema, map);
+      const inbox = await inboxRecords(t.tenantId, { schemaOf: async () => t.schema });
+      const { typeId, fields } = binding;
+      const field = (key: 'name' | 'address' | 'service' | 'score') => fields[key] as string;
+      const lead = await inbox.store.create(typeId, {
+        values: { [field('name')]: 'Nora Planted' },
+      });
+      let hour = 0;
+      const assess = (service: string, score: number, address = true) =>
+        writeAssessment(
+          t.db,
+          inbox,
+          binding,
+          lead.id,
+          LeadAssessment.parse({
+            facts: [
+              ...(address
+                ? [
+                    {
+                      key: 'address',
+                      value: '12 Planted Street',
+                      confidence: 1,
+                      quote: 'their words',
+                    },
+                  ]
+                : []),
+              { key: 'service', value: service, confidence: 1, quote: 'their words' },
+            ],
+            score,
+            qualified: true,
+            status: 'qualified',
+            reasons: ['Everything needed is known.'],
+            missing: [],
+            disqualifyCode: null,
+            area: null,
+          }),
+          {
+            contactFacts: true,
+            actor: system,
+            // Two hours later each time: an assessment within the hour may not be written.
+            now: () => {
+              hour += 2;
+              return new Date(Date.UTC(2027, 0, 1, hour));
+            },
+            schemaOf: async () => t.schema,
           },
-          schemaOf: async () => t.schema,
-        },
-      );
-    expect(await assess('Roof repair', 80)).toMatchObject({ state: 'written' });
-    const gone = [field('name'), field('address')];
-    await erase(t.tenantId, t.db, userId, typeId, lead.id, gone);
-    await markHistory({ tenantId: t.tenantId, target: 'tenant' }, typeId, lead.id, gone);
+        );
+      expect(await assess('Roof repair', 80)).toMatchObject({ state: 'written' });
+      const gone = [field('name'), field('address')];
+      await erase(t.tenantId, t.db, userId, typeId, lead.id, gone);
+      await markHistory({ tenantId: t.tenantId, target: 'tenant' }, typeId, lead.id, gone);
 
-    expect(await assess('Gutter cleaning', 60, said)).toMatchObject({ state: 'written' });
-    const now = await inbox.store.get(typeId, lead.id);
-    for (const f of gone) expect(now?.values).not.toHaveProperty(f);
-    expect(now?.values).toMatchObject({
-      [field('service')]: 'Gutter cleaning',
-      [field('score')]: 60,
-    });
-    const [row] = await t.db.read((tx) =>
-      tx.query(
-        `select to_jsonb(a)::text as row from tenant.inbox_lead_assessments a
+      expect(await assess('Gutter cleaning', 60, said)).toMatchObject({ state: 'written' });
+      const now = await inbox.store.get(typeId, lead.id);
+      expect(now?.values).not.toHaveProperty(field('name'));
+      expect(now?.values[field('address')]).toBe(back ? '12 Planted Street' : undefined);
+      expect(now?.values).toMatchObject({
+        [field('service')]: 'Gutter cleaning',
+        [field('score')]: 60,
+      });
+      const [row] = await t.db.read((tx) =>
+        tx.query(
+          `select to_jsonb(a)::text as row from tenant.inbox_lead_assessments a
           where a.tenant_id = $1::uuid and a.lead_id = $2::uuid`,
-        [tx.tenantId, lead.id],
-      ),
-    );
-    // What it wrote itself is forgotten with a member's erasure.
-    if (said) expect(String(row?.row)).not.toContain('Planted');
-    expect(String(row?.row)).toContain('Gutter cleaning');
-    expect(String(row?.row)).not.toContain('$erased');
-  });
+          [tx.tenantId, lead.id],
+        ),
+      );
+      // What it wrote itself is forgotten with a member's erasure.
+      if (userId) expect(String(row?.row)).not.toContain('Planted');
+      expect(String(row?.row)).toContain('Gutter cleaning');
+      expect(String(row?.row)).not.toContain('$erased');
+    },
+  );
 });
