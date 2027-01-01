@@ -92,8 +92,10 @@ When to delete: not before the tenant's own day. Read it each time: `lifecycle.r
 answers it as `deleteAt`. For a customer it is at least 90 days after the closing or after the last day he
 paid for, whichever is later; for a trial that never paid, at least 30 days after its closing. The deletion by
 hand does not check the day, so you do. No `deleteAt`: somebody can still use the tenant, or it owes; do not
-delete it. While its subscription still runs at Stripe the day moves on with each period, and the customer is
-charged: closing a tenant cancels nothing there. Staff delete by hand: no tenant is deleted by itself now, see
+delete it. Closing sets its subscription to end with the paid period ("Close a tenant: what happens to its payment"
+below); while one still runs at Stripe the day moves on with each period. A workspace that is only shut because its
+subscription ended is not in the list of closed tenants: "A workspace whose subscription ended" below has the list and the steps.
+Staff delete by hand: no tenant is deleted by itself now, see
 "Automatic deletion of closed tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
 documents the law makes them keep. The invoices posted in the app's own invoices are kept in the
 storage for retained files ("Posted documents of a deleted tenant" below), and you are asked to
@@ -207,8 +209,8 @@ It is refused when somebody else opened or closed the tenant since the page was 
 restored; and once a deletion has begun to remove data, also when that failed half-way: then only the deletion can go
 on, by itself or with **Delete** (a restore brings the rows back but not the files, so it does not make such a tenant open
 again). If a deletion was running when staff opened the tenant, or an earlier one had failed, its subscriptions may be cancelled
-already. The tab Billing does not say so: its state stays "Paid" for a customer whose subscription has ended. Look at the
-customer in Stripe.
+already. The tab Billing says so ("Subscription over", "Ended on") once Stripe's event has arrived. Look at the
+customer in Stripe when you are not sure.
 
 - A restore of a closed tenant does not go on by itself, because the job workers skip closed tenants. While it waits,
   neither opening nor deleting works. Finish it with `pnpm tenant:restore resume`, or end it with `cancel` (see the
@@ -5051,7 +5053,7 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 **What each phase does** (`progress.phase` of the operation):
 
-1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
+1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled; of a workspace that was only shut none is, what it left behind is cancelled once its rows are gone. Nothing has been removed yet.
 2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
 3. `documents`: the posted financial documents are written to files in the ops store, with their lines and stored files, and registered ("Posted documents of a deleted tenant" below). If anything of them is missing, the deletion ends here and nothing has been removed.
 4. `objects`: first the last look, whether the tenant may still be deleted (below); then the tenant's uploaded files and its export files are removed.
@@ -5060,13 +5062,15 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 **The line after which nothing stops a deletion.** A deletion looks at the tenant when it starts, again while it writes the audit log and the documents to files, and a last time right before it removes the first file. During the last look nobody else can change the tenant. If the tenant is open again, or was closed anew since the deletion was asked for, the deletion ends `cancelled` with `not_closed`, and every row and file is still there. If the last look finds nothing against it, the deletion has crossed the line: it goes on to its end, whatever anyone changes afterwards. Reopening, switching the feature off or giving more time no longer helps, and there is no undo. Its mark is `removalStartedAt` in the operation's `progress`. One exception: right after the line, before it removes the first file, a deletion ends the tenant's writes and asks once more for posted financial documents. When they are not exactly those it wrote to the ops store, it takes the mark back and writes them all again (at most 3 times, then it ends `failed` with `documents_incomplete`); one the system started by itself ends `cancelled` with `posted_documents` when there is any. When the tenant's writes could not be ended and its database shows that it is still open, it takes the mark back and tries again.
 
+A later end for the workspace is refused from the line on, and the staff page says why. The staff audit log has `lifecycle.line_closed` when the deletion itself closed a workspace that was only shut, and `lifecycle.given_back` when it opened it again.
+
 From the line on the tenant's database takes no write of the tenant any more, from no process: its row in `hosting.tenants` of the tenant database is `read_only` (reads go on). So no row and no line of the audit log can come after the deletion looked. The row stays, also after the deletion failed or is done, and nothing in the product takes it away. A deletion that ends before the line never sets it.
 
 **Before you reopen a tenant,** read `lifecycle.operations { tenantId, kind: "delete" }`. The button and its steps are in "Open a closed tenant again" above; never do it by hand in the database, which does not refuse it. One deletion in the list that says "do not reopen" is enough.
 
 - No deletion, or only `cancelled` ones: reopen it.
 - `queued`: stop it first with `lifecycle.cancel { operationId, reason }`, then reopen.
-- `running` or `failed`, with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`: do not reopen. The data is gone or going. The same holds for a deletion of an earlier release whose `progress.filesRemoved` is set, also when it is 0.
+- `running` or `failed`, with `progress.removalStartedAt`, or with `progress.phase` `purge`, `names` or `platform`: do not reopen. The data is gone or going. The same holds for a deletion of an earlier release whose `progress.filesRemoved` is set, also when it is 0.
 - `running`, `progress.phase` `check`, `retain`, `documents` or `objects`, without that mark: reopen at once, then read the operation again. `cancelled` with `not_closed` means that it stopped in time. If it shows `removalStartedAt` instead, the deletion came first: the data is going, and the tenant cannot be kept. A deletion may still take the mark back within minutes (above): read the operation again until it is no longer `running` in `objects`. `cancelled`, or `failed` without the mark, means that nothing was removed.
 - `failed` without that mark, in `check`, `retain`, `documents` or `objects`: nothing was removed; reopen it.
 
@@ -5101,7 +5105,7 @@ Take `<database_id>` from the first answer. Run the lines together, and read the
 
 Retained files of the failed run stay registered (`lifecycle.archives` lists them). If the failed run had begun to remove data, the new certificate also counts its rows and files and names the files it kept; else it names only the files of the run that finished.
 
-**A deletion that failed half-way** (`failed` with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`). Part of the data may be gone. This tenant can never be reopened, not even after a restore: the record that a removal began stays. The only way out is that it is deleted again. When the system started the failed one and the feature is still on for the tenant, it makes the new one itself after 24 hours: leave it to that. Otherwise:
+**A deletion that failed half-way** (`failed` with `progress.removalStartedAt`, or with `progress.phase` `purge`, `names` or `platform`). Part of the data may be gone. This tenant can never be reopened, not even after a restore: the record that a removal began stays. The only way out is that it is deleted again. When the system started the failed one and the feature is still on for the tenant, it makes the new one itself after 24 hours: leave it to that. Otherwise:
 
 1. Read `errorCode` and fix the cause, as above.
 2. Look for invoices of the customer's own record types, as above. If there are any, follow "Kept for its posted documents", step 2, first.
@@ -5125,6 +5129,11 @@ select state, closed_for, changed_at from hosting.tenants where tenant_id = '<te
 Never write `closed_for` by hand.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+**A deletion waits for Stripe** (alert `deletion_subscription`, or `progress.stripeSince` is there). The data of the workspace is deleted, but a subscription it left behind, `progress.stripeSubscriptionId`, could not be cancelled at Stripe since that time, so the deletion does not finish. It tries again every minute, never fails by it, and brings nothing back.
+
+1. Look at Stripe's status page and in the log for `lifecycle: subscription.not_ended`: it names the subscription and Stripe's code. A code about the key means that the staff application's key for Stripe is wrong or may not cancel: set it right.
+2. Otherwise cancel the subscription in Stripe by hand, at once and without a final invoice. The next try finds it cancelled and goes on.
 
 **A deletion waits for domains** (alert `deletion_names`, or `progress.waitingFor` is `names`). The data of the workspace is deleted, but the workspace is not reported as deleted yet: domains it had connected still stand at the hosting provider. The client project takes them off once a minute and the deletion goes on by itself; it never gives up and nobody can cancel it. After 6 hours you are told. Nothing of the workspace answers on them but the page "closed".
 
@@ -5246,27 +5255,281 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 3. **Delete them again.** Look at the name and the day in the entry, then delete the workspace in the admin app as ever ("Delete a tenant"): a person decides it. One exception: a deletion that the backup itself holds as waiting and due, or as running, goes on by itself once the restored database serves; `lifecycle.retention` of the workspace shows it as `pending`. That is right for a workspace on this list, which had been deleted already: let it finish, then look at step 4. It runs through also when the records are gone already. The new certificate counts what the second deletion removed (and any failed one before it that this database knows); the entry of the first one keeps its counts.
 4. Run the command once more: it names nobody. Deletions "without a certificate in this database" may remain, for workspaces that did not come back; their proof is the entry in the store. Files that the first deletion kept (`retained/<workspace id>/`) are not known to the restored database, so they are not removed by themselves when their years are over: note the workspace ids and the year with the restore.
 
+## A workspace whose subscription ended
+
+Track TUI26. A customer who cancels keeps the whole workspace until his last paid day. Then it is **shut**: nobody works
+in it, and the person responsible for payment still reaches `/billing`. Buying a plan there opens it at once with everything in
+it. Its data is kept at least 90 days; a workspace that owes money follows the stages of non-payment instead.
+
+**The staff list "closed" does not show it.** Such a workspace is only shut, so `tenants.list` with `status: "closed"` and the
+filter "Closed" of the page Tenants leave it out. Use the list below.
+
+### The list
+
+On the platform database, as `erp_admin` or its owner. It only reads. Run it right after the release, a day later, and then
+once a week: nothing else names the workspaces that may be deleted by hand.
+
+```sql
+begin transaction read only;
+set local timezone = 'UTC';
+with ws as materialized (
+  select t.id, t.subdomain, t.status, e.*
+    from platform.tenants t
+   cross join lateral platform_api.workspace_end(t.id) e
+   where exists (select 1 from auth.subscription s
+                  where s.reference_id = t.id and s.status not in ('incomplete', 'incomplete_expired')
+                    and (s.status = 'canceled' or s.cancel_at_period_end
+                         or s.cancel_at is not null or s.canceled_at is not null))
+), named as (
+  select w.*, b.end_hold_until, greatest(o.grace_until, o.shut_until) as staff_day,
+         case when w.status = 'closed' then 'closed'
+              when w.pay_opens_days is not null then 'over, owes'
+              when w.day_unknown then 'ended, no day known'
+              when w.held then 'ended, open until told'
+              when w.gone_at is not null then 'ended, shut'
+              when w.ended_at is not null then 'ended, open until a day'
+              when w.ends_at <= now() then 'cancelled, end not confirmed'
+              when w.ends_at is not null then 'cancelled, day to come'
+              when exists (select 1 from auth.subscription s
+                            where s.reference_id = w.id and s.canceled_at is not null
+                              and not coalesce(s.cancel_at_period_end, false)
+                              and s.status in ('active', 'trialing', 'past_due'))
+                then 'cancelled, day not stored' end as sort,
+         exists (select 1 from auth.member m join auth."user" u on u.id = m.user_id
+                  where m.organization_id = w.id and u.id = b.billing_user_id and u.email like '%@%') as payer_has_mail,
+         n.key as notice, n.sent_at, n.attempts,
+         (select max(c.answered_at) from auth.subscription s
+            join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
+           where s.reference_id = w.id) as stripe_answered,
+         w.ended_at is not null and exists (
+           select 1 from auth.subscription s
+             join platform.billing_notices f on f.tenant_id = w.id and f.kind = 'payment_failed'
+                                            and f.claimed_at >= s.period_start
+             left join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
+            where s.reference_id = w.id and s.status = 'canceled' and not coalesce(c.period_unpaid, false)
+              and not exists (select 1 from platform.revenue_entries r
+                               where r.tenant_id = w.id and r.source = 'invoice' and r.amount_minor > 0
+                                 and r.period_to >= s.period_end)) as look_if_paid
+    from ws w
+    left join platform.tenant_billing b on b.tenant_id = w.id
+    left join platform.tenant_overrides o on o.tenant_id = w.id
+    -- (Only a mail about this end: the last day in its key is not before the last paid one.)
+    left join lateral (select x.key, x.sent_at, x.attempts from platform.billing_notices x
+                        where x.tenant_id = w.id
+                          and (x.kind in ('ending', 'ended') or (x.kind = 'trial_ending' and w.ends_at is not null))
+                          and substring(x.key from '.*([0-9]{4}-[0-9]{2}-[0-9]{2})')
+                                >= to_char(coalesce(w.ended_at, w.ends_at), 'YYYY-MM-DD')
+                        order by x.claimed_at desc, x.key desc limit 1) n on true
+)
+select sort, id as tenant_id, subdomain, coalesce(ended_at, ends_at)::date as last_day,
+       open_until::date, end_hold_until::date, staff_day::date, notice,
+       case when notice is null then 'not yet'
+            when sent_at is null and attempts >= 3 then 'failed three times'
+            when sent_at is null then 'on its way'
+            when held and notice like '%:held' then 'nobody to mail'
+            when not payer_has_mail then 'administrators, if any, ' || sent_at::date
+            else 'sent ' || sent_at::date end as told,
+       payer_has_mail, look_if_paid, stripe_answered::date, gone_at::date, keep_until::date
+  from named
+ where sort is not null
+ order by sort, coalesce(ended_at, ends_at), id;
+commit;
+```
+
+`open_until` is the day access ends or ended, `last_day` the last paid one. `end_hold_until` `infinity` means
+that the customer was not told yet; it keeps the workspace open only where the `sort` says so. `told` says what became of the newest mail about this end. What to do, by `sort`:
+
+| `sort` | What it means | Do |
+| --- | --- | --- |
+| `ended, open until told` | It was over when the release came. It stays open until the customer got a mail that names a day at least 14 days ahead | Nothing while `told` is `not yet` or `on its way`. `nobody to mail` or `failed three times`: see "Nobody was told" |
+| `ended, open until a day` | Over, and open until `open_until`: he was told, paid an old debt, or staff gave a date (`staff_day`) | Look at `told` (below). Once the day is past it is shut, told or not |
+| `ended, no day known` | Over, but neither Stripe's end nor a period is stored. It stays open for good | Look at the customer in Stripe. Is he gone? Tell him, then close the workspace by hand |
+| `ended, shut` | Access has ended since `gone_at` | Nothing until the day `keep_until` is over; then it may be deleted, see "Delete it by hand" |
+| `cancelled, day to come` | He cancelled and still uses it | Look at `told` (below). Once the day is past and Stripe has confirmed the end it is shut, told or not |
+| `cancelled, end not confirmed` | The day is past by our clock and Stripe has not said that it is over | See "An end that is not confirmed" |
+| `cancelled, day not stored` | Cancelled at Stripe to a day that our row does not hold | Nothing: the pass over Stripe's list finds the day |
+| `over, owes` | No subscription runs, and a debt decides | As with every debt. When he pays, it opens for 14 days, or to the end of the period he paid for; after that he needs a new plan |
+| `closed` | Closed by staff. `keep_until` counts from the closing or the last paid day | "Delete one tenant" |
+
+- **`told` is `failed three times`, `nobody to mail` or `administrators, if any`:** only `ended, open until told` waits for the mail. With every
+  other `sort` access ends on its day although nobody read about it. So find out whether somebody was reached, and if not tell him another way, and give
+  a later end when the day is near ("Nobody was told").
+- **`look_if_paid` is true:** a payment of the last period failed and none is on record. Open that invoice in Stripe. Is it paid there,
+  do nothing. One that was voided or forgiven counts as paid, because our row holds only the period. Leave it so, or, when the customer is not
+  to have that time, tell him and close the workspace by hand.
+- **`payer_has_mail` is false:** nobody in the workspace is entered as responsible for payment, or without an address. The mail then goes
+  to its administrators. `administrators, if any` is also what stands there when it has none with an address, so look at the members.
+
+**Nobody was told.** One that is `ended, open until told` stays open until somebody is. `failed three times`: repair the cause (the mail provider's log)
+first. Then reach the customer another way and give a later end, at least 14 days ahead. A mail with that day goes out by itself
+when there is an address by then, and the day holds also when there is none.
+
+**Give a later end.** Staff application, the tenant, tab Billing, "Change the rules": set "Fixed shut date", type a reason, save
+(`overrides.setStage`, the right `billing.override`; it is in the staff audit log). The later one of the two fixed dates counts.
+A day before the last paid one changes nothing: he paid. For one that is open until told, the new date ends that wait,
+never sooner than 14 days after the release. Clear the date to go back to the workspace's own day. To shut a workspace at once, close it.
+Once its deletion has begun the page refuses a later end.
+
+**Send the customer his data.** He cannot download it himself; `/billing` and the mails say that we send it on request. Make the
+export as for any other customer ("Export one tenant"); it works while the workspace is shut. Make sure that the request comes from the
+person responsible for payment or an administrator.
+
+**Delete it by hand**, while `lifecycle.auto_delete` is off:
+
+1. Read "Kept until" on the tab Billing and note it. Delete nothing before that day is over: the customer was told at least those days. After the next step
+   the page shows a later day, since a closing begins the days anew; the one you noted counts.
+2. Ask the customer about invoices and other documents he has to keep, and export the workspace ("Delete one tenant").
+3. Right before you close it, open the tab Billing anew. It must still say "Ended on" and the "Kept until" you noted. Does it say anything else,
+   stop: he may have bought a plan since, and neither **Close tenant** nor **Delete** refuses a customer who pays.
+   Then choose **Close tenant**, and **Delete**. Only a closed tenant can be deleted.
+4. An old invoice whose link somebody kept can still be paid afterwards: cancelling a subscription voids nothing. Refund such a payment by
+   hand in Stripe. Better: void the open invoices in Stripe before you delete.
+
+**An end that is not confirmed.** Nobody is shut because our clock says so: the workspace stays open until Stripe says that the
+subscription is over. Every ten minutes the sweep asks Stripe about such a one; `stripe_answered` is the day of its last answer. Without an
+answer for a day an error report comes, once a day, and no alert. Look at Stripe's status page and at `STRIPE_SECRET_KEY` of the client
+project. When Stripe answers, the row is corrected: over, or still running when somebody took the cancellation back in Stripe.
+
+**Is the pass over Stripe's list through?** Rows from before the release can lack the day of a cancellation. So the sweep goes once
+through Stripe's list, 100 subscriptions every ten minutes, beginning an hour after the migration:
+
+```sql
+select cursor, updated_at from platform.job_cursors where name = 'billing.ends_pass';
+```
+
+| `cursor` | Meaning |
+| --- | --- |
+| no row, or `done` | Through, or there was nothing to look at |
+| `from:<time>` | It begins at that time |
+| `sub_...` | It is under way; the last one it dealt with |
+| `<place> again:sub_...` | One failed and is asked for once more; a second failure sends an error report and the pass goes on |
+
+Until it is `done`, a subscription that ends at Stripe without a day in our row gets 14 days from the moment we hear of it. When the
+cursor stands still for an hour, look at the key and at Stripe's status. Nobody is shut meanwhile.
+
+**What the workspace's log and the alerts say.** The customer's own presses are `billing.cancel` and `billing.resume` in the workspace's audit
+log. When the automatic deletion closes a shut workspace, the staff audit log has `lifecycle.line_closed`, and `lifecycle.given_back` when it opened it
+again. The alert `deletion_subscription`: "A deletion waits for Stripe" in "Delete a tenant". The alert `billing_end_refused`: above, with the payment alerts.
+
+### At the release of this track
+
+**This whole part goes once the release is over**, with its two queries.
+
+The migrations are 5990 to 5999, 6002 and 6005. They run **before** the servers and **in one go**: one `pnpm db:migrate` with all of them in the
+folder. Between 5999 and 6002 no job may run that sends mail, since 6002 would bring forward a day that was told in between. When the
+migration stops between the two, switch the cron of the client project off ("Cron off" in the part on backups says what that is) until it has gone through. The new servers
+follow within the hour: an old one claims the new kinds of mail and cannot send them, and after three tries nobody is told.
+
+1. **Before the migration**, run this list and keep its answer. It needs nothing that the release brings. `open_after_release` says what the
+   migration will do. No workspace changes its state in that moment.
+
+```sql
+begin transaction read only;
+set local timezone = 'UTC';
+with subs as (
+  select s.reference_id as tenant_id, s.status, s.period_start, s.period_end, s.canceled_at,
+         s.status in ('active', 'trialing', 'past_due') as runs,
+         coalesce(s.cancel_at_period_end, false) as at_period_end,
+         coalesce(s.cancel_at_period_end, false) or s.cancel_at is not null as planned,
+         case when s.status = 'canceled' then greatest(coalesce(s.ended_at, s.cancel_at), s.period_end)
+              when s.status not in ('active', 'trialing', 'past_due') then null
+              when s.cancel_at_period_end then s.period_end
+              else greatest(s.cancel_at, s.period_end) end as day
+    from auth.subscription s
+   where s.status not in ('incomplete', 'incomplete_expired')
+), ws as (
+  select tenant_id,
+         not bool_or(runs) and bool_or(status = 'canceled')
+           and bool_and(status in ('canceled', 'unpaid', 'paused')) as is_over,
+         coalesce(bool_and(planned) filter (where runs), false) as planned,
+         bool_or(runs and canceled_at is not null and not at_period_end) as cancelled_somehow,
+         case when not coalesce(bool_or(runs and day is null), false) then max(day) end as last_day
+    from subs group by tenant_id
+), named as (
+  select t.id, t.subdomain, t.status, w.last_day,
+         greatest(o.grace_until, o.shut_until) as staff_day,
+         case when w.is_over and b.past_due_since is not null then 'over, owes'
+              when w.is_over and w.last_day is null then 'ended, no day known'
+              when w.is_over then 'ended'
+              when w.planned and w.last_day <= now() then 'cancelled, end not confirmed'
+              when w.planned then 'cancelled, day to come'
+              when w.cancelled_somehow then 'cancelled, day not stored' end as sort,
+         exists (select 1 from auth.member m join auth."user" u on u.id = m.user_id
+                  where m.organization_id = t.id and u.id = b.billing_user_id and u.email like '%@%') as payer_has_mail,
+         w.is_over and b.past_due_since is null and exists (
+           select 1 from subs s
+             join platform.billing_notices n on n.tenant_id = s.tenant_id and n.kind = 'payment_failed'
+                                            and n.claimed_at >= s.period_start
+            where s.tenant_id = t.id and s.status = 'canceled'
+              and not exists (select 1 from platform.revenue_entries r
+                               where r.tenant_id = t.id and r.source = 'invoice' and r.amount_minor > 0
+                                 and r.period_to >= s.period_end)) as look_if_paid
+    from ws w
+    join platform.tenants t on t.id = w.tenant_id
+    left join platform.tenant_billing b on b.tenant_id = t.id
+    left join platform.tenant_overrides o on o.tenant_id = t.id
+)
+select sort, id as tenant_id, subdomain, status, last_day::date, staff_day::date,
+       case when status = 'closed' then 'closed'
+            when sort = 'over, owes' then 'as now, by the debt'
+            when sort = 'ended, no day known' then 'open, no end'
+            when sort = 'ended' and coalesce(staff_day <= now(), true) then 'until told, and 14 days more'
+            when sort = 'cancelled, day not stored' then 'until Stripe names the day, at least 14 days'
+            else greatest(last_day, staff_day, now() + interval '14 days')::date::text end as open_after_release,
+       payer_has_mail, look_if_paid
+  from named
+ where sort is not null
+ order by sort, named.last_day, id;
+commit;
+```
+
+   Look at each with `payer_has_mail` false, with `look_if_paid` true, and at `ended, no day known`. Reach a customer whom no mail will
+   reach before the release.
+2. Migrate, then deploy the servers. `lifecycle.auto_delete` stays off.
+3. **After it**, run the list above. The same workspaces stand there. An hour later most of `ended, open until told` have become `ended, open until a day`, with `told` `sent`.
+4. Run this one. It finds a workspace that was told twice that its access ended, because mail went out between 5999 and 6002. **It is expected to be empty.**
+
+```sql
+begin transaction read only;
+set local timezone = 'UTC';
+select b.tenant_id, t.subdomain, b.state_since,
+       (select array_agg(n.key order by n.claimed_at) from platform.billing_notices n
+         where n.tenant_id = b.tenant_id and n.kind = 'ended' and n.claimed_at > b.state_since) as told
+  from platform.tenant_billing b
+  join platform.tenants t on t.id = b.tenant_id
+ where b.state in ('shut', 'closed')
+   and (select count(*) from platform.billing_notices n
+         where n.tenant_id = b.tenant_id and n.kind = 'ended' and n.claimed_at > b.state_since) >= 2
+   and exists (select 1 from auth.subscription s
+                 join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
+                 join platform.billing_notices n on n.tenant_id = b.tenant_id and n.kind = 'ended'
+                where s.reference_id = b.tenant_id and s.status = 'canceled' and c.period_unpaid
+                  and n.claimed_at > coalesce(s.ended_at, s.cancel_at));
+commit;
+```
+
+   For each one it names: give it enough days with `lifecycle.setRetention` that its day is not before the one in the second mail.
+
 ## Automatic deletion of closed tenants, and how to hold it
 
 **It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet.** What the software needed for it is built: the check for posted documents (step S4 of chain-f-lifecycle-1), the documents a deletion keeps (T15D) and the wait for owed refunds, so a tenant with rows in `tenant.payments` needs no rule of its own any more (TWS9-F1). What is left is the owner's word and the look at each tenant that follows here. The law makes a customer keep its invoices (`docs/REQUIREMENTS.md` section 9: at least 7 years). A tenant with at least one posted or reversed document in the app's own invoice tables is never deleted by itself (below, "Kept for its posted documents"). **That check does not see everything:** an invoice kept as an ordinary record of a type the customer made is not recognised and would be deleted with the tenant. So a person looks at each tenant before the feature is ever switched on for it.
 
-**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose day has passed: `deleteAt` of `lifecycle.retention { tenantId }`, at least 90 days after the closing or the last paid day for a customer, 30 days after the closing for a trial that never paid ("Delete one tenant", "When to delete"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
+**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`), and through those that are only shut, which that list leaves out ("A workspace whose subscription ended", "The list"), and delete those whose day has passed: `deleteAt` of `lifecycle.retention { tenantId }`, at least 90 days after the closing or the last paid day for a customer, 30 days after the closing for a trial that never paid ("Delete one tenant", "When to delete"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
 
 **Only for single tenants, also later.** It counts only under Overrides of the tenant itself. The page of a plan in the staff application may show a switch for this feature like for any other: it deletes nothing and mails nobody. Leave it off all the same.
 
-**What happens where it is on.** The tenant's day is `deleteAt` of `lifecycle.retention`. A customer's: 90 days after it was closed (`tenants.close` sets the date), or after its last paid day or a later date staff gave it, whichever is latest. A trial that never paid: 30 days after it was closed. Later when staff gave more time. While its subscription runs on at Stripe the day moves on with each period, so nothing is deleted by itself: cancel it at Stripe when the customer is to be charged no more. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
+**What happens where it is on.** The tenant's day is `deleteAt` of `lifecycle.retention`. A customer's: 90 days after it was closed (`tenants.close` sets the date), or after its last paid day or a later date staff gave it, whichever is latest. A trial that never paid: 30 days after it was closed. Later when staff gave more time. While its subscription runs on at Stripe the day moves on with each period, so nothing is deleted by itself; the closing, or the hourly job after it, sets it to end. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. A tenant that has not paid is never deleted by itself, however long it is shut.
 
 **A workspace that is only shut counts too (since TUI26S04b).** Where the switch is on, a workspace whose subscription ended is deleted 90 days after its access ended, without anybody having closed it; `closed` in this section then reads "closed, or shut because its subscription ended". One that owes money is still never deleted by itself. Its email has words of its own: buying a plan on `/billing` before the day keeps everything. When somebody pays, the deletion ends `cancelled` with `not_closed`. The deletion closes the workspace itself right before the first removal and opens it again when something holds it there. As long as nothing was removed, each new try there asks Stripe again whether a subscription left `unpaid` runs by now; when Stripe does not answer, the workspace is opened again and the deletion waits an hour. One that ends `failed` there, before it closed the tenant's database, opens it again too, within minutes also when the platform database fails just then: `progress.removalStartedAt` is gone, and a new deletion with a new email comes after 24 hours. With that mark still there an hour later the workspace stays closed, for its data may be going: look first whether it has a current subscription, for then somebody paid at that moment.
 
 **What is not closed yet for a workspace that is only shut. Settle it before the first switch goes on:**
 
-- A subscription left `unpaid` is cancelled at Stripe only at the very end of the deletion, and the deletion may wait for hours or days before that, until the workspace's own names are off the hosting. So the customer can still pay its old invoice when the data is gone already, and nothing refunds it by itself; the alert `billing_closed_charged` names the workspace meanwhile. Cancel such a subscription before that wait, in the software, before the switch goes on.
-- An old invoice of a subscription left `unpaid` that is paid in the customer's portal between the last question to Stripe and the first removal, and whose event has not come, is not seen: the workspace is deleted although that debt was just paid. Both lie in one try of the deletion, and every further try asks anew, so it is mostly seconds; but nothing ends a try that hangs, for example while the tenant's database is slow, so it can be a minute or more. To close it, cancel such a subscription and void its open invoices in Stripe before the day.
+- An old invoice of a subscription left `unpaid` that is paid in the customer's portal between the last question to Stripe and the first removal, and whose event has not come, is not seen: the workspace is deleted although that debt was just paid. Both lie in one try of the deletion, and every further try asks anew, so it is mostly seconds; but nothing ends a try that hangs, for example while the tenant's database is slow, so it can be a minute or more. To close it, cancel such a subscription and void its open invoices in Stripe before the day. Cancelling alone voids nothing: also once the deletion has ended the subscription, an old invoice whose link somebody kept can still be paid, and that money has to be refunded by hand.
 - When a try may have closed the tenant's database for good and Stripe gives no answer at the next ones, the workspace stays closed and the deletion `running`, asking at every tick, until Stripe answers. After a day the alert `deletion_stuck` names it while its switch is on; the log says `lifecycle: subscription.unanswered` with the tenant. When somebody paid, it ends `failed` with `not_closed_for_deletion` and the workspace is open, but its database takes no writes ("A tenant that its database does not let go").
 - When its tries are used up after that closing, or after one that nobody could prove undone, the deletion is `failed` with the mark and the workspace stays closed. A new deletion is made after 24 hours, with its email and 7 days, and it asks Stripe whether an old debt was paid before it cancels what is left: when a subscription runs it ends `cancelled` with `extended` and deletes nothing, and without an answer it waits an hour. The workspace stays closed all the same, also for somebody who paid: look in Stripe whether one of its subscriptions runs, and if so go by "A tenant that its database does not let go". A deletion that staff ask for does not ask: look before you do.
 - Every server of the release before TUI26S04b must be gone. An older runner that takes over a deletion at its line forgets that the deletion closed the workspace, which then stays closed.
 - After a deletion gave a workspace back (`cancelled`, `failed` or waiting again after `removalStartedAt` was there), and the process died in that moment, run `pnpm jobs:rebuild` for it: events that waited in those seconds are not sent by themselves.
-- `billing_closed_charged` can name a workspace with a subscription left `unpaid` while its deletion runs. Do nothing: the deletion cancels it.
+- `billing_closed_charged` can name a workspace with a subscription left `unpaid` while its deletion runs. Do nothing: the deletion cancels it as soon as the rows are gone; if Stripe does not let it for 6 hours, `deletion_subscription` says so.
 
 **Switch it on for one tenant (only once the review above is done).**
 
@@ -6602,3 +6865,44 @@ The staff audit says who set which setting in which preset, not the value.
 **How long `keep` holds.** A failed payment never closes a company. So a site that is kept stays online until staff close the company, change the setting or stop the site, or until the company cancels and its paid time is over (`platform_api.workspace_end`, `cancelled`). A subscription that ended because nobody paid is no cancellation.
 
 **A log line `settings.module.invalid_value`** with the module `sites`: the stored value is none of the three, and `until_shut` applies. Set it again.
+
+## Switching websites off (track TWS1)
+
+A website that is off is the plain 404 on every address; nothing is deleted. The times are the longest any recorded reading of KWS6 saw, rounded up (`docs/KPI_LOG.md`; measured behind a stand-in of the hosting network), all under the 90 seconds allowed.
+
+| What | How | Seen for at most | Undo |
+| --- | --- | --- | --- |
+| **All websites** of all companies | the row of `platform.site_switch` (below) | 67 s | set it back |
+| **All websites of one company** | admin app: the company, **Overrides**, `sites.core` off ("Turn a feature on or off for one customer (feature overrides)" above) | 78 s | remove the override |
+| **One website**, by its company | the API `sites.pause` (right `customize`; no screen yet); `sites.resume` brings it back | 68 s | `sites.resume` |
+| **One website**, by staff | no button yet (track TWS12 builds it). Until then switch the company's `sites.core` off, which takes all its websites | 78 s | as above |
+| A company that does not pay or has cancelled | happens by itself ("The website of a company that does not pay" above) | 80 s | payment |
+
+**All websites.** With the platform database address of the **admin** project:
+
+```
+psql "$PLATFORM_DATABASE_URL" -c 'update platform.site_switch set "on" = false, changed_at = now() where id = 1'
+```
+
+Set `"on" = true` to bring them back. Until TWS12 there is no staff page for it, and this statement leaves no line in the staff audit: note who did it and why.
+
+**When a company's database gives no answer,** pause and staff stop cannot be read, and the hosting network goes on showing the page it holds for up to about 11 minutes. The switch and `sites.core` stand in the platform's data and do not depend on that database: use these if it must be gone for sure. A visitor's browser keeps style sheets and pictures it has already loaded.
+
+## The website server answers 503 (track TWS1)
+
+Ask `https://<any website address>/api/health`. `200` with `"ok":true` is healthy; `503` names what is wrong in `problems`. A page answers 503 for the first three words below and for an unsafe database role; the other words make only the health answer 503.
+
+| In `problems` | Meaning | Do |
+| --- | --- | --- |
+| `sites_domain_missing` | `SITES_DOMAIN` is not set in the project `site` | set it (`docs/HUMAN_TODO.md` 12.TWS1-1) |
+| `sites_domain_invalid` | it is no hostname, or, in production, not a domain apart from the app's, the workspaces' and the portals' | correct it |
+| `app_region_invalid` | `APP_REGION` is no region with a deployment of its own | `eu`, empty or `na` |
+| `database_keys_missing` | a deployment of another region than `eu` without `DATABASE_SECRET_KEYS`, or with keys that cannot be read | set the same keys as the client project of that region |
+| `foreign_key:<NAME>` | a secret or a database address that must not be in this project | remove the variable, then change the secret where it belongs, for this project could read it |
+| `database` | the database gives no answer, or the role is unsafe | look in the log for `unsafe database role (<reason>)`: `superuser`, `bypassrls`, `owns-tenant-table` or `platform-privilege` means the address is not the one of `erp_client`; else look at the database's own status at the hosting provider |
+
+Besides `problems` the answer carries `door` (`door_closed`: `SITES_SIGNING_KEY` is missing or shorter than 32 characters, so every public form refuses; pages are served) and `assets.missing` (the script or a font is not in the build: build again).
+
+**A single page answers 503 while health is fine:** with `Retry-After`, the company had no free database connection or its database is being moved; with `X-Request-Id`, the database did not answer. Nothing keeps such an answer, and the network shows the page it had.
+
+**A website is a 404 and should not be:** that is every "off" at once. Look in this order: the switch above; `sites.core` (and `sites.domains` for an own domain); whether the company is closed, behind with payment or cancelled; whether the site is paused, stopped or was never approved.

@@ -73,6 +73,16 @@ async function newestAsk(tenantId: string): Promise<string | null> {
   return ask?.id ?? null;
 }
 
+/** Whether the newest note asks for something: of an open workspace, that an end of a closing may still stand. */
+export async function takingBackOwed(tenantId: string): Promise<boolean> {
+  const [last] = await authDb('admin').query<{ action: string }>(
+    `select a.action from platform.staff_audit a
+      where a.target = $1 and a.action in ($2, $3) order by a.at desc, a.id desc limit 1`,
+    [`tenant:${tenantId.toLowerCase()}`, CLOSING_ASKED, CLOSING_SETTLED],
+  );
+  return last?.action === CLOSING_ASKED;
+}
+
 /** Notes `action` for the tenant; `staffId` null: the hourly part. */
 async function note(
   action: string,
@@ -159,7 +169,10 @@ export async function undoEnds(tenantId: string, staffId: string): Promise<void>
 /** What became of the subscription of a workspace that was opened again; undefined: it never had one. */
 export type OpenedSubscription = 'goes_on' | 'ends' | 'ended' | 'pending';
 
-/** After an opening, for the answer: `pending` when Stripe did not answer (the hourly part goes on). */
+/**
+ * After an opening, for the answer: `pending` when Stripe did not answer (the hourly part goes on), but for one
+ * that our rows call over: that is no end Stripe could take back.
+ */
 export async function subscriptionAfterOpening(
   tenantId: string,
   staffId: string,
@@ -174,7 +187,7 @@ export async function subscriptionAfterOpening(
     }
   } catch (error) {
     console.error('closing: an end is not taken back yet', scrubError(error));
-    return 'pending';
+    return (await subscriptionsOver(authDb('admin'), tenantId)) ? 'ended' : 'pending';
   }
   return (await subscriptionsOver(authDb('admin'), tenantId)) ? 'ended' : undefined;
 }

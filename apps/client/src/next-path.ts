@@ -136,12 +136,17 @@ export function accountSearch(
 export const wantedPath = ({ shared, next }: SigninSearch): string | undefined =>
   shared ? `/shared/${shared}` : next;
 
+/** The payment page of a workspace: the mails about its payment lead there. */
+export const BILLING_PATH = '/billing';
+
 /**
  * `pathname` when it is the address of a shared screen (`/shared/<id>`, the id as the server writes
- * it, at most one slash behind it), else undefined: the one page that is kept for its person when
- * their session ends. Nothing on the app host, where no share opens.
+ * it, at most one slash behind it) or exactly the payment page, else undefined: the pages that are
+ * kept for their person when the session ends. Nothing on the app host, where neither opens.
  */
 export function sharedNext(pathname: string): string | undefined {
+  // The constant itself, and no form of it: nothing of what was asked for goes on.
+  if (pathname === BILLING_PATH) return isAppHost() ? undefined : BILLING_PATH;
   const shared = /^\/shared\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/;
   return !isAppHost() && shared.test(pathname) ? pathname : undefined;
 }
