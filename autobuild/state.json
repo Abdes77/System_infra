@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2027-01-01T14:27:18Z",
+  "runner": "016RdqYm2SDPA5s9njGuXcLq",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T12IS01",
+    "T12IS02",
+    "T12IS03",
+    "T12IS03b",
+    "T12IS04",
+    "T12IS05",
+    "T12IS05b",
+    "T12IS06",
+    "T12IS07",
+    "T12IS08",
+    "T12IS08b",
+    "T12IS09",
+    "T12IS10",
+    "T12IS11",
+    "T12IS12",
+    "T12IS13",
+    "T12IS14"
+  ],
+  "watchdog": null
+}
