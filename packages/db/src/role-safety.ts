@@ -44,7 +44,9 @@ const LAST_WORD_MS = 500;
  * order of `looks`, then of `later`. What still runs then is dropped with its connection.
  *
  * `later`: the databases that are known only once the list was read. The first ones do not wait for
- * it, so a platform that does not answer costs its wait once, not once more for the list.
+ * it, so a platform that does not answer costs its wait once, not once more for the list. An error
+ * does wait for it, and for the looks at what it names: each has `REST_MS` from its own start. Told
+ * before, it would hide the unsafe role of a database nobody had looked at yet.
  */
 async function lookAll(
   looks: readonly Look[],
@@ -55,20 +57,58 @@ async function lookAll(
   const stop = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let hurry = () => {};
+  let hurried = () => {};
+  /** Over once one database was unsafe or failed. */
+  const hurrying = new Promise<void>((resolve) => {
+    hurried = resolve;
+  });
+  let seen = () => {};
+  /** Over once one database was unsafe. */
+  const unsafeSeen = new Promise<void>((resolve) => {
+    seen = resolve;
+  });
   const inAHurry = new Promise<void>((resolve) => {
     hurry = () => {
+      hurried();
       timer ??= setTimeout(resolve, REST_MS);
     };
   });
+  /**
+   * The signal of one look and what ends with the look. It is dropped `REST_MS` after the hurry began
+   * or, when it began later, after its own start; and with all others once the answer stands.
+   */
+  const signalOf = (): { signal: AbortSignal; over: () => void } => {
+    const own = new AbortController();
+    const drop = () => own.abort();
+    stop.signal.addEventListener('abort', drop, { once: true });
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    let ended = false;
+    void hurrying.then(() => {
+      if (!ended) rest = setTimeout(drop, REST_MS);
+    });
+    return {
+      signal: own.signal,
+      over: () => {
+        ended = true;
+        clearTimeout(rest);
+        stop.signal.removeEventListener('abort', drop);
+      },
+    };
+  };
   const run = async (look: Look, i: number): Promise<void> => {
     // Nothing is opened any more once the answer stands.
     if (stop.signal.aborted) return;
+    const { signal, over } = signalOf();
     try {
-      const reason = await look(stop.signal);
+      const reason = await look(signal);
       if (!reason) return;
       found.add(reason);
+      seen();
     } catch (error) {
-      errors[i] = { error };
+      // One that was dropped failed by our hand: what brought the hurry is the error to tell.
+      if (!signal.aborted) errors[i] = { error };
+    } finally {
+      over();
     }
     hurry();
   };
@@ -86,6 +126,8 @@ async function lookAll(
   const all = Promise.all([...looks.map(run), runLater()]);
   await Promise.race([all, inAHurry]);
   clearTimeout(timer);
+  // An error does not speak for those that were not looked at yet.
+  await Promise.race([all, unsafeSeen]);
   const failed = errors.find((e) => e !== undefined);
   stop.abort();
   let last: ReturnType<typeof setTimeout> | undefined;
