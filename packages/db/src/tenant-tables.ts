@@ -123,6 +123,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
   // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
   personal_users: { restore: 'restore' },
+  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
+  // accounts in it are the tenant's own.
+  invoicing_settings: { restore: 'restore' },
   // TUP3: the pages users made for themselves. A restore gives each a version above every one it
   // had; erasures are run again and the sweep takes away what people who left had, as above.
   personal_pages: { restore: 'restore' },
@@ -285,6 +288,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T15I: the payments of invoices, voided but never changed or deleted.
+  invoicing_payments: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content or can be read again from their source.
   restore_stage: { restore: 'transient' },

@@ -88,6 +88,7 @@ interface Row {
   id: string;
   values: Sent;
   expectedVersion?: number;
+  commandId?: string;
 }
 type Opts = Parameters<typeof writeSystemRows>[3];
 const FILL = { fillEmpty: true };
@@ -451,6 +452,59 @@ describe('refused lists', () => {
     const { w, rows } = await six();
     const bad = withBad(rows(), { values: { net_amount: eur(5), description: 'Mine' } });
     expect(await likeSingle(w, w.line, ...bad, FILL)).toBeInstanceOf(InvalidChangeError);
+  });
+
+  it('batch: overDefault writes over the default of a column, on a line of a draft, and over nothing else', async () => {
+    const { w, invoice, rows } = await six();
+    const over = { overDefault: true };
+    const ids = rows().map(({ id }) => id);
+    const placed = (place: string) => ids.map((id) => ({ id, values: { service_place: place } }));
+    // Without the option it is a field of a person like every other, a filled one with `fillEmpty`.
+    for (const opts of [{}, FILL]) {
+      const refused = batch(w, w.line, placed('customer'), opts);
+      await expect(refused).rejects.toBeInstanceOf(InvalidChangeError);
+    }
+    const commandId = newId();
+    const named = placed('customer').map((row, i) => (i === 0 ? { ...row, commandId } : row));
+    await batch(w, w.line, named, over);
+    const commands = await w.owner((c) =>
+      c.query(
+        `select version, command_id::text as command from tenant.record_versions
+          where record_id = $1 and version > 1 order by version`,
+        [ids[0]],
+      ),
+    );
+    expect(commands).toEqual([{ version: 2, command: commandId }]);
+    // Any other value than the default stays, whoever wrote it, and with it the whole list.
+    const [fresh] = (await plantLines(w, invoice, 1)) as [string];
+    const mixed = [{ id: fresh, values: { service_place: 'customer' } }, ...placed('supplier')];
+    await expect(batch(w, w.line, mixed, over)).rejects.toMatchObject({
+      name: 'InvalidChangeError',
+      rowId: ids[0],
+    });
+    const versions = await w.owner((c) =>
+      c.query('select version, service_place from tenant.rt_invoice_line where id = any($1)', [
+        [fresh, ids[0]],
+      ]),
+    );
+    expect(versions).toHaveLength(2);
+    expect(versions).toEqual(
+      expect.arrayContaining([
+        { version: 1, service_place: 'supplier' },
+        { version: 2, service_place: 'customer' },
+      ]),
+    );
+    // No other field of a person, and nothing of a posted document.
+    const refused = async (values: Sent) => {
+      const row = { id: fresh, values };
+      await expect(batch(w, w.line, [row], over)).rejects.toBeInstanceOf(InvalidChangeError);
+    };
+    await refused({ service_place: 'customer', tax_code: 'S25' });
+    await refused({ service_place: 'customer', invoice });
+    // An empty field beside it is filled only with the option for that.
+    await refused({ service_place: 'customer', unit: 'HUR' });
+    await w.post(invoice);
+    await refused({ service_place: 'customer' });
   });
 
   it('batch refusals: fillEmpty on the document of a line and on a computed field', async () => {

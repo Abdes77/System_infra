@@ -526,6 +526,11 @@ export const FEATURES = [
     description:
       'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
   },
+  {
+    key: 'invoicing.core',
+    description:
+      'Invoices: drafts, posting with VAT and a gap-free number, credit notes and payments; off unless granted',
+  },
   { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
   {
     key: 'intake.monday',

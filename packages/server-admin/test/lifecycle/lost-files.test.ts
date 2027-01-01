@@ -587,8 +587,9 @@ describe('how many files are lost', () => {
       id,
       { documents: { page: 1 } },
       {
-        // A slice looks at the clock twenty times: enough for some of the files, not for all.
-        budgetMs: 10_000,
+        // A slice looks at the clock fourteen times: enough for some of the files, not for all. Each table
+        // of `RETAINED_ON_DELETION` takes looks of its own, so another one there may ask for another number.
+        budgetMs: 7_000,
         step: 500,
         maxRuns: 60,
         between: async () => {

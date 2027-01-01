@@ -2209,6 +2209,9 @@ importers:
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client
+      '@erp/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)
