@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T20:01:46.673Z",
+   "beat": "2027-01-01T20:30:52.383Z",
    "slots": 7,
-   "read": 1552
+   "read": 1554
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -348,11 +348,6 @@
    "branch": "claude/final-build-t12h-e",
    "order": 1276
   },
-  "TWS12": {
-   "chain": "e",
-   "at": "2026-12-31T21:13:19.794Z",
-   "order": 1289
-  },
   "TAB4": {
    "chain": "f",
    "at": "2026-12-31T22:23:00.084Z",
@@ -474,14 +469,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 378,
-   "what": "TWS12: checks of websites before they go online, staff's pages and stop (part 45); sites.core stays off",
-   "branch": "claude/final-build-tws12",
-   "chain": "e",
-   "deploy": "named with READY",
-   "at": "2027-01-01T20:01:06.133Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
@@ -12909,6 +12896,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 89 percent at 20:09 UTC, Fable 48. FROM CHAIN F, to 1550 to 1552: thank you; 6f40e3b8bf is joined into bundle 26 (391: keepers 65, 65b, 67, 68), whose join with TWS12 a fresh reader approved; its run starts the minute TWS12 is in main, in main about 40 minutes later, unless TOF2 is READY first. TWS8's two halves are closed (7bc5c77e7e, 194,288 tests green)."
+  },
+  {
+   "n": 1554,
+   "at": "2027-01-01T20:30:52.383Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: TWS12 (378) IS IN MAIN: 939ba4dc2c, content exactly 6f40e3b8bf, every job green at the first try of that head: websites are looked at before they go online and every night, a report page for visitors, staff's list, clearing and stop. DEPLOY: platform 4565 to 4568 before the new build, additive; no new variable; SITES_RISK_CHECK stays unset online; sites.core STAYS OFF (TWS1's repairs, chain F, come first; the owner's main domain: HUMAN_TODO 12.TWS12-2 after 12.TWS1-3). OPEN, in FINDINGS: TWS12-F1 to F4. NEXT IN THE LANE: TOF2 (379), its whole run starts now, about 21:30 UTC; then chain F's bundle 26, then TWS1's repairs, TOF1. TWS3: merge this main when your steps allow."
   }
  ],
  "parts": {
