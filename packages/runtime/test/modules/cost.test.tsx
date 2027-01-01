@@ -26,6 +26,11 @@ vi.mock('../../../api-contract-admin/src/modules/catalogue.json', () => {
   loaded.push('staff');
   return { default: [] };
 });
+// The declarations of the modules that keep their settings themselves (TBLK4).
+vi.mock('../../../module-registry/src/settings/index.ts', () => {
+  loaded.push('declarations');
+  return { BOUND_SETTINGS: [] };
+});
 
 const P = '0190f200-0000-7000-8000-';
 const COMPANY = `${P}0000000000c1`;
@@ -198,6 +203,40 @@ describe('a page of today', () => {
       expect(loaded).toEqual([]);
     });
   }
+
+  it('asks the same and loads nothing with the `modules` the runtime gives itself', async () => {
+    let given: ModulesAccess | undefined;
+    function Look() {
+      given = useBlockRuntime('Look').modules;
+      return <PageView />;
+    }
+    for (const [key, query] of [
+      ['company_list', ''],
+      ['company_detail', `?item=${COMPANY}`],
+      ['company_form', `?item=${COMPANY}`],
+      ['dashboard', ''],
+    ] as const) {
+      const href = `/p/${pageId(key)}${query}`;
+      await draw(href, { api: countingApi().api });
+      const before = countingApi();
+      const text = await draw(href, { api: before.api, children: <Look /> });
+      expect(given).toBeUndefined();
+
+      const call = vi.fn(async () => null);
+      const after = countingApi(call);
+      expect(await draw(href, { api: after.api, children: <Look /> })).toBe(text);
+      expect(given).toBeDefined();
+      given = undefined;
+      expect(after.requests).toEqual(before.requests);
+      expect(call).not.toHaveBeenCalled();
+    }
+    expect(loaded).toEqual([]);
+  });
+
+  it('would be seen loading the declarations', async () => {
+    await import('../../../module-registry/src/settings/index.ts');
+    expect(loaded).toEqual(['declarations']);
+  });
 
   it('would be seen loading a catalogue', async () => {
     await import('../../../module-registry/src/catalogue.json');

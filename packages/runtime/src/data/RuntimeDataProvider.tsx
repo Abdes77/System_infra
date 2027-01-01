@@ -140,6 +140,7 @@ import {
 } from './keys.ts';
 import { later } from './live/later.ts';
 import { createMeetingsAccess } from './meetings.ts';
+import { useSettingsLayer, withModuleSettings } from './module-settings.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
@@ -286,6 +287,16 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
    * `assistant.share` the runtime offers `ShareScreen`, a client without it offers none.
    */
   screens?: Pick<ContractRouterClient<TenantContract>['screens'], 'share'>;
+  /**
+   * The settings of the registry (`settings.module.*`), which `modules.settings` reads and writes;
+   * a client without them has those of no module of the registry.
+   */
+  settings?: {
+    module: Pick<
+      ContractRouterClient<TenantContract>['settings']['module'],
+      'get' | 'set' | 'reset'
+    >;
+  };
   /**
    * Calls a procedure by its path (`members.remove`), for what modules name (design part 60, 4.3).
    * The app gives it (`module-call.ts`): it sends only what the app's own catalogue names and
@@ -1735,6 +1746,29 @@ function MeGate({
         : undefined,
     [api, client, tenantId, userId, features, mayCustomize],
   );
+  // What modules name, for a client with `call`. It hangs on the parts of `me` that say what the
+  // person may use, not on `me` itself, whose small numbers change all the time.
+  const grants = me.data?.grants;
+  const stage = me.data?.stage;
+  const settingsMenu = me.data?.shell?.settings;
+  const settingsLayer = useSettingsLayer();
+  const modules = useMemo(
+    () =>
+      tenantId && features && grants
+        ? withModuleSettings(undefined, {
+            api,
+            client,
+            cache,
+            tenantId,
+            features,
+            grants,
+            stage,
+            menu: settingsMenu,
+            layer: settingsLayer,
+          })
+        : undefined,
+    [api, client, cache, tenantId, features, grants, stage, settingsMenu, settingsLayer],
+  );
   // The files of a record exist for a tenant with `files.attachments` whose client has `files`.
   const recordFiles = useMemo<BlockRuntime['recordFiles'] | undefined>(() => {
     if (!features?.includes('files.attachments') || !api.files) return;
@@ -1765,6 +1799,7 @@ function MeGate({
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
+            ...(modules ? { modules } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1821,6 +1856,7 @@ function MeGate({
       dataSourcesAccess,
       inbox,
       meetings,
+      modules,
     ],
   );
 
