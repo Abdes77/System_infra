@@ -10579,7 +10579,7 @@ Steps: TIMPCS01 (wishes), TIMPCS02 (table), TIMPCS03 (attack cases first), TIMPC
 | KIMP44 the whole way | 3 types, 10 fields, 13 options, 17 cuts, 0 open, 0 doubled | pass |
 | the other KPIs (K3 to K8) | not run: the track adds no screen and changes no path they measure; their readings are `main`'s | not run |
 
-The whole `pnpm verify` and the browser suite: GitHub's run on the commit of this step, which the gate of its review reads; no result is known to this section. An earlier local whole run (TIMPCS08's review) was green in static and shards 1 to 4 and stopped at shard 5 in `packages/server-admin/test/lifecycle/archive.test.ts`, a test of another track that takes the real date and failed at the turn of the year; the shards after it had no result.
+The whole `pnpm verify` and the browser suite: GitHub's run on the commit of this step, which the gate of its review reads; no result of it is known to this section. The last local whole run ended `exit 0` (`/tmp/TIMPCS08-verify.log`, 1 January 2027, 00:04 to 01:27 UTC, static and the 8 test shards, no browser suite). It ran on the tree of TIMPCS08's review, so before the merge of `main` 07ecfa14fa and this step. The machine restarted during shard 2, which was run again from its start. Shard 5 was red once, with 3 tests of `packages/server-admin/test/restore/swap.test.ts` (another track's: the order in which two invoices are stored, and two that followed from it), and green when it was run again. The run before it, on 31 December after 22:00 UTC, had stopped at shard 5 in `packages/server-admin/test/lifecycle/archive.test.ts`, a test of another track that takes the real date and failed in the last hours of a month; `main` repaired it since (74eb590de0, merged here before this step).
 
 Not verified:
 
@@ -10598,4 +10598,3 @@ Findings of the independent review (`autobuild/reports/TIMPC.fable-review.md`, 3
 | TIMPCS08: an id `__proto__` of a column that holds ids could never be named | repaired |
 | the way back did not say which version it was worked out on | repaired: the view has `expectedVersion` and the test client sends it to `builder.rollback` since TIMPCS08; a screen must too |
 | TIMPCS08's review: a test that passed only by the state of the database, and a part of the new cap without a test | both repaired |
-

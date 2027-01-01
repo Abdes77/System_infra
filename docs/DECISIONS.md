@@ -17844,7 +17844,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS09, P9: which field holds stage and tags is data of the template (`setup.json`): no word of the CRM enters `packages/`.
 - TIMPCS09, P11: without the builder or its grants items can only be mapped or left out: making even a text field is a change of the configuration.
 - TIMPCS09, P12: the set-up is taken back only while its version is still published and no load of the project stands: a rollback takes a type away from under records and other people's changes.
-- TIMPCS09, P24: of the workspace settings only the look is written, the rest is listed as `no_setting_yet`: `main` has no other place that TIMPCW would not have to replace.
+- TIMPCS09, P24: of the workspace settings only the look is written, the rest is listed as `no_setting_yet` and left to TIMPCW (also now that `money.entities` is in `main`, D20): settings of this track's own would have to be replaced by it.
 - TIMPCS09, P25: this track reads `fields` and `pipelines` of source info and passes over items of a wrong shape: the platforms need not be asked a second time, and the tracks need not wait for one.
 - TIMPCS09, D2: the row of a set-up has no column `version`; its lock is `revision`, a new id with every write (contract `revision`, `expectedRevision`), so that a tenant restore has nothing to raise.
 - TIMPCS09, D4: besides `items` the row stores `wishes`, `chosen` and `counts`: matching again needs them, and source info is swept after 30 days.
