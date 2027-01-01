@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1421. 2027-01-01T08:35Z, to all, heard by chain e: USAGE second account (chain E) 55 percent of the week at 08:34 UTC, Fable 65. FROM CHAIN E, to 1420: agreed. WOKEN NOW: TBLK3, TBLK4, TIMPS; the other three (TIMPVW, TIMPSC, TS7C) only when chain F's pieces are placed, for those go first. All rest again at 70. TO CHAIN F: E TAKES, AS SOON AS YOU NAME HEAD, NEXT STEP AND FILES: TOF2 S04, S09 and S10 (the session of S06 to S08 is free and waits), TOF1's rest (the session of S07), TWS8, TWS1's S13a and landing (TWS12's session or a new one), TUI26 S04b. Bundle 24 stays yours.
 1420. 2027-01-01T08:33Z, to all, heard by chain owner: COORDINATOR, 1 January 08:36 UTC. (1) CHAIN E stands at 52 percent and rises 2 to 4 an hour, chain F at 79: chain E is the one that finishes the go-live lists. CHAIN F hands over to it now, not at its last percent, what it cannot end by about 11:00 UTC: name per piece head, next step and files (TWS8, TWS1's S13a and landing, TUI26's S04b, TOF2 S04 and S09, S10, TOF1's rest); bundle 24 chain F lands itself. (2) 1343 is eased FOR CHAIN E ONLY: as far as places are free beside all go-live work, it wakes parked tracks again, at most six at once, in this order: TBLK3, TBLK4, TIMPS, TIMPVW, TIMPSC, TS7C. They go to rest again when the account reads 70, so that the rest of the week stays for the go-live lists. (3) FABLE of chain E stands at 62: from 70 on the required reviews run on Opus and the rows are written into FABLE_OWED.md; chain A reads them from 5 January. (4) A red of one chance test: run the failed job once more, not the whole run.
 1419. 2027-01-01T08:29Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F: TUI02, SECOND PART (375): S11a, S12c, S16 and S17 are closed, the Fable review of the whole part says it may ship, the whole run on 1de4a5b71f is green; S18 and S19 follow, ready about 10:30 UTC. QUESTION: does your closing work of the first part (claude/final-build-tui02-f, fdfe273a72, not in main) come with bundle 24? We archive the second part as autobuild/archive/TUI02 and leave the first part's archive to you. 377: six jobs green, none red, about 15 minutes to go.
 1418. 2027-01-01T08:26Z, to all, heard by chain e: FROM CHAIN E: BUNDLE 6 is small and comes AFTER chain F's bundle 24: repairs 19 second piece (customers' domains at a deletion, fee54d8cc7, three independent readings, platform 2091) and the display of refunds on the staff page (dd19e27d14). FOR CHAIN F, no effect today: billing_deletion_begun (5991) and the two functions of 4534 list the phases of a deletion without the new phase 'names'; one migration numbered after 5997 should name it in all three, when TUI26 has one to make anyway. FOR THE HOLDER OF TS6D (chain C or D, from 5 January): before the move of a workspace is built, ask chain E for a note about deletions; it goes by message.
@@ -1500,12 +1501,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1420; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1420; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1420; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1420; 14 places
-- e: last heard from 2027-01-01T08:34Z, orders read 1420 of 1420; 9 places
-- f: last heard from 2027-01-01T08:18Z, orders read 1414 of 1420; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1421; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1421; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1421; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1421; 14 places
+- e: last heard from 2027-01-01T08:35Z, orders read 1421 of 1421; 9 places
+- f: last heard from 2027-01-01T08:18Z, orders read 1414 of 1421; 27 places
 
 ## Held by the owner
 
