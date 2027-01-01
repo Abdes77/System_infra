@@ -1,8 +1,9 @@
 // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
 // subscriptions owned by the organization with quantity = seats, verified webhooks applied
 // once each, and the seat limit taken from the subscription.
-import type { BillingState, TenantRuntime, WorkspaceEnd } from '@erp/db';
+import { type BillingState, platformApi, type TenantRuntime, type WorkspaceEnd } from '@erp/db';
 import { workspaceEndOf } from './end.ts';
+import { allowanceIn } from './state.ts';
 import { seatsAndEnd, subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
@@ -124,6 +125,13 @@ export {
 } from './revenue.ts';
 export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
 export {
+  isPriceAway,
+  priceView,
+  type SalePrice,
+  type SaleTax,
+  salePriceOf,
+} from './sale-price.ts';
+export {
   allowanceIn,
   applyReadOnly,
   applyTrial,
@@ -190,6 +198,22 @@ export async function tenantLimits(
   deps: Pick<BillingDeps, 'db'> = {},
 ): Promise<Record<string, number>> {
   return limitsWithSeats(runtime.limits, await subscriptionSeats(tenantId, deps.db));
+}
+
+/**
+ * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
+ * trial's own where its offer names one, else the one of the plan, the overrides and the bought
+ * seats. Put together as the request path does (`runtimeReader`), but read now, not from its copy.
+ * Null: no number, or no such tenant.
+ */
+export async function seatsInForce(tenantId: string): Promise<number | null> {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  if (!runtime) return null;
+  const [limits, billing] = await Promise.all([
+    tenantLimits(tenantId, runtime),
+    platformApi().billing_state(tenantId),
+  ]);
+  return allowanceIn({ features: [...runtime.features], limits }, billing).limits.seats ?? null;
 }
 
 /**

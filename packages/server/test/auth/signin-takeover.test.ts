@@ -11,7 +11,7 @@ import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
-import { STEP_COOKIE } from '../../src/auth/signin-step.ts';
+import { stepCookie } from '../../src/auth/signin-step.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { seedTenant } from '../../src/testing.ts';
 import {
@@ -401,8 +401,8 @@ describe('second-factor', () => {
     // Without the step cookie (the challenge cookie alone): sign in again.
     const bare = new Jar();
     await s.signInByCode(bare, victim.email);
-    expect(bare.cookies.has(STEP_COOKIE)).toBe(true);
-    bare.cookies.delete(STEP_COOKIE);
+    expect(bare.cookies.has(stepCookie())).toBe(true);
+    bare.cookies.delete(stepCookie());
     const without = await s.send(bare, '/two-factor/verify-totp', {
       code: (await totpCodes(victim.secret)).right,
     });
@@ -415,7 +415,7 @@ describe('second-factor', () => {
     await s.signInByCode(foreign, victim.email);
     const theirs = new Jar();
     await s.signInByCode(theirs, other.email);
-    foreign.cookies.set(STEP_COOKIE, theirs.cookies.get(STEP_COOKIE) as string);
+    foreign.cookies.set(stepCookie(), theirs.cookies.get(stepCookie()) as string);
     const swapped = await s.send(foreign, '/two-factor/verify-backup-code', {
       code: victim.backupCodes[0],
     });
@@ -426,8 +426,8 @@ describe('second-factor', () => {
     // With an altered one: sign in again.
     const altered = new Jar();
     await s.signInByCode(altered, victim.email);
-    const value = altered.cookies.get(STEP_COOKIE) as string;
-    altered.cookies.set(STEP_COOKIE, `${value.slice(0, -2)}${value.endsWith('AA') ? 'BB' : 'AA'}`);
+    const value = altered.cookies.get(stepCookie()) as string;
+    altered.cookies.set(stepCookie(), `${value.slice(0, -2)}${value.endsWith('AA') ? 'BB' : 'AA'}`);
     const forged = await s.send(altered, '/two-factor/verify-totp', {
       code: (await totpCodes(victim.secret)).right,
     });
@@ -823,7 +823,7 @@ describe('google and microsoft', () => {
         400,
         'callback_not_allowed',
       ]);
-      expect(jar.find(STEP_COOKIE)).toBeUndefined();
+      expect(jar.find(stepCookie())).toBeUndefined();
       expect(sessionCookieOf(res)).toBeUndefined();
     }
   });

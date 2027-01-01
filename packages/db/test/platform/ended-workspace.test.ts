@@ -795,16 +795,23 @@ function table(): World[] {
   return out;
 }
 
+/** The rows are of this transaction: without it the planner looks them up as if there were none. */
+const planned = (c: SqlRunner) =>
+  c.query(
+    'analyze auth.subscription, platform.tenants, platform.tenant_billing, platform.billing_end_checks',
+  );
+
 describe('the rule and its model', () => {
   it('agree over the whole table; then on the hold a payment asks for, and on the clock that stops', async () => {
     const worlds = table();
     expect(worlds.length).toBeGreaterThan(5000);
-    const wrong = await rolledBack(async (c) => {
-      const out: string[] = [];
-      for (let n = 0; n < worlds.length; n += 1000) {
-        const some = worlds.slice(n, n + 1000);
+    const wrong: string[] = [];
+    for (let n = 0; n < worlds.length; n += 250) {
+      const some = worlds.slice(n, n + 250);
+      await rolledBack(async (c) => {
         await seed(c, some);
-        out.push(...(await compare(c, some)));
+        await planned(c);
+        wrong.push(...(await compare(c, some)));
         // Somebody pays: the hold without an end, asked for of every one of them.
         const said = await hold(
           c,
@@ -813,24 +820,24 @@ describe('the rule and its model', () => {
         for (const [i, w] of some.entries()) {
           const was = show(w);
           const want = holdTurn(w, null);
-          if (said[i] !== want) out.push(`HOLD ${was}\n  got ${said[i]}, want ${want}`);
+          if (said[i] !== want) wrong.push(`HOLD ${was}\n  got ${said[i]}, want ${want}`);
         }
-        out.push(...(await compareStored(c, some)), ...(await compare(c, some)));
+        wrong.push(...(await compareStored(c, some)), ...(await compare(c, some)));
         const owing = some.filter((w) => w.since !== null);
         await clock(
           c,
           owing.map((w) => [w, null]),
         );
         for (const w of owing) clockTurn(w, null);
-        out.push(...(await compareStored(c, some)), ...(await compare(c, some)));
-      }
-      return out;
-    });
+        wrong.push(...(await compareStored(c, some)), ...(await compare(c, some)));
+      });
+    }
     expect(wrong.slice(0, 5).join('\n'), `${wrong.length} differences`).toBe('');
   }, 240_000);
 
   it('agree over 2,400 generated lives, step by step; who is told a day is never gone before it', async () => {
     const LIVES = 2400;
+    const TOGETHER = 100;
     const STEPS = 14;
     const random = generator(20_261_230);
     const lives = Array.from({ length: LIVES }, () => world([], { clockAt: 0 }));
@@ -840,55 +847,57 @@ describe('the rule and its model', () => {
     let closings = 0;
     const seen: Record<string, number> = {};
     const states: Record<string, number> = {};
-    const wrong = await rolledBack(async (c) => {
-      const out: string[] = [];
-      await seed(c, lives);
-      for (let step = 0; step < STEPS && out.length === 0; step += 1) {
-        // The pass over Stripe's list is on its way in the first half, and done in the second.
-        const passOpen = step < STEPS / 2;
-        await setPass(c, passOpen ? 'after:sub_1' : 'done');
-        // The rows of all these lives are of this transaction: without it they are looked up as if there were none.
-        await c.query(
-          'analyze auth.subscription, platform.tenants, platform.tenant_billing, platform.billing_end_checks',
-        );
-        const did = await liveOn(c, lives, random, seen, { passOpen, out, told, kept });
-        out.push(...(await compareStored(c, lives)), ...(await compare(c, lives)));
-        for (const w of lives) {
-          const now = expected(w);
-          states[now.state] = (states[now.state] ?? 0) + 1;
-          const before = told.get(w.id);
-          // Closing brings no day forward that was answered while it was open, nor does time, nor opening again
-          // one that nobody can use then (D19).
-          const was = kept.get(w.id);
-          const action = did.get(w.id) as Action;
-          if (
-            was !== undefined &&
-            now.goneAt !== null &&
-            ['close', 'wait', 'reopen'].includes(action)
-          ) {
-            if (action === 'close') closings += 1;
-            if (now.keepUntil === null || now.keepUntil < was) {
-              out.push(`EARLIER AFTER ${action} ${show(w)}: ${show(now.keepUntil)}, ${show(was)}`);
+    const out: string[] = [];
+    // A part of them at a time: one transaction over all lives would be open for minutes (ended-support.ts).
+    for (let n = 0; n < LIVES && out.length === 0; n += TOGETHER) {
+      const some = lives.slice(n, n + TOGETHER);
+      await rolledBack(async (c) => {
+        await seed(c, some);
+        for (let step = 0; step < STEPS && out.length === 0; step += 1) {
+          // The pass over Stripe's list is on its way in the first half, and done in the second.
+          const passOpen = step < STEPS / 2;
+          await setPass(c, passOpen ? 'after:sub_1' : 'done');
+          await planned(c);
+          const did = await liveOn(c, some, random, seen, { passOpen, out, told, kept });
+          out.push(...(await compareStored(c, some)), ...(await compare(c, some)));
+          for (const w of some) {
+            const now = expected(w);
+            states[now.state] = (states[now.state] ?? 0) + 1;
+            const before = told.get(w.id);
+            // Closing brings no day forward that was answered while it was open, nor does time, nor opening again
+            // one that nobody can use then (D19).
+            const was = kept.get(w.id);
+            const action = did.get(w.id) as Action;
+            if (
+              was !== undefined &&
+              now.goneAt !== null &&
+              ['close', 'wait', 'reopen'].includes(action)
+            ) {
+              if (action === 'close') closings += 1;
+              if (now.keepUntil === null || now.keepUntil < was) {
+                out.push(
+                  `EARLIER AFTER ${action} ${show(w)}: ${show(now.keepUntil)}, ${show(was)}`,
+                );
+              }
             }
+            if (now.keepUntil === null) kept.delete(w.id);
+            else kept.set(w.id, now.keepUntil);
+            if (now.deleteAt === null || now.goneAt === null) continue;
+            // Of a closed one the days since it was gone: what is later by a paid day or a date of staff can be
+            // taken back at Stripe, or by staff.
+            const day = now.goneAt + now.keepDays * DAY;
+            if (now.deleteAt < day || (w.closedAt === null && now.deleteAt !== day)) {
+              out.push(`NOT ITS DAYS ${show(w)}: ${now.deleteAt / DAY}, ${day / DAY}`);
+            }
+            if (before !== undefined && day < before) {
+              out.push(`EARLIER THAN TOLD ${show(w)}: ${day / DAY} after ${before / DAY}`);
+            }
+            told.set(w.id, day);
           }
-          if (now.keepUntil === null) kept.delete(w.id);
-          else kept.set(w.id, now.keepUntil);
-          if (now.deleteAt === null || now.goneAt === null) continue;
-          // Of a closed one the days since it was gone: what is later by a paid day or a date of staff can be
-          // taken back at Stripe, or by staff.
-          const day = now.goneAt + now.keepDays * DAY;
-          if (now.deleteAt < day || (w.closedAt === null && now.deleteAt !== day)) {
-            out.push(`NOT ITS DAYS ${show(w)}: ${now.deleteAt / DAY}, ${day / DAY}`);
-          }
-          if (before !== undefined && day < before) {
-            out.push(`EARLIER THAN TOLD ${show(w)}: ${day / DAY} after ${before / DAY}`);
-          }
-          told.set(w.id, day);
         }
-      }
-      return out;
-    });
-    expect(wrong.slice(0, 5).join('\n'), `${wrong.length} differences`).toBe('');
+      });
+    }
+    expect(out.slice(0, 5).join('\n'), `${out.length} differences`).toBe('');
     expect(closings).toBeGreaterThan(100);
     // The lives went through everything they are made of.
     for (const action of ACTIONS) expect(seen[action], action).toBeGreaterThan(100);

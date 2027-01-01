@@ -193,7 +193,7 @@ function assertCovers(
     ...uncovered({ before: [], after: given }, places, beside),
     ...uncovered({ before: taken, after: [] }, places, beside),
   ];
-  const byPath = new Map(issues.map((issue) => [issue.path, issue]));
+  const byPath = new Map(issues.map((issue) => [`${issue.path} ${issue.fieldId}`, issue]));
   if (byPath.size > 0) throw new ValidationError([...byPath.values()]);
 }
 

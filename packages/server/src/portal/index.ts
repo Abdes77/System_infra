@@ -59,6 +59,7 @@ export { PORTAL_RPC_PREFIX, type PortalRpcDeps, portalImpl, portalRpcStage } fro
 export {
   expirePortalCookie,
   PORTAL_COOKIE,
+  portalCookieName,
   readPortalSession,
   sessionHostOf,
   setPortalCookie,

@@ -61,6 +61,11 @@
 //            deletion is `failed` `purge_refused` or `rows_left`; any other error is thrown. A list
 //            that starts again after the audit tables were emptied writes a tail of its own
 //            (`-tail-2`, ...).
+//   names    only when the tenant still has names of its own (`names.ts`): the client's job takes them off
+//            the hosting and removes their rows. Until the last is gone the deletion holds: it stays
+//            `running`, looks again every minute, and shows the names and since when in its progress; staff are
+//            alarmed after 6 hours (`deletion_names`). The data is gone by then, and the company is called
+//            deleted only after it. Not in a local run or a test.
 //   platform first the last reading of the paid invoices (track TAB2, `../revenue/before-delete.ts`):
 //            the rows it needs (the subscriptions, the signups, the tenant) go in the transaction
 //            below, and until then the webhook and the daily reading store what is paid too. It has
@@ -215,6 +220,7 @@ import {
   sameStanding,
   standingOf,
 } from './kept-tables.ts';
+import { DELETE_NAMES_HOLD_MS, ownNames, releasesNames } from './names.ts';
 import {
   DELETE_FUNDS_WAIT_MS,
   FUNDS_FRESH_MS,
@@ -617,7 +623,14 @@ export async function withoutRestoreRun<T>(
 
 // ---------- the runner ----------
 
-export type DeletePhase = 'check' | 'retain' | 'documents' | 'objects' | 'purge' | 'platform';
+export type DeletePhase =
+  | 'check'
+  | 'retain'
+  | 'documents'
+  | 'objects'
+  | 'purge'
+  | 'names'
+  | 'platform';
 
 /** The rows a page of the retain phase reads, and a purge call deletes, at most. */
 export const DELETE_PAGE_ROWS = 1_000;
@@ -725,7 +738,7 @@ interface DeleteCursor {
   sealedAt?: string;
   filesRemoved: number | null;
   /** What the deletion waits for now (`open-refunds.ts`); null when it does not. */
-  waiting: RefundWait | FundsWait | null;
+  waiting: RefundWait | FundsWait | NamesWait | null;
   /**
    * Refunds that were still open when the deletion went on all the same, because an earlier one had
    * closed the tenant's database for good.
@@ -777,6 +790,15 @@ interface FundsWait {
   reason: FundsNotSettledReason;
   since: string;
   /** As `RefundWait`. */
+  unanswered?: true;
+}
+
+/** A deletion that holds until the client's job took the tenant's names off the hosting: which, and since when. */
+interface NamesWait {
+  for: 'names';
+  names: string[];
+  since: string;
+  /** As `RefundWait`; never set here. */
   unanswered?: true;
 }
 
@@ -833,7 +855,8 @@ const sum = (values: Iterable<number>): number => {
   return n;
 };
 
-/** Counts of the cursor: what staff see as the operation's progress (no record value). */
+/** Counts of the cursor: what staff see as the operation's progress (no record value;
+ * while it holds for them, the tenant's own domain names). */
 function progressOf(c: DeleteCursor): Record<string, unknown> {
   return {
     phase: c.phase,
@@ -854,7 +877,9 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
           waitingFor: c.waiting.for,
           ...(c.waiting.for === 'refunds'
             ? { refunds: c.waiting.refunds }
-            : { advertising: c.waiting.reason }),
+            : c.waiting.for === 'names'
+              ? { names: c.waiting.names }
+              : { advertising: c.waiting.reason }),
           waitingSince: c.waiting.since,
         }
       : {}),
@@ -916,6 +941,8 @@ export interface DeleteRunnerOptions {
    * stand-in ids). Default true.
    */
   cancelSubscriptions?: boolean;
+  /** Whether it holds for the tenant's own names (phase `names`); default `releasesNames()`. */
+  releaseNames?: boolean;
   /** As `DeleteTenantOptions.revenue`: who reads the paid invoices a last time; false: nobody. */
   revenue?: StripeClient | false;
 }
@@ -1436,6 +1463,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
 
   async function run(operation: ClaimedOperation, ctx: SliceContext): Promise<SliceAnswer> {
     const tenantId = operation.tenantId;
+    const holdsForNames = options.releaseNames ?? releasesNames();
     const c = cursorOf(operation.cursor, operation.progress);
     const room = () => ctx.left() >= DELETE_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
@@ -2087,9 +2115,35 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           await enter('platform');
           break;
         }
+        case 'names': {
+          // Whatever this process's settings say: one that holds put it here, and another that took it over
+          // and went on would leave the names at the hosting.
+          const names = await ownNames(tenantId);
+          if (names.length === 0) {
+            c.waiting = null;
+            await enter('platform');
+            break;
+          }
+          const since = c.waiting?.for === 'names' ? c.waiting.since : null;
+          c.waiting = {
+            for: 'names',
+            names,
+            since: since ?? (await ctx.databaseNow()).toISOString(),
+          };
+          await save();
+          return { hold: new Date(ctx.now.getTime() + DELETE_NAMES_HOLD_MS) };
+        }
         case 'platform': {
           const tenant = c.tenant;
           if (!tenant) return { failed: 'cursor_lost' };
+          // Here and not after `purge`, so that one of an earlier release, already past it, holds too.
+          const named = (await ownNames(tenantId)).length;
+          if (named > 0 && holdsForNames) {
+            await enter('names');
+            break;
+          }
+          // Right in a local run; on a hosted staff process it says that `APP_ENV` is missing.
+          if (named > 0) console.warn(`lifecycle: deletion.domains_not_awaited ${named}`);
           if (!c.revenue.done) {
             // While every row it needs is there: they go in the transaction of `deleteTenant`.
             const stripe = options.revenue ?? (cancelSubscriptions && createStripeClient());
@@ -2195,6 +2249,14 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
                   ],
                 );
                 if (ended.length !== 1) throw new LifecycleError('lease_lost');
+                // An earlier deletion that failed while it held still says which names it waited for.
+                await tx.query(
+                  `update platform.tenant_operations
+                      set cursor = cursor - 'waiting',
+                          progress = progress - 'names' - 'waitingFor' - 'waitingSince'
+                    where tenant_id = $1::uuid and id <> $2::uuid and progress ? 'names'`,
+                  [tenantId, operation.id],
+                );
               },
               { cancelSubscriptions, revenue: false, settleFunds: false },
             );

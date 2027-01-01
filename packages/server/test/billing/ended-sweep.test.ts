@@ -743,16 +743,26 @@ describe('the pass over Stripe’s list', () => {
       withConn('migrator', 'platform', async (c) => {
         await c.query('begin');
         try {
-          await c.query('insert into platform.job_cursors (name, cursor) values ($1, $2)', [
-            ENDS_PASS_CURSOR,
-            BEGUN,
-          ]);
+          // A database that held subscriptions when it was migrated has the row already.
+          const [was] = await c.query(
+            'select cursor from platform.job_cursors where name = $1 for update',
+            [ENDS_PASS_CURSOR],
+          );
+          const put = (cursor: unknown) =>
+            c.query(
+              `insert into platform.job_cursors (name, cursor) values ($1, $2)
+               on conflict (name) do update set cursor = excluded.cursor`,
+              [ENDS_PASS_CURSOR, cursor],
+            );
+          await put(BEGUN);
           const [saved] = await c.query(
             `select platform_api.billing_subscription_save(
                $1::text::jsonb, $2::text, $3::text, $4::timestamptz, $5::boolean) as saved`,
             [JSON.stringify(row), how.planKey, how.token, how.asOf, how.beside],
           );
-          await c.query('delete from platform.job_cursors where name = $1', [ENDS_PASS_CURSOR]);
+          if (was) await put(was.cursor);
+          else
+            await c.query('delete from platform.job_cursors where name = $1', [ENDS_PASS_CURSOR]);
           await c.query('commit');
           return saved?.saved as SubscriptionSaved;
         } catch (error) {

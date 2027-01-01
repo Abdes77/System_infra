@@ -37,6 +37,8 @@ export const WORKFLOWS_STEP_JOB = 'workflows.step';
 export const WORKFLOWS_ESCALATE_JOB = 'workflows.escalate';
 /** The notification kinds of an approval: asked, and passed on after its due time. */
 export const APPROVAL_KIND = 'workflow.approval';
+/** An approval rejected because everybody who was asked has left, told to the workflow's owner. */
+export const APPROVAL_ENDED_KIND = 'workflow.approval_ended';
 export const APPROVAL_ESCALATED_KIND = 'workflow.approval_escalated';
 /** The deepest chain of runs started by runs. */
 export const MAX_RUN_DEPTH = 5;
@@ -196,6 +198,66 @@ export function stepRunRowOf(r: Record<string, unknown>): StepRunRow {
     startedAt: time(r.started_at),
     finishedAt: time(r.finished_at),
   };
+}
+
+/** The codes of a call that failed after the request was sent (../connectors/call.ts). */
+const CALL_SENT_CODES = ['timeout', 'response_too_large', 'too_many_redirects'];
+
+/** A failed step run of the same step: what a retry by hand goes on from (`earlierTries`). */
+export interface EarlierTry {
+  stepRunId: string;
+  commandId: string;
+  /** Whether it may have sent mail: it had claimed its messages. */
+  mailed: boolean;
+  /**
+   * Whether a call of it may have arrived: one was counted ahead and never given back as refused, or
+   * one was answered, or cut off after it was sent.
+   */
+  called: boolean;
+  /** The status of its call that the other system took; null when none is known. */
+  taken: number | null;
+}
+
+/**
+ * The failed step runs of step run `s`'s step before it, oldest first; empty unless a person retried
+ * the run: a run does a step once, so another step run of it is there only by `retryRun`. What they
+ * had begun may have taken effect, also while nobody heard of it, so the step goes on with their
+ * keys (./steps/tries.ts).
+ */
+export async function earlierTries(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  s: Pick<StepRunRow, 'runId' | 'stepId' | 'seq'>,
+): Promise<EarlierTry[]> {
+  // A run that was retried has a step run before this one.
+  if (s.seq <= 1) return [];
+  const rows = await tx.query<{
+    id: string;
+    command_id: string;
+    mailed: boolean;
+    called: boolean;
+    taken: number | null;
+  }>(
+    `select s.id::text as id, s.command_id::text as command_id,
+            coalesce(s.email_state, 'none') <> 'none' as mailed,
+            s.usage_reserved > 0 or coalesce(c.arrived, false) as called, c.taken
+       from tenant.workflow_step_runs s
+       left join lateral (
+         select bool_or(status < 400 or error_code = any($5::text[])) as arrived,
+                min(status) filter (where status < 400) as taken
+           from tenant.connector_calls
+          where tenant_id = $1::uuid and run_id = $2::uuid and step_run_id = s.id) c on true
+      where s.tenant_id = $1::uuid and s.run_id = $2::uuid and s.step_id = $3::uuid
+        and s.seq < $4::int and s.status = 'failed'
+      order by s.seq`,
+    [tx.tenantId, s.runId, s.stepId, s.seq, CALL_SENT_CODES],
+  );
+  return rows.map(({ id, command_id, mailed, called, taken }) => ({
+    stepRunId: id,
+    commandId: command_id,
+    mailed,
+    called,
+    taken: taken === null ? null : Number(taken),
+  }));
 }
 
 /**
@@ -561,7 +623,8 @@ export async function cancelRun(db: TenantDb, actor: Actor, runId: string): Prom
  * Starts the failed step of the failed run `runId` again (2.42 `workflows.retry`), in one change
  * (audit action and event `workflow.run.retry`, identifiers only): the run is `running` again
  * without its error and its end, and the step it failed at gets a new step run (the next `seq`)
- * with a new `command_id` and its job, made by the step-run creation of `advanceRun`. An unknown
+ * with a new `command_id` and its job, made by the step-run creation of `advanceRun`. What the failed
+ * step runs had begun goes on under their keys (`earlierTries`), so nothing happens twice. An unknown
  * run is `NotFoundError`; a run that is not `failed` is `ValidationError` with code `not_failed`.
  * Who may retry is the caller's check.
  */

@@ -49,7 +49,10 @@ export interface WorkspaceRefusal {
   next?: string;
   /** `methods`: those the workspace accepts; `old`: the one to sign in with again. */
   methods?: string[];
-  /** The sign-in of the platform address, signed and for two minutes only (`workspaceLogin`). */
+  /**
+   * The sign-in of the platform address, signed and for two minutes only (`workspaceLogin`): for
+   * the way on at once, never kept (`openSsoLogin` asks for a new one).
+   */
   from?: string;
 }
 
@@ -63,7 +66,7 @@ declare module '@tanstack/react-router' {
     /** On `/login`: a password was set just now. */
     signinPasswordSet?: boolean;
     /** On the picker: the workspace that did not open after a sign-in, and for whom (their id). */
-    signinRefused?: WorkspaceRefusal & { user: string };
+    signinRefused?: Omit<WorkspaceRefusal, 'from'> & { user: string };
   }
 }
 
@@ -259,7 +262,10 @@ export async function goOnAfterSignIn(
 }
 
 /** The picker says why the workspace did not open, to the person it was asked for. */
-async function showRefused(router: RegisteredRouter, opened: WorkspaceRefusal): Promise<void> {
+async function showRefused(
+  router: RegisteredRouter,
+  { from: _, ...opened }: WorkspaceRefusal,
+): Promise<void> {
   // The guard of the picker reads the same, so it is asked once.
   const owner = await queryClient.fetchQuery(ownerQuery()).catch(() => null);
   // Without a name (an empty id) the reason is kept for nobody: the next one may be unnamed too.
@@ -277,6 +283,27 @@ export async function continueToWorkspace(
 ): Promise<void> {
   const opened = await openNamed(router, host, next);
   if (opened !== 'leaving' && opened !== 'dropped') await showRefused(router, opened);
+}
+
+/**
+ * To the company's own sign-in on the workspace's page, for a person who pressed it. The server is
+ * asked anew: what it said before may be minutes or a reload old, and only its answer of now names
+ * this sign-in so that it ends with the one made there. The answer may be another one by then: the
+ * workspace opens, or refuses for another reason. Without an answer the way is open all the same: the
+ * page there needs nothing of this sign-in, which then does not end with the one made there.
+ */
+export async function openSsoLogin(
+  router: RegisteredRouter,
+  host: string,
+  next: string | undefined,
+): Promise<Opened> {
+  const opened = await openNamed(router, host, next);
+  if (typeof opened === 'string') return opened;
+  if (opened.is !== 'failed' && !opened.methods?.includes('sso')) return opened;
+  if (!goTo(workspaceLogin(host, next, opened.from))) {
+    router.history.push(loginHref({ workspace: host, next, again: 1 }));
+  }
+  return 'leaving';
 }
 
 /**

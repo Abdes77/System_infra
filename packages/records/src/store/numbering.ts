@@ -474,8 +474,9 @@ function numberChange(
           `update ${tableOf(type)} as r set ${sets.join(', ')}
          where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
            and r.deleted_at is null and r.version = $${base + 3}::int
+           and r.tenant_id = $${base + 4}::uuid
          returning ${rowColumns(type)}`,
-          [...params, type.id, id, Number(before.version)],
+          [...params, type.id, id, Number(before.version), tx.tenantId],
         )
         .catch((error: unknown) => {
           throw fixedMeanwhile(type, error) ? new Skip() : error;

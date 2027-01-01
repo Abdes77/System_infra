@@ -2305,6 +2305,16 @@ Use this when a workflow's run does not finish, or a person says "nothing happen
    Correction to this item: `workflows.retry` takes a `failed` run only and starts the step it
    failed at as a new step run with a new command id; what the failed attempt already committed is
    not undone, so check the step's record before you retry.
+   Correction (repairs 22 of chain E): the new step run goes on under the keys of what the failed ones
+   had begun. A record they wrote is not written again (for 14 days, as long as `command_log` keeps a
+   command), a message they sent is not sent again, and a call carries their `idempotency-key`. A
+   system that knows no such key can still do a call twice, unless the first call is known to have been
+   taken and the step keeps no answer (`saveAs`): look there before you retry. A call whose fate is
+   unknown keeps its key at every retry; when the other system goes on refusing that key, look whether
+   the first call arrived there, and if not start the workflow anew.
+   A new run does every step again, also the mails, records and calls before the stuck step, and only a
+   workflow with a button can be started by hand: a record, a schedule or an incoming call has to
+   trigger the others.
 4. Dead letters: a `workflows.step`, `workflows.trigger`, `workflows.fire`, `workflows.arm` or
    `workflows.escalate` job that failed its last attempt is in the jobs list of the admin app
    (Operations) with its error text; fix the cause (for example a feature key or a connection),
@@ -2716,6 +2726,8 @@ Passkeys and the platform domain: see "Passkeys and the platform domain (track T
 - **A browser cookie from before the release** (30 days) is not set again now that renewal is off
   and ends 30 days after the library last set it; the session rows are kept. Say so if someone
   asks why they were asked to sign in after a month.
+- **Cookies named `__Host-…`** (keeper repairs 16): the release that brings them signs everybody out once
+  (members, staff, portal visitors), and so does a rollback to a build from before. Say so beforehand.
 - **A person lost their authenticator and backup codes.** Staff with `tenants.write` (the `owner`
   role) call the admin procedure `signin.authenticatorRemove` with `tenantId` (a workspace the
   person belongs to) and `userId`. It deletes the authenticator, ends all the person's sessions on every
@@ -4053,7 +4065,7 @@ A workspace with a saved list is reachable for its members only from the listed 
 plan no longer holds the feature key `signin.network` (the key only opens the editor); others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
 list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
 stop. The admin of the workspace
-keeps the list on the page `/settings/network` (Settings, Network), which calls `signin.networkGet` and
+keeps the list on the page `/settings/network` (Settings, Network; track TUI02), which calls `signin.networkGet` and
 `signin.networkSet`.
 
 ### A locked-out tenant
@@ -4102,6 +4114,22 @@ The two settings are per deployment, custom domains per tenant. A workspace with
 its custom domain behind a CDN or proxy: every visitor then has the proxy's address, and saving "your
 address" admits everyone. Before saving, compare the shown address with the person's real public one.
 For IPv6, list the office's prefix, not one address (a device changes its address).
+
+## A customer asks who can see a record (track TUI02)
+
+Their admin reads it alone: open the record's details and press "Who can see this?", or open "Check access" at a person in
+Settings, Members. It needs the key `access.explain` and the right to manage members. What the page says:
+
+- **"Can see it"** with the roles that give it. Above the list stands each such role's rule, in words.
+- **"No single role, as far as you may know"**: the person sees it, and no role can be named to this admin: several roles
+  give it together, or what decides it is hidden from the admin.
+- **"Depends on something you cannot see"**: neither yes nor no. An admin whose roles see that field or record gets the answer.
+- **Customers of the portal and people with a public link are not in the list**, nor staff in a support session.
+- A role, unit or group changed a moment ago counts after at most 30 s. Wait that long, then reload the page in the
+  browser: without a reload the list may show its last answer for 30 s more.
+- To change what it says, change the role in the builder and publish, or the person's roles, units or groups.
+
+Do not answer such a question from the database: the conditions, links and units of all the person's roles decide together.
 
 ## Stored AI conversations (track T13D)
 
@@ -5096,6 +5124,14 @@ select state, closed_for, changed_at from hosting.tenants where tenant_id = '<te
 Never write `closed_for` by hand.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+**A deletion waits for domains** (alert `deletion_names`, or `progress.waitingFor` is `names`). The data of the workspace is deleted, but the workspace is not reported as deleted yet: domains it had connected still stand at the hosting provider. The client project takes them off once a minute and the deletion goes on by itself; it never gives up and nobody can cancel it. After 6 hours you are told. Nothing of the workspace answers on them but the page "closed".
+
+1. See which: `lifecycle.operations` shows the operation's `progress.names`.
+2. See why: the client project's log says "the hosting still holds a name of the deleted tenant" with the reason. Usual ones: the provider is down (wait); `HOSTING_API_TOKEN` is no longer valid, or `HOSTING_PROJECT_ID` or `HOSTING_PORTAL_PROJECT_ID` is missing on the client project (set it and deploy); the scheduled call of the client project does not run; the client project runs an older release than the staff project (deploy it).
+3. By hand, when the provider refuses the removal: take the name off the domains of the project in the provider's own dashboard (the client project for a workspace's name, the portal project for a portal's). Change nothing in the database. The next run finds the name gone, writes the note that keeps it from a stranger, and removes the row.
+
+**Releasing and rolling back while a deletion waits for domains.** A staff process of a release before this phase does not know it and would begin the deletion anew and finish it with the domains still at the hosting. So both staff processes (the admin project and the staff worker) get this release together; while one is older, set `LIFECYCLE_TICKS=off` on it. The staff worker needs `APP_ENV=production` like the admin project; without it a deletion it runs does not wait for the domains, and its log says `deletion.domains_not_awaited`. Do not roll the staff project back while `lifecycle.operations` shows a deletion with `progress.phase` `names`.
 
 **What else is kept of its domains.** For each domain of its own that was connected, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else. The name cannot be read from it without the key.
 
@@ -6508,3 +6544,23 @@ The seven alerts of this brake are named in the paragraph beside `experiment_fig
 (permission `experiments.manage`). Everybody then gets the old version (`a`), also of a test whose winner is watched; a
 wanted return still happens; the days of a watch stand still. **Nothing can be started until it is on again**
 (`off: false`).
+
+## The first trial and the terms of a signup (track TOF1)
+
+**Add the first trial offer.** Once per installation, after the migrations and after a staff owner exists ("Create the first staff owner, and recover staff access"). The command needs the platform database and a tenant database URL, both as `erp_admin`; without the third variable it stops with `ADMIN_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`.
+
+```sh
+PLATFORM_DATABASE_URL='<erp_admin URL>' ADMIN_PLATFORM_DATABASE_URL='<erp_admin URL>' \
+ADMIN_TENANT_DATABASE_URL='<erp_admin URL>' pnpm seed:platform --start-values
+```
+
+It runs the ordinary seed and the start offer in one transaction and prints:
+
+- `seed:platform <n> features, plan standard, 2 staff roles`
+- `seed:platform start values: trial of plan standard added`, or `... kept` when the plan `standard` already has a plan offer in any status, an ended one too. Running it again changes nothing.
+
+**It says that there is no staff owner** (`seed:platform: a staff owner is needed first, nothing was written: ...`, exit code 1): neither the offer nor the ordinary seed was written. Create the owner with `pnpm staff:owner` (on a new database run `pnpm seed:platform` without the option once before it), then run the command again. An owner who is banned does not count.
+
+**Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. The limits and what is left out are read live, so a change of them also reaches running trials within 30 seconds. The days, limits and other values of the start offer are a first offer to test.
+
+**A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.

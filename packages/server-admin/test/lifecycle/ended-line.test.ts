@@ -878,14 +878,14 @@ describe('a phase that this release does not know, of a newer one', () => {
       says.away.clear();
       await sql(
         `update platform.tenant_operations
-          set cursor = (cursor ${mark ? '' : "- 'removalStartedAt'"}) || '{"phase": "names", "more": 1}'
+          set cursor = (cursor ${mark ? '' : "- 'removalStartedAt'"}) || '{"phase": "later", "more": 1}'
         where id = $1::uuid`,
         [w.opId],
       );
       await buy(w);
       await go(w);
       expect(await row(w)).toMatchObject({ state: 'failed', error_code: 'unknown_phase' });
-      expect((await row(w)).cursor).toMatchObject({ phase: 'names', more: 1, closedHere: {} });
+      expect((await row(w)).cursor).toMatchObject({ phase: 'later', more: 1, closedHere: {} });
       expect(await standing(w.id)).toMatchObject({ status: 'closed', closed_at: w.goneAt });
       await expectWhole(w);
       expect(await withConn('admin', 'platform', (c) => removalBegun(w.id, c))).toBe(true);
