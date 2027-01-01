@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01LiNewzUhNXcmjPEqHrdddP",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPSS13a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "edda0f61c7a0414d85eadbfd8d891fcf3f6b5d69",
+    "issued": true,
+    "issued_at": "2027-01-01T02:41:55Z"
+  },
   "steps": {
     "TIMPSS01": {
       "status": "done",
@@ -136,7 +143,7 @@
     },
     "TIMPSS13a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPSS11": {
       "status": "todo",
@@ -170,5 +177,6 @@
   ],
   "watchdog": "trig_01DXKmxPHnZKPiTbr92Dh2Co",
   "runner_started_at": "2026-12-29T22:06:47Z",
-  "taken_over_at": "2026-12-31T21:39:51Z"
+  "taken_over_at": "2026-12-31T21:39:51Z",
+  "reason": "Parked by chain E, board order 1343 (1 January 2027). Next: autobuild/handoff/TIMPS/HANDOVER.md."
 }
