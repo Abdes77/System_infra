@@ -11253,3 +11253,24 @@ The button is part of the existing block `detail`.
 
 Deploy: nothing beyond the normal release. To show the two to customers a plan needs `access.explain`
 (`docs/HUMAN_TODO.md`, 11.T12D-1).
+
+## Final build, track TIMPS
+
+Built: preview, load and report of an import, on the core of TIMPS1: the procedures `intake.preview.start` and `get`, `intake.load.start`, `intake.report.get` and `skipped`, the jobs `intake.preview` and `intake.load`, and `webhooks.fanout` asking the import mark. A person can import files of many record types with references, see the result before anything is written, and get the skipped rows back. No migration, table, feature key, package or screen. Nothing changes while `intake.core` is off. Undo is not part of it (TIMPS2). Described in `docs/ARCHITECTURE.md`, "Import: preview, load and report (track TIMPS)", and `docs/HOWTO.md`, "Load many records from the server".
+
+Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row step), S07a (silence), S06 (hand-over), S07 (settling), S04 and S05 (preview), S08b, S08a, S09, S08 (load and its ends), S09b (load and report from outside), S10b (file to report in one test), S10 (exactly once, speed), S12a (independent review), a small repair after it (a load waits for room), S13a (this section). S11 (with undo) went to TIMPS2's closing.
+
+| Measure | Reading | Where from |
+| --- | --- | --- |
+| KIMP1b every row ends | every fixture file, sums agree | `report.test.ts`, run again by S13a |
+| KIMP4 exactly once | 0 twice, 0 lost in three seeds of 100 stops | S10; measured again by S13a, see its report |
+| KIMP5 speed | load of 100,000 records 15.9 min, preview 10 s, on PostgreSQL with `fsync` off | S10; measured again by S13a, see its report |
+| KIMP7 effort, KIMP17 silence | 3 decisions; nothing set off | `load-path.test.ts`, run again by S13a |
+| K1, K2 | 0 leaks in 5,036 cases; 26,761 of 26,761 | S12a |
+| whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then; S13's run covers the final code |
+
+**Independent review:** S12a, by an agent that did not see the work, with a second one on Fable; the repairs were reviewed again. No MUST is open. Open findings are in `autobuild/FINDINGS.md`.
+
+**Not verified:** the whole `pnpm verify` and the browser suite on the final code (S13); speed with `fsync` on, with a database across a network, beside other workspaces, and of an import that updates records; two workers on one load; any screen (there is none); K6 (no client code).
+
+**Screens owed** (no row in `autobuild/UI_DEFERRED.md`): the import page of TIMPSB (preview, confirm, progress, report); and, which no track owns, "start a new import", Files, Mapping (with the sentences on a column that waits for the person, `column_not_used`, and on `replaced`, in both locales), "What the AI may see", and Undo.

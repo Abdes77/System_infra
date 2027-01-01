@@ -18935,3 +18935,37 @@ between tabs, the console or an error.
 | `/settings/sign-in` | the rules have a table of their own with a version, a dry run and a fresh sign-in, which the settings registry cannot hold |
 | `/inbox` | the list block reads record types only; notifications are the member's own rows |
 | the staff passkeys page | the console has no page runtime |
+
+## Import: preview, load and report (track TIMPS)
+
+What the import core (TIMPS1, "Intake core" above) left out: the preview says what an import would do, the load writes it, the report tells what happened. Feature `intake.core`, off and in no plan; the load also needs `records.csv`. No new table, migration, package, feature key or screen. Design: `docs/design/part-40-core.md` 5.3 to 5.5; where this section differs from it, this section says what was built. Procedures: `intake.preview.start` and `get`, `intake.load.start`, `intake.report.get` and `skipped` (rows in section 10). Step choices: `docs/DECISIONS.md`, "Final build, track TIMPS".
+
+**Files under `packages/server/src/intake/`.** `rows.ts` (one staged row made ready: outcome, cells, hash, duplicates, references), `preview.ts` and `unused.ts` (the preview job's phases, what of the source nobody reads), `preview-read.ts` (start and read the preview, and what of a run a person may see now), `load-start.ts` (may a load start), `load.ts` (which batch is next, the wait for room, the commit of a turn), `hand-over.ts` (a batch as one import of `records.import`), `room.ts` (the record quota before a batch), `known.ts` and `held.ts` (the hash and owner a link gets), `load-end.ts` (how a load ends), `report.ts` (sums read back, skipped rows, closing a load, notices). Jobs: `jobs/intake-preview.ts` and `jobs/intake-load.ts`, both on the queue `bulk`.
+
+**The preview** (job `intake.preview`, phases `clear`, `clear_keys`, `keys`, `duplicates`, `check`, `sum`). Runs that ended before are settled first. Each staged row of the plan's tables gets one outcome (`create`, `update`, `unchanged`, `skipped`) with reasons and issues, with the rights of the project's owner. It writes no record. It becomes the project's preview only if plan, options and staging are those it began with, else the run fails `outdated`. A load uses a preview once.
+
+**The load** (job `intake.load`, phases `write` and `verify`). One turn settles the batch before and hands the next over: up to 1,000 rows of one table and one action, at most 5 MB, as one import of `records.import` (T06C), which writes them as the project's owner. No line of T06C changed.
+
+- A new row goes as `mode: 'create'` with the `id` column, an update (and every row of the second pass) as `mode: 'upsert'`. A table that points at itself is written twice: first the records, then the references.
+- A row is written once however often it is handed over: its command id and record id stand in the ledger, T06C skips a command id it has done, and settling asks the record history what happened.
+- Rights are read anew for every batch. A right to create lost in a load ends it `plan_refused`; `records.csv` switched off ends it `imports_off`.
+- Records quota: `load.start` asks it once, each batch of new records again (`room.ts`), and only where the limit is enforced. A load ends `quota_exceeded` when the records that exist, with its next batch, pass the limit. Where only rows of other waiting imports may take the room it waits 30 seconds, at most 40 times in a row, then ends `stalled`. So `stalled` is the end of a load that waited 20 minutes for room, beside the 8 days of the sweep. The count stands in the cursor of the run as `waited: { times, at, named }`, in the commit that also queues the event that goes on. That event is `{ runId, wait }`, and it ends the wait whose number stands in the cursor whatever the worker's clock says; an event with another number does nothing.
+- Every end settles first (`finishLoad`): an import still at work is cancelled and waited for. Codes a load can end with: `outdated`, `plan_refused`, `no_access`, `forbidden`, `not_found`, `expired`, `restored`, `rows_missing`, `import_failed`, `imports_off`, `quota_exceeded`, `stalled`, `internal`; or it is `cancelled` or `done`. What was written stays with its links, and the next import makes only the rest.
+- An ended load with no ledger row left `open` or `handed` is closed (`closeLoad`): it has its counts per table and no `batch_import_id`. The sweep closes the ones that were missed and keeps the ledger of a load that is not closed.
+
+**Links and the hash.** A link's hash is what makes the same file `unchanged` next time. It is taken over the row prepared as a create, and is given only when the record, as the import's own write left it, holds all the row gave it. A link has no hash when the person had left, the sweep or `settleEarlier` settled the row, a later preview or load had begun, plan or options differ from the load's, or a value was not written. Then the next import writes the row again; while the link has none, that update leaves an empty cell of a field with a default alone. A value that a field would not take at the time of writing is told on the row as `field_not_writable`, and the report counts it.
+
+**The report.** `report.get` answers the run with, for each table, `rows = created + updated + unchanged + skipped` (a row the load never came to is `skipped` `not_reached`), the sums of money of the source beside the sums read back from the records, and what had no home. A sum read back is answered only to a person who may still read what it was made from, else null. `report.skipped` answers the rows that became no record as CSV, one table a page, until a later run takes the staged rows (`rows_gone`). The person gets one notice when a load is `done` or `failed`.
+
+**Silence.** What a load writes sets off no workflow, notification, webhook, integration or AI reply unless the project's `setsOff` names it. `webhooks.fanout` asks the mark since this track (the sentence under "The mark and settling" above, that it does not yet, is from before). The mark counts only the first write the project's owner made with a command id of the ledger, and version 1 for a row of a `create` batch.
+
+**Undo** does not exist yet: there is no `intake.undo` procedure, so nobody can reach it. It is track TIMPS2's, gets a feature key of its own that is off, and that key goes on only after the test of undo over a real load (`autobuild/handoff/TIMPS2/S11-undo-over-a-real-load.md`) has run with both tracks in `main`. `packages/server/test/intake/undo-key.test.ts` refuses an undo under `intake.core`.
+
+**Not built.** Any screen; a load in a support session; setting an owner (every record is the importer's).
+
+| Measure of this track | Command | What it says |
+| --- | --- | --- |
+| KIMP1b every row ends | `pnpm test packages/server/test/intake/report.test.ts` | every fixture file ends with each row created, updated, unchanged or skipped, and the sums agree |
+| KIMP4 exactly once | `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/load-once.slow.test.ts` (`KIMP4_SEED=<n>` for one seed) | 100 seeded stops in a load of 5,000 rows, three seeds: 0 twice, 0 lost |
+| KIMP5 speed | `pnpm kpi:intake --gate` | 100,000 records with references load within 60 minutes, their preview within 10 |
+| KIMP7 effort, KIMP17 silence | `pnpm test packages/server/test/intake/load-path.test.ts` | at most 3 decisions from file to finished preview; a load sets off nothing unless asked |

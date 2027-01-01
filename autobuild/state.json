@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01LiNewzUhNXcmjPEqHrdddP",
   "lean": true,
   "current": {
     "id": "TIMPSS13a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "edda0f61c7a0414d85eadbfd8d891fcf3f6b5d69",
     "issued": false,
-    "issued_at": "2027-01-01T02:41:55Z"
+    "issued_at": "2027-01-01T10:24:21Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPSS01": {
@@ -175,8 +177,7 @@
     "TIMPSS11",
     "TIMPSS13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01DXKmxPHnZKPiTbr92Dh2Co",
   "runner_started_at": "2026-12-29T22:06:47Z",
-  "taken_over_at": "2027-01-01T10:24:19Z",
-  "reason": "Parked by chain E, board order 1343 (1 January 2027). Next: autobuild/handoff/TIMPS/HANDOVER.md."
+  "taken_over_at": "2027-01-01T10:24:19Z"
 }
