@@ -1304,6 +1304,19 @@ export interface PlatformApi {
   /** Whether another tenant held that name last, one deleted since included; never says who. */
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
   /**
+   * Notes the call `call` to the hosting about the tenant's name for `seconds`, again: from now on
+   * (migration 6007); until it ends or runs out no other tenant gets the name (`HOSTNAME_TAKEN`). False
+   * when the name is another tenant's or there is no such tenant. `INVALID_LEASE`.
+   */
+  hosting_call_begin(
+    tenantId: string,
+    hostname: string,
+    call: string,
+    seconds: number,
+  ): Promise<boolean>;
+  /** Takes the tenant's note back; none is no error. */
+  hosting_call_end(tenantId: string, call: string): Promise<void>;
+  /**
    * At most `limit` names of the workspaces the region serves whose deletion holds until their names
    * are off the hosting (migrations 2091 and 4503), the one looked at longest ago first. `INVALID_LIMIT`.
    */

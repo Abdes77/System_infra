@@ -3491,6 +3491,21 @@ failed": the hosting did not take the name off either. The pending row keeps the
 verify the name and use it. "The hosting did not remove a domain" (a connected name was removed) is not repeated:
 take the name off the project's domains by hand, or nobody can connect it again.
 
+**A name that nobody can add (`hostname_taken`), though no workspace has it.** The hosting still holds it
+without a row of ours: a removal got no answer, the process ended between the removal of the row and the call,
+or an adding was carried out late. Every kind of name can be left so, and no job looks for it.
+
+1. Look for a row, in the platform database: `select 'workspace' as what, tenant_id from platform.tenant_domains where
+   hostname = '<hostname>' union all select 'portal', tenant_id from platform.portal_domains where hostname =
+   '<hostname>' union all select 'website', tenant_id from platform.site_domains where hostname = '<hostname>';`.
+   A row means that somebody has the name: stop here.
+2. Look for a call under way: `select until from platform.hosting_calls where hostname = '<hostname>' and until >
+   now();`. With a row, wait until that time and begin again at 1.
+3. Look at the domains of the client, the portal and the website project at the hosting, in each region. Take
+   the name off the project that holds it. A name that none of them holds belongs to somebody else at the
+   hosting: leave it.
+4. Ask the customer to add the name again.
+
 **The warning emails** go to the tenant's admins and say "portal address": that a pending name expired
 (7 days), that an active name no longer points at the portal (failing, with the 48-hour limit), and that it
 was disconnected (48 hours). They are the workspace emails of the same three events with `scope: 'portal'`.
@@ -5514,6 +5529,11 @@ The migrations are 5990 to 5999, 6002 and 6005. They run **before** the servers 
 folder. Between 5999 and 6002 no job may run that sends mail, since 6002 would bring forward a day that was told in between. When the
 migration stops between the two, switch the cron of the client project off ("Cron off" in the part on backups says what that is) until it has gone through. The new servers
 follow within the hour: an old one claims the new kinds of mail and cannot send them, and after three tries nobody is told.
+
+**A database that already has 5999 and not 6002** (a release made from `main` between the two landings of 1 January 2027). `select name from meta.schema_migrations where kind = 'platform'` on the platform database
+says which files it has. Do not wait for the next release: (1) switch the cron of the client project off and let a running job end; (2) `pnpm db:migrate`, which brings
+6002 and 6005; (3) run the query of step 4 below and give each workspace it names its days; (4) switch the cron on again. Step 1, the list for before, is not
+needed there: the hold began with 5990.
 
 1. **Before the migration**, run this list and keep its answer. It needs nothing that the release brings. `open_after_release` says what the
    migration will do. No workspace changes its state in that moment.

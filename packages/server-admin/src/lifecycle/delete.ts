@@ -552,6 +552,13 @@ export async function deleteTenant(
     ]);
     // At the end, so that the shelf, one lock for everybody, is held for a moment only.
     await leaveShelf(tx, tenantId, options.shelfWaitMs ?? SHELF_WAIT_MS);
+    // Calls to the hosting that got no answer (migration 6007). One that still stands keeps the name from
+    // others for its last minutes, without the tenant's id; the next call of anybody after that takes it
+    // away.
+    await tx.query(
+      'delete from platform.hosting_calls where tenant_id = $1::uuid and until <= now()',
+      [tenantId],
+    );
     // `platform.hostname_holds` (migration 2090) keeps its rows on purpose: a keyed hash of each name
     // the tenant had connected, and the time. Its foreign key takes the tenant's id out of them here.
     // A DNS record the customer leaves behind must not give the name to the next one who asks.

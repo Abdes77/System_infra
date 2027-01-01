@@ -252,8 +252,46 @@ export const tenantDomains = platformSchema.table(
     kind: text('kind', { enum: ['subdomain', 'custom'] }).notNull(),
     status: text('status', { enum: ['active', 'pending'] }).notNull(),
     verifiedAt: at('verified_at'),
+    requestedAt: at('requested_at').notNull().defaultNow(),
+    checkedAt: at('checked_at'),
+    failingSince: at('failing_since'),
+    /** Who takes the name off the hosting, and until when nobody else does (migration 6003). */
+    releaseLease: uuid('release_lease'),
+    releaseUntil: at('release_until'),
   },
-  (t) => [check('tenant_domains_hostname_lower', sql`${t.hostname} = lower(${t.hostname})`)],
+  (t) => [
+    check('tenant_domains_hostname_lower', sql`${t.hostname} = lower(${t.hostname})`),
+    check('tenant_domains_kind_check', sql`${t.kind} in ('subdomain', 'custom')`),
+    check('tenant_domains_status_check', sql`${t.status} in ('active', 'pending')`),
+    index('tenant_domains_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * The names of the tenants' portals (migration 2002). Reached by erp_client only through
+ * `platform_api.portal_domain_*`.
+ */
+export const portalDomains = platformSchema.table(
+  'portal_domains',
+  {
+    hostname: text('hostname').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    status: text('status', { enum: ['pending', 'active'] }).notNull(),
+    requestedAt: at('requested_at').notNull().defaultNow(),
+    verifiedAt: at('verified_at'),
+    checkedAt: at('checked_at'),
+    failingSince: at('failing_since'),
+    /** Who takes the name off the hosting, and until when nobody else does (migration 6003). */
+    releaseLease: uuid('release_lease'),
+    releaseUntil: at('release_until'),
+  },
+  (t) => [
+    check('portal_domains_hostname_check', sql`${t.hostname} = lower(${t.hostname})`),
+    check('portal_domains_status_check', sql`${t.status} in ('pending', 'active')`),
+    index('portal_domains_tenant_idx').on(t.tenantId),
+  ],
 );
 
 export const tenantOverrides = platformSchema.table(
@@ -390,6 +428,25 @@ export const hostnameHolds = platformSchema.table(
   (t) => [
     index('hostname_holds_tenant_idx').on(t.tenantId),
     check('hostname_holds_name_hash_check', sql`${t.nameHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/**
+ * The calls to the hosting about a customer's name that are under way (migration 6007); written through
+ * `platform_api.hosting_call_begin` and `hosting_call_end` only. A standing one keeps the name from
+ * every other tenant (a trigger on the three tables of names).
+ */
+export const hostingCalls = platformSchema.table(
+  'hosting_calls',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
+    hostname: text('hostname').notNull(),
+    until: at('until').notNull(),
+  },
+  (t) => [
+    index('hosting_calls_hostname_idx').on(t.hostname),
+    index('hosting_calls_tenant_idx').on(t.tenantId),
   ],
 );
 

@@ -350,6 +350,8 @@
   "EXECUTE on platform_api.hostnames_connected",
   "EXECUTE on platform_api.hostname_release_begin",
   "EXECUTE on platform_api.hostname_release_end",
+  "EXECUTE on platform_api.hosting_call_begin",
+  "EXECUTE on platform_api.hosting_call_end",
   "EXECUTE on platform_api.site_domain_list",
   "EXECUTE on platform_api.site_domain_request",
   "EXECUTE on platform_api.site_domain_activate",
