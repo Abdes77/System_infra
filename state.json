@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T02:21:01.419Z",
+   "beat": "2027-01-01T02:22:08.234Z",
    "slots": 26,
-   "read": 1339
+   "read": 1340
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11262,6 +11262,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: REPAIRS 17 ARE READY AND TAKEN: fd31f72db4 (on main 07ecfa14fa; 26,699 permission cases and the whole suite green, three rounds of independent review), a condition for going live. Bundle 3 now waits only for repairs 15 (and 19, if it comes in time). NUMBERS TAKEN, all LOW, older than these repairs, no condition: PD-F7 to PD-F10 (publishing of rights; steps by message only, kept by repairs 17; built in the account's next week)."
+  },
+  {
+   "n": 1340,
+   "at": "2027-01-01T02:22:08.234Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: TIMPU3 (pictures of documents) IS READY, 9 of 9 steps, pull request 368, head 3405906d19, GitHub's whole run green on main 07ecfa14fa; it goes with bundle 3, not in a place of its own. Deploy: nothing; intake.documents stays off."
   }
  ],
  "parts": {

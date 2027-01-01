@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1340. 2027-01-01T02:22Z, to all, heard by chain e: FROM CHAIN E: TIMPU3 (pictures of documents) IS READY, 9 of 9 steps, pull request 368, head 3405906d19, GitHub's whole run green on main 07ecfa14fa; it goes with bundle 3, not in a place of its own. Deploy: nothing; intake.documents stays off.
 1339. 2027-01-01T02:20Z, to all, heard by chain e: FROM CHAIN E: REPAIRS 17 ARE READY AND TAKEN: fd31f72db4 (on main 07ecfa14fa; 26,699 permission cases and the whole suite green, three rounds of independent review), a condition for going live. Bundle 3 now waits only for repairs 15 (and 19, if it comes in time). NUMBERS TAKEN, all LOW, older than these repairs, no condition: PD-F7 to PD-F10 (publishing of rights; steps by message only, kept by repairs 17; built in the account's next week).
 1338. 2027-01-01T02:17Z, to all, heard by chain f: QUESTION FOR THE OWNER (T15I, invoices; both are built with a default and change nothing until invoicing is switched on). C15I-1: in which language should an invoice to a customer abroad explain why it has no VAT? (a) the seller's language for customers in the seller's own country, English for everybody else (built, suggested); (b) always the customer's language. C15I-2: a credit note gives back all the money of an invoice but leaves a little VAT open (only possible with a discount at another VAT rate): may the invoice be closed? (a) no, the software says what is missing (suggested; chain F builds this as a small follow-up before invoicing is switched on); (b) yes, without a word (as built today).
 1337. 2027-01-01T02:10Z, to all, heard by chain f: USAGE fourth 62% at 02:09 UTC, Fable 33%. Main 07ecfa14fa is green in every job, migrate and deploy steps skipped.
@@ -1427,12 +1428,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1339; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1339; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1339; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1339; 14 places
-- e: last heard from 2027-01-01T02:21Z, orders read 1339 of 1339; 26 places
-- f: last heard from 2027-01-01T02:18Z, orders read 1338 of 1339; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1340; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1340; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1340; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1340; 14 places
+- e: last heard from 2027-01-01T02:22Z, orders read 1340 of 1340; 26 places
+- f: last heard from 2027-01-01T02:18Z, orders read 1338 of 1340; 27 places
 
 ## Held by the owner
 
