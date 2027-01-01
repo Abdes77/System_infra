@@ -665,6 +665,7 @@ describe('import dialog: a job', () => {
 
   it.each([
     ['no_access', 0, null, 'You no longer have access to this list.'],
+    ['quota_exceeded', 702, null, 'The rows taken until then stay; the others were not imported.'],
     ['not_found', 1, null, 'This list no longer exists.'],
     ['not_found', 0, null, 'This list no longer exists.'],
     ['forbidden', 1, null, 'You may no longer import into this list.'],
