@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "016RdqYkBn17q7hWDxqyay77",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI02S13d",
+    "phase": "build",
+    "attempt": 1,
+    "base": "3987d1859ea3bfdc367179a061ddf1fc9f1d3725",
+    "issued": false,
+    "issued_at": "2027-01-01T06:56:22Z"
+  },
   "steps": {
     "TUI02S01": {
       "status": "done",
@@ -237,7 +244,7 @@
     },
     "TUI02S13d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI02S11a": {
       "status": "todo",
@@ -274,7 +281,8 @@
     "TUI02S18",
     "TUI02S19"
   ],
-  "watchdog": "trig_015dVT2TTLDwed2whXfXsZWj",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:21:52Z",
-  "taken_over_at": "2026-12-31T20:05:48Z"
+  "taken_over_at": "2027-01-01T06:56:37Z",
+  "push_failures": 1
 }
