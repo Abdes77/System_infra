@@ -11,6 +11,7 @@ import { EXAMPLE_SITES } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSiteApp } from '../../src/sites/app.ts';
 import { countDoor, DoorUnavailable } from '../../src/sites/door/index.ts';
+import { MEASURES_EVERY_MS, measured, siteMeasures } from '../../src/sites/measures.ts';
 import { PREVIEW_PATH } from '../../src/sites/preview.ts';
 import { REPORTS_PER_HOUR, reportRoutes } from '../../src/sites/report.ts';
 import { NOTHING, renderReportPage } from '../../src/sites/report-page.tsx';
@@ -472,6 +473,37 @@ describe('what the door refuses', () => {
       expect(page.html).not.toContain('Marked words');
     }
     expect(await reportsOf(site.t.tenantId)).toEqual([]);
+  });
+
+  it('is counted among the refused of this website; a question and a wrong field are not', async () => {
+    const site = await newSite();
+    const counted: Record<string, number> = {};
+    let time = Date.now();
+    const measures = siteMeasures({
+      now: () => time,
+      send: async (rows) => {
+        for (const { siteId, kind, count } of rows) {
+          expect(siteId).toBe(site.siteId);
+          counted[kind] = (counted[kind] ?? 0) + count;
+        }
+      },
+    });
+    // As apps/site/server/index.ts puts it around the app.
+    const app = measured(newApp(), {
+      measures,
+      siteOf: () => ({ tenantId: site.t.tenantId, siteId: site.siteId, host: site.host }),
+      clock: () => 0,
+    });
+    const who = visitor(app, site.host, newIp());
+    const form = await who.open('/_s/report?lang=sv');
+    expect((await who.press(form, { ...WORDS, text: '' })).status).toBe(422);
+    expect((await who.press(form, WORDS)).status).toBe(200);
+    expect((await who.press(form, { ...WORDS, _more: 'x' })).status).toBe(403);
+    time += MEASURES_EVERY_MS;
+    await measures.write();
+    time += MEASURES_EVERY_MS;
+    await measures.write();
+    expect(counted).toEqual({ requests: 4, refused: 1 });
   });
 
   it('a place of another site, of a page or a section that is not there: the plain 404', async () => {
