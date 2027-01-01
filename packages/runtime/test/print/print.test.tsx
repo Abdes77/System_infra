@@ -124,6 +124,37 @@ describe('printTree', () => {
   });
 });
 
+describe('a tab whose feature is off', () => {
+  const TEMPLATES = 'print.templates';
+  const tabs: BlockNode = {
+    ...page,
+    settings: {
+      variable: 'tab',
+      tabs: [
+        { id: 'a', label: { en: 'A' }, feature: TEMPLATES },
+        { id: 'b', label: { en: 'B' } },
+      ],
+    },
+    slots: {
+      a: page.slots?.a ?? [],
+      b: [{ ...chart, type: 'text', settings: { text: { en: 'Always' } } }],
+    },
+  };
+  const printed = (features: string[]) => {
+    const at = { ...walk, features };
+    const texts = flat(printTree(tabs, at, ctx)).flatMap((n) => (n.kind === 'text' ? n.text : []));
+    return { texts, needs: printNeeds(tabs, at).length };
+  };
+
+  it('key on: its blocks are printed and what they need is read', () => {
+    expect(printed(['core', TEMPLATES])).toEqual({ texts: ['Intro', 'Main', 'Always'], needs: 1 });
+  });
+
+  it('key off: neither its title nor its blocks, and nothing is read for them', () => {
+    expect(printed(['core'])).toEqual({ texts: ['Always'], needs: 0 });
+  });
+});
+
 describe('the PDF', () => {
   it('contains the record and its visible field labels, and no hidden value', async () => {
     const blob = await renderPdf(printTree(page, walk, ctx), 'Item page');

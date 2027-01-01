@@ -1329,11 +1329,17 @@ describe('a trial', () => {
     expect(said()).toBe(tx('billingTab.issue.not_future'));
     link.answer = async (path, value) => {
       if (path !== 'trials.extend') return answer(path, value);
-      throw refusal('VALIDATION', { issues: [{ path: 'tenantId', code: 'no_trial' }] });
+      throw refusal('VALIDATION', { issues: [issue] });
     };
+    let issue = { path: 'tenantId', code: 'no_trial' };
     await fill('trialDays', '30');
     await click(button(dialog(), tx('billingTab.extendTrial')));
     expect(said()).toBe(tx('billingTab.issue.no_trial'));
+    for (const code of ['before_end', 'too_far']) {
+      issue = { path: 'until', code };
+      await click(button(dialog(), tx('billingTab.extendTrial')));
+      expect(said()).toBe(tx(`billingTab.issue.${code}`));
+    }
   });
 
   it('writes nothing over an end a colleague moved', async () => {

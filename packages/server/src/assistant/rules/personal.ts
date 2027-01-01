@@ -28,7 +28,10 @@ defineRules('personal', {
   'pages.create': {
     class: 'always',
     about: "Keeps a screen made of blocks as a page in the user's own menu; nobody else sees it.",
-    repeat: 'command',
+    // Not `command`: the page is the only memory of its command (part 47), so the same one again makes
+    // a second page once the user has removed the first. Nor can the code of a proposal look for the
+    // page: it may not read a personal row.
+    repeat: 'once',
     words: ['save', 'keep', 'my page', 'menu', 'dashboard', 'screen'],
     ids: { 'root.**': 'block' },
     card: pageCard,

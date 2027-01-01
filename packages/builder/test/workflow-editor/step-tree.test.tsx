@@ -785,6 +785,32 @@ describe('the drawer of a step', () => {
     expect(treeIssues(draft(source))).toEqual([]);
   });
 
+  it.each([true, false])(
+    'takes the setting of an older email step that somebody else set meanwhile: %s',
+    async (chosen) => {
+      const older: Step = {
+        id: s(1),
+        type: 'email',
+        to: [{ formula: 'title' }],
+        subject: { en: 'S' },
+        body: { en: 'B' },
+      };
+      const { source } = await open(onButton([older]));
+      await press(part(s(1), 'step-open'), 'Enter');
+      await rest();
+      const sends = () => drawer()!.querySelector('[role="switch"]')?.getAttribute('aria-checked');
+      expect(sends()).toBe('true');
+      await setValue(box(), 'Thanks');
+      await changedBy(source, onButton([{ ...older, sendToUnconfirmed: chosen } as Step]));
+      expect(sends()).toBe(String(chosen));
+      await click(save());
+      await rest();
+      expect(draft(source).steps).toEqual([
+        { ...older, name: { en: 'Thanks' }, sendToUnconfirmed: chosen },
+      ]);
+    },
+  );
+
   it('closes, says so and keeps the focus in the tree when somebody else removed the step', async () => {
     const { source } = await open(onButton([wait(1, 2), wait(2)]));
     await press(part(s(2), 'step-open'), 'Enter');

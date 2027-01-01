@@ -1,8 +1,8 @@
 // "Send an e-mail": the addresses as formulas, the subject and the text.
 import { useTranslation } from '@erp/i18n';
-import { Button } from '@erp/ui';
+import { Button, Label, Switch } from '@erp/ui';
 import { type Formula, type Step, WORKFLOW_LIMITS } from '@erp/workflow';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { ErrorList } from '../../forms/parts.tsx';
 import { TemplateInput } from '../inputs/TemplateInput.tsx';
 import { issueText } from '../issue-text.ts';
@@ -15,6 +15,7 @@ type EmailStep = Extract<Step, { type: 'email' }>;
 
 export default function Email({ step, onChange, body }: StepFormProps<EmailStep>) {
   const { t } = useTranslation('workflowEditor');
+  const id = useId();
   const whole = useIssues(`steps.${step.id}.to`);
   const root = useRef<HTMLFieldSetElement>(null);
   const nextKey = useRef(step.to.length);
@@ -103,6 +104,27 @@ export default function Email({ step, onChange, body }: StepFormProps<EmailStep>
         ) : null}
         <p data-slot="email-note" className="m-0 text-sm text-muted-foreground">
           {t('steps.email.note')}
+        </p>
+        <div className="flex items-center gap-2">
+          <Switch
+            id={`${id}-unconfirmed`}
+            // A step made before the setting sends to them, so it is shown as on.
+            checked={step.sendToUnconfirmed !== false}
+            aria-describedby={`${id}-unconfirmed-note`}
+            onCheckedChange={(on) => onChange({ ...step, sendToUnconfirmed: on })}
+          />
+          <Label htmlFor={`${id}-unconfirmed`}>{t('steps.email.unconfirmed')}</Label>
+        </div>
+        <p
+          id={`${id}-unconfirmed-note`}
+          data-slot="email-unconfirmed-note"
+          className="m-0 text-sm text-muted-foreground"
+        >
+          {t(
+            step.sendToUnconfirmed === undefined
+              ? 'steps.email.unconfirmedBefore'
+              : 'steps.email.unconfirmedNote',
+          )}
         </p>
       </fieldset>
       <TemplateInput

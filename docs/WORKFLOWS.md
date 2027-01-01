@@ -614,7 +614,8 @@ Members: `to` (up to 20 formulas, each giving an address), `sendToUnconfirmed` (
 `subject` and `body` (templates, see "Templates and author text"), `next`. Feature `workflows.core`.
 
 `sendToUnconfirmed` says whether the step also sends to an address that a lead has from a sender nobody
-confirmed (`docs/ARCHITECTURE.md`, "What an email's sender proves"). `false`: such an address is left
+confirmed (`docs/ARCHITECTURE.md`, "What an email's sender proves"), or that a visitor typed in the
+website chat. `false`: such an address is left
 out, the others get the message, and the step's output says `email: "unconfirmed"`; the run goes on.
 `true`: it is sent to like any other. Every new step has `false`, also one written without the member. A
 step made before the setting has no such member and sends as it always did; the editor says so.

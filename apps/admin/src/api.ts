@@ -2,6 +2,7 @@
 // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
 // authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
 import type { AdminContract, HealthStateValue } from '@erp/api-contract-admin';
+import { askSignOut, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -48,6 +49,8 @@ const link = new RPCLink<CallContext>({
     context.requestId === undefined ? {} : { 'x-request-id': context.requestId },
   interceptors: [
     async ({ next }) => {
+      // The person wanted to go: nothing is read for them under the cover.
+      if (stillSignedIn()) throw new Error('signing out');
       try {
         return await next();
       } catch (error) {
@@ -128,8 +131,13 @@ export const plansQuery = () =>
 
 // ---------- sign-in (the routes of the staff instance) ----------
 
-export async function post(path: string, body: unknown): Promise<Response> {
+export async function post(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
   return fetch(path, {
+    ...(signal ? { signal } : {}),
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -217,13 +225,15 @@ export async function removePasskey(id: string): Promise<'ok' | 'old' | 'failed'
 }
 
 /**
- * Ends the session and forgets everything fetched while it lasted (`forgetSession`). False when the
- * server refused: the session is then still there.
+ * Ends the session and forgets everything fetched while it lasted (`forgetSession`). Resolves only
+ * once the server has said that the session ended: until then `SignOutGuard` (Root) stands in the
+ * place of the page and says that the person is still signed in, and this asks again.
  */
-export async function signOut(): Promise<boolean> {
-  try {
-    return (await post('/api/auth/sign-out', {})).ok;
-  } finally {
-    forgetSession();
-  }
+export async function signOut(): Promise<void> {
+  const ask = () => askSignOut((signal) => post('/api/auth/sign-out', {}, signal));
+  const answer = await ask();
+  // First the cover, so that no page of the person asks anew for what is dropped.
+  const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, forgetSession);
+  forgetSession();
+  await left;
 }

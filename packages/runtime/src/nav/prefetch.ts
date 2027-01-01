@@ -152,7 +152,7 @@ function startPage(
       user: { id: me.user.id },
       now,
       page: readParams(page.params, where.query),
-      vars: initialVars(page, { now, ...env }),
+      vars: initialVars(page, { now, ...env, features: me.features }),
     };
     if (page.params.length > 0) work.push(loadRecordHead());
     const view = { features: me.features, recordTypes: rt.config.recordTypes };

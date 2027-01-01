@@ -3,7 +3,13 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import type { DbTarget, JsonObject, SqlRunner, TenantWriteTx } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { markPersonal, ownRows, type PersonalPart, personalUser } from '../src/personal.ts';
+import {
+  markNameLater,
+  markPersonal,
+  ownRows,
+  type PersonalPart,
+  personalUser,
+} from '../src/personal.ts';
 import { TENANT_TABLES } from '../src/tenant-tables.ts';
 import { newTenantId, pollUntil, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
 import { countOrCode, DENIED, insertSql, inTenant } from './contract/support.ts';
@@ -12,7 +18,7 @@ import { tenantRows } from './tenant-rows.ts';
 const TABLE = 'personal_users';
 const UNIQUE = '23505';
 const NOT_NULL = '23502';
-const NO_MARKS = { has_layout: false, has_fields: false, has_pages: false };
+const NO_MARKS = { has_layout: false, has_fields: false, has_pages: false, name_later: false };
 
 const made: string[] = [];
 /** A tenant of one case, purged at the end. */
@@ -50,7 +56,7 @@ const put = (c: SqlRunner, row: JsonObject) => {
 const rowsOf = async (target: DbTarget, tenant: string) => {
   const rows = await inTenant('client', target, tenant, (c) =>
     c.query<{ user_id: string }>(
-      `select user_id::text, has_layout, has_fields, has_pages,
+      `select user_id::text, has_layout, has_fields, has_pages, name_later,
               gone_since is not null as gone, swept_at is not null as swept
          from tenant.personal_users`,
     ),
@@ -77,14 +83,14 @@ describe('tenant.personal_users', () => {
         a,
         async (c) => {
           const out = [await put(c, { tenant_id: a, user_id: u })];
-          for (const column of ['user_id', 'has_layout', 'has_fields', 'has_pages']) {
+          for (const column of ['user_id', 'has_layout', 'has_fields', 'has_pages', 'name_later']) {
             out.push(await put(c, { tenant_id: a, user_id: newId(), [column]: null }));
           }
           return out;
         },
         true,
       );
-      expect(answers, id).toEqual([1, NOT_NULL, NOT_NULL, NOT_NULL, NOT_NULL]);
+      expect(answers, id).toEqual([1, NOT_NULL, NOT_NULL, NOT_NULL, NOT_NULL, NOT_NULL]);
       expect(await rowsOf(target, a), id).toEqual({ [u]: seen() });
     });
   });
@@ -169,6 +175,31 @@ describe('tenant.personal_users', () => {
     expect(TENANT_TABLES[TABLE]).toEqual({ restore: 'restore' });
     const tenant = newTenantId();
     expect(Object.keys(tenantRows[TABLE]?.(tenant).row ?? {})).toEqual(['tenant_id', 'user_id']);
+  });
+});
+
+describe('markNameLater', () => {
+  const later = (target: DbTarget, tenant: string, user: string) =>
+    inTenant(
+      'client',
+      target,
+      tenant,
+      (c) => markNameLater(txOf(tenant, c), personalUser(tenant, user)),
+      true,
+    );
+
+  it('personal_users name later: its own mark of that user alone, kept by the marks of the parts', async () => {
+    await each(async ({ id, target, a, u, v }) => {
+      await mark(target, a, u, 'pages', true);
+      await mark(target, a, v, 'pages', true);
+      await later(target, a, u);
+      await later(target, a, u);
+      await mark(target, a, u, 'pages', false);
+      expect(await rowsOf(target, a), id).toEqual({
+        [u]: seen({ name_later: true }),
+        [v]: seen({ has_pages: true }),
+      });
+    });
   });
 });
 

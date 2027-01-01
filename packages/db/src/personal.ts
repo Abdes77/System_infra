@@ -157,3 +157,19 @@ export async function markPersonal(
     [...own.params, on],
   );
 }
+
+/**
+ * Says in `tenant.personal_users` that `who` was asked for their own name in this workspace and
+ * said "Later" (migration 5941). It is no part of the layer: no rows stand behind it, so it is the
+ * whole change. It is never taken back; the row goes when the person leaves or is erased.
+ */
+export async function markNameLater(tx: TenantWriteTx, who: PersonalUser): Promise<void> {
+  const own = ownColumns('personal_users', who);
+  await tx.query(
+    `insert into tenant.personal_users as mine (${own.columns}, name_later)
+     values (${own.values}, true)
+     on conflict (${own.columns}) do update set name_later = true
+      where ${ownRows('personal_users', who, 'mine').text}`,
+    [...own.params],
+  );
+}

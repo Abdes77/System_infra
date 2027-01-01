@@ -78,6 +78,7 @@ export const GROUP_PROBLEMS = {
   'VALIDATION:invalid_name': 'invalid_name',
   'VALIDATION:archived_group': 'archived_group',
   'VALIDATION:out_of_range': 'out_of_range',
+  'VALIDATION:exceeds_own_rights': 'exceeds_own_rights',
 } as const;
 
 type Edit = { mode: 'create' } | { mode: 'edit'; group: Group } | { mode: 'members'; group: Group };

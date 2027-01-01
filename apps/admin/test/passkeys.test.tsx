@@ -198,7 +198,7 @@ describe('/passkeys', () => {
         throw new TypeError('no connection');
       },
     ],
-  ])('stays and says so when the sign-out of "Sign in again" was %s', async (_what, answer) => {
+  ])('leads on only once the server ended the session, when its first answer was %s', async (_what, answer) => {
     routes['generate-register-options'] = tooOld;
     routes['sign-out'] = answer;
     const host = await draw(<PasskeysPage />);
@@ -206,9 +206,12 @@ describe('/passkeys', () => {
     await click(button(host, k('againButton')));
     expect(sent('sign-out')).toHaveLength(1);
     expect(fake.push).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-slot="sign-in-again"]')?.textContent).toContain(
-      k('againFailed'),
-    );
+    // Until then the cover of Root says so (sign-out.test.tsx). It asks again once the page is back.
+    routes['sign-out'] = () => json(200, {});
+    window.dispatchEvent(new Event('online'));
+    await settle(20);
+    expect(sent('sign-out')).toHaveLength(2);
+    expect(fake.push).toHaveBeenCalledWith('/login?next=passkeys');
   });
 
   it('adds none for somebody else who signed in meanwhile', async () => {

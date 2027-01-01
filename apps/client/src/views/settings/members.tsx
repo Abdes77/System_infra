@@ -78,6 +78,7 @@ export const MEMBER_PROBLEMS = {
   'VALIDATION:unknown_role': 'unknownRole',
   'VALIDATION:portal_role': 'portalRole',
   'VALIDATION:self': 'self',
+  'VALIDATION:exceeds_own_rights': 'exceeds',
 } as const;
 
 /** The text of a refused change; the seats read 0 when the answer does not name them. */

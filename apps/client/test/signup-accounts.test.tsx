@@ -72,7 +72,9 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
   billing: { signup: Record<string, string> };
-  auth: Record<string, string>;
+  auth: Record<string, string> & {
+    left: Record<'title' | 'text', Record<string, string>> & { again: string };
+  };
 };
 const words = en.billing.signup;
 const { auth } = en;
@@ -819,4 +821,168 @@ it('from "not yours" the one who signed up signs in on the page and goes on, wit
   expect(assign.mock.calls.map(([url]) => new URL(url).host)).toEqual([
     `acme.ws.localhost${window.location.port ? `:${window.location.port}` : ''}`,
   ]);
+});
+
+describe('a sign-out the server has not confirmed', () => {
+  /** The next sign-outs are answered with these statuses, `null` for no answer; then it works. */
+  function answers(...given: (number | null)[]) {
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url !== '/api/auth/sign-out' || given.length === 0) return before(url, init);
+      const status = given.shift();
+      if (typeof status !== 'number') throw new TypeError('Failed to fetch');
+      return new Response('{}', { status });
+    });
+  }
+
+  it.each([
+    ['refuses it (429)', 429, 'refused'],
+    ['refuses it (503)', 503, 'refused'],
+    ['does not answer', null, 'unknown'],
+  ] as const)(
+    'the server %s: the page says so and asks again at the button',
+    async (_, status, key) => {
+      fake.user = 'u-a';
+      answers(status, status);
+      const { host, router } = await openApp('/signup', words.workspaceName);
+      window.sessionStorage.setItem('signup.asked', '{"user":"u-a"}');
+      const seen = watch(host, auth.sendCode);
+      await click(host, auth.signOut);
+      expect(host.textContent).toContain(auth.left.title[key]);
+      expect(host.textContent).toContain(auth.left.text[key]);
+      expect(host.textContent).not.toContain(addressOf('u-a'));
+      expect(document.activeElement).toBe(buttonOf(host, auth.left.again));
+      expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+      await click(host, auth.left.again);
+      expect(host.textContent).toContain(auth.left.title[key]);
+      // Nothing that reads as signed out was on the page while the session lasted.
+      expect(seen()).toBe(false);
+      expect(fake.user).toBe('u-a');
+      await click(host, auth.left.again);
+      await until(host, auth.sendCode);
+      expect(fake.user).toBeNull();
+      expect(host.textContent).not.toContain(auth.left.again);
+      // The signup has a sign-in of its own.
+      expect(router.state.location.pathname).toBe('/signup');
+    },
+  );
+
+  it('asks again by itself', async () => {
+    fake.user = 'u-a';
+    answers(503);
+    const { host } = await openApp('/signup', words.workspaceName);
+    await click(host, auth.signOut);
+    expect(host.textContent).toContain(auth.left.title.refused);
+    await until(host, auth.sendCode);
+    expect(fake.user).toBeNull();
+  });
+
+  it('without a connection: says that it happens when it is back, and does it then', async () => {
+    fake.user = 'u-a';
+    answers(null);
+    const { host, router } = await openApp('/', 'Workspace of u-a');
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await click(host, auth.signOut);
+    expect(host.textContent).toContain(auth.left.text.offline);
+    expect(host.textContent).not.toContain('Workspace of u-a');
+    online.mockReturnValue(true);
+    // Back and forward under the cover read nothing of the person again.
+    const { queryClient } = await import('../src/api.ts');
+    await act(async () => void router.navigate({ to: '/signup' }));
+    await settle();
+    await act(async () => void router.navigate({ to: '/' }));
+    await settle();
+    const read = queryClient
+      .getQueryCache()
+      .getAll()
+      .filter((q) => q.state.data !== undefined);
+    expect(read.filter((q) => q.queryKey[0] !== 'branding')).toEqual([]);
+    await act(async () => window.dispatchEvent(new Event('online')));
+    await until(host, auth.sendCode);
+    expect(router.state.location.pathname).toBe('/login');
+    expect(fake.user).toBeNull();
+  });
+});
+
+describe('/signup: the session ended in another tab, with the form open', () => {
+  it('the address goes, what was typed stays, and both are there for the same one again', async () => {
+    fake.user = 'u-a';
+    const { host } = await openApp('/signup?offer=spring-2027', words.workspaceName);
+    await type(host, 'workspace-name', 'Acme Ltd');
+    fake.user = null;
+    await lookAgain();
+    expect(host.textContent).not.toContain(addressOf('u-a'));
+    fake.user = 'u-a';
+    await lookAgain();
+    expect(host.textContent).toContain(signedInAs('u-a'));
+    expect(host.querySelector<HTMLInputElement>('#workspace-name')?.value).toBe('Acme Ltd');
+  });
+});
+
+describe('/signup: the session ended in another tab', () => {
+  const cardTrial = {
+    signupId: 's1',
+    checkoutUrl: PAY_A,
+    trial: { days: 14, cardRequired: true },
+    verify: false,
+  };
+  const codeTrial = { signupId: 's1', trial: { days: 14, cardRequired: false }, verify: true };
+
+  it.each([
+    ['the terms', cardTrial, words.termsCard, words.continueToPayment],
+    ['the code', codeTrial, words.codeMailed, words.startTrial],
+  ])('%s: no address and no button of the one before stays', async (_, start, shown, button) => {
+    fake.user = 'u-a';
+    fake.start['u-a'] = start;
+    const { host } = await openApp('/signup?offer=spring-2027', words.workspaceName);
+    await type(host, 'workspace-name', 'Acme Ltd');
+    await click(host, words.verify);
+    await until(host, shown);
+    expect(host.textContent).toContain(signedInAs('u-a'));
+    fake.user = null;
+    await lookAgain();
+    expect(host.textContent).not.toContain(addressOf('u-a'));
+    expect(buttonOf(host, button)).toBeUndefined();
+    expect(host.textContent).toContain(words.signedOut);
+    // Looked at again, it stays as it is, and what is typed there too.
+    await type(host, 'email', 'somebody@mail.test');
+    await lookAgain();
+    expect(host.querySelector<HTMLInputElement>('#email')?.value).toBe('somebody@mail.test');
+    // Another one gets a form of their own.
+    await signIn(host, 'u-b');
+    await until(host, signedInAs('u-b'));
+    expect(host.querySelector<HTMLInputElement>('#workspace-name')?.value).toBe('');
+    expect(buttonOf(host, button)).toBeUndefined();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('the one before signs in again and is where they were', async () => {
+    fake.user = 'u-a';
+    fake.start['u-a'] = codeTrial;
+    const { host } = await openApp('/signup?offer=spring-2027', words.workspaceName);
+    await type(host, 'workspace-name', 'Acme Ltd');
+    await click(host, words.verify);
+    await until(host, words.codeMailed);
+    fake.user = null;
+    await lookAgain();
+    expect(host.textContent).not.toContain(addressOf('u-a'));
+    await signIn(host, 'u-a');
+    await until(host, signedInAs('u-a'));
+    expect(host.textContent).toContain(words.codeMailed);
+  });
+
+  it('no answer about the session changes nothing', async () => {
+    fake.user = 'u-a';
+    fake.start['u-a'] = codeTrial;
+    const { host } = await openApp('/signup?offer=spring-2027', words.workspaceName);
+    await type(host, 'workspace-name', 'Acme Ltd');
+    await click(host, words.verify);
+    await until(host, words.codeMailed);
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      url === '/api/auth/get-session' ? new Response('', { status: 503 }) : before(url, init),
+    );
+    await lookAgain();
+    expect(host.textContent).toContain(signedInAs('u-a'));
+  });
 });

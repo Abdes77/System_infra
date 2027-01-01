@@ -3,7 +3,14 @@
 // `list` or `get` procedure of its group behind the gate (`callAsUser`), through the caller's
 // record store, or from the caller's own configuration. A reader lives for one card, and so does
 // what it read. An id without a name ends the card (`CardHiddenError`): nobody can judge it.
-import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } from '@erp/config';
+import {
+  effectiveConfig,
+  type LiveObject,
+  parseConfigDoc,
+  type ResolvedField,
+  type ResolvedRecordType,
+  type StoredObject,
+} from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
@@ -92,8 +99,19 @@ const nameOf = (value: unknown, rows?: CardRow[]): Named | null =>
     ? { value: oneLine(value), ...(rows ? { rows } : {}) }
     : null;
 
+/** The names of records that are not saved yet, by record id, with their type. */
+export type UnsavedNames = ReadonlyMap<string, { typeId: string; name: string }>;
+
+/** Whether the system alone fills the field of the type: a value sent for it is dropped. */
+export const isFilled = (type: ResolvedRecordType, field: ResolvedField): boolean =>
+  field.computed !== undefined || isSystemField(type, field);
+
 /** The reader of one card of `input`. */
-export async function cardReader(ctx: TenantContext, input: unknown): Promise<CardReader> {
+export async function cardReader(
+  ctx: TenantContext,
+  input: unknown,
+  unsaved?: UnsavedNames,
+): Promise<CardReader> {
   const lang = await localeOf(ctx);
   const own = (key: string) => assistantText(`assistant.card.${key}`, lang);
   const text = (map: Record<string, string>) => oneLine(textIn(map, lang));
@@ -141,7 +159,7 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       name: found.name,
       fields: found.fields
         .filter((f) => !f.unpublished && !access.hidden.includes(f.id))
-        .map((f) => (f.computed || isSystemField(found, f) ? { ...f, filled: true } : f)),
+        .map((f) => (isFilled(found, f) ? { ...f, filled: true } : f)),
     };
   }
   async function values(typeId: string, id: unknown): Promise<Members> {
@@ -151,6 +169,8 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
   /** The label of a record; without one the first text the caller sees of it. */
   async function recordName(typeId: string, id: string, rows?: CardRow[]): Promise<Named | null> {
     const shown = type(typeId);
+    const waiting = unsaved?.get(id);
+    if (waiting?.typeId === shown.id) return nameOf(waiting.name, rows);
     const labels = await ctx.store.labels(shown.id, [id]);
     if (!Object.hasOwn(labels, id)) return null;
     const label = nameOf(labels[id], rows);
@@ -433,9 +453,10 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       const found = counters.find((c) => c.scope === scope && c.fieldId === fieldId);
       return nameOf(found?.sample);
     },
-    file: async (id, { typeId, recordId }) => {
+    file: async (id, { typeId, recordId, fieldId }) => {
       if (recordId !== undefined) {
-        const { files } = await call<{ files: Listed[] }>('files.info', { typeId, recordId });
+        const of = { typeId, recordId, fieldId };
+        const { files } = await call<{ files: Listed[] }>('files.info', of);
         const held = byId(files, id);
         if (held) return nameOf(held.name);
       }

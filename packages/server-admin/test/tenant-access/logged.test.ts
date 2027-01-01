@@ -304,7 +304,7 @@ const ENTRIES: readonly Entry[] = [
     expression: "await commitChange(getTenantDb(run.tenantId, 'admin'), {",
     kind: 'own-change',
     reason:
-      'tenantEntry: requestRun and cancelRun (tenantRestore.preview, start, cancel) commit the tenant change with the staff id before anything of the tenant is read',
+      'tenantEntry: requestRun and cancelRun (tenantRestore.preview, start, cancel) commit the tenant change with the staff id before anything of the tenant is read; the look of a start at the log is inside that change, and its refusal is logged as the end of the run',
   },
   {
     file: 'restore/engine.ts',
@@ -323,6 +323,12 @@ const ENTRIES: readonly Entry[] = [
     expression: "const db = getTenantDb(run.tenantId, 'admin');",
     kind: 'exempt',
     reason: `swappingPhase: ${PHASE}`,
+  },
+  {
+    file: 'restore/swap.ts',
+    expression: "return await getTenantDb(run.tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `decideSwap, the run's own lock and entry, called by the phases and the end of a run: ${PHASE}`,
   },
   {
     file: 'restore/stage.ts',

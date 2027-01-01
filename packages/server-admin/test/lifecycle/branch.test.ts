@@ -248,7 +248,7 @@ describe('exports from a Neon branch (T11FS08)', () => {
       const inner = branchSource();
       const cancelling: ExportSource = {
         snapshot: inner.snapshot,
-        tenantDb: (tenantId, state) => inner.tenantDb(tenantId, state),
+        tenantDb: (...args) => inner.tenantDb(...args),
         close: (tenantId, state, id) => inner.close(tenantId, state, id),
         async open(operation, ctx, state) {
           const answer = await inner.open(operation, ctx, state);
@@ -318,6 +318,50 @@ describe('exports from a Neon branch (T11FS08)', () => {
       // Empty is unset for the Neon project names.
       vi.stubEnv('NEON_PROJECT_ID_B', '');
     }
+  });
+
+  it('does not delete the branch of another export that a stored cursor names', async () => {
+    const [own, other] = [newId(), newId()];
+    const { branch } = (await control('POST', '/_mock/branches', {
+      project: PROJECT,
+      name: `${EXPORT_BRANCH_PREFIX}${other}`,
+    })) as { branch: { id: string } };
+    const ids = { [`branch:${PROJECT}`]: branch.id };
+    for (const runId of [other, own]) {
+      const ref = { kind: 'neon', runId, databases: {}, ids };
+      const state = { kind: 'branch', databaseId: 'main', ready: true, ref };
+      await expect(branchSource().close(b.tenantId, state, own)).rejects.toMatchObject({
+        code: 'source_refused',
+      });
+    }
+    // Nor is it read from: the copy and its endpoint are good ones, of another export.
+    const opened = await neonSource({
+      apiUrl: mock.apiUrl,
+      apiKey: KEY,
+      projectIdFor: () => PROJECT,
+      sleep: async () => undefined,
+      branchPrefix: EXPORT_BRANCH_PREFIX,
+    }).open({ runId: other, databaseIds: ['main'] });
+    const state = { kind: 'branch', databaseId: 'main', ready: true, ref: opened.ref };
+    const read = (operationId: string) =>
+      branchSource()
+        .tenantDb(b.tenantId, state as unknown as Record<string, unknown>, operationId)
+        .read((tx) => tx.query('select 1 as one'));
+    expect(await read(other)).toEqual([{ one: 1 }]);
+    await expect(read(own)).rejects.toMatchObject({ code: 'source_refused' });
+    // Nor in the process that has that copy open, when the cursor gives it the export's own id.
+    const holding = branchSource();
+    const row = (tenantDb: ReturnType<ExportSource['tenantDb']>) =>
+      tenantDb.read((tx) => tx.query('select 1 as one'));
+    expect(
+      await row(holding.tenantDb(b.tenantId, state as unknown as Record<string, unknown>, other)),
+    ).toEqual([{ one: 1 }]);
+    const renamed = { ...state, ref: { ...opened.ref, runId: own } };
+    await expect(
+      row(holding.tenantDb(b.tenantId, renamed as unknown as Record<string, unknown>, own)),
+    ).rejects.toMatchObject({ code: 'source_refused' });
+    expect(await branchNames()).toContain(`${EXPORT_BRANCH_PREFIX}${other}`);
+    await branchSource().close(b.tenantId, {}, other);
   });
 
   it('deletes the branch of a failed export also when the object store fails in the cleanup', async () => {

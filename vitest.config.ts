@@ -65,6 +65,8 @@ const env = {
     process.env.NODE_COMPILE_CACHE ?? join(root, 'node_modules', '.cache', 'erp-compile'),
 };
 const globalSetup = ['tools/db/global-setup.mjs'];
+/** With every file that has a page: its messages end before the page does. */
+const pageSetup = ['packages/ui/test/toasts-end.ts'];
 
 const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `tools/${testFile}`];
 
@@ -1135,6 +1137,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           environment: 'happy-dom',
+          setupFiles: pageSetup,
           include: [`packages/*/${testFile}`, `apps/**/${testFile}`],
           exclude: [
             ...exclude,
@@ -1149,6 +1152,7 @@ export default defineConfig({
         test: {
           name: 'browser-isolated',
           environment: 'happy-dom',
+          setupFiles: pageSetup,
           include: isolatedBrowserGlobs,
           exclude,
           env,

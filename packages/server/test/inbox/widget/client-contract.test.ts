@@ -1,6 +1,6 @@
 // The website chat's contract against the real routes and database (track TWEM, step TWEMS05). The
 // browser package `@erp/inbox-widget-client` was built against a fake of these routes. This file
-// runs its 23 contract cases, which the fake passes too, on the real ones, compares its constants
+// runs its 24 contract cases, which the fake passes too, on the real ones, compares its constants
 // and its rules for texts, files and the start form with the server's own, and lets the client itself
 // talk to them through a browser's CORS rules. Red here means that the contract moved: the case, the
 // fake and the client change together, so that both servers still pass the same cases.
@@ -62,6 +62,7 @@ import {
   INBOX_WIDGET_SESSION_PATH,
 } from '../../../src/routes/inbox-widget.ts';
 import { useLocalStore } from '../../files/support.ts';
+import { endTrial, removeOffers, startTrialWithout } from '../billing-support.ts';
 import {
   grantFeatures,
   type InboxTenant,
@@ -108,6 +109,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  await removeOffers();
   await releaseWidgetRoutes();
   vi.unstubAllEnvs();
 });
@@ -217,6 +219,8 @@ function realTarget(): ContractTarget {
       );
     },
     sessions: sessionsOfChannel,
+    setOpen: (open) =>
+      open ? endTrial(t.tenantId) : startTrialWithout(t.tenantId, ['inbox.widget']),
   };
 }
 

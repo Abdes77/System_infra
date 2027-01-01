@@ -30,6 +30,8 @@ import { restReads } from './live/rest.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
+/** How long the tax codes of a company and day are fresh: a pack changes rarely. */
+export const TAX_CODES_STALE_MS = 300_000;
 /** Period of `me.get` while the change feed runs (docs/design/part-06.md 4.1 "Browser"). */
 export const FEED_ME_POLL_MS = 300_000;
 /** How long after an own write the totals of its type are asked with `fresh: true`. */

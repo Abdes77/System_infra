@@ -256,12 +256,12 @@ export function downloadHeaders(input: SignDownloadInput): {
  * replaced, so the value can never end the header or name a folder.
  */
 export function contentDisposition(kind: 'inline' | 'attachment', fileName: string): string {
-  const name =
-    String(fileName ?? '')
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed on purpose
-      .replace(/[\u0000-\u001f\u007f-\u009f/\\]/g, '_')
-      .trim()
-      .slice(0, 200) || 'file';
+  const clean = String(fileName ?? '')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed on purpose
+    .replace(/[\u0000-\u001f\u007f-\u009f/\\]/g, '_')
+    .trim();
+  // By whole characters: half of one cannot be encoded.
+  const name = Array.from(clean).slice(0, 200).join('') || 'file';
   const ascii = name.replace(/[^\x20-\x7e]|["%;]/g, '_');
   const encoded = encodeURIComponent(name).replace(
     /['()*]/g,

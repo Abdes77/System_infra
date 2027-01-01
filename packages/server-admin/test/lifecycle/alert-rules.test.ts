@@ -190,6 +190,9 @@ describe('the rules of the data lifecycle', () => {
         ['deletion_advertising', 'warning', 'tenant', 3600],
         ['deletion_stuck', 'warning', 'tenant', 3600],
         ['deletion_undone', 'critical', 'tenant', 3600],
+        ['restore_source_refused', 'critical', 'tenant', 300],
+        ['billing_closed_charged', 'critical', 'tenant', 300],
+        ['billing_end_left', 'warning', 'tenant', 3600],
       ],
     );
   });
@@ -306,6 +309,25 @@ describe('the rules of the data lifecycle', () => {
     expect(body).toContain(`failed with the code ${code} `);
     expect(body).toMatch(what);
     expect(body).toContain('"Posted documents of a deleted tenant"');
+  });
+
+  it('lifecycle_failed: names a tenant that its database does not let go, and where the steps are', async () => {
+    const t = tenant();
+    await operation(t, 'delete', 'failed', {
+      finishedAt: at(-DAY),
+      errorCode: 'not_closed_for_deletion',
+      requestedBy: newId(),
+    });
+    const [condition] = await LIFECYCLE_FAILED_RULE.evaluate({ now: NOW, tenantIds: [t] });
+    expect(condition?.params).toMatchObject({ code: 'not_closed_for_deletion' });
+    expectText(LIFECYCLE_FAILED_RULE, condition?.params ?? {});
+    const { body } = alertText('lifecycle_failed', {
+      kind: 'delete',
+      tenantId: t,
+      code: 'not_closed_for_deletion',
+    });
+    expect(body).toMatch(/not_closed_for_deletion: .*no deletion closed the tenant there/);
+    expect(body).toContain('"A tenant that its database does not let go"');
   });
 
   it('lifecycle_failed: a deletion that failed past its first removal stays until a later one is done', async () => {
@@ -445,7 +467,7 @@ describe('the rules of the data lifecycle', () => {
     ]);
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
-    // The default `rules` part of the fleet tick runs these ten rules after those of T11D (five),
+    // The default `rules` part of the fleet tick runs these fourteen rules after those of T11D (five),
     // `database_last_open` of track TS6C, the signup's plan of step TUI08S14, the canary of track
     // TLFC, the payment events of chain F's repairs 14, the refused client, the unlisted refusal and
     // the vendor away of a connector (repairs 7, 26), the unmet sign-in rules (J-3), the
@@ -458,7 +480,7 @@ describe('the rules of the data lifecycle', () => {
       cursorPrefix: PREFIX,
       tenantIds,
     });
-    expect(report?.units).toBe(29);
+    expect(report?.units).toBe(32);
     expect(await open('deletion_due')).toEqual([{ key: `deletion_due:${due}`, severity: 'info' }]);
     sent.length = 0;
     await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });

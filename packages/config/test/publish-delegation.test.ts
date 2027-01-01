@@ -545,6 +545,8 @@ describe('a role whose condition names a field with another formula', () => {
   const INPUT = id(33);
   const LINK = id(34);
   const REGION_2 = id(35);
+  /** A link of T1 to itself. */
+  const SELF = id(36);
   const north = (fieldId: string) => ({
     v: 1,
     root: { op: 'eq', left: { field: fieldId }, right: { value: 'north' } },
@@ -558,6 +560,7 @@ describe('a role whose condition names a field with another formula', () => {
       field(REGION, T1, 'x_region', 1),
       field(INPUT, T1, 'x_input', 2),
       field(AREA, T1, 'x_area', 3, { computed: { formula: 'x_input' } }),
+      field(SELF, T1, 'x_self', 4, { type: 'reference', targetTypeId: T1 }),
       field(T2_NAME, T2, 'x_two_name', 1),
       field(LINK, T2, 'x_link', 2, { type: 'reference', targetTypeId: T1 }),
       role(P, 'x_publisher', { grants: { 'config.edit.data': true }, ...body }),
@@ -643,6 +646,172 @@ describe('a role whose condition names a field with another formula', () => {
     expect(issuesOf(at(regionComputed, own), at({}, own))).toEqual(refused(R));
     const both = { rules: { [T1]: READ, [T2]: READ } };
     expect(issuesOf(at(regionComputed, both), at({}, both))).toEqual([]);
+  });
+
+  // Repairs 17 of chain E.
+  it('is refused for a link that asks to update the linked record, whose update condition names the field', () => {
+    const linked = {
+      rules: {
+        [T1]: { read: { allow: true }, update: when(REGION) },
+        [T2]: { read: { allow: true, via: [{ field: LINK, action: 'update' }] } },
+      },
+    };
+    const at = (over: Record<string, unknown[]>, body: Record<string, unknown>) =>
+      world(body, { ...over, [T2]: [type(T2, 'x_two'), role(R, 'x_r', linked)] });
+    const own = { rules: { [T1]: ALL } };
+    expect(issuesOf(at(regionComputed, own), at({}, own))).toEqual(refused(R));
+    const both = { rules: { [T1]: ALL, [T2]: READ } };
+    expect(issuesOf(at(regionComputed, both), at({}, both))).toEqual([]);
+  });
+
+  describe('a role that reads through a link to a type another role opens wider', () => {
+    /** S reads T2 through its link to T1; R is what the write changes. */
+    const via = (action?: string) => ({
+      [T2]: { read: { allow: true, via: [{ field: LINK, ...(action ? { action } : {}) }] } },
+    });
+    const at = (
+      rules: Record<string, unknown> | null,
+      own: Record<string, unknown>,
+      follows: Record<string, unknown> = via(),
+    ) =>
+      world(own, {
+        [T2]: [
+          type(T2, 'x_two'),
+          role(S, 'x_s', { rules: follows }),
+          ...(rules === null ? [] : [role(R, 'x_r', { rules })]),
+        ],
+      });
+    const own = { rules: { [T1]: ALL } };
+    const both = { rules: { [T1]: ALL, [T2]: READ } };
+    const change = (
+      from: Record<string, unknown> | null,
+      to: Record<string, unknown> | null,
+      by: Record<string, unknown> = own,
+      follows?: Record<string, unknown>,
+      unheldRoleIds?: string[],
+    ) =>
+      roleDelegationIssues({
+        before: at(from, by, follows),
+        after: at(to, by, follows),
+        heldRoleIds: [P],
+        unheldRoleIds,
+      }).map((i) => `${i.path} ${i.code}`);
+
+    it('is judged when the condition goes, changes, or a rule comes', () => {
+      expect(change({ [T1]: { read: when(REGION) } }, { [T1]: READ })).toEqual(refused(S));
+      expect(change({ [T1]: { read: when(REGION) } }, { [T1]: { read: when(INPUT) } })).toEqual(
+        refused(S),
+      );
+      expect(change({}, { [T1]: READ })).toEqual(refused(S));
+      expect(
+        change({ [T1]: READ }, { [T1]: { ...READ, update: { allow: true } } }, own, via('update')),
+      ).toEqual(refused(S));
+    });
+
+    it('is not judged when nothing opens, or by who reads every record of its type', () => {
+      expect(change({ [T1]: READ }, { [T1]: { read: when(REGION) } })).toEqual([]);
+      expect(change({ [T1]: READ }, { [T1]: {} })).toEqual([]);
+      expect(change({ [T1]: READ }, null)).toEqual([]);
+      expect(change({ [T1]: READ }, { [T1]: { ...READ, delete: { allow: true } } })).toEqual([]);
+      expect(change({ [T1]: { read: when(REGION) } }, { [T1]: READ }, both)).toEqual([]);
+    });
+
+    it('a rule with links of its own gives a link nothing, until they go', () => {
+      const back = { [T1]: { read: { ...when(REGION), via: [{ field: SELF }] } } };
+      const plain = { [T1]: { read: when(REGION) } };
+      const bare = { [T1]: { read: { allow: true, via: [{ field: SELF }] } } };
+      const none = { [T1]: { read: { allow: false } } };
+      expect(change(back, plain)).toEqual(refused(S));
+      expect(change(bare, { [T1]: READ })).toEqual(refused(S));
+      expect(change(plain, back)).toEqual([]);
+      expect(change(none, back)).toEqual([]);
+      expect(change(none, bare)).toEqual([]);
+    });
+
+    it('the update rule counts for a link that asks it only', () => {
+      const updates = { [T1]: { ...READ, update: { allow: true } } };
+      expect(change({ [T1]: READ }, updates)).toEqual([]);
+      expect(change({ [T1]: READ }, updates, own, via('update'))).toEqual(refused(S));
+    });
+
+    it('a tag or a named action called `via` is no link', () => {
+      const named = {
+        [T1]: {
+          read: when(REGION),
+          tags: { via: 'hidden', when: 'hidden' },
+          actions: { via: { allow: true }, approve: { allow: true } },
+        },
+      };
+      const all = {
+        rules: { [T1]: { ...ALL, actions: named[T1]?.actions }, [T2]: READ },
+      };
+      expect(change(named, { [T1]: READ }, all)).toEqual([]);
+      const ones = { rules: { [T1]: all.rules[T1] } };
+      expect(change(named, { [T1]: { read: when(INPUT) } }, ones)).toEqual(refused(S));
+    });
+
+    it('a role that arrives for other people counts whole', () => {
+      const at2 = (audience: string | undefined) =>
+        world(own, {
+          [T2]: [
+            type(T2, 'x_two'),
+            role(S, 'x_s', { rules: via() }),
+            role(R, 'x_r', { rules: { [T1]: READ }, ...(audience ? { audience } : {}) }),
+          ],
+        });
+      expect(issuesOf(at2(undefined), at2('portal'))).toEqual(refused(S));
+    });
+
+    it('the role that opens it is named alone when it is refused itself', () => {
+      const none = { rules: { [T1]: { update: { allow: true } } } };
+      expect(change({}, { [T1]: READ }, none)).toEqual(refused(R));
+    });
+
+    it('a new role counts unless the caller proves that nobody has its id', () => {
+      expect(change(null, { [T1]: READ })).toEqual(refused(S));
+      expect(change(null, { [T1]: READ }, own, undefined, [R])).toEqual([]);
+      // Only a role that arrives can be without holders.
+      expect(change({}, { [T1]: READ }, own, undefined, [R])).toEqual(refused(S));
+    });
+  });
+
+  it("counts another default, what a default reads, and the creator's unit", () => {
+    const own = { rules: { [T1]: { read: when(REGION) } } };
+    const starts = (formula: string) => ({
+      [REGION]: [field(REGION, T1, 'x_region', 1, { defaultValue: { formula } })],
+    });
+    expect(change(own, starts('"north"'))).toEqual(refused(P));
+    expect(issuesOf(world(own), world(own, starts('"north"')))).toEqual(refused(P));
+    expect(issuesOf(world(own, starts('"south"')), world(own, starts('"north"')))).toEqual(
+      refused(P),
+    );
+    expect(
+      issuesOf(
+        world(own, { ...starts('x_input'), ...inputComputed }),
+        world(own, starts('x_input')),
+      ),
+    ).toEqual(refused(P));
+    // A calculated field over one with another default.
+    const area = { rules: { [T1]: { read: when(AREA) } } };
+    const input = field(INPUT, T1, 'x_input', 2, { defaultValue: { formula: '"north"' } });
+    expect(change(area, { [INPUT]: [input] })).toEqual(refused(P));
+    expect(issuesOf(world(own, starts('"a"')), world(own, starts('"a"')))).toEqual([]);
+    const unit = (extra: object) => ({
+      [REGION]: [field(REGION, T1, 'x_region', 1, { type: 'orgUnit', ...extra })],
+    });
+    const filled = { v: 1, root: { op: 'not', arg: { op: 'empty', arg: { field: REGION } } } };
+    // A required legal entity takes the default one.
+    const entity = (extra: object) => ({
+      [REGION]: [field(REGION, T1, 'x_region', 1, { type: 'legalEntity', ...extra })],
+    });
+    const byEntity = { rules: { [T1]: { read: { allow: true, when: filled } } } };
+    expect(
+      issuesOf(world(byEntity, entity({ required: true })), world(byEntity, entity({}))),
+    ).toEqual(refused(P));
+    const byUnit = { rules: { [T1]: { read: { allow: true, when: filled } } } };
+    expect(
+      issuesOf(world(byUnit, unit({ orgUnitDefault: 'creator' })), world(byUnit, unit({}))),
+    ).toEqual(refused(P));
   });
 
   it('leaves a role alone when no field its conditions name changes', () => {

@@ -2,11 +2,13 @@
 // autobuild/steps/T11E-contract.md section 4 "Alert rule"): a rollout the gate paused. The rule
 // returns every `paused` rollout whose `pause_reason` is a gate reason (`wave_failures`,
 // `job_failures`, `errors`), so the alert resolves itself once staff resume or cancel the rollout;
-// a staff pause (any other `pause_reason`) raises none. With `ctx.rolloutIds` only those rollouts
+// a staff pause (any other `pause_reason`) raises none. One whose starter is no longer staff (`STARTER_GONE`)
+// has words of its own (`alerts.rollout_starter_gone`). With `ctx.rolloutIds` only those rollouts
 // are read. The words come from the fleet catalog (`alerts.rollout_paused`).
 import { authDb } from '@erp/db';
 import { type AlertCondition, type AlertRule, defineAlertRule } from '../alerts.ts';
 import { GATE_REASONS } from './gate.ts';
+import { STARTER_GONE } from './plan.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,12 +27,17 @@ export const ROLLOUT_PAUSED_RULE: AlertRule = defineAlertRule({
         where state = 'paused' and pause_reason = any($1::text[])
           and ($2::uuid[] is null or id = any($2::uuid[]))
         order by id`,
-      [[...GATE_REASONS], only],
+      [[...GATE_REASONS, STARTER_GONE], only],
     );
-    return rows.map((r) => ({
-      key: `rollout_paused:${r.id}`,
-      subjectId: r.id,
-      params: { rolloutId: r.id, reason: r.reason, wave: Number(r.wave) },
-    }));
+    return rows.map((r) => pausedCondition(r.id, r.reason, Number(r.wave)));
   },
+});
+
+/** The condition of one rollout paused for `reason`, the same from the rule and at the pause itself. */
+export const pausedCondition = (id: string, reason: string, wave: number): AlertCondition => ({
+  key: `rollout_paused:${id}`,
+  subjectId: id,
+  ...(reason === STARTER_GONE
+    ? { code: 'rollout_starter_gone', params: { rolloutId: id } }
+    : { params: { rolloutId: id, reason, wave } }),
 });

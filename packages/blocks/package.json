@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./document": "./src/document/index.ts",
     "./markdown": "./src/blocks/text/markdown-view.tsx",
+    "./standard": "./src/standard.ts",
     "./template-parts": "./src/template-parts/index.ts",
     "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
   },
