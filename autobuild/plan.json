@@ -1225,7 +1225,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "An agent that did not build it attacks consent, isolation and the write without audit; the independent review of the crossing questions is on Fable at high, which COORDINATION section 13 requires for isolation, the rest is final on opus.",
+      "why": "An agent that did not build it attacks consent, isolation and the write without audit; the independent review of the crossing questions runs on opus at high, because the account stood at 68 percent of its Fable week on 1 January 2027 (order 1420), and is owed on Fable (autobuild/FABLE_OWED.md).",
       "depends_on": [
         "TWS3S15"
       ],
@@ -1269,7 +1269,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,

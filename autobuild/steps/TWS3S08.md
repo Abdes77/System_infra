@@ -18,6 +18,8 @@ On a page of a site with `sites.tracking` on, the script knows whether it may te
 
 ## Interfaces
 
+From the steps before: a ticket of `consent-back` is asked again once the visitor cookie has ended (the rule is then `consent`), and `doorClient` then sends the same words again with a new ticket: a yes whose reply was lost would become a new yes after a no in another tab. Read the cookie again before any repeat and drop the yes when it is a refusal; a case with two tabs. A yes of the script that may not be stored gets `quiet` without a cookie (S05).
+
 From the steps before: once `visits` is in the script, it asks `GET /_s/where` on the pages of KWS1 and KWS2, whose server (tools/kpi/sites/lib.mjs) answers 404, which KWS2 takes for a broken page: this step owns that one answer too, `{ "do": "nothing" }`. The privacy text (`legal.visits.*`, three catalogs) promises that nothing is kept with the browser signal; a step that changes what it promises changes the text.
 
 **It asks** (`consent.ts`; the module `visits` starts on the hidden section):

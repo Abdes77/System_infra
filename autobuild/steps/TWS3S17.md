@@ -17,9 +17,11 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: for the attack, from the review of S05: above the number of refusals an hour a refusal leaves no claim, so a yes with the same ticket that was held up and arrives AFTER it is taken as a first answer. Judge it: can a person who said no end as tracked this way, and if so, close it. Also try to fill the audit log with the answers of one known visitor from many addresses (S06 gave them a number).
+
 From the steps before: Clause 5.1 of docs/contracts/tenancy.md: the sentence "From part 11 on they act on the event" means the three outbox functions and now stands behind `insertBeacon`; put the names in, with its CONTRACT line.
 
-Answer each with a case or a proof, in a table (question, tried how, result, repaired where). **A** is read again on Fable, **B** is final here.
+Answer each with a case or a proof, in a table (question, tried how, result, repaired where). **A** is read again by the independent review, **B** is final here.
 
 - **A1 Crossing** (consent/visitors.ts, answers.ts, visits/route.ts, fold.ts): a cookie, a token, a ticket, a beacon, a version, a section, a visitor's id of one site, company or person used at another; the same ids in both; a site moved to another name; two hosts of one site; `among` (does a job ever run for a company nobody asked about); the claim with the ticket's words; and `DoorRule.young` (door/counters.ts, index.ts, rules.ts): is every other rule, and every endpoint of another track, exactly as it was; can `unasked` do more than write "not asked" from a country that does not ask?
 - **A2 The unaudited write** (packages/db/src/site-beacons.ts, migration 4522, tenancy.md 5.1): every path to `tenant.site_beacons` in the whole repository, by search and by the catalog; whether `insertBeacon` can write anything else; whether the clause says exactly what the code does.
@@ -38,7 +40,7 @@ Answer each with a case or a proof, in a table (question, tried how, result, rep
 
 ## For the reviewer
 
-You are the independent review on Fable that docs/REQUIREMENTS.md section 12 asks for. You saw neither the work nor this step's. **Read and judge A1 to A4 only**, and for them do not check the table: ask the questions anew from the code and try what nobody listed. B1 to B5 were answered on Opus and are final. Repair what you find, with a case. Your report lists `docs/contracts/tenancy.md` by its full path and says in one sentence whether the exception of clause 5.1 is as narrow as it claims. If your account's Fable usage is above 70 % for the week, the orchestrator has this done on Opus and writes the line into autobuild/FABLE_OWED.md.
+You are the independent review that docs/REQUIREMENTS.md section 12 asks for (on Opus at high by order 1420; the same questions are owed on Fable). You saw neither the work nor this step's. **Read and judge A1 to A4 only**, and for them do not check the table: ask the questions anew from the code and try what nobody listed. B1 to B5 were answered on Opus and are final. Repair what you find, with a case. Your report lists `docs/contracts/tenancy.md` by its full path and says in one sentence whether the exception of clause 5.1 is as narrow as it claims. If your account's Fable usage is above 70 % for the week, the orchestrator has this done on Opus and writes the line into autobuild/FABLE_OWED.md.
 
 ## Out of scope
 

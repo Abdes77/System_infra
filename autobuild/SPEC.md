@@ -299,7 +299,7 @@ Nothing until staff switch `sites.tracking` on. Then visitors of a site see the 
 
 ## Independent review
 
-**Fable, high**, once before TADI (the review of S17) and once, small, after it (the review of S21). Before TADI, and nothing else: can a cookie, token, ticket, beacon, version, section or id of one tenant, site or person count for another? Is `tenant.site_beacons` reachable by any other path than `insertBeacon`, the fold and the deletions, and is the clause as narrow as it says? Who reads or deletes what through `siteVisitors.*`? Can `recordSiteStep` write into the wrong company or tie a stranger's visitor to a signup? Does the field `young` of `DoorRule` change anything for a rule that does not name it, or let `unasked` be used for more than it says? The other questions of an attacker (before the yes, after the no, the country, load, the words) are answered by S17 on Opus, and that is final.
+**Changed on 1 January 2027 (order 1420): the review of S17 runs on Opus, high, and is owed on Fable (autobuild/FABLE_OWED.md).** **Fable, high**, once before TADI (the review of S17) and once, small, after it (the review of S21). Before TADI, and nothing else: can a cookie, token, ticket, beacon, version, section or id of one tenant, site or person count for another? Is `tenant.site_beacons` reachable by any other path than `insertBeacon`, the fold and the deletions, and is the clause as narrow as it says? Who reads or deletes what through `siteVisitors.*`? Can `recordSiteStep` write into the wrong company or tie a stranger's visitor to a signup? Does the field `young` of `DoorRule` change anything for a rule that does not name it, or let `unasked` be used for more than it says? The other questions of an attacker (before the yes, after the no, the country, load, the words) are answered by S17 on Opus, and that is final.
 
 ## Frozen clauses changed
 
@@ -397,7 +397,7 @@ After S19 the track can close and land, with `sites.tracking` off. S20 and S21 a
 | TWS3S14 | End to end in a browser, and the seams put right | opus, high | opus, high | whole | S08, S11 | Q45.302 to Q45.318 |
 | TWS3S15 | Measuring consent (KWS11, part `consent`) | opus, high | opus, high | tools, KWS11 | S08, S10, S11 | KPIs |
 | TWS3S16 | Measuring visits at scale (KWS12) | opus, high | opus, high | tools, KWS12 | S09, S11 | KPIs |
-| TWS3S17 | The attack, and the independent review | opus, high | **fable, high** | whole, KWS11, K1, K2 | S15 | all |
+| TWS3S17 | The attack, and the independent review | opus, high | opus, high (owed on Fable) | whole, KWS11, K1, K2 | S15 | all |
 | TWS3S18 | The suites, once | sonnet, medium | none | whole, browser, K1, K2, K4, KWS11 | S17 | all |
 | TWS3S19 | The documents | sonnet, medium | opus, high | none | S18 | all |
 | TWS3S20 | Origin of an outcome (waits for TADI) | opus, high | opus, high | packages | S19 | Q45.308, Q45.309 |
