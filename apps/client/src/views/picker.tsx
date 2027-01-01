@@ -7,14 +7,13 @@ import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
   accountHref,
+  companySignIn,
   isPlatformMethod,
   loginHref,
   openWorkspace,
   type WorkspaceRefusal,
-  workspaceLogin,
 } from '../after-sign-in';
 import { myTenantsQuery, signOut } from '../api';
-import { goTo } from '../outgoing';
 import { ownerQuery } from '../session-signal';
 import { useSigninOptions } from '../signin-options';
 import { showSwitch } from './show-switch';
@@ -50,12 +49,26 @@ export function TenantPicker() {
     setOpening(null);
   }
 
+  async function company({ host, name, next }: WorkspaceRefusal) {
+    setOpening(host);
+    const opened = await companySignIn(router, host, next);
+    if (opened === 'dropped') return;
+    if (opened !== 'leaving') setRefused(name ? { name, ...opened } : opened);
+    setOpening(null);
+  }
+
   const workspaces = mine.data?.tenants ?? [];
   return (
     <main className={TOUCH}>
       <AuthLayout title={t('shell:chooseWorkspace')}>
         <div className="flex flex-col gap-3">
-          {refused ? <Refused refusal={refused} /> : null}
+          {refused ? (
+            <Refused
+              refusal={refused}
+              busy={opening !== null}
+              onCompany={() => void company(refused)}
+            />
+          ) : null}
           {mine.isSuccess && workspaces.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('shell:noWorkspaces')}</p>
           ) : null}
@@ -111,14 +124,25 @@ export function TenantPicker() {
 }
 
 /** Why a workspace did not open, and what the person can do about it. */
-function Refused({ refusal }: { refusal: WorkspaceRefusal }) {
+function Refused({
+  refusal,
+  busy,
+  onCompany,
+}: {
+  refusal: WorkspaceRefusal;
+  busy: boolean;
+  onCompany: () => void;
+}) {
   const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
-  const { is, host, name = host, next, methods = [], from } = refusal;
+  const { is, host, name = host, next, methods = [] } = refusal;
 
   /** Signs in anew: here, or for the company's own sign-in on the workspace's page. */
   function signIn(method?: string): void {
-    if (method === 'sso' && goTo(workspaceLogin(host, next, from))) return;
+    if (method === 'sso') {
+      onCompany();
+      return;
+    }
     const platform = isPlatformMethod(method) ? method : undefined;
     router.history.push(loginHref({ workspace: host, next, method: platform, again: 1 }));
   }
@@ -139,13 +163,13 @@ function Refused({ refusal }: { refusal: WorkspaceRefusal }) {
         {text()}
       </p>
       {is === 'old' ? (
-        <Button className={wide} onClick={() => signIn(methods[0])}>
+        <Button className={wide} disabled={busy} onClick={() => signIn(methods[0])}>
           {t('auth:workspaceRefused.signInAgain', { workspace: name })}
         </Button>
       ) : null}
       {is === 'methods'
         ? known.map((method) => (
-            <Button key={method} className={wide} onClick={() => signIn(method)}>
+            <Button key={method} className={wide} disabled={busy} onClick={() => signIn(method)}>
               {t(`auth:with.${method}`)}
             </Button>
           ))
