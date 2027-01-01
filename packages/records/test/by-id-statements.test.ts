@@ -2,7 +2,7 @@
 // PostgreSQL plans one partition of `tenant.records_v2` and not all 32: without it each read and each
 // write of one record took about 1.2 ms longer, nine times in one run of `inbox.ingest` (KINB1).
 // Recorded are the statements of reads through a wrapped `TenantDb` and those inside a write through a
-// wrapped `commitChange`; what a writing store reads before its change is one of the reads.
+// wrapped `commitChange`; what a writing store reads before its change is not.
 import type { Change, TenantDb, TenantReadTx, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
