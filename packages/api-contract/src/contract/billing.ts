@@ -28,6 +28,45 @@ const exempt = { feature: 'core', scope: 'tenant', lockExempt: true } as const;
 /** Whether an amount holds the tax; `unspecified`: the price does not say. */
 const priceTaxSchema = z.enum(['exclusive', 'inclusive', 'unspecified']);
 
+/**
+ * The offer the company can go on with now, as `billing.takeOffer` would give it; `id` says which version was
+ * read. Given only to the billing user, only with the feature `billing.offers`, and only while it can be taken.
+ */
+export const nextOfferSchema = z.object({
+  id: z.string(),
+  /** Language maps; absent when staff wrote none. */
+  title: z.record(z.string(), z.string()).optional(),
+  description: z.record(z.string(), z.string()).optional(),
+  /** How long it runs from the day it is taken; absent: it has no end. */
+  days: z.number().int().optional(),
+  /** The feature keys the workspace would have with it, sorted, and those of its plan it leaves out. */
+  features: z.array(z.string()),
+  featuresOff: z.array(z.string()),
+  /** The numbers that would hold; null: no number. */
+  limits: z.object({ seats: z.number().nullable(), records: z.number().nullable() }),
+  /** The keys of the record types that can be added to and changed; absent: all. */
+  kinds: z.array(z.string()).optional(),
+  /** False while more people, open invitations included, are in the workspace than it allows. */
+  fits: z.boolean(),
+});
+export type BillingNextOffer = z.infer<typeof nextOfferSchema>;
+
+/** The offer in force: a running one, or one without an end. */
+export const presentOfferSchema = z.object({
+  /** Language maps; absent when staff wrote none. */
+  title: z.record(z.string(), z.string()).optional(),
+  description: z.record(z.string(), z.string()).optional(),
+  /** How long it runs in all; absent: it has no end. Its last day is `trialEndsAt`. */
+  days: z.number().int().optional(),
+  /** The feature keys of the plan it leaves out, sorted. */
+  featuresOff: z.array(z.string()),
+  /** The numbers in force; null: no number. */
+  limits: z.object({ seats: z.number().nullable(), records: z.number().nullable() }),
+  /** The keys of the record types that can be added to and changed; absent: all. */
+  kinds: z.array(z.string()).optional(),
+});
+export type BillingPresentOffer = z.infer<typeof presentOfferSchema>;
+
 export const billingStatusSchema = z.object({
   plan: z.object({ key: z.string(), name: z.string() }),
   seats: seatsSchema,
@@ -90,6 +129,9 @@ export const billingStatusSchema = z.object({
   payOpensDays: z.number().int().optional(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
+  /** Absent while no offer is in force, and when it cannot be read. */
+  offer: presentOfferSchema.optional(),
+  nextOffer: nextOfferSchema.optional(),
   /**
    * What `billing.checkout` would sell now for the plan of the workspace: the price it holds since its
    * signup, else the one of now. Given to the billing user, signed in by themselves, of a workspace
@@ -184,6 +226,26 @@ export const BILLING_CANCEL_REFUSALS = [
   'already_ended',
 ] as const;
 export type BillingCancelRefusal = (typeof BILLING_CANCEL_REFUSALS)[number];
+
+/**
+ * The codes of a refused `billing.takeOffer` (`VALIDATION` at `offerId`, `data.issues[0].code`). A client
+ * shows a general text for a code it does not know; codes are only ever added.
+ */
+export const BILLING_TAKE_OFFER_REFUSALS = [
+  /** The workspace has, or once had, a subscription. */
+  'has_subscription',
+  /** It is not in an offer that runs, nor in the read-only time after one. */
+  'not_open',
+  /** No offer follows, or only one that needs a card. */
+  'no_offer',
+  /** What follows is another version than the one read, or is not given any more: read `billing.status` again. */
+  'offer_changed',
+  /** The person has as many workspaces on such an offer as one person may have, or had it once before. */
+  'already_used',
+  /** A payment was made a moment ago and is on its way: ask again in a moment. */
+  'payment_processing',
+] as const;
+export type BillingTakeOfferRefusal = (typeof BILLING_TAKE_OFFER_REFUSALS)[number];
 
 /** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
@@ -313,6 +375,18 @@ export const billing = {
    * that is not cancelled is answered as done. Refusals and caller as `billing.cancel`.
    */
   resume: procedure({ ...exempt, effect: 'spend' }).output(z.object({})),
+  /**
+   * Goes on with the offer that follows the present one (`nextOffer` of `billing.status`), while that runs and
+   * in the read-only time after it. Everything in the workspace stays; nothing is charged. `offerId` is the
+   * version the customer read: the server decides whether it is the one they may take. Taken already: answered
+   * as done. Refusals: `SEAT_LIMIT` while more people, open invitations included, are in the workspace than it
+   * allows, or `VALIDATION` with a code of `BILLING_TAKE_OFFER_REFUSALS`. Only for the billing user.
+   * `NOT_FOUND` without the feature `billing.offers`, which the server asks itself: the plan of the offer that was
+   * taken may lack it, and whoever asks again is still answered as done.
+   */
+  takeOffer: procedure({ ...exempt, effect: 'change' })
+    .input(z.strictObject({ offerId: z.uuid() }))
+    .output(z.object({ planKey: z.string(), offerId: z.string() })),
   /**
    * The current plan and the plans the workspace may choose, with their prices: the public ones, and first
    * its own when that is not public. A retired one is listed only while the subscription runs on it (its

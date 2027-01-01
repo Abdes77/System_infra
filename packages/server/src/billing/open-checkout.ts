@@ -259,6 +259,25 @@ async function afterStored(
   return same ? { session: same } : endSession(owner, stripe, deps, session);
 }
 
+/**
+ * Whether the workspace paid on the page it was sent to, and that payment is on its way or in effect; null: no.
+ * A page that is open stays as it is. One whose event is overdue is attached here, as for a new purchase.
+ * Without an answer of Stripe it throws, and nothing is known then.
+ */
+export async function paymentUnderWay(
+  tenantId: string,
+  deps: BillingDeps = {},
+): Promise<CheckoutRefused | null> {
+  const api = deps.platform ?? platformApi();
+  const { sessionId } = await api.billing_checkout_session(tenantId);
+  if (!sessionId) return null;
+  const stripe = deps.stripe ?? stripeClient();
+  const owner = tenantOwner(tenantId, api, { ...deps, stripe });
+  const session = await storedSession(owner, stripe, sessionId);
+  if (session?.status !== 'complete') return null;
+  return (await afterPayment(owner, stripe, deps, session))?.refused ?? null;
+}
+
 /** What became of the payment page of a workspace that is to be deleted. */
 export type EndedCheckout =
   /** The session that was stored (null: none): nobody can pay it, and nothing bought on it is under way. */

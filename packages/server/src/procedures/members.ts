@@ -401,27 +401,24 @@ export const members = {
       );
       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
       // Read now, as the acceptance reads it: whoever is invited here can also join.
-      const room = { seats: await seatsInForce(t.tenant.id), perDay: INVITATIONS_PER_DAY };
+      const seats = await seatsInForce(t.tenant.id);
+      const perDay = INVITATIONS_PER_DAY;
       const full = (reason: 'seats' | 'day', used: number, limit: number) =>
         reason === 'seats'
           ? errors.SEAT_LIMIT({ data: { used, limit } })
           : errors.VALIDATION({ data: { issues: [{ path: 'email', code: 'rate_limited' }] } });
       // A look before the library's own refusals (an address that is a member already). What decides
-      // is `room`, asked again where the invitation is written.
-      if (room.seats !== null) {
+      // is asked again where the invitation is written, the number of users too.
+      if (seats !== null) {
         const used = await countSeats(t.tenant.id, t.auth);
-        if (used + 1 > room.seats) throw full('seats', used, room.seats);
+        if (used + 1 > seats) throw full('seats', used, seats);
       }
       const today = await invitationsInLastDay(t.tenant.id);
-      if (today >= room.perDay) throw full('day', today, room.perDay);
-      const made = await inviteMember(
-        t.headers,
-        t.tenant.id,
-        input.email,
-        roleIds,
-        t.auth,
-        room,
-      ).catch((error: unknown) => {
+      if (today >= perDay) throw full('day', today, perDay);
+      const made = await inviteMember(t.headers, t.tenant.id, input.email, roleIds, t.auth, {
+        seats: (tx) => seatsInForce(t.tenant.id, tx),
+        perDay,
+      }).catch((error: unknown) => {
         if (error instanceof NoInvitationRoom) throw full(error.reason, error.used, error.limit);
         throw error;
       });

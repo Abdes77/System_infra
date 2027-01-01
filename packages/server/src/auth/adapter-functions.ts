@@ -18,7 +18,7 @@
 // changes go to `auth_two_factor_increment`; `account` inserts only the three providers.
 //
 // The staff instance keeps the SQL adapter of ./adapter.ts (schema `staff`, role `erp_admin`).
-import { type AuthDb, authDb, type SqlRunner } from '@erp/db';
+import { type AuthDb, authDb, markUndone, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { BetterAuthOptions } from 'better-auth';
 import {
@@ -633,7 +633,22 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
               await closeInvitations(tx, rule);
               return rows;
             };
-            const [made] = await (rule && !inTransaction ? db.transaction(held) : held(sql));
+            // Alone in its transaction the row is one write, as it is without a rule: when the connection is
+            // lost before the commit nothing of it stands, and whoever asked may ask again.
+            const alone = async () => {
+              let committing = false;
+              try {
+                return await db.transaction(async (tx) => {
+                  const rows = await held(tx);
+                  committing = true;
+                  return rows;
+                });
+              } catch (error) {
+                if (!committing) markUndone(error);
+                throw error;
+              }
+            };
+            const [made] = await (rule && !inTransaction ? alone() : held(sql));
             return (made ? rowOut(typed(model, [made])[0] as Row) : null) as typeof data;
           },
           async findOne({ model, where, select }) {

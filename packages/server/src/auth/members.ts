@@ -2,7 +2,7 @@
 // library's server API (docs/ARCHITECTURE.md section 11). Handlers use these functions and never
 // the `auth` tables. A function that acts for a person takes the request's `headers` (their
 // session cookie): the library checks the session and the organization (id = tenant id).
-import { authDb, platformApi } from '@erp/db';
+import { authDb, platformApi, type SqlRunner } from '@erp/db';
 import { APIError } from 'better-auth/api';
 import type { InvitationState } from './changes.ts';
 import { createAuth } from './index.ts';
@@ -49,9 +49,10 @@ export class MemberError extends Error {
   }
 }
 
-/** What a workspace may still invite: its seats (null: no limit) and its invitations a day. */
+/** What a workspace may still invite: its seats (null: no limit) and its invitations of a day. */
 export interface InvitationRoom {
-  seats: number | null;
+  /** Reads the number of users in force in the transaction that holds the lock of the seats (./seats.ts). */
+  seats(tx: SqlRunner): Promise<number | null>;
   perDay: number;
 }
 
@@ -441,10 +442,11 @@ export async function inviteMember(
     withInvitationRule(
       {
         tenantId,
-        async check(counts) {
-          if (of.seats !== null) {
+        async check(counts, tx) {
+          const seats = await of.seats(tx);
+          if (seats !== null) {
             const used = (await counts.members()) + (await counts.open());
-            if (used + 1 > of.seats) throw new NoInvitationRoom('seats', used, of.seats);
+            if (used + 1 > seats) throw new NoInvitationRoom('seats', used, seats);
           }
           const today = await counts.recent();
           if (today >= of.perDay) throw new NoInvitationRoom('day', today, of.perDay);

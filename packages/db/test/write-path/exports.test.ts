@@ -157,6 +157,8 @@ const ENTRY_FUNCTIONS = [
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
+  // TOF1S09b: takes a mark off an error the caller has; it reaches no database.
+  'markUndone',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
