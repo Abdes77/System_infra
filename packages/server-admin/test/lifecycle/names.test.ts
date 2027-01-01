@@ -340,6 +340,42 @@ describe('a deletion and the names the workspace connected', () => {
     expect(await look(id)).toBe('done');
   });
 
+  it('without the project of the websites the job keeps their names, and only theirs', async () => {
+    const { tenantId } = await newTenant('names');
+    const site = await connect(tenantId, 'site');
+    await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL, init: { method: string }) => {
+      asked.push(`${init.method} ${url.pathname.split('/')[3]}`);
+      return new Response('{}', { status: 200 });
+    });
+    for (const [key, value] of Object.entries({
+      VERCEL_ENV: 'production',
+      HOSTING_API_TOKEN: 'token-for-tests',
+      HOSTING_PROJECT_ID: 'prj_client',
+      HOSTING_SITE_PROJECT_ID: '',
+    })) {
+      vi.stubEnv(key, value);
+    }
+    try {
+      // Two runs: each ends with its first error, and the next begins with another name.
+      for (let i = 0; i < 2; i += 1) await quietly(() => release(tenantId)).catch(() => {});
+    } finally {
+      vi.unstubAllGlobals();
+      for (const key of ['VERCEL_ENV', 'HOSTING_API_TOKEN', 'HOSTING_PROJECT_ID']) {
+        vi.stubEnv(key, '');
+      }
+    }
+    expect(asked).toEqual(['DELETE prj_client']);
+    expect(await held(site)).toEqual([tenantId]);
+    expect(await look(id)).toBe('running');
+    expect(await progressOf(id)).toMatchObject({ names: [site] });
+    await release(tenantId);
+    expect(await look(id)).toBe('done');
+  });
+
   it('holds also when it was past the purge already, and every reader knows the phase by itself', async () => {
     const { tenantId } = await newTenant('names');
     await connect(tenantId, 'client');

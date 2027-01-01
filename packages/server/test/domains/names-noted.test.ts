@@ -155,7 +155,8 @@ describe('the job domain-notes', () => {
           if (calls > 1) return [];
           // Read as the first workspace's; the other one has it before the note is written.
           await api.hostname_hold(to.tenantId, hostnameHash(from.portal));
-          return [from.workspace, from.portal].map((hostname) => ({
+          await api.hostname_hold(to.tenantId, hostnameHash(from.site));
+          return [from.workspace, from.portal, from.site].map((hostname) => ({
             tenantId: from.tenantId,
             hostname,
           }));
@@ -166,6 +167,7 @@ describe('the job domain-notes', () => {
     }).run('', budget);
     expect(await held(from.workspace)).toEqual([from.tenantId]);
     expect(await held(from.portal)).toEqual([to.tenantId]);
+    expect(await held(from.site)).toEqual([to.tenantId]);
   });
 
   it('walks again when the last walk ended in the future of a clock that was set back', async () => {
@@ -212,10 +214,11 @@ describe('the job domain-notes', () => {
       ids.includes(n.tenantId),
     );
     expect([...new Set(found.map((n) => n.tenantId))]).toEqual(ids);
-    expect(found).toHaveLength(4);
+    // Of each the workspace's, the portal's and the website's.
+    expect(found).toHaveLength(6);
     // The limit counts workspaces: the cursor goes on after the last one.
     const first = await platformApi().hostnames_connected('eu', before, 1);
-    expect(first.map((n) => n.tenantId)).toEqual([ids[0], ids[0]]);
+    expect(first.map((n) => n.tenantId)).toEqual([ids[0], ids[0], ids[0]]);
     await expect(platformApi().hostnames_connected('eu', null, 0)).rejects.toMatchObject({
       code: 'INVALID_LIMIT',
     });

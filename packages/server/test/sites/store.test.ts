@@ -365,8 +365,7 @@ describe('saveVersion', () => {
   });
 
   it('checks a document of one site 30 times a minute, refused ones too, and no more', async () => {
-    const t = await newTenant();
-    const [siteId, other] = [await emptySite(t), await emptySite(t)];
+    const [siteId, second] = [await emptySite(t), await emptySite(t)];
     const bad = (site: string) =>
       saveVersion(
         getTenantDb(t.tenantId),
@@ -382,6 +381,10 @@ describe('saveVersion', () => {
       );
     vi.useFakeTimers({ toFake: ['Date'], now: Math.floor(Date.now() / 60_000) * 60_000 });
     try {
+      // Another company that names the site finds none, before and after, and takes none of its places.
+      const stranger = () => save(other, siteId, 1);
+      for (let n = 0; n <= SAVE_LIMIT.max; n += 1)
+        await expect(stranger()).rejects.toEqual(notFound);
       const all: unknown[] = [];
       for (let n = 0; n < SAVE_LIMIT.max; n += 1) all.push(await bad(siteId));
       expect(new Set(all)).toEqual(new Set([false]));
@@ -390,7 +393,8 @@ describe('saveVersion', () => {
       await expect(save(t, siteId, 1)).rejects.toMatchObject({
         issues: [{ path: '', code: 'rate_limited' }],
       });
-      expect(await bad(other)).toBe(false);
+      await expect(stranger()).rejects.toEqual(notFound);
+      expect(await bad(second)).toBe(false);
       vi.setSystemTime(Date.now() + SAVE_LIMIT.windowSeconds * 1_000);
       expect((await save(t, siteId, 1)).number).toBe(1);
     } finally {
@@ -822,7 +826,16 @@ describe('what a person is shown', () => {
   it('the versions, 20 at a time, with the yeses that still hold and never the document', async () => {
     const siteId = await emptySite(t);
     const saved: Awaited<ReturnType<typeof save>>[] = [];
-    for (let n = 1; n <= 41; n += 1) saved.push(await save(t, siteId, n));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (let n = 1; n <= 41; n += 1) {
+        // More than `SAVE_LIMIT` takes in a minute.
+        if (n === SAVE_LIMIT.max) vi.setSystemTime(Date.now() + SAVE_LIMIT.windowSeconds * 1_000);
+        saved.push(await save(t, siteId, n));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
     const pages: Awaited<ReturnType<typeof listVersions>>[] = [];
     let before: number | null = null;
     do {
