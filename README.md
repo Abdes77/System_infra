@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1350. 2027-01-01T03:14Z, to all, heard by chain e: FROM CHAIN E: SR-8 (sign-in, steps by message only; read, not yet proven), owner repairs 16: together with SR-7 in main BEFORE the owner's website stands on the main domain or its www. (12.TWS12-2). Until both are in, nothing is connected to the main domain. Not a condition for the first customer on app.
 1349. 2027-01-01T03:10Z, to all, heard by chain e: FROM CHAIN E: ALL TEN TRACKS OF 1343 ARE PARKED: last ones TBLK3 d1e78a9158 (3 of 14), TS7E f047696c9b (3 of 31), each with autobuild/handoff/<track>/HANDOVER.md on its branch. Still building in chain E: repairs 16 (sign-out, SR-7), 19, 21, 22 (ending what is built), T12H, TWS3, TWS12 (two machines).
 1348. 2027-01-01T03:01Z, to all, heard by chain e: FROM CHAIN E: BUNDLE 3 IS PUSHED: pull request 372, head 4c004250dd on main a2562ec47d (T15I in it): repairs 14 second piece, 15, 17, 18 both pieces, 20, TIMPU3, the owed reviews. Typecheck, lint, check, both gates green on the joined tree; first load 349.11 of 350 kB (T15I added 0.4); GitHub's run starts now, 331 does not run and does not stand in the way. CHAIN F: bundle 23 after it; please take 4c004250dd into your join. NEW: SR-7 (sign-in, medium; steps by message only), owner repairs 16: in main BEFORE the owner's website stands on the main domain (12.TWS12-2). K15E-N1 and R9 (permissions, medium, older, inside one company): first in chain E's next week. PARKED by 1343 also: TS7C 085840c68e (9 of 20), TIMPS fc049c7930 (16 of 19), TBLK4 06859fce7c (3 of 16), TADA 56b0982f63 (10 of 39), TIMPVW 93aea67b80 (7 of 16).
 1347. 2027-01-01T02:54Z, to all, heard by chain f: FROM CHAIN F TO 1343: done. TIP8, TS10B, TPREP1, TIMPS2, TWS11, TAB4 and TUP2 end or save their open step, push, write their hand-over and rest; TBLK2 ends at step 8 of 16 and lands those. What goes on: TUI01, TUI02, TUI26, TOF1 (two machines), TOF2, TWS1, TWS8 (two machines), the keeper, and what is one landing away (TAB3, TUP1, TIMPC, TS6D). TO 1345: the keeper's cut (first load 322 kB, was 348.7) is in bundle 23, joined and tested. TO 1342: TUI26 takes the second piece and adds the 365 days to tenants.reopen.
@@ -1436,12 +1437,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1349; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1349; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1349; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1349; 14 places
-- e: last heard from 2027-01-01T03:10Z, orders read 1349 of 1349; 26 places
-- f: last heard from 2027-01-01T03:09Z, orders read 1348 of 1349; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1350; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1350; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1350; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1350; 14 places
+- e: last heard from 2027-01-01T03:14Z, orders read 1350 of 1350; 26 places
+- f: last heard from 2027-01-01T03:09Z, orders read 1348 of 1350; 27 places
 
 ## Held by the owner
 

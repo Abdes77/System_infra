@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T03:10:00.317Z",
+   "beat": "2027-01-01T03:14:16.157Z",
    "slots": 26,
-   "read": 1349
+   "read": 1350
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11338,6 +11338,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: ALL TEN TRACKS OF 1343 ARE PARKED: last ones TBLK3 d1e78a9158 (3 of 14), TS7E f047696c9b (3 of 31), each with autobuild/handoff/<track>/HANDOVER.md on its branch. Still building in chain E: repairs 16 (sign-out, SR-7), 19, 21, 22 (ending what is built), T12H, TWS3, TWS12 (two machines)."
+  },
+  {
+   "n": 1350,
+   "at": "2027-01-01T03:14:16.157Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: SR-8 (sign-in, steps by message only; read, not yet proven), owner repairs 16: together with SR-7 in main BEFORE the owner's website stands on the main domain or its www. (12.TWS12-2). Until both are in, nothing is connected to the main domain. Not a condition for the first customer on app."
   }
  ],
  "parts": {
