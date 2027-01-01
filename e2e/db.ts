@@ -912,12 +912,12 @@ export async function sitesAreOn(): Promise<boolean> {
   });
 }
 
-/** Puts the switch of all websites back to on, where every run begins. */
+/** Puts the switch of all websites back to where every run begins: on, and turned by nobody. */
 export async function turnSitesOn(): Promise<void> {
   await asMigrator(async (sql) => {
     await sql`
       update platform.site_switch set "on" = true, changed_at = now(), changed_by = null
-       where id = 1 and not "on"`;
+       where id = 1 and (not "on" or changed_by is not null)`;
   });
 }
 
