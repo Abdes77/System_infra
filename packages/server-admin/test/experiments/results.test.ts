@@ -1,6 +1,7 @@
 // `experiments.results` of the staff API (TAB4S06b), over both homes on the real database: which tests are in the
 // list, page by page, that a winner in use is told by the figures it was decided on, whatever its watch brings, and
-// who may read it. No code moves a test to `waits` or `watching` before track TAB3: those rows are planted.
+// who may read it. Most rows in `waits` and `watching` are planted; one case moves a test there and to its end with
+// the engine, and compares what is told with the planted rows.
 import { AUDIT_LOG_SOURCE, commitChange, getTenantDb, setDbRole, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -32,12 +33,14 @@ import {
   changePlatformTest,
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
+import { forgetPricedKinds } from '../../../server/test/experiments/priced-kinds.ts';
 import {
   AHEAD,
   chose,
   type Handed,
   THREE,
 } from '../../../server/test/experiments/report-as-verdict.ts';
+import { forgetStands, mode, STAFF } from '../../../server/test/experiments/tenant-things.ts';
 import { measurePlatformSlice, platformResultInput } from '../../src/experiments/index.ts';
 import type { ProposalHome } from '../../src/experiments/propose/home.ts';
 import { platformHome } from '../../src/experiments/propose/store.ts';
@@ -45,10 +48,18 @@ import { resultText } from '../../src/experiments/result-text.ts';
 import { adminTestApp } from '../../src/testing.ts';
 import { at, crowd, evenly, goal, iso, type PlannedUnit, stage } from './figure-stories/home.ts';
 import { deleteFigures, plantUnits } from './figures-platform-home.ts';
+import {
+  forgetHomes,
+  platformHome as platformEngine,
+  tenantHome as tenantEngine,
+} from './into-use-homes.ts';
 import { holdAiSettings } from './propose/ai-settings-lock.ts';
 import { written } from './propose/store-kinds.ts';
 import { homeOf, newTenant, removeTenants, TESTS } from './propose/tenant-support.ts';
 import { auditOf, LOOK, OPENED } from './staff-tools.ts';
+
+/** The tenant whose database a planted row goes into. */
+type Where = Pick<TestTenant, 'tenantId' | 'target'>;
 
 /** What runs just before a page is read, and how many reports are read at the same time. */
 const seen = vi.hoisted(() => ({ beforePage: async () => {}, now: 0, most: 0 }));
@@ -144,7 +155,7 @@ async function plant(
   home: Home,
   over: Partial<TestRow>,
   totals: readonly Handed[] = [],
-  t: TestTenant = mine,
+  t: Where = mine,
 ): Promise<string> {
   const id = over.id ?? newId();
   const test = { ...evenly, goals: [goal('chosen_1d')], ...over, id };
@@ -158,7 +169,7 @@ async function plant(
   return id;
 }
 
-async function plantTotals(home: Home, id: string, totals: readonly Handed[], t = mine) {
+async function plantTotals(home: Home, id: string, totals: readonly Handed[], t: Where = mine) {
   const rows = `select $1::uuid, r.goal, r.stage, r.version, 'units', r.n, r.sum, r.squares, r.hits
     from jsonb_to_recordset($2::text::jsonb) as r(
       goal text, stage int, version text, n numeric, sum numeric, squares numeric, hits numeric)`;
@@ -178,8 +189,8 @@ async function plantTotals(home: Home, id: string, totals: readonly Handed[], t 
   }
 }
 
-const change = (home: Home, id: string, over: Partial<TestRow>) =>
-  home === 'platform' ? changePlatformTest(id, over) : changeTenantTest(mine, id, over);
+const change = (home: Home, id: string, over: Partial<TestRow>, t: Where = mine) =>
+  home === 'platform' ? changePlatformTest(id, over) : changeTenantTest(t, id, over);
 
 /** The units of a test join, each waiting for its first result, and what each will answer is set. */
 async function join(
@@ -187,6 +198,7 @@ async function join(
   id: string,
   units: readonly PlannedUnit[],
   answer: (version: VersionKey, i: number) => ReturnType<MeasuredAnswer>,
+  t: Where = mine,
 ): Promise<void> {
   const nth = new Map<VersionKey, number>();
   for (const { unit, version } of units) {
@@ -194,12 +206,12 @@ async function join(
     nth.set(version, i + 1);
     answerMeasured([unit], () => answer(version, i));
   }
-  await (home === 'platform' ? plantUnits(id, units) : plantPlanned(mine, id, units));
+  await (home === 'platform' ? plantUnits(id, units) : plantPlanned(t, id, units));
 }
 
 /** Reads every result that is due at `now`. */
-async function measure(home: Home, id: string, now: Date): Promise<void> {
-  const db = getTenantDb(mine.tenantId, 'admin');
+async function measure(home: Home, id: string, now: Date, t: Where = mine): Promise<void> {
+  const db = getTenantDb(t.tenantId, 'admin');
   const slice = () =>
     home === 'platform'
       ? measurePlatformSlice(id, now)
@@ -243,6 +255,9 @@ afterAll(async () => {
   setDbRole('client');
   for (const key of kinds) removeTestKindForTests(key);
   await deleteFigures(made);
+  await forgetStands();
+  await forgetHomes();
+  await forgetPricedKinds();
   await removeTenants();
 });
 
@@ -450,6 +465,87 @@ describe.each(HOMES)('the results of the home %s', (home) => {
     expect(codesOf(row)).not.toContain('counted.missing');
     expect(codesOf(row)).not.toContain('why.missing');
   });
+
+  it('tell a test that the engine moves the same way as the planted one: it waits, comes into use, is watched to its end', async () => {
+    const own = home === 'platform' ? null : await tenantEngine();
+    const engine = own ?? platformEngine(() => []);
+    const t = own ?? mine;
+    const { family, measure: measured } = measuredKinds()[home];
+    const kind = await engine.kind({ family, ...(measured ? { measure: measured } : {}) });
+    // The winner is left to staff.
+    await mode(kind.key, 'staff_first');
+    const test = {
+      ...evenly,
+      minDays: 10,
+      goals: [goal('chosen_1d')],
+      stages: THREE.stages ?? [],
+    };
+    const one = await engine.run(kind, test);
+    const waiting = { state: 'waits', winner: 'b' } as const;
+    const { versions } = await one.row();
+    const twin = await plant(home, { ...test, kind: kind.key, versions, ...waiting }, [], t);
+    const both = [one.id, twin];
+    for (const id of both) {
+      await join(
+        home,
+        id,
+        crowd('aabcc', 80, { from: at(1) }),
+        (version, i) => (i < (version === 'b' ? 40 : 32) ? 1 : 0),
+        t,
+      );
+      await measure(home, id, at(12), t);
+    }
+    /** What is told of the moved test, which is what is told of the planted one. */
+    const told = async (codes: readonly string[]) => {
+      const input = home === 'platform' ? {} : { tenantId: t.tenantId };
+      const { rows } = await ok({ ...input, kind: kind.key });
+      const [moved, planted] = both.map((id) => {
+        const row = rows.find(({ testId }) => testId === id);
+        return row && { ...row, testId: null, subject: null };
+      });
+      expect(moved?.lines.length).toBeGreaterThan(3);
+      expect(moved).toEqual(planted);
+      expect(codesOf(moved as unknown as ResultRow)).toEqual(expect.arrayContaining([...codes]));
+      return moved;
+    };
+
+    await engine.lookAt(one, at(12));
+    expect((await told(['done.waits']))?.state).toBe('waits');
+
+    await one.apply(STAFF, 'b', { now: at(13) });
+    const watchFrom = iso(13);
+    const watching = {
+      state: 'watching',
+      watchFrom,
+      versions: versions.map((v) =>
+        v.key === 'c' ? { ...v, droppedAt: watchFrom, dropCode: 'shares' } : v,
+      ),
+      stages: [...test.stages, stage(2, 13, { a: 1000, b: 9000 })],
+    } as const;
+    await change(home, twin, watching, t);
+    expect((await told(['done.applied', 'done.watching']))?.state).toBe('watching');
+
+    // 80 units of the watch, whose results never come.
+    for (const id of both) {
+      await join(home, id, crowd('b', 80, { stage: 2, from: at(14) }), () => null, t);
+      await measure(home, id, at(23), t);
+    }
+    await engine.lookAt(one, at(26, 23));
+    expect((await one.row()).state).toBe('watching');
+    await engine.lookAt(one, at(27));
+    const over = { state: 'ended', outcome: 'applied', outcomeCode: 'watched' } as const;
+    await change(home, twin, { ...over, endedAt: iso(27) }, t);
+    const ended = await told(['ran.watched', 'done.applied', 'done.watchEmpty', 'done.stayed']);
+    expect(ended).toMatchObject({ state: 'ended', outcome: 'applied', endedAt: iso(27) });
+    expect(ended?.leads.b?.lead).toBeCloseTo(0.3, 9);
+
+    expect((await one.events()).map(({ event, origin }) => [event, origin])).toEqual([
+      ['waits', 'watch'],
+      ['applied', 'staff'],
+      ['finished', 'watch'],
+    ]);
+    expect(await one.inUse()).toBe('new');
+  }, 60_000);
 
   it('tell what is true now when results of the compared units came in late', async () => {
     const kind = newKind(home);

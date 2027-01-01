@@ -1,6 +1,6 @@
 # TAB4: merge of TAB3 at 3a8c164740f72bb15e0e3f89eca03b853967be36
 
-Merge base 6e466b920 (`main` with TAB2 closed); our side 38dd304df. The head holds `main` 2efc83bb8f. TAB3 is not in `main` yet; all its building steps are reviewed (order 1292). Every count below was counted anew: theirs plus what our side added since the base. The numbers of autobuild/steps/TAB4-session.md, list 3 (74 and 69; 23; 33) were counted on an older head and are not used.
+Merge base 6e466b920 (`main` with TAB2 closed); our side 38dd304df. The head holds `main` 2efc83bb8f. TAB3 is not in `main` yet; all its building steps are reviewed (order 1298 names this head as finished; the evidence is in autobuild/archive/TAB3). Every count below was counted anew: theirs plus what our side added since the base. The numbers of autobuild/steps/TAB4-session.md, list 3 (74 and 69; 23; 33) were counted on an older head and are not used.
 
 ## Conflicts and what was kept
 
@@ -62,6 +62,8 @@ Merged by hand:
 - packages/db/test/tenant-tables.test.ts
 - packages/db/test/experiments-functions.test.ts
 - docs/ARCHITECTURE.md (the table logged.test.ts compares the places with that open a tenant)
+- packages/server/test/isolation/experiments-guard.test.ts (after the merge commit, in ae4cfa7d59)
+- packages/server/src/automations/exceptions.json (the list of a guard; after the merge commit, in ae4cfa7d59)
 
 Merged by git, of isolation, permission or guard code, and read afterwards:
 
@@ -79,7 +81,7 @@ Merged by git, of isolation, permission or guard code, and read afterwards:
 Repairs, all in lists both tracks share or made for new files to join; no assertion is weaker:
 
 - packages/server/src/automations/exceptions.json: a line with its reason for packages/server/src/experiments/propose/ask.ts, which asks a model. It is an exception and not a registered automation: what it writes is a version for a test, and the test engine judges each one. A reviewer should read this reason.
-- packages/server/test/isolation/experiments-guard.test.ts (isolation, changed by hand): `experiment_proposals` in the exact list of attack 30, so the case also proves that a restore leaves that table out (`keep`).
+- packages/server/test/isolation/experiments-guard.test.ts (isolation, changed by hand): `experiment_proposals` in the exact list of attack 30. The case shows that the table is none of those a restore replaces, by its kind alone (`keep`); it plants no row of a proposal, so that one outlives a restore is not seen there.
 
 Results on the merge commit ace4942e0c with these two repairs, except where a line says before:
 

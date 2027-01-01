@@ -70,8 +70,8 @@ function unitOf(key: string): Unit {
 }
 
 /**
- * Who put the winner of a test into use. Nobody stores it yet (`experiment_applies` of track TAB3), so the text
- * says that it was put into use and not by whom. TAB4S07b reads it here, for both homes.
+ * Who put the winner of a test into use. `experiment_applies` of either home stores it, but it is not read here
+ * yet (TAB4S07b), so the text says that the winner was put into use and not by whom.
  */
 const applyOf = async (_db: TenantDb | null, _testId: string): Promise<ResultInput['apply']> =>
   null;

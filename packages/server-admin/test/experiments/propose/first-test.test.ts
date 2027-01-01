@@ -36,7 +36,6 @@ import {
   type TestRow,
   type TotalRow,
   tenantFiguresOf,
-  tenantFiguresStep,
   tenantReportOf,
   verdictInputOf,
 } from '@erp/server/experiments';
@@ -526,10 +525,9 @@ async function run(
   const cursors = `${prefix}-tick-${newId()}`;
   const part = experimentsPart({ steps: [dueUnitsStep, verdictsStep] });
   const tick = async (at: Date) => {
-    // As on the platform the figures alone: what the watch does with them is in tenant-watch.test.ts.
-    if (where) {
-      await tenantTick(jobContext(where.tenantId).ctx, { now: at, steps: [tenantFiguresStep] });
-    } else await part.run({ now: at, left: () => 60_000, cursorPrefix: cursors });
+    // A tenant's job with all its steps, so that whatever one of them writes is looked through too.
+    if (where) await tenantTick(jobContext(where.tenantId).ctx, { now: at });
+    else await part.run({ now: at, left: () => 60_000, cursorPrefix: cursors });
     await runProposalTick(passAt(where, at, cursors));
   };
   for (const days of [1, 5, 12]) await tick(day(now, days));
