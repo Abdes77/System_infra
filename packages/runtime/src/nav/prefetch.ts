@@ -49,8 +49,12 @@ function nodesOf(
   return into;
 }
 
-/** What a page's prefetch needs of the runtime: never its location or its way to navigate. */
-export type PageSource = Pick<RuntimeShared, 'config' | 'registry' | 'api' | 'openable'>;
+/**
+ * What a page's prefetch needs of the runtime: never its location or its way to navigate. `rootOf`:
+ * the root the page is drawn by where that is not its own (a user's own order), so that what is read
+ * ahead is what the drawn blocks read; which page opens is still judged by `config`.
+ */
+export type PageSource = Pick<RuntimeShared, 'config' | 'registry' | 'api' | 'openable' | 'rootOf'>;
 
 /** The user a prefetch keys its reads by, as `me.get` answers it. */
 export interface PrefetchMe {
@@ -186,7 +190,7 @@ function startPage(
         blockShown(def, node, view)
       );
     };
-    for (const node of nodesOf(page.root, draws)) {
+    for (const node of nodesOf(rt.rootOf?.(page) ?? page.root, draws)) {
       const def = rt.registry.get(node.type);
       if (!def) continue;
       work.push(loadBlock(def));

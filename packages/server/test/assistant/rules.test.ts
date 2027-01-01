@@ -13,6 +13,7 @@ import {
   rowsGrounds,
 } from '../../src/assistant/rules/grounds.ts';
 import { type ActionRule, allRules, defineRules, ruleOf } from '../../src/assistant/rules/index.ts';
+import { assistantText } from '../../src/assistant/text.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -187,6 +188,9 @@ describe('the rows', () => {
       'notifications.archive',
       'notifications.markRead',
       'notifications.prefsSet',
+      'personal.layout.change',
+      'personal.layout.reset',
+      'personal.layout.undo',
       'print.outputAttach',
       'print.render',
       'records.create',
@@ -240,6 +244,29 @@ describe('the rows', () => {
     const howto = readFileSync('docs/HOWTO.md', 'utf8');
     const told = /`write` is a closed list,[^:]*:([\s\S]*?)\. A new one/.exec(howto)?.[1] ?? '';
     expect([...told.matchAll(/`([^`]+)`/g)].map((m) => m[1])).toEqual(closed);
+  });
+
+  // TUP1-F2: with "move" among its words, the row of a member's own arrangement stood before
+  // `records.update` for "move a deal" (find.test.ts), by the order of the paths alone.
+  it('of the personal layer are found by none of the words that find a row of records', () => {
+    const wordsOf = (group: string) =>
+      new Set(
+        rules
+          .filter(([path]) => path.startsWith(`${group}.`))
+          .flatMap(([, rule]) => ('words' in rule ? (rule.words ?? []) : []))
+          .flatMap((words) => words.split(' ')),
+      );
+    const records = wordsOf('records');
+    expect(records.has('move')).toBe(true);
+    expect(wordsOf('personal').size).toBeGreaterThan(5);
+    expect([...wordsOf('personal')].filter((word) => records.has(word))).toEqual([]);
+    // Nor by "company", which a workspace says of its customers: in a title it counted the most,
+    // and "edit a company" found the two resets before `records.update`.
+    const titles = rules
+      .filter(([path]) => path.startsWith('personal.'))
+      .map(([path]) => assistantText(`assistant.actions.${path}`));
+    expect(titles).toHaveLength(9);
+    expect(titles.filter((title) => /compan/i.test(title))).toEqual([]);
   });
 });
 
@@ -511,6 +538,10 @@ describe('the rows whose second call does more than the first', () => {
       'notifications.test',
       // a unit without a code is created again
       'org.unitSave',
+      // also takes away what the member arranged after the first call
+      'personal.admin.reset',
+      // a second one brings back what the first took away
+      'personal.layout.undo',
       'portalUsers.invite',
       'portalUsers.resendInvitation',
       // also ends a session started after the first call

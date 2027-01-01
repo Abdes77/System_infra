@@ -37,7 +37,7 @@ import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { payments } from './payments.ts';
 import { people } from './people.ts';
-import { pages as ownPages } from './personal/pages.ts';
+import { personal } from './personal/index.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalLinks } from './portal-links.ts';
 import { portalSettings } from './portal-settings.ts';
@@ -113,7 +113,7 @@ export const procedures = {
   org,
   payments,
   people,
-  personal: { pages: ownPages },
+  personal,
   portalDomains,
   portalLinks,
   portalSettings,

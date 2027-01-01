@@ -388,3 +388,9 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TAB3 | TAB3S14a (review) | independent review of applying, watching and returning (guards of part 43, first part of two; done on Opus at high) | git log --oneline --grep '^TAB3S' |
+
+## Track TUP1: order and hiding
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
