@@ -418,7 +418,7 @@ describe('T20D attack 1: the token', () => {
     expect((await send(w.host, ME, both)).status).toBe(404);
   });
 
-  it('T20D attack 1: a call by GET is refused, and no other method answers more than POST', async () => {
+  it('T20D attack 1: a call by any method but POST is refused', async () => {
     const lines = { json: { typeId: LINE } };
     const query = `/api/rpc/portal/records/list?data=${encodeURIComponent(JSON.stringify(lines))}`;
     const by = (method: string, path: string, token = live.token) =>
@@ -432,10 +432,11 @@ describe('T20D attack 1: the token', () => {
         expect(text).not.toContain(told);
       }
       expect((await by('GET', path, newPortalToken())).status).toBe(404);
-      const posted = await (await by('POST', path)).text();
+      expect((await by('POST', path)).status, path).toBe(200);
       for (const method of ['PUT', 'PATCH', 'DELETE', 'OPTIONS']) {
         const res = await by(method, path);
-        expect([res.status, await res.text()], method).toEqual([200, posted]);
+        // No procedure runs for another method (SR-7).
+        expect([res.status, await res.text()], method).toEqual([405, '']);
         expect((await by(method, path, newPortalToken())).status, method).toBe(404);
       }
       // No body goes with HEAD, in either direction.
