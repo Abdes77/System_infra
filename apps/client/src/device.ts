@@ -27,12 +27,17 @@ import {
   type DeviceMe,
   type DeviceOpenAnswer,
   hasOfflineGrant,
+  isResting,
   keepsProfile,
   landingPageOf,
   loadBootOffline,
+  loadPersonalCode,
   lockedPagesOf,
   pageIdOf,
+  personalLayer,
   refusesUser,
+  restedSince,
+  restMark,
   wipeAllDeviceCopies,
   wipeOnRefusal,
 } from '@erp/runtime';
@@ -193,7 +198,8 @@ const TIMED_OUT = Symbol('timed out');
  */
 export async function recheckDeviceMode(): Promise<void> {
   const boot = current;
-  if (!boot || boot.offline || rechecking) return;
+  if (!boot || boot.offline || rechecking || isResting()) return;
+  const mark = restMark();
   rechecking = true;
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -209,7 +215,8 @@ export async function recheckDeviceMode(): Promise<void> {
     ]).finally(() => clearTimeout(timer));
     if (outcome === TIMED_OUT || current !== boot) return;
     if ('error' in outcome) {
-      if (keepsProfile(outcome.error)) return;
+      // Between the two factors of a sign-in the server says nothing against the user.
+      if (keepsProfile(outcome.error) || restedSince(mark)) return;
     } else if (outcome.answer?.mode !== 'memory') {
       const { storeId, key, me } = outcome.answer ?? {};
       // The key of another session does not open this copy: the page that starts with it wraps it.
@@ -403,6 +410,7 @@ export async function preloadStartScreen(
   definitions?.catch(() => {});
   const boot = current;
   if (!boot || boot.config === null) return;
+  askForOwnOrder(boot);
   const code = definitions
     ? definitions.then(
         () => loadStartCode(boot, registry, pathname),
@@ -410,6 +418,18 @@ export async function preloadStartScreen(
       )
     : loadStartCode(boot, registry, pathname);
   await within(code, START_BLOCKS_WAIT_MS, undefined);
+}
+
+/**
+ * Asks for the code that lays the user's own order (only for who has one), beside the definitions of
+ * the blocks and not behind them: the first drawing waits for both, whatever page it is.
+ */
+function askForOwnOrder(boot: DeviceBoot): void {
+  try {
+    if (personalLayer(boot.config as ResolvedAnswer, boot.me.features)) void loadPersonalCode();
+  } catch {
+    // The copy is an optimisation: the shell asks for it as it draws.
+  }
 }
 
 /** Loads the code of the blocks of the page at `pathname`; never rejects. */
@@ -420,13 +440,16 @@ async function loadStartCode(
 ): Promise<void> {
   const loads: Promise<unknown>[] = [];
   try {
-    const { config } = boot.config as ResolvedAnswer;
+    const answer = boot.config as ResolvedAnswer;
+    const { config } = answer;
     const pageId =
       pathname === '/'
         ? landingPageOf(config, { locked: lockedPagesOf(boot.me.shell) })
         : pageIdOf(pathname);
     const page = config?.pages?.find((p) => p.id === pageId);
     if (!page) return;
+    // A page the user arranged is drawn in their order from the first render on.
+    if (personalLayer(answer, boot.me.features)) loads.push(loadPersonalCode());
     const view = { features: boot.me.features, recordTypes: config.recordTypes };
     for (const node of nodesOf(page.root)) {
       const def = registry.get(node.type);

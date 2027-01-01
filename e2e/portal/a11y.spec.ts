@@ -188,8 +188,11 @@ test('a list, a read that waits, and a new build', async ({ browser }) => {
   await page.route('**/api/rpc/portal/me', (route) =>
     route.fulfill(refusal(409, 'REFRESH_REQUIRED', { minBuild: 'x' })),
   );
-  await passTime(page, 31_000);
-  await expect(page.getByText('A new version is there.')).toBeVisible();
+  // A read of `me` may be on its way from the tick before: the refusal is for the next one.
+  await expect(async () => {
+    await passTime(page, 31_000);
+    await expect(page.getByText('A new version is there.')).toBeVisible({ timeout: 500 });
+  }).toPass();
   await state(page, 'new-build', slot(page, 'refresh-line'));
   expect(missing).toEqual([]);
   await context.close();

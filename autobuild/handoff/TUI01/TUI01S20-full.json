@@ -1,0 +1,28 @@
+{
+  "step": "TUI01S20",
+  "command": "GitHub: every job of the pull request",
+  "commit": "084eee3f12d6ec894a851d5e3bcd97cb858b39bd",
+  "at": "2026-12-31T15:25:28.000Z",
+  "seconds": 2517,
+  "exitCode": 0,
+  "tree": "baee847e830f8f5e0b5bb132e034b5ee65532b9bc4136c0a110be0118bfc7e26",
+  "jobs": [
+    "browser (1): success",
+    "browser (2): success",
+    "browser (3): success",
+    "deploy: skipped",
+    "e2e: success",
+    "migrate: skipped",
+    "second-factor: success",
+    "static: success",
+    "tests (1): success",
+    "tests (2): success",
+    "tests (3): success",
+    "tests (4): success",
+    "tests (5): success",
+    "tests (6): success",
+    "tests (7): success",
+    "tests (8): success",
+    "verify: success"
+  ]
+}

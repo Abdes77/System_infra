@@ -14,15 +14,18 @@
 // | `sweepUser`       | the daily sweep goes through a tenant's rows, user by user  | sweep.ts         |
 // | `forgetUser`      | a person who left, or is erased, is deleted whole           | forget.ts        |
 // | `sharedPageOwner` | a shared page is its owner's: read once the share was found | nobody yet, TUP4 |
-// | `resetUser`       | an admin sets a member's layout back, and reads nothing     | nobody yet, TUP1 |
+// | `resetUser`       | an admin sets a member's layout back, and reads nothing     | admin.ts of the  |
+// |                   |                                                             | procedures       |
 // | `exportUser`      | the staff side's export of what the workspace holds         | nobody yet, TUP2 |
 //
 // The first three judge by themselves, with the rules of caller.ts, and take nothing but the request's
 // context: the user is the one of its session, never one a request names. Of the other five the
-// importers are files of this folder until a track adds its own; TUP5S08's check holds each maker
-// to its one file. None of the five looks into the database or judges a right: that the row was
-// read, the share found or the admin's right checked is the caller's part, and the ids never come
-// from a request's input, but for the member an admin with that right names to `resetUser`.
+// importers are files of this folder, but for `resetUser`, whose one is the procedure
+// `personal.admin.reset` (procedures/personal/admin.ts), until a track adds its own; TUP5S08's check
+// holds each maker to its one file. None of the five looks into the database or judges a right: that
+// the row was read, the share found or the admin's right checked is the caller's part, and the ids
+// never come from a request's input, but for the member an admin with that right names to
+// `resetUser`.
 //
 // **A new maker, or a new importer of one, needs an independent review.**
 //

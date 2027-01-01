@@ -4,6 +4,7 @@ import type { BlockRegistry } from '@erp/blocks';
 import { TENANT_KEY_PREFIX } from '@erp/config';
 import { createContext, useContext } from 'react';
 import type { PreviewApi } from './preview/Preview.tsx';
+import type { RefusedRole } from './roles-editor/refusals.ts';
 import type { BuilderApi, DraftSource } from './source.ts';
 import type { DraftStore } from './store.ts';
 
@@ -24,6 +25,11 @@ export interface BuilderContextValue {
   /** The page open in the page editor and the preview. */
   pageId: string | null;
   setPageId(id: string | null): void;
+  /** The role open in the role editor. Kept here, because the head of the builder opens one too. */
+  roleId: string | null;
+  setRoleId(id: string | null): void;
+  /** The roles the server refused last (`DraftStore.refused`), each with its sentence. */
+  refusedRoles: readonly RefusedRole[];
   /** The workflow whose page is open; kept here because a section may be drawn anew. */
   openWorkflowId: string | null;
   /** Opens the page of a workflow (null: its list), from any section. */

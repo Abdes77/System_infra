@@ -565,6 +565,7 @@ a migration.
 | `offline_working_sets` | `type_id`, `filter jsonb` (an expression document, or null; the JSON value `false` marks a removed set, since `erp_client` has no delete), `max_rows int` (default 500, check 1 to 2000), `updated_at`, `updated_by` (primary key `tenant_id`, `type_id`); the record types a device may keep, written by `offline.workingSetSet` and `offline.workingSetRemove`; no delete for `erp_client`, staff read only, restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_working_sets`) |
 | `offline_devices` | `id`, `user_id`, `label text` (check 1 to 80 characters), `created_at`, `last_check_at`, `revoked_at`, `revoked_by`, `revoked_reason` (check null or `user`, `admin`, `settings`); a partial index on active devices per user; a revoked device keeps its row, nothing deletes it (no delete for `erp_client`, staff read only); written by `offline.enroll` and `offline.deviceRevoke`; restore kind `keep`; migration `2100_offline.sql`, track T21B (`tenant.offline_devices`) |
 | `personal_users` | `user_id`, `has_layout`, `has_fields`, `has_pages`, `name_later` (`bool`, default false; `name_later`: the member said "Later" when asked for their own name, migration `5941`, no part of the layer), `gone_since`, `swept_at` (null); primary key `(tenant_id, user_id)`, index `(tenant_id, swept_at nulls first, user_id)` for the sweep; one row per user with a layer of their own over their role's app, a member without a row has none; the marks are written by `markPersonal` (`packages/db/src/personal.ts`) as the first write of every change of a part; restore kind `restore`; migration `4700_personal_users.sql`, track TUP5 (`tenant.personal_users`) |
+| `personal_layouts` | `user_id`, `target text` (`navigation` or a page id), `layout jsonb`, `previous jsonb` (null at the first), `version int` (default 1), `updated_at`; primary key `(tenant_id, user_id, target)`; how a member arranged the menu or a page for themselves; every statement on it is in `packages/server/src/personal/layouts.ts`; restore kind `restore`, in no archive; migration `4710_personal_layouts.sql`, track TUP1 (`tenant.personal_layouts`) |
 | `personal_pages` | `id`, `user_id`, `title` (check 1 to 120 characters), `screen jsonb` (check at most 65,536 bytes as `jsonb` writes it; people meet `PERSONAL_LIMITS.pageBytes`, 32,768 bytes of JSON), `position int` (check 0 or more), `version int` (default 1), `command_id`, `created_at`, `updated_at`; primary key `(tenant_id, id)`, unique `(tenant_id, user_id, command_id)`, index `(tenant_id, user_id, position)`; the pages members made for themselves, at most 30 each; restore kind `restore`; in no export; migration `4730_personal_pages.sql`, track TUP3 (`tenant.personal_pages`; "Own pages" below) |
 
 `tenant_fn.purge_tenant(tenant_id)` deletes every row of one tenant; only `erp_admin` may run it, and only
@@ -1395,7 +1396,7 @@ Pinned by `docs/contracts/records.md` §2.1, §2.2, §6.8 and §6.9.
   "Scopes and link rules (track T12C)"); when the option is absent and a field needs it, the store reads
   `tenant.user_org_units` in the write's transaction.
 - Formulas read an `orgUnit` field as the formula type `user` (an id). The input and display widgets
-  for the field are not built yet (`autobuild/UI_DEFERRED.md`).
+  for the field are in "Org units in blocks (track TUI02)".
 
 ### Handing a record to another owner (track TIMPCO)
 
@@ -2542,7 +2543,7 @@ Roles for the customer portal (audience `portal`): see "Portal roles and data (t
   `packages/permissions/test/contract/system-importers.allow.json` lists them and
   `system-importers.test.ts` fails for any other importer.
 - Role assignments: `tenant.user_roles`, read and written through `@erp/permissions/server`
-  (`getUserRoleIds`, `setUserRoles` as one `commitChange`, `createRoleCache` with a 30 s TTL
+  (`getUserRoleIds`, for many users at once `getRoleIdsByUser`, `setUserRoles` as one `commitChange`, `createRoleCache` with a 30 s TTL
   and at most 10 000 entries; its types are in `src/server/contract.ts`, the only part of the
   package that imports `@erp/db`). `setUserRoles` clears no cache; a role change therefore
   reaches every answer within 30 s and a signed-in user's screen within 60 s. `me.get` returns
@@ -2591,8 +2592,8 @@ short form of this subsection.
 
 - Role variables (`packages/permissions/src/vars.ts`, pure and browser-safe). `ROLE_VARIABLES` lists
   the six variables and nothing else names them (`user.portalRecord`: see "Portal roles and data (track T20B)"): `user.orgUnits`, `user.orgUnitsBelow`,
-  `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`,
-  `hasAny` or `hasAll`) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
+  `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`;
+  in `hasAny` and `hasAll` they are refused, permissions.md §1.5) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
   never stands on the left, and an unknown `user.*` name is refused; each misuse is a `RoleVarsError`
   (`unknown_variable`, `misplaced_variable`, `too_many_ids`). `expandRoleVars(when, attrs)` replaces the
   variables by the ids in the raw JSON before `parseExpr`, so the condition format stays at version 1
@@ -2672,6 +2673,8 @@ short form of this subsection.
   authoring of these rules, not their effect: without it `builder.draftApply` refuses an operation that
   adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
   (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
+  `access.tags` (TUI02S05, off unless granted) governs a field's `tags`, a role's `tagRules` and the
+  `tags` of its type rules in the same way (`accessTagUnits` in the same file).
   `builder.rollback` is held to it too (`rollbackFeatureIssues`), and so are platform staff on
   `tenantConfig.draftApply` and `tenantConfig.rollback`: the refusal `feature_off` has the key as the
   issue's `message`, which the builder shows in the client and in the staff app, and staff switch the
@@ -2680,8 +2683,8 @@ short form of this subsection.
 - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
   `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
   `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
-  `packages/server/test/procedures/access-scopes.test.ts`. The role editor's scope picker is not built yet
-  (`autobuild/UI_DEFERRED.md`); until then a scoped role arrives through a template or `builder.draftApply`.
+  `packages/server/test/procedures/access-scopes.test.ts`. The role editor offers these reaches
+  ("Who may see and do what, on screen (track TUI02)" below).
 
 ### Tags, named actions and the delegation rule (track T12D)
 
@@ -2764,12 +2767,26 @@ Since this track there are also named actions, and a fourth file,
   `access.explain`, which starts off. It answers from the member's own `loadAccess` and stores, per
   role and in total. It never names what the asking admin cannot see: such a field is `field: null`,
   an unseen record's id in a condition is `null`, and `holds` and `record.visible` are `null` when
-  something the admin cannot see decides them.
+  something the admin cannot see decides them. Each role and the total also have `grants` (the rights
+  in the workspace, `customize` as its `config.*` keys too), an action has `condition` (`lines` only
+  when the comparisons and links shown are all that limits it, else `other`), and a link that counts
+  only when the member may change the linked record says `action: 'update'`.
+- **`access.viewers`** (TUI02S10; `packages/server/src/access-viewers.ts`): the same feature key and
+  grant; for one record, the members by name, 20 at most a page, each with `visible` (exactly
+  `record.visible` of `access.explain`) and the held roles whose own `read` gives the record as far as
+  the admin may know. `readersOf` of `access-explain.ts` judges, two members at once, so that a call
+  leaves half of the tenant's `db.concurrent`; the paging file reads no role and no rule. A cursor holds
+  a place (name, id) and counts for its workspace, type and record only. Who left while the page was
+  judged is not on it. Measured by `tools/perf/access-viewers.ts` (KU2g).
+- **A record that changes meanwhile.** Both answers count only when the record and the linked records
+  looked at are still as the admin saw them (`settled` of `access-explain.ts`); else all is judged anew,
+  five times at most, then the call fails with an internal error.
 - **Proof.** The three matrices `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts` and
   `delegation.test.ts` (read by K2), `packages/config/test/field-tags.test.ts`, `tag-rules.test.ts` and
   `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
-  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The screens
-  (tag and action editors, "Check access") are not built (`autobuild/UI_DEFERRED.md`).
+  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The tag and
+  action editors are built ("Who may see and do what, on screen (track TUI02)" below). The page "Check access"
+  is not built (`autobuild/UI_DEFERRED.md`).
 
 ## 8. Configuration
 
@@ -3226,16 +3243,23 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `audit` (feature `audit.log`, grant `manageMembers`) | `list` (the workspace's own audit log, newest first by `(at, id)`, T12GS03b, docs/design/part-12.md 2.28: `id`, `at`, `actorUserId`, `actorStaffId`, `staffName` (from the tenant's own `staff_access.*` rows, else `tenant.staff_access`; never an email), `action`, `objectKind`, `objectId`, `detail`, `requestId`; `cursor?` opaque, `limit?` 1 to 100, default 50, `from?`, `to?`, `actorUserId?`, `action?`, `objectKind?`, `staffOnly?`; read by the shared reader `readAuditPage` of `@erp/db` on the client role; a record row's `detail` passes `auditDetailsFor` of `@erp/records`: hidden fields cut from `changes`, `{}` for a record or type the reader cannot read now; a `schedule.book` row, which repeats values of its booking record, follows the same rule) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
-| `access` (feature `access.explain`, grant `manageMembers`) | `explain` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`) |
+| `access` (feature `access.explain`, grant `manageMembers`) | `explain`, `viewers` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`; `viewers`: who can see one record: the members a page at a time, with the same verdict and the roles that give it; `packages/server/src/access-viewers.ts`) |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
 | `aiBuilder` (feature `ai.builder`; grants: any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`; effect spend) | `propose` |
 | `screens` (feature `assistant.screens`) | `check` (effect read; `screen` cut to what the caller may see now, `null` when nothing is left, and `removed`, the number of parts that went; the same answer for a hidden and an unknown id; stores and logs nothing) |
 | `people` | `list` (any member; `id` and `name` of the tenant's members only, never an email or a role; `query`, `ids` or the plain list, cached 30 s per tenant) |
+| `personal.admin` (feature `personal.layout`, grant `manageMembers`) | `reset` (track TUP1, `docs/design/part-47.md` section 5, `packages/server/src/procedures/personal/admin.ts`: removes everything the member `userId` arranged, never their own fields or pages; `personalCaller` judges the admin first; answers `{ ok: true }` always, and for an id that is no member of the workspace, unknown, of another workspace or of somebody who left, nothing is written. For a member the same is written and the same statements run whether or not there was an arrangement: one audit row `personal.reset` with the member as its object and an empty detail, which `audit.list` shows, and one event `personal.changed` with the member alone, which is a row of the change feed for them. A member in `off_for` can be reset too. The assistant asks every time) |
+| `personal.layout` (feature `personal.layout`, no grant) | `change`, `undo`, `reset` (track TUP1, `docs/design/part-47.md` section 5, `packages/server/src/personal/layout-change.ts`: the signed-in user's own order of the menu and of the pages, and what they hid; no input names a user, `personalCaller` is the first line of each; all answer `{ layout }`, the layout of `target` (`navigation` or a page id) that stands now, cut to the app the user has now. `change` takes 1 to 50 operations `hide`, `show`, `place`, all or none, judged by the configuration of this request: a page that is not in it is `NOT_FOUND` whether or not there is one, an operation that cannot be `VALIDATION` with `{ path: 'ops', code }` (`unknown_id`, `not_here`, `must_stay`, `too_large`) and no id, one target too many `too_large` on `target`; a list that puts something behind an id a later operation places is refused by the input schema. `undo` swaps the layout with the one before it; without one it answers an empty layout and writes nothing. `reset` removes the layout of a target, also of a page that left the app, or with null all, and answers the same when there was none. Each change writes one audit row `personal.changed` with an empty detail and one event with the user alone, which is a row of the change feed for that user) |
 | `notifications` (feature `notifications.inbox`) | `list`, `markRead`, `archive`, `test`, `prefsGet`, `prefsSet` (the caller's own rows only; titles built for the reader under the reader's permissions; `list` newest first with an opaque cursor and `unread` up to 100; `prefsGet` gives the effective channels per kind, `locked`, the digest hour and time zone, `emailEnabled` and `push.enabled` with the VAPID public key; `prefsSet` refuses a locked kind with code `locked`) |
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
 | `push` (feature `notifications.push`) | `subscribe`, `unsubscribe` (the caller's own devices only; an endpoint is stored only on a host of `PUSH_HOSTS` whose addresses are public, else `VALIDATION` code `push_host`, and only with the VAPID variables set, else `push_off`; an endpoint another member registered moves to the caller; a support session is refused with `FORBIDDEN`) |
 | `comments` (feature `records.comments`) | `list`, `create`, `edit`, `remove` (only when the record store's `get` answers the record for the caller, else `NOT_FOUND`; `edit` by the author, `remove` by the author or grant `customize`; a support session writes nothing) |
+| `views.audit` (feature `audit.log`, grant `manageMembers`) | `entries` (track TBLK2, design part 60, 4.2: the rows `audit.list` gives the same person, as a module view made with `sqlView`, by time and id in either direction, with a filter by time, person, action and kind of object and the param `staffOnly`; without `detail` and the staff member's id; never offered to the assistant) |
+| `views.inbox` (feature `inbox.core`, no grant) | `leads` (track TBLK2, design part 60, 4.2: the leads `inbox.leads.list` gives the same person, as a module view made with `recordView`: rows, filter, sort and hidden fields by the caller's own record store, newest message first or by name, with a filter by name, channel and assignee; the unread count and the time the customer last wrote are joined for the rows the store returned; without `unreadOnly`; a caller from whom the time of the last message is hidden has to name another sort, and the time the customer last wrote is hidden from them too, as from a caller who may read no message or from whom the text of messages is hidden; a lead merged into another one is left out) |
+| `views.members` (feature `core`, grant `manageMembers`) | `all`, `invitations`, `seats` (track TBLK2, design part 60, 4.2: the three parts of `members.list`, read by the same functions: `all` with the user id as row id, by the day a person joined, with sort and filter by name, email and that day; `invitations`, the open ones, newest first; `seats`, one row with `used` and `limit`. `roles` is one text with the names of the roles in the caller's language, without the ids) |
+| `views.people` (feature `core`, any member) | `all` (track TBLK2: what `people.list` answers to the same `query`, `ids` and limit, at most 20 people for a text and 100 for ids; only names, and no further page) |
+| `views.roles` (feature `core`, any member) | `all` (track TBLK2: the roles `config.resolved` gives the same person, by key: `name` in the caller's language, `key` and `portal`; never what a role allows; never offered to the assistant) |
 | `billing` (lock-exempt) | `status`, `portal`, `checkout`, `cancel`, `resume` |
 | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
 | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
@@ -3931,6 +3955,15 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
+| `views.tenants.all`, `views.plans.all` (track TBLK2, design part 60, 4.2: the customers and the plans as module views, with the rows and values `tenants.list` and `plans.list` give; the customers by the time they were made or by name, both ways, with a filter by status, plan, region, database and health, never counted; the plans in their own order, without filter or sort) | `tenants.read` |
+
+A staff view is made with `staffViewProcedure(permission, spec)`, the only place that sets `effect` in the `meta` of a staff
+procedure, and served by a maker of `packages/server-admin/src/module-views`. The makers are those of
+`packages/server/src/module-views` (subpath `@erp/server/module-views`) for a member of the staff: `staffSqlView` reads all
+rows of a table of the platform in a transaction that cannot write, `customerSqlView` those of the one customer the param
+`tenantId` names, whose data `customerDb` opens through `staffTenantDb`, so with its `staff_access.*` row; `staffListView`
+and `staffOneView` take a function. A new view is audited in `platform.staff_audit` until it stands in
+`READ_ONLY_PROCEDURES`, like every staff procedure.
 
 `staff.roles` holds `owner` (all eleven permissions, `audit.read` and `usage.read` included) and
 `support` (`tenants.read`, `templates.read`, `support.signin`, `audit.read`, `usage.read`,
@@ -4338,7 +4371,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The file goes to the customer, so it holds named columns only: `TENANT_COLUMNS` (`lifecycle/export-columns.ts`, one line a table), `PLATFORM_TABLES` (`export.ts`) and `AUTH_COLUMNS` (`auth/tenant-data.ts`). A table or column nobody named is out at run time, and a test compares the lists with the database's catalog, so a migration that adds one turns it red until it is named or gets its line in `COLUMNS_LEFT_OUT` (table, column, reason): sealed secrets, hashes of tokens and codes, addresses that are a secret. `REPLACED_VALUES` writes the word `staff` for the id of a staff member and nothing for the hash of a visitor's token. The manifest names both (`leftOut`, `replaced`). An export begun by a release of before these names starts over. The retained files of a deletion are the law's copy, read by staff only, and hold the audit rows whole. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
 
-**A member's own layer in the export (part 47).** `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`: `personal_users`, who has a layer of their own and of which parts, and `personal_pages`, the pages members made for themselves) is in no archive; the manifest names both tables in `leftOut`, the same for every workspace. The rows of `tenant.change_log` with the subject `personal` and a user are left out too (`ROWS_KEPT_OUT`, `lifecycle/export.ts`): they would say which member changed something of their own. A row `personal` without a user is about the workspace's setting and stays. What a later table `personal_*` says there its own track decides.
+**A member's own layer in the export (part 47).** `UNEXPORTED_PERSONAL_TABLES` (`packages/db/src/tenant-tables.ts`: `personal_users`, who has a layer of their own and of which parts, `personal_layouts`, how they arranged the app, and `personal_pages`, the pages they made for themselves) is in no archive; the manifest names the tables in `leftOut`, the same for every workspace. The rows of `tenant.change_log` with the subject `personal` and a user are left out too (`ROWS_KEPT_OUT`, `lifecycle/export.ts`): they would say which member changed something of their own. A row `personal` without a user is about the workspace's setting and stays. What a later table `personal_*` says there its own track decides.
 
 **The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...`, `exports/<tenant>/<operation>.tar.gz` and `deletions/<tenant>/<operation>.json.gz` exist. The last are the list of finished deletions (`lifecycle/deleted.ts`): the runner writes one, a copy of the certificate, right before `deleteTenant`; `returnedTenants` compares the list with `platform.tenants` for the hourly rule `deletion_undone` and `pnpm deletions:check`, so a deleted tenant that a restore of the platform database brought back is named. No link opens an entry and nothing removes it. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
@@ -8228,7 +8261,8 @@ server refuses whatever the role may not do.
 
 **The staff workspace app.** `@erp/client/app` exports `mountClientApp({ root, register?, kind? })`, once
 per page: `register` adds block types to the app's one registry before the first render; `kind: 'workspace'`
-registers no service worker and adds one sentence to the sign-in page. `apps/client/src/main.tsx` and
+registers no service worker, and its sign-in page has one sentence more and no link to the methods of the
+platform address, which knows no workspace by this app's address. `apps/client/src/main.tsx` and
 `apps/workspace/src/main.tsx` call it. `@erp/blocks-staff/workspace` exports `registerWorkspaceBlocks`
 (block `staffws.note`, feature `staff`; the console registers it too, so staff can edit those pages there).
 `apps/workspace` holds `src/{main.tsx,index.ts,marker.ts}`, the client's build taken from
@@ -13925,12 +13959,49 @@ than 10 s is not asked for again.
 
 ## Org units in blocks (track TUI02)
 
-`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` (`packages/blocks/src/fields/units.ts`, in the first load) and `searchUnits` (`unit-search.ts`, loaded with the field) are the pure functions behind them.
+`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` (`packages/blocks/src/fields/units.ts`, loaded beside the first answer of `org.unitsList`) and `searchUnits` (`unit-search.ts`, loaded with the field) are the pure functions behind them.
 
 - One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
 - The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
 - The `orgUnit` widgets (`packages/blocks/src/fields/UnitPicker.tsx`): `FieldInput` draws a combobox of the tree (or a read-only input without the lookup), `FieldValue` the unit's name, and the list's filter chooses its value with the same input. No widget shows a unit's id. The form shows a save's `unknown_org_unit` and `archived_org_unit` at the field.
 - `@erp/blocks` declares `sideEffects: false`, so a bundle keeps only what it uses; a module that registers something by being imported alone does not belong in that package.
+
+### Who may see and do what, on screen (track TUI02)
+
+The screens over the rules of tracks T12C, T12D, T12F and T12G. No screen decides a right: the server
+does, and it checks every call again.
+
+- **Condition editor** (`packages/builder/src/condition/`; entries `@erp/builder/condition` and, for words without the
+  editor, `@erp/builder/condition/words`). Lines, words for a condition the lines cannot show, or text. Its safety
+  rule: a change is `complete`, `empty` or `incomplete`, and only `complete` carries an expression. An unfinished
+  condition is never sent as a wider one (`test/condition/incomplete.test.tsx`, `test/roles-editor/unfinished.test.tsx`).
+  How to use it: docs/HOWTO.md, "Use the condition editor". Roles for customers write their conditions with it too.
+  A workflow's condition is a formula, not a rule of a role, and does not use it.
+- **Reaches** (`roles-editor/ReachPicker.tsx`, `reach.ts`). Per record type and action: not allowed, every record, own
+  records, records of my units, of my units and the units below, records owned by colleagues, records linked through a
+  field, records that match a condition. A rule none of these stands for is said in words and kept until it is
+  replaced. A choice that is not finished holds publishing back (`store.setInvalid`).
+- **Unit lookup.** "Org units in blocks (track TUI02)" above; the role editor names units from the same list.
+- **Tags and named actions.** A field's tags (`schema-editor/TagsEditor.tsx`), a role's tag rules
+  (`roles-editor/TagRules.tsx`) and `export` with the other named actions (`NamedActions.tsx`). The feature key
+  `access.tags` (off unless granted) governs changing tags and tag rules; what is published applies whatever the key.
+- **Export.** A list offers no Export for a type the member may not export
+  (`packages/blocks/src/blocks/list/CsvTools.tsx`), and a page no PDF when its own record, or everything it reads, may
+  not be exported (`packages/runtime/src/render/OpenPageProvider.tsx`).
+- **Refusals** of publishing, rolling back and giving roles are said at the role (`roles-editor/refusals.ts`, the
+  version history, the members page); refused workflows keep their own cards.
+- **Pages.** Each is a file of `apps/client/src/screens/`; its entry in Settings is registered by the server's handler
+  file.
+
+| Address | Entry key | Feature key | Grant | Entry registered in |
+| --- | --- | --- | --- | --- |
+| `/settings/network` | `network` | `signin.network` | `manageMembers` | `packages/server/src/procedures/signin.ts` |
+| `/settings/audit-log` | `audit-log` | `audit.log` | `manageMembers` | `packages/server/src/procedures/audit.ts` |
+
+  The network page's file names the entry `members` (`export const entry`), so that a list kept without the key can
+  still be read and removed at its address. Staff raise `roles.perUser` on the plan tab of the staff app.
+- **Server only.** `access.explain` and `access.viewers` (section 7, "Tags, named actions and the delegation rule
+  (track T12D)") are procedures that no screen calls yet.
 
 ## The public door and safe pictures (track TWS18)
 
@@ -14615,7 +14686,7 @@ The frame of the client, in the look of `autobuild/designs/vanyre/`. How a scree
 
 ### The menu, the user menu, Settings
 
-- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`): the company's own items, then the modules (open before locked), then the group "Administration"; a locked module stands in place of the company's items of its page; a member's own arrangement (`own`, which nothing passes yet).
+- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`): the company's own items, then the modules (open before locked), then the group "Administration"; a locked module stands in place of the company's items of its page; a member's own arrangement (`own` for the top level, `laid` for what lies deeper; "Order and hiding over the role (track TUP1)").
 - **One "Settings".** A top-level company item with the label of an admin entry becomes one branch with it, "All settings" first. `/settings` lists `me.shell.settings`, and its entry is there only while that list is not empty. The user menu is `me.shell.user` and signing out.
 - **Texts and icons.** `useShellTexts` loads the catalog namespaces the answer names; an entry without its text is left out, never drawn as its key. `NAV_ICONS` of `@erp/ui` has a picture for every name of `NAV_ICON_NAMES` of `@erp/config`; `navIcon` of `@erp/runtime`, which imports both, does not compile while one is missing. All pictures are in the first load (81 cost 8.8 kB).
 - **Numbers and locks** are drawn wherever the menu is; the list of `/settings` draws the locks but no number, the user menu neither. Screen readers hear their text after the label. "More" and a group of the bottom bar show a dot when an entry under them has a number.
@@ -15842,7 +15913,7 @@ Once a mail may be out (no answer: a time out, a cut connection, a 5xx, a killed
 
 **Screens.**
 
-- `/shared/<id>` (`apps/client/src/views/shared-screen.tsx`): loading, the one text "cannot be opened" for every no, a failure with "Try again", nothing left for this viewer, and the screen with its sender, its end and the count of missing parts. Without a session it goes to `/login?next=`, the return address main already has; this track gives it only for `/shared/<uuid>` (`sharedNext`, `apps/client/src/next-path.ts`).
+- `/shared/<id>` (`apps/client/src/views/shared-screen.tsx`): loading, the one text "cannot be opened" for every no, a failure with "Try again", nothing left for this viewer, and the screen with its sender, its end and the count of missing parts. Without a session it goes to `/login`, whose history entry keeps the page like every other wanted one (`keepWanted`, `apps/client/src/api.ts`; the address does not name it). When a session ends in the open app, a shared page (`sharedNext`, `apps/client/src/next-path.ts`) is the only one kept, and with the id of its person (`signinFor`): after the sign-in that person is led back, anybody else to the first page.
 - `ShareScreen` of `@erp/runtime` (`packages/runtime/src/share/ShareScreen.tsx`) is the form behind "Share": `<ShareScreen screen={screen} />`. Today it stands only on `/shared/<id>`, for the owner of the link, because what a colleague shared on would outlive the first share. TAS7 puts it beside the assistant's screens; until then nobody can begin a share in the app.
 - `/settings/shared` (`apps/client/src/views/settings/shared.tsx`): the own shares, their states and "Take back", with its entry in Settings (`registerShellEntries`, feature `assistant.share`).
 
@@ -17035,11 +17106,11 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 ## The personal layer (track TUP5; docs/design/part-47.md)
 
 The base on which a member of a workspace may make their own version of their role's app: an order and hidden
-entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts. TUP5
-built them empty (`packages/server/src/personal/parts/`); own pages are built since (track TUP3, "Own pages" below),
-the other three are not in this text's code. The features `personal.layout`, `personal.fields`, `personal.pages` and
-`personal.share` start off, and no role's app changes. How a track adds its part: `docs/HOWTO.md`, "Add a part of the
-personal layer".
+entries, own fields, own pages, and showing an own page to colleagues. TUP1 to TUP4 build those four parts
+(`packages/server/src/personal/parts/`). Built are `layout` ("Order and hiding over the role (track TUP1)" below) and
+`pages` ("Own pages" below); the other two are empty. **Nothing is switched on**: the features `personal.layout`,
+`personal.fields`, `personal.pages` and `personal.share` start off, and no role's app changes. How a track adds its
+part: `docs/HOWTO.md`, "Add a part of the personal layer".
 
 ### Whose rows
 
@@ -17054,25 +17125,34 @@ The database separates tenants, not the users of one tenant. Between two colleag
 
 | Maker | Why it exists | Importer |
 | --- | --- | --- |
-| `personalCaller` | a request: the signed-in user | each `personal.` procedure (`procedures/personal/pages.ts`) |
+| `personalCaller` | a request: the signed-in user | each `personal.` procedure |
 | `personalReader` | the answer of `config.resolved` | `load.ts` |
 | `personalSelf` | a member is asked for their own name once: the signed-in user, whatever parts are on; null for no member, a preview and a support session | `personal/name-ask.ts` |
 | `sweepUser` | the daily sweep goes through a tenant's users | `sweep.ts` |
 | `forgetUser` | a person who left or is erased | `forget.ts` |
 | `sharedPageOwner` | a shared page is its owner's | nobody yet (TUP4) |
-| `resetUser` | an admin sets a member's layout back | nobody yet (TUP1) |
+| `resetUser` | an admin sets a member's layout back | `packages/server/src/procedures/personal/admin.ts` |
 | `exportUser` | the staff side's export | nobody yet (TUP2) |
 
 Statements that do not go by one user stand in `makers.ts` too: the sweep's walk (`sweepPage`) and its stamp
 (`stampSwept`). Its head names those TUP4 will add there (a grantee's search, the shares made to a forgotten
 person, the test that a shared page exists).
 
+`countLeavingAnew(tx, userId)` of `packages/db/src/personal.ts` makes its `PersonalUser` itself, of the transaction's
+tenant: the sign-in code and the restore engine, which call it, do not load `makers.ts` and what hangs on it. It does
+one thing, taking `gone_since` off, and answers nothing of the user's.
+
 ### The table and its marks
 
-`tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something,
-with `has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark and is the
-first write of every change that writes a row of a part: it takes the lock of the user's row that an erasure waits on.
-`share` has no mark: a shared page is one of the user's pages.
+`tenant.personal_users` (migration 4700; restore kind `restore`): one row for each user who ever made something, with
+`has_layout`, `has_fields`, `has_pages`, `gone_since` and `swept_at`. `markPersonal` sets one mark, takes `gone_since`
+off and is the first write of every change that writes a row of a part: it takes the lock of the user's row that an
+erasure waits on. `share` has no mark: a shared page is one of the user's pages.
+
+A member who said "Later" when asked for their own name has a row too, with `name_later` (migration 5941) and no mark
+when they made nothing: it is no part of the layer, and the loader finds nothing to read. `markNameLater` sets it and
+leaves `gone_since` alone, which went when they became a member. The sweep, the 30 days, forgetting, the archive and a
+restore treat the row as any other; undo and both resets leave `name_later` as it is.
 
 ### Who may use what
 
@@ -17094,8 +17174,9 @@ setting; it does not ask for `personal.pages` (TUP4's procedures ask for both).
 `personalSchema`). `config` and `version` are the same with and without it. `loadPersonal`
 (`packages/server/src/personal/load.ts`) builds `{ can, layouts, keep, fields, pages }` in one read transaction:
 the workspace's settings, the user's row by its key, then the parts of `PERSONAL_PARTS` whose mark stands and which
-are on (`fields`, `pages`, then `layout`, which is given what the two answered). `keep` holds the ids of
-`keepVisible` that stand in this user's app. `loadOwn` answers the user's own field and page ids exactly as the
+are on (`fields`, `pages`, then `layout`, which is given what the two answered). `keep` holds the
+whole set of what must stay in this user's app (`mustStay`): the ids of `keepVisible` that are in it, what holds
+them, and the fields a form cannot be saved without. `loadOwn` answers the user's own field and page ids exactly as the
 part `layout` gets them, for TUP1's change procedure.
 
 `personal` is absent when none of the four features is on, for a preview, for whoever is no member, for a member in
@@ -17122,12 +17203,13 @@ sends 20 statements with the features off, as before the track, and 28 with them
 `me.get` tells the features without what staff stopped (`toldFeatures`, `procedures/me.ts`), and the entries of the
 shell are judged by the same told list (`shellOf`), so a stopped part leaves no entry; the locks go on reading the
 context ("The shell (track TUI01)" says how the shell works). The client (`useConfigFollows`,
-`apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when
-the change feed names the subject `personal` (a setting changed; only with `changes.feed` and a `personal.*`
-feature), and when a `personal.*` call is refused with `NOT_FOUND` or `FORBIDDEN`. It asks `me` every 30 s, with the
-feed every 5 minutes, so it follows a stop or a feature taken away within 75 s, with the feed within 345 s, and a
-setting within 60 s with the feed; without the feed a setting is seen at the next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ
-for a moment, so whoever draws a part shows it only when `me.features` holds its key.
+`apps/client/src/views/shell.tsx`) reads `config.resolved` again when the `personal.*` features in `me` change, when the
+change feed names the subject `personal` (a setting changed, or this user arranged something, in another browser too;
+only with `changes.feed` and a `personal.*` feature), and when a `personal.*` call is refused with `NOT_FOUND` or
+`FORBIDDEN`. It asks `me` every 30 s, with the feed every 5 minutes, so it follows a stop or a feature taken away within
+75 s, with the feed within 345 s, and a setting within 60 s with the feed; without the feed a setting is seen at the
+next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ for a
+moment, so whoever draws a part shows it only when `me.features` holds its key.
 
 A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. An own
 page (TUP3) cannot be shared; when it can be (TUP4), the two together must be attacked.
@@ -17142,23 +17224,27 @@ in the statement, so neither a page's length nor its cursor tells of hidden rows
 row of what it counts of members' own things.
 
 **The workspace's archive** (beside the paragraph "A member's own layer in the export" above): it holds no
-`personal_users` and no `personal_pages`, no audit row that `hiddenFromTenant` names, no event `personal.*` and no
-row of `tenant.change_log` with the subject `personal` and a user, and it cuts a restore's row and its event as the
-log does (`restoreCut`, `lifecycle/export-columns.ts`). An undone
-restore's row also leaves out `outbox.reopened` for the tenant. What a member's own fields add to the archive
-(`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts `personal_users` back with the tenant's
-other rows.
+`personal_users`, no `personal_layouts` and no `personal_pages`, no audit row that `hiddenFromTenant` names, no event
+`personal.*`, no row of `tenant.change_log` with the subject `personal` and a user, and no proposal of the assistant
+for a procedure `personal.*` (`ai_proposals`), and it cuts a restore's row and its event as the log does (`restoreCut`,
+`lifecycle/export-columns.ts`). An undone restore's row also leaves out `outbox.reopened` for the tenant. What a
+member's own fields add to the archive (`docs/REQUIREMENTS.md` section 21, C47-4) is TUP2's to build. A restore puts
+all three tables back with the tenant's other rows.
 
 ### The sweep and forgetting
 
 `personal.sweep` (queue `bulk`, once a day per tenant, feature `core`, `account: 'records'`, so it goes on for an
-account that does not pay) is started by its schedule only: a job started by an event counts as done at its first
-commit and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most
-200 users, oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a
-next run while there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; for a
-member each part's `sweep` removes what they can no longer reach. A membership that cannot be read ends the run; a
-user whose access or part fails is left unstamped and the run throws at its end; one that goes on in a next run logs
-it only.
+account that does not pay) is started by its schedule only: a job started by an event counts as done at its first commit
+and would not be repeated. It does nothing for a workspace whose status is not `active`. A run takes at most 200 users,
+oldest `swept_at` first (not those of the last 20 hours), starts nothing new after 12 s and asks for a next run while
+there is more. A user who is no member is noted in `gone_since` and forgotten 30 days later; the note goes when they
+become a member again (`countLeavingAnew`, in the transaction that records `member.add`), when a run meets them as a
+member, or with their own next change (`markPersonal`). So somebody who leaves a second time has 30 days from then. The
+auth phase of a tenant restore, which writes memberships without the sign-in library, takes the note off for everybody
+whose membership it gives back or takes away; access ends there even when the tenant's database refuses that change,
+which is then written when the run goes on. For a member each part's `sweep` removes
+what they can no longer reach. A membership that cannot be read ends the run; a user whose access or part fails is left
+unstamped and the run throws at its end; one that goes on in a next run logs it only.
 
 `forgetPersonal(tenantId, userId)` deletes every part's rows in batches and then, under the lock of the user's row,
 the row. Each batch is audited as `personal.changed` and sends `personal.swept`, without a user or a count.
@@ -17178,6 +17264,94 @@ Two screens of the layer itself: `/settings/personal` (client; `apps/client/src/
 `.fields`, `.pages`; it shows no control for `share`) and the staff's `/personal-switch` (admin app, `jobs.manage`).
 The general pages of module settings leave the module out: `/settings/modules/personal` leads to `/settings/personal`
 (`views/settings/module-settings/own-pages.ts`), and `share` takes no preset.
+
+## Order and hiding over the role (track TUP1; docs/design/part-47.md)
+
+A member puts the menu and the contents of pages in their own order and hides what they do not need, for themselves
+alone. It is the part `layout` of the personal layer. Whose rows, who may call, the switches, the quiet log and the
+forgetting: "The personal layer (track TUP5)" above. The feature `personal.layout` is off.
+
+### What is stored, and how it is laid
+
+A layout holds by container `{ order, hidden }`, two lists of ids. The key of a container is, in the menu, `root` or the
+id of an item (its children); on a page, `<block id>/children`, `<block id>/<slot>` or `<block id>#<list>`. The lists
+are the closed table `PERSONAL_LISTS` (`packages/config/src/personal/lists.ts`): `list` `columns` (1 to 30), `detail`
+and `form` `fields` (all sections together, at most 60 a section), `board` `cardFieldIds` (0 to 3), `tabs` `tabs` (1 to
+20). A `list` with a `viewId` has none. Things move only inside their container, a field only inside its section.
+
+`applyPersonalNav` and `applyPersonalPage` (`apply.ts`, pure) lay a layout over the role's app. The three rules:
+
+1. the ids of `order` that are in the role's app, in the user's order;
+2. every other id behind its nearest predecessor of the role's order, else first, so what an admin adds is seen;
+3. without the ids in `hidden`. A menu group without a page of its own that is left with nothing goes, and so does an
+   emptied section; the last one of a list whose least number is 1 stays.
+
+An id that is not in its container has no effect. Only the user's own pages (top of the menu) and own fields (`columns`,
+and `fields` of a `detail`) can come in beside what the role gives. A thing the admin moves to another container is new
+there.
+
+### Changing and cutting
+
+- `applyPersonalOps(base, layout, ops, own, keep)` (`ops.ts`) applies `hide`, `show` and `place`, all or none. Its
+  issues: `unknown_id` (not in this user's app, whether or not it exists for others), `not_here` (not in that container,
+  or behind something it cannot stand behind, as a field of another section), `must_stay`, `too_large`. The first
+  `place` in a container writes its whole order.
+- `mustStay(config, keepVisible)` (`stay.ts`) is the set nobody can hide: the ids of the setting `keepVisible` that are
+  in the app, the items, blocks and tabs that hold one, and each field a form cannot be saved without. It is `keep` of
+  the answer. The last one of a list, or of a menu group that must stay, stays too and is not in the set.
+- `reconcileLayout(base, layout, own, keep)` cuts a layout to the app the user has now. Every layout that is answered
+  went through it; the row keeps the ids that are gone, so an arrangement comes back with the role. Only a change that
+  leaves the layout above 32 kB cuts them from the row.
+
+### The table and the procedures
+
+`tenant.personal_layouts` (migration 4710) has one row for a user and a target (`navigation` or a page id), with
+`layout`, `previous` (what undo goes back to) and `version`. Limits: 200 targets and 64 kB a user, where a row counts as
+the larger of `layout` and `previous`; 500 ids in an `order` or a `hidden`; 50 operations a call. Every statement on it
+is in `packages/server/src/personal/layouts.ts`. Each function there that changes something calls `markPersonal` first
+(`forgetLayouts` alone does not): that locks the user's row of `personal_users`, so two requests of one user come one
+after the other, and takes `gone_since` off, so somebody who came back is counted anew when they leave again.
+
+| Procedure | What it does | What it leaves behind |
+| --- | --- | --- |
+| `personal.layout.change` | applies operations to one target, judged by the configuration of this request | the row; an equal layout writes no row, so undo keeps where it goes back to |
+| `personal.layout.undo` | swaps `layout` and `previous`; twice is where it began | the row; without a layout, or for a page that left the app, nothing at all |
+| `personal.layout.reset` | deletes one target, or with null all; cannot be undone | no row, and no `has_layout` when none is left |
+| `personal.admin.reset` | deletes all targets of a member, for whoever holds `manageMembers` | the same; nothing for an id that is no member |
+
+Each change writes an audit row with an empty detail (`personal.changed`, which the tenant's readers do not get; the
+admin's is `personal.reset`, which they do), the event `personal.changed` and a row of the change feed for that member
+alone; so do a reset where there was nothing and a `change` that alters nothing. None of these and no error names a
+target or an id of the app. The admin is not told whether there was an arrangement, and the time of the one call they
+have does not tell it either (measured, finding TUP1-F6).
+
+A list whose `order` or `hidden` is full of ids that are gone answers `too_large` until the user resets the target; so
+does every change and undo of a user whose rows, written by hand, are above 64 kB (TUP1-F1, TUP1-F5 in
+`autobuild/FINDINGS.md`).
+
+### How it is drawn, and who does not get it
+
+`personalLayer` (`packages/runtime/src/personal/usePersonal.ts`) takes from the answer the parts that are on in `me`
+too. `personalRoot(page)` gives the root that `PageView`, `DrawerHost` and `ModalHost` draw; reading ahead uses the same
+root (`rootOf`), so a hidden block is not read (what stands in a hidden tab still is). `menuOf` gets `own` (the top
+level), `pages` (the user's own pages, which stand there beside the role's items and the entries of the modules) and
+`laid` (what lies deeper, by `applyPersonalNav`). It arranges the top by the three rules itself, because a module's entry
+is no item of the configuration; an own page without a place goes to the end. The code that lays a layer is a file of its
+own (`laying.ts`), loaded only for who has something of their own, own pages alone too: the first drawing waits for it
+at most 3 s, then the role's app is drawn until it is there, with the own pages behind it ("Menu and address" below).
+`withPersonalLayout` puts an answered layout into the kept `['config']`; nothing in the product calls it yet.
+
+`config` stays the role's, and everything else reads that: which pages open (`openablePages`; a hidden page still opens
+by its address) and which page `/` leads to, the page of a record, actions, titles, print and PDF, reports, the CSV
+export, and the screens the assistant makes or shares. A preview, an API key and a visitor of the portal get no layer.
+No access decision reads it.
+
+**Archive and restore.** The workspace's archive holds no `personal_layouts`, and no feed row of a member's own change.
+A restore puts the rows back as they were, with a `version` above every earlier one it can count; no client holds that
+number.
+
+**Not built:** arranging the entries of modules (`personal.layout.change` knows only the configuration and the user's
+own pages, and answers `unknown_id`), and the editor ("Arrange", `autobuild/UI_DEFERRED.md`, "Part 47").
 
 ## Own pages (track TUP3; docs/design/part-47.md)
 
@@ -17211,7 +17385,10 @@ support session reads the pages of its member, cut to that member's rights.
 | `get` `{ id }` | `{ title, screen, removed, version }` | |
 
 The assistant's rules (`assistant/rules/personal.ts`) read `list` and `get` and ask the user before each `create`,
-`update` and `remove`.
+`update` and `remove`. Their words are none that find a row of `records`, and of rows that match equally well
+`findActions` answers those of `personal.` right behind those of `records.`: "delete a deal" is no question about one's
+own page, and behind all others a row would fall out of the ten that are answered. The card of
+`personal.layout.change` names an own page by its title.
 
 ### Cut at each opening
 
@@ -17224,13 +17401,27 @@ name). An error of the record store is an error of the request, never an empty p
 
 ### Menu and address
 
-The address is `/my/<id>`, never `/p/<id>`: an own page enters neither `config`, `openablePages` nor `pageHref`.
-`shell.tsx` passes `config.resolved`'s `personal.pages` to `RuntimeShell` only while `me.features` holds
-`personal.pages`, each id once; `withOwnPages` (`packages/runtime/src/personal/pages.ts`) puts them behind
-everything of the group `main`, by `position`, then `id`, and they open in the app. `views/own-page.tsx` asks `get`
-once at each visit (query keyed by user and page, through `ownWork`), draws the title as plain text, says how many
-parts are missing and draws the screen with `AnswerScreen`, which shows and does not act. "Not found" for an unknown
-page and for one of which nothing is left. A sign-in asked for at `/my/<id>` returns to `/`.
+The address is `/my/<id>`, never `/p/<id>`: an own page enters neither `config`, `openablePages`, `landingPageOf` nor
+`pageHref`. `ownPageItems` (`packages/runtime/src/personal/pages.ts`) makes the entries, each page once, by `position`,
+then `id`, and they open in the app. One menu has them from one place:
+
+- **The layer draws the menu** (its code is there): `menuOf` puts each page where the member's layout has it, and a
+  page they hid nowhere. Without a layout they stand behind everything of the group `main`.
+- **Its code is not there** (still loading, or it could not be loaded): `RuntimeShell` puts them behind the group
+  `main` with `withOwnPages`. `shell.tsx` gives it `ownPagesOf(layer)`: the pages of the answer without those its
+  layout hides. So a page the member hid is not shown, though the role's entries they hid are for that time.
+
+**With `personal.layout` off and `personal.pages` on** no layout is read at all: an own page the member hid stands in
+their menu again, behind the group `main`, as the role's entries they hid do. The layout stays stored, and hides both
+again once the feature is back. Only the page's owner sees it. Whoever switches the one feature without the other, or
+builds on "hidden", must reckon with that.
+
+`personalLayer` lets pages through only while both `me.features` and the answer's `can` have the part. Hiding a page is
+no right: its address still opens it, for its owner alone.
+
+`views/own-page.tsx` asks `get` once at each visit (query keyed by user and page, through `ownWork`), draws the title as
+plain text, says how many parts are missing and draws the screen with `AnswerScreen`, which shows and does not act. "Not
+found" for an unknown page and for one of which nothing is left. A sign-in asked for at `/my/<id>` returns to `/`.
 
 ### What a change leaves behind
 
@@ -17754,11 +17945,13 @@ not-found page without a call.
 - `roles-editor/portal.tsx` and `portal-model.ts`: for whom a new role is, asked once; a role for customers has no
   permissions and chooses what each action reaches ("Their own record", "Linked through …"). `setReach` writes these rules
   and `reachOf` reads them.
+  The rest is that of every role: the condition editor, tag rules, named actions, what a field is in the end
+  (`effective.ts`), refusals at the role, and the hold on publishing while a choice is not finished (`useHold`).
 - `portal-notes.tsx`: `rolePickerRoles` gives every role picker the audience of a role, which it marks; `useNamedNote` and
   `PortalNote` say whom the choice of roles leaves out (page, menu item, view), which blocks customers do not see and
-  which roles show a field to them. Notes only: nothing is held back by them.
+  which roles show a field to them in the end (`rolesSeeing`, tag rules included). Notes only: nothing is held back by them.
 - The server refuses a permission in a role for customers and a change of its audience, at the draft and at publishing
-  (`ROLE_ISSUES` in `store.ts` are the codes the draft says in catalog words).
+  (`ROLE_ISSUES` in `store.ts` are the codes the draft says in catalog words, at the role: `refusals.ts`).
 
 **Their tests**: units in `apps/client/test/portal-*.test.tsx` and `packages/builder/test`; in the browser
 `e2e/portal/company`: `manage` (from the switch to the customer's screen and back), `links-settings`, `domain` (against the
@@ -18567,3 +18760,127 @@ of the acceptance of this track: KTB1 0 units changed; KTB2 0 lost, doubled or s
 KTB4-tick 1,864.52 ms of 2,000; KTB6 0 of 100,000 broken; KTB7 0 of 1,000 histories with database, two ticks, kills and
 stored figures broken; KTB8 0.9939 of its target in the record (a touch reaches
 everybody within 9.94 s, 0.03 s with `fresh`); KTB9 0 challengers too late after a switch or the loss of the database.
+
+## Signing in on the screen (track TUI01)
+
+What the client and the staff console draw around the sign-in of the server. The server side: "11.
+Sign-in, sessions, hand-off" and "Every sign-in method (track T05)". Described elsewhere and drawn
+on other pages: a staff member's limited time to set up an authenticator ("Staff roles are rows
+(track T12A)"), the customer portal's own sign-in ("Portals: sign-in and address (track T20A)") and
+company sign-on ("Company sign-on and directory provisioning (track T12E)"; the sign-in form has no
+button for it). How to add a way of signing in: `docs/HOWTO.md`, "Show a way of signing in"; asking
+for a fresh sign-in: "Require a fresh sign-in". File names below are under `apps/client/src/`.
+
+### Two kinds of address
+
+A workspace's address and the platform address (`app.<APP_DOMAIN>`, `isAppHost` of `host.ts`) have
+separate sessions. The emailed code, a password and the second factor are typed on both. A passkey,
+Google and Microsoft work on the platform address only: a workspace's form links to
+`/login?workspace=<host>&method=<m>&next=<path>&again=1` there (`platformLink`,
+`after-sign-in.ts`). In the installed app the typed ways come first. An app of another address
+(`app-kind.ts`) has no such link and says under the form where the other ways are.
+
+The pages: `/login`, `/login/password` (set or reset a password with an emailed code),
+`/login/second-factor`, `/signed-in` and `/accept-invitation`; on the platform `/` (the picker),
+`/account` and `/signup`.
+
+### The search keys
+
+The three `/login` pages share one checked search (`signinSearch`, `next-path.ts`) and pass it on.
+A refused value is named with `undefined`, so that the raw one cannot come through.
+
+| Key | Taken | Meaning |
+| --- | --- | --- |
+| `next` | when `safeNext` takes it | where to go on this address, or in `workspace` |
+| `shared` | a UUID, workspace only | goes to `/shared/<id>`; wins over `next` |
+| `workspace` | a host name, platform only | open this workspace after signing in |
+| `method` | `passkey`, `google`, `microsoft`, platform only | offer or start this one first |
+| `again` | `1` | show the page although a session exists: a fresh sign-in is wanted |
+| `remember` | `1`, platform only | "Stay signed in" was ticked on the workspace's page |
+| `setup` | `1`, second-factor page only | a signed-in person sets an authenticator up |
+| `error` | `\w{1,64}` | why Google or Microsoft refused; the page is shown whatever session exists |
+| `back` | a UUID, platform only | the number of the start a provider leads back from |
+
+`/account` takes `workspace` and `next`, and without a session it leads to `/login?next=` with its own
+address. Any other page asked for without a session leads to `/login`, and the wanted path is kept in
+the history entry, not in the address (`keepWanted`, `api.ts`). Once this
+document has had a session the next person need not be the same: then only a shared screen is kept,
+for that person alone. A path too long for the link to the platform stays in the tab's
+`sessionStorage` (`takeLongNext`).
+
+### The way on after a sign-in
+
+`goOnAfterSignIn` (`after-sign-in.ts`) is the one way: what was read for the person before is
+dropped, the other tabs are told, then the workspace opens through `tenants.handoff`, or the wanted
+path, or `/`. A workspace that asks for a second factor leads to its own `/login`, or, where it takes
+no typed way, to `/login/second-factor?setup=1` on the platform. Any other workspace that does not
+open leads to the picker, which says why:
+
+- the sign-in is too old for its rules: "Sign in again" with the same method;
+- it accepts other ways: they are buttons; where a passkey is one, "Add a passkey" leads to
+  `/account`, and from there on into the workspace;
+- there is no such workspace, the person has no access to it, or it could not be opened: a sentence.
+
+### Whose session the platform holds
+
+A session on the platform address outlives a sign-out of a workspace and may be somebody else's. So
+nobody enters a workspace through it without being asked: the links of a workspace carry `again=1`
+and show the form, and `/login?workspace=` without it and with a session shows "Continue as <address>" and "Somebody else"
+(`views/login.tsx`). The one exception is the return from Google or Microsoft. On leaving, the tab
+keeps a mark (`social-calls.ts`): the id of the session that was there (never its token) or "none",
+the workspace, and a number that only the provider's way back carries (`back`). The page goes
+straight on (`isBack`) only for that workspace and number, with another session id, within 5
+minutes. `/account` says whose account it shows, with "Sign out".
+
+The platform has no `me`. `platformSession` and `platformOwner` (`session-signal.ts`) read
+`GET /api/auth/get-session` and keep the ids and the address, nothing else; `ownerQuery` stands where
+`me` stands in a workspace. Another id, or none, empties the query client (the platform's look
+stays) and draws the page anew.
+
+### Between the tabs
+
+A `BroadcastChannel`, `erp.session`, carries the user's id, `null` after a sign-out, or nothing when
+the sender does not know it: never an address, a name or a secret. A message is never believed: a tab
+that holds somebody else asks the server, and the answer decides. Coming back to a window asks too.
+A tab on a `/login` page does nothing.
+
+Between the two factors of a sign-in the browser has no session, in any tab. So before a first factor
+goes out from a fresh sign-in (the window below, or `/login` with `again=1`) a second kind of message
+says that a second factor is being entered: tabs that hold a person stop reading, wipe nothing and
+lead nowhere. They go on when told that it is over, or after 10 minutes, and read who is signed in
+once.
+
+### Signing in again, and one's own account
+
+- A call refused with `SIGNIN_REQUIRED` opens a window over the page (`sign-in-again.ts`,
+  `views/sign-in-again.tsx`) with the same form as `/login` and the address fixed. On the platform it
+  offers no Google or Microsoft, because leaving for them loses the page. From a workspace a link to
+  the platform opens a new tab that ends on `/signed-in` of the workspace. The installed app has these
+  links only where the workspace takes no typed way: they leave the app and the page, which is said
+  before the press. With the reason `second-factor` there is no
+  window: the page is led to `/login/second-factor`.
+- `/account` (`views/account/`): password, authenticator app and new backup codes, passkeys, linked
+  accounts (shown, not removed), and the sign-ins with "end" and "end all others". The sections of the
+  methods stand only when the deployment has them, the sign-ins always. The user menu of a workspace
+  (`me.signIn.accountUrl`) and the picker lead there, unless the emailed code is the only way.
+- In a workspace: `/settings/sign-in` (the sign-in rules, with the number of sign-ins a save would
+  end), "sign out of the workspace" on the members page, and `/inbox`. The address in a
+  notification's email (`/inbox?n=<id>`) opens it with that one marked; a press on a push message
+  opens `/inbox`.
+- The staff console (`apps/admin/src/`): sign-in with a passkey, `/passkeys`, and "Remove
+  authenticator" at a member of a workspace.
+
+A typed code or password, an authenticator's secret and the backup codes live in their field or the
+component's state only: never in an address, a history entry, a store, a query cache, a message
+between tabs, the console or an error.
+
+### Pages written by hand, and why
+
+| Pages | Why not a configured page of blocks |
+| --- | --- |
+| the sign-in pages, the invitation, `/signed-in` | nobody is signed in to a workspace: there is no configuration to draw from |
+| the window "Sign in again" | it belongs to the shell and to no page |
+| the picker, `/account`, `/signup` | the platform address has no workspace and no page runtime; the account's data are the person's own credentials, which no block may hold |
+| `/settings/sign-in` | the rules have a table of their own with a version, a dry run and a fresh sign-in, which the settings registry cannot hold |
+| `/inbox` | the list block reads record types only; notifications are the member's own rows |
+| the staff passkeys page | the console has no page runtime |

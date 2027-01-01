@@ -495,6 +495,7 @@ const DOORS: Record<string, string> = {
   'apiKeys.rename': NOTHING,
   'apiKeys.revoke': NOTHING,
   'members.revokeInvitation': NOTHING,
+  'personal.admin.reset': NOTHING,
   'portalSettings.set': NOTHING,
   'portalUsers.disable': NOTHING,
   'portalUsers.enable': NOTHING,

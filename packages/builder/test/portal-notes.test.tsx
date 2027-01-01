@@ -357,6 +357,76 @@ describe('the field editor', () => {
     expect(said(host)).toEqual([`${FIELD}: Customer`]);
   });
 
+  /** What each of two roles with these tag rules says of the field `Name`, with the field's tags. */
+  const tagged = async (tags: string[], rules: Partial<RoleBody>[]) => {
+    const host = await editName(
+      [
+        {
+          op: 'update',
+          id: NAME_FIELD,
+          body: {
+            typeId: COMPANY,
+            type: 'text',
+            name: { en: 'Name' },
+            order: 10,
+            ...(tags.length > 0 ? { tags } : {}),
+          },
+        } as DraftOp,
+        ...rules.map((more, i) =>
+          add(id(63 + i), 'role', `x_c${i}`, {
+            name: { en: `C${i}` },
+            audience: 'portal',
+            grants: {},
+            rules: reads(),
+            ...more,
+          }),
+        ),
+      ],
+      [...ALL, 'access.tags'],
+    );
+    return { host, said: said(host) };
+  };
+  const box = (host: ParentNode, name: string) =>
+    [...host.querySelectorAll('[data-slot="field-tags"] label')]
+      .find((l) => l.textContent === name)
+      ?.querySelector('input') as HTMLInputElement;
+
+  it('leaves out a role whose tag rule hides the field, whatever the field itself says', async () => {
+    const own = (access: 'readonly' | 'hidden') => reads({ fields: { [NAME_FIELD]: access } });
+    const { said: line } = await tagged(
+      ['personal'],
+      [
+        // Hidden by a tag of the role, and by one of the record type.
+        { tagRules: { personal: 'hidden' } },
+        { rules: reads({ tags: { personal: 'hidden' } }) },
+        // The stricter of the two counts, on either side.
+        { tagRules: { personal: 'hidden' }, rules: own('readonly') },
+        { tagRules: { personal: 'readonly' }, rules: own('hidden') },
+        // Read-only is seen; a rule for another tag is none for this field.
+        { tagRules: { personal: 'readonly' }, rules: own('readonly') },
+        { tagRules: { financial: 'hidden' } },
+      ],
+    );
+    expect(line).toEqual([`${FIELD}: C4, C5`]);
+  });
+
+  it('goes by the tags in the form, before they are saved, also of a new field', async () => {
+    const { host } = await tagged([], [{ tagRules: { personal: 'hidden' } }, {}]);
+    expect(said(host)).toEqual([`${FIELD}: C0, C1`]);
+    await click(box(host, 'Personal data'));
+    await settle();
+    expect(said(host)).toEqual([`${FIELD}: C1`]);
+    await click(box(host, 'Personal data'));
+    await settle();
+    expect(said(host)).toEqual([`${FIELD}: C0, C1`]);
+    await press(host, t('data.cancel'));
+    await press(host, t('data.field.add'));
+    expect(said(host)).toEqual([`${FIELD}: C0, C1`]);
+    await click(box(host, 'Personal data'));
+    await settle();
+    expect(said(host)).toEqual([`${FIELD}: C1`]);
+  });
+
   it('names every reader for a field that is not saved yet', async () => {
     const { host } = await open(two, 'Data');
     await at(host, '[data-type-key="company"]');

@@ -152,7 +152,7 @@ describe('a refused publish', () => {
     expect(items.join()).not.toContain('right.system');
   });
 
-  it('says two workflows in cards and another object’s problem in the line, each once', async () => {
+  it('says two workflows in cards, a role in its list and another object’s problem in the line, each once', async () => {
     const { host } = await publishRefused(
       refusal(
         at(ON_DEAL, 'invalid_formula', [{ path: 'trigger.when', code: 'unknown_name' }]),
@@ -172,18 +172,51 @@ describe('a refused publish', () => {
     expect(cards[0]?.textContent).toContain('The permission “Customize”');
     expect(cards[1]?.textContent).toContain('no longer exists, or you may not see it');
     const line = q(host, 'builder-error')?.textContent ?? '';
-    expect(line).toContain('This goes beyond your own permissions');
-    expect(line).toContain(`objects.${SALES}: exceeds_own_rights`);
     expect(line).toContain(`objects.${TITLE}: invalid_formula`);
+    expect(line).not.toContain(SALES);
+    expect(line).not.toContain('This goes beyond your own permissions');
+    expect(q(host, 'roles-refused')?.textContent).toBe('1 role was refusedOpen Sales');
     expect(line).not.toContain(ON_DEAL);
     expect(line).not.toContain(EVERY_MONDAY);
     expect(q(host, 'workflow-refused')).toBeNull();
   });
 
   it('draws the line for another object’s problem alone, also in the workflows section', async () => {
+    const { host } = await publishRefused(refusal(at(TITLE, 'invalid_formula')));
+    expect(q(host, 'publish-refusal')).toBeNull();
+    expect(q(host, 'builder-error')?.textContent).toContain('invalid_formula');
+    expect(q(host, 'roles-refused')).toBeNull();
+    expect(q(host, 'workflow-refused')).toBeNull();
+  });
+
+  it('draws the list for a role’s problem alone, also in the workflows section', async () => {
     const { host } = await publishRefused(refusal(at(SALES, 'exceeds_own_rights')));
     expect(q(host, 'publish-refusal')).toBeNull();
-    expect(q(host, 'builder-error')?.textContent).toContain('exceeds_own_rights');
+    expect(q(host, 'roles-refused')?.textContent).toBe('1 role was refusedOpen Sales');
+    expect(q(host, 'builder-error')).toBeNull();
+    expect(q(host, 'workflow-refused')).toBeNull();
+  });
+
+  it('names a role the draft no longer has in the list too, with no note in the workflows section', async () => {
+    const removed = '0190f300-0000-7000-8000-00000000f001';
+    const { host } = await publishRefused(
+      refusal(at(ON_DEAL, 'run_as_exceeds'), at(removed, 'exceeds_own_rights')),
+      memorySource(),
+      {
+        resolved: vi.fn(async () => ({
+          version: 1,
+          config: {
+            recordTypes: [],
+            roles: [{ id: removed, key: 'buyers', name: { en: 'Buyers' } }],
+          },
+        })),
+      },
+    );
+    await settle(50);
+    expect(all(host, 'refused-workflow')).toHaveLength(1);
+    expect(q(host, 'roles-refused')?.textContent).toContain('Buyers (removed): ');
+    expect(host.textContent).not.toContain(removed);
+    expect(q(host, 'builder-error')).toBeNull();
     expect(q(host, 'workflow-refused')).toBeNull();
   });
 
@@ -270,8 +303,12 @@ describe('a refused publish', () => {
 
   it('says nothing old while the draft is loaded after a publish that succeeds', async () => {
     const source = memorySource();
-    const { host } = await publishRefused(refusal(at(SALES, 'exceeds_own_rights')), source);
+    const { host } = await publishRefused(
+      refusal(at(SALES, 'exceeds_own_rights'), at(TITLE, 'invalid_formula')),
+      source,
+    );
     expect(q(host, 'builder-error')).not.toBeNull();
+    expect(q(host, 'roles-refused')).not.toBeNull();
     source.publish = vi.fn(async () => undefined);
     const { load } = source;
     let answer = () => {};
@@ -286,6 +323,7 @@ describe('a refused publish', () => {
     expect(source.load).toHaveBeenCalledTimes(1);
     expect(q(host, 'workflow-refused')).toBeNull();
     expect(q(host, 'builder-error')).toBeNull();
+    expect(q(host, 'roles-refused')).toBeNull();
     await act(async () => answer());
     await settle();
     expect(q(host, 'workflow-refused')).toBeNull();
@@ -558,21 +596,29 @@ describe('a refused rollback', () => {
     expect(q(host, 'rollback-confirm')).not.toBeNull();
 
     source.rollback.mockRejectedValueOnce(
-      refusal(at(ON_DEAL, 'run_as_exceeds'), at(SALES, 'exceeds_own_rights')),
+      refusal(
+        at(ON_DEAL, 'run_as_exceeds'),
+        at(SALES, 'exceeds_own_rights'),
+        at(TITLE, 'invalid_formula'),
+      ),
     );
     await click(
       [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
     );
     await settle();
     expect(all(host, 'refused-workflow')).toHaveLength(1);
-    expect(q(host, 'versions-error')?.textContent).toContain(`objects.${SALES}`);
+    expect(q(host, 'versions-error')?.textContent).toContain(`objects.${TITLE}`);
     expect(q(host, 'versions-error')?.textContent).not.toContain(ON_DEAL);
+    expect(q(host, 'versions-error')?.textContent).not.toContain(SALES);
+    expect(q(host, 'versions-refused')?.textContent).toContain('1 role was refusedSales: ');
 
     await click(
       [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
     );
     await settle();
     expect(q(host, 'publish-refusal')).toBeNull();
+    expect(q(host, 'versions-error')).toBeNull();
+    expect(q(host, 'versions-refused')).toBeNull();
     expect(q(host, 'versions-done')).not.toBeNull();
   });
 
@@ -612,17 +658,23 @@ describe('a refused rollback', () => {
     });
     for (const press of ['Publish', 'Discard draft']) {
       source.rollback.mockRejectedValueOnce(
-        refusal(at(ON_DEAL, 'run_as_exceeds'), at(SALES, 'exceeds_own_rights')),
+        refusal(
+          at(ON_DEAL, 'run_as_exceeds'),
+          at(SALES, 'exceeds_own_rights'),
+          at(TITLE, 'invalid_formula'),
+        ),
       );
       const open = host.querySelector('[data-slot="rollback-confirm"]') !== null;
       if (open) await click(button('Cancel', host));
       await rollBack(host);
       expect(all(host, 'refused-workflow')).toHaveLength(1);
       expect(q(host, 'versions-error')).not.toBeNull();
+      expect(q(host, 'versions-refused')).not.toBeNull();
       await click(button(press, host));
       await settle();
       expect(q(host, 'publish-refusal'), press).toBeNull();
       expect(q(host, 'versions-error'), press).toBeNull();
+      expect(q(host, 'versions-refused'), press).toBeNull();
     }
   });
 
@@ -631,16 +683,20 @@ describe('a refused rollback', () => {
     const { host } = await publishRefused(refusal(at(ON_DEAL, 'run_as_exceeds')), source);
     await click(button('Versions', host));
     await settle();
-    source.rollback.mockRejectedValueOnce(refusal(at(SALES, 'exceeds_own_rights')));
+    const both = () => refusal(at(SALES, 'exceeds_own_rights'), at(TITLE, 'invalid_formula'));
+    source.rollback.mockRejectedValueOnce(both());
     await rollBack(host);
     expect(q(host, 'versions-error')).not.toBeNull();
+    expect(q(host, 'versions-refused')).not.toBeNull();
     source.publish = vi.fn(async () => {
-      throw refusal(at(SALES, 'exceeds_own_rights'));
+      throw both();
     });
     await click(button('Publish', host));
     await settle();
-    expect(q(host, 'builder-error')?.textContent).toContain(`objects.${SALES}`);
+    expect(q(host, 'builder-error')?.textContent).toContain(`objects.${TITLE}`);
+    expect(q(host, 'roles-refused')?.textContent).toBe('1 role was refusedOpen Sales');
     expect(q(host, 'versions-error')).toBeNull();
+    expect(q(host, 'versions-refused')).toBeNull();
     expect(q(host, 'publish-refusal')).toBeNull();
   });
 

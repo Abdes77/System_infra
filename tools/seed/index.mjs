@@ -83,6 +83,7 @@ const PEOPLE = {
 export const NORDIC_FEATURES = [
   'org.units',
   'access.rules',
+  'access.tags',
   'access.explain',
   'signin.network',
   'audit.log',

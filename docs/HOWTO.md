@@ -294,6 +294,9 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
    people should reach it.
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
+4. When a change of the template makes `path 4` of the test below red, record the answer the client tests
+   draw again with `WRITE_GOLDEN=1 pnpm test packages/server/test/personal/layout-path.test.ts`, and
+   read the difference of the file.
 
 A type that no role names takes "reads all" away from `admin`, and `audit.list` then holds back counts: give `admin` `read` on it in the same change.
 
@@ -362,7 +365,7 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
 "Scopes and link rules (track T12C)"). Part 20 adds its variables this way.
 
 1. Add one entry to `ROLE_VARIABLES` in `packages/permissions/src/vars.ts`: `name` (`user.<name>`),
-   `kind` (`list` stands as an entry of the right side of `in`, `hasAny` or `hasAll`; `value` stands as
+   `kind` (`list` stands as an entry of the right side of `in` and nowhere else; `value` stands as
    any value operand) and `attribute`, the member of `UserAttributes`. The configuration check
    (`packages/api-contract/src/schemas/config.ts`), `buildAccessPolicy`, `buildServicePolicy` and the
    attribute flag read this list; none of them names a variable again.
@@ -373,7 +376,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    cap `ORG_ATTRIBUTES_CAP` if it is a list. Keep it a plain list of ids or one id or null; a role
    condition never gets anything else.
 3. A variable may stand where `expandRoleVars` allows it and nowhere else: a list variable only inside
-   the right side of `in`, `hasAny` or `hasAll`, a value variable as a value operand, never on the left
+   the right side of `in` (in `hasAny` and `hasAll` it is refused, `expandList` of `vars.ts`;
+   permissions.md §1.5), a value variable as a value operand, never on the left
    and never as a field name. It is replaced on the server only, from the tenant's own tables; nothing a
    request carries may become its value. A null or empty value decides its node (records.md §4.5);
    `expandRoleVarsChecked` keeps such a node for the type check.
@@ -386,6 +390,11 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    name changes that clause, and a new variable that is null for members needs the rule of permissions.md §2.14. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
    section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
+6. For the screens: add the variable to `OFFERED` in `packages/builder/src/condition/model.ts` (its catalog key,
+   `fits`: the one field type it may stand beside, and `mayBeEmpty`) and add its label `builder:condition.var.<key>` to
+   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`. Without the entry the condition editor does not
+   offer it. A variable that a portal user never has also goes into `MEMBER_VARIABLES` of
+   `packages/builder/src/roles-editor/RolesEditor.tsx`.
 
 ## Add a limit key
 
@@ -1039,7 +1048,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:e2e` | Playwright suite of `e2e/` except pwa and perf, accessibility scans included |
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
-| `pnpm test:second-factor` | the page `/login/second-factor` on a stack with the authenticator deployed (`e2e/second-factor`) |
+| `pnpm test:second-factor` | signing in, on a stack with every method deployed (`e2e/second-factor`); three files run side by side: each test makes its own person (`newMember`), names who signs in at Google or Microsoft with `atProvider`, and changes the rules of no workspace that another file uses |
 | `pnpm test:portal`, `pnpm seed:portal`, `pnpm bundle:report --app portal` | the browser suite of the customer portal (`e2e/portal`); the demonstration portal, after `pnpm seed`; the size of the portal app (first load at most 250 kB, with the page runtime 330 kB) |
 | `pnpm modules:catalogue` | writes the two `catalogue.json` files of the views and operations ("Name a module's view or operation") |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
@@ -1179,6 +1188,35 @@ the delegation rule (track T12D)").
    `packages/permissions/test/matrix/actions-oracle.ts`, run by `actions.test.ts`), and in the module a
    test of a refused member and of a condition that admits one record and not another. Run
    `pnpm kpi:k2 --gate` and `pnpm verify`.
+7. For the screens: add the catalog name `builder:roles.action.<key>` (`en.json`, then `pnpm i18n:test-language`);
+   without it the role editor shows the key itself. The editor has a row for a key once a role of the draft names it.
+
+## Use the condition editor
+
+One component for every condition kept as an expression in the builder, such as a role's rule or a saved view's filter:
+`ConditionEditor` of `@erp/builder/condition`. A workflow's condition is a formula and does not use it. A page outside the
+builder that only says a condition takes `ConditionWords` from `@erp/builder/condition/words`. Do not copy either.
+The example that stands is the filter of a saved view, `packages/builder/src/views-editor/ViewFilter.tsx`; roles use it
+in `roles-editor/ReachPicker.tsx`.
+
+| Prop | What the caller gives |
+| --- | --- |
+| `value` | the stored expression, or `undefined` |
+| `onChange` | takes a `ConditionChange` (below) |
+| `fields` | `ConditionField[]`: id, type, name, `options`, `targetTypeId` |
+| `variables` | `ConditionVariable[]`: name, `kind` (`value` or `list`), label, `mayBeEmpty`, `fits(field)`; default none. Roles take `roleVariables(t)` |
+| `lookups` | `ConditionLookups`, each optional: `units`, `people`, `recordLabels`. Without one the id is typed as text |
+| `check` | throws for what the caller's server refuses; default `parseExpr` (roles give `parseRoleCondition`) |
+| `names` | `ConditionNames`: every name the words may say |
+| `label`, `readOnly`, `errors` | the group's name; words only; the caller's errors |
+| `noReachAll` | the caller says itself for whom the condition reaches every record, so the editor does not (`roles-editor/portal.tsx`) |
+
+- **`incomplete`** means a line is not finished, or `check` refused. There is no expression in it. A caller that gives
+  rights keeps what is stored and holds publishing (`store.setInvalid`); `empty` means no line at all, and the caller
+  decides what that is.
+- **The currency of an amount** can only come from the caller, as the `options` of the money field
+  (`options: [{ id: 'EUR' }]`, as `ViewFilter` does with the base currency). Without it an amount typed without a
+  currency is not finished; the role editor gives none.
 
 ## After merging main
 
@@ -1929,17 +1967,73 @@ A route of the library under `/api/auth` is reachable only when it is named in e
    every route against the three conditions and every host kind, and to the takeover and
    attack cases of `docs/design/part-05.md` section 5 that it opens.
 
+## Show a way of signing in
+
+The screens of signing in are described in `docs/ARCHITECTURE.md`, "Signing in on the screen (track
+TUI01)". A way of signing in that has its route (above) gets its screen in these places.
+
+1. **Options route.** A page offers what `GET /api/signin/options`
+   (`packages/server/src/routes/signin.ts`) says this address accepts, read with `readOptions` or
+   `useSigninOptions` of `apps/client/src/signin-options.ts`: never cached, and without an answer the
+   page offers the emailed code alone.
+2. **Form.** Add the view or the button to `SignInForm` (`apps/client/src/views/sign-in-form.tsx`),
+   not to a page: `/login`, `/accept-invitation` and the window "Sign in again" all draw it. The
+   form reads nothing itself; the page gives it `options`, `onSession` and `onChallenge`. Calls are
+   plain `fetch` in a file of the method's own (as `password-calls.ts`, `social-calls.ts`,
+   `passkey.ts`) and answer `'session'`, `'challenge'` or a refusal through `signedIn` and
+   `signinRefusal` of `api.ts`, never through the app's API client, whose cache would keep what was
+   typed. Where a finished sign-in leads is `goOnAfterSignIn` of `after-sign-in.ts` and nothing else.
+   (The window closes and the page stays; an invitation is accepted first.)
+3. **A method of the platform address alone** goes into `PLATFORM_METHODS` (`next-path.ts`). On a
+   workspace the form then draws it as a link by itself (`platformHref` and `platformLink` of
+   `after-sign-in.ts`); build no such link by hand. A provider that leaves the page is also named in
+   `readLeft` of `social-calls.ts`, which drops the return from any other.
+4. **Names of the method** stand in more places: for a typed way `SigninView` and `keptChoice`
+   (`signin-options.ts`), `TYPED` (`after-sign-in.ts`) and `typed` of the window; for every way the
+   window's `WAYS` (`views/sign-in-again.tsx`), the picker's `METHODS` (`views/picker.tsx`), the
+   account page (`views/account/`, with `HOW` of `sign-ins.tsx`) and the rules page
+   (`views/settings/sign-in/`), with their texts in `packages/i18n/locales/en.json`.
+5. **Refusal table.** `signinRefusal` (`api.ts`) reads status and `code`, never the server's text;
+   its answers are `SigninRefusal`, with the texts `auth:refusal.<name>`. A new code of the server
+   gets its line there. Before the first factor is proven there is one text and one behaviour for a
+   known, an unknown and a locked address, also in the number of requests the page sends. A
+   provider's way back brings its code in `/login?error=` instead (`socialRefusal` of
+   `social-calls.ts`).
+6. **A note of another app** under the card stands in `UnderSignIn` (`views/sign-in-form.tsx`):
+   `SignInNote` of `app-kind.ts` is drawn there, above the line that names the platform.
+7. **Tests.** `pnpm test:second-factor` is the suite of signing in; how to write a spec there:
+   `e2e/README.md`.
+
 ## Require a fresh sign-in
 
 For an action that must follow a recent proof of identity (changing the tenant's sign-in policy,
 registering a passkey), call `assertFreshSignIn(session, seconds)` from
 `packages/server/src/auth/signin-session.ts` with the request's session (it needs
 `authenticatedAt`). The standard window is `SIGNIN_FRESH_SECONDS` (900 seconds). When the sign-in
-is older, it throws `SIGNIN_REQUIRED` with `data: { reason: 'fresh' }` (status 403); the client
-sends the person to `/login?next=<path>` and the action is tried again after the new sign-in.
+is older, it throws `SIGNIN_REQUIRED` with `data: { reason: 'fresh' }` (status 403).
 A procedure that needs this names no new feature key by itself, but add a case to its test: one
 call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
 with a fresh session succeeds. Never compute the age from request input.
+
+**What the client does by itself.** A procedure called through the app's API client (`api` of
+`apps/client/src/api.ts`, also behind `ownWork`) and refused this way opens the window "Sign in
+again" over the page (`views/sign-in-again.tsx`); the page keeps what was typed. After the sign-in a
+message says "You are signed in. Save again."; the refused call is not sent again. The call still
+fails to its caller. Exceptions: `tenants.handoff` and `signup.*`, whose pages explain the refusal
+themselves; a support session, which is told to open the workspace again from the staff console;
+for 10 minutes after a sign-in in the window it does not open again; and the offline queue, which
+keeps its changes, opens the window once and sends them afterwards.
+
+**Calls outside the API client** (plain `fetch`, such as `/api/auth/*` on the account page): on a
+403 `SIGNIN_REQUIRED` call `signInAgain()` of `apps/client/src/sign-in-again.ts`. It resolves to
+true once the person has signed in, to false when they closed the window or no window opens (the
+cases above). `useCall` of `views/account/section.tsx` is the pattern.
+
+**A page must not** lead to `/login`, sign the person out, drop what was typed or send the change
+again by itself.
+
+The staff console has no such window: its page of passkeys has its own button that leads to its
+sign-in page and back.
 
 ## Add a way in that takes or makes a session
 
@@ -2554,7 +2648,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    `write` is a closed list, because such a row can be saved without a question: `records.create`,
    `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
    `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
-   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
+   `inbox.leads.markRead`, `personal.layout.change`, `personal.layout.undo`,
+   `personal.layout.reset`. A new one is added to `WRITE_ROWS` of
    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
    spends money, has a grant and changes something, or whose last name part starts with `remove`,
    `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
@@ -2564,7 +2659,9 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.
    - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
-     twice gives the same state, else `once`. `command` also needs a line in `EVIDENCE` of
+     twice gives the same state, else `once`. `once` too, with its reason in `ONCE` of
+     `packages/server/test/assistant/rules.test.ts`, when the same command can do its work a second
+     time (`personal.pages.create`, once its page is removed). `command` also needs a line in `EVIDENCE` of
      `packages/server/src/ai/evidence.ts`: where the command id is found after the call was killed
      (`inCommandLog` when the write claims it with `claimCommand`).
      `test/assistant/action-confirm.test.ts` runs every such row and fails without it.
@@ -4548,7 +4645,7 @@ Answer by running it:
 
 ### Where other parts plug in
 
-- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items and of own pages, keys of entries. `personalMenu` (`packages/runtime/src/personal/usePersonal.ts`) passes it, with `laid` for what lies deeper. It only arranges or hides what the answer holds.
 - TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.
 
 ## Take a payment for a module
@@ -5025,6 +5122,16 @@ the part `parts/pages.ts`, the procedures `procedures/personal/pages.ts` and the
 - A new maker, or a new importer of one: the line in `MAKER_IMPORTERS` of `tools/checks/personal-tables.mjs`, the
   table at the head of `makers.ts`, and an independent review.
 
+### In the menu, and for the assistant
+
+- What a part puts into the menu goes through `menuOf` (`packages/runtime/src/nav/menu.ts`), which arranges the top level
+  by the user's layout; nothing is added to its answer, or a thing the user hid comes back. What is drawn before the
+  code of the layer is there leaves out what the layout hides (`ownPagesOf`), and counts in `isSeen` (`usePersonal.ts`).
+  With `personal.layout` off nothing is hidden: what a user hid shows again to them, an own page too (`docs/ARCHITECTURE.md`,
+  "Own pages", "Menu and address"). So hiding is never a promise a part may build on.
+- No word of a row in `assistant/rules/personal.ts` is a word of a row of `records`, and no title says "company"
+  (`packages/server/test/assistant/rules.test.ts`).
+
 ### A screen
 
 A part with a screen registers its entry with its own `personal.*` key, and `needs` for a second feature it cannot do
@@ -5043,6 +5150,22 @@ K10R1).
   is recorded as done at its first commit. Send it with `ref: null`, as the schedule does
   (`packages/server/test/personal/sweep-support.ts`).
 - A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.
+
+
+## Let users order one more list of a block
+
+How it works: `docs/ARCHITECTURE.md`, "Order and hiding over the role (track TUP1)". Each member of the list needs an id
+that stays.
+
+1. Add the block's line to `PERSONAL_LISTS` (`packages/config/src/personal/lists.ts`), by `oneArray` for one array: the
+   list's name, the least and the largest number, how an item names its id, and `make` only where an own field may
+   stand. A new name goes into the type of `PersonalList.list` too. A block has one list.
+2. The numbers are those of the block's own schema. `packages/blocks/test/personal-lists.test.ts` compares them: move
+   the block from its table `WITHOUT` to `WITH`, with valid settings around the list.
+3. Add the block to the cases of `packages/config/test/personal-lists.test.ts` (read, put back, damaged settings) and to
+   the generator and the reader beside it (`personal-gen.ts`, `personal-support.ts`), so that "never wider" and "follows
+   the admin" cover it.
+4. When something may not be hidden there, add it to `mustStay` (`stay.ts`); what draws the block needs no change.
 
 
 ## Work on advertising funds

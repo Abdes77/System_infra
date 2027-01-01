@@ -9,6 +9,7 @@ import { inboxPrefix, inboxReplyKey, inboxTimelineKey } from '../keys.ts';
 import { asked } from '../live/attempts.ts';
 import { ATTEMPTS, askBeforeLeaving, DRAFT } from '../live/leaving.ts';
 import type { Memory } from '../live/memory.ts';
+import { askedThrough, askFor } from '../own.ts';
 import { type Order, type Page, type Pages, takeNewest } from './pages.ts';
 
 /** Messages of a page of the timeline. */
@@ -31,7 +32,13 @@ interface InboxLayerInput extends AheadInput {
 export type InboxLayer = ReturnType<typeof createLayer>;
 
 export function createLayer(input: InboxLayerInput) {
-  const { client, tenantId, userId, memory, inbox, types } = input;
+  const { client, tenantId, userId, memory, types } = input;
+  /**
+   * What the writes ask, and what they look up after one: for this member, and for nobody after
+   * them. The reads of the hooks end with the cache of the member instead.
+   */
+  const ask = askFor(input.cache);
+  const inbox = askedThrough(input.inbox, ask);
 
   /** The value of a field of a message by the field's key; undefined when it is hidden. */
   const fieldOf = ({ row }: InboxMessageItem, key: string): unknown =>
@@ -47,6 +54,8 @@ export function createLayer(input: InboxLayerInput) {
 
   return {
     ...input,
+    inbox,
+    ask,
     order,
     fieldOf,
 

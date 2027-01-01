@@ -28,6 +28,9 @@ test('tenants list and tenant detail', async ({ page }) => {
   await page.getByRole('tab', { name: 'Members' }).click();
   await expect(page.locator('[data-member]').first()).toBeVisible();
   await scanBoth(page, 'tenant detail, members');
+  await page.getByRole('tab', { name: 'Plan', exact: true }).click();
+  await expect(page.locator('tr[data-limit="roles.perUser"]')).toBeVisible();
+  await scanBoth(page, 'tenant detail, plan');
 });
 
 test('a closed tenant and the dialog that opens it again', async ({ page }) => {

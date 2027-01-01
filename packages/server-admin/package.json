@@ -24,6 +24,7 @@
     "@erp/experiments": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/server": "workspace:*",
