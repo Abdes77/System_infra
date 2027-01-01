@@ -36,6 +36,14 @@ Remove `ready.ts`, both ready folders and `TIMPS_CASES` (its line in `.env.examp
 
 **The review on Fable** (COORDINATION section 13; chain session, 31 December 2026). An agent on Fable that did not see the work has examined the same change before this step; its findings are in `autobuild/reports/TIMPSS12a.fable.md`. Read that file only after your own findings are written down. Every MUST of it is repaired here with a test, or refuted with a test; each SHOULD is repaired or answered in `Findings:`. The steps of a fault that is also in main stay out of every file: number, area and severity only, and `Chain session:` in the report says that there is one. So the line of FABLE_OWED.md ends: `done on Fable at high before the step, repairs reviewed on Opus`; the session has the repairs read on Fable afterwards.
 
+**Also in this step** (chain session and the review of S10, 1 January 2027):
+
+- The red tests of the Fable review are in `/tmp/claude-0/s/347058023208/scratchpad/fable-review/packages/server/test/intake/` (`fable-load.test.ts`: `A1`, `A1b`; `fable-hidden.test.ts`: `P1`). Look at them only after your own findings. What they prove goes into `review-load.test.ts` in the style of the folder; no file named fable-* enters the repository. If the folder is gone, write them anew.
+- **Quota, to be tried, not only read:** several loads of one workspace started at the same moment against one limit of `records.count`, and a load beside other creates. Does the workspace end above its limit? Repair it in the track's own files (finding 3) with a test that is red without the repair; rows already written stay, and the report and the notice say why the load ended. `Quota:` in the report gives the answer in one line: the chain session asked for it. A new code must be allowed by the contract as it is; a change of `contract/intake/{preview,load,report}.ts` is `STATUS: BLOCKED` with the exact line, because other tracks build on it. `importStart` itself is not touched.
+- `KIMP4_SEED=<n>` (brief of S10): `.env.example` is yours here, so add its line and read it in `load-once.slow.test.ts` (ask `owner` first).
+- `estimatedSeconds` is too low for a small load (1,000 records: says 10 s, takes 26 s): add the fixed part, if it is one constant in `preview-read.ts`.
+- A repair of the load changes its mark; S13a then measures KIMP4 and KIMP5 again. Do not run them here beyond one seed.
+
 ## Done when
 
 - The gate's `cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14`, `matrix preview load`, `switched`, `owed`, `untouched` and `owns TIMPSS12a` pass

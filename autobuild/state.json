@@ -4,7 +4,14 @@
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01LiNewzUhNXcmjPEqHrdddP",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPSS12a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "9afbd9e52c318663eaac6dc25754a1fe77e7ca0c",
+    "issued": true,
+    "issued_at": "2027-01-01T00:12:54Z"
+  },
   "steps": {
     "TIMPSS01": {
       "status": "done",
@@ -128,7 +135,7 @@
     },
     "TIMPSS12a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPSS13a": {
       "status": "todo",
