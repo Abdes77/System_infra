@@ -1,4 +1,4 @@
-// The kinds of staff task of the product (T12HS07b, T12HS08a, T12HS08b), each over its row in `kind-inputs.ts`: it
+// The kinds of staff task of the product (T12HS07b, T12HS08a, T12HS08b, T12HS08c), each over its row in `kind-inputs.ts`: it
 // does its work by the reach of the database, after one row in the log of its tenant, and an id of
 // another tenant is not found; without that row it does nothing. Then `jobs.retry` and `jobs.discard` as
 // the staff API answers them: a runner that dies halfway, a repeated call, a deletion of the tenant. Then
@@ -127,6 +127,7 @@ async function rowsOf(tenantId: string): Promise<unknown[]> {
     ...['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2', 'jobs_done', 'notifications'],
     ...['totals_rollups', 'experiments', 'experiment_events'],
     ...['payments', 'payment_refunds'],
+    ...['ads_funding', 'ads_funds', 'ads_charges', 'ads_refunds'],
   ]
     .map((name) => `tenant.${name}`)
     .concat('jobs.failures', 'jobs.due');
@@ -158,7 +159,9 @@ it('every kind of the product has its input, the permission of its procedure and
     expect(access, name).toBe(KIND_INPUTS[name]?.access);
     // The table writes the first procedure of a group in full and the others by their name.
     const row = doc.find((line) => line.startsWith(`| \`${access}\` |`));
-    expect(row, name).toMatch(new RegExp(`\`(\\w+\\.)?${name.split('.').at(-1)}\``));
+    const parts = name.split('.');
+    const groups = parts.slice(0, -1).map((part) => `(${part}\\.)?`);
+    expect(row, name).toMatch(new RegExp(`\`${groups.join('')}${parts.at(-1)}\``));
   }
 });
 

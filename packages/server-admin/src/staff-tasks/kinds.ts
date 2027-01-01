@@ -35,6 +35,13 @@ export interface StaffTaskKind<I = unknown, O = unknown> {
   /** How long it takes at most, in milliseconds; default `STAFF_TASK_TAKES_MS`. */
   takesMs?: number;
   /**
+   * Two requests are never one task, though they ask the same: each is another act, as a second booking
+   * of the same amount is. The row's input, an object, then holds `requestId` beside its own members,
+   * so that only the same request sent again joins its open task. That member serves the comparison
+   * alone; the work takes the id from its context. Default: equal open questions are one task.
+   */
+  perRequest?: boolean;
+  /**
    * The tenant the input is about, from the kind's own data and never from the task's row; null when
    * there is none (any more). The runner refuses a task whose row says another.
    */

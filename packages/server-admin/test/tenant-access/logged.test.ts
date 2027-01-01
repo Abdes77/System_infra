@@ -406,6 +406,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `the keys of the record types in the answer of recordStorage.tenant ${TASK}`,
   },
   {
+    file: 'staff-tasks/kinds/advertising-funds.ts',
+    expression: 'const opened = (context: StaffTaskContext) => getTenantDb(loggedTenant(context));',
+    kind: 'logged',
+    reason: `the work of advertisingFunds.fees.setTenant and funds.get, list, adjust and refund ${TASK}`,
+  },
+  {
     file: 'staff-tasks/kinds/totals-rollups.ts',
     expression: 'return { db: getTenantDb(tenantId), schema };',
     kind: 'logged',

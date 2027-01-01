@@ -81,8 +81,9 @@ function unavailable(databaseId: string, error: unknown): void {
 
 /**
  * Whether staff have no usable connection to a database at all (no credential, one that does not
- * open, or a database this process does not reach: T12H), which another try would not change. Its failures are in no list staff see, so it does not
- * keep an unknown id from being called unknown; the alert `worker_down` names it.
+ * open, or a database this process does not reach: T12H), which another try would not change. Its
+ * failures are in no list staff see, so it does not keep an unknown id from being called unknown; the
+ * alert `database_unreached` names it.
  */
 const hasNoConnection = (error: unknown): boolean =>
   error instanceof UnknownDatabaseError ||

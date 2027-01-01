@@ -164,6 +164,15 @@ export async function taskOf(id: string, question: TaskQuestion): Promise<EndedT
     : null;
 }
 
+/** The request that made the task `id`, whoever asks for what; null when there is no such task. */
+export async function requestOf(id: string): Promise<string | null> {
+  const [row] = await admin().query<{ requestId: string }>(
+    'select request_id as "requestId" from platform.staff_tenant_tasks where id = $1::uuid',
+    [id],
+  );
+  return row?.requestId ?? null;
+}
+
 /** What a runner may take now: a task that waits, or a read whose runner died. */
 const DUE = `(t.created_at >= now() - interval '10 minutes'
               and (t.state = 'queued'

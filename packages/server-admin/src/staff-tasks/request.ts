@@ -21,7 +21,7 @@ import { conflict, refuseDeletion } from './access-log.ts';
 import { contractError, thrownFor } from './errors.ts';
 import { type StaffTaskAnswer, type StaffTaskKind, staffTaskKind } from './kinds.ts';
 import { outsideRequest, startPass } from './start.ts';
-import { type EndedTask, queueTask, type TaskQuestion, taskOf } from './store.ts';
+import { type EndedTask, queueTask, requestOf, type TaskQuestion, taskOf } from './store.ts';
 
 /** The header by which a repeated call names the task it waits for. */
 export const STAFF_TASK_HEADER = 'x-staff-task';
@@ -68,6 +68,17 @@ async function databasesOf(
 
 const isOpen = (task: EndedTask): boolean => task.state === 'queued' || task.state === 'running';
 
+/**
+ * The request a question is of: the caller's own, and for a repeat that of the task it names, since a
+ * caller that gave no id gets a new one with each call. Every other part of the question is the caller's.
+ */
+async function requestAsked({ staffTask, requestId }: AdminContext): Promise<string> {
+  if (staffTask === undefined) return requestId;
+  const asked = UUID.test(staffTask) ? await requestOf(staffTask) : null;
+  if (asked === null) throw contractError('NOT_FOUND');
+  return asked;
+}
+
 /** The task once it ended, or as it is after `STAFF_TASK_WAIT_MS`; null when it is gone. */
 async function ended(id: string, question: TaskQuestion): Promise<EndedTask | null> {
   const from = performance.now();
@@ -95,11 +106,14 @@ export async function runStaffTask<O>(
 ): Promise<O> {
   const kind = staffTaskKind(name);
   if (!kind) throw new TypeError(`runStaffTask: unknown kind ${name}`);
+  const text = kind.perRequest
+    ? { ...(input as object), requestId: await requestAsked(context) }
+    : (input ?? null);
   const question: TaskQuestion = {
     kind: name,
     tenantId: tenantId?.toLowerCase() ?? null,
     staffId: context.staff.staffId,
-    input: JSON.stringify(input ?? null),
+    input: JSON.stringify(text),
   };
   let id = context.staffTask;
   if (id === undefined) {

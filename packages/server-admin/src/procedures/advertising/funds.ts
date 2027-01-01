@@ -1,30 +1,51 @@
 // `advertisingFunds.*` (track TADY, autobuild/SPEC.md Q41.506 and Q41.524): staff read and set our
 // fee on advertising money, per plan (`platform.ads_fees`) and per tenant
 // (`tenant.ads_funding.fee_bp_override`). A plan's fee is written by the admin role in one
-// transaction with its `platform.staff_audit` row. A tenant's is a change of that tenant: it goes
-// through `staffTenantDb` (Q12.119), which logs the access in the tenant's `audit_log` first; the
-// change leaves its own row there with the staff id, and the app writes the `platform.staff_audit`
-// row after it. No charge that exists is touched.
+// transaction with its `platform.staff_audit` row. No charge that exists is touched.
 //
-// `funds.*`: one tenant's money. The rules are the engine's (`advertising/funds/staff.ts` of
-// @erp/server); here are only the ids, the access to the tenant and the names of the refusals.
-import { authDb, type TenantDb } from '@erp/db';
+// A tenant's fee and `funds.*` but `compare` are one tenant's money. No request opens that tenant: the
+// staff tasks of the same names do (T12H, `../../staff-tasks/kinds/advertising-funds.ts`), after the row
+// in the tenant's log; the app writes the `platform.staff_audit` row after them. Stripe may take longer
+// than a request waits (`task_pending`). Here are only the ids, and how a comparison is refused. The
+// comparison names many tenants; it opens each through `staffTenantDb` (Q12.119).
+import { authDb } from '@erp/db';
 import {
-  adjustFunds,
   checkInvoiced,
   compareSpend,
-  FundsError,
-  fundsOverview,
-  fundsRows,
+  type fundsOverview,
+  type fundsRows,
   ledgerSpendOf,
-  setFeeOverride,
-  staffRefund,
 } from '@erp/server';
-import { type StaffTenantAccess, staffProcessRole, staffTenantDb } from '../../tenant-access.ts';
+import { refusing } from '../../staff-tasks/kinds/advertising-funds.ts';
+import { knownTenant } from '../../staff-tasks/kinds/tenant.ts';
+import { runStaffTask } from '../../staff-tasks/request.ts';
+import { staffProcessRole, staffTenantDb } from '../../tenant-access.ts';
 import { type AdminContext, impl } from '../base.ts';
 import { PLAN_KEY } from '../plans.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The errors every procedure of the staff contract can answer. */
+type Errors = Parameters<
+  Parameters<typeof impl.advertisingFunds.funds.get.handler>[0]
+>[0]['errors'];
+
+const invalid = (errors: Errors, path: string, code: string) =>
+  errors.VALIDATION({ data: { issues: [{ path, code }] } });
+
+/**
+ * The id of a tenant that exists, as its task holds it: in the small letters of the database, since a
+ * refund keeps it at Stripe. A repeated call gets the answer of its task, also once the tenant is gone.
+ */
+async function tenantOf(
+  { staffTask }: AdminContext,
+  errors: Errors,
+  tenantId: string,
+): Promise<string> {
+  if (!UUID.test(tenantId)) throw invalid(errors, 'tenantId', 'invalid_id');
+  if (staffTask === undefined) await knownTenant({ tenantId });
+  return tenantId.toLowerCase();
+}
 
 export const feesList = impl.advertisingFunds.fees.list.handler(async () => {
   const rows = await authDb('admin').query<{
@@ -69,37 +90,17 @@ export const feesSetPlan = impl.advertisingFunds.fees.setPlan.handler(
 
 export const feesSetTenant = impl.advertisingFunds.fees.setTenant.handler(
   async ({ input: { tenantId, feeBp }, context, errors }) => {
-    if (!UUID.test(tenantId)) {
-      throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
-    }
-    const [tenant] = await authDb('admin').query(
-      'select 1 from platform.tenants where id = $1::uuid',
-      [tenantId],
-    );
-    if (!tenant) throw errors.NOT_FOUND();
-    const actor = {
-      userId: null,
-      staffId: context.staff.staffId,
-      requestId: context.requestId,
-    };
-    const db = await staffTenantDb(context, tenantId, 'config_write', staffProcessRole());
-    await setFeeOverride(db, actor, feeBp);
+    const id = await tenantOf(context, errors, tenantId);
+    const asked = { tenantId: id, feeBp };
+    await runStaffTask(context, 'advertisingFunds.fees.setTenant', id, asked);
     return { tenantId, feeBp };
   },
 );
 
 // ---- One tenant's money ----
 
-/** The errors every procedure of the staff contract can answer. */
-type Errors = Parameters<
-  Parameters<typeof impl.advertisingFunds.funds.get.handler>[0]
->[0]['errors'];
-
 /** The most lines of one comparison. */
 const MAX_LINES = 500;
-
-const invalid = (errors: Errors, path: string, code: string) =>
-  errors.VALIDATION({ data: { issues: [{ path, code }] } });
 
 /** Refuses ids that are none, each with its path, then those of no tenant. */
 async function checkTenants(
@@ -115,64 +116,51 @@ async function checkTenants(
   if (known.length < ids.length) throw errors.NOT_FOUND();
 }
 
-/**
- * Opens the tenant for this request, which its own log then shows. The id as the database writes it,
- * since a refund keeps it at Stripe.
- */
-async function openTenant(
-  context: AdminContext,
-  errors: Errors,
-  tenantId: string,
-  access: StaffTenantAccess,
-): Promise<TenantDb> {
-  await checkTenants(errors, [{ id: tenantId, path: 'tenantId' }]);
-  return staffTenantDb(context, tenantId.toLowerCase(), access, staffProcessRole());
-}
-
-/** Answers what the engine refuses; `at`: where in the input the member it names stands. */
-async function refusing<T>(errors: Errors, work: () => Promise<T>, at = ''): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (!(error instanceof FundsError)) throw error;
-    const { code, path } = error;
-    if (code === 'bad_input' && path) throw invalid(errors, `${at}${path}`, 'invalid_value');
-    if (code === 'below_zero' || code === 'spend_open') {
-      throw errors.CONFLICT({ data: { reason: code } });
-    }
-    throw error;
-  }
-}
-
-const actorOf = ({ staff, requestId }: AdminContext) => ({
-  userId: null,
-  staffId: staff.staffId,
-  requestId,
-});
-
 export const fundsGet = impl.advertisingFunds.funds.get.handler(
-  async ({ input: { tenantId }, context, errors }) =>
-    fundsOverview(await openTenant(context, errors, tenantId, 'config_read')),
+  async ({ input, context, errors }) => {
+    const tenantId = await tenantOf(context, errors, input.tenantId);
+    return runStaffTask<Awaited<ReturnType<typeof fundsOverview>>>(
+      context,
+      'advertisingFunds.funds.get',
+      tenantId,
+      {
+        tenantId,
+      },
+    );
+  },
 );
 
 export const fundsList = impl.advertisingFunds.funds.list.handler(
-  async ({ input: { tenantId, ...page }, context, errors }) => {
-    const db = await openTenant(context, errors, tenantId, 'config_read');
-    return refusing(errors, () => fundsRows(db, page));
+  async ({ input, context, errors }) => {
+    const tenantId = await tenantOf(context, errors, input.tenantId);
+    return runStaffTask<Awaited<ReturnType<typeof fundsRows>>>(
+      context,
+      'advertisingFunds.funds.list',
+      tenantId,
+      { ...input, tenantId },
+    );
   },
 );
 
 export const fundsAdjust = impl.advertisingFunds.funds.adjust.handler(
-  async ({ input: { tenantId, ...correction }, context, errors }) => {
-    const db = await openTenant(context, errors, tenantId, 'config_write');
-    return refusing(errors, () => adjustFunds(db, actorOf(context), correction));
+  async ({ input, context, errors }) => {
+    const tenantId = await tenantOf(context, errors, input.tenantId);
+    return runStaffTask<{ leftMinor: number }>(context, 'advertisingFunds.funds.adjust', tenantId, {
+      ...input,
+      tenantId,
+    });
   },
 );
 
 export const fundsRefund = impl.advertisingFunds.funds.refund.handler(
-  async ({ input: { tenantId }, context, errors }) => {
-    const db = await openTenant(context, errors, tenantId, 'config_write');
-    return refusing(errors, () => staffRefund(db, actorOf(context)));
+  async ({ input, context, errors }) => {
+    const tenantId = await tenantOf(context, errors, input.tenantId);
+    return runStaffTask<{ refundMinor: number }>(
+      context,
+      'advertisingFunds.funds.refund',
+      tenantId,
+      { tenantId },
+    );
   },
 );
 
@@ -180,7 +168,7 @@ export const fundsCompare = impl.advertisingFunds.funds.compare.handler(
   async ({ input: { lines }, context, errors }) => {
     if (lines.length > MAX_LINES) throw invalid(errors, 'lines', 'too_many');
     for (const [i, line] of lines.entries()) {
-      await refusing(errors, async () => checkInvoiced(line), `lines.${i}.`);
+      await refusing(async () => checkInvoiced(line), `lines.${i}.`);
     }
     await checkTenants(
       errors,

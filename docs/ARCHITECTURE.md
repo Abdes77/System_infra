@@ -4287,9 +4287,10 @@ written before the link is made (`logLink` of `procedures/lifecycle.ts`, by a st
 link without it. The retained file of a deleted tenant is linked without a row: its log is gone.
 
 Track T12H takes the staff API's reach into tenant databases away. The runner of the staff tasks writes
-the same row, one per task (T12HS07b, T12HS08a, T12HS08b): for `job_retry`, `job_discard`, `storage_read`,
-`totals_read`, `totals_write`, `tests_read`, `tests_write`, `payments_read`, `payments_write` and the two
-links no request opens the tenant any more.
+the same row, one per task (T12HS07b, T12HS08a, T12HS08b, T12HS08c): for `job_retry`, `job_discard`,
+`storage_read`, `totals_read`, `totals_write`, `tests_read`, `tests_write`, `payments_read`,
+`payments_write`, the two links and the advertising money of one tenant (`advertisingFunds.fees.setTenant`,
+`funds.get`, `list`, `adjust`, `refund`) no request opens the tenant any more. `funds.compare` still does.
 
 **Background work opens a tenant by the reach of its database** (track T12H; `packages/db/src/reach.ts`).
 The fleet, rollout and lifecycle ticks, the staff jobs of the worker and of the cron route, and a
@@ -4354,7 +4355,9 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   (`audit`). `CONFLICT` with `deletion_running`, `background_off` (no host reaches the database:
   `backgroundRuns`), `task_pending` (`fields`: the task), `task_expired`, `task_interrupted`. The same
   call with the header `x-staff-task` answers from that task only, for the same staff member and input.
-  Equal requests of one staff member join one open task.
+  Equal requests of one staff member join one open task, unless the kind is `perRequest`: then the input of
+  the row also holds the id of the request, so that only the same request sent again joins, and a call with
+  the header is compared under the request id of the task it names.
 - **The runner** (`runner.ts`) claims by a lease of 60 seconds and only what this host reaches. Before the
   work: the row against its audit row (staff member, kind, tenant, hash of the input), the tenant of the
   input, the staff member's permission now, no running deletion, the tenant's log row
@@ -4394,6 +4397,16 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   may take 12 seconds, so `task_pending` is a normal answer. The process that runs the task needs
   `STRIPE_CONNECT_SECRET_KEY`; without it the answer is `provider_unasked` with `payments_not_configured`.
   After `task_interrupted` staff ask again: a refund that is no longer `asked` answers `settled`.
+- **The advertising money of a tenant** (T12HS08c): `advertisingFunds.fees.setTenant` and `funds.get`, `list`,
+  `adjust`, `refund`. `adjust` books under the id of its request (`adjust:<request id>`), so it is the one
+  kind that is `perRequest`: two presses are two bookings, one press sent again is one, also after a lost
+  answer or `task_interrupted`. A `refund` asked for again goes on with the rows of the one before, so no
+  invoice is credited twice; it begins nothing new in the last 2.5 of its 15 seconds, and a tenant with
+  many invoices gets a part paid back by each call. The page takes `task_interrupted` and `task_pending` for
+  "may have been done" and keeps its fields and its id. The process that runs the task asks Stripe with
+  `STRIPE_SECRET_KEY`; hosted without it a refund is a 500 with nothing taken off the ledger, and a
+  correction is booked and leaves the invoice it replaced to the job. `startFundsPort` must have run there
+  (`createAdminApp` and `registerStaffJobs` call it), so that an alarm reaches a person.
 - **A tenant's words** may stand in the input and the result of a task until they are cleared, and in no
   error: issues name places, and a share that is no version's is sent as `#<n>` and named again in the
   answer. `packages/server-admin/test/staff-tasks/words.test.ts` plants a word and reads every table of
@@ -10132,7 +10145,7 @@ With many invoices it takes several calls: each begins nothing new after 14 seco
 
 **Staff are told once of one invoice and one cause.** `ads_funding.alarms` (migration 4109, `packages/server/src/advertising/funds/alarmed.ts`) keeps the alarms `invoice_mismatch` and `paid_without_money` that stand, as `<code>:<invoice>`, written in the transaction of the sync. A sync that finds the invoice right takes the entry away, so the same fault can be told of again.
 
-**How an alarm of the money reaches a person.** `startFundsPort` runs in the client app, the staff app and the worker and registers `tellStaff` (`funds/tell-staff.ts`) as the listener, unless one listens already. It writes the ids to the log, counts the code for the tenant in `platform.ads_alarms` under the platform `stripe` (`ads_alarm_note`, migration 4173; an invoice that leads to no tenant under the nil id), and sends an error report, at most one in ten minutes for a tenant and a code. The fleet rules `ads_funds_alarm` and `ads_funds_stranger` (`packages/server-admin/src/fleet/funds-rules.ts`) make one critical alert and one mail of the counts of today and yesterday. What stands in `ads_funding.alarms` is answered by `funds.get` (`alarms`) and shown on `/money/<tenant id>`. A process that dies between the commit and the alarm loses the alert; of an invoice the entry on the page stays.
+**How an alarm of the money reaches a person.** `startFundsPort` runs in the client app, the staff app, the worker and the staff worker and registers `tellStaff` (`funds/tell-staff.ts`) as the listener, unless one listens already. It writes the ids to the log, counts the code for the tenant in `platform.ads_alarms` under the platform `stripe` (`ads_alarm_note`, migration 4173; an invoice that leads to no tenant under the nil id), and sends an error report, at most one in ten minutes for a tenant and a code. The fleet rules `ads_funds_alarm` and `ads_funds_stranger` (`packages/server-admin/src/fleet/funds-rules.ts`) make one critical alert and one mail of the counts of today and yesterday. What stands in `ads_funding.alarms` is answered by `funds.get` (`alarms`) and shown on `/money/<tenant id>`. A process that dies between the commit and the alarm loses the alert; of an invoice the entry on the page stays.
 
 ## Tenant limits (track T06C)
 
@@ -17341,7 +17354,9 @@ TADM:
 staff app and the worker. `share.ts` is the only caller: the renewal asks `view` (`claimedMinor`, `openMinor`), every
 refund and the deletion ask `settle` first. `view` and `settle` lock nothing but `finder_shares` and finder tables
 after it. Without a port, a `shared` row or the key `finder.core` keeps refunds back (`open`), so a process that forgot
-to register pays nothing back for work already done. An answer that stays `open` raises `share_open` 2 days after the
+to register pays nothing back for work already done. No product code registers one yet: the track that does must do it
+in every process that runs staff tasks too (the staff app, its cron route and the staff worker), else
+`advertisingFunds.funds.refund` answers `spend_open` there. An answer that stays `open` raises `share_open` 2 days after the
 stop and is taken as settled after 35. `paidDays(tx, month)` (`coverage.ts`) answers how many days of a month the money
 covers, from `paid_at` of the `first` and `renewal` charges of the present order; after a stop it is 0.
 
@@ -17352,7 +17367,7 @@ and fee, totals, unfinished charges, waiting and failed refunds, ledger, correct
 `apps/admin/src/routes/money/`: `page.tsx`, `tenant.tsx`, `fees.tsx`, `compare.tsx`, `actions.tsx`, `queries.ts`.
 `advertising.read` shows them (`support` and `owner`), `advertising.money` acts (`owner`). The procedures are
 `advertisingFunds.fees.list`, `setPlan`, `setTenant` and `advertisingFunds.funds.get`, `list`, `adjust`, `refund`,
-`compare`.
+`compare`. All but `fees.list`, `fees.setPlan` and `compare` are staff tasks (T12H, "Staff tasks").
 
 ### Where this differs from the design, and what is not built
 

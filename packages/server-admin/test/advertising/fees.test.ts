@@ -8,6 +8,9 @@ import { feeOfTenant } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { issuesOf, removeTestRows, sql, testKey } from '../plans/support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const staff = staffApp();
 let owner: StaffTestSession;

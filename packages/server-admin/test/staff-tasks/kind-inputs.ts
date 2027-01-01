@@ -22,6 +22,7 @@ import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { exportKeyOf } from '../../src/lifecycle/export.ts';
 import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
 import { opsStore, retainedKey } from '../../src/lifecycle/ops-store.ts';
+import { book, fund } from '../advertising/support.ts';
 import { testInput } from '../experiments/stories/input.ts';
 
 export interface KindInput {
@@ -171,17 +172,17 @@ export async function retainedFile(tenantId: string): Promise<{ archiveId: strin
   return { archiveId };
 }
 
-/** A refund of the tenant that was asked for, of a payment without a session; the tenant is closed. */
-async function askedRefund(tenantId: string): Promise<{ tenantId: string; refundId: string }> {
-  const made = tenantRows.payment_refunds?.(tenantId);
-  const payment = made?.parents?.[0];
-  if (!made || !payment) throw new Error('no rows of a refund');
+/** Writes these rows of the tenant as the owner of its tables. */
+async function plant(
+  tenantId: string,
+  rows: readonly { table: string; row: Record<string, unknown> }[],
+): Promise<void> {
   const database = await databaseOf(tenantId);
   const target: DbTarget = database === 'main' ? 'tenant' : `tenant:${database}`;
   await withConn('migrator', target, async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    for (const { table, row } of [payment, { table: 'payment_refunds', row: made.row }]) {
+    for (const { table, row } of rows) {
       const columns = Object.keys(row).join(', ');
       await c.query(
         `insert into tenant.${table} (${columns})
@@ -191,6 +192,14 @@ async function askedRefund(tenantId: string): Promise<{ tenantId: string; refund
     }
     await c.query('commit');
   });
+}
+
+/** A refund of the tenant that was asked for, of a payment without a session; the tenant is closed. */
+async function askedRefund(tenantId: string): Promise<{ tenantId: string; refundId: string }> {
+  const made = tenantRows.payment_refunds?.(tenantId);
+  const payment = made?.parents?.[0];
+  if (!made || !payment) throw new Error('no rows of a refund');
+  await plant(tenantId, [payment, { table: 'payment_refunds', row: made.row }]);
   await platform(
     `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
     [tenantId],
@@ -198,11 +207,52 @@ async function askedRefund(tenantId: string): Promise<{ tenantId: string; refund
   return { tenantId, refundId: String(made.row.id) };
 }
 
+/**
+ * Advertising money of the tenant: 10.00 that staff put in, which no refund pays back, a charge and a
+ * refund that are over. Its collection ended long ago, so Stripe is asked for nothing.
+ */
+async function money(tenantId: string): Promise<{ tenantId: string }> {
+  const db = getTenantDb(tenantId);
+  await fund(db, { currency: 'EUR', stoppedAt: new Date('2026-01-01T00:00:00Z') });
+  await book(db, `adjust:${newId()}`, 1_000);
+  const charge = tenantRows.ads_charges?.(tenantId).row;
+  const refund = tenantRows.ads_refunds?.(tenantId).row;
+  if (!charge || !refund) throw new Error('no rows of advertising money');
+  // A tenant has one charge of each name.
+  const name = {
+    purpose: 'raise',
+    period: `2030-01#${Number.parseInt(newId().slice(-8), 16) + 1}`,
+  };
+  const over = { ...charge, ...name, currency: 'EUR', state: 'void' };
+  await plant(tenantId, [
+    { table: 'ads_charges', row: over },
+    { table: 'ads_refunds', row: { ...refund, charge_id: charge.id, currency: 'EUR' } },
+  ]);
+  return { tenantId };
+}
+
+const moneyRead = { access: 'config_read', input: money } as const;
+const moneyMove = { access: 'config_write' } as const;
 const tests = { access: 'tests_read', names: 'testId', input: running } as const;
 const testMove = { access: 'tests_write', names: 'testId' } as const;
 const totalsMove = { access: 'totals_write', names: 'rollupId' } as const;
 
 export const KIND_INPUTS: Readonly<Record<string, KindInput>> = {
+  'advertisingFunds.fees.setTenant': {
+    ...moneyMove,
+    input: async (tenantId) => ({ ...(await money(tenantId)), feeBp: 1_200 }),
+  },
+  'advertisingFunds.funds.get': moneyRead,
+  'advertisingFunds.funds.list': moneyRead,
+  'advertisingFunds.funds.adjust': {
+    ...moneyMove,
+    input: async (tenantId) => ({
+      ...(await money(tenantId)),
+      mediaMinor: 500,
+      reason: 'a staff task',
+    }),
+  },
+  'advertisingFunds.funds.refund': { ...moneyMove, input: money },
   'jobs.retry': { access: 'job_retry', input: failure },
   'jobs.discard': { access: 'job_discard', input: failure },
   'recordStorage.tenant': { access: 'storage_read', input: async (tenantId) => ({ tenantId }) },

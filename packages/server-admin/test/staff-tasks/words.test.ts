@@ -1,13 +1,16 @@
-// A tenant's words in the staff tasks (T12HS08a). The input and the result of a task are rows of the
+// A tenant's words in the staff tasks (T12HS08a), and the reason of a correction of its money (T12HS08c). The input and the result of a task are rows of the
 // platform, and what `experiments.*`, `recordStorage.tenant` and `totalsRollups.*` ask and answer holds
 // a tenant's words: the name, subject, key and versions of a test, the key of a record type. One word is
 // planted in all of them. Until the tasks are cleared it stands in their rows and nowhere else of the
 // platform; never in an error, an audit row, a line or a report; and after the clearing in no table.
+
+import { getTenantDb } from '@erp/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { staffTaskKinds } from '../../src/staff-tasks/index.ts';
 import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
+import { fund } from '../advertising/support.ts';
 import { goal, testInput } from '../experiments/stories/input.ts';
 import { KIND_INPUTS, publishedType } from './kind-inputs.ts';
 import { type Answer, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
@@ -195,6 +198,51 @@ describe('a tenant’s words in the staff tasks', () => {
       expect(await tablesWithTheWord()).toEqual([]);
       expect(said()).toContain('staff task: experiments.create failed');
       expect(said()).not.toContain(WORD);
+    },
+    CASE_MS,
+  );
+});
+
+describe('the reason of a correction of advertising money', () => {
+  it(
+    'stands in no table of the platform once its task ended, and in the answered ledger until the clearing',
+    async () => {
+      t.world.prepare();
+      await fund(getTenantDb(tenantId), { currency: 'EUR' });
+      t.be(true);
+      const correct = (mediaMinor: number) =>
+        ask('advertisingFunds.funds.adjust', {
+          tenantId,
+          mediaMinor,
+          reason: `We were wrong, ${WORD}`,
+        });
+      // While the task is open its input holds it.
+      let looked: unknown[] = [];
+      setStaffTenantAccessForTests({
+        write: async () => {
+          looked = [await tablesWithTheWord(), await tasksWith('input')];
+        },
+      });
+      try {
+        expect(await correct(700)).toMatchObject({ status: 200, data: { leftMinor: 700 } });
+      } finally {
+        setStaffTenantAccessForTests(null);
+      }
+      expect(looked).toEqual([[TASKS], ['advertisingFunds.funds.adjust']]);
+      expect(await tablesWithTheWord()).toEqual([]);
+      // One that is refused leaves it nowhere either.
+      expect(await correct(-701)).toMatchObject({ status: 409 });
+      expect(await tablesWithTheWord()).toEqual([]);
+
+      const list = await ask('advertisingFunds.funds.list', { tenantId });
+      expect(JSON.stringify(list.data)).toContain(WORD);
+      expect(await tablesWithTheWord()).toEqual([TASKS]);
+      expect(await tasksWith('result')).toEqual(['advertisingFunds.funds.list']);
+      await minutesLater();
+      expect(await t.taskIds()).toHaveLength(3);
+      expect(await tablesWithTheWord()).toEqual([]);
+      expect(said()).not.toContain(WORD);
+      expect(reported).toEqual([]);
     },
     CASE_MS,
   );

@@ -83,7 +83,7 @@ export interface StateRow {
   text: string;
 }
 
-/** Every row of the tenant in every tenant table: `<table>|<key>` to `xmin`, hash and text. */
+/** Every row of the tenant in every tenant table, by its key: `<table>|<key>` to `xmin`, hash and text. */
 export async function tenantState(tenantId: string): Promise<Map<string, StateRow>> {
   const out = new Map<string, StateRow>();
   await onTenant(tenantId, async (q) => {
@@ -91,7 +91,7 @@ export async function tenantState(tenantId: string): Promise<Map<string, StateRo
       const rows = await q(
         `select json_build_array(${t.key})::text as k, t.xmin::text as x, md5(t::text) as h,
                 t::text as t
-           from tenant.${ident(t.name)} t where t.tenant_id = $1::uuid`,
+           from tenant.${ident(t.name)} t where t.tenant_id = $1::uuid order by 1`,
         [tenantId],
       );
       for (const r of rows) {

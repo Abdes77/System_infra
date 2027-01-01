@@ -665,6 +665,55 @@ describe('money of a workspace: actions', () => {
     expect([...booked.values()]).toEqual([500, 500]);
   });
 
+  // The work is a staff task (T12HS08c): it was begun and broke off, or is still going on.
+  it.each(['task_interrupted', 'task_pending'])(
+    'says after %s that it may have been done, keeps the fields and sends the same id',
+    async (reason) => {
+      fake.adjust.mockRejectedValueOnce({ code: 'CONFLICT', data: { reason, fields: ['t1'] } });
+      await render();
+      await correct('5');
+      await click(confirm());
+      expect(one('[role="dialog"] [role="alert"]').textContent).toContain(
+        'No clear answer came back',
+      );
+      expect(dialog()?.textContent).toContain('booked only once');
+      for (const field of ['direction', 'amount', 'reason']) {
+        expect(one<HTMLInputElement>(`#money-${field}`).disabled, field).toBe(true);
+      }
+      await settle();
+      expect(fake.adjust).toHaveBeenCalledTimes(1);
+      await click(confirm());
+      expect(fake.adjust).toHaveBeenCalledTimes(2);
+      expect(fake.adjust.mock.calls[1]).toEqual(fake.adjust.mock.calls[0]);
+      expect(idOf(fake.adjust, 0)).toMatch(/^[0-9a-f-]{36}$/);
+      expect(dialog()).toBeNull();
+
+      // A payment back says so too, and keeps its id.
+      fake.refund.mockRejectedValue({ code: 'CONFLICT', data: { reason } });
+      await click(button('Pay back what is left'));
+      await click(confirm());
+      await click(confirm());
+      expect(dialog()?.textContent).toContain('No clear answer came back');
+      expect(idOf(fake.refund, 1)).toBe(idOf(fake.refund, 0));
+    },
+  );
+
+  it.each(['background_off', 'task_expired', 'deletion_running', 'deletion_begun'])(
+    'says after %s that it was refused, and leaves the fields free',
+    async (reason) => {
+      fake.adjust.mockRejectedValueOnce({ code: 'CONFLICT', data: { reason } });
+      await render();
+      await correct('5');
+      await click(confirm());
+      expect(one('[role="dialog"] [role="alert"]').textContent).not.toContain('No clear answer');
+      for (const field of ['direction', 'amount', 'reason']) {
+        expect(one<HTMLInputElement>(`#money-${field}`).disabled, field).toBe(false);
+      }
+      await click(button('Cancel', dialog() as HTMLElement));
+      expect(host.querySelector('[data-slot="money-unknown"]')).toBeNull();
+    },
+  );
+
   it('a refusal after a lost answer keeps the fields and the warning', async () => {
     fake.adjust
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
