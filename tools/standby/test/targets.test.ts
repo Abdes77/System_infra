@@ -197,11 +197,17 @@ const queueLine = (name: string) =>
 const NONE = 'look at Operations in the staff app: each worker seen less than 30 seconds ago';
 
 describe('the committed targets', () => {
-  it('pass checkTargets and are client, admin and the two job workers, in that order', () => {
+  it('pass checkTargets and are client, admin, the two job workers and client-na, in that order', () => {
     const targets = readTargets();
     expect(checkTargets(targets)).toBe(targets);
-    expect(targets.map((t: { name: string }) => t.name)).toEqual(['client', 'admin', ...WORKERS]);
-    for (const t of targets) {
+    expect(targets.map((t: { name: string }) => t.name)).toEqual([
+      'client',
+      'admin',
+      ...WORKERS,
+      // It has its own cases in regions.test.ts.
+      'client-na',
+    ]);
+    for (const t of targets.slice(0, 4)) {
       expect(t.region).toBe('eu');
     }
     for (const t of targets.slice(0, 2)) {
@@ -210,7 +216,7 @@ describe('the committed targets', () => {
         FILES,
       ]);
     }
-    for (const t of targets.slice(2)) {
+    for (const t of targets.slice(2, 4)) {
       expect(t.optionalVariables).toEqual([FILES]);
       expect(t).toMatchObject({ driver: 'manual', optional: true });
       expect(t.healthUrl).toBeUndefined();
@@ -407,6 +413,7 @@ describe('values that may be missing', () => {
         driver: 'vercel',
         project: `VERCEL_${prefix}_PROJECT_ID`,
         projectId: `prj_${name}`,
+        region: 'eu',
         healthUrl: `https://${host}.example.test/api/health`,
         variables: Object.fromEntries(DB.map((v) => [v, newUrl(role ?? '', v.toLowerCase())])),
         cleared: name === 'client' ? COPIES : [],

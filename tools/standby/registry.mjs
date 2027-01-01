@@ -2,7 +2,8 @@
 // the configuration of `loadStandbyConfig` with the standbys of the registry databases beside the
 // environment's. A registry database is a row of `platform.databases`, its standby a row of
 // `platform.database_standbys`, and the four URLs of its pair are sealed credentials opened with
-// DATABASE_SECRET_KEYS: the registry's `migrator` and `replicator` reach the primary, the standby's
+// DATABASE_SECRET_KEYS (that of `dispatch`, which goes along at a switch, with
+// DATABASE_DISPATCH_SECRET_KEYS): the registry's `migrator` and `replicator` reach the primary, the standby's
 // `migrator` and `replicator` the standby. A database the environment names belongs to the
 // environment, as in `databaseUrl` of @erp/db: a registry standby of its id is never a pair.
 //
@@ -16,11 +17,8 @@
 //
 // No message holds a URL, a password, a key or a sealed value. An opened URL is unknown to the
 // cleaner of the environment, so whoever loads this configuration prints through its `clean`.
-//
-// `CONTROL_PLANE_REGION` and `servingRegion` are the one answer of today; track TS7B replaces both by
-// its table of regions.
-import { DbEnvError } from '../../packages/db/src/env.ts';
-import { loadSecretKeys } from '../../packages/db/src/seal.ts';
+import { CONTROL_PLANE_REGION, servingRegion } from '../../packages/db/src/regions.ts';
+import { loadRoleKeys, loadSecretKeys } from '../../packages/db/src/seal.ts';
 import {
   listStandbyRows,
   openCredentials,
@@ -34,11 +32,7 @@ import { direct, loadStandbyConfig, pairNameOf, primariesOf, samePlaces } from '
 import { closeDb, connectDb, withDeadline } from './connect.mjs';
 import { cleanError, StandbyConfigError, StandbyError, standbySecrets } from './secrets.mjs';
 
-/** The region of the platform database and of every database the environment names. */
-export const CONTROL_PLANE_REGION = 'eu';
-
-/** The region whose programs serve a database of `region`: Canada is served by North America. */
-export const servingRegion = (region) => (region === 'ca' ? 'na' : region);
+export { CONTROL_PLANE_REGION, servingRegion };
 
 /** How long a side of the platform database may take to answer, and each later read of it. */
 export const SIDE_TIMEOUT_MS = 5_000;
@@ -58,35 +52,25 @@ const databaseIdOf = (pairName) => pairName.replaceAll('-', '_');
 /**
  * @typedef {'use' | 'rebuild'} Purpose `rebuild` also loads the pairs whose standby is `switched`
  * @typedef {{ region?: string, disaster?: boolean, purpose?: Purpose, logins?: boolean }} Selection
- *   `logins` also opens the standby's `client` and `admin`, for `checkStandbyLogins`
+ *   `logins` also opens the standby's `client` and `admin`, for `checkStandbyLogins`, and looks whether
+ *   the credentials of `dispatch` open
  * @typedef {{ role: string, url?: string, problem?: string }} StandbyLogin
- * @typedef {{ name: string, databaseId: string, registered: boolean, state: string | null,
+ * @typedef {{ name: string, databaseId: string, registered: boolean, region: string, state: string | null,
  *   primaryUrl: string, standbyUrl: string, replicatorUrl: string, sourceUrl?: string,
  *   logins?: StandbyLogin[] }} RegistryPair
  * @typedef {{ silent: string } | { role: string, pair: string | null, changedAt: Date | null }} SideState
  */
 
-// ---------- secrets ----------
+// ---------- the key rings ----------
 
-/** Every text of DATABASE_SECRET_KEYS that must not be printed, also of a malformed list. */
-function keySecrets(env) {
-  const raw = (env.DATABASE_SECRET_KEYS ?? '').trim();
-  if (raw === '') return [];
-  const out = [raw];
-  for (const entry of raw.split(',').map((e) => e.trim())) {
-    out.push(entry, entry.slice(entry.indexOf(':') + 1));
-  }
-  try {
-    out.push(...loadSecretKeys(env).map((k) => k.key.toString('hex')));
-  } catch (e) {
-    // Refused where a credential must be opened, not here: without one no key is needed.
-    if (!(e instanceof DbEnvError)) throw e;
-  }
-  // A cut or misplaced value of a few letters is no key and would blank out ordinary words.
-  return out.filter((text) => text.length >= 8);
-}
-
-const environmentSecrets = (env) => [...standbySecrets(env), ...keySecrets(env)];
+/**
+ * The key rings of `env`: that of `dispatch` is read, and refused when it is malformed or shares a key
+ * with the other, only where such a credential is opened, so that it stops nothing else.
+ */
+export const ringsOf = (env) => ({
+  keys: loadSecretKeys(env),
+  dispatchKeys: () => loadRoleKeys('dispatch', env),
+});
 
 // ---------- which side of the platform database is read ----------
 
@@ -256,6 +240,23 @@ async function openLogins(id, open, remember) {
   return out;
 }
 
+/**
+ * The credentials of `dispatch` of `id` that could not go along at a switch, each `{ role, problem }`: a
+ * planned one is refused for it before anything is changed, because afterwards no jobs would run there.
+ */
+async function queueProblems(id, open, remember) {
+  const out = [];
+  for (const table of ['database_credentials', 'standby_credentials']) {
+    try {
+      for (const url of (await open(id, table, ['dispatch'])).values()) remember(url);
+    } catch (e) {
+      if (!(e instanceof StandbyRegistryError)) throw e;
+      out.push({ role: 'dispatch', problem: e.message });
+    }
+  }
+  return out;
+}
+
 /** The pair name of a registry id; an id that does not come back from its name would mix up two. */
 function registryNameOf(id) {
   const name = pairNameOf(id, `the registry row "${id}"`);
@@ -286,7 +287,7 @@ export async function registryConfigOf(
 ) {
   const { pairs: configured, ...base } = loadStandbyConfig(env);
   const { primaries } = primariesOf(env);
-  const secrets = environmentSecrets(env);
+  const secrets = standbySecrets(env);
   const stateOf = new Map(standbys.map((s) => [s.id, s.state]));
   const loads = (state) => state !== 'switched' || purpose === 'rebuild';
 
@@ -294,7 +295,8 @@ export async function registryConfigOf(
   const named = new Set([...primaries.keys()].filter((n) => n !== 'platform').map(databaseIdOf));
   const environment = configured.map((pair) => {
     const databaseId = databaseIdOf(pair.name);
-    return { ...pair, databaseId, registered: false, state: stateOf.get(databaseId) ?? null };
+    const state = stateOf.get(databaseId) ?? null;
+    return { ...pair, databaseId, registered: false, region: CONTROL_PLANE_REGION, state };
   });
   const inRegion = (r) => region === undefined || region === r;
   const here = inRegion(CONTROL_PLANE_REGION) ? environment : [];
@@ -315,15 +317,21 @@ export async function registryConfigOf(
   /** @type {Map<string, string>} */
   const lost = new Map();
   const registered = [];
-  for (const { id } of served) {
+  for (const d of served) {
+    const { id } = d;
     if (!isPair(id)) continue;
     const state = stateOf.get(id);
     const remember = (url) => secrets.push(...secretsOf(url));
     try {
       const name = registryNameOf(id);
-      const pair = { name, databaseId: id, registered: true, state };
+      const pair = { name, databaseId: id, registered: true, region: regionOf(d), state };
       Object.assign(pair, await openPair(id, open, remember));
-      if (logins) Object.assign(pair, { logins: await openLogins(id, open, remember) });
+      if (logins) {
+        const proven = await openLogins(id, open, remember);
+        // A disaster goes on without it (`withoutDispatch` of `swapStandbyCredentials`).
+        const queue = disaster ? [] : await queueProblems(id, open, remember);
+        Object.assign(pair, { logins: [...proven, ...queue] });
+      }
       registered.push(pair);
     } catch (e) {
       if (!(e instanceof StandbyConfigError || e instanceof StandbyRegistryError)) throw e;
@@ -429,7 +437,7 @@ export async function loadRegistryConfig(
  * @param {(rows: Parameters<typeof registryConfigOf>[1]) => Promise<T>} make
  */
 async function readRegistry(env, { disaster, connect, log }, make) {
-  const clean = cleaner(environmentSecrets(env));
+  const clean = cleaner(standbySecrets(env));
   let sql;
   // The closed connection ends the transaction with an error of its own; this one says why.
   let late;
@@ -461,7 +469,7 @@ async function readRegistry(env, { disaster, connect, log }, make) {
       begun();
       const rows = await read(() => readRows(tx));
       const open = (id, table, roles = PAIR_ROLES) =>
-        read(() => openCredentials(tx, id, () => loadSecretKeys(env), table, roles));
+        read(() => openCredentials(tx, id, () => ringsOf(env), table, roles));
       done(await make({ ...rows, open }));
     });
     // `transaction` settles first only when it failed: `loaded` is resolved before its end.
@@ -598,10 +606,7 @@ export async function loadRetirement(
         if (!urls.has(role)) throw refuse(`${what} is missing`);
         direct(urls.get(role), what);
       }
-      const secrets = [
-        ...environmentSecrets(env),
-        ...[...urls.values()].flatMap((u) => secretsOf(u)),
-      ];
+      const secrets = [...standbySecrets(env), ...[...urls.values()].flatMap((u) => secretsOf(u))];
       return {
         name,
         databaseId: id,

@@ -59,7 +59,9 @@
 // database that does not load, fails it or has no standby is left out and named with its reason in the
 // plan, the state file (`lost`) and the report; only the platform's pair is fatal. `--confirm` names the
 // pairs that are switched. A planned switch refuses any of these. Only the targets of the region are
-// used; without one `hosting` and `health` are skipped and `after` runs all the same. The after-commands
+// used, and with the platform's pair in the run the projects of other regions, which hold its address;
+// without one `hosting` and `health` are skipped and `after` runs all the same, `jobs:rebuild` for every
+// region whose databases moved. The after-commands
 // get the lost databases in STANDBY_LOST_DATABASES and leave their tenants out.
 // With no target (the default of `runSwitch`) the three are recorded `skipped`. Every value a target
 // needs (its SWITCH_ variables, APP_DOMAIN, the Vercel secrets and region) is checked before stage 1,
@@ -2023,6 +2025,8 @@ async function execute({
               run: hosting.run,
               log: ctx.log,
               waits: ctx.waits,
+              // The regions whose tenants are in a database this run switched.
+              ...(state.registry ? { regions: [...new Set(pairs.map((p) => p.region))] } : {}),
             });
           } else {
             result = await healthStage(hosting.targets, {

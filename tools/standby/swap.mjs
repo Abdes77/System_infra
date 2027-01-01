@@ -16,7 +16,6 @@
 // (`cleanupDecision` of switch.mjs) asks it too.
 import { DbEnvError } from '../../packages/db/src/env.ts';
 import { forgetCredential } from '../../packages/db/src/registry.ts';
-import { loadSecretKeys } from '../../packages/db/src/seal.ts';
 import {
   markStandbySwitched,
   swapStandbyCredentials,
@@ -26,7 +25,7 @@ import { cleaner, parseDatabases } from '../backup/run.mjs';
 import { inParallel } from '../db/lib.mjs';
 import { closeDb, LOOK_AT_ONCE, withDeadline } from './connect.mjs';
 import { openApplicationRoles } from './fence.mjs';
-import { askSides, readSideState } from './registry.mjs';
+import { askSides, readSideState, ringsOf } from './registry.mjs';
 import { checkStandbyLogins } from './roles.mjs';
 import { cleanError, StandbyError } from './secrets.mjs';
 import { assertSameDatabase } from './sync.mjs';
@@ -228,8 +227,8 @@ async function swapRegistered(pair, platform, ctx) {
     const result = await swapStandbyCredentials(
       platform,
       id,
-      () => loadSecretKeys(env),
-      async ({ registry, standby }, tx) => {
+      () => ringsOf(env),
+      async ({ registry, standby, unopened }, tx) => {
         const urls = [...registry.values(), ...standby.values()];
         const known = cleaner(urls.flatMap((url) => secretsOf(url)));
         clean = (text) => ctx.clean(known(text));
@@ -247,7 +246,7 @@ async function swapRegistered(pair, platform, ctx) {
             missing = missingOf(standby, registry);
             return 'unchanged';
           }
-          missing = missingOf(registry, standby);
+          missing = [...new Set([...missingOf(registry, standby), ...unopened])];
           await withDeadline(PROVE_MS, `the proof of the credentials of "${pair.name}"`, () =>
             prove(pair, opened, standby, using),
           );
@@ -258,8 +257,9 @@ async function swapRegistered(pair, platform, ctx) {
           await Promise.all([closeDb(opened.sql), closeDb(left.sql)]);
         }
       },
+      { withoutDispatch: ctx.mode === 'disaster' },
     );
-    for (const role of ['client', 'admin', 'migrator']) {
+    for (const role of ['client', 'admin', 'migrator', 'dispatch']) {
       try {
         forgetCredential(id, role, env);
       } catch (e) {

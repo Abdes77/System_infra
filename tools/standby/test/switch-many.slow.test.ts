@@ -95,6 +95,8 @@ const target = {
   healthUrl: 'http://127.0.0.1:1/api/health',
   variables: ['PLATFORM_DATABASE_URL', 'TENANT_DATABASE_URL'],
 };
+/** The admin's: `jobs:rebuild --staff`, one of the after-commands, writes on its new databases. */
+const adminTarget = { ...target, name: 'admin' };
 const shell = (from: Side, to: Side): Env => ({
   PATH: process.env.PATH,
   HOME: process.env.HOME,
@@ -103,6 +105,8 @@ const shell = (from: Side, to: Side): Env => ({
   ...standbyVars(from, to),
   SWITCH_CLIENT_PLATFORM_DATABASE_URL: pair()[to].url('erp', 'client'),
   SWITCH_CLIENT_TENANT_DATABASE_URL: pair()[to].url('erp_main', 'client'),
+  SWITCH_ADMIN_PLATFORM_DATABASE_URL: pair()[to].url('erp', 'admin'),
+  SWITCH_ADMIN_TENANT_DATABASE_URL: pair()[to].url('erp_main', 'admin'),
 });
 
 async function run(command: () => Promise<number>) {
@@ -116,7 +120,7 @@ async function switchAll(mode: 'planned' | 'disaster', env: Env) {
   const file = join(folder, `${mode}.json`);
   const argv = [`--${mode}`, '--region', 'eu', '--confirm', NAMES.join(','), '--state', file];
   const hosting = { local: () => {}, healthFetch: async () => new Response('ok') };
-  const r = await run(() => runSwitch({ argv, env, targets: [target], hosting }));
+  const r = await run(() => runSwitch({ argv, env, targets: [target, adminTarget], hosting }));
   expect(r.code, r.text).toBe(0);
   const state = readFileSync(file, 'utf8');
   expect(leaksOf(state, MARKER)).toEqual([]);

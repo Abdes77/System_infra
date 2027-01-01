@@ -104,6 +104,7 @@ describe('the pairs of the registry', () => {
       name: 'b-2',
       databaseId: 'b_2',
       registered: true,
+      region: 'eu',
       state: 'streaming',
       primaryUrl: credential('b_2', 'database_credentials', 'migrator'),
       sourceUrl: credential('b_2', 'database_credentials', 'replicator'),
@@ -367,6 +368,46 @@ describe('two pairs on one database', () => {
     );
     expect(names(one)).toEqual(['platform', 'main', 'c', 'd']);
     expect(one.lost.map((l) => l.databaseId)).toEqual(['b']);
+  });
+});
+
+describe('the credential of the job queue (TS6BS14d)', () => {
+  const databases = [database('b')];
+  const standbys = [standby('b')];
+  /** `dispatch` stands in the registry; it opens, or its ring is not in this shell. */
+  const withQueue =
+    (opens: boolean) =>
+    async (id: string, table: CredentialTable, roles?: string[]): Promise<Map<string, string>> => {
+      if (!roles?.includes('dispatch')) {
+        const wanted = roles ?? ['migrator', 'replicator'];
+        return new Map(wanted.map((role) => [role, credential(id, table, role)]));
+      }
+      if (table === 'standby_credentials') return new Map();
+      if (opens) return new Map([['dispatch', credential(id, table, 'dispatch')]]);
+      throw new StandbyRegistryError('DATABASE_DISPATCH_SECRET_KEYS is not set, so it cannot be');
+    };
+  const loginsOf = async (opens: boolean, selection: Selection) => {
+    const config = await load({ databases, standbys, open: withQueue(opens) }, selection);
+    const pair = config.pairs.find((p) => p.databaseId === 'b');
+    return { config, logins: (pair?.logins ?? []).map((l) => [l.role, l.problem]) };
+  };
+
+  it('that does not open is a problem of a check and a planned switch, never of a disaster', async () => {
+    const proven = [
+      ['client', undefined],
+      ['admin', undefined],
+    ];
+    expect((await loginsOf(false, { logins: true })).logins).toEqual([
+      ...proven,
+      ['dispatch', 'DATABASE_DISPATCH_SECRET_KEYS is not set, so it cannot be'],
+    ]);
+    expect((await loginsOf(false, { logins: true, disaster: true })).logins).toEqual(proven);
+  });
+
+  it('that opens is no login to prove, and a secret of the cleaner', async () => {
+    const { config, logins } = await loginsOf(true, { logins: true });
+    expect(logins.map(([role]) => role)).toEqual(['client', 'admin']);
+    expect(config.clean(`x ${MARKER}-dispatch y`)).toBe('x *** y');
   });
 });
 

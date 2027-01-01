@@ -4,14 +4,19 @@
 // tables; erp_admin only reads the first, erp_client neither). Not exported from the package entry;
 // the standby commands (tools/standby) import it by path. The sealing and its rules are those of the
 // registry's own credentials (seal.ts; `setCredential` and `resealCredentials` of
-// tools/db/databases.mjs) under the standby's own additional data.
+// packages/db/src/registry-write.ts) under the standby's own additional data, and like there the
+// credential of `dispatch` is under a ring of its own (`ringOf` of seal.ts): a value of one ring is
+// never sealed with the other, which every process of the app holds.
 // No message thrown here holds a URL, a password, a sealed value or a key: ids and role names only.
 import type postgres from 'postgres';
 import { DbEnvError } from './env.ts';
 import {
   credentialAad,
+  type KeyRings,
   openSecret,
   type RingKey,
+  ringOf,
+  ringVariable,
   sealSecret,
   standbyCredentialAad,
 } from './seal.ts';
@@ -57,7 +62,21 @@ const TABLES = {
 } as const;
 export type CredentialTable = keyof typeof TABLES;
 
-const NO_KEYS = 'DATABASE_SECRET_KEYS is not set';
+/** Both key rings; a plain list is DATABASE_SECRET_KEYS alone, as `ringOf` takes it. */
+export type Rings = KeyRings | RingKey[];
+
+const noKeys = (role: string): string => `${ringVariable(role)} is not set`;
+
+/** The keys of `rings` for `role`; a malformed ring of `dispatch` is a refusal like a missing one. */
+function keysOf(role: string, rings: Rings): readonly RingKey[] {
+  try {
+    return ringOf(role, rings);
+  } catch (e) {
+    // The message names the variable and the entry number only (seal.ts, `parseKeyRing`).
+    if (e instanceof DbEnvError) throw new StandbyRegistryError(e.message);
+    throw e;
+  }
+}
 
 /** Every standby row, retired ones included, by id. */
 export async function listStandbyRows(sql: Queryable): Promise<StandbyRow[]> {
@@ -172,17 +191,19 @@ export async function retireStandby(
 }
 
 /**
- * Seals `url` (already checked by the caller) under the first key and stores it for `(id, role)`.
+ * Seals `url` (already checked by the caller) under the first key of the role's ring and stores it
+ * for `(id, role)`.
  * Returns the key id used. The standby must have its row.
  */
 export async function setStandbyCredential(
   sql: Queryable,
   { id, role }: { id: string; role: string },
   url: string,
-  keys: readonly RingKey[],
+  rings: Rings,
 ): Promise<string> {
+  const keys = keysOf(role, rings);
   const first = keys[0];
-  if (!first) throw new StandbyRegistryError(NO_KEYS);
+  if (!first) throw new StandbyRegistryError(noKeys(role));
   const [row] = await sql.unsafe(
     `select database_id from platform.database_standbys where database_id = $1`,
     [id],
@@ -204,15 +225,19 @@ function openRow(
   id: string,
   role: string,
   sealed: string,
-  keys: readonly RingKey[],
+  rings: Rings,
 ): string {
   const { word, aad } = TABLES[table];
   const what = `the ${word} credential of ${id} for role ${role}`;
-  if (keys.length === 0) throw new StandbyRegistryError(`${NO_KEYS}, so ${what} cannot be opened`);
+  const keys = keysOf(role, rings);
+  if (keys.length === 0) {
+    throw new StandbyRegistryError(`${noKeys(role)}, so ${what} cannot be opened`);
+  }
   try {
     return openSecret(sealed, aad(id, role), keys);
   } catch {
-    throw new StandbyRegistryError(`${what} does not open with the keys`);
+    const which = role === 'dispatch' ? ` of ${ringVariable(role)}` : '';
+    throw new StandbyRegistryError(`${what} does not open with the keys${which}`);
   }
 }
 
@@ -220,9 +245,9 @@ function openRow(
 export async function openStandbyCredential(
   sql: Queryable,
   { id, role }: { id: string; role: string },
-  keys: readonly RingKey[],
+  rings: Rings,
 ): Promise<string> {
-  const url = (await openCredentials(sql, id, keys, 'standby_credentials', [role])).get(role);
+  const url = (await openCredentials(sql, id, rings, 'standby_credentials', [role])).get(role);
   if (url === undefined) {
     throw new StandbyRegistryError(`the standby credential of ${id} for role ${role} is missing`);
   }
@@ -231,15 +256,17 @@ export async function openStandbyCredential(
 
 /**
  * The opened URLs of `id` in `table` by role: every role it has, or those of `roles` it has. One
- * that does not open is an error naming id and role. `keys` is the key ring or a function that reads
- * it, called only when there is a value to open.
+ * that does not open is an error naming id and role; with `unopened` one of `dispatch` is left out
+ * and its role pushed there. `rings` is a function that reads them, called only when there is a value
+ * to open, or what it gives.
  */
 export async function openCredentials(
   sql: Queryable,
   id: string,
-  keys: readonly RingKey[] | (() => readonly RingKey[]),
+  rings: Rings | (() => Rings),
   table: CredentialTable,
   roles?: readonly string[],
+  unopened?: string[],
 ): Promise<Map<string, string>> {
   if (!Object.hasOwn(TABLES, table)) throw new TypeError('not a table of sealed credentials');
   const rows = await sql.unsafe(
@@ -249,15 +276,21 @@ export async function openCredentials(
   const wanted = rows.filter((r) => roles === undefined || roles.includes(String(r.role)));
   const out = new Map<string, string>();
   if (wanted.length === 0) return out;
-  const ring = typeof keys === 'function' ? keyRing(keys) : keys;
+  const read = typeof rings === 'function' ? readRings(rings) : rings;
   for (const r of wanted) {
-    out.set(String(r.role), openRow(table, id, String(r.role), String(r.sealed), ring));
+    const role = String(r.role);
+    try {
+      out.set(role, openRow(table, id, role, String(r.sealed), read));
+    } catch (e) {
+      if (!unopened || role !== 'dispatch' || !(e instanceof StandbyRegistryError)) throw e;
+      unopened.push(role);
+    }
   }
   return out;
 }
 
-/** The key ring of `read`; a malformed variable is a refusal like a missing one. */
-function keyRing(read: () => readonly RingKey[]): readonly RingKey[] {
+/** The key rings of `read`; a malformed variable is a refusal like a missing one. */
+function readRings(read: () => Rings): Rings {
   try {
     return read();
   } catch (e) {
@@ -267,8 +300,8 @@ function keyRing(read: () => readonly RingKey[]): readonly RingKey[] {
   }
 }
 
-/** What a reseal did, as `resealCredentials` of tools/db/databases.mjs reports it. */
-export interface ResealResult {
+/** What a reseal did, as `resealCredentials` of registry-write.ts reports it. */
+export interface StandbyResealResult {
   first: string;
   /** Rows sealed again, counted by the key they were sealed with before. */
   changed: Record<string, number>;
@@ -276,20 +309,24 @@ export interface ResealResult {
 }
 
 /**
- * Seals every standby credential that is not under the first key again under it, in one
- * transaction: a value that opens with no key of the list stops the run with nothing changed.
+ * Seals every standby credential of one ring that is not under its first key again under it, in one
+ * transaction: a value that opens with no key of the list stops the run with nothing changed. `ring`
+ * is a role it belongs to: `dispatch`, or any other for DATABASE_SECRET_KEYS.
  */
 export async function resealStandbyCredentials(
   sql: postgres.Sql,
-  keys: readonly RingKey[],
-): Promise<ResealResult> {
+  rings: Rings,
+  ring: 'client' | 'dispatch' = 'client',
+): Promise<StandbyResealResult> {
+  const keys = keysOf(ring, rings);
   const first = keys[0];
-  if (!first) throw new StandbyRegistryError(NO_KEYS);
-  const result: ResealResult = { first: first.kid, changed: {}, unchanged: 0 };
+  if (!first) throw new StandbyRegistryError(noKeys(ring));
+  const result: StandbyResealResult = { first: first.kid, changed: {}, unchanged: 0 };
   await sql.begin(async (tx) => {
     const rows = await tx.unsafe(
       `select database_id, role, sealed, key_id from platform.standby_credentials
-        order by database_id, role for update`,
+        where (role = 'dispatch') = $1 order by database_id, role for update`,
+      [ring === 'dispatch'],
     );
     for (const row of rows) {
       const [id, role, sealed] = [String(row.database_id), String(row.role), String(row.sealed)];
@@ -298,7 +335,7 @@ export async function resealStandbyCredentials(
         result.unchanged += 1;
         continue;
       }
-      const url = openRow('standby_credentials', id, role, sealed, keys);
+      const url = openRow('standby_credentials', id, role, sealed, rings);
       await tx.unsafe(
         `update platform.standby_credentials set sealed = $3, key_id = $4, updated_at = now()
           where database_id = $1 and role = $2`,
@@ -317,6 +354,17 @@ export const SWAP_ROLES = ['migrator', 'replicator', 'client', 'admin'] as const
 export interface SwapSides {
   registry: ReadonlyMap<string, string>;
   standby: ReadonlyMap<string, string>;
+  /** `dispatch` when one of its credentials does not open and `withoutDispatch` lets it go. */
+  unopened: readonly string[];
+}
+
+export interface SwapOptions {
+  /**
+   * Goes on when a credential of `dispatch` does not open (its ring is not in this shell): it is
+   * deleted, because in the registry it would lead the job workers to the old side. Without it the
+   * swap is refused. For a disaster, which no value that is not there may stop (Q31.34).
+   */
+  withoutDispatch?: boolean;
 }
 
 /**
@@ -324,26 +372,33 @@ export interface SwapSides {
  * sealed again under the other table's additional data, `host` and `provider_ref` go with it (they
  * name the database at its host; `region` stays), and the standby's row says `switched`. A role that
  * only one table has moves too, so the other table lacks it afterwards; those of SWAP_ROLES must be in
- * both. All rows are locked before `decide(sides, tx)` is asked, which reads the databases themselves:
+ * both. The registry's credentials are others then, so the gate that staff open a database by has to
+ * pass again (`platform.database_checks`, as `setCredential` of registry-write.ts ends it); a database
+ * that is open goes on serving. All rows are locked before `decide(sides, tx)` is asked, which reads the databases themselves:
  * `swap`, `unchanged` (they changed places before) or a throw, and nothing is written.
  */
 export async function swapStandbyCredentials(
   sql: postgres.Sql,
   id: string,
-  keys: () => readonly RingKey[],
+  rings: () => Rings,
   decide: (sides: SwapSides, tx: postgres.TransactionSql) => Promise<'swap' | 'unchanged'>,
+  { withoutDispatch = false }: SwapOptions = {},
 ): Promise<'swapped' | 'unchanged'> {
   return (await sql.begin(async (tx) => {
     await tx.unsafe(`set local lock_timeout = '30s'`);
     const placeOf = async (table: 'databases' | 'database_standbys', key: string) => {
-      const [row] = await tx.unsafe<{ host: string; ref: string }[]>(
-        `select host, provider_ref::text as ref from platform.${table} where ${key} = $1 for update`,
+      const [row] = await tx.unsafe<{ host: string; ref: string; state: string }[]>(
+        `select host, provider_ref::text as ref, state from platform.${table} where ${key} = $1 for update`,
         [id],
       );
       return row;
     };
     const database = await placeOf('databases', 'id');
     if (!database) throw new StandbyRegistryError(`database ${id} is not in the registry`);
+    // Its `provider_ref` may hold the marks of a removal, which belong to that one row.
+    if (database.state === 'retired') {
+      throw new StandbyRegistryError(`database ${id} is retired in the registry`);
+    }
     const standby = await placeOf('database_standbys', 'database_id');
     if (!standby) throw new StandbyRegistryError(`database ${id} has no standby in the registry`);
     for (const table of Object.keys(TABLES)) {
@@ -352,10 +407,14 @@ export async function swapStandbyCredentials(
         [id],
       );
     }
-    const ring = keyRing(keys);
+    const read = readRings(rings);
+    const unopened: string[] = [];
+    const open = (table: CredentialTable) =>
+      openCredentials(tx, id, read, table, undefined, withoutDispatch ? unopened : undefined);
     const sides: SwapSides = {
-      registry: await openCredentials(tx, id, ring, 'database_credentials'),
-      standby: await openCredentials(tx, id, ring, 'standby_credentials'),
+      registry: await open('database_credentials'),
+      standby: await open('standby_credentials'),
+      unopened,
     };
     for (const [side, { word }] of [
       [sides.registry, TABLES.database_credentials],
@@ -370,8 +429,9 @@ export async function swapStandbyCredentials(
     }
     if ((await decide(sides, tx)) === 'unchanged') return 'unchanged';
 
-    await replaceCredentials(tx, id, 'database_credentials', sides.standby, ring);
-    await replaceCredentials(tx, id, 'standby_credentials', sides.registry, ring);
+    await replaceCredentials(tx, id, 'database_credentials', sides.standby, read);
+    await replaceCredentials(tx, id, 'standby_credentials', sides.registry, read);
+    await tx.unsafe(`delete from platform.database_checks where database_id = $1`, [id]);
     await tx.unsafe(
       `update platform.databases
           set host = $2, provider_ref = $3::text::jsonb, updated_at = now() where id = $1`,
@@ -394,12 +454,13 @@ async function replaceCredentials(
   id: string,
   table: CredentialTable,
   urls: ReadonlyMap<string, string>,
-  keys: readonly RingKey[],
+  rings: Rings,
 ): Promise<void> {
-  const first = keys[0];
-  if (!first) throw new StandbyRegistryError(NO_KEYS);
   await tx.unsafe(`delete from platform.${table} where database_id = $1`, [id]);
   for (const [role, url] of urls) {
+    const keys = keysOf(role, rings);
+    const first = keys[0];
+    if (!first) throw new StandbyRegistryError(noKeys(role));
     await tx.unsafe(
       `insert into platform.${table} (database_id, role, sealed, key_id) values ($1, $2, $3, $4)`,
       [id, role, sealSecret(url, TABLES[table].aad(id, role), keys), first.kid],

@@ -11,10 +11,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Change, TenantReadTx } from '../../../packages/db/src/contract.ts';
+import {
+  type Change,
+  type TenantReadTx,
+  WrongRegionError,
+} from '../../../packages/db/src/contract.ts';
 import { newId } from '../../../packages/db/src/id.ts';
 import { resetRegistryCaches } from '../../../packages/db/src/registry.ts';
-import { credentialAad, openSecret, standbyCredentialAad } from '../../../packages/db/src/seal.ts';
+import {
+  credentialAad,
+  type KeyRings,
+  loadSecretKeys,
+  openSecret,
+  ringOf,
+  standbyCredentialAad,
+} from '../../../packages/db/src/seal.ts';
 import {
   type CredentialTable,
   setStandbyCredential,
@@ -50,6 +61,12 @@ type Side = 'a' | 'b';
 type Fixture = Awaited<ReturnType<typeof addRegistryPair>>;
 let fixture: Fixture;
 let forward: Env;
+/** The ring of the queue's credential (TS6BS14d); its key has the name of the other ring's on purpose. */
+const QUEUE_RING = `k1:${randomBytes(32).toString('base64')}`;
+const rings = (): KeyRings => ({
+  keys: fixture.keys,
+  dispatchKeys: () => loadSecretKeys({ DATABASE_SECRET_KEYS: QUEUE_RING }),
+});
 /** One tenant on each registered database, and one unprocessed event of it, written on A. */
 const tenants = { b: newId(), d: newId() };
 const events = { b: newId(), d: newId() };
@@ -66,6 +83,8 @@ const target = {
   variables: ['PLATFORM_DATABASE_URL', 'TENANT_DATABASE_URL'],
   copyVariables: ['REPORTING_TENANT_DATABASE_URL', 'REPORTING_TENANT_DATABASE_URL_*'],
 };
+/** The admin's: `jobs:rebuild --staff`, one of the after-commands, writes on its new databases. */
+const adminTarget = { ...target, name: 'admin', copyVariables: undefined };
 /** What the operator's shell holds while `from` is the first side and `to` its standby. */
 function shell(from: Side, to: Side): Env {
   const p = pair();
@@ -77,8 +96,11 @@ function shell(from: Side, to: Side): Env {
     STANDBY_REPLICATOR_URLS: `main=${p[to].url('erp', 'replicator')}`,
     STANDBY_SOURCE_URLS: `main=${p[from].url('erp', 'replicator')}`,
     DATABASE_SECRET_KEYS: fixture.env.DATABASE_SECRET_KEYS,
+    DATABASE_DISPATCH_SECRET_KEYS: QUEUE_RING,
     SWITCH_CLIENT_PLATFORM_DATABASE_URL: p[to].url('erp', 'client'),
     SWITCH_CLIENT_TENANT_DATABASE_URL: p[to].url('erp', 'client'),
+    SWITCH_ADMIN_PLATFORM_DATABASE_URL: p[to].url('erp', 'admin'),
+    SWITCH_ADMIN_TENANT_DATABASE_URL: p[to].url('erp', 'admin'),
     BACKUP_DATABASES: `main=${p[from].url('erp', 'backup')}`,
   };
 }
@@ -101,7 +123,7 @@ async function switchRegion(
     runSwitch({
       argv: [...argv, '--state', file(state)],
       env,
-      targets: [target],
+      targets: [target, adminTarget],
       stopAfter,
       ...(registry && { stageFns: { registry } }),
     }),
@@ -130,11 +152,13 @@ async function placesOf(side: Side, id: string) {
     );
     out[table] = Object.fromEntries(
       rows.map((r: { role: string; sealed: string }) => {
-        const url = new URL(openSecret(r.sealed, aad(id, r.role), fixture.keys));
+        // Each under the ring of its role, on either side of a swap.
+        const keys = ringOf(r.role, rings());
+        const url = new URL(openSecret(r.sealed, aad(id, r.role), keys));
         expect(url.username).toBe(`erp_${r.role}`);
         // It opens in this place only.
         const other = aad === credentialAad ? standbyCredentialAad : credentialAad;
-        expect(() => openSecret(r.sealed, other(id, r.role), fixture.keys)).toThrow();
+        expect(() => openSecret(r.sealed, other(id, r.role), keys)).toThrow();
         return [r.role, Number(url.port) === p.a.port ? 'a' : 'b'];
       }),
     );
@@ -270,7 +294,7 @@ beforeAll(async () => {
     }
     // `b` has a queue and a nightly copy on its first side only.
     for (const role of ['dispatch', 'backup'] as const) {
-      await setCredential(sql, { id: 'b', role }, a.url('erp_b', role), fixture.keys);
+      await setCredential(sql, { id: 'b', role }, a.url('erp_b', role), rings());
     }
   });
   for (const id of ['b', 'd'] as const) {
@@ -328,6 +352,21 @@ describe('a planned switch of a region with the databases of the registry', () =
     }
     const right = await switchRegion(forward, [...EU, '--dry-run'], 'wrong');
     expect(right.code, right.text).toBe(0);
+  });
+
+  it("without the ring of the queue's credential: the check names it, and nothing is changed", {
+    timeout: CASE_MS,
+  }, async () => {
+    const env = { ...forward, DATABASE_DISPATCH_SECRET_KEYS: '' };
+    const item =
+      'b standby erp_dispatch: DATABASE_DISPATCH_SECRET_KEYS is not set, so the registry credential of b for role dispatch cannot be opened';
+    const check = await run(() => runCheck({ argv: ['--registry'], env }));
+    expect(check.code).toBe(1);
+    expect(check.text).toContain(item);
+    const r = await switchRegion(env, EU, 'ringless');
+    expect(r.code).toBe(1);
+    expect(r.text).toContain(item);
+    expect(existsSync(file('ringless'))).toBe(false);
   });
 
   it('stopped between two swaps: one database moved, the other did not', {
@@ -568,7 +607,15 @@ describe('the way back', () => {
 describe('a switch of another region', () => {
   it('--region na moves d alone: b in eu and the platform stay', { timeout: CASE_MS }, async () => {
     const { a } = pair();
-    await a.query('erp', `update platform.databases set region = 'na' where id = 'd'`);
+    // The region of a database never changes (`databases_region_fixed`, TS7B): this stands for a
+    // database that was registered there, so what the process remembers of it goes as well.
+    await a.query(
+      'erp',
+      `set session_replication_role = replica;
+       update platform.databases set region = 'na' where id = 'd';
+       update platform.tenants set region = 'na' where database_id = 'd'`,
+    );
+    resetRegistryCaches();
     const init = await run(() =>
       runInit({ argv: ['--registry', '--rebuild', '--names', 'd,b,main'], env: forward }),
     );
@@ -591,8 +638,14 @@ describe('a switch of another region', () => {
     expect(own?.role).toBe('primary');
     expect(await refusal(a.url('erp_b', 'client'))).toBe('ok');
     expect(await refusal(a.url('erp_d', 'client'))).toBe('42501');
-    // Its tenant is served on B by a process that knows A's platform, with no changed variable.
-    expect(await getTenantDb(tenants.d, 'client').read(seen)).toMatchObject({ side: 'b' });
+    // The pointers of its tenants' jobs are written in its own region, not in that of the platform.
+    expect(r.text).toMatch(/jobs:rebuild ok region=na \(client\)/);
+    expect(r.text).not.toMatch(/jobs:rebuild ok region=eu/);
     expect(await getTenantDb(tenants.b, 'client').read(seen)).toMatchObject({ side: 'a' });
+    // The deployment of `eu` is refused the database, on its new side too (TS7BS12).
+    await expect(getTenantDb(tenants.d, 'client').read(seen)).rejects.toThrow(WrongRegionError);
+    // That of `na` serves the tenant on B, and knows A's platform: no changed variable.
+    vi.stubEnv('APP_REGION', 'na');
+    expect(await getTenantDb(tenants.d, 'client').read(seen)).toMatchObject({ side: 'b' });
   });
 });

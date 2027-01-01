@@ -33,7 +33,7 @@ const DB_URL_NAME = /(?:^|_)DATABASE_URL(?:_[A-Z0-9_]+)?$/;
 const SWITCH_NAME = /^SWITCH_[A-Z0-9_]+$/;
 /**
  * The keys of the sealed database credentials: a switch needs the first ring once region `na` has
- * tenants; the ring of the queue's credential stands in the same shell and is needed by none.
+ * tenants or with `--registry`, which also opens the queue's credential with the second one.
  */
 const KEY_RINGS = ['DATABASE_SECRET_KEYS', 'DATABASE_DISPATCH_SECRET_KEYS'];
 /**
@@ -54,10 +54,15 @@ function mapSecrets(text) {
   return out;
 }
 
-/** The secrets of a key ring `<kid>:<key>,...`: the whole text and each entry's key. */
+/**
+ * The secrets of a key ring `<kid>:<key>,...`, also of a malformed one: the whole text, each entry,
+ * each entry's key, and the same key in hexadecimal.
+ */
 function ringSecrets(text) {
-  const keys = text.split(',').map((entry) => entry.slice(entry.indexOf(':') + 1).trim());
-  return [text, ...keys].filter((secret) => secret.length >= MIN_PLAIN_SECRET);
+  const entries = text.split(',').map((entry) => entry.trim());
+  const keys = entries.map((entry) => entry.slice(entry.indexOf(':') + 1).trim());
+  const bytes = keys.map((key) => Buffer.from(key, 'base64').toString('hex'));
+  return [text, ...entries, ...keys, ...bytes].filter((s) => s.length >= MIN_PLAIN_SECRET);
 }
 
 /** Whether the variable `name` holds a secret of the standby or of a switch (`standbySecrets`). */

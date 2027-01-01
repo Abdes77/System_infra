@@ -600,8 +600,8 @@ describe('one bad database', () => {
       hosting: { run: runCommand },
     });
     expect(r.code, r.text).toBe(0);
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.STANDBY_LOST_DATABASES).toBe('c');
+    // The pointers of the tenants' jobs, then those of the staff jobs.
+    expect(seen.map((e) => e.STANDBY_LOST_DATABASES)).toEqual(['c', 'c']);
     expect(r.text).toContain('left out: d: its standby is the old side of an earlier switch');
     // The migrator's variables: the environment's pairs on their new side, none of a registered one.
     expect(seen[0]?.MIGRATOR_PLATFORM_DATABASE_URL).toBe(url('migrator', 2, 'platform'));
@@ -650,6 +650,49 @@ describe('the hosting of a region', () => {
     expect(r.lines.slice(-20).join('\n')).toMatch(
       /no hosting target in region na could be changed: unset REPORTING_TENANT_DATABASE_URL_N by hand/,
     );
+  });
+
+  // The merge of TS7B and TS7C: the project of North America holds the platform database's address,
+  // which moves with the region `eu`, and nothing of a switch of its own region.
+  it('the project of another region goes with the platform database, whichever region is switched', async () => {
+    const other = {
+      name: 'client-na',
+      driver: 'manual',
+      project: 'VERCEL_CLIENT_NA_PROJECT_ID',
+      region: 'na',
+      hostingRegion: 'iad1',
+      optional: true,
+      variables: ['PLATFORM_DATABASE_URL'],
+    };
+    const moved = async (region: string, more: Env, rows: Row[], confirm: string[]) =>
+      run(['--disaster', '--region', region, ...confirm], {
+        rows,
+        env: values(more),
+        targets: [target, other],
+        stageFns: stages().stageFns,
+        fakes: live,
+      });
+    const project = { VERCEL_CLIENT_NA_PROJECT_ID: 'prj_na' };
+    // With the platform's pair: its new address is asked for before anything is changed, then given.
+    const eu = ['--confirm', 'platform,main,b'];
+    const missing = await moved('eu', project, [b], eu);
+    expect(missing.code).toBe(1);
+    expect(missing.text).toContain('not set: SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL; nothing');
+    const given = {
+      ...project,
+      SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL: url('client', 2, 'platform'),
+    };
+    const both = await moved('eu', given, [b], eu);
+    expect(both.text).toContain('waiting for the operator after hosting');
+    expect(both.text).toContain('hosting client-na (manual)');
+    const without = await moved('eu', {}, [b], eu);
+    expect(without.text).toContain(
+      'hosting client-na: left out of this switch, VERCEL_CLIENT_NA_PROJECT_ID is not set',
+    );
+    // A switch of its own region leaves the platform where it is: nothing is asked and nothing said.
+    const own = await moved('na', project, [na], ['--confirm', 'n']);
+    expect(own.code, own.text).toBe(0);
+    expect(own.text).not.toContain('client-na');
   });
 
   it('refuses before anything opens when the platform database is a copy, or fenced', async () => {

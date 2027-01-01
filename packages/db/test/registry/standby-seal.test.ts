@@ -10,6 +10,8 @@ import type { DbRole } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
 import {
   credentialAad,
+  type KeyRings,
+  loadKeyRings,
   loadSecretKeys,
   openSecret,
   type RingKey,
@@ -27,6 +29,7 @@ import {
   StandbyRegistryError,
   saveStandby,
   setStandbyCredential,
+  swapStandbyCredentials,
 } from '../../src/standby-registry.ts';
 import { createScratch, dropScratch, platformUrlFor, SCRATCH_TIMEOUT_MS } from './scratch.ts';
 
@@ -413,4 +416,147 @@ describe('resealStandbyCredentials', () => {
     });
     expect(await rows()).toEqual(after);
   });
+});
+
+// The merge of TS6B and TS7C: the credential of `dispatch` has a ring of its own (TS6BS14d), which
+// only the job workers and the operator hold, also while the two sides of a database change places.
+describe('the credential of `dispatch` and its own ring', () => {
+  const text = (kid: string) => `${kid}:${randomBytes(32).toString('base64')}`;
+  const [shared, own] = [text('k1'), text('k1')];
+  const rings: KeyRings = loadKeyRings({
+    DATABASE_SECRET_KEYS: shared,
+    DATABASE_DISPATCH_SECRET_KEYS: own,
+  });
+  const ownKeys = loadSecretKeys({ DATABASE_SECRET_KEYS: own });
+  const ROLES = ['migrator', 'replicator', 'client', 'admin'];
+  const swapped = async () => 'swap' as const;
+
+  /** A database in service with a standby: every role on both sides, `dispatch` in the registry. */
+  async function paired(): Promise<string> {
+    const b = id();
+    await addRegistryRow(b);
+    await sql.unsafe(`update platform.databases set state = 'active' where id = $1`, [b]);
+    await sql.unsafe('insert into platform.database_checks (database_id) values ($1)', [b]);
+    await saveStandby(sql, { id: b, ...local, state: 'streaming' });
+    for (const role of ROLES) {
+      await put(
+        'database_credentials',
+        b,
+        role,
+        sealSecret(url(role, 'first'), credentialAad(b, role), rings.keys),
+      );
+      await setStandbyCredential(sql, { id: b, role }, url(role, 'second'), rings);
+    }
+    const sealed = sealSecret(url('dispatch', 'first'), credentialAad(b, 'dispatch'), ownKeys);
+    await put('database_credentials', b, 'dispatch', sealed);
+    return b;
+  }
+  const checked = async (b: string) =>
+    (await sql.unsafe('select 1 from platform.database_checks where database_id = $1', [b])).length;
+  const rolesIn = async (table: CredentialTable, b: string) =>
+    (
+      await sql.unsafe(`select role from platform.${table} where database_id = $1 order by 1`, [b])
+    ).map((r) => String(r.role));
+
+  it('is stored under its own ring, and under no other', async () => {
+    const b = id();
+    await saveStandby(sql, { id: b, ...local });
+    const ref = { id: b, role: 'dispatch' };
+    await setStandbyCredential(sql, ref, url('dispatch'), rings);
+    const { sealed } = await sealedOf('standby_credentials', b, 'dispatch');
+    const aad = standbyCredentialAad(b, 'dispatch');
+    expect(openSecret(sealed, aad, ownKeys)).toBe(url('dispatch'));
+    expect(() => openSecret(sealed, aad, rings.keys)).toThrow();
+    expect(await openStandbyCredential(sql, ref, rings)).toBe(url('dispatch'));
+    // A plain list is DATABASE_SECRET_KEYS alone.
+    for (const run of [
+      () => setStandbyCredential(sql, ref, url('dispatch'), rings.keys),
+      () => openStandbyCredential(sql, ref, rings.keys),
+    ]) {
+      expect(await refusal(run())).toContain('DATABASE_DISPATCH_SECRET_KEYS is not set');
+    }
+    const other = { ...rings, dispatchKeys: () => ring('k1') };
+    expect(await refusal(openStandbyCredential(sql, ref, other))).toBe(
+      `the standby credential of ${b} for role dispatch does not open with the keys of DATABASE_DISPATCH_SECRET_KEYS`,
+    );
+  });
+
+  it('a swap seals it with its own ring again, and ends the gate staff open a database by', async () => {
+    const b = await paired();
+    expect(await swapStandbyCredentials(sql, b, () => rings, swapped)).toBe('swapped');
+    const { sealed } = await sealedOf('standby_credentials', b, 'dispatch');
+    const aad = standbyCredentialAad(b, 'dispatch');
+    expect(openSecret(sealed, aad, ownKeys)).toBe(url('dispatch', 'first'));
+    expect(() => openSecret(sealed, aad, rings.keys)).toThrow();
+    expect(await rolesIn('database_credentials', b)).toEqual([...ROLES].sort());
+    const now = await openCredentials(sql, b, rings, 'database_credentials');
+    expect(now.get('client')).toBe(url('client', 'second'));
+    expect(await checked(b)).toBe(0);
+  });
+
+  it('a swap without its ring changes nothing; in a disaster it goes on and the credential is gone', async () => {
+    const b = await paired();
+    const without: KeyRings = { keys: rings.keys, dispatchKeys: () => [] };
+    const before = await sealedOf('database_credentials', b, 'client');
+    expect(await refusal(swapStandbyCredentials(sql, b, () => without, swapped))).toBe(
+      `DATABASE_DISPATCH_SECRET_KEYS is not set, so the registry credential of ${b} for role dispatch cannot be opened`,
+    );
+    expect(await sealedOf('database_credentials', b, 'client')).toEqual(before);
+    expect(await checked(b)).toBe(1);
+
+    let unopened: readonly string[] = [];
+    const decide = async (sides: { unopened: readonly string[] }) => {
+      unopened = sides.unopened;
+      return 'swap' as const;
+    };
+    const options = { withoutDispatch: true };
+    expect(await swapStandbyCredentials(sql, b, () => without, decide, options)).toBe('swapped');
+    expect(unopened).toEqual(['dispatch']);
+    // Never left in the registry, where it would lead the job workers to the old side.
+    for (const table of ['database_credentials', 'standby_credentials'] as const) {
+      expect(await rolesIn(table, b)).toEqual([...ROLES].sort());
+    }
+  });
+
+  it('any other credential that does not open stops a disaster too, and so does a retired database', async () => {
+    const b = await paired();
+    const other = { ...rings, keys: ring('k1') };
+    const options = { withoutDispatch: true };
+    expect(await refusal(swapStandbyCredentials(sql, b, () => other, swapped, options))).toContain(
+      'does not open with the keys',
+    );
+    await sql.unsafe(`update platform.databases set state = 'retired' where id = $1`, [b]);
+    expect(await refusal(swapStandbyCredentials(sql, b, () => rings, swapped, options))).toBe(
+      `database ${b} is retired in the registry`,
+    );
+    expect(await rolesIn('database_credentials', b)).toContain('dispatch');
+  });
+
+  it(
+    'a reseal of one ring leaves the credentials of the other',
+    async () => {
+      const scratch = await createScratch('erp_ts6a_stbring_');
+      const db = open('migrator', scratch);
+      try {
+        await saveStandby(db, { id: 'b', ...local });
+        for (const role of ['client', 'dispatch']) {
+          await setStandbyCredential(db, { id: 'b', role }, url(role), rings);
+        }
+        const next: KeyRings = {
+          keys: [...ring('k2'), ...rings.keys],
+          dispatchKeys: () => [...ring('k3'), ...ownKeys],
+        };
+        const result = { changed: { k1: 1 }, unchanged: 0 };
+        expect(await resealStandbyCredentials(db, next)).toEqual({ first: 'k2', ...result });
+        expect(await resealStandbyCredentials(db, next, 'dispatch')).toMatchObject(result);
+        expect(await refusal(resealStandbyCredentials(db, rings.keys, 'dispatch'))).toBe(
+          'DATABASE_DISPATCH_SECRET_KEYS is not set',
+        );
+      } finally {
+        await db.end({ timeout: 5 });
+        dropScratch(scratch);
+      }
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
 });

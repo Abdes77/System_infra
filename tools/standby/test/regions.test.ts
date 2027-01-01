@@ -219,6 +219,7 @@ describe('the target client-na', () => {
     [{ hostingRegion: ['iad1'] }, /a hostingRegion that is not a hosting region/],
     [{ optional: 'yes' }, /an "optional" that is not true or false/],
     [{ project: undefined }, /is optional but names no project/],
+    [{ project: undefined, driver: 'local' }, /is optional but names no project/],
   ])('is refused with %j', (wrong, why) => {
     expect(() => checkTargets([{ ...readTargets().at(-1), ...wrong }])).toThrow(why);
   });
@@ -239,8 +240,10 @@ describe('a switch without the North American project', () => {
     '%s, %s: does what it did before, and names the target twice',
     async (_n, mode, more) => {
       const vars = env({ ...more, APP_REGION: 'eu' });
-      const now = await go({ env: vars, argv: [mode] });
-      const before = await go({ env: vars, argv: [mode], targets: euOnly() });
+      // A planned switch asks for the job workers unless told that none runs (TS7CS08).
+      const argv = mode === '--planned' ? [mode, '--no-workers'] : [mode];
+      const now = await go({ env: vars, argv });
+      const before = await go({ env: vars, argv, targets: euOnly() });
       expect([now.code, before.code], now.text).toEqual([0, 0]);
       expect(now.calls).toEqual(before.calls);
       expect(now.asked).toEqual(before.asked);
@@ -341,7 +344,10 @@ describe('a switch with the North American project', () => {
 
   it('a planned switch does not ask where it runs: it is there already, on every switch', async () => {
     // To iad1 itself: only a target that moves may refuse that.
-    const r = await go({ env: envNa({ STANDBY_HOSTING_REGION: 'iad1' }), argv: ['--planned'] });
+    const r = await go({
+      env: envNa({ STANDBY_HOSTING_REGION: 'iad1' }),
+      argv: ['--planned', '--no-workers'],
+    });
     expect(r.code, r.text).toBe(0);
     const firstWrite = r.calls.findIndex((c) => c.method !== 'GET');
     expect(JSON.stringify(r.calls.slice(0, firstWrite))).not.toContain('prj_na');
@@ -552,6 +558,64 @@ describe('the after-commands of a switch, per region', () => {
     expect(loadDbEnv('client', envs[2])).toEqual({ platformUrl: 'n', tenantUrls: {} });
   });
 
+  // The merge of TS7B and TS7C: a switch over the registry moves databases of a region whose project
+  // it does not touch, and `jobs:rebuild` visits the tenants of one region only.
+  it('the regions of a switch over the registry: each gets its run, also without a target of its own', async () => {
+    const eu = {
+      name: 'client',
+      region: 'eu',
+      variables: { PLATFORM_DATABASE_URL: 'p', TENANT_DATABASE_URL: 't' },
+    };
+    const na = { name: 'client-na', region: 'na', variables: { PLATFORM_DATABASE_URL: 'n' } };
+    const shellEnv = { APP_REGION: 'ca', PLATFORM_DATABASE_URL: 'own', TENANT_DATABASE_URL: 'old' };
+    const runs = async (prepared: unknown[], regions: string[] | undefined, failIn?: string) => {
+      const seen: unknown[] = [];
+      const result = await afterStage(prepared, {
+        env: shellEnv,
+        root: folder(['jobs:rebuild']),
+        run: async (_c: string, args: string[], o: { env: Vars }) => {
+          const { APP_REGION, PLATFORM_DATABASE_URL, TENANT_DATABASE_URL } = o.env;
+          seen.push([
+            args.slice(1).join(' '),
+            APP_REGION,
+            PLATFORM_DATABASE_URL,
+            TENANT_DATABASE_URL,
+          ]);
+          return APP_REGION === failIn ? 3 : 0;
+        },
+        log: () => {},
+        regions,
+      });
+      return { seen, result: result as Record<string, { result: string; byHand?: string }> };
+    };
+    // Both regions moved, North America without its project: its run is on the client's new platform.
+    expect((await runs([eu], ['eu', 'na'])).seen).toEqual([
+      ['', 'eu', 'p', 't'],
+      ['--staff', 'eu', 'p', 't'],
+      ['', 'na', 'p', undefined],
+    ]);
+    // With its project: once, on the platform database that project gets.
+    expect((await runs([eu, na], ['eu', 'na'])).seen).toEqual([
+      ['', 'eu', 'p', 't'],
+      ['--staff', 'eu', 'p', 't'],
+      ['', 'na', 'n', undefined],
+    ]);
+    // Only the databases of `na` moved and there is no target: the listed run is that region's, on the
+    // platform database of the operator's shell; the staff run is the control plane's.
+    expect((await runs([], ['na'])).seen).toEqual([
+      ['', 'na', 'own', undefined],
+      ['--staff', 'eu', 'own', 'old'],
+    ]);
+    await expect(runs([], ['na'], 'na')).rejects.toThrow('pnpm jobs:rebuild exited with 3');
+    const failed = await runs([eu], ['eu', 'na'], 'na');
+    expect(failed.result['jobs:rebuild (na)']).toMatchObject({
+      result: 'failed',
+      byHand:
+        'env -u TENANT_DATABASE_URL -u CLIENT_TENANT_DATABASE_URL APP_REGION=na ' +
+        'CLIENT_PLATFORM_DATABASE_URL="$SWITCH_CLIENT_PLATFORM_DATABASE_URL" pnpm jobs:rebuild',
+    });
+  });
+
   it('targets that name no region change nothing', async () => {
     const plain = [{ name: 'client', variables: { PLATFORM_DATABASE_URL: 'x' } }];
     expect(afterEnv(plain, { APP_REGION: 'na' }).APP_REGION).toBe('na');
@@ -672,6 +736,7 @@ describe('standby:check and the region na', () => {
     return { code, lines };
   }
   const ok = { code: 0, lines: ['standby:check ok main'] };
+  // The job workers are optional targets of region `eu` without a project: never asked for here.
   const fails = (...items: string[]) => ({ code: 1, lines: ['standby:check ok main', ...items] });
   const PROJECT_SET = { [PROJECT]: 'prj_na' };
   const KEYS_SET = { DATABASE_SECRET_KEYS: 'the-ring' };

@@ -18,11 +18,15 @@
 // databases come from the registry); `jobs:rebuild --staff` runs once, for it walks every region.
 // The extra run never stops the stage, and ends after `waits.regionRebuildMs`: its job pointers live
 // in databases this switch did not move, so a failure is a line of the report with the command to
-// run by hand. For the same reason `jobs:rebuild --staff` goes on past a database another region
+// run by hand. A switch over the registry gives its `regions` too, those whose databases it moved: a
+// region without a target gets the same extra run, on the platform database the commands have; and when
+// it moved none of the first target's region (or there is no target), the listed `jobs:rebuild` itself is
+// that of its first region. For the same reason `jobs:rebuild --staff` goes on past a database another region
 // serves that fails and then exits with `REGION_LEFT_OUT`: such a line too, and the stage goes on.
 // Any other code of it, a failure of the EU's own part first of all, stops the stage.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { CONTROL_PLANE_REGION } from '../../packages/db/src/regions.ts';
 import {
   DEFAULT_HOSTING_WAITS,
   emptied,
@@ -65,11 +69,14 @@ export function parseAfterSwitch(text) {
 /**
  * The environment of the after-commands: `env` with the migrator's variables of the new primaries
  * (`migratorEnv`), the new values of the targets, empty the variables they lost and, when the first
- * target names a region, that region as APP_REGION.
+ * target names a region, that region as APP_REGION; without a target of a run with `regions`, the
+ * control plane's.
  */
-export function afterEnv(prepared, env = process.env, migratorEnv = {}) {
+export function afterEnv(prepared, env = process.env, migratorEnv = {}, regions = undefined) {
   const out = { ...env, ...migratorEnv };
   if (prepared[0]?.region) out.APP_REGION = prepared[0].region;
+  // The databases the operator's environment names are the control plane's.
+  else if (regions !== undefined) out.APP_REGION = CONTROL_PLANE_REGION;
   const plain = new Set();
   for (const target of prepared) {
     const prefix = target.name.toUpperCase().replaceAll('-', '_');
@@ -85,15 +92,18 @@ export function afterEnv(prepared, env = process.env, migratorEnv = {}) {
 }
 
 /**
- * The first switched target of every region but the first target's, by region: those `jobs:rebuild`
- * runs for once more.
+ * What `jobs:rebuild` runs for beside the region `own`, by region: the first switched target of each
+ * other region, and for each of `regions` without one `{ region, variables: {} }`.
  */
-function otherRegions(prepared) {
+function otherRegions(prepared, own, regions = []) {
   const out = new Map();
   for (const target of prepared) {
     const { region, variables } = target;
-    if (!region || region === prepared[0].region || !variables.PLATFORM_DATABASE_URL) continue;
+    if (!region || region === own || !variables.PLATFORM_DATABASE_URL) continue;
     if (!out.has(region)) out.set(region, target);
+  }
+  for (const region of regions) {
+    if (region !== own && !out.has(region)) out.set(region, { region, variables: {} });
   }
   return out;
 }
@@ -101,13 +111,14 @@ function otherRegions(prepared) {
 /**
  * The environment of `jobs:rebuild` for the region of `target`: `base` (`afterEnv`) with its region
  * and platform database, also under the client's own name, which `loadDbEnv` prefers, and without
- * the tenant databases of the first target.
+ * the tenant databases of the first target. Without a platform database of its own it keeps that of
+ * `base`: there is one for every region.
  */
 function regionEnv(target, base) {
   const out = Object.fromEntries(Object.entries(base).filter(([name]) => !TENANT_URL.test(name)));
   out.APP_REGION = target.region;
-  out.PLATFORM_DATABASE_URL = target.variables.PLATFORM_DATABASE_URL;
-  out.CLIENT_PLATFORM_DATABASE_URL = target.variables.PLATFORM_DATABASE_URL;
+  const url = target.variables.PLATFORM_DATABASE_URL;
+  if (url) Object.assign(out, { PLATFORM_DATABASE_URL: url, CLIENT_PLATFORM_DATABASE_URL: url });
   return out;
 }
 
@@ -115,14 +126,15 @@ function regionEnv(target, base) {
  * The same run by hand, for the operator's shell `env`, without any tenant database URL it holds (the
  * `_<ID>` forms too); it names variables, never a value.
  */
-function byHand(target, env) {
+function byHand(target, env, prepared) {
   const held = Object.keys(env).filter((name) => TENANT_URL.test(name));
   const names = new Set(['TENANT_DATABASE_URL', 'CLIENT_TENANT_DATABASE_URL', ...held.sort()]);
   const unset = [...names].map((name) => `-u ${name}`).join(' ');
-  return (
-    `env ${unset} APP_REGION=${target.region} ` +
-    `CLIENT_PLATFORM_DATABASE_URL="$${switchVariable(target.name, 'PLATFORM_DATABASE_URL')}" pnpm ${REBUILD}`
-  );
+  const from = [target, ...prepared].find((t) => t.variables.PLATFORM_DATABASE_URL);
+  const platform = from
+    ? `CLIENT_PLATFORM_DATABASE_URL="$${switchVariable(from.name, 'PLATFORM_DATABASE_URL')}" `
+    : '';
+  return `env ${unset} APP_REGION=${target.region} ${platform}pnpm ${REBUILD}`;
 }
 
 /** The staff run by hand, with the new values of the target `admin`; it names variables, never a value. */
@@ -146,18 +158,31 @@ function scriptsOf(root) {
 /**
  * Stage `after`: each command of STANDBY_AFTER_SWITCH in order. `options`: `env`, `migratorEnv` (see
  * `afterEnv`), `root` (whose package.json and folder), `run` (`runCommand`), `log`, `waits`
- * (`regionRebuildMs`). Returns the outcome by entry: `ran` or `skipped` (no such script); throws a
+ * (`regionRebuildMs`), `regions` (of a run over the registry: those whose databases it moved).
+ * Returns the outcome by entry: `ran` or `skipped` (no such script); throws a
  * StandbyError at the first failing command. The extra `jobs:rebuild` of a region is the entry
  * `jobs:rebuild (<region>)`, and `failed` with the command to run by hand when it fails; so is
  * `jobs:rebuild --staff` when it left out a database of another region (`REGION_LEFT_OUT`).
  */
 export async function afterStage(
   prepared,
-  { env = process.env, migratorEnv, root, run = runCommand, log, waits = {} },
+  { env = process.env, migratorEnv, root, run = runCommand, log, waits = {}, regions },
 ) {
   const commands = parseAfterSwitch(env.STANDBY_AFTER_SWITCH);
   const scripts = scriptsOf(root);
-  const commandEnv = afterEnv(prepared, env, migratorEnv);
+  const commandEnv = afterEnv(prepared, env, migratorEnv, regions);
+  // The region of the listed `jobs:rebuild`: the first target's, unless this run moved nothing there.
+  const own =
+    regions?.length > 0 && !regions.includes(commandEnv.APP_REGION)
+      ? regions[0]
+      : commandEnv.APP_REGION;
+  const ownEnv =
+    own === commandEnv.APP_REGION
+      ? commandEnv
+      : regionEnv(
+          prepared.find((t) => t.region === own) ?? { region: own, variables: {} },
+          commandEnv,
+        );
   const result = {};
   for (const { entry, script, args } of commands) {
     if (typeof scripts[script] !== 'string') {
@@ -169,7 +194,7 @@ export async function afterStage(
     const started = Date.now();
     const code = await run('pnpm', [script, ...args], {
       cwd: root,
-      env: commandEnv,
+      env: script === REBUILD && !args.includes(STAFF) ? ownEnv : commandEnv,
       log: (line) => log(`after: ${line}`),
     });
     if (code === REGION_LEFT_OUT && script === REBUILD && args.includes(STAFF)) {
@@ -187,7 +212,7 @@ export async function afterStage(
   }
   if (typeof scripts[REBUILD] !== 'string') return result;
   const { regionRebuildMs } = { ...DEFAULT_HOSTING_WAITS, ...waits };
-  for (const [region, target] of otherRegions(prepared)) {
+  for (const [region, target] of otherRegions(prepared, own, regions)) {
     log(`after: $ APP_REGION=${region} pnpm ${REBUILD}`);
     const started = Date.now();
     const code = await run('pnpm', [REBUILD], {
@@ -205,7 +230,7 @@ export async function afterStage(
               code === TIMED_OUT
                 ? `not finished within ${regionRebuildMs / 1000} s`
                 : `exit code ${code}`,
-            byHand: byHand(target, env),
+            byHand: byHand(target, env, prepared),
           };
   }
   return result;

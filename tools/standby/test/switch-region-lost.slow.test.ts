@@ -68,23 +68,26 @@ const target = {
   copyVariables: ['REPORTING_TENANT_DATABASE_URL', 'REPORTING_TENANT_DATABASE_URL_*'],
 };
 
+/** The admin's: `jobs:rebuild --staff`, one of the after-commands, writes on its new databases. */
+const adminTarget = { ...target, name: 'admin', copyVariables: undefined };
+
 async function run(command: () => Promise<number>) {
   const started = performance.now();
   const { value: code, text } = await captureOutput(command);
   expect(leaksOf(text, MARKER)).toEqual([]);
   return { code, text, ms: performance.now() - started };
 }
-/** A disaster switch of `eu`; what the target was given. */
+/** A disaster switch of `eu`; what the client was given. */
 async function disaster(env: Env, argv: string[], state: string) {
   const given: Record<string, string>[] = [];
   const r = await run(() =>
     runSwitch({
       argv: ['--disaster', '--region', 'eu', ...argv, '--state', file(state)],
       env,
-      targets: [target],
+      targets: [target, adminTarget],
       hosting: {
-        local: (_target: unknown, variables: Record<string, string>) => {
-          given.push(variables);
+        local: ({ name }: { name: string }, variables: Record<string, string>) => {
+          if (name === 'client') given.push(variables);
         },
         healthFetch: async () => new Response('ok'),
       },
@@ -136,6 +139,8 @@ beforeAll(async () => {
     DATABASE_SECRET_KEYS: fixture.env.DATABASE_SECRET_KEYS,
     SWITCH_CLIENT_PLATFORM_DATABASE_URL: b.url('erp', 'client'),
     SWITCH_CLIENT_TENANT_DATABASE_URL: b.url('erp', 'client'),
+    SWITCH_ADMIN_PLATFORM_DATABASE_URL: b.url('erp', 'admin'),
+    SWITCH_ADMIN_TENANT_DATABASE_URL: b.url('erp', 'admin'),
   };
   before = { ...shell, ...pair().primaryEnv, ...pair().standbyVars };
   after = {
