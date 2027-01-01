@@ -22653,3 +22653,7 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - T12IS01: the text of an audit row's time is `YYYY-MM-DDTHH:MI:SS.ffffffZ`, with ` BC` behind it for a year before 1, and `infinity` or `-infinity` as it is: `to_char` alone gives two such times one text, and then one hash.
 - T12IS01: `afterId` of `auditRowsAfter` may be null (from the first row on): a row made in SQL may have the lowest id there is, and no id lies before it.
 - T12IS01: `auditLineText` refuses a line that is no audit row or is one of another tenant, with an error that names no value: the tenant's id is in no hash, so a wrong line would otherwise pass as the tenant's own.
+- T12IS02: `PERSON_ELSEWHERE` has one rule the tenant tables do not have, `stays`: an account of the sign-in, a backup or the mail provider is out of reach of the workspace, and `none`, `ids` and `law` would each say something untrue about it.
+- T12IS02: `records` and its history are `follows`, not a place: `eraseRecordValues` empties the record and the list of redactions its history and audit rows, so no function of `privacy/places` is asked for them. The rule's text in `person-tables.ts` says so.
+- T12IS02: `personPlaceKeys()` and `restoredPlaceKeys()` answer the keys as they stand in the lists (`place:files`, `module:sites`): a place and an eraser of a module may then never be taken for each other.
+- T12IS02: `expires:<days>` needs a `why` too, which names the code that removes the rows: a number without it cannot be checked.

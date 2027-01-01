@@ -4,7 +4,16 @@
   "started_at": "2027-01-01T14:27:18Z",
   "runner": "016RdqYm2SDPA5s9njGuXcLq",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12IS02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6db644e7c6bae97a3a0ed5ddc1a79a47ca68f93e",
+    "issued": false,
+    "issued_at": "2027-01-01T19:00:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12IS01": {
       "status": "done",
@@ -33,7 +42,14 @@
     },
     "T12IS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-01T21:59:51Z"
+        }
+      }
     },
     "T12IS03": {
       "status": "todo",

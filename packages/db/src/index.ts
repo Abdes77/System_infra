@@ -160,6 +160,17 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  PERSON_ELSEWHERE,
+  PERSON_TABLES,
+  type PersonElsewhereRule,
+  type PersonEntry,
+  type PersonPlaceKey,
+  type PersonRule,
+  type PersonSide,
+  personPlaceKeys,
+  restoredPlaceKeys,
+} from './person-tables.ts';
+export {
   countLeavingAnew,
   markNameLater,
   markPersonal,

@@ -186,6 +186,9 @@ const ENTRY_FUNCTIONS = [
   // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
   // for a caller's own read; reaches no database.
   'pausedDeletionSql',
+  // T12IS02 (design part-12-t12i, 6): `personPlaceKeys` and `restoredPlaceKeys` are pure readings of
+  // PERSON_TABLES and PERSON_ELSEWHERE; they reach no database.
+  'personPlaceKeys',
   'personalUser',
   'pingDb',
   'planHash',
@@ -239,6 +242,7 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  'restoredPlaceKeys',
   // TS6AS03: pure (see credentialAad).
   'sealSecret',
   // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes
