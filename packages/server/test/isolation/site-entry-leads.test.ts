@@ -12,7 +12,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { readEntryBinding } from '../../src/sites/entries/binding.ts';
+import { personKeys } from '../../src/sites/entries/keys.ts';
 import { entryRecords } from '../../src/sites/entries/records.ts';
+import { erase, plant } from '../sites/entries/erase-support.ts';
 import {
   actor,
   bind,
@@ -22,6 +24,7 @@ import {
   type LeadSide,
   leadIds,
   leadObjects,
+  leadStore,
   leadsOf,
   send,
   someone,
@@ -113,7 +116,13 @@ describe('what entryRecords gives', { timeout: 30_000 }, () => {
     const binding = await readEntryBinding(a.db, schema);
     expect(binding).toMatchObject({ typeId: ids.typeId });
     const records = entryRecords({ db: a.db, actor, schema, binding, entryTypeId: null });
-    expect(Object.keys(records).sort()).toEqual(['findLeads', 'hasLead', 'holdLead', 'makeLead']);
+    expect(Object.keys(records).sort()).toEqual([
+      'findLeads',
+      'hasLead',
+      'holdLead',
+      'leadKeys',
+      'makeLead',
+    ]);
     expect(Object.isFrozen(records)).toBe(true);
 
     const who = someone();
@@ -124,6 +133,12 @@ describe('what entryRecords gives', { timeout: 30_000 }, () => {
     await inChange(a.t, async (tx) => {
       expect(await records.holdLead(tx, ids.typeId, ofB.id)).toBe(false);
     });
+    // The keys of a lead are those of its own workspace, and hashes alone.
+    const ofA = await staffLead(a, who);
+    const keysOf = (id: string) => a.db.read((tx) => records.leadKeys(tx, id));
+    expect(await keysOf(ofB.id)).toEqual([]);
+    expect(await keysOf(newId())).toEqual([]);
+    expect(await keysOf(ofA.id)).toEqual(personKeys(a.t.tenantId, who));
     // Another type of the same workspace is refused, not answered.
     const wrong = { code: 'site_entry_type' };
     await expect(records.hasLead(other.typeId, newId())).rejects.toMatchObject(wrong);
@@ -132,6 +147,7 @@ describe('what entryRecords gives', { timeout: 30_000 }, () => {
     ).rejects.toMatchObject(wrong);
     // Nothing is bound: nothing is found and nothing is made.
     const none = entryRecords({ db: a.db, actor, schema, binding: null, entryTypeId: null });
+    await expect(a.db.read((tx) => none.leadKeys(tx, ofA.id))).rejects.toMatchObject(wrong);
     await expect(
       none.makeLead(
         { id: newId(), commandId: newId(), name: 'Anna Example', email: null, phone: null },
@@ -153,5 +169,71 @@ describe('what entryRecords gives', { timeout: 30_000 }, () => {
     expect(made).toBe('made');
     expect(await records.hasLead(ids.typeId, ofB.id)).toBe(true);
     expect(await leadsOf(b)).toEqual(before);
+  });
+});
+
+describe('the keys of a lead', { timeout: 30_000 }, () => {
+  it('K1: nothing for a record of another type, of another workspace, or one that is not there', async () => {
+    const schema = await publishedSchema(a.t.tenantId);
+    const binding = await readEntryBinding(a.db, schema);
+    const records = entryRecords({ db: a.db, actor, schema, binding, entryTypeId: other.typeId });
+    const keysOf = (id: string) => a.db.read((tx) => records.leadKeys(tx, id));
+    const who = someone();
+    const store = await leadStore(a);
+    // The same person as a partner, in a type the entry names but nobody bound.
+    const partner = await store.create(other.typeId, {
+      id: newId(),
+      values: { [other.name]: who.name, [other.email]: who.email, [other.phone]: who.phone },
+    });
+    const deletedLead = await staffLead(a, who);
+    await store.remove(ids.typeId, deletedLead.id, { expectedVersion: 1 });
+    const ofB = await staffLead(b, who);
+    for (const id of [partner.id, deletedLead.id, ofB.id, newId()]) {
+      expect(await keysOf(id)).toEqual([]);
+    }
+
+    // So an erasure by any of them, under either type, finds no entry of that person.
+    const [waits] = (await plant(a, [{ person: who }])) as [string];
+    for (const typeId of [other.typeId, ids.typeId]) {
+      for (const id of [partner.id, deletedLead.id, ofB.id, newId()])
+        await erase(a, id, { typeId });
+    }
+    expect(await entryOf(a, waits)).toMatchObject({ state: 'received', error_code: null });
+    expect((await entryOf(a, waits)).answers).not.toBeNull();
+
+    // One id in both workspaces: each answers with the person of its own.
+    const [mine, theirs] = [someone(), someone()];
+    const shared = await staffLead(b, theirs);
+    await store.create(ids.typeId, {
+      id: shared.id,
+      values: { [ids.name]: mine.name, [ids.email]: mine.email, [ids.phone]: mine.phone },
+    });
+    expect(await keysOf(shared.id)).toEqual(personKeys(a.t.tenantId, mine));
+  });
+});
+
+describe('an erasure', { timeout: 30_000 }, () => {
+  it('K1: of a person of A empties nothing of B, with the same record, person and entry ids', async () => {
+    const who = someone();
+    const ofA = await staffLead(a, who);
+    const entry = [newId(), newId(), newId()] as const;
+    for (const side of [a, b]) {
+      await plant(side, [
+        { id: entry[0], person: who, state: 'done', recordId: ofA.id },
+        { id: entry[1], person: who },
+        { id: entry[2], person: who, suspect: true },
+      ]);
+    }
+    const before = [await leadsOf(b), await entriesOf(b), await outcomesOf(b.t)];
+    await erase(a, ofA.id);
+    const left = (await entriesOf(a)).filter((e) => (entry as readonly string[]).includes(e.id));
+    expect(left.map((e) => e.answers)).toEqual([null, null]);
+    expect([await leadsOf(b), await entriesOf(b), await outcomesOf(b.t)]).toEqual(before);
+    // The person of B has no record in A: nothing of either is touched.
+    const ofB = await staffLead(b, who);
+    const mine = await entriesOf(a);
+    await erase(a, ofB.id);
+    expect(await entriesOf(a)).toEqual(mine);
+    expect((await entriesOf(b)).filter((e) => e.answers === null)).toEqual([]);
   });
 });

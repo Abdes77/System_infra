@@ -95,7 +95,8 @@
         "screens.share.expire",
         "personal.sweep",
         "sites.clean",
-        "sites.entries.resume"
+        "sites.entries.resume",
+        "sites.entries.clean"
       ]
     },
     {

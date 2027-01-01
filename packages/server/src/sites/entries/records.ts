@@ -3,7 +3,8 @@
 // file of the websites that imports `@erp/records/system` (docs/contracts/permissions.md §6.1), and
 // what it gives is no record store: one person's leads are found, one lead is made, and a lead is
 // asked for or held by its id. There is no update, no removal and no list, so nothing a stranger
-// sends can change a lead that is there, and no value of a record leaves this file.
+// sends can change a lead that is there, and no value of a record leaves this file: an erasure gets
+// the hashes of one lead's e-mail and number, by which its entries are found (`leadKeys`).
 // It serves the bound type alone; the type an entry already names may be asked for and held too.
 import {
   type Actor,
@@ -26,7 +27,7 @@ import { systemPolicy } from '@erp/records/system';
 import { freezeDeep, restrictStore } from '../../binding/by-keys.ts';
 import { normalizeEmailKey } from '../../inbox/leads-resolve.ts';
 import type { EntryBinding } from './binding.ts';
-import { type PhoneForms, phoneForms } from './keys.ts';
+import { type PhoneForms, personKeys, phoneForms } from './keys.ts';
 import { ask, withoutWords } from './store.ts';
 
 /**
@@ -85,6 +86,11 @@ export interface EntryRecords {
   hasLead(typeId: string, id: string, tx?: TenantReadTx): Promise<boolean>;
   /** The same, and nobody deletes or changes it before `tx` ends. */
   holdLead(tx: TenantWriteTx, typeId: string, id: string): Promise<boolean>;
+  /**
+   * The keys (`personKeys`) of the e-mail and the number the lead holds now, read in `tx`: hashes,
+   * never the values. None for a lead that is not there or has neither.
+   */
+  leadKeys(tx: TenantReadTx, id: string): Promise<string[]>;
 }
 
 export const LAST_ID = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
@@ -97,7 +103,10 @@ export const candidates = (phrases: number): string => `
    order by s.record_id desc limit $4::int`;
 
 /** The database of a store that reads inside `tx`: a connection of its own would wait for this one. */
-const inside = (tx: TenantReadTx): TenantDb => ({ tenantId: tx.tenantId, read: (fn) => fn(tx) });
+export const inside = (tx: TenantReadTx): TenantDb => ({
+  tenantId: tx.tenantId,
+  read: (fn) => fn(tx),
+});
 
 /** Whether a statement, a transaction or a search was ended because it took too long. */
 export const isStopped = (error: unknown): boolean =>
@@ -246,6 +255,16 @@ export function entryRecords(given: {
     async holdLead(tx, typeId, id) {
       if (!known.has(typeId)) throw new EntryTypeError();
       return holdReadable(tx, { db, schema, policy: systemPolicy(), actor }, typeId, id);
+    },
+
+    async leadKeys(tx, id) {
+      const ids = bound();
+      const [lead] = await storeOn(inside(tx), [ids.typeId]).getMany(ids.typeId, [id]);
+      const textAt = (fieldId: string): string | null => {
+        const value = lead?.values[fieldId];
+        return typeof value === 'string' ? value : null;
+      };
+      return personKeys(tx.tenantId, { email: textAt(ids.email), phone: textAt(ids.phone) });
     },
   } satisfies EntryRecords);
 }

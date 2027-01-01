@@ -9,6 +9,14 @@
 //
 // `sites.entries.resume` queues again what waits, also with a payload that names another tenant or a
 // place behind C's entry: A's entry is queued and done, none of B or C.
+//
+// `sites.entries.forget` (step S05) takes `record.deleted`. A, B and C each hold an entry that is done
+// with a lead of the very same type and id, and B and C one more with a record of their own: A's event
+// empties A's, and B's and C's keep their words, also when an event in A names their records.
+//
+// `sites.entries.clean` runs on its queued topic, as the schedule starts it, also with a payload that
+// names another tenant: A, B and C each hold a suspect form and an entry without a lead that are over,
+// of the same ids, and one that is not. A's two go, B's and C's stay.
 import { AUDIT_LOG_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -81,6 +89,52 @@ function mustBe(what: string, got: unknown, wanted: unknown): void {
   }
 }
 
+interface Old {
+  id: string;
+  state: 'received' | 'done';
+  suspect?: boolean;
+  recordId?: string;
+  days: number;
+}
+/** What the jobs of step S05 remove: entries of any age, and those that are done with a lead. */
+async function seedOld(tenantId: string, typeId: string, entries: Old[]): Promise<void> {
+  await seed(
+    tenantId,
+    entries.map(({ id }) => id),
+  );
+  for (const { id, state, suspect = false, recordId = null, days } of entries) {
+    await inTenant(
+      tenantId,
+      `update tenant.site_entries
+          set state = $3, suspect = $4, type_id = $5::uuid, record_id = $6::uuid,
+              created_at = now() - $7::int * interval '1 day'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenantId, id, state, suspect, recordId === null ? null : typeId, recordId, days],
+    );
+  }
+}
+/** Which of these entries are there, and whether they still have the sender's words. */
+async function wordsOf(tenantId: string, ids: string[]): Promise<string[]> {
+  const rows = (await inTenant(
+    tenantId,
+    `select id::text as id, case when answers is null then 'empty' else 'whole' end as words
+       from tenant.site_entries where tenant_id = $1::uuid and id = any($2::uuid[])`,
+    [tenantId, ids],
+  )) as { id: string; words: string }[];
+  return ids.map((id) => rows.find((row) => row.id === id)?.words ?? 'gone');
+}
+const lead = { typeId: newId(), recordId: newId() };
+const deleted = { shared: newId(), ofB: newId(), ofC: newId() };
+const own = { recordB: newId(), recordC: newId() };
+const CLEAN = 'job.sites.entries.clean';
+const over = { suspect: newId(), alone: newId(), young: newId() };
+const OVER: Old[] = [
+  { id: over.suspect, state: 'received', suspect: true, days: 40 },
+  { id: over.alone, state: 'done', days: 400 },
+  { id: over.young, state: 'done', days: 40 },
+];
+const overIds = OVER.map(({ id }) => id);
+
 const DONE = ['done with a lead'];
 const WAIT = ['received', 'received'];
 const ENTRY = 'job.sites.entry';
@@ -147,6 +201,63 @@ export const jobs: JobInputs = {
       mustBe('resume: B', await statesOf(b.tenantId, [many.shared, many.ofB]), WAIT);
       mustBe('resume: C', await statesOf(c.tenantId, [many.shared, many.ofC]), WAIT);
       await withoutOutcome(a.tenantId, many.shared);
+      return mine;
+    },
+  },
+  'sites.entries.forget': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      for (const [t, id, recordId] of [
+        [b, deleted.ofB, own.recordB],
+        [c, deleted.ofC, own.recordC],
+      ] as const) {
+        await seedOld(t.tenantId, lead.typeId, [
+          { id: deleted.shared, state: 'done', recordId: lead.recordId, days: 0 },
+          { id, state: 'done', recordId, days: 0 },
+        ]);
+      }
+    },
+    prepare: ({ a }) =>
+      seedOld(a.tenantId, lead.typeId, [
+        { id: deleted.shared, state: 'done', recordId: lead.recordId, days: 0 },
+      ]),
+    events: ({ b, c }) => [
+      { topic: 'record.deleted', payload: { typeId: lead.typeId, id: lead.recordId, version: 2 } },
+      { topic: 'record.deleted', payload: { typeId: lead.typeId, id: own.recordB, version: 2 } },
+      {
+        topic: 'record.deleted',
+        payload: { typeId: lead.typeId, id: own.recordB, version: 2, tenantId: b.tenantId },
+      },
+      {
+        topic: 'record.deleted',
+        payload: { typeId: lead.typeId, id: own.recordC, version: 2, tenantId: c.tenantId },
+      },
+    ],
+    produced: async ({ a, b, c }) => {
+      const mine = await wordsOf(a.tenantId, [deleted.shared]);
+      const whole = ['whole', 'whole'];
+      mustBe('forget: A', mine, ['empty']);
+      mustBe('forget: B', await wordsOf(b.tenantId, [deleted.shared, deleted.ofB]), whole);
+      mustBe('forget: C', await wordsOf(c.tenantId, [deleted.shared, deleted.ofC]), whole);
+      return mine;
+    },
+  },
+  'sites.entries.clean': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedOld(b.tenantId, lead.typeId, OVER);
+      await seedOld(c.tenantId, lead.typeId, OVER);
+    },
+    prepare: ({ a }) => seedOld(a.tenantId, lead.typeId, OVER),
+    events: ({ b, c }) => [
+      { topic: CLEAN, payload: {} },
+      { topic: CLEAN, payload: { tenantId: b.tenantId } },
+      { topic: CLEAN, payload: { tenantId: c.tenantId } },
+    ],
+    produced: async ({ a, b, c }) => {
+      const mine = await wordsOf(a.tenantId, overIds);
+      const whole = ['whole', 'whole', 'whole'];
+      mustBe('clean: A', mine, ['gone', 'gone', 'whole']);
+      mustBe('clean: B', await wordsOf(b.tenantId, overIds), whole);
+      mustBe('clean: C', await wordsOf(c.tenantId, overIds), whole);
       return mine;
     },
   },

@@ -18,6 +18,7 @@ import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { cutForSender } from '../share/cut.ts';
 import { defineScreensShareSend } from '../share/send.ts';
+import { registerSiteEntryCleanJobs } from '../sites/entries/clean-job.ts';
 import { registerSiteEntryJobs } from '../sites/entries/job.ts';
 import { registerSitesJobs } from '../sites/jobs.ts';
 import { registerSites } from '../sites/register.ts';
@@ -140,5 +141,6 @@ export function registerServerJobs(): void {
   registerSites();
   registerSitesJobs();
   registerSiteEntryJobs();
+  registerSiteEntryCleanJobs();
   registerOutboxHandlers(outboxHandlers);
 }

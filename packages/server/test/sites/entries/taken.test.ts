@@ -5,13 +5,12 @@
 import type { TenantWriteTx } from '@erp/db';
 import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
-import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../../src/index.ts';
 import { entryHooks } from '../../../src/sites/entries/job.ts';
-import { personKeys } from '../../../src/sites/entries/keys.ts';
 import { endWithoutLead } from '../../../src/sites/entries/store.ts';
 import { inChange, outcomesOf } from '../seams-support.ts';
+import { emptyRecord, erase } from './erase-support.ts';
 import {
   auditOf,
   behind,
@@ -194,6 +193,8 @@ describe('an erasure while the store makes the lead', { timeout: 30_000 }, () =>
   for (const same of [false, true]) {
     it(`of ${same ? 'a lead with the same unique e-mail' : 'another lead'}: both end, and the entry has none`, async () => {
       const own = await leadSide();
+      const unique = (tx: TenantWriteTx): string =>
+        `records.unique.type:${own.ids.typeId}:${tx.tenantId}`;
       try {
         await republish(own, (objects) =>
           changed(objects, own.ids.email, { body: { unique: true } }),
@@ -211,11 +212,10 @@ describe('an erasure while the store makes the lead', { timeout: 30_000 }, () =>
         let erasedLead = '';
         let stop: Awaited<ReturnType<typeof changing>> | undefined;
         onceAt('b', async () => {
-          erasedLead = (await staffLead(own, same ? { email: who.email } : someone())).id;
+          erasedLead = (await staffLead(own, same ? { email: who.email } : { phone: who.phone }))
+            .id;
           stop = await changing(own, (tx) =>
-            tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-              `records.unique.type:${own.ids.typeId}:${tx.tenantId}`,
-            ]),
+            tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [unique(tx)]),
           );
         });
         const entryId = await send(own, { person: who });
@@ -225,18 +225,12 @@ describe('an erasure while the store makes the lead', { timeout: 30_000 }, () =>
           if (stop) [maker] = await behind(own, stop.pid);
           return maker !== undefined;
         });
-        const { records } = await recordTablesOf(own.db);
-        const erasing = inChange(own.t, async (tx) => {
-          await tx.query(
-            `select 1 from ${records} where tenant_id = $1::uuid and id = $2::uuid for update`,
-            [tx.tenantId, erasedLead],
-          );
-          const rows = await tx.query<{ id: string }>(
-            `select id::text as id from tenant.site_entries
-              where tenant_id = $1::uuid and person_keys && $2::text[] order by id for update`,
-            [tx.tenantId, personKeys(tx.tenantId, who)],
-          );
-          for (const row of rows) await endWithoutLead(tx, row, 'person_erased', { all: true });
+        const erasing = erase(own, erasedLead, {
+          // What an erasure does with the record comes after the entries, its unique keys too.
+          after: async (tx) => {
+            await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [unique(tx)]);
+            await emptyRecord(own, erasedLead)(tx);
+          },
         });
         await until(
           'the erasure at the entry',
@@ -253,7 +247,7 @@ describe('an erasure while the store makes the lead', { timeout: 30_000 }, () =>
         });
         expect(await outcomesOf(own.t)).toEqual([]);
         // With the same e-mail the store refused it; else it was made before the erasure came.
-        expect(await leadsWith(own, who.email)).toHaveLength(1);
+        expect(await leadsWith(own, who.email)).toHaveLength(same ? 0 : 1);
       } finally {
         await purgeTenant(own.t.tenantId);
       }

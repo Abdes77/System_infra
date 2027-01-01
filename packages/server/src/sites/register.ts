@@ -4,6 +4,7 @@
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
 import { refusalApplies } from '../domain.ts';
+import { eraseEntryPerson } from './entries/erase.ts';
 import { clearEntryVisitor } from './entries/store.ts';
 import { eraseKeys, onSitePersonErased } from './erase.ts';
 import { loaderKeys } from './loaders.ts';
@@ -21,6 +22,7 @@ export function registerSites(): void {
   // In the order of the keys.
   onConsentBack('entries', clearEntryVisitor);
   onConsentBack('outcomes', clearOutcomeVisitor);
+  onSitePersonErased('entries', eraseEntryPerson);
   onSitePersonErased('outcomes', eraseOutcomePerson);
   if (process.env.SITES_RISK_CHECK === 'stand-in') {
     // The process goes on: its other work does not depend on it, and no site goes online.

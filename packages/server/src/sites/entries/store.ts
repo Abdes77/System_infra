@@ -53,7 +53,8 @@ const CODE = /^[a-z][a-z0-9_]{0,39}$/;
 const KINDS: readonly unknown[] = ['form', 'booking', 'order'];
 const CONSENTS: readonly unknown[] = ['granted', 'denied', 'unknown'];
 
-function uuid(value: unknown, field: string): string {
+/** An id in lower case. */
+export function uuid(value: unknown, field: string): string {
   must(typeof value === 'string' && UUID.test(value), field);
   return value.toLowerCase();
 }
@@ -251,29 +252,34 @@ export async function closeEntry(tx: TenantWriteTx, entryId: string, code: strin
   await endWithoutLead(tx, { id }, code);
 }
 
+/** What empties an entry of everything a person sent, and of its lead's ids. */
+export const EMPTIED = `answers = null, person_keys = '{}', visitor_id = null, landing = null,
+  consent = 'denied', type_id = null, record_id = null, lead_command_id = null`;
+
 /**
  * The one way an entry ends without a lead: `failed` with its code, consent `denied`, visitor and
  * landing address emptied, in one statement, for the table takes no `failed` row with a trace of a
  * visit. `all` empties the answers, the person's keys and the lead's ids too. The caller holds the
- * entry; one that has ended before is `wrong_state`.
+ * entry, or all of the given ones; when one has ended before it is `wrong_state`.
  */
 export async function endWithoutLead(
   tx: TenantWriteTx,
-  entry: { id: string },
+  entry: { id: string } | readonly { id: string }[],
   code: string,
   { all = false }: { all?: boolean } = {},
 ): Promise<void> {
   must(typeof code === 'string' && CODE.test(code), 'code');
+  const ids = [entry].flat().map(({ id }) => uuid(id, 'entryId'));
   const ended = await ask(
     tx,
     `update tenant.site_entries
-        set state = 'failed', error_code = $3, consent = 'denied', visitor_id = null, landing = null
-            ${all ? ", answers = null, person_keys = '{}', type_id = null, record_id = null, lead_command_id = null" : ''}
-      where tenant_id = $1::uuid and id = $2::uuid and state in ('held', 'received')
+        set state = 'failed', error_code = $3,
+            ${all ? EMPTIED : "consent = 'denied', visitor_id = null, landing = null"}
+      where tenant_id = $1::uuid and id = any($2::uuid[]) and state in ('held', 'received')
       returning id`,
-    [tx.tenantId, uuid(entry.id, 'entryId'), code],
+    [tx.tenantId, ids, code],
   );
-  if (ended.length === 0) throw wrongState();
+  if (ended.length !== ids.length) throw wrongState();
 }
 
 /**
