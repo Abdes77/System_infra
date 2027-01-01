@@ -4,7 +4,7 @@
 // for the next, no secret is where it does not belong, and an interruption locks nobody out.
 import { expect, type Page, type Response, test } from '@playwright/test';
 import { totpCode } from '../admin/helpers';
-import { browserFetch, call, unique } from '../helpers';
+import { browserFetch, call, signIn, unique } from '../helpers';
 import { neverPainted, SHELL, seenNow, watch } from '../two-users-witness';
 import { emailedCode, messagesTo, signInOnPage } from '../ui';
 import {
@@ -32,6 +32,7 @@ import {
   setPassword,
   signInHere,
   signInThroughApi,
+  untilBack,
   view,
 } from './people';
 
@@ -466,7 +467,7 @@ test('through a passkey, Google and Microsoft, with such addresses', async ({ pa
     const email = newMember('acme', 'globex');
     await atProvider(page, provider, email);
     // The address has a number of no start: the start makes its own, and that one counts.
-    await page.goto(at(APP, set, { method: provider, again: '1' }));
+    await untilBack(page, () => page.goto(at(APP, set, { method: provider, again: '1' })));
     await arrived(page, email);
     if (provider === 'google') continue;
     // "Back" to the address the provider led back to: its number is used up. The person is asked
@@ -567,13 +568,13 @@ test('Google as somebody else, from the workspace: its open page, the account pa
 }) => {
   const { email, typed } = await first(page);
   await watch(page, [email, typed], SHELL);
+  // Signed in by the calls and not by the page, whose sign-in is not what is looked at here.
   const account = await context.newPage();
-  await signInOnPage(account, APP, email);
-  await expect(account).toHaveURL(`http://${APP}/`);
+  await account.goto(`http://${APP}/api/health`);
+  await signIn(account, email, APP);
   const picker = await context.newPage();
-  await picker.goto(`http://${APP}/`);
+  await Promise.all([picker.goto(`http://${APP}/`), account.goto(ACCOUNT)]);
   await expect(picker.locator('[data-slot="picker-owner"]')).toHaveText(email);
-  await account.goto(ACCOUNT);
   await button(account, 'Add a passkey').click();
   await account.getByLabel('Name of the passkey').fill(typed);
 
@@ -581,7 +582,7 @@ test('Google as somebody else, from the workspace: its open page, the account pa
   const tab = await context.newPage();
   await atProvider(tab, 'google', second);
   await tab.goto(`http://${ACME}/login?again=1`);
-  await tab.getByRole('link', { name: 'Sign in with Google' }).click();
+  await untilBack(tab, () => tab.getByRole('link', { name: 'Sign in with Google' }).click());
   await inside(tab, ACME);
   await expect(account.getByText(`Signed in as ${second}.`)).toBeVisible();
   await expect(picker.locator('[data-slot="picker-owner"]')).toHaveText(second);
