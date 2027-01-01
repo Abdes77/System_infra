@@ -390,6 +390,39 @@ describe('going on', () => {
     await waited();
     expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement?.id).toBe(at);
+    if (at === '') expect(document.activeElement?.textContent).toContain('This offer allows 2.');
+  });
+
+  it('whoever works elsewhere on the page keeps the keyboard, also after going on', async () => {
+    const third = { ...NEXT, id: '01900000-0000-7000-8000-000000000003', title: { en: 'Third' } };
+    const after = { ...endless, nextOffer: third };
+    stub.takeOffer.mockImplementation(async () => {
+      stub.status.mockResolvedValue(after);
+      return { planKey: 'small', offerId: NEXT.id };
+    });
+    await show(readOnly);
+    await take();
+    const pay = buttonIn(host(), en.billing.page.addPayment);
+    await act(async () => pay?.focus());
+    stub.client?.setQueryData(['billing-status'], {
+      ...after,
+      nextOffer: { ...third, fits: false },
+    });
+    await settle();
+    expect(slot('make-room')).not.toBeNull();
+    expect(document.activeElement).toBe(pay);
+  });
+
+  it('the question says what it said when it opened', async () => {
+    await show(running);
+    await click(goOn());
+    const before = dialog()?.textContent;
+    stub.client?.setQueryData(['billing-status'], readOnly);
+    await settle();
+    expect(dialog()?.textContent).toBe(before);
+    await click(buttonIn(dialog(), en.billing.page.cancel));
+    await click(goOn());
+    expect(dialog()?.textContent).not.toContain(en.billing.next.startsNow);
   });
 
   it('what was said of a state that has passed is gone with it', async () => {
@@ -440,9 +473,10 @@ describe('going on', () => {
   });
 
   it('names what is there now and not in the offer: single features, whole areas, and how many more', async () => {
+    // `inbox.email` goes with its area; `schedule.calendly` and `changes.feed` are parts of none that is lost.
     const features = [
       ...['core', 'records.csv', 'billing.offers', 'billing.self_service', 'inbox.core'],
-      ...['inbox.email', 'workflows.core', 'schedule.core', 'schedule.pages', 'changes.feed'],
+      ...['inbox.email', 'workflows.core', 'schedule.core', 'schedule.calendly', 'changes.feed'],
     ];
     stub.me = { ...stub.me, features };
     await show({ ...running, nextOffer: { ...NEXT, features: ['core', 'schedule.core'] } });
@@ -622,6 +656,7 @@ describe('more people than it allows', () => {
 
 describe('an offer without an end', () => {
   it('says what the company is on and holds, not that it is paid up or in a trial', async () => {
+    stub.me = { ...stub.me, features: ['core'] };
     await show(endless);
     expect(slot('billing-state')?.textContent).toBe('You are on Small and steady. It has no end.');
     const holds = slot('offer-holds')?.textContent ?? '';
@@ -636,6 +671,17 @@ describe('an offer without an end', () => {
     expect(text()).not.toMatch(/trial|paid up|no paid subscription/i);
     expect(buttonIn(host(), en.billing.page.addPayment)).toBeDefined();
     expect(accessProblems(host())).toEqual([]);
+  });
+
+  it('names nothing as missing that is there: a part of an area is only counted', async () => {
+    stub.me = { ...stub.me, features: ['core', 'inbox.core', 'workflows.core'] };
+    const featuresOff = ['inbox.whatsapp', 'workflows.approvals', 'sites.core', 'inbox.core'];
+    await show({ ...endless, offer: { ...endless.offer, featuresOff } });
+    const lines = [...(slot('offer-holds')?.querySelectorAll('li li') ?? [])];
+    expect(lines.map((l) => l.textContent)).toEqual([
+      en.billing.next.area.sites,
+      'And 2 other features',
+    ]);
   });
 
   it('says it to a member too, and with a next offer that one as well', async () => {

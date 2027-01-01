@@ -559,7 +559,11 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
     const shell = cachedMe();
     const reopened = data.stage !== undefined && !['restricted', 'shut'].includes(data.stage);
     if ((!data.locked && shell?.locked) || (reopened && shell?.stage === 'restricted')) {
-      void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+      // One that is under way goes on.
+      void queryClient.invalidateQueries(
+        { queryKey: meQuery().queryKey },
+        { cancelRefetch: false },
+      );
     }
   }, [data, readAt]);
 
@@ -737,7 +741,10 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         {seesTrial ? <TrialLines status={data} /> : null}
         {endless ? (
           <div className="text-sm">
-            <OfferHolds offer={endless} lacks={missingLines(endless.featuresOff, [], t)} />
+            <OfferHolds
+              offer={endless}
+              lacks={me ? missingLines(endless.featuresOff, me.features, t) : []}
+            />
           </div>
         ) : null}
         {data.billingUser ? (

@@ -84,7 +84,9 @@ export function MakeRoom({
   useEffect(() => {
     const active = document.activeElement;
     if (!worked.current || removing) return;
-    if (!active?.isConnected || active === document.body) numbers.current?.focus();
+    if (active?.isConnected && active !== document.body) return;
+    worked.current = false;
+    numbers.current?.focus();
   }, [data, used]);
   return (
     <div className="flex w-full min-w-0 flex-col items-start gap-3" data-slot="make-room">

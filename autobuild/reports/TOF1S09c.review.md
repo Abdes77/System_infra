@@ -23,6 +23,19 @@ Done on 1 January 2027 by an agent that did not see the work, at high effort: th
 
 Found right: one press, one call, for the version that was read; another person in the same browser; every number is the server's; no offer beside a debt or a subscription; the rights are those of the page of the members; the shared keys; no offer is special in code.
 
+## Second look, at `2698c83f95`
+
+The repairs of the first look hold, apart from these, two of them new with the repairs:
+
+| | Finding | What was done |
+|---|---|---|
+| MUST 1 | On an offer without an end an area was named as missing although the company has it, when only a part of it is left out | Compared with what the company has; with a test |
+| MUST 2 | After success the page could take the keyboard from somebody who works elsewhere on it | It moves only a keyboard that was lost; with a test |
+| SHOULD 3 | An area was named for the loss of a small part of it | Named only when the feature it stands on is lost; the rest is counted |
+| SHOULD 4 | "until you go on" left out that the workspace closes later | In other words |
+| NOTE 5, 6, 8, 9 | The question changed while it was open; "You are now on" outlived its state; a slow reading was started over; a test that asked too little | Repaired |
+| NOTE 7 | A click on empty space counts as a lost keyboard | Mostly repaired: this part forgets it once the keyboard goes elsewhere on purpose |
+
 ## Open, not of this step
 
 On a plan without a price "Add payment" is there and ends in "This plan cannot be paid for at the moment. Write to us." The start values of `pnpm seed:platform --start-values` hold such a plan. Nobody is left without a way, but the button promises more than it does: for the chain's session to decide (a plan for the free version that can be changed by the customer, or a page that knows of it).

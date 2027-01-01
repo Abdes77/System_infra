@@ -145,10 +145,11 @@ function TakeDialog({
   onClosed: () => void;
 }) {
   const { t, of } = useWords();
-  // While it fades out it says what it said.
-  const last = useRef(asked);
-  if (asked) last.current = asked;
-  const offer = last.current;
+  // It says what it said when it opened, while the page moves on and while it fades out.
+  const last = useRef({ open: false, offer: asked, endsNow, loses });
+  if (asked && !last.current.open) last.current = { open: true, offer: asked, endsNow, loses };
+  if (!asked) last.current.open = false;
+  const { offer } = last.current;
   const { names: kinds, all } = useKindNames(offer?.kinds);
   const title = of(offer?.title);
   const limits = offer ? limitsLine(offer.limits) : null;
@@ -168,11 +169,11 @@ function TakeDialog({
           </DialogTitle>
           <DialogDescription>
             {t('next.free')}
-            {endsNow ? <span className="block">{t('next.startsNow')}</span> : null}
+            {last.current.endsNow ? <span className="block">{t('next.startsNow')}</span> : null}
           </DialogDescription>
         </DialogHeader>
         <ul className="m-0 flex list-disc flex-col gap-1 ps-5 text-sm">
-          <li data-point="stays">{t(loses ? 'next.staysWithout' : 'next.stays')}</li>
+          <li data-point="stays">{t(last.current.loses ? 'next.staysWithout' : 'next.stays')}</li>
           {limits ? <li data-point="limits">{t(limits.key, limits.values)}</li> : null}
           {offer?.kinds ? (
             <li data-point="kinds">
@@ -217,8 +218,8 @@ function TakeDialog({
 }
 
 type Outcome =
-  | { state: 'done'; title: string }
   /** `said`: what was so when it was told (`stateSaid`), once that was read. */
+  | { state: 'done'; title: string; said?: string }
   | { state: 'lost'; said?: string }
   | { state: 'refused'; problem: BillingProblem; said?: string };
 
@@ -271,7 +272,9 @@ function useTakeOffer(plansKey: readonly string[]) {
       await work.api.billing.takeOffer({ offerId: offer.id });
       await readAll();
       answered();
-      setOutcome({ state: 'done', title });
+      const told: Outcome = { state: 'done', title };
+      setOutcome(told);
+      holdTo(told);
     } catch (error) {
       if (!work.cache.mine()) return;
       answered();
@@ -319,7 +322,7 @@ export function NextOfferPart({
 
   // What was told of a state that has moved on since would be wrong now.
   const now = stateSaid(status);
-  const said = outcome && 'said' in outcome ? outcome.said : undefined;
+  const said = outcome?.said;
   useEffect(() => {
     if (said !== undefined && said !== now) clearIfPast(said);
   }, [said, now, clearIfPast]);
@@ -328,8 +331,9 @@ export function NextOfferPart({
   // come in any order, and each can take away the button that had it.
   const done = outcome?.state === 'done';
   const toNext = (from: 'answer' | 'closed') => {
+    // Who works elsewhere on the page keeps the keyboard.
+    if (from === 'answer' && !focusLost()) return;
     if (done) toTitle();
-    else if (from === 'answer' && !focusLost()) return;
     else {
       const to = button.current ?? numbers.current ?? heading.current;
       if (to) to.focus();
@@ -379,6 +383,11 @@ export function NextOfferPart({
           data-slot="next-offer"
           onFocus={() => {
             worked.current = true;
+          }}
+          onBlur={(event) => {
+            // To something outside on purpose; a button that is taken away leaves to nothing.
+            const to = event.relatedTarget;
+            if (to && !event.currentTarget.contains(to)) worked.current = false;
           }}
         >
           <h2
