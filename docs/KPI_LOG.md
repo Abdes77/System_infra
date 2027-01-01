@@ -3655,3 +3655,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TEVL2S08 | verify | exit 0 in 3541 s (2667 files passed, 34 skipped; 115300 tests passed, 0 failed, 63 skipped), alone, on the merge of main 25691b4a5 | target 1,000 s: missed, with every test passing; 2,927 s before that merge (97,821 tests); measured by the builder's own full run, not by the gate; no limit raised; `pnpm verify` |
 | 2026-12-30 | TIMPSCS03 | K6 | navigation p95 114.7 ms; shell 341.16 kB gzip | target met; visited p95 93.4 ms, hovered p95 114.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TIMPSC-main | K6 | navigation p95 128.5 ms; shell 340.96 kB gzip | target met; visited p95 128.5 ms, hovered p95 109.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TIMPSC-main | K6 | navigation p95 79 ms; shell 348.72 kB gzip | target met; visited p95 76.1 ms, hovered p95 79 ms; browser test e2e/perf/navigation.spec.ts |
