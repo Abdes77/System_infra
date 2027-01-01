@@ -11,10 +11,9 @@
 // this process, so nothing goes online), `site_version_live`, `site_no_previous`, `site_no_version`.
 // `saveVersion` and `approve` also answer `VALIDATION` `rate_limited` and `look_unfinished` (the look
 // failed twice: nothing was saved, nothing is online and nothing is held against the website; say
-// `common:websites.look_unfinished` and let the person try again). `rate_limited` is one code for more
-// than one wait: the website was looked at 60 times within the hour, or, for `saveVersion`, saved 30 times
-// within the minute. Nothing says which of the two, so what a person reads has to be true for both.
-// `approve` and `withdraw` answer it on the path `siteId` above 30 of each within the hour.
+// `common:websites.look_unfinished` and let the person try again). `rate_limited` is one code for two
+// waits: the website was looked at 60 times within the hour, or, for `saveVersion`, saved 30 times within
+// the minute. Nothing says which, so what a person reads has to be true for both.
 //
 // `get`, `pause` and `withdraw` are lock-exempt: they only show or end something. `approve`, `back`
 // and `resume` put something online and `previewLink` makes an address that outlives the session: the

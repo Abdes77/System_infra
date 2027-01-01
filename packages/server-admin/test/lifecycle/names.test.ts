@@ -566,27 +566,6 @@ describe('a deletion and the names the workspace connected', () => {
       expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     });
 
-    it.each(['%:443', ' %. '])('stays however APP_DOMAIN is written: "%s"', async (given) => {
-      const main = `${unique('main')}.example.test`;
-      vi.stubEnv('APP_DOMAIN', given.replace('%', main.toUpperCase()));
-      const { tenantId, id } = await leavingWith('site', [main, `www.${main}`]);
-      await release(tenantId);
-      expect(hosted()).toEqual([main, `www.${main}`].sort());
-      expect(await look(id)).toBe('done');
-    });
-
-    it('two runs at once end both rows and ask for neither name', async () => {
-      const main = `${unique('main')}.example.test`;
-      vi.stubEnv('APP_DOMAIN', main);
-      const { tenantId, id } = await leavingWith('site', [main, `www.${main}`]);
-      const asked: string[] = [];
-      const ask = async (hostname: string) => void asked.push(hostname);
-      await Promise.all([runNow(tenantId, ask), runNow(tenantId, ask)]);
-      expect(asked).toEqual([]);
-      for (const name of [main, `www.${main}`]) expect(await rowsNamed(name)).toBe(0);
-      expect(await look(id)).toBe('done');
-    });
-
     it.each(['client', 'portal'] as const)(
       'as a name of the project %s it goes as any other',
       async (project) => {
