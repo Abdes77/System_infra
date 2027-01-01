@@ -1096,7 +1096,12 @@ describe('the form of a module', () => {
           item: {
             kind: 'object',
             properties: [
-              { name: 'user', labelKey: 'shell:navigation.member', helpKey: null, field: TEXT },
+              {
+                name: 'user',
+                labelKey: 'shell:navigation.member',
+                helpKey: 'shell:moduleSettings.memberIdHelp',
+                field: TEXT,
+              },
             ],
           },
         },

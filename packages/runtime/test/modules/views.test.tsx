@@ -12,11 +12,12 @@ import {
   useBlockRuntime,
   useModuleRow,
   useModuleRows,
+  useModuleSettings,
   type ViewInfo,
 } from '@erp/blocks';
 import type { CatalogueEntry } from '@erp/module-registry/catalogue';
 import { focusManager, type QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, type ReactNode } from 'react';
+import { act, type ReactNode, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedAnswer } from '../../src/data/feed.ts';
@@ -364,12 +365,16 @@ describe('a view', () => {
     const { default: staff } = await vi.importActual<File>(
       '../../../api-contract-admin/src/modules/catalogue.json',
     );
+    const rightsOf = (e: CatalogueEntry) => (e.kind === 'settings' ? [e.read, e.write] : [e]);
+    const rights = ours.flatMap(rightsOf);
     const access = createModulesAccess({
       call: server.call,
       tenantId: 't1',
       userId: 'u1',
-      features: [...ours, ...staff].map((e) => e.feature ?? ''),
-      grants: Object.fromEntries(ours.flatMap((e) => [e.grant ?? []].flat().map((g) => [g, true]))),
+      features: [...rights, ...staff.flatMap(rightsOf)].map((e) => e.feature ?? ''),
+      grants: Object.fromEntries(
+        rights.flatMap((e) => [e.grant ?? []].flat().map((g) => [g, true])),
+      ),
       client,
       cache: ownCache(client),
       catalogue: {
@@ -378,9 +383,12 @@ describe('a view', () => {
         load() {},
       },
     });
-    const views = ours.filter((e) => e.kind !== 'operation' && !e.retired);
+    const settings = ours.filter((e) => e.kind === 'settings');
+    const views = ours.filter((e) => e.kind !== 'operation' && e.kind !== 'settings' && !e.retired);
     expect(views.map((e) => e.name)).toContain('members.all');
     for (const { name } of views) expect(access.view(name)?.name, name).toBe(name);
+    expect(settings.map((e) => e.name)).toContain('shell');
+    for (const { name } of settings) expect(access.view(name), name).toBeNull();
     expect(staff.map((e) => e.name)).toContain('tenants.all');
     for (const { name } of staff) expect(access.view(name), name).toBeNull();
   });
@@ -405,13 +413,34 @@ describe('a view', () => {
     expect(modules().view('people.sold')).not.toBeNull();
   });
 
-  it('operations and settings answer that there are none', async () => {
-    await show(<Rows query={LIST} />);
+  it('operations answer that there are none, and so do settings without the right', async () => {
+    // The client has them, so it is the right that is missing: nothing is asked.
+    const get = vi.fn(async () => ({ module: 'people', hash: 'h', settings: [], issues: [] }));
+    const api = apiOf({ settings: { module: { get } } as unknown as RuntimeApi['settings'] });
+    const settings: string[] = [];
+    function Settings() {
+      settings.push(useModuleSettings('people').status);
+      return null;
+    }
+    await show(
+      <>
+        <Rows query={LIST} />
+        <Suspense>
+          <Settings />
+        </Suspense>
+      </>,
+      api,
+    );
     expect(modules().operation('people.remove')).toBeNull();
     expect(await modules().run('people.remove', {})).toEqual({ status: 'unavailable' });
-    expect(modules().settings('people')).toBeNull();
+    await vi.waitFor(() => expect(settings.at(-1)).toBe('unavailable'));
     expect(modules().settingsHref('people')).toBeNull();
+    expect(get).not.toHaveBeenCalled();
     expect(server.count()).toBe(1);
+    signedIn = me({ features: ['core', 'settings.module'], grants: { customize: true } });
+    await rereadMe();
+    await vi.waitFor(() => expect(settings.at(-1)).toBe('ready'));
+    expect(get).toHaveBeenCalledTimes(1);
   });
 
   it('has the row of the contract', () => {

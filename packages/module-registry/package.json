@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./catalogue": "./src/catalogue.ts",
     "./catalogue.json": "./src/catalogue.json",
-    "./names": "./src/names.ts"
+    "./names": "./src/names.ts",
+    "./settings": "./src/settings/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

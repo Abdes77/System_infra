@@ -1,0 +1,1 @@
+desk: it keeps its settings itself and is in the settings registry too

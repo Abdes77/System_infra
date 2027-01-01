@@ -1,9 +1,10 @@
 // pnpm modules:catalogue: writes the two catalogues of names (design part 60, 4.1), one for the
-// client and one for the staff app: per view and operation what it needs and who may use it, the
-// rights read from the `meta` of its procedure and from nowhere else. The check `module-catalogue`
-// (tools/checks/module-catalogue.mjs) fails when a file differs from a fresh run or when
-// `catalogueProblems` finds a fault. Nothing heavy is imported at the top: the check loads this file
-// for its fixtures too, which bring their own parts and procedures.
+// client and one for the staff app: per view, operation and module with settings
+// (settings-entries.ts) what it needs and who may use it, the rights read from the `meta` of its
+// procedure and from nowhere else. The check `module-catalogue` (tools/checks/module-catalogue.mjs)
+// fails when a file differs from a fresh run or when `catalogueProblems` finds a fault. Nothing
+// heavy is imported at the top: the check loads this file for its fixtures too, which bring their
+// own parts and procedures.
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { ContractJson } from '../../packages/api-contract/src/json.ts';
@@ -12,6 +13,7 @@ import type {
   CatalogueField,
   CatalogueOperation,
   CatalogueRights,
+  CatalogueSettings,
   CatalogueView,
 } from '../../packages/module-registry/src/catalogue.ts';
 import type {
@@ -20,6 +22,12 @@ import type {
   ModuleViewSpec,
   PartFields,
 } from '../../packages/module-registry/src/index.ts';
+import {
+  type DeclaredSettings,
+  settingsEntries,
+  settingsFaults,
+  settingsProblems,
+} from './settings-entries.ts';
 
 export type CatalogueList = 'client' | 'staff';
 
@@ -32,12 +40,14 @@ export interface CatalogueInput {
   readonly parts: readonly ModuleParts[];
   /** `contractToJson(...).procedures`. */
   readonly procedures: readonly Pick<ContractJson['procedures'][number], 'path' | 'meta'>[];
+  /** The modules with settings; the staff list has none. */
+  readonly settings?: DeclaredSettings;
 }
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The object without the members that are undefined. */
-function present<T extends object>(value: T): T {
+export function present<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 }
 
@@ -49,7 +59,7 @@ function rightsOf(meta: unknown): CatalogueRights {
   return { feature, effect: counted, scope, grant, permission };
 }
 
-const fieldsOf = (fields: PartFields): Record<string, CatalogueField> =>
+export const fieldsOf = (fields: PartFields): Record<string, CatalogueField> =>
   Object.fromEntries(
     Object.entries(fields).map(([name, { field, labelKey, helpKey }]) => [
       name,
@@ -99,8 +109,8 @@ function operationEntry(
   });
 }
 
-/** One entry per view and operation, sorted by name. */
-export function buildCatalogue({ parts, procedures }: CatalogueInput): CatalogueEntry[] {
+/** One entry per view, operation and module with settings, sorted by name. */
+export function buildCatalogue({ parts, procedures, settings }: CatalogueInput): CatalogueEntry[] {
   const metas = new Map(procedures.map(({ path, meta }) => [path, meta]));
   const rights = (part: { procedure: string }) => rightsOf(metas.get(part.procedure));
   return parts
@@ -108,6 +118,7 @@ export function buildCatalogue({ parts, procedures }: CatalogueInput): Catalogue
       ...views.map((view) => viewEntry(view, rights(view))),
       ...operations.map((operation) => operationEntry(operation, rights(operation))),
     ])
+    .concat(settingsEntries(settings, rights))
     .sort((a, b) => byText(a.name, b.name));
 }
 
@@ -120,7 +131,10 @@ export function catalogueText(list: readonly CatalogueEntry[]): string {
  * Every catalog key in an entry with its place: a member `…Key`, also deep in the description of a
  * field, and the texts of `errors`. A catalog key always has a colon.
  */
-function* labelKeys(value: object, path: readonly string[] = []): Generator<[string, string]> {
+export function* labelKeys(
+  value: object,
+  path: readonly string[] = [],
+): Generator<[string, string]> {
   for (const [name, member] of Object.entries(value)) {
     const place = [...path, name];
     if (typeof member === 'object' && member !== null) yield* labelKeys(member, place);
@@ -134,7 +148,10 @@ function* labelKeys(value: object, path: readonly string[] = []): Generator<[str
 const isView = (entry: CatalogueEntry | undefined): entry is CatalogueView =>
   entry?.kind === 'rows' || entry?.kind === 'one';
 
-function* procedureFaults(entry: CatalogueEntry, exists: boolean): Generator<string> {
+function* procedureFaults(
+  entry: Exclude<CatalogueEntry, CatalogueSettings>,
+  exists: boolean,
+): Generator<string> {
   const { name, procedure, effect } = entry;
   if (!exists) {
     if (!entry.retired) yield `${name}: there is no procedure "${procedure}"`;
@@ -169,6 +186,7 @@ function* referenceFaults(
 export function catalogueProblems({
   parts,
   procedures,
+  settings,
   labels,
   main,
 }: CatalogueInput & {
@@ -177,12 +195,13 @@ export function catalogueProblems({
   /** The entries of the file in `main`; null when they are not known or there are none. */
   readonly main: readonly { readonly name: string }[] | null;
 }): string[] {
-  const entries = buildCatalogue({ parts, procedures });
+  const entries = buildCatalogue({ parts, procedures, settings });
   const byName = new Map(entries.map((entry) => [entry.name, entry]));
   const paths = new Set(procedures.map(({ path }) => path));
   const problems: string[] = [];
   for (const entry of entries) {
-    problems.push(...procedureFaults(entry, paths.has(entry.procedure)));
+    if (entry.kind === 'settings') problems.push(...settingsFaults(entry, paths));
+    else problems.push(...procedureFaults(entry, paths.has(entry.procedure)));
     if (entry.kind === 'operation') problems.push(...referenceFaults(entry, byName));
     for (const [place, key] of labelKeys(entry)) {
       if (!labels(key)?.trim()) {
@@ -190,6 +209,7 @@ export function catalogueProblems({
       }
     }
   }
+  problems.push(...settingsProblems(settings, labels));
   for (const { name } of main ?? []) {
     if (!byName.has(name)) {
       problems.push(
@@ -202,14 +222,28 @@ export function catalogueProblems({
 
 /** The parts of both lists with the procedures of their contract, as this repository has them. */
 export async function repositoryInput(): Promise<Record<CatalogueList, CatalogueInput>> {
-  const [{ contract, contractToJson }, { adminContract }, client, staff] = await Promise.all([
+  const [
+    { contract, contractToJson },
+    { adminContract },
+    client,
+    staff,
+    { MODULE_SETTINGS },
+    { BOUND_SETTINGS },
+  ] = await Promise.all([
     import('../../packages/api-contract/src/index.ts'),
     import('../../packages/api-contract-admin/src/index.ts'),
     import('../../packages/module-registry/src/index.ts'),
     import('../../packages/api-contract-admin/src/modules/index.ts'),
+    // Not registry.ts: it refuses a name that is bound too, and the check is to say so itself.
+    import('../../packages/server/src/settings-module/modules.ts'),
+    import('../../packages/module-registry/src/settings/index.ts'),
   ]);
   return {
-    client: { parts: client.MODULE_PARTS, procedures: contractToJson(contract).procedures },
+    client: {
+      parts: client.MODULE_PARTS,
+      procedures: contractToJson(contract).procedures,
+      settings: { registry: MODULE_SETTINGS, bound: BOUND_SETTINGS },
+    },
     staff: {
       parts: staff.STAFF_MODULE_PARTS,
       procedures: contractToJson(adminContract).procedures,

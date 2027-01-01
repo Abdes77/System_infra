@@ -3,6 +3,7 @@
 // of categories became modules of a registry, labels come through a catalog lookup, and the
 // fixed prose about scopes, placeholders and the store is not ported (it described that product).
 // Pure and deterministic: the same registry and labels give the same text.
+import type { BoundModule } from './bound.ts';
 import type { SettingDeclaration, SettingsRegistry } from './define.ts';
 import { describeField } from './fields.ts';
 
@@ -46,39 +47,70 @@ const INTRO = [
   'applies.',
 ].join('\n');
 
+const KEPT_INTRO = [
+  '## Kept by the module itself',
+  '',
+  'The values of these modules live in a table of the module. They are read and written with the two',
+  'procedures named here, whose feature and grant decide who may. No staff preset holds one, and the',
+  "server's settings reader refuses these modules: their own code reads them.",
+].join('\n');
+
+/** The table of one module: a row per setting, sorted by key. */
+function table(
+  settings: readonly SettingDeclaration[],
+  label: (catalogKey: string) => string | undefined,
+): string[] {
+  const lines = [
+    '| Key | Label | Accepts | Default | Layers | Tenant-editable |',
+    '| --- | --- | --- | --- | --- | --- |',
+  ];
+  for (const declaration of [...settings].sort(compareKeys)) {
+    const text = label(declaration.labelKey);
+    if (text === undefined) {
+      throw new Error(
+        `No English text for the catalog key "${declaration.labelKey}" (setting ${declaration.module}.${declaration.key}).`,
+      );
+    }
+    lines.push(row(declaration, text));
+  }
+  return lines;
+}
+
 /**
  * Markdown of every setting of the registry: a heading per module (sorted by name), a table row
  * per setting (sorted by key) with its key, English label, what it accepts, default (JSON),
- * layers and whether the tenant may edit it. `label` turns a catalog key into English text;
- * when it returns nothing the function throws an Error naming the key.
+ * layers and whether the tenant may edit it. Below them, when there are any, the modules of
+ * `bound` that are not retired, each with its two procedures, its page and the same table.
+ * `label` turns a catalog key into English text; when it returns nothing the function throws an
+ * Error naming the key.
  */
 export function renderSettingsDocs(
   registry: SettingsRegistry,
   label: (catalogKey: string) => string | undefined,
+  bound: readonly BoundModule[] = [],
 ): string {
+  const kept = bound
+    .filter(({ spec }) => !spec.retired)
+    .sort((a, b) => (a.module < b.module ? -1 : 1));
   const lines: string[] = [INTRO, ''];
   const modules = registry.modules();
-  if (modules.every((mod) => mod.settings.length === 0)) {
+  if (kept.length === 0 && modules.every((mod) => mod.settings.length === 0)) {
     lines.push('No module declares settings.', '');
   }
   for (const mod of modules) {
     if (mod.settings.length === 0) continue;
+    lines.push(`## ${mod.module}`, '', ...table(mod.settings, label), '');
+  }
+  if (kept.length > 0) lines.push(KEPT_INTRO, '');
+  for (const { module, settings, spec } of kept) {
     lines.push(
-      `## ${mod.module}`,
+      `### ${module}`,
       '',
-      '| Key | Label | Accepts | Default | Layers | Tenant-editable |',
-      '| --- | --- | --- | --- | --- | --- |',
+      `Read with ${code(spec.read.procedure)}, written with ${code(spec.write.procedure)}. Page: ${code(spec.page)}.`,
+      '',
+      ...table(settings, label),
+      '',
     );
-    for (const declaration of [...mod.settings].sort(compareKeys)) {
-      const text = label(declaration.labelKey);
-      if (text === undefined) {
-        throw new Error(
-          `No English text for the catalog key "${declaration.labelKey}" (setting ${declaration.module}.${declaration.key}).`,
-        );
-      }
-      lines.push(row(declaration, text));
-    }
-    lines.push('');
   }
   return `${lines.join('\n').trimEnd()}\n`;
 }

@@ -48,6 +48,8 @@ const WITHOUT: Record<string, string> = {
     'One measure by a grouping for the rows and one for the columns; what it draws is computed, not listed.',
   'report.table':
     'Its `measures` and `calculated` are computed columns with keys of their own, not ids of fields.',
+  settings:
+    'Its `keys` are names of settings of a module, neither fields nor tabs; which are shown is the page’s.',
   text: 'One text for each language: no list.',
   timeline:
     'Its `related` are sources of records and its `add` are buttons, neither fields nor tabs, and both without an id; the entries are data, not settings.',

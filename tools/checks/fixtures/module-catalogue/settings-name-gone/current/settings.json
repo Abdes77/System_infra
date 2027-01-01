@@ -1,0 +1,21 @@
+{
+  "registry": [
+    {
+      "module": "menu",
+      "settings": [
+        {
+          "module": "menu",
+          "key": "mode",
+          "labelKey": "menu:settings.mode",
+          "helpKey": null,
+          "field": {
+            "description": {
+              "kind": "boolean"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "bound": []
+}

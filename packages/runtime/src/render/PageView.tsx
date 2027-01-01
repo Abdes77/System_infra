@@ -10,7 +10,7 @@ import { type ComponentType, lazy, Suspense, useState } from 'react';
 import { usePersonal } from '../personal/usePersonal.ts';
 import { BlockTree } from './BlockTree.tsx';
 import { type RuntimeShared, useRuntime } from './context.tsx';
-import { pageIdOf, readParams } from './location.ts';
+import { pageIdOf, type RouteParams, readParams } from './location.ts';
 import { OpenPageProvider } from './OpenPageProvider.tsx';
 import type { RecordHeadProps } from './RecordHead.tsx';
 
@@ -37,6 +37,10 @@ export function openablePage(
 export interface PageViewProps {
   /** The page to show; by default the one of the address (`/p/<pageId>`). */
   pageId?: string;
+  /** The page itself in place of an id: one that is not in the configuration (`StandardPage`). */
+  page?: ResolvedPage;
+  /** What the route gives; it wins over the query, name by name. */
+  params?: RouteParams;
   /**
    * The page's own title also on the page of a record: `AppRuntime` without content, the preview,
    * and the customer portal (its pages and the page behind a public link).
@@ -76,13 +80,18 @@ function LoadedHead(props: RecordHeadProps) {
   );
 }
 
-export function PageView({ pageId, ownTitle = false }: PageViewProps) {
+export function PageView({
+  pageId,
+  page: given,
+  params: fromRoute,
+  ownTitle = false,
+}: PageViewProps) {
   const rt = useRuntime('PageView');
   const { personalRoot } = usePersonal();
   const { i18n } = useTranslation();
-  const page = openablePage(rt, pageId ?? pageIdOf(rt.location.pathname));
+  const page = given ?? openablePage(rt, pageId ?? pageIdOf(rt.location.pathname));
   if (!page) return <PageNotFound />;
-  const params = readParams(page.params, rt.location.query);
+  const params = readParams(page.params, rt.location.query, '', fromRoute);
   const title = text(page.title, i18n.language);
   return (
     <OpenPageProvider key={page.id} page={page} params={params}>

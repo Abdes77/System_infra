@@ -19,6 +19,8 @@ import {
   loadBlock,
   migrateNode,
 } from '@erp/blocks';
+import type { ResolvedPage } from '@erp/config';
+import type { ScopeValue } from '@erp/records/expr';
 import type { FetchQueryOptions, QueryClient, QueryKey } from '@tanstack/react-query';
 import { PREFETCH_STALE_MS, readAhead } from '../data/ahead.ts';
 import { ownCache, queryOf, refusedWithin } from '../data/cache.ts';
@@ -155,17 +157,38 @@ function startPage(
   given?: PrefetchMe,
   wide = false,
 ): Promise<void>[] {
-  const work: Promise<void>[] = [];
   try {
     const where = parseHref(href);
     const page = openablePage(rt, pageIdOf(where.pathname));
     const me = given ?? client.getQueryData<PrefetchMe>(ME_KEY);
-    if (!page || !me) return work;
+    if (!page || !me) return [];
+    return startBlocks(rt, client, page, readParams(page.params, where.query), me, { wide });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * `startPage` for a page that is at hand, with its parameters. `drawnWith`: the features its blocks
+ * are drawn by where those are not the user's own (`StandardPage`); what is read goes by the user's.
+ */
+function startBlocks(
+  rt: PageSource,
+  client: QueryClient,
+  page: ResolvedPage,
+  params: Record<string, ScopeValue>,
+  me: PrefetchMe,
+  { wide = false, drawnWith = me.features }: { wide?: boolean; drawnWith?: readonly string[] },
+): Promise<void>[] {
+  const work: Promise<void>[] = [];
+  try {
     const { mine } = ownCache(client);
     // A report page starts from its periods: what it asks first hangs on them.
     if (awaitsPeriods(page.root)) {
       const started = loadPeriods().then(async () => {
-        if (mine()) await Promise.all(startPage(rt, client, href, me, wide));
+        if (mine()) {
+          await Promise.all(startBlocks(rt, client, page, params, me, { wide, drawnWith }));
+        }
       });
       // The page loads the same module and says what is wrong.
       return [started.catch(() => {})];
@@ -175,17 +198,17 @@ function startPage(
     const scope = {
       user: { id: me.user.id },
       now,
-      page: readParams(page.params, where.query),
-      vars: initialVars(page, { now, ...env, features: me.features }),
+      page: params,
+      vars: initialVars(page, { now, ...env, features: drawnWith }),
     };
     if (page.params.length > 0) work.push(loadRecordHead());
-    const view = { features: me.features, recordTypes: rt.config.recordTypes };
+    const view = { features: drawnWith, recordTypes: rt.config.recordTypes };
     const start = (need: DataNeed) => prefetchNeed(rt, client, me, need);
     const draws = (node: BlockNode): boolean => {
       const def = rt.registry.get(node.type);
       return (
         def !== undefined &&
-        me.features.includes(def.feature) &&
+        drawnWith.includes(def.feature) &&
         isVisible(node.visibleWhen, scope) &&
         blockShown(def, node, view)
       );
@@ -266,4 +289,16 @@ export async function loadPage(
   me?: PrefetchMe,
 ): Promise<void> {
   await Promise.all(startPage(rt, client, href, me));
+}
+
+/** `loadPage` for a page that is at hand and in no configuration (`loadStandardPage`). */
+export async function loadPageBlocks(
+  rt: PageSource,
+  client: QueryClient,
+  page: ResolvedPage,
+  params: Record<string, ScopeValue>,
+  me: PrefetchMe,
+  drawnWith: readonly string[],
+): Promise<void> {
+  await Promise.all(startBlocks(rt, client, page, params, me, { drawnWith }));
 }

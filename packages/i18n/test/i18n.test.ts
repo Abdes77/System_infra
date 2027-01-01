@@ -65,6 +65,7 @@ describe('catalogs', () => {
       'access',
       'portal',
       'portalSettings',
+      'modules',
       'audit',
       'members',
       'people',

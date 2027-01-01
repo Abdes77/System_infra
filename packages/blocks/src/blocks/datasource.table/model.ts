@@ -11,7 +11,7 @@ export type Cell = string | number | boolean | null;
 export type ParamValues = Record<string, Cell>;
 
 /** The value of an operand in the page scope; null when it has none. */
-function operandValue(operand: ParamOperand | undefined, scope: Scope): ScopeValue {
+export function operandValue(operand: ParamOperand | undefined, scope: Scope): ScopeValue {
   if (!operand) return null;
   if ('value' in operand) return operand.value;
   const name = operand.var;

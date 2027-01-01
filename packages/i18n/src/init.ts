@@ -36,6 +36,7 @@ export const NAMESPACES = [
   'workflowEditor',
   'sharing',
   'channels',
+  'modules',
   'notifications',
   'signin',
   'access',

@@ -22,6 +22,15 @@ export interface RuntimeShared {
   personal?: PersonalLayer;
   /** The root a page is drawn by, for what reads a page ahead; absent: its own. */
   rootOf?(page: ResolvedPage): BlockNode;
+  /**
+   * The page drawn here ships with the app: its author is us, not the company. What runs an operation
+   * may ask it. Only `StandardPage` sets it, in the tree of its own file; never from a file, the
+   * configuration or the address.
+   *
+   * A person's own arrangement of a page (`personal`) is drawn inside it, because it only reorders,
+   * hides and adds own fields. If an arrangement can ever hold an action, `ours` must not reach it.
+   */
+  ours?: true;
 }
 
 export const RuntimeCtx = createContext<RuntimeShared | null>(null);

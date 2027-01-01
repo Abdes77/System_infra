@@ -223,6 +223,20 @@ describe('settings.module.list', () => {
 });
 
 describe('settings.module.get', () => {
+  it('says of the members with a choice of their own that a member is named by id', async () => {
+    const { data } = await get('shell');
+    const { item } = entryOf(data, 'navigation.members').field as {
+      item: { properties: { name: string; helpKey: unknown }[] };
+    };
+    expect(item.properties.map(({ name, helpKey }) => [name, helpKey])).toEqual([
+      ['user', 'shell:moduleSettings.memberIdHelp'],
+      ['desktop', null],
+      ['mobile', null],
+    ]);
+    // Where the value is changed more easily is the catalogue's to say, not this answer's.
+    for (const setting of data.settings) expect(setting).not.toHaveProperty('elsewhere');
+  });
+
   it('shows each setting in declaration order with its default, preset and tenant source, and an invalid stored row as an issue', async () => {
     await insertRaw(ws.tenantId, shown, [
       { key: 'reply.limit', value: 42 },

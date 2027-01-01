@@ -1,0 +1,1 @@
+"vault" is in the file but not declared

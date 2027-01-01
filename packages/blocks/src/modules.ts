@@ -237,6 +237,27 @@ export interface SettingInfo {
   readonly field: ModuleField;
   readonly labelKey: string;
   readonly helpKey?: string;
+  /** The version a save or a reset of this one names; null: it was never set. Registry only. */
+  readonly version?: number | null;
+  /** False: set by us, nobody of the customer changes it, whatever `canEdit` says. */
+  readonly editable?: boolean;
+  /** What applies without the customer's own value. Registry only. */
+  readonly inherited?: { readonly value: unknown; readonly source: 'default' | 'preset' };
+  /** The customer has a value of their own stored, also one that no longer fits. Registry only. */
+  readonly own?: boolean;
+  /** Whose stored value no longer fits, so that the one below it applies. Registry only. */
+  readonly skipped?: readonly ('preset' | 'tenant')[];
+  /** Another page changes this value more easily. */
+  readonly elsewhere?: { readonly href: string; readonly labelKey: string };
+}
+
+/** What a save or a reset stands on. */
+export interface SettingsWriteOptions {
+  /**
+   * The version the person saw when they began to type, so that a value somebody else stored since
+   * is never written over unseen; null: there was none. Without it the newest version read is named.
+   */
+  version: number | null;
 }
 
 /** How a save or a reset ended. */
@@ -245,7 +266,11 @@ export type SettingsOutcome =
   /** What is wrong with a value is in `problems`. */
   | { status: 'refused'; error: BlockDataError }
   /** Somebody else saved meanwhile; `current` is what is in force now, by key. */
-  | { status: 'conflict'; current: ModuleValues };
+  | {
+      status: 'conflict';
+      /** Empty when it could not be read: nothing older is passed off as the newest. */
+      current: ModuleValues;
+    };
 
 /**
  * The settings of a module in one shape for both sorts: those of the settings registry are saved
@@ -254,7 +279,7 @@ export type SettingsOutcome =
  */
 export interface SettingsAccess {
   status: 'loading' | 'ready' | 'error' | 'unavailable';
-  /** Why the status is `error`. */
+  /** Why the status is `error`; beside `ready`, why a later read failed (`values` are then older). */
   error?: BlockDataError;
   refetch(): void;
   /** In the order of the declaration; empty until `ready`. */
@@ -267,13 +292,25 @@ export interface SettingsAccess {
   version: number | null;
   /** The person may change them. It is comfort: the server refuses on its own. */
   canEdit: boolean;
-  /** Never rejects, as the two below. */
-  saveOne?(key: string, value: unknown): Promise<SettingsOutcome>;
-  saveAll?(values: ModuleValues): Promise<SettingsOutcome>;
+  /**
+   * Never rejects, as the two below. One write at a time per setting, or per module for `saveAll`:
+   * the same one pressed twice is one, another one meanwhile is refused with the code `BUSY`.
+   */
+  saveOne?(key: string, value: unknown, options?: SettingsWriteOptions): Promise<SettingsOutcome>;
+  /** A setting that `values` leaves out stays as it is. */
+  saveAll?(values: ModuleValues, options?: SettingsWriteOptions): Promise<SettingsOutcome>;
   /** Back to what applies without the customer's own value. */
-  reset?(key: string): Promise<SettingsOutcome>;
+  reset?(key: string, options?: SettingsWriteOptions): Promise<SettingsOutcome>;
   /** What the last save was refused for; `path` starts with the key (`hours.0.from`). */
   problems: readonly { path: string; code: string }[];
+  /** Who keeps them: the settings registry (`saveOne`, `reset`) or the module itself (`saveAll`). */
+  keeps?: 'registry' | 'module';
+  /** The workspace takes no change now, whoever asks (an overdue payment). */
+  readOnly?: boolean;
+  /** Stored values that belong to no setting, by key. Registry only. */
+  unknownKeys?: readonly string[];
+  /** The module's own page, when `unavailable` because these settings are changed only there. */
+  page?: string;
 }
 
 // ---------- the member of the runtime ----------

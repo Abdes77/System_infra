@@ -11,7 +11,7 @@ import {
   useOfferedWorkflows,
 } from '../workflow-editor/RunWorkflowFields.tsx';
 import { TypeScopeProvider, useEventScope, useLookups } from './context.tsx';
-import { OperandEditor } from './OperandEditor.tsx';
+import { OperandEditor, type OperandKindOption } from './OperandEditor.tsx';
 import { ErrorList, Group, Row, SmallButton, selectClass } from './parts.tsx';
 import { FieldPicker, PagePicker, RecordTypePicker } from './pickers.tsx';
 
@@ -46,13 +46,15 @@ export function newAction(kind: Action['do']): Action {
   }
 }
 
-/** Rows of name (or field) and operand: the `params` of a page and the `values` of a record. */
-function OperandMap({
+/** Rows of name (or field) and operand: the `params` of a page or a block and the `values` of a record. */
+export function OperandMap({
   label,
   value,
   onChange,
   keys,
   typeId,
+  kinds,
+  errors = [],
 }: {
   label: string;
   value: OperandMap;
@@ -60,6 +62,9 @@ function OperandMap({
   /** `name`: the key is typed; `field`: the key is a field of the record type. */
   keys: 'name' | 'field';
   typeId?: string;
+  /** The kinds of operand a value may be; every kind when it is left out. */
+  kinds?: readonly OperandKindOption[];
+  errors?: readonly string[];
 }) {
   const { t } = useTranslation('builder');
   const { recordTypes } = useLookups();
@@ -73,9 +78,11 @@ function OperandMap({
     return `param${n}`;
   };
   return (
-    <Group label={label} errors={[]}>
+    <Group label={label} errors={errors}>
       {entries.map(([key, operand], i) => (
-        <div key={key} data-slot="operand-row" className="flex items-start gap-2">
+        // By place: with its name as the key a row would be drawn anew at each letter of the name,
+        // and the focus lost. A row keeps nothing of its own.
+        <div key={`row-${i + 1}`} data-slot="operand-row" className="flex items-start gap-2">
           <div className="w-48 shrink-0">
             {keys === 'field' ? (
               <FieldPicker
@@ -104,6 +111,7 @@ function OperandMap({
             <OperandEditor
               value={operand as Record<string, unknown>}
               label={key}
+              {...(kinds ? { kinds } : {})}
               onChange={(o) => rebuild(entries.map((e, j) => (j === i ? [e[0], o as Operand] : e)))}
             />
           </div>

@@ -8,16 +8,16 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, InlineActions } from 
 import { usePersonal } from '../personal/usePersonal.ts';
 import { BlockTree } from './BlockTree.tsx';
 import { useRuntime } from './context.tsx';
+import { type HostProps, hostedPage } from './DrawerHost.tsx';
 import { MODAL_PARAM, MODAL_PARAM_PREFIX, modalHref, readParams } from './location.ts';
 import { OpenPageProvider } from './OpenPageProvider.tsx';
 import { useFocusReturn } from './opener.ts';
-import { openablePage } from './PageView.tsx';
 
-export function ModalHost() {
+export function ModalHost({ only }: HostProps = {}) {
   const rt = useRuntime('ModalHost');
   const { personalRoot } = usePersonal();
   const { t, i18n } = useTranslation();
-  const page = openablePage(rt, rt.location.query.get(MODAL_PARAM));
+  const page = hostedPage(rt, MODAL_PARAM, only);
   const isOpen = page !== undefined;
   const onCloseAutoFocus = useFocusReturn(isOpen);
   const close = () => rt.navigate(modalHref(rt.location, null));

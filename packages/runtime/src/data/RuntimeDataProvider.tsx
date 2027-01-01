@@ -9,7 +9,8 @@
 // and e-mail previews of `print.ts`; with `formulas.plans` and `records.computed` the plans and
 // computed values of `formulas.ts`; with `inbox` or `schedule` and their features the inbox and the
 // meetings (`inbox.ts`, `meetings.ts`); with `files` and `files.attachments` the files of a record
-// (`files.ts`); with `call` of its own the views of the modules (`modules.ts`). A read that names a
+// (`files.ts`); with `call` of its own the views and the settings of the modules (`modules.ts`,
+// `module-settings.ts`). A read that names a
 // view of the configuration (`viewId`) is expanded by `views.ts` to the view's ordinary query first
 // (docs/design/part-09.md 2.35). Everything lives in memory; a `device` boot
 // (docs/design/part-13.md 2.11) fills the client before the first render, follows it, and is handed
@@ -144,6 +145,7 @@ import {
 import { later } from './live/later.ts';
 import { whenAwake } from './live/rest.ts';
 import { createMeetingsAccess } from './meetings.ts';
+import { useSettingsLayer, withModuleSettings } from './module-settings.ts';
 import { createModulesAccess, useModuleCatalogue } from './modules.ts';
 import { watchMoneyChanges } from './money.ts';
 import {
@@ -306,6 +308,16 @@ export type RuntimeApi = {
    */
   screens?: Pick<ContractRouterClient<TenantContract>['screens'], 'share'>;
   /**
+   * The settings of the registry (`settings.module.*`), which `modules.settings` reads and writes;
+   * a client without them has those of no module of the registry.
+   */
+  settings?: {
+    module: Pick<
+      ContractRouterClient<TenantContract>['settings']['module'],
+      'get' | 'set' | 'reset'
+    >;
+  };
+  /**
    * Calls a procedure by its path (`members.remove`), for what modules name (design part 60, 4.3).
    * The app gives it (`module-call.ts`): it sends only what the app's own catalogue names and
    * rejects every other path with `NOT_FOUND`. A bare oRPC client answers any property, so
@@ -335,6 +347,8 @@ export interface RuntimeExtension {
   useScope?(): Scope | null;
   /** Opens a record at the page that shows it; a runtime without it offers none. */
   useRecordOpener?(): RecordOpener;
+  /** Opens an address of the app; without it the browser follows the links of blocks. */
+  useAddressOpener?(): (href: string) => void;
 }
 
 export interface RecordChanges {
@@ -1857,12 +1871,13 @@ function MeGate({
     );
     return { useFiles: hook('useFiles'), open: call('open') };
   }, [api, cache, ask, tenantId, userId, features]);
-  // The modules' views are there, or not, for as long as this runtime lives. An oRPC client answers
-  // every name, so only a `call` of its own counts. What a person may not use is null in them.
+  // What modules name is there, or not, for as long as this runtime lives. An oRPC client answers
+  // every name, so only a `call` of its own counts. What a person may not use is null in it. It hangs
+  // on the parts of `me` that say what they may use, not on `me` itself, whose numbers change often.
   const [hasModules] = useState(() => Object.hasOwn(api, 'call'));
   const catalogue = useModuleCatalogue();
   const grants = me.data?.grants;
-  const modules = useMemo(
+  const moduleViews = useMemo(
     () =>
       hasModules && tenantId && userId && features && grants
         ? createModulesAccess({
@@ -1877,6 +1892,38 @@ function MeGate({
           })
         : undefined,
     [hasModules, api, tenantId, userId, features, grants, client, cache, catalogue],
+  );
+  const stage = me.data?.stage;
+  const settingsMenu = me.data?.shell?.settings;
+  const settingsLayer = useSettingsLayer();
+  // One member: the settings (`module-settings.ts`) over the views.
+  const modules = useMemo(
+    () =>
+      moduleViews && tenantId && features && grants
+        ? withModuleSettings(moduleViews, {
+            api,
+            client,
+            cache,
+            tenantId,
+            features,
+            grants,
+            stage,
+            menu: settingsMenu,
+            layer: settingsLayer,
+          })
+        : undefined,
+    [
+      moduleViews,
+      api,
+      client,
+      cache,
+      tenantId,
+      features,
+      grants,
+      stage,
+      settingsMenu,
+      settingsLayer,
+    ],
   );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
@@ -1939,6 +1986,9 @@ function MeGate({
               return notProvided('usePageScope');
             },
             ...(extension?.useRecordOpener ? { useRecordOpener: extension.useRecordOpener } : {}),
+            ...(extension?.useAddressOpener
+              ? { useAddressOpener: extension.useAddressOpener }
+              : {}),
           }
         : null,
     [

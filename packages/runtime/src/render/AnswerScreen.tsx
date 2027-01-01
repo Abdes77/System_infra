@@ -143,10 +143,11 @@ export default function AnswerScreen({ screen }: AnswerScreenProps) {
   const { i18n } = useTranslation();
   const config = useMemo(() => readingConfig(rt.config), [rt.config]);
   const registry = useMemo(() => screenRegistry(rt.registry), [rt.registry]);
-  const shared = useMemo<RuntimeShared>(
-    () => ({ ...rt, config, registry }),
-    [rt, config, registry],
-  );
+  const shared = useMemo<RuntimeShared>(() => {
+    // The assistant made the screen, also where it stands on a page that ships with the app.
+    const { ours: _, ...app } = rt;
+    return { ...app, config, registry };
+  }, [rt, config, registry]);
   const reading = useMemo(() => readingRuntime(blocks), [blocks]);
   const page = useMemo(() => pageOf(screen), [screen]);
   const title = text(page.title, i18n.language);

@@ -31,6 +31,7 @@ import { RuntimeDataError, toDataError } from '../errors.ts';
 import { MODULE_NOT_ASKED_KEY, moduleQueryKey } from '../keys.ts';
 import type { Call, ModuleNames, Rights, ViewAhead, ViewsInput } from '../modules.ts';
 import { askFor } from '../own.ts';
+import { holds } from './rights.ts';
 
 // ---------- the answers ----------
 
@@ -60,16 +61,12 @@ function checked<T extends { hidden: string[] }>(
 }
 
 /** The view `name` if this person may use it. It is comfort: the server refuses on its own. */
-function viewFor(
-  names: ModuleNames,
-  name: string,
-  { features, grants }: Rights,
-): CatalogueView | null {
+function viewFor(names: ModuleNames, name: string, rights: Rights): CatalogueView | null {
   const entry = names.get(name);
-  if (!entry || entry.kind === 'operation' || entry.retired) return null;
-  const { feature = '', grant } = entry;
-  const granted = grant === undefined || [grant].flat().some((key) => grants?.[key] === true);
-  return granted && features.includes(feature) ? entry : null;
+  if (!entry || entry.kind === 'operation' || entry.kind === 'settings' || entry.retired) {
+    return null;
+  }
+  return holds(rights, entry) ? entry : null;
 }
 
 type ViewKey = ReturnType<typeof moduleQueryKey>;

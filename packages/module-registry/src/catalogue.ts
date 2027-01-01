@@ -3,6 +3,7 @@
 // its own (`@erp/module-registry/catalogue`) and imports types only, so an app that reads the
 // catalogue loads no declaration.
 import type { FieldDescription } from '@erp/settings-registry';
+import type { CatalogueSettings } from './catalogue-settings.ts';
 import type { ModuleOperationSpec } from './operation.ts';
 import type { ModuleViewSpec } from './view.ts';
 
@@ -65,14 +66,18 @@ export interface CatalogueOperation
   readonly toInput?: true;
 }
 
-/** The kinds are open: TBLK4 adds `settings`, a bound module with its two procedures. */
-export type CatalogueEntry = CatalogueView | CatalogueOperation;
+export type { CatalogueSettings } from './catalogue-settings.ts';
+export type CatalogueEntry = CatalogueView | CatalogueOperation | CatalogueSettings;
 
 /**
  * Every procedure that an entry which is not retired names: the only ones an app calls by name.
- * An entry has one today; TBLK4 extends this function for `settings`, whose entries have two,
- * `read` and `write`.
+ * A module that keeps its settings itself has two; those of the settings registry go through the
+ * typed client (`settings.module.*`) and are never here.
  */
 export function catalogueProcedures(entries: readonly CatalogueEntry[]): ReadonlySet<string> {
-  return new Set(entries.filter((entry) => !entry.retired).map((entry) => entry.procedure));
+  const named = (entry: CatalogueEntry): readonly string[] => {
+    if (entry.kind !== 'settings') return [entry.procedure];
+    return entry.keeps === 'module' ? [entry.read.procedure, entry.write.procedure] : [];
+  };
+  return new Set(entries.filter((entry) => !entry.retired).flatMap(named));
 }

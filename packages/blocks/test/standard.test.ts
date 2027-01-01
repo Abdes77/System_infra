@@ -98,6 +98,8 @@ const ALLOWED_IMPORTS = new Set([
  */
 const ALLOWED_IN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ['form/formula.ts', new Set(['@erp/formula', '@erp/formula/eval', '@erp/records/formula'])],
+  // The form field for every kind of setting: it holds no client and no data.
+  ['settings/parts.tsx', new Set(['@erp/ui/setting-field'])],
 ]);
 
 describe('the standard block set', () => {

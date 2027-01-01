@@ -3,12 +3,12 @@
 // enough, labelled by the catalog text of `x-label`. A new block type needs no editor code.
 import { type AnyBlockDefinition, settingsJsonSchema } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
-import type { Expr } from '@erp/records/expr';
+import type { Expr, Operand } from '@erp/records/expr';
 import type { FieldTypeKey } from '@erp/records/model';
 import { Input, Switch, Textarea } from '@erp/ui';
 import { type ReactNode, useId, useMemo } from 'react';
 import type { ZodError } from 'zod';
-import { ActionEditor } from './ActionEditor.tsx';
+import { ActionEditor, OperandMap } from './ActionEditor.tsx';
 import {
   DataSourceScopeProvider,
   type ErrorMap,
@@ -47,6 +47,7 @@ import {
   labelTail,
   memberOf,
   operandBranches,
+  operandMapOf,
   type Path,
   propertiesOf,
   type Schema,
@@ -203,12 +204,13 @@ function Node(props: NodeProps) {
   const labelOf = useLabelOf();
   const label = labelOf(schema, name);
   const id = useId();
+  const widget = widgetOf(schema);
   const errors = useErrors(
     path,
-    ['expression', 'operand', 'action', 'dataSource'].includes(String(schema['x-widget'])),
+    widget === 'operandMap' ||
+      ['expression', 'operand', 'action', 'dataSource'].includes(String(schema['x-widget'])),
   );
   const fieldTypes = useFieldTypes();
-  const widget = widgetOf(schema);
   const errorId = `${id}-errors`;
   const clear = (v: unknown) => onChange(v === '' && !required ? undefined : v);
   const fieldTypesOf = (): readonly FieldTypeKey[] | undefined => {
@@ -427,6 +429,10 @@ function Node(props: NodeProps) {
       composite = true;
       control = <OperandNode {...props} label={label} errors={errors} />;
       break;
+    case 'operandMap':
+      composite = true;
+      control = <OperandMapNode {...props} label={label} errors={errors} />;
+      break;
     case 'localizedText':
     case 'markdown':
       composite = true;
@@ -635,18 +641,10 @@ function supplies(view: PickerView | undefined, schema: Schema): boolean {
   return typeof member === 'string' && view?.body[member as keyof PickerView['body']] !== undefined;
 }
 
-/** A union of single-property objects: each branch with its own label, one at a time. */
-function OperandNode({
-  schema,
-  value,
-  onChange,
-  required,
-  label,
-  errors,
-}: NodeProps & { label: string; errors: readonly string[] }) {
+/** The branches of an operand's union as the operand editor offers them. */
+function useKinds(schema: Schema): OperandKindOption[] {
   const labelOf = useLabelOf();
-  const branches = operandBranches(schema) ?? [];
-  const kinds: OperandKindOption[] = branches.map((b) => {
+  return (operandBranches(schema) ?? []).map((b) => {
     const types = Array.isArray(b.schema.type) ? (b.schema.type as string[]) : [typeOf(b.schema)];
     const literals: LiteralKind[] = [];
     if (types.includes('string')) literals.push('text');
@@ -658,6 +656,39 @@ function OperandNode({
       ...(b.kind === 'value' && literals.length > 0 ? { literals } : {}),
     };
   });
+}
+
+/** Operands by name. Without a row it is no setting. */
+function OperandMapNode({
+  schema,
+  value,
+  onChange,
+  required,
+  label,
+  errors,
+}: NodeProps & { label: string; errors: readonly string[] }) {
+  return (
+    <OperandMap
+      label={label}
+      keys="name"
+      kinds={useKinds(operandMapOf(schema) ?? {})}
+      errors={errors}
+      value={asObject(value) as Record<string, Operand>}
+      onChange={(next) => onChange(Object.keys(next).length === 0 && !required ? undefined : next)}
+    />
+  );
+}
+
+/** A union of single-property objects: each branch with its own label, one at a time. */
+function OperandNode({
+  schema,
+  value,
+  onChange,
+  required,
+  label,
+  errors,
+}: NodeProps & { label: string; errors: readonly string[] }) {
+  const kinds = useKinds(schema);
   return (
     <Row label={label} errors={[]}>
       <OperandEditor

@@ -1,145 +1,144 @@
 {
   "version": 1,
-  "project": "erp-final-TWS1",
-  "branch": "claude/final-build-tws1-f",
+  "project": "erp-final-TBLK4",
+  "branch": "claude/final-build-tblk4",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
-  "max_attempts": 4,
+  "max_attempts": 2,
   "models": [
     "haiku",
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjYvDoenFRKhqWD1aQ",
+  "commit_trailer": "[skip ci]\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2zXJDG5PA9eM2weve",
+  "notes": [
+    "ORDER: S01*, S02, S02b, S03*, S06, S06b, S04*, S07, S07b*, S08, S09, S10*, S11, S12*, then S12b on Fable (joined, see FABLE), S13, S14. A star is a whole run. S04 holds S04 and S05 of the spec's outline (same files, same test; order 1031). S02b, S06b and S07b were split off after the plan review. Steps that touch packages/server stand where a whole run is due.",
+    "GATES (order 1263, no exception): the gate that ends a step covers its own checks, typecheck, lint, check, and all tests of the packages it touches and of the packages that use them, every vitest project of them. S01, S03, S04, S07b, S10 and S12 have the whole green run, which comes after their review and before the gate that ends them and holds all of that; the gate after their build has the step's own test files and the static checks, and accepts nothing yet. Every other step runs the full list by `tblk4.sh gate`. Worked out from the package.json files on 31 December: settings-registry is used by module-registry, server, server-admin and through them by every app; module-registry by api-contract-admin, admin, client (from S01 on server, from S02 runtime, from S10 builder); blocks by blocks-staff, runtime, builder, site, client, admin, workspace; runtime by builder, client, admin, workspace; client by workspace; i18n by ui and all of these, and its two catalogs are read by path in tests of server, server-admin, print and tools, which `git grep` lists in the command. S11 may touch anything: with a change in server, server-admin, the two registries or the two contracts, tests included, all of the server's side is due.",
+    "WHOLE RUNS. Six, after every third step at the latest, S01 first; the acceptance S13 shares the one before it, because it changes no code (orders 1123, 1214); the closing has GitHub's whole run on the head that lands. `skip_verify` keeps ab.mjs from stopping plan.verify at 1,000 s; `tblk4.sh whole <step>` asks for the run in its place. No limit is raised, no test or check left out or loosened.",
+    "THE GATE OF A REVIEW IN A STARRED STEP IS GIVEN ONLY AFTER `bash autobuild/steps/tblk4.sh whole <step>` EXITED 0. ab.mjs marks a step done after three failed review gates without looking at a check again, so no such gate is spent on a run that is red, unfinished or missing. The orchestrator, after the review: `tblk4.sh publish <step>`; 0: `tblk4.sh await` as one background command with timeout 7200000, then the gate. 6: merge main (MERGING MAIN), publish again. 4, and 5 from `await` (no machine for 20 minutes; cancel that run): the local way, `bash autobuild/steps/tblk4.sh run whole 'pnpm verify'` again and again until it ends (about two hours, nothing beside it). 1, red: a fresh reviewer of the same kind repairs the cause and adds it to the review report, the step stays in review, no gate; then publish again. A red test the track cannot have touched: its failed jobs once more (`gh api -X POST repos/Abdes77/System_infra/actions/runs/<id>/rerun-failed-jobs`), here `rm .tmp/tblk4/whole.*` and once more, and a finding for the keeper. Should ab.mjs answer that a review was dropped: `node autobuild/ab.mjs pause`, no `next`, until that step's commit is reverted or its code has a whole green run. The first check of the step after a starred one, and of S13, asks for that run by itself (`green`, `whole … share`).",
+    "GITHUB: the track session opens the draft pull request into main before the first whole run (S01). `publish` looks at the lane first and starts nothing while a pull request there waits for a machine, wants main in HEAD (GitHub tests the merge with main, so another commit would be tested than the one we keep), cancels this branch's older runs and begins one. A run counts by the content of its commit with docs/, and only when that commit held the main of the moment it began.",
+    "MERGING MAIN: only between two steps, or in a starred step's review when publish answers 6; by the track session: `git fetch origin main && git merge --no-ff origin/main`, both sides kept in the shared lists, the plan's files (autobuild/plan.json, steps/TBLK4*, steps/tblk4*, reports/TBLK4*) ours; `pnpm install`, `pnpm modules:catalogue`, `pnpm ai:catalogue`, `pnpm settings:docs`, `pnpm i18n:test-language`, `node tools/checks/blocks-first.mjs`, `bash autobuild/steps/tblk4.sh main-shell` (main's own first load, which our figure is held against); the commit without [skip ci] in a review, with it otherwise. Due before S12 at the latest, so that S12 joins TBLK2 and TBLK3 if they are in main.",
+    "FABLE: one reading, S12b, high, after S11 and S12 on the code as it will be merged. It changes nothing. Its list of places is `tblk4.sh access` (ACCESS in the script, protected): the names a browser may call, canEdit with feature and grant, the events, the company's version with `?standard=1` and `ours`, the route's right, the rule of the key, the builder's two buttons. It writes `Verdict:` and `Reviewed: <commit>`; `tblk4.sh judged` fails when one of these places differs from that commit. S13 asks for it, and so does the closing, after its merge of main and before the archive: what then differs, main's part included, is read on Fable before the merge.",
+    "HOW FABLE COMES IN. S12 is an `integrate` step, so ab.mjs waits after it. Then the track session looks at the account's Fable usage and runs `node autobuild/steps/tblk4-late.mjs read` (under 70 %) or `node autobuild/steps/tblk4-late.mjs read opus` (above; with a line in autobuild/FABLE_OWED.md, and Fable before the merge if the usage allows), then `node autobuild/ab.mjs replan`. On `Verdict: fail` the step reports BLOCKED and ab.mjs offers a rescue: `node autobuild/steps/tblk4-late.mjs repair` (again with `opus` above 70 %) puts S12c, the repair by Opus with a review by Opus and a whole run, and S12d, Fable's reading of that repair alone, in its place; then `replan`. Nobody can forget it: without `Verdict: pass` for this code S13 stops at its first two checks.",
+    "TRIES: max_attempts 2, so a build never climbs above its tier. A third review try, though, is fixed in ab.mjs (`reviewer`: the strongest of plan.models, whatever max_attempts says); that is why `fable` stands in no model list until S12 is closed, and why S12b is joined and not listed. S04, which the review wanted on Opus after one failure, is on Opus from the start: ab.mjs cannot change a step in progress, and the step crosses packages. A Sonnet step that failed twice goes on through the rescue as an Opus step (`replan`).",
+    "FROZEN: none changes, checked for every step: `ModulesAccess.settings` and `settingsHref` are in packages/blocks/test/contract/hooks.test.tsx already and only optional members are added; `RuntimeShared` and `PageViewProps` are in no frozen file; a new block, a page with an x_ key and a rule of featureIssue touch no clause (configuration.md 1.4, 2.6, 2.7 stay). All folders are protected in every step, and S12 and S12b compare them with main. Should a step need one after all: record line, `pnpm contract:record`, independent review (docs/HOWTO.md).",
+    "SHARED FILES (path: what we add; who else writes it). packages/runtime/src/data/RuntimeDataProvider.tsx: import, one memo, member `modules`, `settings?` in RuntimeApi; TBLK2S07, TBLK3, TUI01, TUI10. packages/runtime/src/data/keys.ts: one key; TBLK2S07. packages/runtime/src/render/context.tsx: `ours?`; TBLK3 reads it. packages/runtime/src/render/PageView.tsx: props `page` and `params`; TUI01. packages/runtime/package.json: `@erp/module-registry`, entry ./standard; TBLK2S07. packages/runtime/test/modules/cost.test.tsx: a case; TBLK2S07. packages/blocks/src/modules.ts: optional members of the settings part; TBLK2, TBLK3 in their parts. packages/blocks/src/standard.ts: one import, one line; TUI09, TUI10, TBLK3, TBLK5. packages/blocks/test/standard.test.ts: one entry of ALLOWED_IN; TUI10. packages/module-registry/src/catalogue.ts: the kind joined, two lines in catalogueProcedures; TBLK2, TBLK3. packages/module-registry/src/catalogue.json: generated; TBLK2, TBLK3. packages/module-registry/package.json and test/entry.test.ts: entry ./settings; TBLK2, TBLK3. tools/modules/catalogue.ts, tools/checks/module-catalogue.mjs: one call each; TBLK2, TBLK3. packages/server/package.json: `@erp/module-registry`; TBLK2 (the same line). packages/server/src/config-edit-rules.ts: one call; TBLK3S08 (the same key, joins general-blocks.ts), TUI02. packages/server/src/ai/block-catalogue.json: generated; TUI09, TUI10, TBLK3, TBLK5. packages/server/src/{shell,personal}/settings.ts: one member each; TUI01. packages/server/test/isolation, isolation-inputs and packages/permissions/test/matrix: files of our own, part-60-bound-settings; TBLK2 has part-60 files of other names. packages/builder/src/{Builder,context}.tsx: one prop; TUI02, TUI04, TUI09, TUI10. packages/builder/src/page-editor/PageEditor.tsx: one line; TUI04, TUI10. packages/builder/src/forms/{schema.ts,SettingsForm.tsx or OperandEditor.tsx}: a line each; TBLK3S07, TUI04, TUI10. packages/builder/package.json: `@erp/module-registry`; TBLK3S07. apps/client/src/api.ts: three events and a listener; TUI01. apps/client/src/device.ts: one listener. apps/client/src/views/builder.tsx: one prop. apps/client/src/screens/settings.modules.$module.tsx and views/settings/module-settings: ours alone. tools/checks/blocks-first-allow.json: one line less, ceiling one lower; every track with a screen. tools/seed/gallery.mjs, gallery.test.ts, e2e/README.md: `blocks.general`; TBLK3S11 (the same line). packages/i18n/locales/{en,ar-XB}.json: `modules.settings`, `modules.page`, `builder.standardPages`, some keys of `shell.moduleSettings` fewer; everybody (`modules` is opened by TBLK3 too). docs/{HOWTO,BLOCKS,RUNBOOK,ARCHITECTURE,BUILD_REPORT,DECISIONS,SETTINGS}.md: own sections. pnpm-lock.yaml: `pnpm install` after a merge.",
+    "SPEC AND CODE (corrected in the briefs, no requirement changed). There are five registry modules now, not one. `pageSchema` does not exist: `parseConfigDoc` around the page. A pure package cannot see the contract, so a missing procedure is refused by the generator's check, not when the declaration loads. `featureIssue` refuses no block whose key is off today, so S07b writes that rule. `BlockRuntime.modules` is provided by nobody yet (TBLK2S07 is not in main): S02 works without it and joins it at the merge. The drawer hosts stand outside a route's tree, so a standard page has its own for its own ids. TUI08's browser suite is e2e/plan-and-settings.spec.ts and walks on by the row \"Plan pages\", so StandardPage takes `back` and `links`. `personal` has a page of its own and must not be drawn by the general form (C47-6). The table of `device` has no version. The tests with the contracts are packages/server/test/settings-module/bound-modules.test.ts, the drawn ones packages/runtime/test/modules/bound-modules.test.tsx. The line of /settings/modules in the allow file belongs to TBLK12, that of /settings/modules/$module to this track. Setting keys are lower case, so replyTo is reply_to.",
+    "DECISIONS by default stand in the brief of S01, which writes them into docs/DECISIONS.md.",
+    "TIME AND LOAD: 4 CPUs, 15 GB. `gate` runs typecheck, lint and check in turn beside the browser packages with two workers, then the server's packages alone with the repository's own number; cases that met their 5 s once get two workers from then on. What passed on exactly this code stays passed, also when the same call was red elsewhere; what `pnpm check` compares with main is asked again when main moved. Alone, one after another: browser suites (ports, erp_e2e), shell and kpi:k6 (apps/client/dist, time), kpi:*, the whole run. By GitHub's figures the tests of the browser packages take 1,256 s of file time (about 12 minutes here), those of server and server-admin 9,100 s (about 75 minutes).",
+    "BASELINE 2efc83bb8f, measured 31 December: shell 342.59 kB (autobuild/steps/tblk4-main-shell); `blocks-first --count`: route 69, block 3, table 17 to convert, 89 in all.",
+    "PUBLIC REPOSITORY: a fault of code that is in main already, in permissions, sign-in, isolation or money, is never written with its steps in a file, a test or a commit: number, area and severity only; the agent tells the way to it in its last message as PRIVATE FINDING.",
+    "CLOSING: merge main, `tblk4.sh judged` (before the archive moves the reports), `node tools/accept/run.mjs --floor --raise` (CHAIN.md, rule 8), GitHub's whole run on the head that lands.",
+    "Warnings of `ab.mjs validate`, meant so: the last step is `docs` and not `accept` (the spec's order, as in TBLK1); S10 and S11 protect files S07b and S10 write; M1 and M3 have no `integrate` step, because each ends in a whole run of everything built so far and S12 is that step for the track."
+  ],
   "requirements": {
-    "Q45.101": "Platform tables: site_domains and site_switch with their functions; a name on one of the three surfaces only, refused in the functions",
-    "Q45.102": "Seven tenant tables; versions, approvals and flags never change; a closed account is deleted whole; versions without an approval go after 180 days",
-    "Q45.103": "The yes: the database refuses a version online without a valid yes for exactly its content; only a person of the tenant with customize gives it; staff known by the database role",
-    "Q45.104": "Server module sites/: the store, the look at suspicious content without which nothing goes live, and the seams outcomes, visitor, pick, loaders",
-    "Q45.105": "Domains: a third surface on the hosting project site, three names a site, a free subdomain, reserved and look-alike names refused",
-    "Q45.106": "apps/site: pages, /_s/, robots, sitemap; host, switch, feature, stage, status, version, page in this order; every deliberate off is a 404 kept 60 s",
-    "Q45.107": "What is kept, under which key and for how long, in memory, in the network and in browsers",
-    "Q45.108": "The security headers word for word; a part adds one source from a fixed list only",
-    "Q45.109": "Private previews: 7 days, noindex, only that version, none for a flagged one",
-    "Q45.110": "Pictures stored under their hash, served by id inside the site of the host only",
-    "Q45.111": "The procedures sites.*, siteDomains.*, siteImages.add with feature and grant; approve names exactly what was shown",
-    "Q45.112": "The site app runs as role client with five connections and 2 s a statement, one key of ours and no foreign key",
-    "Q45.113": "The walking skeleton in e2e: made, previewed, approved, served, paused, switched off",
-    "Q45.114": "isOwnSite tells other tracks whether a hostname is one of our sites",
-    "Q45.115": "In restricted a site is a presentation; get, pause and withdraw stay allowed, everything else refused",
-    "Q45.116": "One order for every address, by one function no route can go round; a part switched off is left out and its endpoint is 404"
+    "Q60.60": "defineBoundModule with params, tenant scope only; refuses a preset, a sensitive field, a missing procedure; moduleSettingsFor throws for a bound module; docs/SETTINGS.md has \"Kept by the module itself\"",
+    "Q60.61": "ModulesAccess.settings gives one shape for both sorts with canEdit, saveOne or saveAll, reset and problems by path; a bound write is one call with the version read; CONFLICT keeps what was typed and shows both values",
+    "Q60.62": "The block settings with the settings and states of design 4.8 and 4.9 is TUI08's form; keys choose and order, an unknown key is left out",
+    "Q60.63": "device, email and schedule are bound; values shown and written are those of the procedures, 500 random documents each",
+    "Q60.64": "StandardPage: a chunk per page, texts from the catalog, checked, drawers of the same file, an error with Try again; one test over all files",
+    "Q60.65": "x_std_<name> before std_<name> before the shipped page; ?standard=1; the route's rule decides; Make it ours and back; the line drawn outside the page; ours only on a shipped page",
+    "Q60.66": "/settings/modules/$module is the first standard page; settingsHref gives its address or the module's own page",
+    "Q60.67": "The block is offered in the builder with a picker of modules and of their settings",
+    "Q60.68": "blocks.general guards the block in a tenant's configuration, not in a shipped page"
   },
   "kpis": [
     {
-      "id": "KWS4",
-      "name": "The yes",
-      "target": "0 pages served without a yes for exactly their content in 10,000 random histories",
-      "how": "node tools/kpi/sites.mjs --only KWS4 --gate",
-      "step": "TWS1S11a"
+      "id": "TBLK4-K1",
+      "name": "Values unchanged",
+      "target": "500 random documents per bound module: read, shown, saved without a change gives the same document",
+      "how": "pnpm test packages/settings-registry/test/bound.test.ts; packages/server/test/settings-module/bound-modules.test.ts; packages/runtime/test/modules/bound-modules.test.tsx (drawn), a command each",
+      "step": "TBLK4S13"
     },
     {
-      "id": "KWS5",
-      "name": "Speed at 5,000 tenants",
-      "target": "10,000 sites, 500 requests a second, 5 % new: p95 at most 50 ms from memory, 250 ms otherwise, 0 errors",
-      "how": "node tools/kpi/sites.mjs --only KWS5 --gate",
-      "step": "TWS1S11b"
+      "id": "KB1",
+      "name": "Hand-coded screens",
+      "target": "one address less to convert (/settings/modules/$module): route 68 on the base of 69",
+      "how": "node tools/checks/blocks-first.mjs --count",
+      "step": "TBLK4S09"
     },
     {
-      "id": "KWS6",
-      "name": "Off",
-      "target": "0 pages later than 90 s after switching off one tenant, one site, all, behind a stand-in of the network's cache",
-      "how": "node tools/kpi/sites.mjs --only KWS6 --gate",
-      "step": "TWS1S11a"
+      "id": "KB4",
+      "name": "Cost to the app",
+      "target": "shell at most 2.0 kB larger than that of the main it stands on (342.59 kB at 2efc83bb8f) and never over 350; one request for the page file, no more API requests than before, shared chunks loaded once a session, a second standard page asks only for its own file; a page of today asks nothing more",
+      "how": "bash autobuild/steps/tblk4.sh shell, pnpm kpi:k6 --gate (through accept:run), packages/runtime/test/modules/cost.test.tsx, packages/runtime/test/standard/page.test.tsx, the line Requests: of S09",
+      "step": "TBLK4S13"
     },
     {
-      "id": "KWS7",
-      "name": "The app's pages",
-      "target": "p95 of records.list and the home page at most 1.05 times with KWS5 running; 0 bytes more at first load of apps/client",
-      "how": "node tools/kpi/sites.mjs --only KWS7 --gate",
-      "step": "TWS1S11b"
-    },
-    {
-      "id": "K1",
-      "name": "Isolation",
-      "target": "0 leaks, with this track's cases",
-      "how": "pnpm kpi:k1 --gate",
-      "step": "TWS1S13a"
-    },
-    {
-      "id": "K2",
-      "name": "Permissions",
-      "target": "100 %, with this track's procedures",
-      "how": "pnpm kpi:k2 --gate",
-      "step": "TWS1S13a"
-    },
-    {
-      "id": "K4",
-      "name": "Upgrade without a failed request",
-      "target": "0 failed, with migrations 4500 to 4508 applied under load",
-      "how": "pnpm kpi:k4 --gate",
-      "step": "TWS1S13a"
+      "id": "KB3",
+      "name": "Isolation and permissions",
+      "target": "0 leaks, 100 % of the matrix, the bound procedures by name among the cases of both",
+      "how": "pnpm kpi:k1 --gate, pnpm kpi:k2 --gate (through accept:run)",
+      "step": "TBLK4S13"
     }
   ],
   "milestones": [
     {
       "id": "M1",
-      "title": "Names, tables, order and seams (without TWS7 and TWS18)",
-      "note": "Steps that add to the same file (S04 and S05: sites/index.ts, isolation/sites.test.ts) run one after another; the runner builds one step at a time, so depends_on names real needs only. Between S05 and S06 the orchestrator merges the heads of TWS7 and TWS18."
+      "title": "One way to hold, read and draw settings"
     },
     {
       "id": "M2",
-      "title": "Pictures, store, app, procedures, the skeleton"
+      "title": "Pages that ship, and three bound modules"
     },
     {
       "id": "M3",
-      "title": "Measured"
+      "title": "The first page, the builder, the key"
     },
     {
       "id": "M4",
-      "title": "Reviewed, repaired, accepted"
+      "title": "Judged, broken, joined, measured, written down"
     }
   ],
   "steps": [
     {
-      "id": "TWS1S01",
-      "title": "Platform tables and functions: a name on one surface only",
+      "id": "TBLK4S01",
+      "title": "A module that keeps its settings itself, in the registry",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Definer functions, a lock shared by four functions and a frozen clause of the isolation contract: opus at high, an independent opus review at high.",
+      "why": "Crosses three packages and the generator (section 13), and the list of what a browser may call by name grows out of these types; the review compares every member with the design and tries each refusal.",
       "depends_on": [],
       "covers": [
-        "Q45.101"
+        "Q60.60"
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S01.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S01.md",
-          "timeout_s": 60
+          "cmd": "bash autobuild/steps/tblk4.sh whole TBLK4S01",
+          "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/site-domains.test.ts packages/db/test/portal-domains.test.ts packages/db/test/security packages/db/test/contract packages/db/test/platform packages/db/test/domain-safety.test.ts packages/db/test/reserved-subdomains.test.ts packages/db/test/write-path/exports.test.ts",
-          "timeout_s": 1200
+          "cmd": "for w in 'Rule 14:'; do grep -q \"^$w\" autobuild/reports/TBLK4S01.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/portal-domains.test.ts packages/server-admin/test/restore/outside.test.ts packages/server-admin/test/export-delete",
-          "timeout_s": 1200
+          "cmd": "a=$(cat docs/SETTINGS.md | sha256sum) && pnpm settings:docs > /dev/null && test \"$a\" = \"$(cat docs/SETTINGS.md | sha256sum)\" || { echo 'pnpm settings:docs changes docs/SETTINGS.md: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/api-contract/test/contract.test.ts packages/server/test/custom-domains-safety.test.ts packages/server/test/domains packages/server/test/signup/founder.test.ts",
+          "cmd": "a=$(cat packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json | sha256sum) && pnpm modules:catalogue > /dev/null && test \"$a\" = \"$(cat packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json | sha256sum)\" || { echo 'pnpm modules:catalogue changes packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/settings-registry/test/bound.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm test packages/module-registry/test/settings.test.ts",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test tools/modules/test/settings-entries.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/settings-module/kept-by-module.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh static",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -148,107 +147,57 @@
       },
       "skip_verify": true,
       "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts"
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract"
       ]
     },
     {
-      "id": "TWS1S02",
-      "title": "Tenant tables and the triggers of the yes",
+      "id": "TBLK4S02",
+      "title": "One way to read and write settings",
       "milestone": "M1",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Triggers that must hold against the app's own role and against two at once, on the database: opus at high, an independent opus review at high.",
-      "depends_on": [],
-      "covers": [
-        "Q45.102",
-        "Q45.103"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S02.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S02.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/sites-yes.test.ts packages/db/test/sites-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract packages/db/test/security packages/db/test/tenant packages/db/test/restore packages/db/test/snapshot.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/tables.test.ts packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/tenant-restore.test.ts packages/server-admin/test/restore packages/server-admin/test/export-delete",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts"
-      ]
-    },
-    {
-      "id": "TWS1S03",
-      "title": "Host, switch and order: which site, and may it be shown",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Host to tenant, kept answers and what a tenant may be shown for: opus at high, an independent opus review at high.",
+      "why": "Versions, lost answers and whose answer it is are decided here, across blocks and runtime; Opus builds and reviews, and TBLK4S12b reads it on Fable because it carries canEdit, feature and grant.",
       "depends_on": [
-        "TWS1S01",
-        "TWS1S02"
+        "TBLK4S01"
       ],
       "covers": [
-        "Q45.106",
-        "Q45.107",
-        "Q45.114",
-        "Q45.115"
+        "Q60.61"
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S03.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S03.md",
-          "timeout_s": 60
+          "cmd": "bash autobuild/steps/tblk4.sh green TBLK4S01",
+          "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/host.test.ts packages/server/test/sites/gate.test.ts packages/server/test/isolation/sites.test.ts",
+          "cmd": "for w in 'Shell:'; do grep -q \"^$w\" autobuild/reports/TBLK4S02.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/modules/settings.test.tsx",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/portal packages/server/test/billing-stage/state-rules.test.ts packages/server/test/billing-stage/states.test.ts packages/server/test/front-door packages/server/test/network/harden.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm test packages/runtime/test/modules/cost.test.tsx",
           "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh gate packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/client apps/admin apps/workspace",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
         }
       ],
       "review": {
@@ -257,937 +206,605 @@
       },
       "skip_verify": true,
       "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts"
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "apps/client/src/module-call.ts",
+        "apps/admin/src/module-call.ts",
+        "apps/client/src/api.ts",
+        "apps/client/src/views/settings/module-settings"
       ]
     },
     {
-      "id": "TWS1S03b",
-      "title": "A process can be held to a few database connections",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The connection pools every tenant's data goes through, on concurrency, where a mistake is a deadlock: opus at high, an independent opus review at high.",
-      "depends_on": [],
-      "covers": [
-        "Q45.112"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S03b.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S03b.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/db-limits.test.ts packages/db/test/write-path packages/db/test/security/F-10-statement-timeout.test.ts packages/db/test/tx-limit.test.ts packages/db/test/ping.test.ts packages/db/test/ping-cancel.test.ts packages/db/test/held-conn.test.ts packages/db/test/tenant-work.test.ts packages/db/test/tenant-work-key.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/registry packages/db/test/hosting packages/db/test/contract packages/db/test/connection-failure.test.ts packages/db/test/reporting.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts"
-      ]
-    },
-    {
-      "id": "TWS1S04",
-      "title": "Domains: the third surface",
+      "id": "TBLK4S02b",
+      "title": "The app follows what the settings say",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A third case of a pattern that exists twice, in one package with its tests named: sonnet at medium; an opus review at high tries to take over names.",
+      "why": "Three events in one file of one package after a model that stands there, with the tests named (section 13); the Opus review looks for circles and for a browser that keeps its copy.",
       "depends_on": [
-        "TWS1S01",
-        "TWS1S03"
+        "TBLK4S02"
       ],
       "covers": [
-        "Q45.105"
+        "Q60.61"
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S04.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S04.md",
-          "timeout_s": 60
+          "cmd": "for w in 'Shell:'; do grep -q \"^$w\" autobuild/reports/TBLK4S02b.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/domains.test.ts packages/server/test/domains packages/server/test/custom-domains-safety.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/email/union.test.ts packages/server/test/jobs/registry.test.ts packages/server/test/money/fx-fetch.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/sites.test.ts packages/server/test/isolation/portal-domains.test.ts packages/server/test/isolation/jobs.test.ts",
+          "cmd": "pnpm test apps/client/test/api-settings.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts"
-      ]
-    },
-    {
-      "id": "TWS1S05",
-      "title": "The seams: outcomes, visitor, pick, loaders, register",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Contracts nine later tracks build on, with consent taken back while something is written: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S02",
-        "TWS1S03"
-      ],
-      "covers": [
-        "Q45.104"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S05.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S05.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/outcomes.test.ts packages/server/test/sites/visitor.test.ts packages/server/test/sites/seams.test.ts packages/server/test/sites/register.test.ts",
+          "cmd": "pnpm test apps/client/test/module-settings.test.tsx",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/sites.test.ts packages/server/test/isolation/jobs.test.ts",
+          "cmd": "pnpm test apps/client/test/device-settings.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/jobs/registry.test.ts packages/server/test/record-jobs packages/server/test/files/seams.test.ts packages/server/test/isolation/part-03.test.ts packages/server/test/workflows/integrate.test.ts packages/server/test/workflows/triggers.test.ts packages/db/test/tenant/seams.test.ts packages/server/test/portal/containment.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts"
-      ]
-    },
-    {
-      "id": "TWS1S06",
-      "title": "Pictures of a site",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One file in one package with its signatures and cases given: sonnet at medium; an opus review at high looks at foreign pictures and files left over.",
-      "depends_on": [
-        "TWS1S01",
-        "TWS1S02",
-        "TWS1S03",
-        "TWS1S04",
-        "TWS1S05"
-      ],
-      "covers": [
-        "Q45.110"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S06.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S06.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/images.test.ts packages/server/test/isolation/sites.test.ts packages/server/test/files",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S07",
-      "title": "The store: versions, the yes, pause, back, stop, previews",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The state of a site, two databases without a common transaction, and races between a yes and its withdrawal: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S04",
-        "TWS1S05",
-        "TWS1S06"
-      ],
-      "covers": [
-        "Q45.102",
-        "Q45.103",
-        "Q45.104",
-        "Q45.109"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S07.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S07.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/store.test.ts packages/server/test/sites/yes.test.ts packages/server/test/sites/preview.test.ts packages/server/test/sites/clean-job.test.ts packages/server/test/sites/register.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/sites.test.ts packages/server/test/isolation/jobs.test.ts packages/config/test/limits.test.ts packages/server/test/workflows/integrate.test.ts packages/server/test/jobs/registry.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S08a1",
-      "title": "Serving: pages, the one order, what is kept, headers",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "What a kept answer depends on decides whether one tenant sees another's page: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S03",
-        "TWS1S05",
-        "TWS1S06",
-        "TWS1S07"
-      ],
-      "covers": [
-        "Q45.106",
-        "Q45.107",
-        "Q45.108",
-        "Q45.115",
-        "Q45.116"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S08a1.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08a1.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/order.test.ts packages/server/test/sites/app.test.ts packages/server/test/sites/keep.test.ts packages/server/test/sites/headers.test.ts packages/server/test/isolation/sites.test.ts packages/server/test/network/harden.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S08a2",
-      "title": "Serving: style, script, pictures, tickets, robots, sitemap, previews",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Private links and a tenant's pictures behind the same order, where a wrong kept time outlives an \"off\": opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S08a1"
-      ],
-      "covers": [
-        "Q45.106",
-        "Q45.107",
-        "Q45.108",
-        "Q45.109",
-        "Q45.110",
-        "Q45.116"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S08a2.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08a2.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/routes.test.ts packages/server/test/sites/preview-pages.test.ts packages/server/test/sites/search.test.ts packages/server/test/sites/order.test.ts packages/server/test/sites/headers.test.ts packages/server/test/sites/keep.test.ts packages/server/test/isolation/sites.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S08a3",
-      "title": "Rulings: style after a release, robots.txt, fixed picture widths",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Three rulings that change what strangers and search engines may fetch, where a slip shows a page without pictures or lists a private link: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S08a2"
-      ],
-      "covers": [
-        "Q45.106",
-        "Q45.107",
-        "Q45.108",
-        "Q45.109",
-        "Q45.110",
-        "Q45.116"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S08a3.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08a3.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/routes.test.ts packages/server/test/sites/preview-pages.test.ts packages/server/test/sites/search.test.ts packages/server/test/sites/order.test.ts packages/server/test/sites/headers.test.ts packages/server/test/sites/keep.test.ts packages/server/test/sites/images.test.ts packages/server/test/sites/app.test.ts packages/server/test/isolation/sites.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S08c",
-      "title": "Pictures only of versions that may be shown",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Who may see a tenant's picture, with a kept set where a wrong time outlives a withdrawn yes or hides a picture just agreed to: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S08a3"
-      ],
-      "covers": [
-        "Q45.107",
-        "Q45.109",
-        "Q45.110"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S08c.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08c.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/shown-pictures.test.ts packages/server/test/sites/routes.test.ts packages/server/test/sites/preview-pages.test.ts packages/server/test/sites/search.test.ts packages/server/test/sites/order.test.ts packages/server/test/sites/headers.test.ts packages/server/test/sites/keep.test.ts packages/server/test/sites/images.test.ts packages/server/test/sites/app.test.ts packages/server/test/isolation/sites.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S08d",
-      "title": "The website of a company that does not pay: a staff setting",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Whether a tenant that does not pay is still seen by the world, and what a customer may read of a staff setting: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S08c"
-      ],
-      "covers": [
-        "Q45.106",
-        "Q45.107",
-        "Q45.115",
-        "Q45.116"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S08d.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08d.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/unpaid.test.ts packages/server/test/sites/gate.test.ts packages/server/test/sites/order.test.ts packages/server/test/sites/keep.test.ts packages/server/test/sites/routes.test.ts packages/server/test/sites/preview-pages.test.ts packages/server/test/sites/search.test.ts packages/server/test/sites/headers.test.ts packages/server/test/sites/app.test.ts packages/server/test/isolation/sites.test.ts packages/server/test/isolation/settings-module.test.ts packages/server/test/settings-module packages/server/test/procedures/settings-module.test.ts packages/server/test/assistant/setting-card.test.ts packages/server-admin/test/settings-presets packages/settings-registry/test packages/server/test/tenant-payments packages/server/test/isolation/payments.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S08b",
-      "title": "The app apps/site: entry, build, health, local stack",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A new hosted app across build, checks and local stack, where a mistake shows only after a deployment: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S08a3",
-        "TWS1S03b"
-      ],
-      "covers": [
-        "Q45.104",
-        "Q45.106",
-        "Q45.112"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S08b.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S08b.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/health.test.ts packages/server/test/sites/register.test.ts tools/build/test",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm check:selftest",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S09",
-      "title": "Procedures: what a tenant may do with its site, and who",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Who may say yes to what the world sees, over two packages: opus at high; an independent opus review at high tries to say yes without the right.",
-      "depends_on": [
-        "TWS1S04",
-        "TWS1S06",
-        "TWS1S07"
-      ],
-      "covers": [
-        "Q45.111",
-        "Q45.115"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S09.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S09.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/procedures/sites.test.ts packages/server/test/procedures/site-domains.test.ts packages/server/test/billing-stage packages/api-contract/test",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/procedures",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/checks/assistant-actions.mjs && pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S10",
-      "title": "The skeleton end to end, and the seams put right",
-      "milestone": "M2",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Reads the steps before it as one and repairs what does not fit, proven in a browser: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S08b",
-        "TWS1S08c",
-        "TWS1S08d",
-        "TWS1S09"
-      ],
-      "covers": [
-        "Q45.113",
-        "Q45.106",
-        "Q45.109",
-        "Q45.111"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S10.md | grep -qx 'STATUS: DONE' && grep -q '^Package tests: exit 0' autobuild/reports/TWS1S10.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/db/test/sites-yes.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/sites.spec.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/checks/e2e-gate.mjs",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S11a",
-      "title": "Measuring the yes and the \"off\" (KWS4, KWS6)",
-      "milestone": "M3",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "A judge that must be independent of what it judges, and a stand-in of the hosting network's cache: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S10"
-      ],
-      "covers": [
-        "Q45.103",
-        "Q45.106",
-        "Q45.107"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S11a.md | grep -qx 'STATUS: DONE' && grep -q '^Package tests: exit 0' autobuild/reports/TWS1S11a.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/sites-server.test.ts tools/kpi/test/sites.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S11a node tools/kpi/sites.mjs --only KWS4,KWS6 --gate",
-          "timeout_s": 3000
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
-      ]
-    },
-    {
-      "id": "TWS1S11b",
-      "title": "Measuring speed: 10,000 sites, and the app beside them (KWS5, KWS7)",
-      "milestone": "M3",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "Load measured honestly and tuned where it misses, on database and concurrency: opus at high, an independent opus review at high.",
-      "depends_on": [
-        "TWS1S10"
-      ],
-      "covers": [
-        "Q45.107",
-        "Q45.112"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/TWS1S11b.md | grep -qx 'STATUS: DONE' && grep -q '^Verify: exit 0' autobuild/reports/TWS1S11b.md",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/kpi/test/sites-load.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S11b node tools/kpi/sites.mjs --only KWS5 --gate",
+          "cmd": "bash autobuild/steps/tblk4.sh gate apps/client apps/workspace",
           "timeout_s": 3600
         },
         {
-          "cmd": "node tools/kpi/sites.mjs --only KWS7 --part bundle --gate",
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages",
+        "apps/client/src/module-call.ts",
+        "apps/client/src/views/settings/module-settings",
+        "apps/client/src/views/settings/device.tsx"
+      ]
+    },
+    {
+      "id": "TBLK4S03",
+      "title": "The block settings",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two forms, conflicts and the focus in one general block, across blocks, texts and the catalogue for the AI; some fifty cases of TUI08 tell whether something was lost.",
+      "depends_on": [
+        "TBLK4S02",
+        "TBLK4S02b"
+      ],
+      "covers": [
+        "Q60.62"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh whole TBLK4S03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Shell:' 'Cases:'; do grep -q \"^$w\" autobuild/reports/TBLK4S03.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "a=$(cat packages/server/src/ai/block-catalogue.json | sha256sum) && pnpm ai:catalogue > /dev/null && test \"$a\" = \"$(cat packages/server/src/ai/block-catalogue.json | sha256sum)\" || { echo 'pnpm ai:catalogue changes packages/server/src/ai/block-catalogue.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "a=$(cat packages/i18n/locales/ar-XB.json | sha256sum) && pnpm i18n:test-language > /dev/null && test \"$a\" = \"$(cat packages/i18n/locales/ar-XB.json | sha256sum)\" || { echo 'pnpm i18n:test-language changes packages/i18n/locales/ar-XB.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/blocks/test/settings/settings.test.tsx",
           "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/blocks/test/settings/bound.test.tsx",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "bash autobuild/steps/tblk4.sh static",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "apps/client/src/views/settings/module-settings"
+      ]
+    },
+    {
+      "id": "TBLK4S06",
+      "title": "Pages that ship with the app",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The page runtime gets a second source of pages without a change to the first; five tracks ship their pages through it, so a wrong shape is copied everywhere.",
+      "depends_on": [
+        "TBLK4S03"
+      ],
+      "covers": [
+        "Q60.64",
+        "Q60.68"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh green TBLK4S03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Shell:'; do grep -q \"^$w\" autobuild/reports/TBLK4S06.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "a=$(cat packages/i18n/locales/ar-XB.json | sha256sum) && pnpm i18n:test-language > /dev/null && test \"$a\" = \"$(cat packages/i18n/locales/ar-XB.json | sha256sum)\" || { echo 'pnpm i18n:test-language changes packages/i18n/locales/ar-XB.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/standard/page.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/standard/hosts.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/modules/cost.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh gate packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/client apps/admin apps/workspace packages/i18n packages/ui $(git grep -lE 'i18n/locales' -- 'packages/*.test.ts' 'packages/*.test.tsx' 'tools/*.test.ts')",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/config",
+        "packages/server"
+      ]
+    },
+    {
+      "id": "TBLK4S06b",
+      "title": "The rules every shipped page is held to",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One test file in one package over a written list of faults, each shown by a made-up page (section 13); the Opus review ships a wrong page of its own.",
+      "depends_on": [
+        "TBLK4S06"
+      ],
+      "covers": [
+        "Q60.64"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/pages.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh gate apps/client apps/workspace",
+          "timeout_s": 3600
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages",
+        "e2e"
+      ]
+    },
+    {
+      "id": "TBLK4S04",
+      "title": "device, email and schedule are bound",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The spec has Sonnet; with the drawn proof and the attack cases of two suites it crosses registry, runtime, server and permissions (section 13: across packages), and it fills the list of what a browser may call.",
+      "depends_on": [
+        "TBLK4S01",
+        "TBLK4S02",
+        "TBLK4S03"
+      ],
+      "covers": [
+        "Q60.63"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh whole TBLK4S04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "a=$(cat docs/SETTINGS.md | sha256sum) && pnpm settings:docs > /dev/null && test \"$a\" = \"$(cat docs/SETTINGS.md | sha256sum)\" || { echo 'pnpm settings:docs changes docs/SETTINGS.md: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "a=$(cat packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json | sha256sum) && pnpm modules:catalogue > /dev/null && test \"$a\" = \"$(cat packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json | sha256sum)\" || { echo 'pnpm modules:catalogue changes packages/module-registry/src/catalogue.json packages/api-contract-admin/src/modules/catalogue.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "a=$(cat packages/i18n/locales/ar-XB.json | sha256sum) && pnpm i18n:test-language > /dev/null && test \"$a\" = \"$(cat packages/i18n/locales/ar-XB.json | sha256sum)\" || { echo 'pnpm i18n:test-language changes packages/i18n/locales/ar-XB.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/module-registry/test/bound-modules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/settings-module/bound-modules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/modules/bound-modules.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/part-60-bound-settings.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/permissions/test/matrix/part-60-bound-settings.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh static",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "apps"
+      ]
+    },
+    {
+      "id": "TBLK4S07",
+      "title": "A company's own version of a page",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides who sees which page and what counts as ours; Opus builds and reviews with every combination as a case, and TBLK4S12b reads it on Fable.",
+      "depends_on": [
+        "TBLK4S06"
+      ],
+      "covers": [
+        "Q60.65"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh green TBLK4S04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Shell:' 'Door:'; do grep -q \"^$w\" autobuild/reports/TBLK4S07.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "a=$(cat packages/i18n/locales/ar-XB.json | sha256sum) && pnpm i18n:test-language > /dev/null && test \"$a\" = \"$(cat packages/i18n/locales/ar-XB.json | sha256sum)\" || { echo 'pnpm i18n:test-language changes packages/i18n/locales/ar-XB.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/standard/own-version.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/standard/hosts.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh gate packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/client apps/admin apps/workspace packages/i18n packages/ui $(git grep -lE 'i18n/locales' -- 'packages/*.test.ts' 'packages/*.test.tsx' 'tools/*.test.ts')",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/runtime/src/render/reach.ts",
+        "packages/config",
+        "packages/server",
+        "apps/client/src/gate.ts",
+        "apps/client/src/screens.tsx"
+      ]
+    },
+    {
+      "id": "TBLK4S07b",
+      "title": "Which draft may hold a general block",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A rule the design takes for given and the code does not have, judged against the state before a call in the file two other tracks work in; it stands before the builder offers a block it would refuse.",
+      "depends_on": [
+        "TBLK4S03"
+      ],
+      "covers": [
+        "Q60.68"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh whole TBLK4S07b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test packages/server/test/procedures/builder-general-blocks.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/procedures/builder-rollback-features.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh static",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/blocks",
+        "packages/builder",
+        "packages/config",
+        "apps",
+        "e2e"
+      ]
+    },
+    {
+      "id": "TBLK4S08",
+      "title": "Make it ours, and back",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Copies a tree with new ids and every reference inside it into a draft as one change, across builder, runtime and client; a lost reference shows only on a published page.",
+      "depends_on": [
+        "TBLK4S07",
+        "TBLK4S07b"
+      ],
+      "covers": [
+        "Q60.65"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh green TBLK4S07b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Shell:' 'NOT FROM BLOCKS:'; do grep -q \"^$w\" autobuild/reports/TBLK4S08.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "a=$(cat packages/i18n/locales/ar-XB.json | sha256sum) && pnpm i18n:test-language > /dev/null && test \"$a\" = \"$(cat packages/i18n/locales/ar-XB.json | sha256sum)\" || { echo 'pnpm i18n:test-language changes packages/i18n/locales/ar-XB.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/builder/test/standard-pages/make-ours.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/builder/test/standard-pages/back.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh gate packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/client apps/admin apps/workspace packages/i18n packages/ui $(git grep -lE 'i18n/locales' -- 'packages/*.test.ts' 'packages/*.test.tsx' 'tools/*.test.ts')",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server",
+        "packages/config"
+      ]
+    },
+    {
+      "id": "TBLK4S09",
+      "title": "The first standard page: a module's settings",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The spec has Sonnet here, but the change crosses route, loader, two query clients and 1,250 lines of tests whose assertions must stay (section 13: across packages); its browser suite is protected.",
+      "depends_on": [
+        "TBLK4S02b",
+        "TBLK4S03",
+        "TBLK4S04",
+        "TBLK4S06b",
+        "TBLK4S07"
+      ],
+      "covers": [
+        "Q60.66"
+      ],
+      "checks": [
+        {
+          "cmd": "for w in 'Shell:' 'KB1:' 'Assertions:' 'Requests:' 'Texts:'; do grep -q \"^$w\" autobuild/reports/TBLK4S09.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "a=$(cat packages/i18n/locales/ar-XB.json | sha256sum) && pnpm i18n:test-language > /dev/null && test \"$a\" = \"$(cat packages/i18n/locales/ar-XB.json | sha256sum)\" || { echo 'pnpm i18n:test-language changes packages/i18n/locales/ar-XB.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "for f in form.tsx source.tsx own-pages.ts; do ! test -e apps/client/src/views/settings/module-settings/$f || { echo \"$f is still there\"; exit 1; }; done; node tools/checks/blocks-first.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "b=$(bash autobuild/steps/tblk4.sh base); node -e 'const {execFileSync:x}=require(\"child_process\");const f=\"tools/checks/blocks-first-allow.json\";const was=JSON.parse(x(\"git\",[\"show\",process.argv[1]+\":\"+f])).ceiling.route;const is=JSON.parse(require(\"fs\").readFileSync(f,\"utf8\")).ceiling.route;console.log(\"route: \"+was+\" before, \"+is+\" now\");process.exit(is===was-1?0:1)' \"$b\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh cases apps/client/test/module-settings.test.tsx",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test apps/client/test/module-settings.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test/personal-settings.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test/pages.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh gate packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/client apps/admin apps/workspace packages/i18n packages/ui tools/checks $(git grep -lE 'i18n/locales' -- 'packages/*.test.ts' 'packages/*.test.tsx' 'tools/*.test.ts')",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/plan-and-settings.spec.ts",
           "timeout_s": 900
         }
       ],
@@ -1197,78 +814,142 @@
       },
       "skip_verify": true,
       "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "e2e/plan-and-settings.spec.ts",
+        "e2e/plan-pages.ts",
+        "packages/server",
+        "packages/api-contract"
       ]
     },
     {
-      "id": "TWS1S12",
-      "title": "Independent review as an attacker, and hardening",
+      "id": "TBLK4S10",
+      "title": "In the builder and in the gallery",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Pickers over a generated catalogue, the seed all browser suites share and a suite with a second person in it, in three packages (section 13: across packages; the spec has Sonnet).",
+      "depends_on": [
+        "TBLK4S04",
+        "TBLK4S07b",
+        "TBLK4S08"
+      ],
+      "covers": [
+        "Q60.67"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh whole TBLK4S10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Shell:' 'Browser:'; do grep -q \"^$w\" autobuild/reports/TBLK4S10.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "a=$(cat packages/server/src/ai/block-catalogue.json | sha256sum) && pnpm ai:catalogue > /dev/null && test \"$a\" = \"$(cat packages/server/src/ai/block-catalogue.json | sha256sum)\" || { echo 'pnpm ai:catalogue changes packages/server/src/ai/block-catalogue.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "a=$(cat packages/i18n/locales/ar-XB.json | sha256sum) && pnpm i18n:test-language > /dev/null && test \"$a\" = \"$(cat packages/i18n/locales/ar-XB.json | sha256sum)\" || { echo 'pnpm i18n:test-language changes packages/i18n/locales/ar-XB.json: run it and keep the result'; exit 1; }",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/builder/test/forms/settings-pickers.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test tools/seed/gallery.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh static",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/blocks-settings.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "e2e/plan-and-settings.spec.ts",
+        "e2e/plan-pages.ts",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/general-blocks.ts"
+      ]
+    },
+    {
+      "id": "TBLK4S11",
+      "title": "Break it",
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Tenant isolation and permissions attacked by an agent that built none of it; opus at high now, the Fable review is written into autobuild/FABLE_OWED.md; an independent opus review at high.",
+      "why": "An agent that did not see the work tries what people, browsers and time do; what it repairs is read on Fable afterwards with the rest.",
       "depends_on": [
-        "TWS1S10"
+        "TBLK4S09",
+        "TBLK4S10"
       ],
       "covers": [
-        "Q45.101",
-        "Q45.102",
-        "Q45.103",
-        "Q45.104",
-        "Q45.105",
-        "Q45.106",
-        "Q45.107",
-        "Q45.108",
-        "Q45.109",
-        "Q45.110",
-        "Q45.111",
-        "Q45.112",
-        "Q45.113",
-        "Q45.114",
-        "Q45.115",
-        "Q45.116"
+        "Q60.60",
+        "Q60.61",
+        "Q60.62",
+        "Q60.63",
+        "Q60.64",
+        "Q60.65",
+        "Q60.66",
+        "Q60.67",
+        "Q60.68"
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S12.md | grep -qx 'STATUS: DONE' && grep -q '^Package tests: exit 0' autobuild/reports/TWS1S12.md",
-          "timeout_s": 60
+          "cmd": "bash autobuild/steps/tblk4.sh green TBLK4S10",
+          "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites packages/server/test/isolation/sites.test.ts packages/server/test/tenant-payments/site-address.test.ts packages/server/test/settings-module packages/db/test/sites-attacks.test.ts packages/db/test/sites-yes.test.ts packages/db/test/site-domains.test.ts",
-          "timeout_s": 1200
+          "cmd": "for w in 'Tried:'; do grep -q \"^$w\" autobuild/reports/TBLK4S11.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
         },
         {
-          "cmd": "test \"$(grep -c '| TWS1 | TWS1S12 |' autobuild/FABLE_OWED.md)\" = 1",
-          "timeout_s": 60
+          "cmd": "p=\"packages/settings-registry packages/module-registry packages/api-contract-admin packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/client apps/admin apps/workspace packages/i18n packages/ui tools/modules tools/seed tools/checks $(git grep -lE 'i18n/locales' -- 'packages/*.test.ts' 'packages/*.test.tsx' 'tools/*.test.ts')\"; bash autobuild/steps/tblk4.sh touched '^packages/(server|server-admin|settings-registry|module-registry|api-contract|api-contract-admin)/' && p=\"$p packages/server packages/server-admin packages/api-contract packages/permissions apps/portal apps/worker\"; bash autobuild/steps/tblk4.sh gate $p",
+          "timeout_s": 14400
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
-          "timeout_s": 600
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm test:e2e e2e/blocks-settings.spec.ts e2e/plan-and-settings.spec.ts",
           "timeout_s": 900
         }
       ],
@@ -1278,142 +959,231 @@
       },
       "skip_verify": true,
       "protect": [
-        "apps/client",
-        "packages/egress",
-        "packages/knowledge",
-        "packages/server/src/knowledge",
-        "packages/server/src/middleware/stage.ts",
-        "packages/site/src",
-        "packages/site/test",
-        "packages/server/src/sites/door",
-        "packages/server/test/sites/door",
-        "packages/server/src/images",
-        "packages/server/test/images",
-        "tools/build/site-script.mjs",
-        "tools/kpi/sites.mjs",
-        "tools/kpi/sites/lib.mjs"
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "e2e/plan-and-settings.spec.ts",
+        "e2e/plan-pages.ts",
+        "e2e/blocks-settings.spec.ts"
       ]
     },
     {
-      "id": "TWS1S13a",
-      "title": "Acceptance: the suites, once",
+      "id": "TBLK4S12",
+      "title": "Everything together",
       "milestone": "M4",
-      "kind": "test",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "One full verify by the builder, then the gate runs the slow suites a single time; there is no code and no judgment to review, and the commands prove it completely.",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "May repair any file of the track and joins it with what the sister tracks brought (section 13: across packages; the spec says medium).",
       "depends_on": [
-        "TWS1S11a",
-        "TWS1S11b",
-        "TWS1S12"
+        "TBLK4S11"
       ],
-      "covers": [],
+      "covers": [
+        "Q60.60",
+        "Q60.61",
+        "Q60.62",
+        "Q60.63",
+        "Q60.64",
+        "Q60.65",
+        "Q60.66",
+        "Q60.67",
+        "Q60.68"
+      ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S13a.md | grep -qx 'STATUS: DONE' && for w in 'Verify: exit 0' 'Frozen:' 'E2E gate:' 'Deleted files:' 'Before:'; do grep -q \"^$w\" autobuild/reports/TWS1S13a.md || exit 1; done",
+          "cmd": "bash autobuild/steps/tblk4.sh whole TBLK4S12",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for w in 'Plan changes needed:' 'For the chain session:' 'Pictures:' 'Shell:'; do grep -q \"^$w\" autobuild/reports/TBLK4S12.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "cmd": "test \"$(grep -cxF '## Settings as a block, and pages that ship with the app (track TBLK4)' docs/ARCHITECTURE.md)\" = 1 || { echo 'docs/ARCHITECTURE.md lacks its section'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "f=$(git diff --name-only \"$(git merge-base origin/main HEAD)\" -- docs/contracts 'packages/*/test/contract'); test -z \"$f\" || { echo \"this track changes no frozen file: $f\"; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
           "timeout_s": 120
         },
         {
-          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S13a node tools/kpi/sites.mjs --only KWS4,KWS6 --gate",
-          "timeout_s": 3600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S13a node tools/kpi/sites.mjs --only KWS5 --gate",
-          "timeout_s": 3600
-        },
-        {
-          "cmd": "node tools/kpi/sites.mjs --only KWS7 --part bundle --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=TWS1S13a pnpm kpi:k4 --gate",
+          "cmd": "bash autobuild/steps/tblk4.sh static",
           "timeout_s": 2400
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/blocks-settings.spec.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "cmd": "pnpm test:a11y",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "e2e/plan-and-settings.spec.ts",
+        "e2e/plan-pages.ts"
+      ]
+    },
+    {
+      "id": "TBLK4S13",
+      "title": "Acceptance",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands to their ends and copies readings; the gate reads what the runs wrote and asks for the whole green run and for the review on Fable of this very code, so nothing rests on the report.",
+      "depends_on": [
+        "TBLK4S12"
+      ],
+      "covers": [
+        "Q60.60",
+        "Q60.61",
+        "Q60.62",
+        "Q60.63",
+        "Q60.64",
+        "Q60.65",
+        "Q60.66",
+        "Q60.67",
+        "Q60.68"
+      ],
+      "checks": [
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh whole TBLK4S13 share",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for w in 'KB1:' 'KB4:' 'Deploy: nothing' 'Deleted files:' 'Not verified:'; do grep -q \"^$w\" autobuild/reports/TBLK4S13.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "test -z \"$(git status --porcelain -- packages apps tools e2e templates package.json pnpm-lock.yaml)\" || { git status --short -- packages apps tools e2e templates; echo 'the acceptance step changes no code'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/blocks-first.mjs --count --blocks",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/settings-registry/test/bound.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm accept:run --only test:e2e --strict",
-          "timeout_s": 2700
+          "cmd": "pnpm test packages/server/test/settings-module/bound-modules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/modules/bound-modules.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh shell",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "bash autobuild/steps/tblk4.sh accepted test:e2e test:a11y check:selftest frozen:reviewed e2e-gate:reviewed kpi:k1 kpi:k2 kpi:k3 kpi:k4 kpi:k6 kpi:k7",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
         }
       ],
       "review": null,
       "skip_verify": true,
       "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "e2e/plan-and-settings.spec.ts",
+        "e2e/plan-pages.ts",
         "packages",
+        "apps",
         "tools",
         "e2e",
-        "apps",
-        "docs/ARCHITECTURE.md",
-        "docs/HOWTO.md",
-        "docs/contracts"
+        "templates"
       ]
     },
     {
-      "id": "TWS1S13b",
-      "title": "The documents",
+      "id": "TBLK4S14",
+      "title": "Documents",
       "milestone": "M4",
-      "kind": "accept",
+      "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Writes documents from the code, the reports and the readings: sonnet at medium; opus at high reads them against the code, because nine tracks build from them.",
+      "why": "Writes down what is built from exact names; a check finds the titles, and a second agent follows both recipes, which a Sonnet reader of Sonnet work would do less surely.",
       "depends_on": [
-        "TWS1S13a"
+        "TBLK4S13"
       ],
       "covers": [
-        "Q45.101",
-        "Q45.102",
-        "Q45.103",
-        "Q45.104",
-        "Q45.105",
-        "Q45.106",
-        "Q45.107",
-        "Q45.108",
-        "Q45.109",
-        "Q45.110",
-        "Q45.111",
-        "Q45.112",
-        "Q45.113",
-        "Q45.114",
-        "Q45.115",
-        "Q45.116"
+        "Q60.60",
+        "Q60.61",
+        "Q60.62",
+        "Q60.63",
+        "Q60.64",
+        "Q60.65",
+        "Q60.66",
+        "Q60.67",
+        "Q60.68"
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/TWS1S13b.md | grep -qx 'STATUS: DONE' && for w in 'Deploy:' 'Deleted files:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS1S13b.md || exit 1; done",
+          "cmd": "for t in 'docs/HOWTO.md|## Settings that already have a table' 'docs/HOWTO.md|## Add a standard page' 'docs/BLOCKS.md|## Settings of a module' 'docs/RUNBOOK.md|## A page of the app that is wrong' 'docs/BUILD_REPORT.md|## Final build, track TBLK4'; do test \"$(grep -cxF \"${t#*|}\" \"${t%%|*}\")\" = 1 || { echo \"${t%%|*} lacks: ${t#*|}\"; exit 1; }; done",
           "timeout_s": 30
         },
         {
-          "cmd": "grep -q '^## Add an address to sites' docs/HOWTO.md && grep -q '^## Websites (track TWS1)' docs/ARCHITECTURE.md",
+          "cmd": "b=$(git log -1 --format=%H --grep='^TBLK4S14: '); git diff --numstat \"${b:-HEAD}${b:+^}\" -- docs/DECISIONS.md docs/BUILD_REPORT.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 30
         },
         {
-          "cmd": "for k in KWS4 KWS5 KWS6 KWS7; do node tools/checks/kpi-log.mjs $k || exit 1; done",
-          "timeout_s": 60
+          "cmd": "for w in 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TBLK4S14.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+          "timeout_s": 30
         },
         {
-          "cmd": "node tools/checks/report.mjs --extras",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/checks/owner-docs.mjs",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
+          "cmd": "pnpm check",
           "timeout_s": 900
         }
       ],
@@ -1423,12 +1193,22 @@
       },
       "skip_verify": true,
       "protect": [
+        "autobuild/steps/tblk4.sh",
+        "autobuild/steps/tblk4-main-shell",
+        "autobuild/steps/tblk4-late.mjs",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
         "packages",
+        "apps",
         "tools",
         "e2e",
-        "apps",
-        "autobuild/kpi.json",
-        "docs/contracts"
+        "templates"
       ]
     }
   ]

@@ -65,6 +65,7 @@ export const shellSettings = defineModule(SHELL_MODULE, [
       f.object({
         user: {
           labelKey: 'shell:navigation.member',
+          helpKey: 'shell:moduleSettings.memberIdHelp',
           field: f.text({ minLength: 36, maxLength: 36 }),
         },
         desktop: { labelKey: 'shell:navigation.desktop', field: own() },
@@ -82,6 +83,8 @@ export const shellSettings = defineModule(SHELL_MODULE, [
     tenantEditable: true,
     labelKey: 'shell:navigation.members',
     helpKey: 'shell:navigation.membersHelp',
+    // There members are chosen by name, not by id.
+    elsewhere: { href: '/settings/navigation', labelKey: 'shell:moduleSettings.chooseByName' },
   }),
   defineSetting({
     module: SHELL_MODULE,

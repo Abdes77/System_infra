@@ -43,6 +43,7 @@ const STANDARD = [
   'report.params',
   'report.pivot',
   'report.table',
+  'settings',
   'tabs',
   'text',
   'timeline',

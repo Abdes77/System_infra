@@ -1,0 +1,81 @@
+[
+  {
+    "name": "desk",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.desk.title",
+    "settings": [
+      {
+        "key": "mode",
+        "labelKey": "desk:settings.mode"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "core",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "core",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "desk",
+    "kind": "settings",
+    "keeps": "module",
+    "labelKey": "shell:moduleSettings.modules.desk.title",
+    "page": "/settings/desk",
+    "settings": [
+      {
+        "key": "mode",
+        "labelKey": "desk:settings.mode"
+      }
+    ],
+    "read": {
+      "procedure": "desk.settings.get",
+      "feature": "core",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "desk.settings.set",
+      "feature": "core",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "menu",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.menu.title",
+    "settings": [
+      {
+        "key": "mode",
+        "labelKey": "menu:settings.mode"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "core",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "core",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  }
+]

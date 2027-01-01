@@ -58,6 +58,8 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
   'report.pivot': 'content',
   // Its figures, or that there are none.
   'report.table': 'content',
+  // The form of a module's settings, or why there is none.
+  settings: 'content',
   tabs: 'layout',
   text: 'layout',
   // Its entries, or that there are none.
@@ -74,6 +76,8 @@ const ONE_WAY: Record<string, string | null> = {
   inboxConversation: null,
   inboxLeads: null,
   list: null,
+  // A save is told to the page; the form shows and saves without it.
+  settings: null,
   // Its activity; without a way the add buttons go and a related record is plain text.
   timeline: null,
 };

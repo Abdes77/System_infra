@@ -26,6 +26,11 @@ vi.mock('../../../api-contract-admin/src/modules/catalogue.json', () => {
   loaded.push('staff');
   return { default: [] };
 });
+// The declarations of the modules that keep their settings themselves (TBLK4).
+vi.mock('../../../module-registry/src/settings/index.ts', () => {
+  loaded.push('declarations');
+  return { BOUND_SETTINGS: [] };
+});
 // The code that reads a view, which comes with the catalogue.
 vi.mock('../../src/data/modules/access.ts', (original) => {
   loaded.push('code');
@@ -206,9 +211,15 @@ describe('a page of today', () => {
   }
 
   it('asks the same of a client with `call` alone: the real provider offers the modules', async () => {
-    const pages = ['company_list', 'dashboard'].map((key) => `/p/${pageId(key)}`);
+    const pages = [
+      ['company_list', ''],
+      ['company_detail', `?item=${COMPANY}`],
+      ['company_form', `?item=${COMPANY}`],
+      ['dashboard', ''],
+    ].map(([key = '', query]) => `/p/${pageId(key)}${query}`);
     const drawn = async (call?: RuntimeApi['call']) => {
       const requests: string[][] = [];
+      const texts: (string | null)[] = [];
       const offered: boolean[] = [];
       function Page() {
         offered.push(useBlockRuntime('Page').modules !== undefined);
@@ -216,10 +227,10 @@ describe('a page of today', () => {
       }
       for (const href of pages) {
         const client = countingApi(call);
-        await draw(href, { api: client.api, children: <Page /> });
+        texts.push(await draw(href, { api: client.api, children: <Page /> }));
         requests.push(client.requests);
       }
-      return { requests, offered: [...new Set(offered)] };
+      return { requests, texts, offered: [...new Set(offered)] };
     };
     // The chunks are loaded for the two drawings that are compared.
     await drawn();
@@ -228,9 +239,15 @@ describe('a page of today', () => {
     const after = await drawn(call);
     expect(before.offered).toEqual([false]);
     expect(after.offered).toEqual([true]);
+    expect(after.texts).toEqual(before.texts);
     expect(after.requests).toEqual(before.requests);
     expect(call).not.toHaveBeenCalled();
     expect(loaded).toEqual([]);
+  });
+
+  it('would be seen loading the declarations', async () => {
+    await import('../../../module-registry/src/settings/index.ts');
+    expect(loaded).toEqual(['declarations']);
   });
 
   it('would be seen loading a catalogue', async () => {

@@ -1,0 +1,1 @@
+desk: the scope of "desk.settings.get" (read) is "public" and not "tenant"

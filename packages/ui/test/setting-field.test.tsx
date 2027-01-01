@@ -401,6 +401,38 @@ it('gives every element an id of its own, whatever a property is called', () => 
   expect(described(one('#f'))).toBe('!invalid_value');
 });
 
+it('ties a text beside the field to it, together with what is wrong', () => {
+  const show = (field: SettingFieldDescription, value: unknown, code?: string) =>
+    act(() =>
+      root.render(
+        <>
+          <p id="help">Help</p>
+          <SettingField
+            id="f"
+            field={field}
+            value={value}
+            describedBy="help"
+            problems={code ? [{ path: [], code }] : []}
+            onChange={() => {}}
+            texts={texts}
+            lang="en"
+            currencyDigits={digits}
+          />
+        </>,
+      ),
+    );
+  for (const [field, value] of [
+    [text(), 'a'],
+    [several, ['side']],
+    [{ ...members, item: number }, [1]],
+  ] as const) {
+    show(field, value);
+    expect(described(one('#f'))).toBe('Help');
+    show(field, value, 'invalid_value');
+    expect(described(one('#f'))).toBe('Help | !invalid_value');
+  }
+});
+
 it('shows a new value and a new description that come from outside', () => {
   const show = (field: SettingFieldDescription, value: unknown) =>
     act(() =>

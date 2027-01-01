@@ -1,0 +1,54 @@
+[
+  {
+    "name": "menu",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.menu.title",
+    "settings": [
+      {
+        "key": "mode",
+        "labelKey": "menu:settings.mode"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "core",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "core",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "vault",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.vault.title",
+    "settings": [
+      {
+        "key": "secret",
+        "labelKey": "staff:secret"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "core",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "core",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  }
+]

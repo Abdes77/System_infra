@@ -16,9 +16,9 @@ import {
   type SettingViewEntry,
   type StoredValue,
 } from '@erp/settings-registry';
-import { SettingNotFoundError } from './errors.ts';
+import { SettingKeptByModuleError, SettingNotFoundError } from './errors.ts';
 import { type PresetSource, presetNameOf } from './preset.ts';
-import { moduleSettingsRegistry } from './registry.ts';
+import { boundModuleOf, moduleSettingsRegistry } from './registry.ts';
 import { readTenantValues } from './store.ts';
 
 export { type PresetSource, presetNameOf };
@@ -105,7 +105,8 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
  * A reader of one tenant's module settings. It reads the tenant's preset name once, the preset's
  * rows once and each module's tenant rows once, and keeps those rows for its own lifetime; every
  * `resolve` resolves again over them (the rows are cached, the result is not). An unknown module
- * is `SettingNotFoundError`. Each issue of a resolve (a stored row that was skipped) is logged
+ * is `SettingNotFoundError`, one that keeps its settings itself `SettingKeptByModuleError`, which is
+ * one too. Each issue of a resolve (a stored row that was skipped) is logged
  * once per reader with `console.warn('settings.module.invalid_value', ...)`, never with the value.
  */
 export function createModuleSettingsReader(
@@ -129,8 +130,10 @@ export function createModuleSettingsReader(
 
   function moduleOf(name: string): ModuleSettings {
     const mod = moduleSettingsRegistry().module(name);
-    if (mod === undefined) throw new SettingNotFoundError();
-    return mod;
+    if (mod !== undefined) return mod;
+    const bound = boundModuleOf(name);
+    if (bound === undefined) throw new SettingNotFoundError();
+    throw new SettingKeptByModuleError(name, bound.spec.read.procedure);
   }
 
   async function layersOf(

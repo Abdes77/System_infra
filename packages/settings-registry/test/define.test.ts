@@ -124,6 +124,9 @@ describe('defineSetting', () => {
     ['an unknown scope', { scopes: ['default'] }],
     ['an unknown scope name', { scopes: ['business'] }],
     ['a scope listed twice', { scopes: ['tenant', 'tenant'] }],
+    ['a better place on another site', { elsewhere: { href: '//x.example', labelKey: 'a:b' } }],
+    ['a better place without a slash', { elsewhere: { href: 'settings', labelKey: 'a:b' } }],
+    ['a better place named by text', { elsewhere: { href: '/settings/x', labelKey: 'By name' } }],
     ['staffOnly with the usual scopes', { staffOnly: true }],
     ['staffOnly with both scopes', { staffOnly: true, scopes: ['preset', 'tenant'] }],
     ['staffOnly in the tenant alone', { staffOnly: true, scopes: ['tenant'] }],
@@ -133,6 +136,14 @@ describe('defineSetting', () => {
     ],
   ])('refuses %s', (_name, change) => {
     expect(() => defineSetting({ ...base, ...change } as never)).toThrow(SettingDeclarationError);
+  });
+
+  it('keeps the page that changes the value more easily, frozen, and is without the member else', () => {
+    const elsewhere = { href: '/settings/names', labelKey: 'demo:settings.byName' };
+    const declaration = defineSetting({ ...base, elsewhere });
+    expect(declaration.elsewhere).toEqual(elsewhere);
+    expect(Object.isFrozen(declaration.elsewhere)).toBe(true);
+    expect(defineSetting(base)).not.toHaveProperty('elsewhere');
   });
 
   it('refuses a default over MAX_VALUE_BYTES', () => {
@@ -177,6 +188,17 @@ describe('defineModule', () => {
       expect(registry.find('demo', key)).toBeUndefined();
       expect(registry.find(key, 'reply.delay')).toBeUndefined();
       expect(registry.module(key)).toBeUndefined();
+    }
+  });
+
+  it('names the page of its own, and is without the member else', () => {
+    const page = '/settings/demo';
+    expect(defineModule('demo', [replyDelay], { page }).page).toBe(page);
+    expect(demoModule).not.toHaveProperty('page');
+    for (const wrong of ['', 'settings/demo', '//x.example', '/\\x.example', '/a b', null]) {
+      expect(() => defineModule('demo', [], { page: wrong as string })).toThrow(
+        SettingDeclarationError,
+      );
     }
   });
 

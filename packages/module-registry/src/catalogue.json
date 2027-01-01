@@ -1,5 +1,31 @@
 [
   {
+    "name": "assistant",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.assistant.title",
+    "settings": [
+      {
+        "key": "voice.keep_recordings",
+        "labelKey": "assistant:voice.keepRecordings"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
     "name": "audit.entries",
     "kind": "rows",
     "procedure": "views.audit.entries",
@@ -59,6 +85,64 @@
     "defaultSort": {
       "column": "at",
       "dir": "desc"
+    }
+  },
+  {
+    "name": "device",
+    "kind": "settings",
+    "keeps": "module",
+    "labelKey": "shell:moduleSettings.modules.device.title",
+    "page": "/settings/device",
+    "settings": [
+      {
+        "key": "mode",
+        "labelKey": "device:choices"
+      }
+    ],
+    "read": {
+      "procedure": "device.settingsGet",
+      "feature": "device.copy",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "device.settingsSet",
+      "feature": "device.copy",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "email",
+    "kind": "settings",
+    "keeps": "module",
+    "labelKey": "shell:moduleSettings.modules.email.title",
+    "page": "/settings/email",
+    "settings": [
+      {
+        "key": "reply_to",
+        "labelKey": "email:settings.replyTo"
+      },
+      {
+        "key": "alert_email",
+        "labelKey": "email:settings.alertEmail"
+      }
+    ],
+    "read": {
+      "procedure": "emailSettings.get",
+      "feature": "email.domains",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "emailSettings.set",
+      "feature": "email.domains",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
     }
   },
   {
@@ -164,6 +248,58 @@
     "defaultSort": {
       "column": "lastMessageAt",
       "dir": "desc"
+    }
+  },
+  {
+    "name": "intake",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.intake.title",
+    "settings": [
+      {
+        "key": "ai.sends",
+        "labelKey": "intake:ai.sends"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "knowledge",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.knowledge.title",
+    "settings": [
+      {
+        "key": "ai.sends",
+        "labelKey": "knowledge:settings.aiSends"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
     }
   },
   {
@@ -313,6 +449,53 @@
     }
   },
   {
+    "name": "personal",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.personal.title",
+    "page": "/settings/personal",
+    "settings": [
+      {
+        "key": "layout",
+        "labelKey": "shell:personal.layout"
+      },
+      {
+        "key": "fields",
+        "labelKey": "shell:personal.fields"
+      },
+      {
+        "key": "pages",
+        "labelKey": "shell:personal.pages"
+      },
+      {
+        "key": "share",
+        "labelKey": "shell:personal.share"
+      },
+      {
+        "key": "keep_visible",
+        "labelKey": "shell:personal.keepVisible"
+      },
+      {
+        "key": "off_for",
+        "labelKey": "shell:personal.offFor"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
     "name": "roles.all",
     "kind": "rows",
     "procedure": "views.roles.all",
@@ -335,5 +518,106 @@
       }
     },
     "title": "name"
+  },
+  {
+    "name": "schedule",
+    "kind": "settings",
+    "keeps": "module",
+    "labelKey": "shell:moduleSettings.modules.schedule.title",
+    "page": "/settings/scheduling",
+    "settings": [
+      {
+        "key": "time_zone",
+        "labelKey": "meetings:settings.zone.label"
+      },
+      {
+        "key": "meeting_minutes",
+        "labelKey": "meetings:settings.lengths.meeting"
+      },
+      {
+        "key": "slot_step_minutes",
+        "labelKey": "meetings:settings.lengths.step"
+      },
+      {
+        "key": "buffer_before_minutes",
+        "labelKey": "meetings:settings.lengths.bufferBefore"
+      },
+      {
+        "key": "buffer_after_minutes",
+        "labelKey": "meetings:settings.lengths.bufferAfter"
+      },
+      {
+        "key": "min_lead_hours",
+        "labelKey": "meetings:settings.limits.notice"
+      },
+      {
+        "key": "max_days_ahead",
+        "labelKey": "meetings:settings.limits.ahead"
+      },
+      {
+        "key": "max_per_day",
+        "labelKey": "meetings:settings.limits.perDay"
+      },
+      {
+        "key": "weekly",
+        "labelKey": "meetings:settings.hours.title"
+      }
+    ],
+    "read": {
+      "procedure": "schedule.settings.get",
+      "feature": "schedule.core",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "schedule.settings.set",
+      "feature": "schedule.core",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
+  },
+  {
+    "name": "shell",
+    "kind": "settings",
+    "keeps": "registry",
+    "labelKey": "shell:moduleSettings.modules.shell.title",
+    "settings": [
+      {
+        "key": "navigation.desktop",
+        "labelKey": "shell:navigation.desktop"
+      },
+      {
+        "key": "navigation.mobile",
+        "labelKey": "shell:navigation.mobile"
+      },
+      {
+        "key": "navigation.members",
+        "labelKey": "shell:navigation.members",
+        "elsewhere": {
+          "href": "/settings/navigation",
+          "labelKey": "shell:moduleSettings.chooseByName"
+        }
+      },
+      {
+        "key": "modules.locked",
+        "labelKey": "shell:modules.locked"
+      }
+    ],
+    "read": {
+      "procedure": "settings.module.get",
+      "feature": "settings.module",
+      "effect": "read",
+      "scope": "tenant",
+      "grant": "customize"
+    },
+    "write": {
+      "procedure": "settings.module.set",
+      "feature": "settings.module",
+      "effect": "change",
+      "scope": "tenant",
+      "grant": "customize"
+    }
   }
 ]

@@ -91,7 +91,14 @@ describe('entry point', () => {
   });
 
   it('the walk really followed the graph', () => {
-    for (const file of ['define.ts', 'fields.ts', 'hash.ts', 'names.ts', 'validate.ts']) {
+    for (const file of [
+      'bound.ts',
+      'define.ts',
+      'fields.ts',
+      'hash.ts',
+      'names.ts',
+      'validate.ts',
+    ]) {
       expect(main.files).toContain(path.join('settings-registry', 'src', file));
     }
     expect(main.files).toContain(path.join('money', 'src', 'currencies.ts'));
@@ -108,12 +115,14 @@ describe('entry point', () => {
 
   it('the regex reads the re-exports of the entry', () => {
     expect(importsOf(path.join(PKG, 'src', 'index.ts')).sort()).toEqual([
+      './bound.ts',
       './define.ts',
       './docs.ts',
       './fields.ts',
       './hash.ts',
       './names.ts',
       './resolve.ts',
+      './shown.ts',
       './validate.ts',
     ]);
   });

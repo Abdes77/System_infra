@@ -1,0 +1,41 @@
+{
+  "registry": [
+    {
+      "module": "menu",
+      "settings": [
+        {
+          "module": "menu",
+          "key": "mode",
+          "labelKey": "menu:settings.mode",
+          "helpKey": null,
+          "field": {
+            "description": {
+              "kind": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "module": "vault",
+      "settings": [
+        {
+          "module": "vault",
+          "key": "secret",
+          "scopes": [
+            "preset"
+          ],
+          "staffOnly": true,
+          "labelKey": "staff:secret",
+          "helpKey": null,
+          "field": {
+            "description": {
+              "kind": "boolean"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "bound": []
+}

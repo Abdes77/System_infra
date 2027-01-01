@@ -20,7 +20,7 @@ Register it with one line in `packages/blocks/src/standard.ts`. Staff-only block
 The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `email.document`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`,
 `meetings`, `module_panels`, `print.button`, `print.document`, `report.chart`, `report.compare`, `report.export`,
-`report.list`, `report.params`, `report.pivot`, `report.table`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
+`report.list`, `report.params`, `report.pivot`, `report.table`, `settings`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -453,6 +453,15 @@ Without a panel, or without a record, there is no block at all. It is for member
 - Which tab: the address parameter `panel.<on>` (`panel.customer`) is read once and written when a person chooses a tab; without it the first panel opens. The open tab stays when another panel is given later and when the page goes to another record. With `ShowOnlyContext` the address is neither read nor written.
 - Class of a unit: a panel with `needs.class` gets its tab once the reader (`setPanelClassReader`, set before the first render) says the class fits. When the address names such a panel, nothing else is loaded until the reader answers, for at most 3 seconds (`CLASS_WAIT_MS`) per record; then the first panel opens.
 - Markup: `data-slot="module-panels-block"`, `data-tab-id` on the tabs, `data-panel` on the open tab panel. The strip scrolls in its own row. It is a second strip beside the one of `tabs`; the two are to be made one after track TUI09.
+
+## The settings of a module
+
+Block `settings` (feature `blocks.general`, version 1, members only) draws the settings of any module from `useModuleSettings` and knows no module by name.
+
+- Settings: `module` (`{ value }` or `{ var }`), `params?` (name to operand, for a module whose settings belong to something, such as a legal entity), `keys?` (at most 50: only these, in this order; an unknown one is left out), `title?` (else the module's own), `sources` (show where a value comes from). While the module or a param has no value, nothing is asked and nothing drawn.
+- A module of the settings registry has a card per setting, each saved and reset on its own; a module that keeps its settings itself has one form with *Save* and *Undo* and sends only what was typed. Both keep what is typed, with the version it was begun on, whatever is read again meanwhile.
+- Event `saved`: `{ module, key }` after a save or a reset of one setting, `{ module }` after a save of the whole form.
+- A link to an address of the app goes through `useAddressOpener()` (the runtime's own navigation; null where the browser follows the link), with `inAppHref` deciding which clicks are the browser's.
 
 ## Tests
 

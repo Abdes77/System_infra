@@ -38,7 +38,7 @@ const part = (key: string) =>
     helpKey: `shell:personal.${key}Help`,
   });
 
-export const personalSettings = defineModule(PERSONAL_MODULE, [
+const declared = [
   part(PERSONAL_LAYOUT),
   part(PERSONAL_FIELDS),
   part(PERSONAL_PAGES),
@@ -79,4 +79,9 @@ export const personalSettings = defineModule(PERSONAL_MODULE, [
     labelKey: 'shell:personal.offFor',
     helpKey: 'shell:personal.offForHelp',
   }),
-]);
+];
+
+export const personalSettings = defineModule(PERSONAL_MODULE, declared, {
+  // It shows members by name, the right for them, and no control for `share` (C47-6).
+  page: '/settings/personal',
+});

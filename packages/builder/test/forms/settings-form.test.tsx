@@ -102,6 +102,11 @@ const SAMPLES: Record<string, Settings> = {
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
   module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
+  settings: {
+    module: { value: 'shell' },
+    params: { entity: { var: 'page.entity' } },
+    sources: true,
+  },
   'report.chart': {
     typeId: TYPE,
     groupBy: { field: STATUS },
@@ -233,6 +238,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Place'), 'sale');
     return (s) => s.on;
   },
+  settings: async (h) => {
+    await setValue(byLabel(h, 'Name of the module'), 'intake');
+    return (s) => s.module;
+  },
   'report.chart': async (h) => {
     await setValue(byLabel(h, 'Chart type'), 'line');
     return (s) => s.kind;
@@ -283,6 +292,7 @@ const EXPECTED: Record<string, unknown> = {
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
   module_panels: 'sale',
+  settings: { value: 'intake' },
   'report.chart': 'line',
   'report.list': 50,
   'report.compare': 'previousYear',
@@ -389,6 +399,31 @@ describe('the settings form of every standard block', () => {
     expect(seen).toEqual([]);
     await setValue(byLabel(view.host, 'Rows per page'), '50');
     expect(seen.at(-1)?.value).toStrictEqual({ ...stored, pageSize: 50 });
+  });
+
+  it('settings: what the settings belong to is added, named letter by letter, bound and removed', async () => {
+    const def = registry.get('settings') as AnyBlockDefinition;
+    const stored: Settings = { module: { value: 'shell' }, sources: true };
+    const seen = await show(def, stored);
+    const params = () => seen.at(-1)?.value.params;
+    const row = () => view.host.querySelector('[data-slot="operand-row"]') as HTMLElement;
+    const group = [...view.host.querySelectorAll('fieldset')].find((one) =>
+      one.textContent?.includes('What the settings belong to'),
+    ) as HTMLElement;
+    await click(group.querySelector('button') as HTMLElement);
+    expect(params()).toEqual({ param1: { value: '' } });
+    const name = row().querySelector('input') as HTMLInputElement;
+    name.focus();
+    for (const typed of ['e', 'en', 'ent']) await setValue(name, typed);
+    expect(params()).toEqual({ ent: { value: '' } });
+    expect(document.activeElement).toBe(name);
+    await setValue(row().querySelector('select') as HTMLSelectElement, 'var');
+    await setValue(row().querySelectorAll('input')[1] as HTMLInputElement, 'page.entity');
+    expect(params()).toEqual({ ent: { var: 'page.entity' } });
+    expect(seen.at(-1)?.valid).toBe(true);
+    await click(row().querySelector('button') as HTMLElement);
+    // Without a row it is no setting.
+    expect(seen.at(-1)?.value).toStrictEqual(stored);
   });
 
   it('QU05.47: the saved view of a block is picked, never typed', () => {

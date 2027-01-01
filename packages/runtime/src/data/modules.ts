@@ -42,16 +42,16 @@ interface Loaded {
   readonly views: typeof import('./modules/access.ts');
 }
 
-const layer = later(async (): Promise<Loaded> => {
-  const [views, { default: entries }] = await Promise.all([
-    import('./modules/access.ts'),
-    import('@erp/module-registry/catalogue.json'),
-  ]);
+/** Loads the catalogue: for the views here and for the settings (`module-settings.ts`). */
+export async function loadNames(): Promise<ModuleNames> {
+  const { default: entries } = await import('@erp/module-registry/catalogue.json');
   // The generator wrote the file from these types; TypeScript reads `kind` in it as `string`.
-  const named = (entries as unknown as CatalogueEntry[]).map(
-    (entry) => [entry.name, entry] as const,
-  );
-  return { views, names: new Map(named) };
+  return new Map((entries as unknown as CatalogueEntry[]).map((entry) => [entry.name, entry]));
+}
+
+const layer = later(async (): Promise<Loaded> => {
+  const [views, names] = await Promise.all([import('./modules/access.ts'), loadNames()]);
+  return { views, names };
 });
 
 /**
@@ -175,7 +175,7 @@ function useUnreadOne(none: boolean, catalogue: ModuleCatalogue): ModuleOneState
   return useMemo(() => unread(none, catalogue, MODULE_ROW_UNAVAILABLE), [0, none, catalogue, 0, 0]);
 }
 
-/** The member `modules` of the runtime. */
+/** The member `modules` of the runtime, but for the settings. */
 export function createModulesAccess(input: ModulesAccessInput): ModulesAccess {
   const { client, catalogue } = input;
   let made: ReturnType<Loaded['views']['createViews']> | undefined;
@@ -198,7 +198,7 @@ export function createModulesAccess(input: ModulesAccessInput): ModulesAccess {
       const there = query && views();
       return there ? there.useOne(query) : useUnreadOne(query === null, catalogue);
     },
-    // TBLK3 fills in the operations, TBLK4 the settings.
+    // TBLK3 fills in the operations; `withModuleSettings` puts the settings over this.
     operation: () => null,
     run: async () => ({ status: 'unavailable' }),
     settings: () => null,

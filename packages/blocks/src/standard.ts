@@ -25,6 +25,7 @@ import { reportListBlock } from './blocks/report.list/definition.ts';
 import { reportParamsBlock } from './blocks/report.params/definition.ts';
 import { reportPivotBlock } from './blocks/report.pivot/definition.ts';
 import { reportTableBlock } from './blocks/report.table/definition.ts';
+import { settingsBlock } from './blocks/settings/definition.ts';
 import { tabsBlock } from './blocks/tabs/definition.ts';
 import { textBlock } from './blocks/text/definition.ts';
 import { timelineBlock } from './blocks/timeline/definition.ts';
@@ -59,4 +60,5 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(reportPivotBlock);
   registry.register(reportChartBlock);
   registry.register(reportListBlock);
+  registry.register(settingsBlock);
 }

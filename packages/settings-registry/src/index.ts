@@ -2,12 +2,21 @@
 // description from the same builder call (design part 37, M1, M6). Pure and browser-safe: no
 // database, no network, no Node built-in, nothing of @erp/server; test/entry.test.ts proves it.
 export {
+  type BoundAnswer,
+  type BoundModule,
+  type BoundParam,
+  type BoundSpec,
+  defineBoundList,
+  defineBoundModule,
+} from './bound.ts';
+export {
   createRegistry,
   defineModule,
   defineSetting,
   type ModuleSettings,
   SETTING_LAYERS,
   type SettingDeclaration,
+  type SettingElsewhere,
   type SettingLayer,
   type SettingSpec,
   type SettingsRegistry,
@@ -49,6 +58,7 @@ export {
   type SettingViewEntry,
   type StoredValue,
 } from './resolve.ts';
+export { settingsForTenants } from './shown.ts';
 export {
   MAX_VALUE_BYTES,
   type SettingCheck,

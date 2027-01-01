@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 /** Marks the content of the modal window. */
-const WINDOW = '[data-modal-host]';
+export const WINDOW = '[data-modal-host]';
 
 /** What an element is found in again, and the name of one. */
 const HOLDER = '[data-block-id], [data-action-place]';
@@ -62,8 +62,10 @@ function currentOpener(opener: Opener): HTMLElement | null {
   return found?.tagName === opener.element.tagName ? found : null;
 }
 
-/** Without what is in the window: what opened the window itself. */
-const underWindow = (openers: Opener[]) => openers.filter((o) => o.layer !== 'window');
+const DEPTH: Record<Layer, number> = { page: 0, drawer: 1, window: 2 };
+/** Those in a layer below this one: of the window, what opened the window itself. */
+const under = (layer: Layer, openers: Opener[]) =>
+  openers.filter((o) => DEPTH[o.layer] < DEPTH[layer]);
 
 /**
  * Gives the focus back when a window or the drawer closes; the result is its `onCloseAutoFocus`.
@@ -75,7 +77,9 @@ const underWindow = (openers: Opener[]) => openers.filter((o) => o.layer !== 'wi
  *
  * The drawer can be opened from the window, and Escape closes the window first: the window's own
  * opener is then kept behind the element in the window for as long as the window is open, for when
- * that element is gone. While the window is open nothing under it gets the focus.
+ * that element is gone. While the window is open nothing under it gets the focus. So is the opener
+ * in the page kept behind an element in the drawer: where two hosts draw drawers (`StandardPage`),
+ * the drawer of one can take the place of the other's, and the element in it is gone then.
  */
 export function useFocusReturn(isOpen: boolean): (event: Event) => void {
   /** The newest first. */
@@ -83,8 +87,7 @@ export function useFocusReturn(isOpen: boolean): (event: Event) => void {
   useEffect(() => {
     if (isOpen) return;
     const note = (noted: Opener) => {
-      const under = noted.layer === 'window' ? underWindow(openers.current) : [];
-      openers.current = [noted, ...under];
+      openers.current = [noted, ...under(noted.layer, openers.current)];
     };
     const onFocus = (event: FocusEvent) => {
       const noted = describeOpener(event.target);
@@ -95,8 +98,8 @@ export function useFocusReturn(isOpen: boolean): (event: Event) => void {
       const noted = describeOpener(target);
       if (noted) note(noted);
       else {
-        const inWindow = event.target instanceof Element && layerOf(event.target) === 'window';
-        openers.current = inWindow ? underWindow(openers.current) : [];
+        const pressed = event.target instanceof Element ? layerOf(event.target) : 'page';
+        openers.current = under(pressed, openers.current);
       }
     };
     document.addEventListener('focusin', onFocus);
@@ -109,7 +112,7 @@ export function useFocusReturn(isOpen: boolean): (event: Event) => void {
   return useCallback((event) => {
     const noted = openers.current;
     const openWindow = document.querySelector(WINDOW);
-    openers.current = openWindow ? underWindow(noted) : [];
+    openers.current = openWindow ? under('window', noted) : [];
     for (const opener of noted) {
       const el = currentOpener(opener);
       if (!el || (openWindow && !openWindow.contains(el))) continue;
