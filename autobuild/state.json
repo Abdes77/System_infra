@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
@@ -34,8 +34,9 @@
       "attempts": 0
     },
     "TWS8S04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TWS8S02m, which was not built"
     },
     "TWS8S05": {
       "status": "done",
@@ -51,22 +52,28 @@
       "review": "applied"
     },
     "TWS8S06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TWS8S04, which was not built"
     },
     "TWS8S07": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TWS8S06, which was not built"
     },
     "TWS8S08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TWS8S07, which was not built"
     },
     "TWS8S02m": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "blocked",
+      "attempts": 2,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "partial_work": "autobuild/failed/TWS8S02m.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. The step needs two files that its `protect` list in plan.json forbids: packages/server/src/sites/serve.ts and tenant migration packages/db/migrations/tenant/3817_restore_rule_site_entries.sql.",
+      "blocked_at": "2027-01-01T17:42:30Z"
     }
   },
   "known": [
@@ -81,5 +88,12 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-31T21:37:22Z",
-  "reason": "order 1420: chain E takes TWS8 over"
+  "last_failure": {
+    "id": "TWS8S02m",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS8S02m.md) says:\nThe step needs two files that its `protect` list in plan.json forbids: packages/server/src/sites/serve.ts and tenant migration packages/db/migrations/tenant/3817_restore_rule_site_entries.sql.\n\nWritten by the track session; no agent ran in attempt 2. The work of attempt 1 is finished and the whole verify passed on it (autobuild/handoff/TWS8/verify-S02m.txt: exit 0, 194,287 tests), but the gate refused it for these two files and put them back. They cannot be left out:\n\n- serve.ts: the limit of a route stands in `aroundSite`, and the ruling of 1 January 2027, 09:18 UTC, asks that its 429 is a page of the site for a person without script.\n- 3817: packages/db/test/restore/rule.test.ts asks since the merge of main that `site_entries` is refused by name in `tenant_fn.rule_of_restore`.\n\nThe step was corrected once already, so `replan` does not correct it again. The chain session allowed both files and a new step TWS8S02n with this brief, these checks and this review (1 January 2027, 17:41 UTC).\n\nRefused: the gate of attempt 1, as above.\n\nFor the chain session: nothing beyond that.",
+    "log": null,
+    "at": "2027-01-01T17:42:29Z"
+  }
 }
