@@ -9,7 +9,7 @@ Words: *control plane*, *regional deployment*, *home database*, *envelope* as in
 *copy* is a row of schema `region` in a home database; a *mark* is a row of
 `platform.region_marks`, folded into `platform.region_pending` when it is claimed [C20].
 
-**Corrected by the plan, 24 December 2026.** Where the merged code (main with TS7B and TS7D) differs
+**Corrected by the plan, 24 December 2026, and again on 31 December against main 2efc83bb8f (C42 to C46).** Where the merged code (main with TS7B and TS7D) differs
 from this text, the text below carries a mark `[C<n>]` and the section "Corrections" says what holds.
 `autobuild/plan.json` and `autobuild/steps/` are the outline that is built.
 
@@ -143,6 +143,7 @@ Each with a `- CONTRACT` line and the review report of its step; the wording is 
 | File | Clause | Step |
 | --- | --- | --- |
 | `docs/contracts/tenancy.md` | §3: the functions of design 3.4 and of C7, C10, C20 to C23 | TS7ES02a, TS7ES02b, TS7ES02c |
+| `docs/contracts/tenancy.md` | §1.7: what the staff role may not do with the marks (one sentence) | TS7ES02a |
 | `docs/contracts/tenancy.md` | §1.4: schema `region` | TS7ES03a |
 | `docs/contracts/tenancy.md` | §4.1: the exception of TS7B is gone | TS7ES06b |
 | `docs/contracts/tenancy.md` | §4.1 and §4.2: the regional copy | TS7ES07a |
@@ -170,10 +171,11 @@ deployment).
 
 ## Step outline
 
-**Replaced by `autobuild/plan.json`** (28 steps: 02, 03, 07 and 08 are split in a, b and c, 06 and 10 in a and b; TS7ESVB to TS7ESVF each prove a batch).
+**Replaced by `autobuild/plan.json`** (31 steps: 02, 03 and 08 are split in a, b and c, 07 in a to d, 06 and 10 in a and b; TS7ESVB to TS7ESVH each prove a batch).
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
-not see the work. No step builds on Fable. A full `pnpm verify` with exit 0 proves up to four
-steps together (batches B to F, steps/ORCHESTRATOR_NOTES.md); TS7ES01 and TS7ES12 have one of their own.
+not see the work. No step builds on Fable. A full `pnpm verify` runs after
+every third step (batches B to H, steps/ORCHESTRATOR_NOTES.md), at the acceptance and at the closing; in between a
+step runs all tests of the packages it touches and of those that use them (order 1263).
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -332,15 +334,30 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
   rows of its tenants first, as main's `lockTenant` and `deleteTenant` do since 8a8fd3a7b, then, without
   waiting, the sessions and usage rows it changes: where it crosses a sign-out, a policy or a deletion, the report
   gives way and is sent again. The claims of the queue go one after another (one advisory lock).
-- **C40. Worker and sleep (main's track TS6C).** The cursors of the job lanes belong to the region. A database on
+- **C40. Worker and sleep (main's track TS6C).** The cursors of the job lanes belong to the region, by their name too
+  since main's join (`regionCursor`). A database on
   copies never sleeps, because its activity is unknown there. The dispatch credential is not copied: without the
   platform a regional queue runs on the dispatch URL of its environment.
 - **C41. What a copy may not decide.** Whether a tenant has a subscription (checkout, change of plan) and whether a host
   is one of ours in any region (webhooks, connectors, email channels) is asked of the platform. No answer refuses.
+- **C42. What main has added to `PlatformApi`.** Each function a regional process may call has its answer in the table of
+  TS7ES07a: held as shared data (`personal_switch`, the public plans for the shell's locks), asked of the platform, or not
+  available in a region. A test holds the list, so a later function has to be decided.
+- **C43. Closed workspaces that still settle** (main's 4534). `tenant_settles` and `settling_tenants` are asked of the
+  platform, since a copy does not know how far a deletion is. No answer: the schedules that settle are not claimed in that
+  pass, so the daily look at payments and the closing of advertising money wait for the open workspaces of the region
+  too; every other schedule goes on; a payment event is refused and comes again (TS7ES07d).
+- **C44. A stop by staff in a region.** The stop of the personal layer is copied, pushed to each region at once when staff
+  change it and renewed every minute, so the 10 seconds of docs/design/part-47.md hold while the region answers; the last
+  value counts while the EU is away. The assistant's stop is asked of the platform; without an answer for 5 minutes the assistant stops.
+- **C45. The payment webhook.** Main repaired TS7E-F5: an event counts as processed only when its work is done. TS7ES06b
+  only has a waiting region taken as done and leaves the call time for the purchase check.
+- **C46. Time limits main has by now** (the registry 35 s, a queue's credential 10 s, the role check 10 s, the stops 4 s)
+  stay in the EU. In copies mode the shorter ones of C29 end the wait first.
 - **Migrations**: platform 3120 (marks), 3122 (queue), 3123 (snapshot), 3124 (reports), tenant 3121 (tables and
   `apply`), 3125 (usage, push, shared data). A repair takes 3126 to 3129 in either folder.
-- **Known limit, not repaired here**: the customer portal's host lookup, the counting of API key calls,
-  the route tables of email and inbox, and the shelf of learned import profiles (`intake_profile_*`, finding
+- **Known limit, not repaired here**: the customer portal's host lookup, the counting of API key calls
+  and of the public forms, the state of the tenants' payment accounts, the route tables of email and inbox, and the shelf of learned import profiles (`intake_profile_*`, finding
   TS7E-F6) still ask the platform; they stop while it is away. So do webhooks and connector calls (C41): a webhook
   waits without using up an attempt, a connector call is tried again. Moving a tenant between regions (TS7F) must first take the old region's last report, else up to an hour of
   usage is lost, and wait until its setup is done.

@@ -1,11 +1,11 @@
-# TS7ESVE · Batch E: one full verify for TS7ES07c, TS7ES08a, TS7ES08b, TS7ES08c
+# TS7ESVE · Batch E: one full verify for TS7ES06b, TS7ES07a, TS7ES07d
 
 ## Outcome
-One full `pnpm verify` that ended with exit 0 proves the 4 steps of batch E together. Until then none of them is finished.
+One full `pnpm verify` that ended with exit 0 proves the 3 steps of batch E together. Until then none of them is finished.
 
 ## Read
 - autobuild/steps/ORCHESTRATOR_NOTES.md "Batches"; the head of autobuild/steps/ts7e-batch.mjs (below: `batch`)
-- autobuild/reports/{TS7ES07c,TS7ES08a,TS7ES08b,TS7ES08c}.md, the lines `Deviations:` and `Flaky:`; a brief or a review only when a red test leads there
+- autobuild/reports/{TS7ES06b,TS7ES07a,TS7ES07d}.md, the lines `Deviations:` and `Flaky:`; a brief or a review only when a red test leads there
 
 ## Owns
 - autobuild/reports/TS7ESVE.md; the line `Verify:` in the reports of the batch, written by `batch prove` alone
@@ -16,7 +16,7 @@ One full `pnpm verify` that ended with exit 0 proves the 4 steps of batch E toge
 
 ## Interfaces
 1. `pg_ctlcluster 16 main start`; every server and test run of yours is stopped. `node autobuild/steps/ts7e-batch.mjs run E` starts the run in the background and refuses while something heavy runs. Its log, exit code and test report lie in `.tmp/ts7e-batch/E/`.
-2. `node autobuild/steps/ts7e-batch.mjs wait E` waits up to 9 minutes; repeat it until the run has ended (70 to 100 minutes on this machine). Meanwhile start nothing and change no file.
+2. `node autobuild/steps/ts7e-batch.mjs wait E` waits up to 9 minutes; repeat it until the run has ended (60 to 100 minutes on this machine). Meanwhile start nothing and change no file.
 3. **Exit 0**: go to 5.
 4. **Red.** For each red test: run its file alone and read the code.
    - A break of the batch, or a test of this track that is too tight or meets another one: repair the cause, with a test, run what the repair touches (its own folders, isolation, contract), then the full run again from 1.

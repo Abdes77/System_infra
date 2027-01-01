@@ -54,7 +54,7 @@ Joined without a conflict and set back to main's: `accept.test.ts`, `line.test.t
 | `namedQueueDatabases`, `queueUrlInEnvironment`, `servesQueueDatabase` | main's own: `namedDatabases`, `localDispatchIds(env, 'admin')`, `servesDatabase` |
 | a refused list asks the row (repair R1) | **replaced by main's recorded rule**: `main` alone goes on, every other database is refused. Stricter for all but `main` |
 | note `jobs.serves` per region | main's own; the staff note too |
-| an unfit process writes no note, and reads none | **carried over** (`worker.ts` `say`, `drain.ts` `servedByWorker`): main would put the value into a cursor's name |
+| an unfit process writes no note, and reads none | **carried over** (`worker.ts` `say`, `drain.ts` `servedByWorker`) |
 | a schedule of another region's database | main's own, stricter: not even claimed |
 | `wakingSchedules` asks the region | **carried over** |
 | `other_region` at each look of `mayDelete` | main's own; our row in `line.test.ts` carried over |
@@ -116,4 +116,9 @@ Named in autobuild/steps/TS7ES*.md, changed since f91b68c12:
 
 Files of another track that main brought and that lie in this track's folders, left as main has them: `autobuild/steps/TUI02*` (27 files), `autobuild/steps/TUI09*` (21), `tui02-checks.mjs`, `tui09-checks.mjs`, and their reports.
 
-Deviations: a copy of TS7E-merge-main-2.review.md as `TS7EmergeMain2.review.md`, because the record line of a contract takes no hyphen (as after merge 2), with a marked note above it that gives the full path of `docs/contracts/tenancy.md`: `frozen.mjs --reviewed` looks for it and the review says `tenancy.md` only. Skipped: none.
+Deviations: none left. The merge first named a copy of the second review, with a note, as the review of the older record line of `docs/contracts/tenancy.md`; that copy is deleted, and both lines name the independent review of this merge, autobuild/reports/TS7EmergeMain3.review.md. Skipped: none.
+
+## After the merge (1 January 2027)
+- Independent review (Fable, high): PASS, no MUST. Its SHOULD, an assertion missing in `region-databases.test.ts`, is in the brief of TS7ES02a.
+- Full `pnpm verify` on a818202e40, 31 December 2026, 22:15 to 23:36 UTC: exit 1; 175,684 passed, 3 failed, 92 skipped; typecheck, lint and check ok. The three are the archive cases of packages/server-admin/test/lifecycle/archive.test.ts, a known fault of plain main between 22:00 and 24:00 UTC on the last day of a month (order 1297).
+- The same file on the same commit, 1 January 2027, 00:01 UTC: exit 0, 18 passed.

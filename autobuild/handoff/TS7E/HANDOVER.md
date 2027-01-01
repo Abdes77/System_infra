@@ -4,8 +4,9 @@
 
 - Chain E holds the track: branch claude/final-build-ts7e-a-e, made from ae0820bad4; report to chain E's session only.
 - The owner allowed the one reset (orders 1000, 1270 point 20, 1272). Done: state.json back to 1e8676ba1, taken over, paused, planfix/ copied in and deleted here, `replan`. 28 steps, TS7ES01 done, nothing issued. docs/DECISIONS.md has the lines. No second reset is allowed.
-- The run stays PAUSED until `main` is merged. Next, in this order: (1) merge `main` once (TS7B is in it); (2) an independent review of the join, Fable, high; (3) the full `pnpm verify`; (4) the briefs of autobuild/steps/ compared with the code as it is now, and the batches brought to order 1263 (the whole verify after every third step, not every fourth); `replan`; (5) `resume`, `next`: TS7ES02a.
-- For the merge: this branch holds main f91b68c12. TS7B joined its region code with main's registry, queue and worker on its own: prefer its version, and carry over TS7ES01 (migration 3120, the marks) and the repairs of merges 1 and 2 (autobuild/reports/TS7E-merge-main-*.md).
+- 1 January 2027: `main` 2efc83bb8f is merged (0fb6b1ae22), reviewed on Fable (PASS, autobuild/reports/TS7EmergeMain3.review.md) and run whole: red only in archive.test.ts by the date (order 1297), green when run again after midnight (TS7E-merge-main-3.md). Do not merge `main` again before the closing.
+- The plan was corrected against that code, read by an independent critic, and has 31 steps: a whole verify after every third step (order 1263, TS7ESVB to VH). `autobuild/steps/ts7e-batch.mjs` holds the gates; its list of tests that may be skipped is autobuild/steps/ts7e-tests.json. Between the two gates of a step write no file but its report and review, or the long run is made again.
+- Two low faults of `main` are repaired here and known to the chain session by message; their steps stand in no file.
 - `node autobuild/coord.mjs orders` fetches every branch and is slow in a fresh clone; the board alone is `state.json` on branch claude/coord.
 
 The track moves to another machine: this container became too slow for a full `pnpm verify` (2,552 s on 24 December; then 4,317, 5,014 and 5,791 s, red on time limits alone).

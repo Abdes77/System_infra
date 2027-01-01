@@ -1,0 +1,499 @@
+{
+  "taken": "2026-12-31T22:15:06.242Z",
+  "files": 3914,
+  "passed": 175684,
+  "run": {
+    "report": ".tmp/ts7e-merge3/vitest.json",
+    "began": "2026-12-31T22:15:06.242Z",
+    "sha256": "51e73b1fe8fdaa6778407baa6d47db169fbdc1f8587a83bc32a6984cdabb075e"
+  },
+  "red": [
+    {
+      "file": "packages/server-admin/test/lifecycle/archive.test.ts",
+      "failed": [
+        "the archive of old audit months: the copy (T11FS09) a database that cannot be read is reported and does not stop the others",
+        "the archive of old audit months: the copy (T11FS09) copies in slices stopped by the budget and by an error, and the files hold exactly the rows",
+        "the archive of old audit months: the copy (T11FS09) a copy made again overwrites the same files and their rows, whole after one more stop"
+      ]
+    }
+  ],
+  "rerun": {
+    "report": ".tmp/ts7e-merge3/archive.json",
+    "began": "2027-01-01T00:01:07.371Z",
+    "sha256": "8afc5a90eb71a0ba7c569b4268e6cf90dde4b5321d4106c28bf5264eec58b676"
+  },
+  "skippedTests": 92,
+  "notCollected": [],
+  "skipped": {
+    "packages/jobs/test/schedules.test.ts": {
+      "schedules per tenant database (pnpm test:split) queues a tenant of database b once, in b's queue, and not in main's": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/inbox-email.live.test.ts": {
+      "live inbox-email logs in over IMAP and SMTP, sends itself one message and polls it once": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/intake-airtable.live.test.ts": {
+      "live intake-airtable tests both connections, reads a little of everything and asks what is not confirmed": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/intake-monday.live.test.ts": {
+      "live intake-monday reads the account, boards, fields, rows, subitems and users": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/intake-notion.live.test.ts": {
+      "live intake-notion reads tables, fields, a page of each and the users, and asks what no page states": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/intake-pipedrive.live.test.ts": {
+      "live intake-pipedrive reads lists, a page of each object, pipelines and users": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/payments.live.test.ts": {
+      "live tenant payments (Stripe, test mode) reads the account: Stripe carries its losses, it takes cards and is paid out": {
+        "count": 1,
+        "reason": null
+      },
+      "live tenant payments (Stripe, test mode) opens five pages, reads them back and prints them": {
+        "count": 1,
+        "reason": null
+      },
+      "live tenant payments (Stripe, test mode) reads the paid session and gives its money back": {
+        "count": 1,
+        "reason": null
+      },
+      "live tenant payments (Stripe, test mode) reads the three sessions with Stripe Tax: tax is inside our sum in every country": {
+        "count": 1,
+        "reason": null
+      },
+      "live tenant payments (Stripe, test mode) reads the disputed session": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/push.live.test.ts": {
+      "live push sends one push to the device endpoint": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/tax-provider.live.test.ts": {
+      "live Stripe Tax (test mode) calculates, records (twice, one transaction) and reverses one California line": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/print/kpi.test.ts": {
+      "KA1: print.render to done renders the sample from print.render to done in at most 5,000 ms at p95 of 10 runs": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/workflows/exactly-once.test.ts": {
+      "KW3: 200 runs per principal kind 0 duplicate effects in 400 runs": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/ads-funds.live.test.ts": {
+      "live advertising money (Stripe test mode) a charge is paid with the saved card, booked, and goes back by a credit note": {
+        "count": 1,
+        "reason": null
+      },
+      "live advertising money (Stripe test mode) an invoice under the minimum is marked paid and becomes a debt; our credit note takes it back": {
+        "count": 1,
+        "reason": null
+      },
+      "live advertising money (Stripe test mode) a refund that fails comes back; the order of its events is printed": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/jobs/test/split.test.ts": {
+      "one queue per tenant database (pnpm test:split) dispatches a tenant of database b from b's pointers into b's queue only": {
+        "count": 1,
+        "reason": null
+      },
+      "one queue per tenant database (pnpm test:split) runJobsUntilIdle runs the jobs of a tenant of database b": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/records/test/totals-then-by.kpi.test.ts": {
+      "KB1: the totals of a pivot over 100,000 records totals one pivot over 100,000 records in at most 1,000 ms at p95 of 10 runs": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server-admin/test/jobs.test.ts": {
+      "several tenant databases (pnpm test:split) lists the failures of every database in one list, newest first, each once": {
+        "count": 1,
+        "reason": null
+      },
+      "several tenant databases (pnpm test:split) skips no open failure when the listed ones are resolved before the next page": {
+        "count": 1,
+        "reason": null
+      },
+      "several tenant databases (pnpm test:split) retries and discards a failure of database b in b's queue": {
+        "count": 1,
+        "reason": null
+      },
+      "several tenant databases (pnpm test:split) jobs.overview counts both databases": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/egress/test/live/egress.live.test.ts": {
+      "live egress reaches example.com from a public address": {
+        "count": 1,
+        "reason": null
+      },
+      "live egress refuses the metadata address over http and https": {
+        "count": 1,
+        "reason": null
+      },
+      "live egress refuses a host outside the policy": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/records/test/org-unit-field/writes.test.ts": {
+      "orgUnit values and the default on json storage the unit check keeps the value in its typed uuid column": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/records/test/totals/sql-text.test.ts": {
+      "totals statement texts on json storage sends without moneyCounts the texts of main's totals (TOTALS_AT_PLAN=1)": {
+        "count": 1,
+        "reason": null
+      },
+      "totals statement texts on table storage sends without moneyCounts the texts of main's totals (TOTALS_AT_PLAN=1)": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/script-sandbox/test/live/scripts.live.test.ts": {
+      "live Cloudflare script sandbox deploys, runs and removes scripts; a call to another host does not leave": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/api-keys/latency.test.ts": {
+      "KC9: a request with a key beside the same request with a session measured (ERP_KC9=1): the extra at p95 over 500 calls is at most 15 ms": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/ai.live.test.ts": {
+      "live chat answers how many deals exist from the seeded records, through the tools": {
+        "count": 1,
+        "reason": null
+      },
+      "live chat gives one text answer through askText, with usage, the model that answered and the stop": {
+        "count": 1,
+        "reason": null
+      },
+      "live eu route gives one text answer through askText on Amazon Bedrock in the EU region": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/einvoice.live.test.ts": {
+      "live Storecove looks up a participant": {
+        "count": 1,
+        "reason": null
+      },
+      "live Storecove reports an unknown id as not found": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/email-domain.live.test.ts": {
+      "live email domain verifies a real domain and sends one message from it": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/email.live.test.ts": {
+      "live email sends one message through Resend": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/files.live.test.ts": {
+      "live S3 file store uploads through presigned links, scans, downloads the clean file and blocks the EICAR file": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/fx.live.test.ts": {
+      "live ECB reference rates reads the latest day": {
+        "count": 1,
+        "reason": null
+      },
+      "live ECB reference rates reads the recent days": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/hosting.live.test.ts": {
+      "live hosting domains adds a domain, names the record to create, and removes it": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/inbox-meta.live.test.ts": {
+      "live inbox-meta reads the business account’s numbers with the token, and the number is one of them": {
+        "count": 1,
+        "reason": null
+      },
+      "live inbox-meta lists the first page of message templates": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/intake-google.live.test.ts": {
+      "live intake-google sheets reads the structure, the first rows and the edges of a tab": {
+        "count": 1,
+        "reason": null
+      },
+      "live intake-google contacts reads pages, both tokens, the account and the groups": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/intake-jobber.live.test.ts": {
+      "live intake-jobber reads a page of every document and settles what reading can": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/intake-microsoft.live.test.ts": {
+      "live intake-microsoft reads the account, the folders, their people and the groups": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/pdf.live.test.ts": {
+      "live pdf renderer renders the hostile document and the two-page sample": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/portal.live.test.ts": {
+      "live portal email sends one portal sign-in code through Resend": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/schedule-calendly.live.test.ts": {
+      "live schedule-calendly reads the user and lists the event types": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/schedule-google.live.test.ts": {
+      "live schedule-google lists the calendars and reads the busy times of a week": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/schedule-microsoft.live.test.ts": {
+      "live schedule-microsoft lists the calendars and reads the busy times of a week": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/sentry.live.test.ts": {
+      "live Sentry envelope Sentry accepts an envelope of an error from a named function": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/signin-google.live.test.ts": {
+      "live Google sign-in accepts our authorize address (client id and redirect address)": {
+        "count": 1,
+        "reason": null
+      },
+      "live Google sign-in answers a made-up code with invalid_grant, not invalid_client": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/signin-microsoft.live.test.ts": {
+      "live Microsoft sign-in accepts our authorize address (client id and redirect address)": {
+        "count": 1,
+        "reason": null
+      },
+      "live Microsoft sign-in answers a made-up code with invalid_grant, not invalid_client": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/slack.live.test.ts": {
+      "live slack posts the test message": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/speech.live.test.ts": {
+      "live speech hears at most 12 % of the words wrong (en)": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech hears at most 12 % of the words wrong (sv)": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech hears at most 12 % of the words wrong (de)": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech hears at most 12 % of the words wrong (ar)": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech measures at least one language": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech understands what browsers send (sv.webm)": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech understands what browsers send (sv.mp4)": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech speaks an MP3 with the voice en-US-JennyNeural": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech speaks an MP3 with the voice sv-SE-SofieNeural": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech speaks an MP3 with the voice de-DE-KatjaNeural": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech speaks an MP3 with the voice fr-FR-DeniseNeural": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech speaks an MP3 with the voice es-ES-ElviraNeural": {
+        "count": 1,
+        "reason": null
+      },
+      "live speech speaks an MP3 with the voice ar-SA-ZariyahNeural": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/sso.live.test.ts": {
+      "live company sign-on: Microsoft Entra ID discovers the issuer": {
+        "count": 1,
+        "reason": null
+      },
+      "live company sign-on: Microsoft Entra ID accepts our authorization address (client id and redirect address)": {
+        "count": 1,
+        "reason": null
+      },
+      "live company sign-on: Microsoft Entra ID answers a made-up code with invalid_grant, not invalid_client": {
+        "count": 1,
+        "reason": null
+      },
+      "live company sign-on: Okta discovers the issuer": {
+        "count": 1,
+        "reason": null
+      },
+      "live company sign-on: Okta accepts our authorization address (client id and redirect address)": {
+        "count": 1,
+        "reason": null
+      },
+      "live company sign-on: Okta answers a made-up code with invalid_grant, not invalid_client": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/stripe.live.test.ts": {
+      "live Stripe (test mode) creates a per-seat price and a Checkout session for it, then archives them": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/vies.live.test.ts": {
+      "live VIES says a registered number is valid": {
+        "count": 1,
+        "reason": null
+      },
+      "live VIES says a made-up number is invalid": {
+        "count": 1,
+        "reason": null
+      },
+      "live VIES gives a request identifier when a requester is named": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/live/webhook.live.test.ts": {
+      "live webhook sends one signed test event and gets a 2xx": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/reports/kpi.test.ts": {
+      "KB2: a 10,000-row spreadsheet export exports 10,050 records as a spreadsheet of 10,000 list rows in under 15,000 ms of one job run": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/voice/latency.test.ts": {
+      "KAS13: our own share of a transcription p95 over 200 calls is at most 200 ms": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server/test/workflows/latency.test.ts": {
+      "KW4: save to first step finished, worker in the test process measured (ERP_KW=1) p95 over 100 saves is at most 3 s": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server-admin/test/live/playbooks.live.test.ts": {
+      "live playbook research researches and writes the playbook of one trade": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server-admin/test/live/restore-neon.live.test.ts": {
+      "live Neon: a restore branch opens a branch ten minutes back, reads it, and deletes it": {
+        "count": 1,
+        "reason": null
+      },
+      "live Neon: a restore branch runs a dry run of tenant number one ten minutes back to done": {
+        "count": 1,
+        "reason": null
+      }
+    },
+    "packages/server-admin/test/live/stripe.live.test.ts": {
+      "live Stripe: service credits (test mode) applies a keyed balance transaction once, however often it is sent": {
+        "count": 1,
+        "reason": null
+      }
+    }
+  }
+}
