@@ -253,7 +253,7 @@ async function standbyLines(name, pairs, { check, out }) {
     const label = `${id ?? 'platform'} standby`;
     try {
       if (id !== null) {
-        const [{ line }] = await reachStates(name, { [label]: pair.standbyUrl });
+        const [{ line }] = await answers(reachStates(name, { [label]: pair.standbyUrl }));
         out(line);
       }
       readable.add(pair.name);
@@ -268,11 +268,11 @@ async function standbyLines(name, pairs, { check, out }) {
     const label = `${pairDatabaseId(pair.name) ?? 'platform'} standby`;
     const sql = connect(pair.standbyUrl);
     try {
-      const lines = await checkLines(sql);
+      const lines = await answers(checkLines(sql));
       if (lines.length > 0) code = 1;
       for (const line of lines) out(`${name} ${label}: ${line}`);
       if (pair.name !== 'platform') {
-        for (const line of await namedSinceLines(sql)) out(`${name} ${label}: ${line}`);
+        for (const line of await answers(namedSinceLines(sql))) out(`${name} ${label}: ${line}`);
       }
     } catch (e) {
       out(`${name} ${label}: not read (${codeOf(e)})`);
@@ -317,24 +317,45 @@ async function withDb(url, work) {
 /**
  * The tenant databases these commands are about, by the rule of `staffDatabaseIds`: every id the
  * environment names for any role, and every database of the registry in service, with the migrator's
- * address of each (`migrationTargets`). One without an address has a `problem`, a sentence. `left`
- * names those of the registry that are not in service: no host works there, so nothing tells of them.
+ * address of each (`migrationTargets`). One without an address has a `problem`, a sentence.
  */
 async function staffDatabases(env) {
-  const all = (await migrationTargets(env))
+  const byOthers = environmentDatabaseIds(['client', 'admin', 'ops', 'dispatch'], env);
+  const targets = (await migrationTargets(env))
     .filter((t) => t.kind !== 'platform')
-    .map((t) => ({ ...t, sealed: isSealedTarget(t, env) }));
-  const serves = (t) =>
-    !t.sealed || (SERVED_KINDS.includes(t.kind) && SERVED_STATES.includes(t.state));
-  const targets = all.filter(serves);
+    .map((t) => ({ ...t, sealed: isSealedTarget(t, env) }))
+    .filter(
+      (t) =>
+        !t.sealed ||
+        byOthers.includes(t.id) ||
+        (SERVED_KINDS.includes(t.kind) && SERVED_STATES.includes(t.state)),
+    );
   const known = new Set(targets.map((t) => t.id));
-  const named = environmentDatabaseIds(['client', 'admin', 'ops', 'dispatch'], env)
+  const named = byOthers
     .filter((id) => !known.has(id))
     .map((id) => ({ id, url: null, sealed: false }));
-  return {
-    databases: [...targets, ...named].map(withProblem),
-    left: all.filter((t) => !serves(t)).map(({ id, kind, state }) => ({ id, kind, state })),
-  };
+  return [...targets, ...named].map(withProblem);
+}
+
+/**
+ * The databases of the registry but `databases`, by id: not in service, so no host works there and no
+ * evidence could be asked. One that is `disabled` can be enabled again, in the state it is in now.
+ */
+function outOfService(env, databases) {
+  return withDb(loadDbEnv('migrator', env).platformUrl, (sql) =>
+    answers(
+      (async () => {
+        const [columns] = await sql`
+          select count(*)::int as n from pg_catalog.pg_attribute
+           where attrelid = pg_catalog.to_regclass('platform.databases')
+             and attname in ('kind', 'state')`;
+        if (columns.n !== 2) return [];
+        const rows = await sql`
+          select id, kind, state from platform.databases where state <> 'retired' order by id`;
+        return rows.filter((row) => !databases.some((t) => t.id === row.id));
+      })(),
+    ),
+  );
 }
 
 const withProblem = ({ id, url, problem, sealed }) => ({
@@ -354,12 +375,12 @@ const withProblem = ({ id, url, problem, sealed }) => ({
 async function oneDatabase(id, env) {
   const target = await migrationTarget(id, env);
   if (target) return withProblem({ ...target, sealed: isSealedTarget(target, env) });
-  return (await staffDatabases(env)).databases.find((t) => t.id === id) ?? null;
+  return (await staffDatabases(env)).find((t) => t.id === id) ?? null;
 }
 
 // ---------- which side of a pair serves ----------
 
-/** What a side says of itself: its role in a pair, and whether it copies from or to another. */
+/** What a side says of itself: its id, its role in a pair, and whether it copies from or to another. */
 async function readSide(url) {
   return withDb(url, (sql) =>
     answers(
@@ -377,6 +398,7 @@ async function readSide(url) {
           publishes: there.publishes,
           subscribes: there.subscribes,
           state: await reachState(sql),
+          own: await ownDatabaseId(sql),
         };
       })(),
     ),
@@ -406,7 +428,9 @@ function orient(pair, a, b) {
   ].filter(([, side]) => side.error);
   if (silent.length > 0) {
     const which = silent.map(([side, { error }]) => `the address of its ${side} (${error})`);
-    return { refused: `no answer from ${which.join(' and ')}` };
+    // The side that answers, when it says it serves: enough for a give-back, never for a revoke.
+    const serves = [a, b].find((side) => side.role === 'primary');
+    return { refused: `no answer from ${which.join(' and ')}`, serves };
   }
   const primaries = [a, b].filter((side) => side.role === 'primary');
   if (primaries.length === 2) {
@@ -459,19 +483,19 @@ async function sidesOf(target, pairs) {
 
 /**
  * The platform database that serves, for the evidence: `{ url }` or `{ refused }`. In a pair it is the
- * side that says `primary`; a platform that is `main` as well has the pair of `main`.
+ * side that says `primary`. Where there are pairs but none of the platform, it is `main` as well
+ * (`loadStandbyConfig` compares the places, for two addresses can write one database in two ways).
  */
 async function platformOf(env, pairs) {
   const { platformUrl } = loadDbEnv('migrator', env);
-  const pair =
-    pairs.find((p) => p.name === 'platform') ?? pairs.find((p) => p.primaryUrl === platformUrl);
+  const pair = pairs.find((p) => p.name === 'platform') ?? pairs.find((p) => p.name === 'main');
   if (pair) {
     const sides = orient(
       pair,
       ...(await Promise.all([sideOf(pair.primaryUrl), sideOf(pair.standbyUrl)])),
     );
     return sides.refused
-      ? { refused: `the platform: ${sides.refused}` }
+      ? { refused: `the platform: ${sides.refused}`, serves: sides.serves?.url }
       : { url: sides.primary.url };
   }
   const side = await sideOf(platformUrl);
@@ -714,11 +738,24 @@ function goesLines(goes) {
   return [...groups].map(([head, names]) => `would go: ${head}: ${names.join('; ')}`);
 }
 
+/**
+ * Whether PostgreSQL itself refused, so that the transaction is undone. A connection that is lost (or
+ * ended by the server) may have been lost after its commit.
+ */
+const undone = (e) => /^(?!08|57P)[0-9A-Z]{5}$/.test(codeOf(e));
+
 /** The text of an error a line may show: a refusal's own, else a code. */
-const reasonOf = (e) =>
-  e instanceof ReachRefusedError
-    ? e.message
-    : `it failed (${codeOf(e)}); nothing was changed there`;
+const reasonOf = (e) => {
+  if (e instanceof ReachRefusedError) return e.message;
+  return undone(e)
+    ? `it failed (${codeOf(e)}); nothing was changed there`
+    : `the connection was lost (${codeOf(e)}), and whether it was changed is not known: --state says it`;
+};
+/** `{ error }`, and `unsure` when nobody knows whether the change was made. */
+const failed = (e) => ({
+  error: reasonOf(e),
+  unsure: !(e instanceof ReachRefusedError) && !undone(e),
+});
 
 const administratorsLine = (names) =>
   `${names.map(shown).join(', ')} manage${names.length === 1 ? 's' : ''} the role erp_ops and can ` +
@@ -730,8 +767,8 @@ const flipSide = (url, id, log) =>
     try {
       return await flipToOps(sql, id, { log });
     } catch (e) {
-      const reason = reasonOf(e);
-      return { error: `${reason}${await ownersStatement(sql, reason).catch(() => '')}` };
+      const { error, unsure } = failed(e);
+      return { error: `${error}${await ownersStatement(sql, error).catch(() => '')}`, unsure };
     }
   });
 
@@ -768,6 +805,13 @@ async function revokeOne(target, ctx) {
         ? 1
         : (await withDb(side.url, (sql) => answers(missingFiles(sql)))).length;
     if (lacks > 0) return refuse(of(side, 'migrate it with this build first'));
+    // Also of a side in state B, which nothing below would ask: it may be another database's.
+    if (side.own !== target.id) {
+      const says = side.own === null ? 'none yet' : shown(side.own);
+      return refuse(
+        of(side, `this database says it is ${says}, not ${target.id}: nothing was changed`),
+      );
+    }
   }
   const open = all.filter((side) => side.state !== 'B');
   if (open.length === 0) {
@@ -850,7 +894,7 @@ async function revokeOne(target, ctx) {
       refuse(of(side, done.error));
       if (side !== open[0]) {
         say(
-          `its standby is in state B now and the primary is not: run --revoke ${target.id} again, or --give-back ${target.id}`,
+          `its standby is in state B now and the primary ${done.unsure ? 'may not be' : 'is not'}: run --revoke ${target.id} again, or --give-back ${target.id}`,
         );
       }
       return false;
@@ -881,8 +925,8 @@ async function runRevoke({ id, dryRun }, { name, env, pairs, out }) {
   // The registry is read where the evidence is: on the side that serves.
   const serving = pairs.length > 0 ? await ctx.platform() : {};
   const at = serving.url ? { ...env, MIGRATOR_PLATFORM_DATABASE_URL: serving.url } : env;
-  const { databases: targets, left } =
-    id === 'all' ? await staffDatabases(at) : { databases: [await oneDatabase(id, at)], left: [] };
+  const targets = id === 'all' ? await staffDatabases(at) : [await oneDatabase(id, at)];
+  const left = id === 'all' ? await outOfService(at, targets) : [];
   for (const { id: other, kind, state } of left) {
     out(
       `${name} ${other}: left out (${kind}, ${state}): no host works there; revoke it once it is in service`,
@@ -914,12 +958,14 @@ async function runGiveBack({ id }, { name, env, pairs, out }) {
     const [a, b] = await Promise.all([sideOf(pair.primaryUrl), sideOf(pair.standbyUrl)]);
     sides = orient(pair, a, b);
     // The way back must be open while the standby is gone, and before the pair was ever set up.
-    const serves = [a, b].find((side) => side.role === 'primary');
-    if (sides.refused && serves && (a.error || b.error)) {
-      sides = { primary: serves, unread: (a.error ? a : b).error };
-    } else if (sides.unset) sides = sides.unset;
+    if (sides.serves) sides = { primary: sides.serves, unread: a.error ?? b.error };
+    else if (sides.unset) sides = sides.unset;
   } else {
-    const target = await oneDatabase(id, env);
+    // The registry of the side that serves: after a switch the variables may name one that is gone.
+    const serving = pairs.length > 0 ? await platformOf(env, pairs) : {};
+    const platformUrl = serving.url ?? serving.serves;
+    const at = platformUrl ? { ...env, MIGRATOR_PLATFORM_DATABASE_URL: platformUrl } : env;
+    const target = await oneDatabase(id, at);
     if (target === null || target.problem) {
       say(
         `refused: ${target?.problem ?? 'neither the environment nor the registry has this database'}`,
@@ -940,13 +986,13 @@ async function runGiveBack({ id }, { name, env, pairs, out }) {
   ]) {
     if (!side) continue;
     const of = (line) => (sides.standby ? `${label}: ${line}` : line);
-    const done = await migratorDb(side.url, (sql) =>
-      giveBack(sql, id, { log: say }).catch((e) => ({ error: reasonOf(e) })),
-    );
+    const done = await migratorDb(side.url, (sql) => giveBack(sql, id, { log: say }).catch(failed));
     if (done.error) {
       say(`refused: ${of(done.error)}`);
       if (side === sides.standby)
-        say(`its primary is in state A, and its standby is not: run --give-back ${id} again`);
+        say(
+          `its primary is in state A, and its standby ${done.unsure ? 'may not be' : 'is not'}: run --give-back ${id} again`,
+        );
       return 1;
     }
     say(of(done.changed ? 'state A now: erp_admin has its rights again' : 'done already: state A'));
@@ -969,7 +1015,7 @@ async function readable(target, env) {
   if (target === undefined) {
     const all = registryEnv(undefined, env);
     try {
-      return { ...loadDbEnv('migrator', all), ...(await staffDatabases(all)) };
+      return { ...loadDbEnv('migrator', all), databases: await staffDatabases(all) };
     } catch (e) {
       if (!(e instanceof DatabasesError)) throw e;
       return { ...ofEnvironment(all), registry: e.message };
@@ -981,7 +1027,7 @@ async function readable(target, env) {
 function ofEnvironment(env) {
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
   const databases = Object.entries(tenantUrls).map(([id, url]) => ({ id, url, sealed: false }));
-  return { platformUrl, tenantUrls, databases, left: [] };
+  return { platformUrl, tenantUrls, databases };
 }
 
 /** `--state` and `--check`. */
@@ -1009,12 +1055,12 @@ async function runLook({ command, target }, env, out) {
       code = 1;
       continue;
     }
-    const own = sealed ? await look(id, () => withDb(url, ownDatabaseId)) : id;
+    const own = target === undefined ? await look(id, () => withDb(url, ownDatabaseId)) : id;
     if (own === undefined) continue;
-    if (own !== id) {
-      out(
-        `${name} ${id}: not read (its address leads to a database that says it is ${own ?? 'none yet'})`,
-      );
+    // One of the environment that has no id yet was never migrated, and its state says so.
+    if (own !== id && (sealed || own !== null)) {
+      const says = own === null ? 'none yet' : shown(own);
+      out(`${name} ${id}: not read (its address leads to a database that says it is ${says})`);
       code = 1;
       continue;
     }
@@ -1027,7 +1073,7 @@ async function runLook({ command, target }, env, out) {
   const check = command === 'check';
   if (pairs.length > 0 && (await standbyLines(name, pairs, { check, out })) !== 0) code = 1;
   let unlike = false;
-  for (const pair of await pairStates(pairs)) {
+  for (const pair of await pairStates(pairs, { timeoutMs: ANSWER_MS })) {
     // A side that could not be read has its own line above.
     const problem = pair.primary.error || pair.standby.error ? null : pairProblem(pair);
     if (!problem) continue;

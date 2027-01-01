@@ -1484,33 +1484,94 @@ export interface NamedRight {
 }
 
 const TABLE_RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+const COLUMN_RIGHTS = ['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'];
 const SEQUENCE_RIGHTS = ['USAGE', 'SELECT', 'UPDATE'];
 
-/** Which of `named` `erp_ops` holds in effect, as their places in the list; `ALL` is every verb. */
-export function heldByOps(sql: postgres.Sql, named: readonly NamedRight[]): Promise<Set<number>> {
-  const rights: (Right & { n: number })[] = named.flatMap((one, n) => {
-    const [, verb = '', column] = /^(\w+)( \(.*\))?$/s.exec(one.right) ?? [];
-    const as = (kind: Right['kind'], verbs: string[]) =>
-      verbs
-        .filter((v) => verb === 'ALL' || v === verb)
-        .map((v) => ({
-          n,
-          kind,
-          object: one.object,
-          target: one.object,
-          right: `${v}${column ?? ''}`,
-        }));
-    if (one.kind === 'schema') return as('schema', ['USAGE', 'CREATE']);
-    if (one.kind === 'function') return as('function', ['EXECUTE']);
-    return [...as('table', TABLE_RIGHTS), ...(column ? [] : as('sequence', SEQUENCE_RIGHTS))];
-  });
+/** The columns `texts`, as a file writes them, in the form the catalog has (`position` is `"position"`). */
+async function columnsAsSql(tx: Tx, texts: string[]): Promise<Map<string, string>> {
+  const rows = await tx.unsafe(
+    `select t as text, pg_catalog.quote_ident((pg_catalog.parse_ident(t))[1]) as name
+       from unnest($1::pg_catalog.text[]) t`,
+    [[...new Set(texts)]],
+  );
+  return new Map(rows.map((row) => [String(row.text), String(row.name)]));
+}
+
+/**
+ * Which of `functions` do not lead to a function although one of that name exists: their text has the
+ * names of the arguments, say, or a type of another schema. In a savepoint each, for PostgreSQL answers
+ * some of them with an error.
+ */
+async function unfoundFunctions(tx: Tx, functions: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const text of new Set(functions)) {
+    const resolves = await tx
+      .savepoint(async (sp) => {
+        const [row] = await sp.unsafe('select pg_catalog.to_regprocedure($1) is not null as ok', [
+          text,
+        ]);
+        return row?.ok === true;
+      })
+      .catch((error: unknown) => {
+        if (/^(?:42|22)/.test(codeOf(error))) return false;
+        throw error;
+      });
+    if (resolves) continue;
+    const [row] = await tx.unsafe(
+      `select exists (select from pg_catalog.pg_proc p
+                        join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+                       where array[n.nspname, p.proname]::pg_catalog.text[]
+                             = pg_catalog.parse_ident($1)) as named`,
+      [text.slice(0, text.indexOf('(')).trim()],
+    );
+    if (row?.named === true) out.add(text);
+  }
+  return out;
+}
+
+/**
+ * Which of `named` `erp_ops` holds in effect, as their places in the list, and of which that could not
+ * be asked (`unfound`, as `unfoundFunctions`). One whose object is gone is neither.
+ */
+export function heldByOps(
+  sql: postgres.Sql,
+  named: readonly NamedRight[],
+): Promise<{ held: Set<number>; unfound: Set<number> }> {
+  const columnOf = (right: string) => /^\w+ \((.*)\)$/s.exec(right)?.[1];
   return sql.begin('read only', (tx) =>
     onCatalogPath(tx, async () => {
+      const columns = await columnsAsSql(
+        tx,
+        named.flatMap((one) => columnOf(one.right) ?? []),
+      );
+      const astray = await unfoundFunctions(
+        tx,
+        named.filter((one) => one.kind === 'function').map((one) => one.object),
+      );
+      const unfound = new Set<number>();
+      const rights: (Right & { n: number })[] = named.flatMap((one, n) => {
+        if (one.kind === 'function' && astray.has(one.object)) {
+          unfound.add(n);
+          return [];
+        }
+        const verb = /^\w+/.exec(one.right)?.[0];
+        const column = columnOf(one.right);
+        const as = (kind: Right['kind'], verbs: string[]) => {
+          const right = `${verb}${column === undefined ? '' : ` (${columns.get(column)})`}`;
+          const { object } = one;
+          return verbs.some((v) => v === verb) ? [{ n, kind, object, target: object, right }] : [];
+        };
+        if (one.kind === 'schema') return as('schema', ['USAGE', 'CREATE']);
+        if (one.kind === 'function') return as('function', ['EXECUTE']);
+        if (column !== undefined) return as('table', COLUMN_RIGHTS);
+        return [...as('table', TABLE_RIGHTS), ...as('sequence', SEQUENCE_RIGHTS)];
+      });
       const there = await lacking(tx, 'erp_ops', rights, true);
       const lacks = new Set(await lacking(tx, 'erp_ops', rights));
-      return new Set(there.filter((r) => !lacks.has(r)).map((r) => (r as Right & { n: number }).n));
+      const held = there.filter((r) => !lacks.has(r)) as (Right & { n: number })[];
+      return { held: new Set(held.map((r) => r.n)), unfound };
     }),
-  ) as Promise<Set<number>>;
+  ) as Promise<{ held: Set<number>; unfound: Set<number> }>;
 }
 
 /** Whether the list of the record holds the reading of the bookkeeping schema `schema`. */
@@ -1646,8 +1707,10 @@ async function changeState(
     }
     const own = await ownDatabaseId(tx);
     if (own !== databaseId) {
+      // Its text is shown only where it can be an id.
+      const says = own === null ? 'none yet' : /^\w{1,63}$/.test(own) ? own : '(unnamed)';
       throw new ReachRefusedError(
-        `this database says it is ${own ?? 'none yet'}, not ${databaseId}: nothing was changed`,
+        `this database says it is ${says}, not ${databaseId}: nothing was changed`,
       );
     }
     if (state === to) return { state, changed: false, administrators: [] };

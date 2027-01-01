@@ -3,6 +3,7 @@
 // still need them. Each condition alone refuses and changes nothing; the way there and back leaves both
 // roles as they were. On a private cluster, because some cases change a role itself; the database that
 // only the registry knows is one of `twoRegions`. The pairs are in tools/standby/test/reach.slow.test.ts.
+import { createServer, connect as dial, type Socket } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { main } from '../../../../tools/db/ops-reach.mjs';
 import { flipToOps, giveBack, reachState } from '../../src/ops-reach.ts';
@@ -215,7 +216,7 @@ describe('the evidence', () => {
     expect((await reach(env, '--revoke', 'main', '--dry-run')).code).toBe(0);
   });
 
-  it('rows planted as erp_client let nothing pass', async () => {
+  it('rows planted as erp_client count only as far as platform.staff_reach_use bears them out', async () => {
     const plant = (name: string, row: unknown) =>
       on(env.CLIENT_PLATFORM_DATABASE_URL ?? '', (sql) =>
         sql.unsafe('select platform_api.job_cursor_set($1, $2)', [
@@ -462,6 +463,101 @@ describe('there and back', () => {
       expect((await reach(two, '--give-back', 'main')).out).toEqual([
         'env main: done already: state A',
       ]);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'an address that leads to another database, which is in state B: never "done already", nor its state for that of the other',
+    async () => {
+      expect((await reach(two, '--revoke', 'main')).code).toBe(0);
+      const astray = { ...two, MIGRATOR_TENANT_DATABASE_URL_B: tenantUrl(two) };
+      for (const more of [[], ['--dry-run']]) {
+        expect(await reach(astray, '--revoke', 'b', ...more)).toMatchObject({
+          code: 1,
+          out: ['env b: refused: this database says it is main, not b: nothing was changed'],
+        });
+      }
+      for (const command of ['--state', '--check']) {
+        expect(await reach(astray, command)).toMatchObject({
+          code: 1,
+          out: [
+            'env main: B',
+            'env b: not read (its address leads to a database that says it is main)',
+          ],
+        });
+      }
+      // What a database says it is, is shown only where it can be an id.
+      await on(urlB(), async (sql) => {
+        const call = (id: string) =>
+          sql.unsafe(`update hosting.settings set value = $1 where key = 'database_id'`, [id]);
+        await call('postgres://x:y@127.0.0.1/z');
+        try {
+          const hidden = 'this database says it is (unnamed), not b: nothing was changed';
+          expect((await reach(two, '--revoke', 'b')).out).toEqual([`env b: refused: ${hidden}`]);
+          expect((await reach(two, '--state')).out.at(-1)).toContain('says it is (unnamed)');
+          await expect(flipToOps(sql, 'b')).rejects.toThrow(hidden);
+        } finally {
+          await call('b');
+        }
+      });
+      await on(urlB(), async (sql) => expect(await reachState(sql)).toBe('A'));
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'a connection that is lost at the commit: nobody is told that nothing was changed',
+    async () => {
+      const real = new URL(tenantUrl(two));
+      const sockets = new Set<Socket>();
+      /** Cuts the line to the client at the first commit after it wrote the state. */
+      let armed = true;
+      const proxy = createServer((client) => {
+        const server = dial(Number(real.port), real.hostname);
+        for (const one of [client, server]) {
+          sockets.add(one);
+          one.on('error', () => {});
+        }
+        let wrote = false;
+        client.on('data', (data) => {
+          const text = data.toString('latin1');
+          wrote ||= text.includes('update staff_reach.record');
+          if (armed && wrote && /\bcommit\b/i.test(text)) {
+            armed = false;
+            server.write(data);
+            server.on('data', () => client.destroy());
+            return;
+          }
+          server.write(data);
+        });
+        server.on('data', (data) => client.writable && client.write(data));
+        client.on('close', () => server.end());
+        server.on('close', () => client.end());
+      });
+      await new Promise<void>((done) => proxy.listen(0, '127.0.0.1', done));
+      try {
+        const address = proxy.address();
+        const through = new URL(real);
+        through.port = String(typeof address === 'object' ? address?.port : '');
+        const at = { ...two, MIGRATOR_TENANT_DATABASE_URL: through.href };
+        for (const [argv, state] of [
+          [['--revoke', 'main'], 'B'],
+          [['--give-back', 'main'], 'A'],
+        ] as const) {
+          armed = true;
+          const { code, text } = await reach(at, ...argv);
+          expect([code, armed]).toEqual([1, false]);
+          expect(text).toMatch(
+            /refused: the connection was lost \(\w+\), and whether it was changed/,
+          );
+          expect(text).not.toContain('nothing was changed');
+          await on(tenantUrl(two), async (sql) => expect(await reachState(sql)).toBe(state));
+        }
+      } finally {
+        for (const one of sockets) one.destroy();
+        await new Promise((done) => proxy.close(done));
+      }
     },
     SCRATCH_TIMEOUT_MS,
   );
@@ -720,6 +816,55 @@ describe('a database that only the registry knows', () => {
   );
 });
 
+describe('a database of the registry that is not in service', () => {
+  let t: TwoRegions | undefined;
+  beforeAll(async () => {
+    t = await twoRegions();
+  }, SCRATCH_TIMEOUT_MS);
+  afterAll(() => t?.drop(), SCRATCH_TIMEOUT_MS);
+
+  it(
+    '--revoke all names it, also one that is disabled; one the environment names as well is done',
+    async () => {
+      if (!t) throw new Error('no world');
+      const vars = t.stubWithHelpers('eu');
+      const at: Env = {
+        MIGRATOR_PLATFORM_DATABASE_URL: vars.MIGRATOR_TENANT_DATABASE_URL ?? '',
+        MIGRATOR_TENANT_DATABASE_URL: vars.MIGRATOR_TENANT_DATABASE_URL ?? '',
+        DATABASE_SECRET_KEYS: vars.DATABASE_SECRET_KEYS ?? '',
+      };
+      await seen(at, 'erp_ops', 3);
+      await host(at, 'cron', { role: 'ops' });
+      for (const state of ['disabled', 'preparing']) {
+        await t.sql('platform', `update platform.databases set state = $1 where id = 'na1'`, [
+          state,
+        ]);
+        const all = await reach(at, '--revoke', 'all', '--dry-run');
+        expect([all.code, all.out.filter((l) => l.startsWith('env na1: '))]).toEqual([
+          0,
+          [
+            `env na1: left out (shared, ${state}): no host works there; revoke it once it is in service`,
+          ],
+        ]);
+      }
+      // A host that has its address works there, whatever the registry says of it.
+      const named = {
+        ...at,
+        DISPATCH_TENANT_DATABASE_URL: vars.DISPATCH_TENANT_DATABASE_URL ?? '',
+        DISPATCH_TENANT_DATABASE_URL_NA1: vars.DISPATCH_TENANT_DATABASE_URL_NA1 ?? '',
+      };
+      await seen(at, 'erp_ops', 3, 'na1');
+      await host(at, 'api', { role: 'ops', id: 'na1' });
+      const all = await reach(named, '--revoke', 'all', '--dry-run');
+      expect([all.code, all.text]).toEqual([
+        0,
+        expect.stringContaining('env na1: --revoke would pass'),
+      ]);
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});
+
 describe('what a run in state B says of the files that name erp_admin', () => {
   it(
     "main's files as they are, in a database that lacks them: no line, for none of them is true at the end",
@@ -749,6 +894,72 @@ describe('what a run in state B says of the files that name erp_admin', () => {
       const dir = mkdtempSync(join(tmpdir(), 'erp-t12h-named-'));
       const asks = (name: string, body: string) =>
         `create function tenant_fn.${name}() returns boolean language sql as $$ select ${body} $$;`;
+      const TAKEN = 'what the file takes from erp_admin was not taken from erp_ops';
+      const UNREAD =
+        'its text does not show what it takes from erp_admin; erp_ops may hold it still';
+      const ASKS =
+        'it takes nothing from erp_admin, but code of it that asks what erp_admin may do finds no right';
+      const WHO = 'code of it asks whether erp_admin is at work, and here erp_ops is';
+      /** The same things written in other ways: each was silent, or said for every file of the run. */
+      const OTHER_WAYS: Record<string, [sql: string, says: string | null]> = {
+        '9710_no_schema.sql': [
+          `create table tenant.n_d (tenant_id uuid primary key, "position" int, b int);
+           set local search_path = tenant; revoke update on n_d from erp_admin;`,
+          UNREAD,
+        ],
+        '9711_keyword.sql': [
+          `grant references (position) on tenant.n_d to erp_ops;
+           revoke references (position) on tenant.n_d from erp_admin;`,
+          TAKEN,
+        ],
+        '9712_all_of_columns.sql': ['revoke all (b) on tenant.n_d from erp_admin;', TAKEN],
+        '9713_argument_names.sql': [
+          `create function tenant_fn.n_args(p_id uuid) returns int language sql as 'select 1';
+           grant execute on function tenant_fn.n_args(uuid) to erp_ops;
+           revoke all on function tenant_fn.n_args(p_id uuid) from erp_admin;`,
+          UNREAD,
+        ],
+        '9714_type.sql': [
+          `create type tenant.n_kind as enum ('a'); revoke usage on type tenant.n_kind from erp_admin;`,
+          UNREAD,
+        ],
+        '9715_granted_by.sql': [
+          'revoke update on tenant.n_d from erp_admin granted by current_user;',
+          TAKEN,
+        ],
+        '9716_given_with_option.sql': [
+          `create table tenant.n_e (tenant_id uuid primary key, b int);
+           revoke update (b) on tenant.n_e from erp_admin;
+           grant update on "tenant"."n_e" to erp_admin with grant option;`,
+          null,
+        ],
+        '9717_function_without_schema.sql': [
+          `set local search_path = tenant_fn;
+           ${asks('n_bare', `has_schema_privilege('erp_admin', 'tenant', 'USAGE')`).replace('tenant_fn.', '')}`,
+          ASKS,
+        ],
+        '9718_atomic.sql': [
+          `create function tenant_fn.n_atomic() returns boolean
+             return has_schema_privilege('erp_admin', 'tenant', 'USAGE');`,
+          ASKS,
+        ],
+        '9719_view.sql': [
+          `create view tenant.n_view as select current_user = 'erp_admin' as is_admin;`,
+          WHO,
+        ],
+        '9720_trigger.sql': [
+          `create function tenant_fn.n_stop() returns trigger language plpgsql as
+             $$ begin return null; end $$;
+           create trigger n_stop before update of b on tenant.n_e for each row
+             when (current_user = 'erp_admin') execute function tenant_fn.n_stop();`,
+          WHO,
+        ],
+        '9721_check.sql': [
+          `alter table tenant.n_e add constraint n_who check (current_user <> 'erp_admin');`,
+          WHO,
+        ],
+        '9722_grants_on_it.sql': ['grant select on tenant.n_e to erp_admin;', null],
+      };
       const FILES: Record<string, [sql: string, says: string | null]> = {
         '9700_given_again.sql': [
           `create table tenant.n_a (tenant_id uuid primary key);
@@ -792,6 +1003,7 @@ describe('what a run in state B says of the files that name erp_admin', () => {
           ),
           null,
         ],
+        ...OTHER_WAYS,
       };
       const extraFiles = Object.entries(FILES).map(([name, [sql]]) => {
         writeFileSync(join(dir, name), sql);

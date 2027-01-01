@@ -518,4 +518,54 @@ describe('--revoke and --give-back over a pair', () => {
     },
     CASE_MS,
   );
+
+  it(
+    'the platform written in another way than main, and a registry whose named side is gone: the side that serves is read',
+    async () => {
+      const p = pair();
+      await evidence('a', 3);
+      // Before a switch the platform and main were one database here; both names lead to the standby now.
+      const swapped = {
+        ...named('b', 'a'),
+        MIGRATOR_PLATFORM_DATABASE_URL: `${url('b')}?application_name=operator`,
+      };
+      const dry = await reach(p, ['--revoke', 'main', '--dry-run'], swapped);
+      expect(dry.code, dry.out.join('\n')).toBe(0);
+      const lost = 'postgres://erp_migrator:x@127.0.0.1:1/erp';
+      expect(
+        await reach(p, ['--give-back', 'nowhere'], {
+          ...named('b', 'a'),
+          MIGRATOR_PLATFORM_DATABASE_URL: lost,
+          MIGRATOR_TENANT_DATABASE_URL: lost,
+        }),
+      ).toEqual({
+        code: 1,
+        out: ['env nowhere: refused: neither the environment nor the registry has this database'],
+        err: [],
+      });
+      expect(await states()).toEqual(['A', 'A']);
+    },
+    CASE_MS,
+  );
+
+  it(
+    '--state ends when a side takes the question and never answers, and tells the other',
+    async () => {
+      const p = pair();
+      const holder = connect(url('b'));
+      try {
+        await holder.begin(async (tx) => {
+          await tx.unsafe('lock table staff_reach.record in access exclusive mode');
+          expect(await reach(p, ['--state'])).toEqual({
+            code: 1,
+            out: ['env main: A', 'env main standby: not read (NO_ANSWER)'],
+            err: [],
+          });
+        });
+      } finally {
+        await holder.end({ timeout: 5 });
+      }
+    },
+    CASE_MS,
+  );
 });

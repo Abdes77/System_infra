@@ -557,6 +557,22 @@ const itemsOf = (list: string): string[] =>
 const rightsStatement =
   /^(?:revoke|grant)\s+(.+?)\s+on\s+(?:(table|sequence|schema|function|procedure|routine)\s+)?(.+?)\s+(?:from|to)\s+("?\w+"?(?:\s*,\s*"?\w+"?)*)\s*(?:cascade|restrict)?\s*$/is;
 
+/** A name with its schema: one without is found by a `search_path` that the file has set. */
+const wholeName = '(?:"(?:[^"]|"")+"|[\\w$]+)';
+const withSchema = `${wholeName}\\s*\\.\\s*${wholeName}`;
+/** How an object of each kind has to be written for the text to say which one it is. */
+const OBJECT: Record<NamedRight['kind'], RegExp> = {
+  relation: new RegExp(`^${withSchema}$`),
+  schema: new RegExp(`^${wholeName}$`),
+  function: new RegExp(`^${withSchema}\\s*\\(.*\\)$`, 's'),
+};
+
+/** What may stand behind the roles of a statement and says nothing of the right. */
+const withoutTail = (statement: string): string =>
+  statement
+    .replace(/\s+granted\s+by\s+"?\w+"?(?=\s*(?:cascade|restrict)?\s*$)/i, '')
+    .replace(/\s+with\s+grant\s+option\s*$/i, '');
+
 /** The rights such a statement is about, when it names `erp_admin`; null when its text does not say. */
 function rightsNamed(statement: string): NamedRight[] | null {
   const [, verbs = '', word, list = '', roles = ''] = rightsStatement.exec(statement) ?? [];
@@ -568,10 +584,9 @@ function rightsNamed(statement: string): NamedRight[] | null {
       : /^schema$/i.test(word)
         ? 'schema'
         : 'function';
-  // Of `all tables in schema x` and of a function without its arguments the objects are not in the text.
-  if (/^all\s/i.test(list) || (kind === 'function' && objects.some((o) => !o.endsWith(')')))) {
-    return null;
-  }
+  // Not so `all tables in schema x`, a function without its arguments, or an object of another kind
+  // (`type x.y`, `database x`), which has its word before the name.
+  if (objects.length === 0 || objects.some((o) => !OBJECT[kind].test(o))) return null;
   const rights = itemsOf(verbs).flatMap((item) => {
     const [, verb = '', columns] = /^(\w+)(?:\s+privileges)?\s*(?:\((.*)\))?$/is.exec(item) ?? [];
     return columns === undefined
@@ -599,16 +614,11 @@ export function takenByText(file: { sql: string }): TakenByText {
   let rights: NamedRight[] = [];
   let unread = false;
   for (const found of text.matchAll(/\b(?:revoke|grant)\b[^;]*/gi)) {
-    const statement = found[0];
-    const named = rightsNamed(statement);
+    const statement = withoutTail(found[0]);
+    const named = rightsNamed(statement)?.flatMap(everyVerb) ?? null;
     if (/^grant/i.test(statement)) {
       for (const given of named ?? []) {
-        rights = rights.filter(
-          (r) =>
-            r.kind !== given.kind ||
-            r.object !== given.object ||
-            (r.right !== given.right && given.right !== 'ALL'),
-        );
+        rights = rights.filter((r) => !gives(given, r));
       }
       continue;
     }
@@ -619,8 +629,7 @@ export function takenByText(file: { sql: string }): TakenByText {
     const before = text.slice(0, found.index);
     const begun = before.slice(before.lastIndexOf(';') + 1);
     if (named === null || /\balter\s+default\s+privileges\b/i.test(begun)) unread = true;
-    // `ALL` in its verbs, so that a later `grant` of one of them leaves the others.
-    else rights.push(...named.flatMap(everyVerb));
+    else rights.push(...named);
   }
   return { rights, unread };
 }
@@ -630,59 +639,100 @@ const VERBS = {
   schema: ['USAGE', 'CREATE'],
   function: ['EXECUTE'],
 } as const;
-const everyVerb = (one: NamedRight): NamedRight[] =>
-  one.right === 'ALL' ? VERBS[one.kind].map((right) => ({ ...one, right })) : [one];
+const COLUMN_VERBS = ['SELECT', 'INSERT', 'UPDATE', 'REFERENCES'];
+/** `ALL` in its verbs, so that a later `grant` of one of them leaves the others. */
+const everyVerb = (one: NamedRight): NamedRight[] => {
+  const all = /^ALL( \(.*\))?$/s.exec(one.right);
+  if (!all) return [one];
+  const verbs = all[1] === undefined ? VERBS[one.kind] : COLUMN_VERBS;
+  return verbs.map((verb) => ({ ...one, right: `${verb}${all[1] ?? ''}` }));
+};
 
 /** A name as SQL writes it, without quotes, as `<schema>.<name>`. */
 const plainName = (name: string): string => name.replace(/["\s]/g, '').toLowerCase();
 
-/** The functions and policies (`<policy> on <table>`) a file makes or changes. */
+/** Whether a grant of `given` gives `right` too: the same one, or a column of a right on the table. */
+const gives = (given: NamedRight, right: NamedRight): boolean =>
+  given.kind === right.kind &&
+  plainName(given.object) === plainName(right.object) &&
+  (plainName(given.right) === plainName(right.right) ||
+    plainName(right.right).startsWith(`${plainName(given.right)}(`));
+
+/**
+ * The code a file makes or changes, as `codeOfAdminAlone` names it: functions and views, policies and
+ * triggers (`<name> on <table>`), and each table whose statement itself names `erp_admin` (a check, a
+ * default: `table <table>`).
+ */
 function codeOfFile(file: { sql: string }): Set<string> {
   const text = withoutComments(file.sql);
   const name = `(${sqlName}(?:\\s*\\.\\s*${sqlName})?)`;
-  const functions = new RegExp(
-    `\\bcreate\\s+(?:or\\s+replace\\s+)?(?:function|procedure)\\s+${name}\\s*\\(`,
-    'gi',
-  );
-  const policies = new RegExp(
-    `\\b(?:create|alter)\\s+policy\\s+(${sqlName})\\s+on\\s+(?:only\\s+)?${name}`,
-    'gi',
+  const all = (pattern: string) => [...text.matchAll(new RegExp(pattern, 'gi'))];
+  const replace = '\\bcreate\\s+(?:or\\s+replace\\s+)?';
+  const plain = [
+    ...all(`${replace}(?:function|procedure)\\s+${name}\\s*\\(`),
+    ...all(
+      `${replace}(?:recursive\\s+|materialized\\s+)?view\\s+(?:if\\s+not\\s+exists\\s+)?${name}`,
+    ),
+  ];
+  const onTable = [
+    ...all(`\\b(?:create|alter)\\s+policy\\s+(${sqlName})\\s+on\\s+(?:only\\s+)?${name}`),
+    ...all(`${replace}(?:constraint\\s+)?trigger\\s+(${sqlName})\\s[^;]*?\\son\\s+${name}`),
+  ];
+  const tables = all(
+    `\\b(?:create|alter)\\s+table\\s+(?:if\\s+(?:not\\s+)?exists\\s+|only\\s+)*${name}[^;]*?\\berp_admin\\b`,
   );
   return new Set([
-    ...[...text.matchAll(functions)].map((m) => plainName(m[1] ?? '')),
-    ...[...text.matchAll(policies)].map(
-      (m) => `${plainName(m[1] ?? '')} on ${plainName(m[2] ?? '')}`,
-    ),
+    ...plain.map((m) => plainName(m[1] ?? '')),
+    ...onTable.map((m) => `${plainName(m[1] ?? '')} on ${plainName(m[2] ?? '')}`),
+    ...tables.map((m) => `table ${plainName(m[1] ?? '')}`),
   ]);
 }
 
 /** Whether code that names `erp_admin` knows the other role of the staff side as well. */
 const knowsOps = (code: string): boolean => /\berp_ops\b|\bstaff_role\b/.test(code);
 
-/** The functions and policies in force that name `erp_admin` alone, by name as `codeOfFile` has it. */
-async function codeOfAdminAlone(sql: postgres.Sql): Promise<Map<string, string>> {
+/** The code in force that names `erp_admin` alone, each text by its name as `codeOfFile` has it. */
+async function codeOfAdminAlone(sql: postgres.Sql): Promise<{ name: string; code: string }[]> {
   const rows = await sql.unsafe(
-    `select n.nspname || '.' || p.proname as name, p.prosrc as code
+    `select f.name, f.code from (
+     select n.nspname || '.' || p.proname as name,
+            coalesce(nullif(p.prosrc, ''), pg_catalog.pg_get_function_sqlbody(p.oid)) as code
        from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
       where n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
-        and pg_catalog.strpos(p.prosrc, 'erp_admin') > 0
      union all
-     select p.polname || ' on ' || n.nspname || '.' || c.relname,
-            pg_catalog.concat_ws(' ', pg_catalog.pg_get_expr(p.polqual, p.polrelid),
-                                 pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid))
-       from pg_catalog.pg_policy p
-            join pg_catalog.pg_class c on c.oid = p.polrelid
-            join pg_catalog.pg_namespace n on n.oid = c.relnamespace`,
+     select x.name || n.nspname || '.' || c.relname, x.code
+       from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace,
+            lateral (
+              select '', pg_catalog.pg_get_viewdef(c.oid) where c.relkind in ('v', 'm')
+              union all
+              select p.polname || ' on ',
+                     pg_catalog.concat_ws(' ', pg_catalog.pg_get_expr(p.polqual, p.polrelid),
+                                          pg_catalog.pg_get_expr(p.polwithcheck, p.polrelid))
+                from pg_catalog.pg_policy p where p.polrelid = c.oid
+              union all
+              select t.tgname || ' on ', pg_catalog.pg_get_triggerdef(t.oid)
+                from pg_catalog.pg_trigger t
+               where t.tgrelid = c.oid and not t.tgisinternal and t.tgqual is not null
+              union all
+              select 'table ', pg_catalog.pg_get_constraintdef(k.oid)
+                from pg_catalog.pg_constraint k where k.conrelid = c.oid and k.contype = 'c'
+              union all
+              select 'table ', pg_catalog.pg_get_expr(d.adbin, d.adrelid)
+                from pg_catalog.pg_attrdef d where d.adrelid = c.oid) x (name, code)
+      where n.nspname !~ '^pg_' and n.nspname <> 'information_schema') f
+      where pg_catalog.strpos(f.code, 'erp_admin') > 0`,
   );
-  return new Map(
-    rows
-      .map((row): [string, string] => [
-        String(row.name).toLowerCase(),
-        withoutComments(String(row.code)),
-      ])
-      .filter(([, code]) => namesAdmin({ sql: code }) && !knowsOps(code)),
-  );
+  return rows
+    .map((row) => ({
+      name: String(row.name).toLowerCase(),
+      code: withoutComments(String(row.code)),
+    }))
+    .filter(({ code }) => namesAdmin({ sql: code }) && !knowsOps(code));
 }
+
+/** Whether `name` of a file is the object `full`; one without a schema is that of any schema. */
+const isNamed = (name: string, full: string): boolean =>
+  name === full || name === full.replace(/[^\s.]+\.(?=[^\s.]+$)/, '');
 
 const asksWhoWorks = /\b(?:current_user|session_user|current_role)\b/i;
 
@@ -701,12 +751,13 @@ async function namedLines(
     `migrate: tenant/${file.name} names erp_admin, and ${database} is in state B: ${what}`;
   const taken = files.map(takenByText);
   let held: Set<number>;
-  let code: Map<string, string>;
+  let unfound: Set<number>;
+  let code: { name: string; code: string }[];
   try {
-    held = await heldByOps(
+    ({ held, unfound } = await heldByOps(
       sql,
       taken.flatMap((t) => t.rights),
-    );
+    ));
     code = await codeOfAdminAlone(sql);
   } catch (error) {
     const why = codeSuffix(error);
@@ -720,7 +771,7 @@ async function namedLines(
     const lines: string[] = [];
     if (rights.some((_, i) => held.has(from + i))) {
       lines.push(line(file, 'what the file takes from erp_admin was not taken from erp_ops'));
-    } else if (unread) {
+    } else if (unread || rights.some((_, i) => unfound.has(from + i))) {
       lines.push(
         line(
           file,
@@ -728,7 +779,8 @@ async function namedLines(
         ),
       );
     }
-    const alone = [...codeOfFile(file)].flatMap((name) => code.get(name) ?? []);
+    const names = [...codeOfFile(file)];
+    const alone = code.flatMap((c) => (names.some((n) => isNamed(n, c.name)) ? [c.code] : []));
     if (alone.some((text) => !asksWhoWorks.test(text))) {
       const nothing = takesFromAdmin(file) ? '' : 'it takes nothing from erp_admin, but ';
       lines.push(line(file, `${nothing}code of it that asks what erp_admin may do finds no right`));
