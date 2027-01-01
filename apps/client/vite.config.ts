@@ -31,8 +31,10 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
  * chunk names it, and each release would replace the whole client (docs/DECISIONS.md, order 185).
  *
  * `runtime`: the lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut
- * the runtime in two files that compress worse. This keeps the index and what it imports
- * statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
+ * the runtime in two files that compress worse. This keeps what the start takes of the runtime in one
+ * chunk. Only that (`$initial`): the index also names what later chunks use, as offline use and the
+ * writing of the device copy. A file of re-exports in the runtime must have no code of its own: used
+ * at the start, it would bring all it names (`device/load-boot-offline.ts`).
  *
  * `settings`: the start and the lazy components share the settings files of `@erp/print` and
  * `@erp/blocks`, which the bundler would cut into a dozen small files that compress badly.
@@ -59,7 +61,11 @@ const SHELL = [
     tags: ['$initial' as const],
     test: /[\\/]packages[\\/](?:print|blocks)[\\/]src[\\/].*settings.*\.ts$/,
   },
-  { name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ },
+  {
+    name: 'runtime',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/]runtime[\\/]src[\\/]/,
+  },
 ];
 
 /** Serves the catalogs of `@erp/i18n` as `/locales/<lang>.json`, in development and in the build. */

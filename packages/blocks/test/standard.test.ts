@@ -179,9 +179,19 @@ describe('the standard block set', () => {
         for (const [, spec] of text.matchAll(/from '(@erp\/print[^']*|[^']*\/report\/[^']*)'/g)) {
           expect(spec, `${def.type}/${file}`).toMatch(/^@erp\/print\/(blocks|report)\/settings$/);
         }
-        // What a definition may load later: its component and its needs.
+        // Nor the values, models and formats only a component or a print works with.
+        for (const [, spec] of text.matchAll(
+          /^(?:import|export) (?!type\b)[^;]*? from '([^']+)'/gm,
+        )) {
+          expect(spec, `${def.type}/${file}`).not.toMatch(
+            /\/model\.ts$|\/rows\.ts$|\/print\.ts$|fields\/(format|printValue)/,
+          );
+        }
+        // What a definition may load later: its component, its needs and its print.
         const later = [...text.matchAll(/\bimport\('([^']+)'\)/g)].map(([, spec]) => spec);
-        expect(['./Component.tsx', './query.ts'], file).toEqual(expect.arrayContaining(later));
+        expect(['./Component.tsx', './query.ts', './print.ts'], file).toEqual(
+          expect.arrayContaining(later),
+        );
       }
     }
   });

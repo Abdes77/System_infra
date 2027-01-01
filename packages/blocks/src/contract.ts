@@ -202,6 +202,12 @@ export interface BlockDefinition<S> {
   slots?: 'children' | readonly string[];
   /** The block in a printed page (PDF); a block without it is left out of print. */
   print?(props: BlockProps<S>, ctx: PrintContext): PrintNode;
+  /**
+   * `print` in a module of its own, for a block whose print takes code that a definition, which is
+   * part of the first load, may not bring: `lazyPrint: () => import('./print.ts')`. Loaded when a page
+   * with the block is printed. A block has `print` or this, not both.
+   */
+  lazyPrint?(): Promise<{ print: BlockPrint<S> }>;
   /** False: this person has nothing to see here. The block is absent and its chunk is not loaded. */
   shown?(
     settings: S,
@@ -210,6 +216,9 @@ export interface BlockDefinition<S> {
   /** Lazy: the chunk is loaded only when the block is rendered. */
   component: () => Promise<{ default: ComponentType<BlockProps<S>> }>;
 }
+
+/** A block in a printed page. */
+export type BlockPrint<S> = NonNullable<BlockDefinition<S>['print']>;
 
 /** Any block definition, whatever its settings type. */
 // biome-ignore lint/suspicious/noExplicitAny: a registry holds definitions of every settings type
@@ -287,10 +296,13 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
       throw new BlockDefinitionError(type, `${fn} must be a function`);
     }
   }
-  for (const fn of ['data', 'lazyData', 'ahead', 'print', 'shown'] as const) {
+  for (const fn of ['data', 'lazyData', 'ahead', 'print', 'lazyPrint', 'shown'] as const) {
     if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
       throw new BlockDefinitionError(type, `${fn} must be a function when present`);
     }
+  }
+  if (raw.print !== undefined && raw.lazyPrint !== undefined) {
+    throw new BlockDefinitionError(type, 'has both print and lazyPrint');
   }
   if (raw.events !== undefined) {
     if (!Array.isArray(raw.events)) throw new BlockDefinitionError(type, 'events must be a list');

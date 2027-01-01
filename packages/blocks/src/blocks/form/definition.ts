@@ -2,7 +2,7 @@
 // changed fields with `expectedVersion`; a stale save shows a conflict message and overwrites
 // nothing.
 import { defineBlock } from '../../contract.ts';
-import { recordNeeds } from './model.ts';
+import { recordNeeds } from './needs.ts';
 import { type FormSettings, formSettings } from './settings.ts';
 
 export const formBlock = defineBlock<FormSettings>({

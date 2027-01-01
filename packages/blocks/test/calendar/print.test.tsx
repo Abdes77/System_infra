@@ -13,7 +13,8 @@ import {
   type RecordsQuery,
   registerStandardBlocks,
 } from '../../src';
-import { calendarBlock, calendarPrint } from '../../src/blocks/calendar/definition.ts';
+import { calendarBlock } from '../../src/blocks/calendar/definition.ts';
+import { calendarPrint } from '../../src/blocks/calendar/print.ts';
 import { calendarNeeds } from '../../src/blocks/calendar/query.ts';
 import { calendarSettings } from '../../src/blocks/calendar/settings.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
@@ -84,7 +85,7 @@ describe('calendar print', () => {
   it('is a printing block that prints through the registry', () => {
     const registry = createRegistry();
     registerStandardBlocks(registry);
-    expect(registry.get('calendar')?.print).toBeDefined();
+    expect(registry.get('calendar')?.lazyPrint).toBeDefined();
   });
 
   it('prints a table of the entries list() gives, in start order, with the label first', () => {
@@ -154,9 +155,9 @@ describe('calendar print', () => {
     });
   });
 
-  it('prints in the browser zone through the block definition', () => {
+  it('prints in the browser zone through the block definition', async () => {
     setZone('Europe/Berlin');
-    const node = calendarBlock.print?.(
+    const node = (await calendarBlock.lazyPrint?.())?.print(
       { id: 'c1', settings: parse({ sources: [meetingSource] }), emit: () => undefined },
       context({ [MEETING]: [late] }),
     );
