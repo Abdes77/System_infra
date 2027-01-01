@@ -208,6 +208,7 @@ describe('the platform functions, as erp_client', () => {
       'plan_prices_in_use',
       'plan_price_get',
       'plan_price_by_stripe',
+      'offer_price',
       'billing_price_differs',
     ]);
     const swapless = Object.entries(platformInputs)
@@ -293,7 +294,12 @@ describe('the platform functions, as erp_client', () => {
   // writes, and only `alerts`.
   it('platform functions of price lines: answer lines without their maker and no id of either tenant; the alert writes only alerts', async () => {
     const [draft, line, maker] = [newId(), newId(), newId()];
-    for (const name of ['plan_price_get', 'plan_price_by_stripe', 'billing_price_differs']) {
+    for (const name of [
+      'plan_price_get',
+      'plan_price_by_stripe',
+      'offer_price',
+      'billing_price_differs',
+    ]) {
       const args = platformInputs[name]?.args ?? [];
       const answer = await callAsClient(
         name,
@@ -338,7 +344,17 @@ describe('the platform functions, as erp_client', () => {
       const byStripe = await c.query('select * from platform_api.plan_price_by_stripe($1::text)', [
         `price_${line}`,
       ]);
-      for (const rows of [got, byStripe]) {
+      // The same line by a version of an offer that names it (migration 4240).
+      const offerId = newId();
+      await c.query(
+        `insert into platform.trial_offers
+           (id, scope, code, plan_key, days, card_required, price_id, created_by)
+         values ($1::uuid, 'campaign', $2, $3, 14, true, $4::uuid, $5::uuid)`,
+        [offerId, `k1price-${offerId.slice(-12)}`, SIGNUP_PLAN, line, maker],
+      );
+      const byOffer = await c.query('select * from platform_api.offer_price($1::uuid)', [offerId]);
+      expect(written(was, await writesOf(c))).toEqual(['platform.trial_offers insert']);
+      for (const rows of [got, byStripe, byOffer]) {
         expect(rows).toHaveLength(1);
         expect(
           Object.keys(rows[0] ?? {})
@@ -346,14 +362,16 @@ describe('the platform functions, as erp_client', () => {
             .join(' '),
         ).toBe(columns);
       }
-      expect(written(was, await writesOf(c)), 'the reads write nothing').toEqual([]);
       await c.query(`select platform_api.billing_price_differs($1::uuid, 'differs')`, [line]);
-      expect(written(was, await writesOf(c))).toEqual(['platform.alerts insert']);
+      expect(written(was, await writesOf(c))).toEqual([
+        'platform.alerts insert',
+        'platform.trial_offers insert',
+      ]);
       const alerts = await c.query('select * from platform.alerts where key = $1', [
         `billing_price_differs:${line}`,
       ]);
       expect(alerts).toHaveLength(1);
-      for (const rows of [inUse, got, byStripe, alerts]) {
+      for (const rows of [inUse, got, byStripe, byOffer, alerts]) {
         expect(JSON.stringify(rows)).not.toContain(maker);
         expect(leaksOf(rows, w.a, [])).toEqual([]);
         expect(leaksOf(rows, w.b, [])).toEqual([]);

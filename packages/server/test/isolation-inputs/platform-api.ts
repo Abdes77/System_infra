@@ -44,6 +44,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
   plan_price_get:
     'one price line (migration 4220): takes the id of a line, which names no company and no person',
   plan_price_by_stripe: 'the same line by the id of its Stripe price (migration 4220)',
+  offer_price:
+    'the price line a version of an offer names (migration 4240): takes the id of a version, which names no company, and answers a line as plan_price_get does',
   billing_price_differs:
     'the alert that a price at Stripe is not what its line says (migration 4220): takes the id of a line and one of three reasons, writes the plan key and the reason, answers nothing',
 };
@@ -287,6 +289,7 @@ export const functions: PlatformInputs = {
   },
   plan_price_get: { args: [{ type: 'uuid', value: () => newId() }] },
   plan_price_by_stripe: { args: [{ type: 'text', value: () => 'price_k1_none' }] },
+  offer_price: { args: [{ type: 'uuid', value: () => newId() }] },
   billing_price_differs: {
     args: [
       { type: 'uuid', value: () => newId() },
@@ -299,6 +302,15 @@ export const functions: PlatformInputs = {
   signup_set_price: {
     args: [
       { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  // The price of an offer on a signup (migration 4240): with an id that is no version the answer is false
+  // and nothing changes, whatever the signup; the client app passes the signup it just created.
+  signup_set_offer_price: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
       { type: 'uuid', value: () => newId() },
     ],
   },

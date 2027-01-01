@@ -686,8 +686,19 @@ export interface PlatformApi {
    */
   signup_set_price(signupId: string, priceId: string): Promise<boolean>;
   /**
-   * The price of the signup the company came from, in use or not, while the company never had a
-   * subscription; only of its present plan and of this mode. Else null.
+   * The price a version of an offer names, in use or not (migration 4240); null: it names none, is a draft,
+   * or there is no such version.
+   */
+  offer_price(offerId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores the price an active version of an offer names on a `started` signup that has none. True: the
+   * signup has this price, now or since before. False: nothing was written.
+   */
+  signup_set_offer_price(signupId: string, offerId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price a company holds that never had a subscription: that of the offer it went on with, else that
+   * of the signup it came from, in use or not, unless it came with an offer the company has left. Only of
+   * its present plan and of this mode. Else null.
    */
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
   /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */

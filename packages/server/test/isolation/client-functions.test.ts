@@ -176,6 +176,10 @@ const SURFACE: Record<string, Surface> = {
   plan_price_get: at('CF-7'),
   plan_price_by_stripe: at('CF-7'),
   signup_set_price: at('CF-7', 'recommended'),
+  // CF-7 too: the price of an offer, of step TOF3S04 (migration 4240; pg_temp last): the line a version
+  // names, by its id, and that line stored on a started signup, which the row recommends narrowing.
+  offer_price: at('CF-7'),
+  signup_set_offer_price: at('CF-7', 'recommended'),
   tenant_held_price: at('CF-7'),
   tenant_price_note: at('CF-7', 'recommended'),
   billing_price_differs: at('CF-7'),

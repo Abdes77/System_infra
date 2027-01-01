@@ -734,6 +734,17 @@ function apiOver(send: Send, alone: Alone): PlatformApi {
       ]);
       return (r as Row).stored as boolean;
     },
+    async offer_price(offerId) {
+      const r = await first('select * from platform_api.offer_price($1::uuid)', [offerId]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_set_offer_price(signupId, offerId, priceId) {
+      const r = await first(
+        'select platform_api.signup_set_offer_price($1::uuid, $2::uuid, $3::uuid) as stored',
+        [signupId, offerId, priceId],
+      );
+      return (r as Row).stored as boolean;
+    },
     async tenant_held_price(tenantId, livemode) {
       const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
         tenantId,

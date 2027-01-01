@@ -8,6 +8,8 @@ import { defaultMigrationsDir, migrate } from '../../src/migrate.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
 
 const FILE = '4220_plan_prices.sql';
+/** Names the lines of `FILE`, so it cannot run before it (TOF3S04). */
+const USES_IT = '4240_offer_price.sql';
 const databases = scratchDatabases('erp_planprices_');
 const without = mkdtempSync(join(tmpdir(), 'erp-planprices-'));
 afterAll(() => rmSync(without, { recursive: true, force: true }));
@@ -46,7 +48,7 @@ it(
     symlinkSync(join(defaultMigrationsDir, 'tenant'), join(without, 'tenant'));
     mkdirSync(join(without, 'platform'));
     for (const f of readdirSync(join(defaultMigrationsDir, 'platform'))) {
-      if (f.endsWith('.sql') && f !== FILE) {
+      if (f.endsWith('.sql') && f !== FILE && f !== USES_IT) {
         copyFileSync(join(defaultMigrationsDir, 'platform', f), join(without, 'platform', f));
       }
     }
@@ -65,7 +67,7 @@ it(
        values (gen_random_uuid(), 'a@example.test', 'A', 'before-4220', 'before', 1)`,
     );
     const { applied } = await existing.migrate();
-    expect(applied.map((f) => f.name)).toEqual([FILE]);
+    expect(applied.map((f) => f.name)).toEqual([FILE, USES_IT]);
     expect(existing.psql(`select price_id is null from platform.signups`)).toBe('t');
     const picture = existing.psql(PICTURE);
     expect(picture).toContain('plan_prices_in_use_key');
