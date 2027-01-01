@@ -4,7 +4,7 @@
 // bulk write could reach the wrong tenant or store an unchecked operation is attacked here, through
 // the real paths: the staff API (`adminTestApp`, and `staffApp` with a real `signInStaff`),
 // `runRolloutTick` restricted by `rolloutIds`, and the change set functions. No seam replaces the
-// store, the tick or `applyUpgrade`.
+// store, the tick or `applyUpgrade`, but for the failed target of one case.
 //
 // Three tenants of this file, A, B and C, each with a published configuration, members, records (a
 // `json` record and a `table` record) and a name, subdomain and record text that carry the tenant's
@@ -508,6 +508,13 @@ const render = (text: string, params: Record<string, unknown>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, k: string) => String(params[k]));
 
 beforeAll(async () => {
+  // The person the rollouts run for: without a row nothing is upgraded in their name.
+  await platform(
+    `insert into staff."user" (id, name, email, email_verified, two_factor_enabled, role_key,
+                               created_at, updated_at)
+     values ($1::uuid, 'K1 rollouts', $2, true, false, 'owner', now(), now())`,
+    [OWNER, `k1-${OWNER}@example.test`],
+  );
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     X = (await createTemplate(conn, staff, { key: `t11e_k1x_${SUFFIX}`, name: 'K1 X' })).id;
     await saveTemplateDraft(conn, staff, X, [
@@ -750,6 +757,35 @@ describe('rollouts and change sets', () => {
     expect(await pinsOf(a.id)).toEqual([[X, 1]]);
     expect(await pinsOf(c.id)).toEqual([[X, 1]]);
   }, 60_000);
+
+  it('rollouts: a failed target keeps nothing of what its tenant wrote', async () => {
+    const id = await create(X, [a.id]);
+    await plan(id);
+    await call('rollouts.start', { rolloutId: id });
+    // The one seam of this file: an error nobody foresaw, whose words quote the tenant.
+    const summary = await runRolloutTick({
+      budgetMs: 60_000,
+      clock: () => 0,
+      cursorPrefix: PREFIX,
+      rolloutIds: [id],
+      deps: {
+        ...DEPS,
+        apply: async (ids) =>
+          ids.map((tenantId) => ({
+            tenantId,
+            ok: false as const,
+            code: 'ERROR',
+            message: `invalid input "${a.marker}" of ${a.name} (${a.subdomain})`,
+          })),
+      },
+    });
+    expect(summary.rollouts[id]).toMatchObject({ applied: 0, failed: 1 });
+    const [target] = await targetRows(id);
+    expect(target).toMatchObject({ state: 'failed', error_code: 'ERROR', error_message: null });
+    expectNoTenantText(target, [a, b, c], "A's failed target");
+    await call('rollouts.cancel', { rolloutId: id }).catch(() => {});
+    expect(await pinsOf(a.id)).toEqual([[X, 1]]);
+  });
 
   it('rollouts: rollback refuses when a later version exists', async () => {
     const id = await create(X, [a.id]);

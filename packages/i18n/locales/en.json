@@ -2990,6 +2990,7 @@
         "reserved_subdomain": "This subdomain is reserved.",
         "subdomain_taken": "This subdomain is already taken.",
         "invalid_email": "Enter a valid email address.",
+        "plan_retired": "This plan is retired: choose another one.",
         "unknown_plan": "This plan does not exist."
       }
     },
@@ -3347,6 +3348,7 @@
       },
       "issue": {
         "stale": "Someone else changed the plan while you had this open, so nothing was changed. The page shows the plan as it is now.",
+        "plan_retired": "Nothing was saved: this plan is retired, so no other workspace can be put on it. Choose another plan.",
         "unknown_plan": "Nothing was saved: this plan no longer exists.",
         "unchecked": "It could not be checked whether this was saved. Load the page again before you repeat it.",
         "unknown_feature": "Nothing was saved: this feature no longer exists.",
@@ -3457,6 +3459,8 @@
         "unread": "The customer could not be read just now, so nothing was sent. Try again.",
         "unchecked": "It could not be checked whether this was saved. Close this and look at the rules in force.",
         "unknown_policy": "This billing policy no longer exists.",
+        "before_end": "Nothing was saved: the trial runs longer than that already. Extending never ends a trial earlier.",
+        "too_far": "Nothing was saved: a trial can be extended to at most 365 days from now.",
         "not_future": "Choose a time in the future.",
         "invalid_date": "This is not a date and time.",
         "no_trial": "Nothing was saved: this customer has no trial without a card to extend.",
@@ -4848,6 +4852,7 @@
         "stopped": "{{wave}}: the check stopped the waves: {{found}}. Go on, or cancel.",
         "paused": "Paused by staff.",
         "pausedWhy": "Paused by staff: {{reason}}",
+        "starterGone": "Stopped: the person who started it is no longer staff, or may not run upgrades any more. Whoever goes on takes it over.",
         "done": "Every wave is done. Customers who have the version: {{applied}}, failed: {{failed}}.",
         "cancelled": "Cancelled.",
         "cancelledAt": "Cancelled at {{time}}.",

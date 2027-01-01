@@ -343,9 +343,13 @@ const tenants = {
       }),
     ),
   get: adminProcedure('tenants.read').input(tenantId).output(tenantDetailSchema),
-  /** The plans a new tenant can be given. */
+  /** Every plan by its name; a new tenant can be given those that are not `retired`. */
   plans: adminProcedure('tenants.read').output(
-    z.object({ plans: z.array(z.object({ key: z.string(), name: z.string() })) }),
+    z.object({
+      plans: z.array(
+        z.object({ key: z.string(), name: z.string(), retired: z.literal(true).optional() }),
+      ),
+    }),
   ),
   create: adminProcedure('tenants.write')
     .input(
@@ -781,6 +785,7 @@ export type Overrides = z.infer<typeof overridesSchema>;
 /** The setters answer with what `get` answers after the change (`Overrides`). */
 const overrides = {
   get: adminProcedure('tenants.read').input(tenantId).output(overridesSchema),
+  /** A retired plan is refused (`plan_retired`), but for a workspace that is on it already. */
   setPlan: adminProcedure('plans.write')
     .input(z.object({ tenantId: z.string(), planKey: z.string() }))
     .output(opaque),
@@ -1704,7 +1709,10 @@ const trials = {
       .input(z.object({ id: z.string() }))
       .output(trialOfferSchema),
   },
-  /** Sets the end of a card-less trial that is running or just ended; `reason` is required. */
+  /**
+   * Sets the end of a card-less trial that is running or just ended; `reason` is required. `until` is no
+   * earlier than the present end (`before_end`) and at most 365 days from now (`too_far`).
+   */
   extend: adminProcedure('billing.override')
     .input(z.object({ tenantId: z.string(), until: z.string(), reason: z.string() }))
     .output(overridesSchema),

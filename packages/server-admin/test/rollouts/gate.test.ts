@@ -28,6 +28,7 @@ import {
   type GateRollout,
   gateOf,
 } from '../../src/fleet/rollouts/index.ts';
+import { addRolloutStaff } from './staff.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -58,6 +59,7 @@ let scratch: ScratchQueue;
 const queueOf = async (): Promise<Queue> => scratch.queue;
 
 beforeAll(async () => {
+  await addRolloutStaff(staff.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     const made = await createTemplate(conn, staff, { key: `t11e_gate_${SUFFIX}`, name: 'Gate' });
     templateId = made.id;
