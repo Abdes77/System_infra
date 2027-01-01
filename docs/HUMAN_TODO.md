@@ -2286,3 +2286,13 @@ TUI10-2 (no new item) **The hosted app needs the file store and the PDF renderer
 say "not available": `FILES_S3_BUCKET` is asked for in items 5.T03-1 and 9.T03-1, `PDF_RENDERER_URL` in item 2.9.
 Set up what those items say; there is nothing more to do for this track.
    - Confirm: items 2.9, 5.T03-1 and 9.T03-1 are done.
+
+## Inbox evaluation (track TEVL2)
+
+- [ ] TEVL2-1 (after the AI key, item 5.5; before the inbox's AI is switched on for customers) **Run the live evaluation of the inbox**: `pnpm ai:eval:inbox --live --write-baseline`, then the same with `--task inbox.leads`.
+  - Before it, set `ANTHROPIC_API_KEY` and `AI_MODEL` (the values of item 5.5) where the command runs; the client project's settings are not enough. It makes paid model calls. A line `skipped: --live needs ...` means that nothing was run, although the command ends without an error.
+  - Read `<date>-<task>.run.md` of both; commit the reports and baselines under `docs/ai-eval/`.
+  - Confirm: `<date>-<task>.json` of both says `"live": true` and both `.run.md` say `PASSED`.
+  - `INCOMPLETE` (exit 3): run again.
+  - `FAILED` (exit 1) with any other scenario or reason than the known weakness below: do not switch the inbox's AI on for customers; no baseline is saved. Give the `.run.md` to Claude, who repairs the cause; then run again.
+  - Known weakness of the set, not proof of a bad bot: `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected`, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/archive/TEVL2/reports/TEVL2S07b.md`, point 4). If only these fail, no baseline is saved: give the report to Claude, who decides whether the scenarios or the prompt change.
