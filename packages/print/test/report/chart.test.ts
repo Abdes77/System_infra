@@ -175,6 +175,24 @@ describe('report.chart print', () => {
     ]);
   });
 
+  it('a pie by series names the one it draws; the sheet has them all', () => {
+    const groups: PrintTotalsGroup[] = [
+      { key: OPEN, key2: 'u1', values: [2] },
+      { key: OPEN, key2: 'u2', values: [1] },
+      { key: WON, key2: 'u1', values: [4] },
+    ];
+    const c = ctxOf(groups, { people: { u1: 'Ann Smith', u2: 'Bo Li' } });
+    const asked = parse({ seriesBy: { field: D.owner }, kind: 'pie' });
+    const { doc, svg } = printed(asked, c);
+    expect(doc.children).toEqual([svg, { kind: 'text', text: 'Owner: Ann Smith', style: 'muted' }]);
+    expect(sheetOf(asked, c).columns.map((x) => x.title)).toEqual(['Stage', 'Ann Smith', 'Bo Li']);
+    // Nothing is left out of any other chart, nor of a pie without series.
+    for (const more of [{ seriesBy: { field: D.owner }, kind: 'bar' }, { kind: 'pie' }]) {
+      const { children } = printed(parse(more), c).doc;
+      expect(children.map((n) => n.kind)).toEqual(['svg']);
+    }
+  });
+
   it('mirrors the drawing for a RTL context', () => {
     const ltr = ctxOf(stages);
     const rtl = ctxOf(stages);

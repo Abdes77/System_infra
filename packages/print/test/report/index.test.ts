@@ -224,6 +224,7 @@ describe('the paper texts of the report definitions', () => {
       'reports:firstRows',
       'reports:chart.alt',
       'reports:chart.altSeries',
+      'reports:chart.pieSeries',
       'reports:compare.earlier',
       'reports:compare.change',
       'reports:compare.changePercent',

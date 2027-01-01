@@ -2,15 +2,16 @@
 // lives for one role. The environment of the role wins (`TENANT_DATABASE_URL`,
 // `TENANT_DATABASE_URL_<ID>` and the role-prefixed forms of `loadDbEnv`); otherwise the role's own
 // sealed credential, read through `platform_api.database_endpoint` (which answers the row of the
-// calling login role only) and opened with DATABASE_SECRET_KEYS. The role `dispatch` reaches no
+// calling login role only) and opened with the key ring of the role: DATABASE_SECRET_KEYS, for
+// `dispatch` DATABASE_DISPATCH_SECRET_KEYS and never the other (TS6BS14d). `dispatch` reaches no
 // platform database (tenancy.md §1.8): a process that runs the queue reads that credential with its
 // own role (`currentDbRole()`) through `platform_api.dispatch_endpoint` (TS6CS07), which answers the
 // `dispatch` row only and nothing for a restored copy.
 //
 // Two caches, keyed by the platform URL and the role (and the database id): the list of
 // `databases_list` for 60 seconds, an opened credential for 5 minutes. An opened credential is also
-// keyed by the key ring that opened it (TS6AS09): a lookup under another DATABASE_SECRET_KEYS, or
-// none, opens the sealed value itself and so fails when its key is not in that ring.
+// keyed by the key ring that opened it (TS6AS09): a lookup under another ring, or none, opens the
+// sealed value itself and so fails when its key is not in that ring.
 //
 // What a database never changes, its kind and its region, is remembered without an expiry once a
 // list named it: the region guard of tenant-db.ts asks `databaseRegion` (TS7BS12).
@@ -25,7 +26,7 @@ import { commandEnv, DbEnvError, type Env, loadDbEnv, platformUrlOf, tenantUrlOf
 import { NoAnswerError } from './no-answer.ts';
 import { platformApi } from './platform-api.ts';
 import { CONTROL_PLANE_REGION, isRegionalDeployment } from './regions.ts';
-import { credentialAad, loadSecretKeys, openSecret } from './seal.ts';
+import { credentialAad, loadRoleKeys, openSecret, ringVariable } from './seal.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 /** How long the list of `databases_list` is kept, in milliseconds. */
@@ -61,8 +62,8 @@ export interface TenantDatabaseIdsOptions extends Omit<ListDatabasesOptions, 'ma
   region?: string;
   /**
    * Told the id of a database whose sealed credential does not open (`SealError`), which is then
-   * left out; without it the call rejects. For `localDatabaseIds` alone. Without any key in
-   * DATABASE_SECRET_KEYS it is not asked and the call rejects: nothing can open then, which is the
+   * left out; without it the call rejects. For `localDatabaseIds` alone. Without any key in the
+   * ring of the role it is not asked and the call rejects: nothing can open then, which is the
    * environment's fault and not one database's.
    */
   onUnopened?: (databaseId: string) => void;
@@ -264,9 +265,9 @@ export function isUndefinedFunction(error: unknown): boolean {
 /**
  * The region of the row of `databaseId`, which no list names: that of a retired database, then
  * remembered as any other; undefined without a row, or while the platform function does not exist
- * yet.
+ * yet. For the control plane's deployment only: a regional one takes no database from it.
  */
-async function unlistedRegion(
+export async function unlistedRegion(
   databaseId: string,
   role: DbRole,
   env?: Env,
@@ -319,21 +320,27 @@ export async function databaseRegion(databaseId: string, role: DbRole, env?: Env
 const credentialKey = (platformUrl: string, databaseId: string, role: DbRole): string =>
   `${platformUrl}\0${databaseId}\0${role}`;
 
-/** The last key ring text seen and its digest, so a lookup hashes only when the text changed. */
-let lastRing: { text: string; digest: string } | undefined;
+/** The last text of each ring and its digest, so a lookup hashes only when the text changed. */
+const lastRings = new Map<string, { text: string; digest: string }>();
 
 /**
- * A digest of the DATABASE_SECRET_KEYS text a lookup reads (`env`, else the process environment),
+ * A digest of the key ring text a lookup of `role` reads (`env`, else the process environment),
  * part of the key of an opened credential: a credential opened under one key ring is never
- * answered from the cache to a lookup under another ring or none (TS6AS09). Only the digest is
- * part of the key, never the key text.
+ * answered from the cache to a lookup under another ring or none (TS6AS09). For `dispatch` both
+ * texts count, because a key that stands in the other ring too makes its own worthless. Only the
+ * digest is part of the key, never the key text.
  */
-function ringDigest(env?: Env): string {
-  const text = (env ?? process.env).DATABASE_SECRET_KEYS ?? '';
-  if (lastRing?.text !== text) {
-    lastRing = { text, digest: createHash('sha256').update(text).digest('base64url') };
+function ringDigest(role: DbRole, env?: Env): string {
+  const vars = env ?? process.env;
+  const variable = ringVariable(role);
+  let text = vars[variable] ?? '';
+  if (role === 'dispatch') text += `\0${vars[ringVariable('client')] ?? ''}`;
+  let last = lastRings.get(variable);
+  if (last?.text !== text) {
+    last = { text, digest: createHash('sha256').update(text).digest('base64url') };
+    lastRings.set(variable, last);
   }
-  return lastRing.digest;
+  return last.digest;
 }
 
 /**
@@ -341,7 +348,7 @@ function ringDigest(env?: Env): string {
  * and the ring.
  */
 const openedKey = (databaseId: string, role: DbRole, env?: Env): string =>
-  `${credentialKey(platformOf(readerOf(role), env), databaseId, role)}\0${ringDigest(env)}`;
+  `${credentialKey(platformOf(readerOf(role), env), databaseId, role)}\0${ringDigest(role, env)}`;
 
 /**
  * The opened credential of `role` for `databaseId`, or null when the role has none there. Only
@@ -359,9 +366,9 @@ function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<stri
     CREDENTIAL_TTL_MS,
     () =>
       scrubbing(platformUrl, async () => {
-        // The key ring first (TS6AS11): a malformed DATABASE_SECRET_KEYS is the one error of the
-        // lookup, naming the variable and the entry, before any platform call.
-        const keys = loadSecretKeys(env ?? process.env);
+        // The key ring first (TS6AS11): a malformed one is the one error of the lookup, naming the
+        // variable and the entry, before any platform call.
+        const keys = loadRoleKeys(role, env ?? process.env);
         const api = platformApi(reader, env);
         const sealed = await (role === 'dispatch'
           ? api.dispatch_endpoint(databaseId)
@@ -456,7 +463,7 @@ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Pr
     } catch (error) {
       const { onUnopened } = opts;
       if (!onUnopened || !(error instanceof SealError)) throw error;
-      if (loadSecretKeys(opts.env ?? process.env).length === 0) throw error;
+      if (loadRoleKeys(role, opts.env ?? process.env).length === 0) throw error;
       onUnopened(id);
     }
   }
@@ -466,34 +473,75 @@ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Pr
   return [...ids].sort();
 }
 
+/** Why no `dispatch` credential at all opens in this process. */
+export type RingProblem = 'NO_KEY_RING' | 'BAD_KEY_RING';
+
+function dispatchRingProblem(env?: Env): RingProblem | null {
+  try {
+    return loadRoleKeys('dispatch', env ?? process.env).length === 0 ? 'NO_KEY_RING' : null;
+  } catch (error) {
+    if (error instanceof DbEnvError) return 'BAD_KEY_RING';
+    throw error;
+  }
+}
+
+/** One line for the databases whose stored `dispatch` credential this process has no ring for. */
+export function warnLockedCredentials(ids: readonly string[], code: RingProblem): void {
+  const variable = ringVariable('dispatch');
+  const fault =
+    code === 'NO_KEY_RING' ? 'is not set' : 'is malformed or shares a key with the other ring';
+  const message = `${variable} ${fault}: this process runs no background work on these databases`;
+  console.warn(
+    `db.credential_unusable ${JSON.stringify({ ids, role: 'dispatch', code, message })}`,
+  );
+}
+
 /**
  * Whether the registry holds a `dispatch` credential of `databaseId` that opens (it is then cached,
- * as for `databaseUrl`), for `queueDatabases` of queue.ts. A missing one, one that does not open and
- * a malformed key ring answer false: one line `db.credential_unusable` with the id, the role and a
- * code when that is new, and no further read for `UNUSABLE_TTL_MS`. An error of the platform
- * rejects and is not remembered: it says nothing about the credential.
+ * as for `databaseUrl`), for `queueDatabases` of queue.ts. A missing one, and one that does not
+ * open, answer false: one line `db.credential_unusable` with the id, the role and a code when that
+ * is new, and no further read for `UNUSABLE_TTL_MS`. So does one that is stored while this process
+ * has no usable key ring for it; that is told to `onLocked`, once as well, so that the caller can
+ * name all such databases in one line (`warnLockedCredentials`). An error of the platform rejects
+ * and is not remembered: it says nothing about the credential.
  */
-export async function dispatchCredentialOpens(databaseId: string, env?: Env): Promise<boolean> {
+export async function dispatchCredentialOpens(
+  databaseId: string,
+  env?: Env,
+  onLocked: (databaseId: string, code: RingProblem) => void = (id, code) =>
+    warnLockedCredentials([id], code),
+): Promise<boolean> {
   // Outside the try: a platform URL that is not set is no fault of this credential.
   const key = openedKey(databaseId, 'dispatch', env);
   const now = clock();
   if ((unusable.get(key)?.until ?? 0) > now) return false;
-  let code: string;
-  try {
-    if ((await credentialOf(databaseId, 'dispatch', env)) !== null) {
-      unusable.delete(key);
-      return true;
+  const locked = dispatchRingProblem(env);
+  let code = 'NO_CREDENTIAL';
+  if (locked !== null) {
+    // Read all the same: a database without a stored credential does not lack the ring.
+    const reader = readerOf('dispatch');
+    const sealed = await scrubbing(platformOf(reader, env), () =>
+      platformApi(reader, env).dispatch_endpoint(databaseId),
+    );
+    if (sealed !== null) code = locked;
+  } else {
+    try {
+      if ((await credentialOf(databaseId, 'dispatch', env)) !== null) {
+        unusable.delete(key);
+        return true;
+      }
+    } catch (error) {
+      if (!(error instanceof SealError)) throw error;
+      code = error.code;
     }
-    code = 'NO_CREDENTIAL';
-  } catch (error) {
-    if (error instanceof SealError) code = error.code;
-    else if (error instanceof DbEnvError) code = 'BAD_KEY_RING';
-    else throw error;
   }
   if (unusable.get(key)?.code !== code) {
-    console.warn(
-      `db.credential_unusable ${JSON.stringify({ id: databaseId, role: 'dispatch', code })}`,
-    );
+    if (code === locked) onLocked(databaseId, locked);
+    else {
+      console.warn(
+        `db.credential_unusable ${JSON.stringify({ id: databaseId, role: 'dispatch', code })}`,
+      );
+    }
   }
   unusable.set(key, { code, until: now + UNUSABLE_TTL_MS });
   return false;

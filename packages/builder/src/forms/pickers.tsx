@@ -5,7 +5,14 @@ import { PANEL_PLACES, type RecordPanel, recordPanels } from '@erp/blocks';
 import { text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPE_KEYS, type FieldTypeKey, SYSTEM_FIELDS } from '@erp/records/model';
 import { useId } from 'react';
-import { type PickerField, useLookups, usePlaceScope, useTypeScope } from './context.tsx';
+import {
+  type PickerField,
+  type PickerRecordType,
+  TypeScopeProvider,
+  useLookups,
+  usePlaceScope,
+  useTypeScope,
+} from './context.tsx';
 import { ListEditor } from './ListEditor.tsx';
 import { ErrorList, selectClass } from './parts.tsx';
 
@@ -265,6 +272,56 @@ export function FieldListPicker({
           onChange={(v) => onItem(v ?? '')}
           label={label}
         />
+      )}
+    />
+  );
+}
+
+/** The record type reached from `typeId` through the references `via`; undefined when one is none. */
+export function reachedType(
+  recordTypes: readonly PickerRecordType[],
+  typeId: string | undefined,
+  via: readonly string[],
+): string | undefined {
+  return via.reduce<string | undefined>((at, ref) => {
+    const field = recordTypes.find((r) => r.id === at)?.fields.find((f) => f.id === ref);
+    return field?.type === 'reference' ? field.targetTypeId : undefined;
+  }, typeId);
+}
+
+export interface ViaPickerProps {
+  value: readonly string[];
+  onChange(value: string[]): void;
+  label?: string;
+  errors?: readonly string[];
+  max?: number;
+}
+
+/** A path through references: each step offers the reference fields of the type reached so far. */
+export function ViaPicker({ value, onChange, label, errors = [], max }: ViaPickerProps) {
+  const { recordTypes } = useLookups();
+  const scope = useTypeScope();
+  const end = reachedType(recordTypes, scope, value);
+  const next = recordTypes
+    .find((r) => r.id === end)
+    ?.fields.find((f) => f.type === 'reference' && f.targetTypeId)?.id;
+  return (
+    <ListEditor
+      label={label}
+      items={value}
+      onChange={onChange}
+      errors={errors}
+      max={next === undefined ? value.length : (max ?? Number.POSITIVE_INFINITY)}
+      makeItem={() => next}
+      renderItem={(item, i, onItem) => (
+        <TypeScopeProvider value={reachedType(recordTypes, scope, value.slice(0, i))}>
+          <FieldPicker
+            label={label}
+            types={['reference']}
+            value={item}
+            onChange={(v) => onItem(v ?? '')}
+          />
+        </TypeScopeProvider>
       )}
     />
   );

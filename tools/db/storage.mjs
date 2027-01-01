@@ -8,9 +8,11 @@
 // success, 1 with the reason on a bad command line, an unknown tenant or any other error.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
 import { recordStorageStatus, revertTenantRecords } from '../../packages/db/src/records-split.ts';
+import { refuseTypedUrls } from '../../packages/db/src/url-scrub.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATES = ['legacy', 'copying', 'split'];
@@ -22,6 +24,7 @@ const USAGE =
  * command or option, a missing or malformed tenant id.
  */
 export function parseStorageArgs(argv) {
+  refuseTypedUrls(argv, USAGE);
   const { values, positionals } = parseArgs({
     args: argv,
     options: { target: { type: 'string' }, tenant: { type: 'string' } },
@@ -101,7 +104,7 @@ export async function main(argv, io = {}, env = process.env) {
   const err = io.err ?? ((line) => console.error(line));
   try {
     const args = parseStorageArgs(argv);
-    const vars = commandEnv(args.target, env);
+    const vars = registryEnv(args.target, env);
     const lines =
       args.command === 'status'
         ? formatStatus(await recordStorageStatus(await listTenants(vars), vars))
