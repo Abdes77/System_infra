@@ -1,0 +1,55 @@
+STATUS: DONE
+
+Package tests: owed, with TWS12S07a
+
+# TWS12S06a · The look switched on, every night again, and clearing
+
+Built on the second machine, on the merge of 411b0034 (S04) with the patch of its review.
+
+## Done when
+
+The last proof, on the final code: @@PROOF@@
+
+1. **The look is on** (`packages/server/test/sites/register.test.ts`, `look-job.test.ts`): all four processes have the real look (each is asked which one it has, not only whether), the stand-in only where it is asked for outside production. A false bank page is saved, waits, and gets no private link and no yes; an honest one goes online at the yes alone. `risk-look.test.ts` is unchanged and green.
+2. **Every night** (`look-job.test.ts`, the real job): a changed list flags a live site, which is still served, and a challenger, which is not shown any more; both versions of a live, a paused and a stopped site, and then `back` and `resume` are refused; the same codes write nothing, a new one is flagged alone; a site in which nothing is found has no new row. 1,100 versions end in 55 slices, each looked at once; a slice ends after 5 seconds; killed in the middle, three runs at once, two companies with a site of one id, an earlier day after a later one; `restricted` and `shut`.
+3. **A look that throws**: two of three versions are looked at, the count stands in the row, ids alone in the log; the alert opens and ends after the next good night.
+4. **Staff** (`packages/server-admin/test/sites/clear.test.ts`): clearing with an older flag, twice, by two at once, at the same moment as a new flag (20 rounds), for another website's or company's version, without the right; the company's own yes works afterwards and nothing moved by the clearing. `look` with markup, right-to-left marks and a document near the limit of size; the row in the company's log. `endStop` with a version today's lists know, and with a look that throws. The three alerts open, name no text of the company, and end by the event job alone.
+5. **The whole way**: flagged at night, cleared, flagged again by a new bad host and by a new look-alike; the cleared finding alone writes nothing.
+6. **Time alone never counts against a website** (the extra condition of the chain): a slowed look is waited for at a save, a yes and at night, and nothing is flagged. A look that fails is asked a second time in the same call; then the save or the yes answers `VALIDATION` `look_unfinished`, nothing is saved or online, nothing is flagged, and the next try goes through. A document that alone takes longer than a slice is still looked at. The sentence for the person is `common:websites.look_unfinished`. The limit of 100 ms is unchanged.
+
+## Lists that count (for the joining)
+
+| List | Was | Is |
+| --- | --- | --- |
+| `packages/server-admin/test/fleet/alert-rules.test.ts` (units, and three rows) | 18 | 21 |
+| `packages/server-admin/test/lifecycle/alert-rules.test.ts` (units, and the comment) | 29 | 32 |
+| `FLEET_RULES` in `fleet/alert-rules.ts`, `fleet/locales/en.json` | | three behind `sites_main_domain`, before `ads_wrong_account` |
+| `gate/gate.test.ts`, `overrides/no-record-data.test.ts`, `tenant-access/logged.test.ts`, `api-contract-admin/test/sites.test.ts` | | `staff.sites.look`, `staff.sites.clear` |
+| `packages/server/src/jobs/index.ts`, `automations/exceptions.json`, `test/isolation-jobs/sites.ts` | | `sites.look` |
+| `notifications/kinds.ts`, `locales/en.json`, `sites/tell-job.ts` | | `site.cleared` on the event `site.version.cleared` |
+
+## Deviations:
+
+- **`register.ts` sets `lookTwice(lookWithin)`**, not `lookWithin` alone: the second try and the word of its own are the chain's extra condition. Both stand in `risk-look.ts`; the limit holds for each try.
+- **`risk.ts` got one export, `shownPages`**: the texts and links by page for `staff.sites.look`. The reader of sections is there, and a second one would read a document differently. `hostsOf` of `risk-look.ts` is exported as `siteHosts`.
+- **`night-look.ts` beside `look-job.ts`**: the end of a stop needs the look at one version without the job.
+- **`staff.sites.look` splits a long text into pieces of 200 characters** and leaves nothing out below 100,000 in all: staff are to read the whole version, because two findings can share a code. It reads only a version that was ever flagged.
+- **A flag of the night holds only the new codes**, not all that were found.
+- **`packages/api-contract/src/contract/sites.ts`**: a comment with the two codes a caller can get. **`packages/i18n`**: the sentence. No page of a company's websites exists that could show it.
+- **`packages/api-contract-admin/test/sites.test.ts`**: "no answer has a field for a page somebody came to" looks for the word `page`. `staff.sites.look` shows the website's own pages; it is taken out of that search and its fields are listed exactly instead.
+- **An alert about a look that failed can end and come back while a night is under way**, because the count of the new night begins at 0. That needs a website with more than 20 versions that can come online; it lasts minutes.
+
+## Skipped:
+
+None.
+
+## Used:
+
+- `siteRisk`, `riskFindings`, `lookWithin` (S05); `site_look_note`, `copySiteState` (S01); `changeSite`, `flagVersion`, `YES_HOLDS`, `readSite` (TWS1); `onSite`, `holdSite`, `EndStopError` (S02); `sites.tell` (S02); `defineAlertRule`. No new dependency, no copied file, no migration.
+
+## For the chain session:
+
+- **S10**: `look` gives `findings` with page, section and a cut, or null when today's look fails; `codes` are those of the flags. `endStop` can answer `look_failed`, `clear` `stale` and `not_flagged`.
+- **Whoever builds the company's page of websites** shows `common:websites.look_unfinished` for `VALIDATION` `look_unfinished` of `sites.saveVersion` and `sites.approve`.
+- **Deploy**: `SITES_RISK_CHECK` stays empty in production. `AUTH_SECRET` of the client app and the worker has to be the same, or each counts for itself. Without it no version is saved.
+- **Cost**: `sites.look` wakes a sleeping dedicated database once a day, because the lists change without anybody writing to it.

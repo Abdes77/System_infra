@@ -8091,7 +8091,10 @@ migration 3743; the outcome `marked_<code>` of a connection marked after a day o
 `vendor_away`, six hours without an answer; key `oauth_vendor_away:<connector>`),
 `sites_main_domain` (track TWS12, critical, tenant, every 5 minutes, `sites/alert-rules.ts`: a website has the
 main domain or its `www.` and its company is not active, lost the entitlement `staff`, or is not the only active
-one that has it; the names are not taken off by themselves; key `sites_main_domain:<tenantId>:<siteId>`) and
+one that has it; the names are not taken off by themselves; key `sites_main_domain:<tenantId>:<siteId>`),
+`sites_flagged_live` (critical: a website that is online waits for staff), `sites_flagged` (warning: one that is
+not) and `sites_look_failed` (warning: last night's look failed for `count` of its versions; all three TWS12, tenant,
+every 5 minutes, the same file, from `platform.site_states` alone, one a website) and
 `signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
 rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
 not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public
