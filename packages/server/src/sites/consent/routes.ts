@@ -197,6 +197,10 @@ export function consentRoutes(
     };
     const db = getTenantDb(site.tenantId);
     const given = await giveAnswer(db, input, deps.tries);
+    if (given.state === 'reused' && refusal && visitor === null && tokenOf(request) !== null) {
+      // Taken back before, perhaps by this very refusal, whose reply was lost: there is nothing to ask.
+      return { state: 'given', answer: refusalOf(at), token: null };
+    }
     if (given.state !== 'full' || visitor === null || !endsAdvertising) return given;
     // Another tab ended it first, so this one is a change like any other.
     return giveAnswer(db, { ...input, mayAdd: await mayChange(visitor.id) }, deps.tries);

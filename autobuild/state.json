@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d4c2156081f055acbf076215ea85d70292467de3",
-    "issued": false,
-    "issued_at": "2027-01-01T09:44:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TWS3S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T10:45:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS3S07": {
       "status": "todo",
@@ -144,5 +139,6 @@
     "TWS3S21"
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
-  "runner_started_at": "2026-12-31T22:08:35Z"
+  "runner_started_at": "2026-12-31T22:08:35Z",
+  "reason": "notes of S06 go into later briefs"
 }

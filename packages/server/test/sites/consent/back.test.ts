@@ -538,6 +538,34 @@ describe('a database that ended the change', () => {
       expect(await leftOf(at, id)).toEqual(NOTHING);
     }
   });
+
+  it('the same when the ticket of that refusal was used for other words before', async () => {
+    const at = await newSite();
+    for (const signal of [false, true]) {
+      const { id, token } = await busyVisitor(at);
+      const browser = holding(token, { signal }, at);
+      const ticket = browser.ticket('consent-back');
+      /** With the used ticket: the door asks once, and then lets it through. */
+      const sendUsed = async (fields: typeof YES) => {
+        const asked = await browser.deliver(browser.request(fields, { ticket }));
+        const said = (await asked.json()) as { repeat: boolean; ticket: string };
+        expect(said.repeat).toBe(true);
+        return browser.deliver(browser.request(fields, { ticket: said.ticket }));
+      };
+      await browser.deliver(browser.request(YES, { ticket }));
+      // This reply is never seen, so the cookie is still there.
+      expect(await told(await sendUsed(NO))).toEqual([200, { do: 'quiet' }]);
+      const proofs = await consentsAt(at);
+      expect(proofs.at(-1)).toMatchObject({ visitor_id: id, basis: signal ? 'signal' : 'no' });
+      expect(await told(browser.see(await sendUsed(NO)))).toEqual([200, { do: 'quiet' }]);
+      expect([browser.token, browser.answer]).toEqual([
+        undefined,
+        expect.stringMatching(/none\.no$/),
+      ]);
+      expect(await consentsAt(at)).toEqual(proofs);
+      expect(await leftOf(at, id)).toEqual(NOTHING);
+    }
+  });
 });
 
 describe('what this process remembers', () => {
