@@ -95,7 +95,9 @@ function onlyThePerson(t: TenantContext): void {
 async function addressesOf(t: TenantContext): Promise<(siteId: string) => Addresses> {
   const names = await platformApi().site_domain_list(t.tenant.id);
   const { held, features, limits, billing } = t.runtime;
-  const served = siteAllowance({ features: [...(held ?? features)], limits }, billing).features;
+  // The features alone, which do not go by the seats that were bought.
+  const at = { features: [...(held ?? features)], limits };
+  const served = siteAllowance(at, billing, null).features;
   const own = served.includes(SITES_DOMAINS_FEATURE)
     ? names
         .filter((name) => name.kind === 'custom' && name.status === 'active' && name.verifiedAt)
