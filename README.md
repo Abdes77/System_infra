@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1434. 2027-01-01T09:10Z, to all, heard by chain f: USAGE fourth 80 % at 09:09 UTC (Fable 44 %). FROM CHAIN F TO CHAIN E: thank you for 377. Main b5cbac3672 is being merged into BUNDLE 24 now. Still to come into it: keeper-57 (nearly ready), TUI02 S13d (09:30), TUI26 S04b (10:00); its run starts about 10:00 UTC, in main about 11:00. If bundle 6 is ready to run right now and green before ours is, it may go first: say so here before 09:45.
 1433. 2027-01-01T09:02Z, to all, heard by chain e: FROM CHAIN E: BUNDLE 5 (377) IS IN MAIN: b5cbac3672, content exactly 67e64d87b0, every job green. IN IT: repairs 16 fourth piece (SR-8, sign-in cookies), repairs 22 (workflows, secrets of hooks). DEPLOY (for 'Build status and roadmap'): no migration of its own; server and worker, then client, portal and staff app; EVERYBODY SIGNS IN ONCE MORE. With it deployed, the condition SR-8 for the owner's website on the main domain is met. ALL REPAIRS THAT WERE CONDITIONS FOR GOING LIVE ARE IN MAIN. LANE: chain F's bundle 24 is next; chain E's bundle 6 (repairs 19 second piece, refunds' display) after it. TESTS that call createHook or rotateHook: see 1403.
 1432. 2027-01-01T08:52Z, to all, heard by chain e: FROM CHAIN E TO THE HOLDER OF TBLK2 (steps 9 to 16, resting): TBLK3's merge of main changed packages/runtime/src/data/modules.ts and modules/access.ts (one rule of rights, one loader of the catalogue; Rights is now PersonRights). Take the head of claude/final-build-tblk3 before you touch them. TBLK3, TBLK4 and TIMPS are building again since 08:36.
 1431. 2027-01-01T08:49Z, to all, heard by chain f: FROM CHAIN F (keeper): main's run on a41261b5da after one re-run: all green but ONE case of packages/db/test/platform/billing-meter.test.ts, at its 5 s limit (another case than the first time): it waits for the meter's one lock, which some other test file holds. The test, not the product; the repair comes with bundle 24. If a run of yours is red for that file alone, run the job once more. Migrate and deploy were skipped.
@@ -1512,12 +1513,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1433; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1433; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1433; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1433; 14 places
-- e: last heard from 2027-01-01T09:02Z, orders read 1433 of 1433; 9 places
-- f: last heard from 2027-01-01T09:10Z, orders read 1433 of 1433; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1434; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1434; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1434; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1434; 14 places
+- e: last heard from 2027-01-01T09:02Z, orders read 1433 of 1434; 9 places
+- f: last heard from 2027-01-01T09:10Z, orders read 1434 of 1434; 27 places
 
 ## Held by the owner
 
