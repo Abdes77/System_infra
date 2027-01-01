@@ -40,3 +40,8 @@ You may try things: a scratch copy outside this checkout, a test file you delete
 ## Agreed with the chain session on 31 December 2026
 
 Answer this too, with the evidence per way: does every way a draft or a published configuration is written pass the rule for `blocks.general` (editor, import, template, rollback, the assistant's proposals, API)?
+
+## Agreed with the chain session on 1 January 2027
+
+- A person's own arrangement of a page (part 47) is drawn inside that page's `RuntimeCtx`, so it stands inside `ours` once a shipped page sets it. Today it can only reorder, hide and add own fields, and nothing follows from that. Condition, to be written where `ours` is defined: if such an arrangement can ever hold an action, `ours` must not reach it. Judge whether it holds in the code.
+- Main's `packages/runtime/src/data/modules.ts` and `packages/runtime/src/data/modules/` (the one rule `holds` for views and settings) joined the list of places after the merge of S03.

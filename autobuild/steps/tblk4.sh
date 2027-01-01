@@ -26,7 +26,7 @@ ACCESS=(packages/module-registry/src/{catalogue.ts,catalogue-settings.ts,catalog
   packages/settings-registry/src/{bound,define}.ts tools/modules/{catalogue,settings-entries}.ts tools/checks/module-catalogue.mjs
   apps/client/src/{module-call.ts,api.ts,device.ts,gate.ts,screens.tsx,page-data.ts,pages/index.ts,pages/module_settings.json}
   'apps/client/src/screens/settings.modules.$module.tsx' apps/client/src/views/settings/module-settings
-  packages/runtime/src/data/{module-settings.ts,module-settings,RuntimeDataProvider.tsx} packages/runtime/src/standard
+  packages/runtime/src/data/{module-settings.ts,module-settings,modules.ts,modules,RuntimeDataProvider.tsx} packages/runtime/src/standard
   packages/runtime/src/render/{PageView,context}.tsx packages/blocks/src/{modules.ts,blocks/settings}
   packages/server/src/{settings-module,procedures/settings.ts,general-blocks.ts,config-edit-rules.ts,shell/settings.ts,personal/settings.ts}
   packages/builder/src/{standard-pages,forms/settings-pickers.tsx})

@@ -59,3 +59,7 @@ You never run the whole verify and never wait for one. If you changed a file: th
 ## Out of scope
 
 - The builder (S08); the first real page (S09); reading `ours` before an operation (TBLK3).
+
+## Agreed with the chain session on 1 January 2027
+
+- A person's own arrangement of a page (part 47) is drawn inside that page's `RuntimeCtx`, so it stands inside `ours` once a shipped page sets it. Today it can only reorder, hide and add own fields, and nothing follows from that. Condition, to be written where `ours` is defined: if such an arrangement can ever hold an action, `ours` must not reach it. Keep that condition true here as well.
