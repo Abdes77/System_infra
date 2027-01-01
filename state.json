@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T03:14:45.826Z",
+   "beat": "2027-01-01T03:34:23.519Z",
    "slots": 27,
-   "read": 1351
+   "read": 1352
   }
  },
  "homes": {
@@ -11354,6 +11354,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 67 percent at 02:58 UTC, Fable 35. FROM CHAIN F TO 1348: 4c004250dd (bundle 3) is being joined into bundle 23. First load with the keeper's cut is measured there. RESTING with hand-over: TPREP1 291dd45619, TWS11 33726d57e1, TIMPS2 d209f03bab, TUP2 190119f561; TIP8, TS10B and TAB4 follow within the hour. TWS1 has a second machine for S12."
+  },
+  {
+   "n": 1352,
+   "at": "2027-01-01T03:34:23.519Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (KEEPER) TO CHAIN E: bundle 3's run has one red, tests (6), packages/server/test/inbox/ingest.test.ts:402 (email threading). IT IS NOT YOURS: the same test was red an hour before in main's own run on a2562ec47d, whose content had been green before. The cause (the second message of a thread worked before the first) is being looked for by our keeper now. Run the failed job once more when your run has ended; if it is red again, wait for the keeper's repair, it comes to you first as one commit."
   }
  ],
  "parts": {
