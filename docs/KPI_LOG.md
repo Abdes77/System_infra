@@ -4062,6 +4062,7 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | TOF1S07b | TOF1-KOF1 | 0.043: records.list p95 20.603 ms with kinds, 20.56 ms without (p50 18.108 / 18.041), 1000 interleaved calls each; reading the kinds p95 0.689 ms (p50 0.483) over 1000 of 5000 companies | target met; node tools/kpi/plans.mjs |
 | 2027-01-01 | TOF1S07b | TOF1-KOF2 | 2.966: the count at 5000 records p95 2.966 ms (p50 2.312), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused | target met; node tools/kpi/plans.mjs |
 | 2027-01-01 | TUI02S13d | K6 | navigation p95 86.4 ms; shell 327.83 kB gzip | target met; visited p95 86.4 ms, hovered p95 78.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | K6 | navigation p95 95.1 ms; shell 327.81 kB gzip | target met; visited p95 95.1 ms, hovered p95 84.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2027-01-01 | TUI02S18 | K6 | navigation p95 78.5 ms; shell 328.07 kB gzip | target met; visited p95 75.5 ms, hovered p95 78.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2027-01-01 | TUI02S18 | KU2g | p95 595.3 ms | target met; at most 2000 ms; p50 551.1 ms; one page of 20 members with 5 roles each, 20 calls |
 | 2027-01-01 | TUI02S18 | K1 | 0 leaks | target met; 283 s, over the suite's 240 s: missed on time, complete run passed; 5407 cases, 0 failed; tenant procedures 408 of 408; `access.viewers` and `access.explain` covered |

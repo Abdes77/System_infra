@@ -1235,6 +1235,21 @@ export interface PlatformApi {
    */
   hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**
+   * Leases such a name for `seconds` to whoever takes it off the hosting (migration 6003); false when
+   * the deletion does not wait for it any more or somebody's lease stands. A lease only ends by
+   * `hostname_release_end` or by its time. `INVALID_LEASE`.
+   */
+  hostname_release_begin(
+    name: Pick<LeavingHostname, 'tenantId' | 'kind' | 'hostname'>,
+    lease: string,
+    seconds: number,
+  ): Promise<boolean>;
+  /** Ends the name as its `deactivate` does while `lease` stands; false otherwise: nothing is deleted. */
+  hostname_release_end(
+    name: Pick<LeavingHostname, 'tenantId' | 'kind' | 'hostname'>,
+    lease: string,
+  ): Promise<boolean>;
+  /**
    * The connected names of the next `limit` workspaces after `after` (null: from the first) that have
    * any and that the region serves, closed ones included (migration 6001), by the workspaces' ids; all
    * names of each. `INVALID_LIMIT`.
@@ -2331,6 +2346,7 @@ export type PlatformErrorCode =
   | 'INVALID_BATCH'
   | 'UNKNOWN_EVENT'
   | 'INVALID_LIMIT'
+  | 'INVALID_LEASE'
   | 'RESERVED_HOSTNAME'
   | 'HOSTNAME_TAKEN'
   | 'TOO_MANY_DOMAINS'
