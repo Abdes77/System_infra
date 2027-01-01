@@ -764,13 +764,14 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   const alone: Alone = async <T>(ask: (send: Send) => Promise<T>) => {
     const as = role ?? currentDbRole();
     const mode = 'isolation level read committed';
-    return dbLimits() === null
-      ? ((await pool(as).begin(mode, (tx) =>
-          ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
-        )) as T)
-      : heldTransaction(pool(as), platformLimitMs(as), mode, (run) =>
-          ask((text, params) => run(text, params)),
-        );
+    if (dbLimits() === null) {
+      return (await pool(as).begin(mode, (tx) =>
+        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+      )) as T;
+    }
+    return heldTransaction(pool(as), platformLimitMs(as), mode, (run) =>
+      ask((text, params) => run(text, params)),
+    );
   };
   return apiOver(
     async (text, params, limitMs, strangers = false) => {
@@ -820,7 +821,7 @@ export function platformApiIn(tx: SqlRunner): PlatformApi {
 }
 
 /**
- * `alone`: what needs a transaction of its own; `joined`: statements that need one, an open one too;
+ * `alone`: what needs a transaction of its own; `joined`: statements that need one, an open one too.
  * `platformUrl`: of the database that is asked; not given for an open transaction (`tenant_runtime`).
  */
 function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => string): PlatformApi {

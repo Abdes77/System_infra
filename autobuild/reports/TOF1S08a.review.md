@@ -79,3 +79,9 @@ On `8f1966314e`. Verdict: **accepted**. Ran `pnpm test apps/admin/test/trials`; 
 - The SHOULD is repaired: codes and addresses are compared in lower case, and with what was sent first. A draft then gets the new code or plan; an offer that is published already is only taken when it is for the same. Both have a test, but for the published one.
 - NOTE: when the code is changed between the tries and the second answer is lost too, the third try looks for the first code and can make a second draft. Two lost answers in a row; nothing of anybody else is touched.
 - NOTE: when a colleague changes one's own draft between the two tries, the second try overwrites that without a word. As rare.
+
+### After the gate
+
+On `845c382446`, `onCloseAutoFocus` in `views/page-parts.tsx`, by reading only. Verdict stays **accepted**. In order: a question over a drawer that is answered, refused or cancelled; Safari without focus on a click and a click on nothing (the focus is then on the page itself or in the closed window, and the old way runs); a click into another field (it now keeps the focus); the row that opened it gone.
+
+- SHOULD, not blocking: a drawer that closes together with its question (publish, offer again, throw away) can leave the focus at the page title and not at the row. The question fades first and gives the focus to its button in the drawer; when the drawer goes, `watchFocus` (line 284) may put it on the title one turn before the drawer's own turn, and line 322 now takes the title for a place somebody chose. Before, the row got it all the same. By reading it needs a slow moment between the two turns; not seen. Repair: let line 322 pass over what `focusElsewhere` chose itself (`[data-slot="page-title"]`, for one). No test has the two fading one after the other.

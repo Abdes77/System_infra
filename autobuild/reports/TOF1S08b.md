@@ -13,7 +13,28 @@ STATUS: DONE
 
 ## Runs
 
-RUNS
+For TOF1S08a and TOF1S08b together, on `f1674db9ea` (main 19a0e5aa2d taken in) and local databases brought up to date, 1 January 2027, one after another:
+
+| Run | Result |
+|---|---|
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+| `node tools/checks/selftest.mjs` | exit 0 |
+| `pnpm test packages/server/test/{signup,offers,billing}/ packages/db/test/platform/ packages/server-admin/test/{trials,lifecycle}/` | exit 0, 139 files, 2,894 tests |
+| `pnpm test:e2e` with `offers`, `signup-trial`, `signup`, `admin/plans-offers`, `admin/plans-billing` | exit 0, 8 passed |
+| `node tools/checks/e2e-gate.mjs` | exit 0 |
+| `pnpm test tools/ packages/db/test/module-settings-tables.test.ts` | exit 0, 281 files, 6,131 tests |
+| `pnpm test apps/` | **exit 1**: 7,336 passed, 1 failed, a real fault of TOF1S08a (`TOF1S08a.md`, "Found by the gate"), repaired |
+| `pnpm test packages/{i18n,ui,blocks,blocks-staff,builder,runtime,site}/` | exit 0, 570 files, 12,920 tests |
+
+After that repair, which changes `apps/admin` alone:
+
+| Run on `f84e27e16c` | Result |
+|---|---|
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+| `pnpm test apps/` | exit 0, 233 files, 7,338 tests |
+| `pnpm test:e2e` with `offers`, `admin/plans-offers`, `admin/plans-billing` | exit 0, 3 passed; `offers` 20.1 s |
+
+**Not run again after the repair:** the tests outside `apps/`. **Not run:** a whole `pnpm verify`, the other browser suites; both are GitHub's run.
 
 ## After the review
 

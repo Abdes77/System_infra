@@ -101,6 +101,6 @@ The review of S02 left two points that need the answer of `signup.terms`:
 
 ## Who builds what from 1 January 2027, 06:30 UTC
 
-Chain E builds S07a, S07b, S08a and S08b on `claude/final-build-tof1-s07-e`; this branch builds S06b, S09a, S09b, S09c and S10. So S09a is cut in two (`s09a/`: the two briefs, and `changes.md` with the reasons, the merges and the script that changes `plan.json`): S09a after S06b, TOF1S09ab after the merge of chain E's branch. S09a goes into `main` only with S09ab.
+Chain E builds S07a, S07b, S08a and S08b on `claude/final-build-tof1-s07-e`; this branch builds S06b, S09a, S09b, S09c and S10. So S09a is cut in two (`s09a/`: the two briefs, and `changes.md` with the reasons, the merges and the script that changes `plan.json`): S09a after S06b, TOF1S09ab after the merge of chain E's branch. S09a, S09ab and S09b go into `main` together.
 
 Order: `ab.mjs pause` before the last gate of S06b ends; merge the first half and TUI26's first part (from `main`), with an independent review of the merge (`auth/instance.ts`); the script, the briefs, `replan`, `resume`; S09a; pause again before its last gate ends; merge chain E's branch, mark its steps done in `state.json`; S09ab.
