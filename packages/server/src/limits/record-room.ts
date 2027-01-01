@@ -16,6 +16,21 @@ import {
 } from './quota.ts';
 import { commandRan, liveRecordsOf } from './record-count.ts';
 
+/**
+ * The records a page shows beside the limit: where a small limit holds, those of the moment, as it is
+ * judged (`quotaRefusal`); a company with more than its limit, and every other, sees the last measure.
+ */
+export async function recordsNow(
+  tenantId: string,
+  limits: Readonly<Record<string, number>>,
+  measured: number,
+): Promise<number> {
+  const limit = quotaLimit(limits, RECORDS_COUNT.key);
+  if (limit === null || limit > EXACT_RECORDS_MAX || !amountsHold(limits)) return measured;
+  const now = await liveRecordsOf(tenantId)(limit + 1);
+  return now <= limit ? now : Math.max(now, measured);
+}
+
 // Made at the first question: this file is loaded in a circle with `tenant-state.ts`.
 let limitsReader: RuntimeReader | null = null;
 async function limitsOf(tenantId: string): Promise<Readonly<Record<string, number>> | null> {

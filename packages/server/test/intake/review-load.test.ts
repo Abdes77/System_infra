@@ -33,6 +33,7 @@ import {
   type Who,
 } from '../isolation/intake-cases/preview.ts';
 import { okOf, sendEvent } from '../isolation/intake-cases/support.ts';
+import { offerOf, putOn } from '../offers/support.ts';
 import { inChange } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -729,6 +730,35 @@ describe('the quota of records', () => {
     const watched = await limited(5, 0);
     const seen = { db: watched.db, tenantId: watched.tenantId };
     expect((await roomFor(seen, 6)).isFull).toBe(false);
+  }, 120_000);
+
+  it('is shown by the preview as the start judges it, before the records are measured', async () => {
+    const d = await limited(5);
+    for (const name of ['One', 'Two']) await d.create('boss', 'firm', { x_name: name });
+    const project = await d.project('me', firms('Firm one'));
+    await d.previewed('me', project);
+    const shown = okOf<{ quota: unknown }>(
+      await d.call('me', 'intake.preview.get', { projectId: project.projectId }),
+      'intake.preview.get',
+    );
+    expect(shown.quota).toEqual({ create: 1, used: 2, limit: 5 });
+  }, 120_000);
+
+  it('a company whose offer names kinds of record loads those and no other', async () => {
+    const d = await desk();
+    // Its plan takes firms and people.
+    const project = await d.project('me', firms('Firm one'));
+    const preview = await d.previewed('me', project);
+    await putOn(d.tenantId, await offerOf({ kinds: ['x_firm'] }));
+    const start = () => d.startLoad('me', project, preview);
+    await expect(start()).rejects.toThrow(/"path":"objects\.1\.target\.typeKey"/);
+    await putOn(d.tenantId, await offerOf({ kinds: ['x_firm', 'x_person'] }));
+    const runId = await start();
+    // The kinds may change before the job comes: the batch goes by those of then.
+    await putOn(d.tenantId, await offerOf({ kinds: ['x_person'] }));
+    await d.runJobs();
+    expect(await d.run(runId)).toMatchObject({ state: 'failed', error: 'plan_refused' });
+    expect(await d.records('firm')).toEqual([]);
   }, 120_000);
 
   // ---------- rows that wait ----------

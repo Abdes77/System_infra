@@ -96,13 +96,16 @@ The one that failed is "each reminder, the trial reminders, restricted and shut 
 
 ## Main a068347301 (TIMPS, the load of an import)
 
-Git found conflicts in `docs/DECISIONS.md` alone, both sides' own lines. Two places met in meaning:
+Git found conflicts in `docs/DECISIONS.md` alone, both sides' own lines. Three places met in meaning; an independent look at the first two asked for the third and for a test with a real offer:
 
 - **`intake/load-start.ts`** asked the quota of records without the count of the moment. The check `quota-count` of TOF1S07b found it; it passes `liveRecordsOf` now.
 - **`intake/room.ts`**, which asks again for each batch, looked only at `limits.enforce`. It asks `amountsHold` now, so the amounts of an offer hold for a load as for every other way a record is made. The slices of the import job asked that way already.
+- **`intake/preview-read.ts`** showed the last measure beside a limit that the start judges by the records there are. It shows those now, by the function the page of the limits has (`recordsNow`, moved to `limits/record-room.ts`).
 
 The kinds of an offer hold for a load without a change: its rights come from `accessFor` (`recipientAccess`), and `intake/known.ts`, which builds a store, only reads; it is on the list of `store-callers.test.ts`.
 
-Tests of TIMPS that changed: `load-start.test.ts` and `load-procedures.test.ts` name the measured number of records, and a limit of at most 5,000 is counted and not measured (part 42, 4.4), so their limit is 10,000 in place of 10 and the numbers beside it moved with it. Added: a small limit, and an offer's own, at the start of a load and at a batch.
+Tests of TIMPS that changed: `load-start.test.ts` and `load-procedures.test.ts` name the measured number of records, and a limit of at most 5,000 is counted and not measured (part 42, 4.4), so their limit is above that and the numbers beside it moved with it (both files as TOF3 has them, 230d8b9d35). Added: a small limit at the start of a load and in the preview, an offer's own at a batch, and a load of a company whose offer names kinds, which change before its job comes.
 
-**GitHub's run 1818 on `454c72f036`** (before this merge and TOF1S09ab): every job green but two. `static`: the review of S09a did not name the frozen file it was recorded for; it does now. `tests (8)`: `ended-cost.test.ts`, the first sweep, 2.14 where 1.5 is allowed; see below. The reminder case that runs out of its 5 s on this machine passed there.
+Left as it is: the setup of an import can offer a new record type to a company whose offer names kinds; the load then refuses it. Only an offer with kinds on a plan with the builder meets it.
+
+**GitHub's run 1818 on `454c72f036`** (before this merge and TOF1S09ab): every job green but two. `static`: the review of S09a did not name the frozen file it was recorded for; it does now. `tests (8)`: `ended-cost.test.ts`, the first sweep, 2.14 where 1.5 is allowed. It is not this track's: main's own run was red on it too (1.96, board order 1481), and migration 6004 of keeper 66 repairs the sweep; it comes with pull request 387. The reminder case that runs out of its 5 s on this machine passed there.
