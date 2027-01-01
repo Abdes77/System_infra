@@ -4,5 +4,11 @@
     "body": "The workspace {{name}} ({{subdomain}}) is closed. On {{day}} (UTC) it is deleted with all its data, and it cannot be restored after that. Only its audit log is kept, for {{years}} years after the deletion, and a coded note of each domain of your own that was connected, so that nobody else can take that domain over. If a domain of yours still points here, delete its DNS record at your DNS provider. If you want the workspace kept longer, ask our support before that day: staff can keep it on your request.",
     "linkLabel": "Open {{subdomain}}",
     "reason": "You get this email because you are the person responsible for payment of the workspace {{name}}."
+  },
+  "noticeEnded": {
+    "title": "Your workspace {{name}} will be deleted on {{day}}",
+    "body": "The subscription of the workspace {{name}} ({{subdomain}}) has ended, and nobody can use the workspace now. On {{day}} (UTC) it is deleted with all its data, and it cannot be restored after that. If you want to keep it, buy a plan on its billing page before that day: then nothing is deleted, and everything is there as you left it. If you do not want to buy a plan but need a copy of your data, or more time, ask our support before that day. Only its audit log is kept, for {{years}} years after the deletion, and a coded note of each domain of your own that was connected, so that nobody else can take that domain over. If a domain of yours still points here, delete its DNS record at your DNS provider.",
+    "linkLabel": "Buy a plan and keep {{subdomain}}",
+    "reason": "You get this email because you are the person responsible for payment of the workspace {{name}}."
   }
 }
