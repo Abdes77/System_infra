@@ -102,6 +102,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_BATCH',
   'UNKNOWN_EVENT',
   'INVALID_LIMIT',
+  'INVALID_LEASE',
   'RESERVED_HOSTNAME',
   'HOSTNAME_TAKEN',
   'NOT_THE_OWNER',
@@ -2492,6 +2493,20 @@ function apiOver(send: Send, alone: Alone, platformUrl?: () => string): Platform
         status: r.status as LeavingHostname['status'],
         requestedAt: new Date(r.requested_at as string | Date),
       }));
+    },
+    async hostname_release_begin({ tenantId, kind, hostname }, lease, seconds) {
+      const r = await first(
+        'select platform_api.hostname_release_begin($1::uuid, $2::text, $3::text, $4::uuid, $5::integer) as leased',
+        [tenantId, kind, hostname, lease, seconds],
+      );
+      return (r as Row).leased === true;
+    },
+    async hostname_release_end({ tenantId, kind, hostname }, lease) {
+      const r = await first(
+        'select platform_api.hostname_release_end($1::uuid, $2::text, $3::text, $4::uuid) as ended',
+        [tenantId, kind, hostname, lease],
+      );
+      return (r as Row).ended === true;
     },
     async hostnames_connected(region, after, limit) {
       const found = await rows(
