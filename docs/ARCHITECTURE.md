@@ -4013,13 +4013,19 @@ transaction that leaves the company.
   higher, else 14 days on (`platform.tenant_price_notice()`, the only place; `tenant_price_not_before`
   compares, and takes what cannot be compared for higher). When that subscription is over the row is over,
   also before it is noted (`tenant_price_over`), and is never answered as a price.
-- `tenant_price_note`, which every saved subscription calls, settles the open row: `applied_at` when the
-  company pays its price, `plan_changed` or `subscription_over` when it ends. A company that bought at
+- A change of the company's plan ends the open row in the same transaction (`plan_changed`, the trigger
+  `tenant_prices_plan_left` on `platform.tenants`), whoever makes it: a purchase, an offer the company goes
+  on with, staff. Coming back to the plan does not bring the price back. An offer of the same plan leaves the
+  row, which goes before a price of that offer.
+- `tenant_price_note`, which every saved subscription that runs calls, settles the open row: `applied_at`
+  when the company pays its price, `subscription_over` when it ends. A company that bought the same plan at
   another price, on a page opened before, keeps its right to the one given: the row gets that
   subscription's id, once. It takes the company's row lock, so a purchase beside a staff change is seen.
 - `tenants.price.get` and `give` (`packages/server-admin/src/procedures/tenant-price.ts`): `held` is the
   answer of `priceFor`, `heldBy` comes from `platform.tenant_held_line`, the function `tenant_held_price`
-  itself reads. `give` asks Stripe before its transaction and compares `version` under the lock.
+  itself reads. `give` asks Stripe before its transaction and compares `version` under the lock. The price
+  held, named again, takes the open one back; it need not be sellable any more, and `priceId` null names one
+  that is no line of ours.
 
 ## 13. Admin boundary
 

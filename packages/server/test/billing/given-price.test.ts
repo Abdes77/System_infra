@@ -9,6 +9,7 @@ import type Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
+import { type OfferOfTest, offer, putOnOffer, staffSay } from '../offers/next-support.ts';
 import { unique } from '../request-path/support.ts';
 import { linedPlan, retirePlans } from './price-lines.ts';
 import {
@@ -63,10 +64,11 @@ const ok = <T>({ status, data }: Answer): T => {
 async function company(planKey: string, line: PlanPrice) {
   const api = platformApi();
   const email = `${unique('owner')}@example.test`;
+  const userId = await findOrCreateUser(email);
   const signup = await api.signup_create({
     id: newId(),
     email,
-    userId: await findOrCreateUser(email),
+    userId,
     companyName: `Company ${unique('c')}`,
     subdomain: unique('s'),
     planKey,
@@ -86,6 +88,7 @@ async function company(planKey: string, line: PlanPrice) {
   };
   return {
     tenantId,
+    userId,
     call,
     page,
     status: async () => ok<Status>(await call('billing.status')),
@@ -234,6 +237,94 @@ describe('a company without a subscription', () => {
     await c.pay(session);
     expect((await rowOf(id)).applied).toBe(true);
   });
+});
+
+// The join with TOF1S09b. What the company is told is compared with what its payment page asks.
+describe('a company that goes on with another offer', () => {
+  /**
+   * Puts the company on an offer of its plan whose next one is this; answers how it takes that one. Before its
+   * first call: what it may do is kept for some seconds.
+   */
+  async function onOffer(c: Company, planKey: string, next: Omit<OfferOfTest, 'days'>) {
+    const to = await offer({ ...next, days: null });
+    await putOnOffer(c.tenantId, c.userId, await offer({ planKey, days: 14, next: to }), 10);
+    await staffSay(c.tenantId, true);
+    return async () => void ok(await c.call('billing.takeOffer', { offerId: to }));
+  }
+
+  it.each([
+    ['without a price of its own', false],
+    ['with a price of its own', true],
+  ])('of the same plan, %s: the price staff gave stays, shown and paid', async (_, priced) => {
+    const p = await plan();
+    const c = await company(p.key, await p.sell({ amountMinor: 900 }));
+    const id = await give(c, await p.ready({ amountMinor: 700 }));
+    const own = await p.ready({ amountMinor: 800 });
+    const goesOn = await onOffer(c, p.key, {
+      planKey: p.key,
+      ...(priced ? { price: own.id } : {}),
+    });
+    expect((await c.status()).toPay).toMatchObject({ unitAmount: 700 });
+    await goesOn();
+    expect(await rowOf(id)).toMatchObject({ applied: false, why: null });
+    expect((await c.status()).toPay).toMatchObject({ unitAmount: 700 });
+    const session = await c.page();
+    expect(asked(session)).toBe(700);
+    expect(itemOf(await c.pay(session))).toEqual([700, 1]);
+    expect((await rowOf(id)).applied).toBe(true);
+  });
+
+  it.each([
+    ['without a price of its own', false, 2000],
+    ['with a price of its own', true, 1800],
+  ])(
+    'of another plan, %s: it pays that one, and the price staff gave is over',
+    async (_, priced, amount) => {
+      const [p, other] = [await plan(), await plan()];
+      const c = await company(p.key, await p.sell({ amountMinor: 900 }));
+      await other.sell({ amountMinor: 2000 });
+      const id = await give(c, await p.ready({ amountMinor: 700 }));
+      const own = await other.ready({ amountMinor: 1800 });
+      const goesOn = await onOffer(c, p.key, {
+        planKey: other.key,
+        ...(priced ? { price: own.id } : {}),
+      });
+      expect((await c.status()).toPay).toMatchObject({ unitAmount: 700 });
+      await goesOn();
+      expect(await rowOf(id)).toMatchObject({ applied: false, why: 'plan_changed' });
+      expect((await c.status()).toPay).toMatchObject({ unitAmount: amount });
+      const session = await c.page(other.key);
+      expect(asked(session)).toBe(amount);
+      expect(itemOf(await c.pay(session))).toEqual([amount, 1]);
+    },
+  );
+
+  it.each([
+    ['a page opened before', true],
+    ['the plan chosen again', false],
+  ])(
+    'and then buys the plan it left, by %s: it pays what it was shown, and no other price is due for it',
+    async (_, before) => {
+      const [p, other] = [await plan(), await plan()];
+      const c = await company(p.key, await p.sell({ amountMinor: 900 }));
+      await other.sell({ amountMinor: 2000 });
+      const goesOn = await onOffer(c, p.key, { planKey: other.key });
+      const old = await c.page();
+      const id = await give(c, await p.ready({ amountMinor: 1200 }));
+      await goesOn();
+      if (!before) expect(await c.listed()).toMatchObject({ price: { unitAmount: 900 } });
+      const session = before ? old : await c.page();
+      expect(asked(session)).toBe(900);
+      const subscription = await c.pay(session);
+      expect(itemOf(subscription)).toEqual([900, 1]);
+      expect(await rowOf(id)).toMatchObject({
+        subscription: null,
+        applied: false,
+        why: 'plan_changed',
+      });
+      expect(await nextBill(subscription)).toBe(900);
+    },
+  );
 });
 
 describe('a company with a subscription', () => {

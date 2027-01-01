@@ -69,7 +69,7 @@ interface Ask {
   version?: string;
 }
 /** The call of `give` on what the company holds now. */
-const ask = async (tenantId: string, priceId: string, a: Ask = {}) =>
+const ask = async (tenantId: string, priceId: string | null, a: Ask = {}) =>
   call('tenants.price.give', {
     tenantId,
     priceId,
@@ -398,23 +398,72 @@ describe('another price given', () => {
     ]);
   });
 
-  it('on another plan an open one counts for nothing, and staff can still end it', async () => {
+  it('another plan, given by staff: the open one is over at once, and does not come back with the plan', async () => {
     const [one, two] = [await priced(), await priced()];
     const tenantId = await one.p.trial();
     await give(tenantId, one.low);
-    await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
-      tenantId,
-      two.p.key,
-    ]);
+    const setPlan = async (planKey: string) =>
+      expect((await call('overrides.setPlan', { tenantId, planKey })).status).toBe(200);
+    await setPlan(two.p.key);
     expect(await read(tenantId)).toMatchObject({
       plan: two.p.key,
       held: said(two.now),
       heldBy: 'in_use',
-      open: { planKey: one.p.key },
+      open: null,
+      past: [{ planKey: one.p.key, endedWhy: 'plan_changed' }],
     });
     expect(issuesOf(await ask(tenantId, one.high.id))).toEqual(PRICE('other_plan'));
-    expect(await give(tenantId, two.now)).toMatchObject({ held: said(two.now), open: null });
-    expect(await rows(tenantId)).toEqual([{ price: one.low.id, why: 'taken_back', open: false }]);
+    expect(await give(tenantId, two.low)).toMatchObject({ held: said(two.low), heldBy: 'given' });
+    await setPlan(one.p.key);
+    expect(await read(tenantId)).toMatchObject({ held: said(one.now), heldBy: 'in_use' });
+    expect(await rows(tenantId)).toEqual([
+      { price: one.low.id, why: 'plan_changed', open: false },
+      { price: two.low.id, why: 'plan_changed', open: false },
+    ]);
+  });
+
+  it('a price it pays that is no line of ours: the open one is taken back by giving no line', async () => {
+    const p = await plan();
+    const tenantId = await p.trial();
+    const keyed = mock.addPrice({ lookup_key: p.key, unit_amount: 700, tax_behavior: 'exclusive' });
+    await buys(tenantId, (keyed as { id: string }).id, null);
+    await p.sell({ amountMinor: 900 });
+    expect(issuesOf(await ask(tenantId, null))).toEqual(PRICE('same_price'));
+    await give(tenantId, await p.ready({ amountMinor: 500 }));
+    const { version } = await read(tenantId);
+    const back = answer(await ask(tenantId, null, { version, reason: 'Given by mistake' }));
+    expect(back).toMatchObject({
+      held: { id: null, amountMinor: 700 },
+      heldBy: 'subscription',
+      open: null,
+      past: [{ endedWhy: 'taken_back' }],
+    });
+    expect((await logOf(tenantId)).at(-1)).toMatchObject({
+      reason: 'Given by mistake',
+      takenBack: back.past[0]?.id,
+      before: { amountMinor: 500 },
+      after: { id: null, amountMinor: 700 },
+    });
+    expect(reasonOf(await ask(tenantId, null, { version }))).toEqual([409, 'stale']);
+    // Who pays a line of ours names it.
+    const other = await payer(p, await p.sell({ amountMinor: 950 }));
+    expect(issuesOf(await ask(other.tenantId, null))).toEqual(PRICE('unknown_price'));
+  });
+
+  it('a price it holds that is archived at Stripe: the open one is taken back all the same, and it is given to nobody else', async () => {
+    const { p, now, low } = await priced();
+    const { tenantId } = await payer(p, now);
+    await give(tenantId, low);
+    const trial = await p.trial(now);
+    await give(trial, low);
+    const free = await p.trial();
+    for (const line of [now, low]) {
+      await stripeClient().prices.update(String(line.stripePriceId), { active: false });
+    }
+    expect(await give(tenantId, now)).toMatchObject({ held: said(now), open: null });
+    // Without a subscription the one given is the one held.
+    expect(await give(trial, low)).toMatchObject({ held: said(now), heldBy: 'signup', open: null });
+    expect(issuesOf(await ask(free, low.id))).toEqual(PRICE('price_differs'));
   });
 });
 
@@ -506,6 +555,18 @@ describe('two at once', () => {
     // The same again after it is no second one, and takes nothing back.
     expect(reasonOf(await ask(tenantId, low.id, { version }))).toEqual([409, 'stale']);
     expect((await rows(tenantId)).filter((r) => r.open)).toHaveLength(1);
+  });
+
+  it('the same of a company that pays, whose price stays the same by the first', async () => {
+    const { p, now, low, high } = await priced();
+    const { tenantId } = await payer(p, now);
+    const { version } = await read(tenantId);
+    const both = await Promise.all([
+      ask(tenantId, low.id, { version }),
+      ask(tenantId, high.id, { version }),
+    ]);
+    expect(both.map((res) => res.status).sort()).toEqual([200, 409]);
+    expect(await rows(tenantId)).toHaveLength(1);
   });
 
   it('a change of the price in use, of the plan or of what was told since: stale', async () => {

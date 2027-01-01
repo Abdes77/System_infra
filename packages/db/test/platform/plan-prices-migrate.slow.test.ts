@@ -35,7 +35,8 @@ const PICTURE = `
      where schemaname = 'platform' and tablename in ('plan_prices', 'tenant_prices')
     union all
     select pg_get_triggerdef(oid) from pg_trigger
-     where tgrelid in ('platform.plan_prices'::regclass, 'platform.tenant_prices'::regclass)
+     where (tgrelid in ('platform.plan_prices'::regclass, 'platform.tenant_prices'::regclass)
+            or tgname like 'tenant\\_prices%')
        and not tgisinternal
     union all
     select relname || ' ' || relacl::text from pg_class
@@ -78,6 +79,7 @@ it(
     const picture = existing.psql(PICTURE);
     expect(picture).toContain('plan_prices_in_use_key');
     expect(picture).toContain('tenant_prices_open_key');
+    expect(picture).toContain('TRIGGER tenant_prices_plan_left AFTER UPDATE OF plan_key');
     expect(picture).toBe(fresh.psql(PICTURE));
   },
   2 * SCRATCH_TIMEOUT_MS,
