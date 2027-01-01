@@ -461,13 +461,15 @@ describe('the company’s page of the personal layer', () => {
     ]);
     expect(page(host)?.textContent).toContain(TEXT.offForNote);
 
-    // Nor does a save ask: only the two that are read again come after it.
+    // Nor does a save ask: only what is read again comes after it.
     server.sent.length = 0;
     await add(host, OMAR);
     await until(() => expect(sets()).toHaveLength(1));
     await idle(host);
     expect(server.sent.map((s) => s.path).sort()).toEqual([
       'config/resolved',
+      // A saved setting has the app read `me` again (`settings-saved`, TBLK4S02b).
+      'me/get',
       'settings/module/get',
       'settings/module/set',
     ]);

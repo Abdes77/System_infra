@@ -42,6 +42,7 @@ import {
   api,
   brandingQuery,
   configQuery,
+  type DeviceMode,
   emitAppEvent,
   meQuery,
   onAppEvent,
@@ -175,13 +176,31 @@ export async function stopDeviceCopy(): Promise<void> {
   await stopCopy();
 }
 
+/** The generation (`stopped`) of the open `resumeDeviceCopy` has under way, if any. */
+let resuming: number | null = null;
+
 /**
  * The settings page saved "keep a copy": when no profile is open in this page, the background
  * start opens one at once (as it does for any `me` that allows a copy) instead of at the next start.
+ * One save is heard twice (the event and the page), so nothing begins beside an open it began.
  */
 export function resumeDeviceCopy(): void {
-  if (appClient && !current) followWithoutCopy(appClient);
+  if (!appClient || current || resuming === stopped) return;
+  followWithoutCopy(appClient, true, (open) => {
+    const generation = stopped;
+    resuming = generation;
+    void open.finally(() => {
+      if (resuming === generation) resuming = null;
+    });
+  });
 }
+
+// "Data on devices" saved from wherever (api.ts), also by a block of a company's page: this browser
+// follows at once (Q13.15).
+onAppEvent<DeviceMode>('device-mode', ({ mode }) => {
+  if (mode === 'memory') void stopDeviceCopy();
+  else resumeDeviceCopy();
+});
 
 const TIMED_OUT = Symbol('timed out');
 
@@ -516,8 +535,13 @@ export function refreshAfterStart(client: QueryClient = queryClient): void {
  * Today's start: once a successful `me` lists `device.copy` and is no support session,
  * `device.open` is asked once, with no index, in the background; its profile is then written.
  * With `held` false only a `me` that arrives from now on counts (after a boot was let go).
+ * `opening` is handed the background open, when one begins.
  */
-function followWithoutCopy(client: QueryClient, held = true): void {
+function followWithoutCopy(
+  client: QueryClient,
+  held = true,
+  opening?: (open: Promise<void>) => void,
+): void {
   stopBackground?.();
   let started = false;
   let without = false;
@@ -530,7 +554,8 @@ function followWithoutCopy(client: QueryClient, held = true): void {
     }
     started = true;
     stop();
-    void openInBackground(client).catch(() => undefined);
+    const open = openInBackground(client).catch(() => undefined);
+    opening?.(open);
   };
   const unsubscribe = client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return;

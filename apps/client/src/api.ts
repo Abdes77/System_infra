@@ -10,6 +10,7 @@ import {
   followOwner,
   leaveTo,
   onOtherUser,
+  ownCache,
   ownerOf,
   wipeOnSignOut,
   wipeOnUnauthenticated,
@@ -32,7 +33,24 @@ export type AppEventName =
   | 'service-unavailable'
   | 'limits-refused'
   /** A call of the personal layer (`personal.*`) was refused: a part of it may be off by now. */
-  | 'personal-refused';
+  | 'personal-refused'
+  /** A setting of a module was saved or taken back (`settings.module.set`, `.reset`). */
+  | 'settings-saved'
+  /** A call of a module's settings was refused: `me` or the list of modules may be out of date. */
+  | 'settings-refused'
+  /** The workspace's choice about copies on devices was saved (`device.settingsSet`). */
+  | 'device-mode';
+
+/** What a `settings-refused` event carries; `module` as the call named it (the list names none). */
+export interface SettingsRefusal {
+  code: 'NOT_FOUND' | 'FORBIDDEN' | 'TENANT_READ_ONLY';
+  module: string | undefined;
+}
+
+/** What a `device-mode` event carries: the mode the server answered. */
+export interface DeviceMode {
+  mode: 'device' | 'memory';
+}
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
 export interface LimitsRefusal {
@@ -139,14 +157,42 @@ interface InterceptedCall {
   next: () => Promise<unknown>;
   signal?: AbortSignal | undefined;
   path?: readonly string[];
+  input?: unknown;
+}
+
+/** What the app is told of a call that succeeded, whichever query client sent it. */
+function tellSaved(procedure: string, answer: unknown): void {
+  if (procedure === 'settings.module.set' || procedure === 'settings.module.reset') {
+    emitAppEvent('settings-saved');
+  }
+  if (procedure === 'device.settingsSet') {
+    const mode = (answer as { mode?: unknown } | null)?.mode;
+    if (mode === 'device' || mode === 'memory') {
+      emitAppEvent('device-mode', { mode } satisfies DeviceMode);
+    }
+  }
+}
+
+/** What the app is told of a refused call of a module's settings. */
+function tellRefused(procedure: string, code: unknown, input: unknown): void {
+  if (!procedure.startsWith('settings.module.')) return;
+  if (code !== 'NOT_FOUND' && code !== 'FORBIDDEN' && code !== 'TENANT_READ_ONLY') return;
+  const named = (input as { module?: unknown } | null | undefined)?.module;
+  const module = typeof named === 'string' ? named : undefined;
+  emitAppEvent('settings-refused', { code, module } satisfies SettingsRefusal);
 }
 
 const interceptors = [
-  async ({ next, signal, path }: InterceptedCall) => {
+  async ({ next, signal, path, input }: InterceptedCall) => {
     const began = Date.now();
+    const procedure = path?.join('.') ?? '';
+    // A setting's call that ends after somebody else signed in tells the app nothing: what it says
+    // is about the session of the user before.
+    const own = procedure.startsWith('settings.module.') ? ownCache(queryClient) : undefined;
     try {
       const answer = await next();
       watcher?.answered(Date.now() - began);
+      if (own?.mine() !== false) tellSaved(procedure, answer);
       return answer;
     } catch (error) {
       if (!givenUp(signal)) watcher?.failed(error);
@@ -168,6 +214,7 @@ const interceptors = [
       if (path?.[0] === 'personal' && (code === 'NOT_FOUND' || code === 'FORBIDDEN')) {
         emitAppEvent('personal-refused');
       }
+      if (own?.mine()) tellRefused(procedure, code, input);
       throw error;
     }
   },
@@ -269,6 +316,26 @@ export const queryClient = new QueryClient({
 
 /** Keeps `me`, and the branding, which is the workspace's. */
 const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
+
+// A saved setting can change the menu, the rights or the stage: `me` is read again. A module's page
+// that is not open reads anew when it is next shown; an open one reads for itself (form.tsx).
+onAppEvent('settings-saved', () => {
+  void queryClient.invalidateQueries({ queryKey: ['me'], exact: true });
+  void queryClient.invalidateQueries({ queryKey: ['settings-module'], refetchType: 'none' });
+});
+
+// A refused setting: `me` says why. One reading for the refusals that arrive while it is under way;
+// it drops a reading asked before them, which may not know yet. The list is only marked old: read
+// here, a refused list would ask for itself for ever.
+let readingAfterRefusal = false;
+onAppEvent('settings-refused', () => {
+  void queryClient.invalidateQueries({ queryKey: ['settings-modules'], refetchType: 'none' });
+  if (readingAfterRefusal) return;
+  readingAfterRefusal = true;
+  void queryClient.invalidateQueries({ queryKey: ['me'], exact: true }).finally(() => {
+    readingAfterRefusal = false;
+  });
+});
 
 // Somebody else signed in in another tab: what was read for the user before goes in the tick in
 // which `me` names the new one, before the shell draws them. What is on screen is read again.
