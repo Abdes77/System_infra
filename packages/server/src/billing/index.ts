@@ -134,10 +134,14 @@ export {
 export { assertSignupSale, judgeSale, openOwnPlan, SaleError, type SaleRefusal } from './sale.ts';
 export {
   isPriceAway,
+  priceOfLine,
   priceView,
+  type Sale,
   type SalePrice,
   type SaleTax,
+  saleOf,
   salePriceOf,
+  saleUnasked,
 } from './sale-price.ts';
 export {
   allowanceIn,

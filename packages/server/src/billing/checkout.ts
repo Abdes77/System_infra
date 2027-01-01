@@ -7,7 +7,7 @@
 // session whose metadata names the tenant (`tenantId`, never a signup); the paid webhook attaches
 // the subscription to that tenant (`attachTenantCheckout` in ./events.ts; design part 6, 4.3).
 import type { BillingCheckoutRefusal } from '@erp/api-contract';
-import { platformApi } from '@erp/db';
+import { type PlatformApi, platformApi, type Signup } from '@erp/db';
 import type Stripe from 'stripe';
 import {
   type CheckoutRefused,
@@ -15,6 +15,7 @@ import {
   openSignupCheckoutOnce,
   signupPayment,
 } from './open-checkout.ts';
+import { chargedPrice, type PriceChoice, priceFor, salePrice, storedPrice } from './prices.ts';
 import { assertSignupSale, judgeSale, openedAsOwn } from './sale.ts';
 import { customerOfTenant, subscriptionSeats } from './store.ts';
 import { stripeClient } from './stripe.ts';
@@ -153,11 +154,29 @@ const paidRefusal = (refused: CheckoutRefused): BillingRefusal =>
   refused === 'payment_processing' ? 'payment_processing' : 'already_paid';
 
 /**
+ * The price a signup pays: the one it stored when it began, in use or not (Q42.206); without one (the
+ * plan was sold by its lookup key then, or it began before prices were stored) the price of now. When that
+ * is a line, the signup is read once more: whoever took the plan's price over since it was read gave it
+ * to the signup in the same transaction.
+ */
+async function priceOfSignup(
+  api: PlatformApi,
+  signup: Pick<Signup, 'id' | 'planKey' | 'priceId'>,
+  deps: BillingDeps,
+): Promise<PriceChoice | null> {
+  if (signup.priceId) return storedPrice(signup.planKey, signup.priceId, deps);
+  const now = await salePrice(signup.planKey, deps);
+  if (now?.by === 'lookup') return now;
+  const priceId = (await api.signup_get(signup.id))?.priceId;
+  return priceId ? storedPrice(signup.planKey, priceId, deps) : now;
+}
+
+/**
  * A Checkout session for a started signup; its `url` is where the browser goes next. A signup has at
  * most one session that can be paid (`openSignupCheckoutOnce` in ./open-checkout.ts): asked again for
  * the same it gets the same one; once it was paid, `BillingError` `payment_processing`, then
- * `already_paid`. The price is the plan's of now, asked of Stripe each time; with another one the
- * session before is expired. Before a new session is made the plan and the seats are judged again
+ * `already_paid`. The price is the signup's own (`priceOfSignup`), asked of Stripe each time and refused
+ * (`no_price`) when it is not what our line says; with another one the session before is expired. Before a new session is made the plan and the seats are judged again
  * (`SaleError`), never for a signup that was paid.
  */
 export async function createCheckout(
@@ -173,7 +192,8 @@ export async function createCheckout(
   const signup = await api.signup_get(input.signupId);
   if (!signup) throw new BillingError('signup_not_found');
   const stripe = deps.stripe ?? stripeClient();
-  const price = await priceObjectOf(stripe, signup.planKey, { fresh: true });
+  const choice = await priceOfSignup(api, signup, deps);
+  const price = await chargedPrice(choice, { ...deps, stripe });
   if (!price) {
     // Who paid before the price went hears of the payment, not of the price.
     const paid = await signupPayment(signup.id, { ...deps, stripe });
@@ -228,7 +248,7 @@ const refuseCheckout = (refusal: TenantCheckoutRefusal): never => {
  * past due): the checks in the order of `billing.change` (a current subscription refuses first,
  * then a plan that is not public and active, unless it is the workspace's own active one, or seats
  * outside its bounds (`judgeSale`), seats below the members in use, a plan without a price), then a
- * session without trial days whose metadata and subscription metadata name the tenant. It belongs to the tenant's Stripe customer when there is
+ * session at the price the company holds or else the one of now (`priceFor`), without trial days whose metadata and subscription metadata name the tenant. It belongs to the tenant's Stripe customer when there is
  * one, else to `email`. A workspace has at most one session that can be paid: asked again for the
  * same plan and seats it gets the same one, for others the one before is expired, and after a
  * payment whose event is not here yet it is refused with `payment_processing`
@@ -256,7 +276,12 @@ export async function createTenantCheckout(
   const used = await input.seatsInUse();
   if (seats < used) return refuseCheckout({ kind: 'seat_limit', used, limit: seats });
   const stripe = deps.stripe ?? stripeClient();
-  const price = await priceObjectOf(stripe, plan.key, { fresh: true });
+  // Nobody gets here with a current subscription, so none holds a price (`priceFor`).
+  const choice = await priceFor(
+    { tenantId: input.tenantId, planKey: plan.key, subscribed: null },
+    deps,
+  );
+  const price = await chargedPrice(choice, { ...deps, stripe });
   if (!price) return refuseCheckout({ kind: 'validation', path: 'planKey', code: 'no_price' });
   const customer = await customerOfTenant(input.tenantId, deps.db);
   const opened = await openCheckoutOnce(

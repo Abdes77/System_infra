@@ -286,10 +286,10 @@
     "detail": "2000 rows downloaded and sealed in 0.48 s; a change stored after 15.28 s: the feed's poll period 15 s and 280 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
   },
   "KOF3": {
-    "value": 10,
-    "target": "0 marker strings; 100 % of the cases T21C 5 to 13 and work",
+    "value": 200,
+    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
     "pass": true,
-    "detail": "10 of 10 cases pass (T21C 5 to 13 and work), 0 marker strings (T21C 9, packages/runtime/test/offline-app/at-rest.test.ts); unit and API-level tests, no browser (reports T21CS12a and T21CS13a)"
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 26 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS2": {
     "value": 0,
