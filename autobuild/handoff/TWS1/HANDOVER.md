@@ -2,22 +2,67 @@
 
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for this session at its first wake after any stop of more than two hours, BEFORE ANY WORK:** (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed TWS1, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from this file, first merging main (8bd90d915 or later) between two steps.
 
-**Now (31 December, 23:45 UTC, chain F, session_016RdqYjYvDoenFRKhqWD1aQ, branch claude/final-build-tws1-f; report only to session_016RdqYhGuzd8qWTWriut11c):** 17 of 21 steps closed, S11a the last (fda135a0ef). Next: S11b (in the build), S12, S13a, S13b, then the closing.
-- **S11b:** the measuring code (18 files under tools/kpi) and two repairs in packages/db (a silent tenant database; a platform connection left to the pages beside the door) were written ahead and lie in the working tree; the patches are in this session's scratchpad (`s11b-ahead.patch`, `s11b-repairs.patch`, `s11b-ahead.md`). If all is gone, build it from its brief. Owed after the builder: the counted run alone on the machine (`KWS_STEP=TWS1S11b node tools/kpi/sites.mjs --only KWS5,KWS7 --gate`, about 45 minutes), then the whole verify (it is due at this step, order 1263). KWS7 may end without a reading: its margin is 5 % and this machine wanders more.
-- **Chain session, 31 December, 23:50:** the repairs of S11b in packages/db touch tenant isolation (tenant-db.ts, the door_* calls of platform-api.ts), so besides the closing review one independent reading that did not see the work: S11b's reviewer makes it; name the commit to the chain session. All of packages/db/test has to run (the whole verify does). With S12: export the type `TestTenant` where packages/server/test/sites/*support.ts import it from (`@erp/db/testing`), one line, if it is still missing. After S12 take main with bundle 22 (about 01:15 UTC; or `origin/claude/chain-f-bundle-22`).
-- **1 January 2027, 02:55, agreed with the chain session:** S12 is built and reviewed on a second machine by session_016RdqYmqm3qoKRuhbKPDeJK, branch claude/final-build-tws1-s12-f from fda135a0ef, all of its brief but the point "a statement that is cancelled before the server told its parameter types" (`onOneConnection`, packages/db), which is done here after S11b. Its reviewed head is merged here after S11b; the gate runs only here. Usage may end at about 10:00 UTC, so the order is: S11b closed, S12 in, main merged, S13a; the Fable review as soon as the code stands, not last.
-- **KWS7 (S11b):** the chain session decided that the track's own registered feature keys do not count in "0 bytes more" (conditions in docs/DECISIONS.md). First counted run, 1 January, 00:30: KWS5 met; KWS7's timing missed (records.list 1.38, home page 1.27; control 1.18 and 1.11). After the builder's repairs ONE second counted run; if it misses again, no third: both numbers and the control's go to the chain session, which decides.
-- **1 January 2027, 04:40:** both counted runs of S11b are made; KWS5 and the bundle half are met, KWS7's timing is missed and stays recorded so (docs/DECISIONS.md, docs/HUMAN_TODO.md 12.TWS1-3); no third run. The independent reading of packages/db is made and its repairs are in; its report waits as `TWS1S11b.review.md` in this session's scratchpad until the gate asks for the review, then it goes to autobuild/reports/. Running: the whole verify (`verify-run.sh S11b`), then `Verify: exit 0` into the report, the gate, the review, the gate. Then S12's reviewed head (ask session_016RdqYmqm3qoKRuhbKPDeJK at 06:20 if nothing was heard), then bundle 23 (its frozen head, else main at 08:00 UTC), then S13a.
-- **1 January 2027, 06:35 (newer than the line above):** S11b is closed (592bfc874b, a3b18efad5). Its first gate refused the changed plan; the step was reported BLOCKED and the plan changed by `replan`, as ORCHESTRATOR.md says. S12 is joined (6c1d3c93a4). Open as S12's uncommitted work: the repair of a statement that is cancelled early (docs/DECISIONS.md, last line of TWS1S12). Running: `package-tests.sh S12` (result in `packages-S12.txt`; then the line `Package tests: exit 0` in the report for the final code, the gate, a review of the repair by the Fable review below, the gate) and the one required Fable review on a copy (`iso` in the session's scratchpad, results `iso.patch` and `TWS1-isolation.review.md` there).
-- TWS8's note on `sites.clean` (1 January 2027, read in the code): it works in slices and has only its daily schedule, where the next slice does run. Whoever starts it by an event one day must give it another way to go on, for the first commit of a run closes its event. `sites.forget`, which an event does start, does all in one commit.
-- **Owed after main's platform migration 2091** (board order 1409; repairs 19, second piece; comes with chain E's bundle 6, after bundle 24): the names of websites must be added in three places, or a deleted workspace's names stay at the hosting: the function `platform_api.hostnames_leaving` (a new migration of ours), `ownNames` in `packages/server-admin/src/lifecycle/names.ts`, and the job `packages/server/src/domain-release.ts`. Built here when 2091 is in main before this track lands, else as a small follow-up at once. Condition before `sites.core` is switched on: it belongs into docs/HUMAN_TODO.md, 12.TWS1, at the closing.
-- Findings of S12 that stay TWS1's: F5 (withdrawals are counted per site for everybody; low), F6 (sitemap.xml with a query and unknown hosts ask the database each time; low), to be settled before `sites.core` is switched on. F4 is with the keeper (bundle 24).
-- After the merge of main: a page for websites' names shows the `record` of CONFLICT `hostname_proof`; `workspace_end` (platform 5990) comes with TUI26 in bundle 23 and its question belongs into serve.ts with a test, if TUI26 did not add it.
-- One point about the note of a tenant's database is with the keeper, as a condition before any tool that moves workspaces to another database; the chain session has it.
-- TWS8 (branch claude/final-build-tws8-f-b) changes `docOf` in packages/server/test/sites/store-support.ts (leaves out sections of the part `form`) and adds form-feature.test.ts: keep both sides when the branches meet.
-- **Main is merged once more only, at the closing** (chain session, 31 December): bundles 21 and 22 come first. Tell the chain session when S12 is through; it says which head. Until then PR 359 conflicts with main and GitHub starts no run; that is right.
-- TWS12 and TWS3 build on 213ab6694f (board order 1294): exported signatures of sites/{store,pages,preview-pages,register,index,visitor,addresses,settings,erase}.ts and apps/site/server stay; a repair goes into a new file where there is a choice; tell the chain session file and function when one of them really changes.
-- GitHub's run 53045344862 on 2ac7d99734: all green but three cases of packages/server-admin/test/lifecycle/archive.test.ts, which are red between 22:00 and 24:00 UTC on the last day of a month (main's own test; reported). `e2e/sites.spec.ts` is green there, so S11b raises `minPassed` of `test:e2e` from 269 to 270; at the closing read main's number again.
+**READ THIS FIRST (1 January 2027, written by the track session of chain F, session_016RdqYjYvDoenFRKhqWD1aQ, for chain E; coordinator's order 1420). Everything below the line "History" is older and yields to it.**
+
+## State
+
+- Branch `claude/final-build-tws1-f`, head: the newest commit of the branch (`git log -1`). **19 of 21 steps are closed**, S12 the last. Left: **S13a** (acceptance: the suites), **S13b** (the documents), then the closing and the landing. The run is paused.
+- `main` a41261b5da (bundle 23) is merged: 2a4770d587, its follow-up bc807794b8, report `autobuild/reports/TWS1-merge-14.md`.
+- Draft pull request: 359 (title and text are to be made new at the closing). A push to this branch starts a run of GitHub; the two of 1 January were cancelled by hand, so `verify` and `e2e` are red there for that reason alone.
+
+## What is checked, and what is not
+
+| What | State |
+| --- | --- |
+| The one required review of isolation, sign-in and permissions | **done, may merge**: `autobuild/reports/TWS1-isolation.review.md`, on the state before the merge of main. Its second look at what the merge changed (sign-in, role check, names, purge) runs since 08:48 UTC; result: `autobuild/reports/TWS1-merge-14.review.md`. The row in `autobuild/FABLE_OWED.md` can be closed at the closing |
+| The independent reading of packages/db | done: 592bfc874b (S11b), 056f5e9aba (S12) |
+| The last whole verify | exit 0, 176,641 passed, **before S12 and before the merge of main** (`verify-S11b.txt`). A new one on the final head follows the second look, from about 09:40 to 11:05 UTC; result, pushed by a script: `autobuild/handoff/TWS1/verify-final.txt`. With exit 0 and only documents changed after it, it counts for S13a (order 1214) |
+| After the merge, on bc807794b8 | typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed`: exit 0. Tests of packages/db, api-contract, config, module-registry, i18n, server-admin, the apps and tools, and the folders of packages/server the merge touches: 30,059 passed |
+| Browser suites (`test:e2e`, with `e2e/sites.spec.ts`) | **not run on this head.** Last green on GitHub's run 53045344862 (2ac7d99734) |
+| K1, K2 | last on S12's branch: 0 leaks in 5,169 cases; 26,541 of 26,541. Not after the merge |
+| KWS4, KWS6 | met in S11a and S12 (0 of 31,833 pages; 77.4 s of 90). S13a measures them again |
+| KWS5 | met four times, last 3.5 and 14.3 ms, 0 errors (S11b) |
+| KWS7 | the bundle half is met; **the timing is missed and stays recorded so** (1.204 times, allowed 1.05). Decided by the chain session: no third run; condition before `sites.core` (docs/HUMAN_TODO.md 12.TWS1-3) |
+
+## Next step
+
+1. `pnpm install --frozen-lockfile; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate`; `node autobuild/ab.mjs takeover`; `node autobuild/ab.mjs resume`; `node autobuild/ab.mjs next`. It gives **S13a, already issued by itself after S12; nothing of it is built**. On another branch name, set `branch` in `autobuild/plan.json` first, before `takeover`.
+2. S13a: the whole verify with `mkdir -p .tmp; bash autobuild/handoff/TWS1/verify-run.sh TWS1S13a` (about 85 minutes, alone on the machine; it prepares `erp_test` itself and saves and pushes the result). Then the report, then the gate, which runs the slow suites itself.
+3. Three numbers in S13a's brief are older than the merge: `test:e2e` asks for **297** now (main's 296 and ours), not 269 or 270; main is a41261b5da, not ac70546eec; platform 5990, 2090 and tenant 3811 to 3815 and 3002 are all in the branch. A brief cannot be edited while its step is issued: the gate refuses it. The same holds for `autobuild/plan.json`.
+4. `test:e2e` is near its limit of 2,400 s (orders 1186, 1255, 1258): what to do when it is missed on time stands in the brief.
+5. S13b: `workspace_end` **is built** (`packages/server/src/sites/serve.ts`), so it is written as built. `.env.example`, THREAT_MODEL and RUNBOOK say it already. 12.TWS1-2 should name `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL`, and the two secrets of main the website server refuses: `HOSTNAME_HASH_KEY`, `DATABASE_DISPATCH_SECRET_KEYS`.
+6. Closing: autobuild/CHAIN.md, "A track session", step 6. Archive to `autobuild/archive/TWS1/`; the reading of deleted files is `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TWS1'`. Main is merged again only when the lane says so.
+
+## Deploy lines
+
+`Deploy:` platform migrations 4500 to 4502 and tenant migrations 4502 to 4508, before the new build, additive (none of main's migrations defines the same object; tried in both orders). A new hosting project `site` from `apps/site`; nothing of it is created and nothing is deployed. Its variables: `SITES_DOMAIN` (vanyresites.com, to be bought by the owner: 12.TWS1-1), `HOSTING_SITE_PROJECT_ID`, `SITES_SIGNING_KEY`, `APP_ENV`, `APP_REGION`, `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` of `erp_client` only, the object store; what must NOT be there: `packages/server/src/sites/secrets.json`. About 1 GB of memory for the client app's function (pictures). `SITES_RISK_CHECK=stand-in` works only with `APP_ENV` `development` or `test`. Without `SITES_DOMAIN` nothing of the product changes: `sites.core` is off and in no plan.
+
+## Conditions before `sites.core` is switched on for any company
+
+1. 12.TWS1-1 and 12.TWS1-2 (domain, hosting project), and a real look at suspicious websites (TWS12): without it nothing goes online.
+2. KWS7's timing measured again with the database on a machine of its own, and met (12.TWS1-3).
+3. **The names of websites leave the hosting when a workspace is deleted** (board order 1409). Waits for main's platform migration 2091 (chain E's bundle 6, after bundle 24). Three places: the function `platform_api.hostnames_leaving` (a new migration of ours; 4503 or 4504 are free, 4565 to 4569 are TWS12's), `ownNames` in `packages/server-admin/src/lifecycle/names.ts`, and the job `packages/server/src/domain-release.ts`. In this track when 2091 is in main before it lands, else a small follow-up at once.
+4. TWS1-F6 (an address with a query, and unknown hosts, ask the database each time; low) and TWS1-F7 (a staff stop holds within about 11 minutes, not 90 seconds, while the company's database gives no answer; low; proposal for TWS12). `autobuild/FINDINGS.md`. TWS1-F5 (withdrawals are counted for all colleagues together; low) is open too and no condition.
+5. Before any tool moves a workspace to another database: a point with the keeper, known to chain F's chain session.
+
+## Who waits, and what they have to know
+
+- **TWS12 and TWS3 wait for this landing.** They build on 213ab6694f (order 1294): the exported signatures of `packages/server/src/sites/{store,pages,preview-pages,register,index,visitor,addresses,settings,erase}.ts` and of `apps/site/server` are unchanged since.
+- TWS8 (`claude/final-build-tws8-f-b`) changes `docOf` in `packages/server/test/sites/store-support.ts` and adds `form-feature.test.ts`: keep both sides.
+- TWS6: a yes of purpose `test` has no look at suspicious content; the look runs before a test winner becomes the site. TWS18 or the builder: a yes covers the ids of pictures, not their bytes; a changed picture gets a new id.
+- A page for websites' names shows the `record` of the `CONFLICT` with the reason `hostname_proof`; `sites.list` needs `sites.core`, `siteDomains.list` and `.remove` do not.
+- `sites.clean` works in slices and has only its daily schedule. Who starts it by an event must give it another way to go on: the first commit of a run closes its event.
+- All other lines for other tracks: `NOTES.md`, "For other tracks", and the `For the chain session:` of each report.
+
+## Standing rules
+
+- Nothing goes online, nothing is bought, the owner is asked nothing. A track never merges its own pull request. Attack steps of a fault open in main go by message only: the repository is public.
+- A command the permission check refuses is not done another way (order 1256; in every prompt). No test, check or limit is weakened. No file of TWS7 (`packages/site/**`, `tools/build/site-script.mjs`, `tools/kpi/sites.mjs`, `tools/kpi/sites/lib.mjs`) or TWS18 (`packages/server/src/sites/door/**`, `packages/server/src/images/**`) is changed.
+- `tools/kpi/sites.mjs --help` starts a real measurement. Measurements run alone.
+- `packages/server-admin/test/lifecycle/archive.test.ts` is red from 22:00 to 24:00 UTC on the last day of a month: main's own test, reported.
+
+## History
+
 - **Order 259 is met:** tenant 3811 to 3815 are in main and in this branch; the attack was tried again and refused. What this file, NOTES.md or a brief says about waiting for them is history; S13b writes it so. `sites.core` is still off until the track's own acceptance and the owner's settings.
 - Whole verify by order 1263: after every third step, so at S11b, then acceptance and closing; S12 has `Package tests: exit 0` in place of it: `bash autobuild/handoff/TWS1/package-tests.sh <label> <paths>`.
 - Order 1256: a refused command is not done another way (put it into every prompt).
@@ -31,11 +76,7 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (@@STAMP@@)
-
-@@STATE@@
-
-## What comes next
+## What came next then
 
 1. Merge main (between two steps: `ab.mjs pause`, merge, `resume`; the run is paused now), then the small step the chain session ordered on 25 December (style after a release, robots.txt: top of `NOTES.md`), then S08b, then S09, and on to S13b (`node autobuild/ab.mjs next` prints the prompt). What each prompt must say besides, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`.
 2. **TWS1 cannot land before TWS18**, whose head 18d94bb5c is merged here. Chain E carries it on at `claude/final-build-tws18-e`: code final at 49014a774, the rebuilt door reviewed (board order 807). Merge that after main, before S08b: the browser script moved to `packages/site/src/client/ticket.ts`; a rule needs a line in `DOOR_RULES` and a driver in `drivers.ts`. Our one-word change in the old `door/browser/ticket.ts` must not bring that file back. Never push to TWS18's branches.
