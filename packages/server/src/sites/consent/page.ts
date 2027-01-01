@@ -16,17 +16,32 @@ import { byteMemory, HTML_TYPE, readDoc, shownDoc, visitsOf } from '../pages.ts'
 import type { LiveSite } from '../serve.ts';
 import { answerOf, dayOf, refusalOf } from './answers.ts';
 import { refusesBySignal } from './here.ts';
-import { standingOf } from './visitors.ts';
+import { standingOf, type VisitorStanding } from './visitors.ts';
 
 /** The most bytes one process keeps of documents, for this page and for the place of an answer. */
 const KEPT_BYTES = 8 * 1024 * 1024;
 
 const parts = new Map(PARTS.map((part) => [part.key, part]));
 
-/** What the two cookies say together: only a row makes a yes, and a row that is gone is a no. */
-async function presentAnswer(request: Request, site: LiveSite, now: Date): Promise<Answer | null> {
+/**
+ * What the two cookies say together: only a row makes a yes, and a row that is gone is a no.
+ * `silent`: the database has just failed this request. When it does not say who the visitor is
+ * either, the cookie of the answer says what held until now; without that cookie it rejects.
+ */
+async function presentAnswer(
+  request: Request,
+  site: LiveSite,
+  now: Date,
+  silent: boolean,
+): Promise<Answer | null> {
   const said = readAnswer(request.headers.get('cookie'));
-  const who = await standingOf(request, site);
+  let who: VisitorStanding;
+  try {
+    who = await standingOf(request, site);
+  } catch (error) {
+    if (silent && said !== null) return said;
+    throw error;
+  }
   if (who.state === 'gone') return refusalOf(now);
   if (who.state !== 'known') return said?.what === 'none' ? said : null;
   const row = answerOf({ basis: who.basis, marketing: who.visitor.marketing }, dayOf(now));
@@ -44,6 +59,8 @@ export const languageIn = (doc: SiteDoc, language: string | null | undefined): s
 export interface ConsentView extends Pick<ConsentState, 'said' | 'asks'> {
   language?: string | null;
   status?: number;
+  /** The database failed this request: the page is made without it where that can be. */
+  silent?: boolean;
 }
 
 export interface ConsentPages {
@@ -71,12 +88,12 @@ export function consentPages(
 
   return {
     docOf,
-    async show(request, site, { said, asks, language, status = 200 }) {
+    async show(request, site, { said, asks, language, status = 200, silent = false }) {
       const doc = await docOf(site, site.versionId);
       if (doc === null) return null;
       const at = new Date(now());
       const today = dayOf(at);
-      const answer = await presentAnswer(request, site, at);
+      const answer = await presentAnswer(request, site, at, silent);
       const hashes = {
         style: contentHash(siteCss(doc.design)),
         script: assets().script?.hash ?? NO_SCRIPT,

@@ -49,13 +49,15 @@ import {
 } from './answers-support.ts';
 import { addVisitor, chooseDirect, newToken, removeDirectChoices } from './support.ts';
 
-const counted = vi.hoisted(() => ({ tenant: 0 }));
+/** `silent`: the databases of the companies give no answer from now on, as `@erp/db` tells it. */
+const counted = vi.hoisted(() => ({ tenant: 0, silent: false }));
 vi.mock('@erp/db', async (importOriginal) => {
   const original = await importOriginal<typeof import('@erp/db')>();
   return {
     ...original,
     getTenantDb: (...args: Parameters<typeof original.getTenantDb>) => {
       counted.tenant += 1;
+      if (counted.silent) throw Object.assign(new Error('silent'), { code: 'NO_ANSWER' });
       return original.getTenantDb(...args);
     },
   };
@@ -533,6 +535,42 @@ describe('the door', () => {
     const html = await response.text();
     expect(html).toContain('could not be saved');
     expect(html).toContain('value="all"');
+    expect(await all(at)).toEqual(before);
+  });
+
+  it('a database that stays silent: 503, no cookie, and the page says so from the cookies alone', async () => {
+    const at = await newSite();
+    const { token } = await addVisitor(at.t, at.siteId);
+    const before = await all(at);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const cases: [string | null, string | null, string | null][] = [
+        ['all.yes', token, 'You allow statistics and advertising'],
+        [null, null, 'You have not answered yet'],
+        // Nobody can say what holds: no page, rather than a wrong one.
+        [null, token, null],
+      ];
+      for (const script of [true, false]) {
+        for (const [answer, held, present] of cases) {
+          const browser = new Browser(newStand(), at, { script });
+          if (answer !== null) browser.cookies.set(ANSWER_COOKIE, `1.${today()}.${answer}`);
+          if (held !== null) browser.cookies.set(VISITOR_COOKIE, held);
+          const ticket = browser.ticket(held === null ? 'consent' : 'consent-back');
+          expect((await browser.get('/_s/c')).status).toBe(200);
+          counted.silent = true;
+          const response = await browser.deliver(browser.request(NO, { ticket }));
+          counted.silent = false;
+          expect([response.status, response.headers.has('set-cookie')]).toEqual([503, false]);
+          const html = await response.text();
+          if (script || present === null) expect(html).toBe('503');
+          else for (const text of ['could not be saved', present]) expect(html).toContain(text);
+        }
+      }
+      expect(error.mock.calls.map(([what]) => what)).toEqual(Array(6).fill('sites.consent_undone'));
+    } finally {
+      counted.silent = false;
+      error.mockRestore();
+    }
     expect(await all(at)).toEqual(before);
   });
 

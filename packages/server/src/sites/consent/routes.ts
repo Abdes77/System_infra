@@ -241,8 +241,8 @@ export function consentRoutes(
     const refused = async (status: number, code: string): Promise<Response> =>
       script ? json({ code }, status) : show({ said: 'later', status });
     /** Nothing was stored, and it is not the visitor's fault: the script keeps its ticket. */
-    const later = async (): Promise<Response> =>
-      script ? plainAnswer(503) : show({ said: 'later', status: 503 });
+    const later = async (silent = false): Promise<Response> =>
+      script ? plainAnswer(503) : show({ said: 'later', status: 503, silent });
 
     try {
       const sent = await openDoor(request, site, rule, deps.door);
@@ -296,7 +296,7 @@ export function consentRoutes(
       } else if (notDone(error))
         console.error('sites.consent_undone', { siteId, error: kindOf(error) });
       else throw error;
-      return later();
+      return later(true);
     }
   }
 
