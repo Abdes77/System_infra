@@ -483,6 +483,11 @@ describe('chargedPrice: the payment service compared with the line', () => {
     ['another amount, by one', { unit_amount: 901 }, 'differs'],
     ['no amount', { unit_amount: null }, 'differs'],
     ['another currency', { currency: 'usd' }, 'differs'],
+    [
+      'a second currency beside its own',
+      { currency_options: { usd: { unit_amount: 1100 } } },
+      'differs',
+    ],
     ['another interval', { recurring: { interval: 'year' } }, 'differs'],
     ['every second month', { recurring: { interval_count: 2 } }, 'differs'],
     ['by use', { recurring: { usage_type: 'metered' } }, 'differs'],
@@ -505,6 +510,19 @@ describe('chargedPrice: the payment service compared with the line', () => {
     expect(await charge(line)).toBeNull();
     expect(await charge(line)).toBeNull();
     expect(await alerts(line)).toEqual([{ reason, resolved_at: null }]);
+  });
+
+  it('its own currency among the currencies Stripe lists of a price is no difference', async () => {
+    const line = await (await plan()).sell({ amountMinor: 900 });
+    Object.assign(mock.state.prices.get(line.stripePriceId) as object, {
+      currency_options: { eur: { unit_amount: 900 } },
+    });
+    expect(await checkLine(line, deps)).toBe('ok');
+    expect(await charge(line)).toMatchObject({
+      id: line.stripePriceId,
+      currency_options: { eur: { unit_amount: 900 } },
+    });
+    expect(await alerts(line)).toEqual([]);
   });
 
   it('missing at Stripe, or never finished: refused with an alert', async () => {

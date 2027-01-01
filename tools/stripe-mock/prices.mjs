@@ -1,6 +1,6 @@
 // The stand-in's products and the prices made through the API (TOF2S03a, Q42.204 and Q42.205), always
 // of test mode (`livemode: false`). `server.mjs` asks `api` first and answers what it leaves
-// `undefined`: the list of prices, and a price that is there.
+// `undefined`: the list of prices.
 //
 //   POST /v1/products        name, id?, active?, description?, metadata?   an id that is there: 400
 //        `resource_already_exists`
@@ -9,7 +9,9 @@
 //   POST /v1/prices          currency, product, unit_amount, recurring[interval],
 //        recurring[interval_count]?=1, tax_behavior?='unspecified', lookup_key?, nickname?, active?,
 //        metadata?: per seat and recurring only
-//   GET  /v1/prices/:id      an unknown id: 404 `resource_missing`
+//   GET  /v1/prices/:id      an unknown id: 404 `resource_missing`; the amounts in other currencies
+//        (`currency_options`, which only a test puts on a price) come with `expand[]=currency_options`
+//        alone, as at Stripe
 //   POST /v1/prices/:id      active: archives a price or takes it back
 //   GET  /v1/prices?product= a product that is not there: 404 `resource_missing`, as the other lists here
 //        answer for an id they do not know
@@ -259,8 +261,9 @@ export function createPrices({ state, now, mockId, missing, idempotent }) {
       if (part === 'price.list') return undefined;
       if (part === 'product.read') return productOf(id);
       if (part === 'price.read') {
-        priceOf(id);
-        return undefined;
+        const { currency_options: options, ...price } = priceOf(id);
+        const wanted = options !== undefined && (params.expand ?? []).includes('currency_options');
+        return wanted ? { ...price, currency_options: options } : price;
       }
       const answer = await idempotent(req, res, params, path, () => {
         if (part === 'product.make') return makeProduct(params);

@@ -211,9 +211,19 @@ function stripeAmountOf(line: PlanPrice): number {
 }
 
 /**
+ * Whether the price can be paid in another currency than its own. Stripe lists the currencies of a price
+ * only when asked (`expand: ['currency_options']`, as `readLine` does); its own may be among them.
+ */
+const otherCurrencies = (price: Stripe.Price): boolean =>
+  Object.keys(price.currency_options ?? {}).some(
+    (code) => code.toLowerCase() !== price.currency.toLowerCase(),
+  );
+
+/**
  * Whether a Stripe price is what our line says: active, of the same mode, and the same amount (exactly,
  * in Stripe's units), currency and tax, per user and for one month or year. A price by use, or one that
- * divides the number of users (`transform_quantity`), is another amount per user.
+ * divides the number of users (`transform_quantity`), is another amount per user. One that also has an
+ * amount in another currency (`currency_options`) can be paid in that one, at an amount no line says.
  */
 export function compareWithLine(
   line: PlanPrice,
@@ -225,6 +235,7 @@ export function compareWithLine(
     price.livemode === line.livemode &&
     price.currency.toUpperCase() === line.currency &&
     price.unit_amount === stripeAmountOf(line) &&
+    !otherCurrencies(price) &&
     !price.transform_quantity &&
     recurring?.interval === line.interval &&
     recurring.interval_count === 1 &&
@@ -241,7 +252,8 @@ type Read =
   | { check: 'missing' | 'not_answered'; price: null };
 
 /**
- * The Stripe price of a line, read afresh and compared. Only Stripe's own "no such price" is `missing`:
+ * The Stripe price of a line, read afresh, with its amounts in other currencies, and compared. Only
+ * Stripe's own "no such price" is `missing`:
  * any other failure is thrown. The key of this process can say nothing of a line of the other mode (it
  * would answer "no such price"), so none is asked for: `not_answered`.
  */
@@ -250,7 +262,9 @@ async function readLine(line: PlanPrice, deps: BillingDeps): Promise<Read> {
   if (!line.stripePriceId) return { check: 'missing', price: null };
   const stripe = deps.stripe ?? stripeClient();
   try {
-    const price = await stripe.prices.retrieve(line.stripePriceId);
+    const price = await stripe.prices.retrieve(line.stripePriceId, {
+      expand: ['currency_options'],
+    });
     return { check: compareWithLine(line, price), price };
   } catch (error) {
     if (error instanceof stripe.errors.StripeError && error.code === 'resource_missing') {

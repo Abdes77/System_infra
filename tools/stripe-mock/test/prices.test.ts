@@ -111,6 +111,18 @@ describe('prices', () => {
     }
   });
 
+  it('the amounts in other currencies of a price come only when they are asked for, as at Stripe', async () => {
+    const made = await stripe.prices.create(params(await product()));
+    expect(await stripe.prices.retrieve(made.id, { expand: ['currency_options'] })).toEqual(made);
+    const options = { usd: { unit_amount: 1100 } };
+    Object.assign(mock.state.prices.get(made.id) as object, { currency_options: options });
+    expect(await stripe.prices.retrieve(made.id)).toEqual(made);
+    expect(await stripe.prices.retrieve(made.id, { expand: ['currency_options'] })).toEqual({
+      ...made,
+      currency_options: options,
+    });
+  });
+
   it('without a tax behaviour it is unspecified; the control route leaves it out unless it is given', async () => {
     const made = await stripe.prices.create(params(await product()));
     expect(made.tax_behavior).toBe('unspecified');
