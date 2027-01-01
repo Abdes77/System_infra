@@ -2438,7 +2438,8 @@ beforehand, and what was deleted has to be answered before anything is sent:
    same run and that the staff job has stopped with it (the state is `needs_command`, or nothing of the
    run has moved for some minutes). Do not stop a command that is replacing the rows; when one was stopped or
    lost its connection, run `resume` once more: the rows may be replaced already, and only the phases after
-   that narrow the access and sign everyone out. `swap_running` means that another worker is at it: wait a
+   that narrow the access and sign everyone out. Have no restore open while a release is rolled out: two versions of
+   the program should not work on one run. `swap_running` means that another worker is at it: wait a
    minute.
 
    **After a run that ended `failed` while it replaced the rows** (its report has a duration for

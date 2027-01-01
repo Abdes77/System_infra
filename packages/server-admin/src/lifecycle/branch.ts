@@ -152,9 +152,12 @@ function ownExport(ref: RestoreSourceRef, operationId: string): void {
   }
 }
 
-/** The key of a ref's snapshot in this process: its branch and endpoint ids. */
+/** The key of a ref's snapshot in this process: its export, and its branch and endpoint ids. */
 const refKey = (ref: RestoreSourceRef): string =>
-  JSON.stringify(Object.entries(ref.ids ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)));
+  JSON.stringify([
+    ref.runId,
+    Object.entries(ref.ids ?? {}).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)),
+  ]);
 
 /** The database id of a tenant, live. */
 async function databaseIdOfTenant(tenantId: string): Promise<string | null> {

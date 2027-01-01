@@ -529,8 +529,8 @@ const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 /**
  * Whether the swap did not put back every row the run counted in the snapshot. The function asks for
  * one page per table before it deletes, so a stage cleared or cut short by then or later would empty
- * a table in silence; seen here, all of it is taken back. A table the function only compares or
- * leaves alone answers zero for both counts and still has its rows.
+ * a table in silence; seen here, all of it is taken back. A table the function only compares
+ * answers zero for both counts and still has the snapshot's rows.
  */
 async function lostRows(
   q: Query,
@@ -757,7 +757,10 @@ function swapChange(
         JSON.stringify(merge),
       ]);
       const counts = asObject(swapped?.result);
-      const lost = await lostRows(q, tx.tenantId, run, ctx.manifest, replace, counts);
+      // The old record tables of a tenant in the split layout are left alone (the function's rule).
+      const unread = tx.storage.records === 'split' ? ['records', 'record_index'] : [];
+      const written = replace.filter((t) => !unread.includes(t));
+      const lost = await lostRows(q, tx.tenantId, run, ctx.manifest, written, counts);
       if (lost) throw new RestoreRefusal('stage_missing');
       // The layout after the swap is the one the tenant had: its state row, else the default of its
       // database, as every transaction reads it (tenancy §4.1). The function left the row alone, so

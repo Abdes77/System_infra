@@ -349,6 +349,17 @@ describe('exports from a Neon branch (T11FS08)', () => {
         .read((tx) => tx.query('select 1 as one'));
     expect(await read(other)).toEqual([{ one: 1 }]);
     await expect(read(own)).rejects.toMatchObject({ code: 'source_refused' });
+    // Nor in the process that has that copy open, when the cursor gives it the export's own id.
+    const holding = branchSource();
+    const row = (tenantDb: ReturnType<ExportSource['tenantDb']>) =>
+      tenantDb.read((tx) => tx.query('select 1 as one'));
+    expect(
+      await row(holding.tenantDb(b.tenantId, state as unknown as Record<string, unknown>, other)),
+    ).toEqual([{ one: 1 }]);
+    const renamed = { ...state, ref: { ...opened.ref, runId: own } };
+    await expect(
+      row(holding.tenantDb(b.tenantId, renamed as unknown as Record<string, unknown>, own)),
+    ).rejects.toMatchObject({ code: 'source_refused' });
     expect(await branchNames()).toContain(`${EXPORT_BRANCH_PREFIX}${other}`);
     await branchSource().close(b.tenantId, {}, other);
   });

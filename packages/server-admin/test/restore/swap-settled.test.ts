@@ -59,7 +59,7 @@ interface Case extends RestoreTestTenant {
   lateUser: string;
   lateMember: string;
 }
-const LABELS = 'ta tb tc td te tf tg th ti tj tk tl tm tn to tp tq tr ts tu'.split(' ');
+const LABELS = 'ta tb tc td te tf tg th ti tj tk tl tm tn to tp tq tr ts tu tv tw'.split(' ');
 const cases = new Map<string, Case>();
 const caseOf = (label: string): Case => cases.get(label) as Case;
 
@@ -81,6 +81,16 @@ async function seedCase(label: string): Promise<Case> {
       [tenant.tenantId, newId(), newId()],
     ),
   );
+  if (label === 'tw') {
+    // The old record table of a tenant in the split layout: the swap leaves it alone.
+    await onTenant(tenant.tenantId, (q) =>
+      q(
+        `insert into tenant.records (tenant_id, id, type_id, data)
+         values ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb)`,
+        [tenant.tenantId, newId(), newId()],
+      ),
+    );
+  }
   return { ...tenant, table, lateUser: newId(), lateMember: newId() };
 }
 
@@ -518,6 +528,57 @@ describe('a second worker while the swap of the first is open', () => {
         held.off();
       }
       await workToEnd(runId);
+      await expectRestored(c, runId);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a stopped worker does not give back the lease of a later claim of its owner',
+    async () => {
+      const c = caseOf('tv');
+      const { runId } = await toSwap(c);
+      const owner = newId();
+      const slow = gated('reopen', gone.reopen);
+      const stale: RestoreSource = {
+        ...slow.source,
+        reopen: async (ref) => {
+          await slow.source.reopen(ref);
+          return gone.reopen(ref);
+        },
+      };
+      const held = heldSwap(c);
+      try {
+        const first = outcome(advanceRun(runId, engine({ leaseOwner: owner, source: stale })));
+        await slow.inside;
+        const second = outcome(advanceRun(runId, engine({ leaseOwner: owner })));
+        await Promise.race([held.inside, second]);
+        slow.go();
+        expect(await first).toEqual({ thrown: 'swap_running' });
+        expect((await runRow(runId)).leaseOwner).toBe(owner);
+        held.release();
+        expect(await second).toEqual({ state: 'done', done: true });
+      } finally {
+        slow.go();
+        held.release();
+        held.off();
+      }
+      await expectRestored(c, runId);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'rows gone from a table the swap leaves alone do not refuse it',
+    async () => {
+      const c = caseOf('tw');
+      // Only the split layout has such a table.
+      expect(c.table).toBe('tenant.records_v2');
+      await onTenant(c.tenantId, (q) =>
+        q('delete from tenant.records where tenant_id = $1::uuid', [c.tenantId]),
+      );
+      const { runId } = await toSwap(c);
+      expect(await advanceRun(runId, engine())).toEqual({ state: 'done', done: true });
       await expectRestored(c, runId);
     },
     CASE_MS,
