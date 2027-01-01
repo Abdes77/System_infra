@@ -311,7 +311,7 @@ describe('the reporting copy of a registry database that is switched over', () =
       endpoint.reads = 0;
       warn.mockClear();
       expect(await reportingState('b')).toMatchObject({ usable: true });
-      await reportingPool('b').close();
+      await (await reportingPool('b')).close();
 
       expect(await read()).toEqual(FROM_B);
       expect(runs).toBe(1);
@@ -338,7 +338,7 @@ describe('the reporting copy of a registry database that is switched over', () =
         endpoint.reads = 0;
         warn.mockClear();
         expect(await reportingState('b')).toMatchObject({ usable: true });
-        await reportingPool('b').close();
+        await (await reportingPool('b')).close();
 
         expect(await read()).toEqual(FROM_A);
         expect(runs).toBe(1);

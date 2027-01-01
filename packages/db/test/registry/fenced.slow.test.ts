@@ -11,8 +11,14 @@ import { type AddressInfo, connect, createServer, type Server, type Socket } fro
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isDbUnavailable, raisedInTransaction } from '../../src/connection-failure.ts';
-import { type Change, DatabaseMismatchError, type TenantReadTx } from '../../src/contract.ts';
+import {
+  type Change,
+  DatabaseMismatchError,
+  type TenantReadTx,
+  WrongRegionError,
+} from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
+import { withCrossRegion } from '../../src/region-scope.ts';
 import {
   CREDENTIAL_REREAD_MS,
   databaseUrl,
@@ -414,6 +420,46 @@ describe('a fenced side: CONNECT refused', () => {
     expect(refetches()).toHaveLength(1);
   });
 
+  // The merge of TS7B and TS7C: a credential read again leads to a pool the region guard judges like
+  // the first one (TS7BS12), for a caller whose provisioning has ended too.
+  it('a database of another region: its new side is reached inside provisioning only', async () => {
+    const text = 'select current_database() as name';
+    const sessionsOnNew = () =>
+      superuserSql(
+        `select count(*) from pg_stat_activity
+          where datname = '${names.new}' and application_name = 'fenced_new'`,
+      );
+    for (const silent of [false, true]) {
+      made += 1;
+      const databaseId = `${run}_${made}`;
+      await platform?.unsafe(
+        `insert into platform.databases (id, region, kind, host, state)
+         values ($1, 'na', 'shared', 'local', 'active')`,
+        [databaseId],
+      );
+      const way = silent ? await proxy() : undefined;
+      await seal(databaseId, urlOf('old', way?.port));
+      const held = await withCrossRegion('provision', async () => {
+        const sql = await openTenantPool(databaseId, 'client');
+        await sql.close();
+        return sql;
+      });
+      if (way) await way.gone();
+      else fence();
+      await seal(databaseId, urlOf('new'));
+      const again = () => tenantStatement(held, databaseId, 'client', undefined, text);
+      // What provisioning left behind: the refusal, not the other region's rows.
+      expect(await rejection(again())).toBeInstanceOf(WrongRegionError);
+      expect(await rejection(openTenantPool(databaseId, 'client'))).toBeInstanceOf(
+        WrongRegionError,
+      );
+      expect(sessionsOnNew()).toBe('0');
+      expect(await withCrossRegion('provision', again)).toEqual([{ name: names.new }]);
+      await endTenantPools();
+      unfence();
+    }
+  });
+
   it('a refusal drops only the credential that was refused', async () => {
     const { databaseId } = await place(urlOf('old'));
     const forget = (refused: string) => forgetCredential(databaseId, 'client', undefined, refused);
@@ -712,7 +758,7 @@ describe('a reporting copy at the URL of the sealed credential, whose renewal en
     // A job worker's limit: in an API process a read reaches its own 5 s before the pool's.
     vi.stubEnv('TENANT_TX_LIMIT_MS', '30000');
     setReportingProbeForTests(null);
-    const copy = reportingPool(databaseId);
+    const copy = await reportingPool(databaseId);
     const db = getTenantDb(tenantId, 'client', { copy: 'reporting' });
     const first = await db.read(async (tx) => ({ source: tx.source, ...(await seen(tx)) }));
     expect(first).toEqual({ source: 'reporting', database: names.old, requests: [] });
@@ -791,6 +837,8 @@ describe('a reporting copy at the URL of the sealed credential, whose renewal en
 
   it('a read still running when the pool closes its connections runs once more, on the new side', async () => {
     const { databaseId, copy, db, other } = await shared();
+    // An ended pool gives a running transaction its whole limit (TS6CS07), and 5 s without one.
+    vi.stubEnv('TENANT_TX_LIMIT_MS', '0');
     const sources: unknown[] = [];
     let begun = (): void => {};
     const started = new Promise<void>((resolve) => {
