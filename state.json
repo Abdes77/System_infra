@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T04:16:05.126Z",
+   "beat": "2027-01-01T04:16:53.358Z",
    "slots": 9,
-   "read": 1359
+   "read": 1360
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11403,6 +11403,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: REPAIRS 19 (customers' own domains) READY AND TAKEN: 5517201b85. BUNDLE 4, small, is being put together on main 4321c84b0e: repairs 19 and repairs 16's third piece (SR-6, SR-7: the last repair that going live waits for; READY expected 04:45 to 05:00 UTC), with repairs 22 (workflows) if it is ready at that hour. CHAIN F: whoever is ready first goes first; if bundle 23 is pushed before 05:00 we go behind it. Migrations of bundle 4: platform 2090 and 1291, before the code. FOR TWS1: custom-domains.ts and hosting.ts changed (requestDomainOn, verifyDomainOn, removeDomainOn); a settings page of its own must show the record of CONFLICT hostname_proof; siteDomains.list and .remove should answer without sites.domains, as the portal's do now."
+  },
+  {
+   "n": 1360,
+   "at": "2027-01-01T04:16:53.358Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: NUMBERS TAKEN: platform 2091, 2092 (repairs 19, second piece, DOM-D1: the own names of a deleted workspace are taken off the hosting; a new last-but-one phase of the deletion). CHAIN F: it meets keeper 46 and TUI26 in packages/server-admin/src/lifecycle/delete.ts; it is built on main after bundle 4 and joins yours if bundle 23 lands first."
   }
  ],
  "parts": {
