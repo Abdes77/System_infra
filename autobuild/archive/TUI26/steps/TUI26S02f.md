@@ -9,7 +9,7 @@ When a customer pays an invoice, the database is told which subscription and whi
 ## Gate note
 
 - **The gate** runs this step's checks from `autobuild/plan.json`: its own test files, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. Run each yourself before you report. **Never `pnpm verify` here**: over 5,000 s.
-- **The whole run** is GitHub's, on the pushed head at the end of the group S02a, S02c, S02b, S02d, S02e, S03, S02f. The track session does all of it (`autobuild/handoff/TUI26/WHOLE_RUNS.md`); you do not push, wait or write its line. A gate that says "no line" is the track session's to answer.
+- **The whole run** is GitHub's, on the pushed head at the end of the group S02a, S02c, S02b, S02d, S02e, S03, S02f. The track session does all of it (`autobuild/archive/TUI26/handoff/WHOLE_RUNS.md`); you do not push, wait or write its line. A gate that says "no line" is the track session's to answer.
 - **Tests:** `pnpm test <file> <file>`, never a vitest project by name (`--project node` alone leaves out more than half of the server tests). Nothing in the foreground over ten minutes: `kpi:*` and slow suites detached, output in `.tmp/`, and you read its end.
 - **At the same time on 4 CPUs:** typecheck and lint may run beside one database test. One at a time, because they share the local database, fixed ports or the browser: tests of `packages/db`, `packages/server`, `packages/server-admin`, every `kpi:*`, `pnpm test:e2e`, `test:a11y`. `--only check` beside none of these.
 - **Rules:** git only to read; never `autobuild/ab.mjs`, no `playwright install`, no other agent; stop every server you start. No test, check or limit weakened, skipped or retried. An older test changes only where it asserts what this brief changes: one line at the end of `docs/DECISIONS.md` (`- TUI26S02f: ...`): the file, what it said, what it says. The repository is public: no secret, no real address, no recipe for an attack.
@@ -21,7 +21,7 @@ When a customer pays an invoice, the database is told which subscription and whi
 
 ## Work already in the tree (for the builder)
 
-An earlier builder stopped halfway. Its work is in the working tree, uncommitted, and its notes are in `.tmp/S02f-wip.md`: read them first and carry on from "Next three". Judge that work as your own; nothing of it is settled. If the tree or the notes are missing: `git show 70b5259672:autobuild/handoff/TUI26/wip.patch` and `...:autobuild/handoff/TUI26/S02f-wip.md`. The local databases are new, so 5993 may still be edited; afterwards make `erp_test` anew if it took an older text.
+An earlier builder stopped halfway. Its work is in the working tree, uncommitted, and its notes are in `.tmp/S02f-wip.md`: read them first and carry on from "Next three". Judge that work as your own; nothing of it is settled. If the tree or the notes are missing: `git show 70b5259672:autobuild/archive/TUI26/handoff/wip.patch` and `...:autobuild/archive/TUI26/handoff/S02f-wip.md`. The local databases are new, so 5993 may still be edited; afterwards make `erp_test` anew if it took an older text.
 
 ## Read
 

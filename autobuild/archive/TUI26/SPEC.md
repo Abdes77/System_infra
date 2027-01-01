@@ -370,7 +370,7 @@ Eighteen steps. Added on 30 December: S02c (D13 and D15 in the database), S02d a
 the customer is told, S03 what the customer presses. S04a the ninety days and staff's procedures, S05 the customer's pages, S06 staff's page,
 S04b the deletion's line (after the pages, so that nothing waits for it), S07 the two walks with the repairs they ask for, S08 KPIs, documents
 and the release list. Each has a review of its own. Four whole runs, all on GitHub: S01a, S01b | S02a, S02c, S02b, S02d, S02e, S03, S02f, S03a | S03b, S04a, S05, S06, S04c, S04b |
-S07, S08, the last one after the closing merge of main (`autobuild/handoff/TUI26/WHOLE_RUNS.md`).
+S07, S08, the last one after the closing merge of main (`autobuild/archive/TUI26/handoff/WHOLE_RUNS.md`).
 
 ## For the owner
 
