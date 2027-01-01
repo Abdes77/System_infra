@@ -717,14 +717,25 @@ describe('billing.plans', () => {
     logged.mockRestore();
     const listed = (res.data as { plans: { key: string; price: unknown }[] }).plans;
     const priceIn = (key: string) => listed.find((plan) => plan.key === key)?.price;
-    expect(priceIn(plans.forint)).toEqual({ unitAmount: 2991, currency: 'huf', interval: 'month' });
+    expect(priceIn(plans.forint)).toEqual({
+      unitAmount: 2991,
+      currency: 'huf',
+      interval: 'month',
+      tax: 'unspecified',
+    });
     expect(priceIn(plans.dearYear)).toEqual({
       unitAmount: 24_000,
       currency: 'eur',
       interval: 'year',
+      tax: 'unspecified',
     });
     // 5.000 KWD: thousandths at Stripe and here.
-    expect(priceIn(plans.dinar)).toEqual({ unitAmount: 5000, currency: 'kwd', interval: 'month' });
+    expect(priceIn(plans.dinar)).toEqual({
+      unitAmount: 5000,
+      currency: 'kwd',
+      interval: 'month',
+      tax: 'unspecified',
+    });
     expect(priceIn(plans.unlisted)).toBeNull();
     const told = words.filter((text) => text.includes(plans.unlisted));
     expect(told).toHaveLength(1);

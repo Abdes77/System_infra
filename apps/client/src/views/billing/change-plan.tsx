@@ -20,6 +20,8 @@ import {
   PlanCards,
   type Plans,
   planNameOf,
+  type ToPay,
+  ToPayLines,
 } from './plan-cards';
 import { type BillingProblem, billingProblem } from './problems';
 
@@ -71,6 +73,7 @@ export function ChangePlan({
   paysNow,
   paying,
   payProblem,
+  toPay,
   lesser,
   onPay,
   onEdit,
@@ -88,6 +91,8 @@ export function ChangePlan({
   /** A payment page is being asked for, or the browser is on its way to it. */
   paying: boolean;
   payProblem: BillingProblem | undefined;
+  /** What paying for the plan of the workspace costs, while nothing is paid for. */
+  toPay: ToPay | undefined;
   /** The page's main action is elsewhere: the button here is not filled. */
   lesser: boolean;
   onPay: (planKey: string, seats: number) => void;
@@ -140,7 +145,7 @@ export function ChangePlan({
   });
   const change = useMutation({
     networkMode: 'always',
-    mutationFn: (request: Terms & { prorationDate: number; dueNow: Preview['dueNow'] }) =>
+    mutationFn: (request: Terms & Pick<Preview, 'prorationDate' | 'dueNow' | 'price'>) =>
       work.api.billing.change(request),
     // Also when the user has left the page: what is kept of the workspace is old now.
     onSuccess: (answer) => {
@@ -215,7 +220,22 @@ export function ChangePlan({
   // A picked plan that left the list is not replaced by another one: the user chooses again.
   const wanted = picked ?? current.planKey;
   const chosen = mayChoose(data, wanted) ? wanted : undefined;
-  const seats = typed ?? String(current.seats ?? Math.max(usedSeats, 1));
+  // Only of the workspace's own plan does the server say what paying costs.
+  const costs = !subscribed && chosen === current.planKey ? toPay : undefined;
+  // The plan's smallest number can be above the number of users.
+  const seats = typed ?? String(current.seats ?? costs?.seats ?? Math.max(usedSeats, 1));
+  // Another plan than one whose price is kept: that price ends with it.
+  const keptEnds =
+    chosen !== undefined &&
+    chosen !== current.planKey &&
+    data.plans.some((plan) => plan.key === current.planKey && plan.held);
+  const describedBy = [
+    !subscribed && paysNow ? 'billing-pays-now' : '',
+    keptEnds ? 'billing-kept-ends' : '',
+    costs ? 'billing-to-pay' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   const unsure = outcome === 'checking' || outcome === 'unknown';
   const busy = paying || working || preview.isPending || outcome === 'checking';
   const said = problem ?? (subscribed ? undefined : payProblem);
@@ -333,8 +353,9 @@ export function ChangePlan({
     sent.current = terms;
     try {
       // The amount the customer agreed to, as the server sent it: nothing else is charged.
-      const { prorationDate, dueNow } = shown.preview;
-      await change.mutateAsync({ ...terms, prorationDate, dueNow });
+      // What was shown goes back and is compared: nothing is changed at another price or amount.
+      const { prorationDate, dueNow, price } = shown.preview;
+      await change.mutateAsync({ ...terms, prorationDate, dueNow, ...(price ? { price } : {}) });
     } catch (error) {
       if (!alive.current) return;
       const { key } = billingProblem(error);
@@ -468,13 +489,19 @@ export function ChangePlan({
               {t('change.lacks')}
             </p>
           ) : null}
+          {keptEnds ? (
+            <p id="billing-kept-ends" className="m-0 text-sm">
+              {t('change.keptEnds')}
+            </p>
+          ) : null}
+          {costs ? <ToPayLines id="billing-to-pay" toPay={costs} seats={Number(seats)} /> : null}
           <Button
             ref={seeButton}
             type="submit"
             variant={lesser ? 'outline' : 'default'}
             className="aria-disabled:opacity-50"
             aria-disabled={busy || undefined}
-            aria-describedby={!subscribed && paysNow ? 'billing-pays-now' : undefined}
+            aria-describedby={describedBy || undefined}
           >
             {t(button)}
           </Button>

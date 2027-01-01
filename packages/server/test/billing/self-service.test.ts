@@ -171,7 +171,7 @@ describe('billing.plans', () => {
       key: plans.big,
       name: `Plan ${plans.big}`,
       description: { en: `The plan ${plans.big}` },
-      price: { unitAmount: 3000, currency: 'eur', interval: 'month' },
+      price: { unitAmount: 3000, currency: 'eur', interval: 'month', tax: 'unspecified' },
       seatMin: 1,
       seatMax: null,
       features: ['builder', 'core'],

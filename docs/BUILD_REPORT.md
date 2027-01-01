@@ -10095,8 +10095,8 @@ the plan is sold at now and also when its price is archived or has no lookup key
 plan's price in use, as before. Code: `packages/server/src/billing/change.ts` and `changeParams` in
 `stripe.ts`; tests: `packages/server/test/billing/seats-keep-price.test.ts`.
 
-S02 to S10: not built. Until they are, a plan has one price per user (`docs/HUMAN_TODO.md` 5.3, item 2), and
-`billing.plans` still shows the price of now for the company's own plan (S08).
+S02 to S10 were built after it: "Final build, track TOF2" below. Until they are released a plan has one price
+per user, and `billing.plans` shows the price of now for the company's own plan (S08).
 
 Deploy: nothing (no migration, variable or online step).
 
@@ -11373,3 +11373,39 @@ Nothing changes for companies or visitors until staff switch `sites.core` on. No
 **Not verified:** nothing was run against a real hosting network, domain or store; the main domain was given only in tests, with a hosting project that is a stand-in.
 
 Deploy: platform migrations 4565 to 4568 before the new build, additive; no new variable; no app needs one to start; `SITES_RISK_CHECK` stays unset online; `sites.core` stays off until the chain session says otherwise; the main domain is `docs/HUMAN_TODO.md` 12.TWS12-2.
+
+## Final build, track TOF2
+
+Prices as lines of our own (second part of part 42): the price shown is the price charged, and who holds a price keeps
+it. Requirements Q42.201 to Q42.213 of `autobuild/archive/TOF2/SPEC.md`; S01 went into `main` by its own pull request, S02 to S10 go
+as one. Nobody puts a second price of a plan in use before that pull request is released.
+
+| Step | What it built |
+| --- | --- |
+| TOF2S01 | A change of seats keeps the price (in `main`) |
+| TOF2S02a | Migration `4220`, the functions, the contracts of the database |
+| TOF2S03a, S03b | Which price, the mode, the check before a sale; making a price and taking today's over |
+| TOF2S04, S05 | The staff procedures and the section "Prices" of a plan's page |
+| TOF2S06 | The signup stores the price it was shown |
+| TOF2S07 | The plan follows the price line, the payment is compared with it |
+| TOF2S08, S09 | The price a company holds, in the API and on `/billing` |
+| TOF2S10 | Acceptance, documents, measurements |
+
+Reports and reviews: `autobuild/archive/TOF2/reports/TOF2S*.md`.
+
+**Measurements** (on this branch with main 5a021f0f7d, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` | exit 0 in 5663 s; 4,398 test files and 193,939 tests passed, 44 files and 91 tests skipped |
+| K4, upgrade under load | 0 failed of 5,109 requests; 1,534 jobs events, 0 lost, 0 run twice; migration `4220` applied under load |
+| K5, signup to a workspace | signup 7.9 s, provisioning 1.19 s |
+| K6, client size and navigation | navigation p95 60 ms; shell 328.17 kB gzip (target at most 350) |
+| The two browser files of the track | 30.4 s together (`e2e/plan-prices.spec.ts` 17.9 s; `e2e/admin/plan-prices.spec.ts` 5.9 s and 6.6 s; before it was cut in two, 10.7 s as one case) |
+
+TOF2-KOF3, K1 and K2 are read by the step's gate.
+
+**Open.** Nothing was asked of Stripe itself (`docs/RUNBOOK.md`, "Change the price of a plan", lists what only Stripe can
+show). By the year or in a second currency a plan is not sold yet. Moving one company to another price is TOF3's, a test
+that gives out a price not in use needs `signup_set_price` to take such a line (TOF3 and TAB5). GitHub's run of the
+whole suite on the head after the review is the proof before the merge.

@@ -24,19 +24,19 @@
     "detail": "0 failed of 5418 requests (60/s over 92 s; A 1650, B 3768; latency p50 8699 ms, p95 12440 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1592 ms; jobs: 1627 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 930 rows, 0301_record_links 1195 rows; migrations held to step 4 and applied under load: platform/4565_site_reports.sql, platform/4566_site_states.sql, platform/4567_site_main_domain.sql, platform/4568_site_measures.sql (release before: main at 13f5841fd8e5)"
   },
   "K5": {
-    "value": 9.75,
+    "value": 7.9,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 9.75 s end to end, provisioning 1.73 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 7.9 s end to end, provisioning 1.19 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 78.5,
-      "shellKb": 328.07
+      "navP95Ms": 60,
+      "shellKb": 328.17
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 78.5 ms (visited 75.5 ms over 60, hovered 78.5 ms over 20, 12 pages); shell 328.07 kB gzip (production build)"
+    "detail": "navigation p95 60 ms (visited 60 ms over 60, hovered 55.2 ms over 20, 12 pages); shell 328.17 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -878,6 +878,12 @@
     "target": "5,000 generated pairs: new things visible, nothing hidden back, the order of the user kept",
     "pass": true,
     "detail": "5,000 of 5,000 generated pairs; 5 cases of packages/config/test/personal-follows.test.ts; sources d226ab5fe6bd163f"
+  },
+  "TOF2-KOF3": {
+    "value": 200,
+    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
+    "pass": true,
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 30 times, for all 20 whose price changed between the terms and the start"
   },
   "KWS6": {
     "value": {

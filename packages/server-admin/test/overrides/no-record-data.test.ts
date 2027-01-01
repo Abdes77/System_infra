@@ -282,6 +282,23 @@ describe('no record data in a staff answer', () => {
       },
       'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
       'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'plans.prices': { key: 'standard' },
+      'plans.priceMake': {
+        key: 'nr-no-such-plan',
+        id: newId(),
+        currency: 'EUR',
+        amountMinor: 900,
+        interval: 'month',
+        tax: 'exclusive',
+        expectedVersion: 'x',
+      },
+      'plans.priceAdopt': {
+        key: 'nr-no-such-plan',
+        seen: { amountMinor: 900, currency: 'EUR', interval: 'month' },
+        expectedVersion: 'x',
+      },
+      'plans.priceUse': { key: 'nr-no-such-plan', id: newId(), expectedVersion: 'x' },
+      'plans.priceStop': { key: 'nr-no-such-plan', id: newId(), expectedVersion: 'x' },
       'trials.offers.list': {},
       'trials.offers.save': {
         scope: 'campaign',
@@ -532,6 +549,12 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('key', 'unknown_plan'),
     });
+    for (const name of ['priceMake', 'priceAdopt', 'priceUse', 'priceStop']) {
+      expect(refusal(`plans.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('key', 'unknown_plan'),
+      });
+    }
     expect(refusal('overrides.setStage')).toMatchObject({
       status: 422,
       data: issue('policy', 'required'),

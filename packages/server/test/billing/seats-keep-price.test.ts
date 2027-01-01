@@ -39,6 +39,7 @@ interface Preview {
   credit?: { amount: number; currency: string };
   next: { amount: number; currency: string; at: string };
   prorationDate: number;
+  price?: { unitAmount: number; currency: string; interval: string; tax: string };
 }
 type Answer = { status: number; data: unknown };
 type Update = (...args: unknown[]) => Promise<Stripe.Subscription>;
@@ -400,22 +401,25 @@ describe("the platform's plan is not the one of the price held", () => {
 });
 
 describe('something else at the same moment', () => {
-  /** A company on `plan`, and `next`, whose price loses its lookup key after the server read it. */
+  /**
+   * A company on `plan`, and `next`, whose price loses its lookup key (`loseKey`) when Stripe is asked for
+   * the change: after the server read it, which it does afresh at every change (TOF2S07).
+   */
   async function leaving() {
     const plan = await testPlan(rig, 'skfrom', { unitAmount: 1000 });
     const next = await testPlan(rig, 'skto', { unitAmount: 3000 });
     const co = await company(plan);
     const said = await co.preview(next, 2);
     const priceId = priceIdOf(next);
-    newPrice(next, 3500);
-    return { plan, next, co, said, priceId };
+    return { plan, next, co, said, priceId, loseKey: () => newPrice(next, 3500) };
   }
 
   it('seats changed while a change of plan is made and not saved: the company ends on the plan it pays', async () => {
-    const { plan, next, co, said, priceId } = await leaving();
+    const { plan, next, co, said, priceId, loseKey } = await leaving();
     let seats: unknown;
     let outer = true;
     const asked = onUpdate(async (ask) => {
+      if (outer) loseKey();
       const answer = await ask();
       if (outer) {
         outer = false;
@@ -433,7 +437,7 @@ describe('something else at the same moment', () => {
   });
 
   it('seats decided on the plan before, saved after the new one: the new plan stays', async () => {
-    const { plan, next, co, said, priceId } = await leaving();
+    const { plan, next, co, said, priceId, loseKey } = await leaving();
     const planMade = Promise.withResolvers<void>();
     const seatsMade = Promise.withResolvers<void>();
     let planDone: Promise<Answer> | undefined;
@@ -441,6 +445,7 @@ describe('something else at the same moment', () => {
     onUpdate(async (ask) => {
       const mine = first;
       first = false;
+      if (mine) loseKey();
       const answer = await ask();
       if (mine) {
         planMade.resolve();
@@ -467,6 +472,29 @@ describe('something else at the same moment', () => {
     await expectState(co, { plan: next, seats: 3, priceId });
   });
 
+  it('the other plan, a cheaper one, got a new price after the preview: nothing is changed, and it is told as another amount', async () => {
+    const plan = await testPlan(rig, 'skdear', { unitAmount: 1000 });
+    const next = await testPlan(rig, 'skcheap', { unitAmount: 400 });
+    const co = await company(plan);
+    const held = priceIdOf(plan);
+    const said = await co.preview(next, 2);
+    // Nothing is due now for less, at 4.00 or at 7.00: the amount alone cannot tell the two apart.
+    expect(said.dueNow).toEqual(eur(0));
+    // The next second, so that "after the preview" can be told by the second the preview names.
+    while (Math.floor(Date.now() / 1000) <= said.prorationDate) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const now = newPrice(next, 700);
+    expect(heard(await co.change(next, 2, said))).toBe('amount_changed');
+    await expectState(co, { plan, seats: 2, priceId: held });
+    // Shown again, it is the price of now, and that one is agreed to.
+    const again = await co.preview(next, 2);
+    expect(again.dueNow).toEqual(eur(0));
+    expect(again.credit?.amount).not.toBe(said.credit?.amount);
+    expect(heard(await co.change(next, 2, again))).toEqual({ planKey: next, seats: 2 });
+    await expectState(co, { plan: next, seats: 2, priceId: now });
+  });
+
   it('the price changes at Stripe after the last look: told so, and the platform follows Stripe', async () => {
     const plan = await testPlan(rig, 'sklook', { unitAmount: 1000 });
     const next = await testPlan(rig, 'skmoved', { unitAmount: 3000 });
@@ -485,6 +513,68 @@ describe('something else at the same moment', () => {
     expect(await deliverHeld()).toBe(3);
     await expectState(co, now);
     expect(charges(co)).toHaveLength(1);
+  });
+});
+
+describe('the page sends back the price it was shown (TOF2S08b)', () => {
+  /** The change as the page makes it: with the second, the amount due now and the price of `said`. */
+  const shown = (co: Company, planKey: string, seats: number, said: Preview) => {
+    const { prorationDate, dueNow, price } = said;
+    return co.call('billing.change', { planKey, seats, prorationDate, dueNow, price });
+  };
+
+  it('the lookup key of a cheaper plan went to an older price after the preview: nothing is changed', async () => {
+    const plan = await testPlan(rig, 'skshown', { unitAmount: 1000 });
+    const next = await testPlan(rig, 'skolder', { unitAmount: 400 });
+    // Made before the preview: the second it was made in says nothing.
+    const older = keylessPrice(700);
+    const co = await company(plan);
+    const held = priceIdOf(plan);
+    const said = await co.preview(next, 2);
+    expect(said).toMatchObject({ dueNow: eur(0), price: { unitAmount: 400 } });
+    setPrice(priceIdOf(next), { lookup_key: null });
+    setPrice(older, { lookup_key: next });
+    expect(heard(await shown(co, next, 2, said))).toBe('amount_changed');
+    await expectState(co, { plan, seats: 2, priceId: held });
+    const again = await co.preview(next, 2);
+    expect(again.price?.unitAmount).toBe(700);
+    expect(heard(await shown(co, next, 2, again))).toEqual({ planKey: next, seats: 2 });
+    await expectState(co, { plan: next, seats: 2, priceId: older });
+  });
+
+  it('a right change is made: a held price without a lookup key, one in parts of our smallest unit, one that cannot be said', async () => {
+    const plan = await testPlan(rig, 'skright', { unitAmount: 1400 });
+    // Without a lookup key, and archived: the price is said from the subscription alone.
+    const keyless = keylessPrice(1000);
+    setPrice(keyless, { active: false });
+    const a = await company(plan, { priceId: keyless });
+    const first = await a.preview(plan, 3);
+    expect(first.price).toEqual({
+      unitAmount: 1000,
+      currency: 'eur',
+      interval: 'month',
+      tax: expect.any(String),
+    });
+    expect(heard(await shown(a, plan, 3, first))).toEqual({ planKey: plan, seats: 3 });
+    await expectState(a, { plan, seats: 3, priceId: keyless });
+
+    // 2990.50 HUF: told rounded up, and the same rounded amount comes back.
+    const parts = keylessPrice(1000);
+    Object.assign(rig.mock.state.prices.get(parts) as object, {
+      currency: 'huf',
+      unit_amount: 299050,
+    });
+    const b = await company(plan, { priceId: parts });
+    const second = await b.preview(plan, 3);
+    expect(second.price).toMatchObject({ unitAmount: 2991, currency: 'huf' });
+    expect(heard(await shown(b, plan, 3, second))).toEqual({ planKey: plan, seats: 3 });
+
+    // Each three months: no price is said, none comes back, and the change is made.
+    const c = await company(plan, { priceId: keyless });
+    Object.assign(itemOf(c.subscriptionId).price.recurring as object, { interval_count: 3 });
+    const third = await c.preview(plan, 3);
+    expect(third.price).toBeUndefined();
+    expect(heard(await shown(c, plan, 3, third))).toEqual({ planKey: plan, seats: 3 });
   });
 });
 
