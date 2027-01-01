@@ -1426,6 +1426,13 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 8. **T20C: when `LIMITS_ENFORCE=1` is set (12.T06C-5), set it on the portal project too** (a process of
    its own) and redeploy.
    - Confirm: more than 120 requests in a minute of one portal user answer 429 with `Retry-After`.
+9. **Keeper repairs 16 (Claude, when the project is set up): a secret for the portal's sign-out.** The project holds
+   none today, so its sign-out cannot tell a made-up session token from a real one without reading the company's
+   database, and counts 60 sign-outs a minute for each address; a session its process has not read in the last five
+   minutes can be held up by that count (the page then says that it is not sure). With a secret in this project
+   (generated like `AUTH_SECRET`, a value of its own) the tokens can be signed and no real sign-out is counted
+   (`portalSignOutLimit` in `packages/server/src/portal/routes/signin.ts`; `docs/THREAT_MODEL.md`).
+   - Confirm: after the change, a sign-out with a valid session answers 200 behind an address that used up the count.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
