@@ -984,7 +984,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Somebody who built none of it attacks and repairs: opus at high; the required independent review before the merge, over all code of permission, isolation and guards of the track, is fable at high (COORDINATION section 13, point 1).",
+      "why": "Somebody who built none of it attacks and repairs: opus at high; the required independent review before the merge, over all code of permission, isolation and guards of the track, is fable at high (COORDINATION section 13, point 1). The review was to run on Fable; usage stood at 68 percent of the week when it was due, so it runs on Opus at high effort by an agent that did not see the work, with its row in autobuild/FABLE_OWED.md (order 1420).",
       "depends_on": [
         "TWS12S13"
       ],
@@ -1022,7 +1022,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
