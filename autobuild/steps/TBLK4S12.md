@@ -48,3 +48,8 @@ You never run the whole verify and never wait for one. If you are called because
 ## Out of scope
 
 - Merging main; measuring (S13); HOWTO, BLOCKS, RUNBOOK (S14).
+
+## Agreed with the chain session on 31 December 2026
+
+- In `packages/server/src/config-edit-rules.ts` both rules stay at the join: ours for `blocks.general`, TBLK3's for `runOperation`.
+- TBLK2 gives the runtime its `modules`. Join it only once it is in main; never merge or copy from its branch.
