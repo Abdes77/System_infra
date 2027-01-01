@@ -194,6 +194,14 @@ const asObject = (value: unknown): JsonObject =>
 const asDate = (value: unknown): Date | null =>
   value === null || value === undefined ? null : new Date(value as string | Date);
 
+/**
+ * Where the run row keeps the id of its last claim: each claim of the lease writes a new one. Two
+ * workers can have one lease owner (a job's event is its owner, and can run twice at once), so the
+ * owner alone does not say whose write it is; the claim does. It is no option of the run.
+ */
+const CLAIM = 'claim';
+const withoutClaim = ({ [CLAIM]: _claim, ...options }: JsonObject): JsonObject => options;
+
 function runOf(row: Row): RestoreRun {
   return {
     id: String(row.id),
@@ -202,7 +210,7 @@ function runOf(row: Row): RestoreRun {
     dryRun: row.dry_run === true,
     previewId: row.preview_id === null ? null : String(row.preview_id),
     reason: String(row.reason),
-    options: asObject(row.options),
+    options: withoutClaim(asObject(row.options)),
     requestedBy: String(row.requested_by),
     via: String(row.via),
     state: String(row.state) as RestoreRunState,
@@ -841,6 +849,8 @@ function ownRef(run: RestoreRun): RestoreSourceRef {
 class Worker {
   run: RestoreRun;
   readonly owner: string;
+  /** This call's claim of the lease (`CLAIM`): a later claim, also of the same owner, ends it. */
+  readonly claim: string;
   readonly source: RestoreSource;
   readonly databaseId: string;
   readonly opts: EngineOptions;
@@ -851,8 +861,9 @@ class Worker {
   /** A ref this call opened: closed again when the run ends under it before the ref was kept. */
   private opened: RestoreSourceRef | null = null;
 
-  constructor(run: RestoreRun, databaseId: string, opts: AdvanceOptions) {
+  constructor(run: RestoreRun, claim: string, databaseId: string, opts: AdvanceOptions) {
     this.run = run;
+    this.claim = claim;
     this.owner = opts.leaseOwner;
     this.source = opts.source ?? restoreSource();
     this.databaseId = databaseId;
@@ -889,6 +900,7 @@ class Worker {
               lease_until = case when $12::boolean then null
                 else coalesce($13::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS}) end
         where id = $1::uuid and lease_owner = $2::uuid and state = $14
+          and options ->> '${CLAIM}' = $15
         returning ${COLUMNS}`,
       [
         r.id,
@@ -905,6 +917,7 @@ class Worker {
         release,
         this.leaseNow(),
         from,
+        this.claim,
       ],
     );
     if (!row) throw new LeaseLost();
@@ -914,16 +927,16 @@ class Worker {
 
   /**
    * Renews the lease and nothing else. Throws `LeaseLost` when the run is not in this state any
-   * more, is ending `failed`, or another owner holds it.
+   * more, is ending `failed`, or was claimed again since.
    */
   async keepLease(): Promise<void> {
     const rows = await platform().query(
       `update platform.tenant_restore_runs
           set lease_until = coalesce($4::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS})
         where id = $1::uuid and lease_owner = $2::uuid and state = $3
-          and not (phase_cursor ? 'failing')
+          and options ->> '${CLAIM}' = $5 and not (phase_cursor ? 'failing')
         returning id`,
-      [this.run.id, this.owner, this.run.state, this.leaseNow()],
+      [this.run.id, this.owner, this.run.state, this.leaseNow(), this.claim],
     );
     if (rows.length === 0) throw new LeaseLost();
   }
@@ -1091,8 +1104,8 @@ class Worker {
   async release(): Promise<void> {
     await platform().query(
       `update platform.tenant_restore_runs set lease_owner = null, lease_until = null
-        where id = $1::uuid and lease_owner = $2::uuid`,
-      [this.run.id, this.owner],
+        where id = $1::uuid and lease_owner = $2::uuid and options ->> '${CLAIM}' = $3`,
+      [this.run.id, this.owner, this.claim],
     );
   }
 
@@ -1108,20 +1121,27 @@ class Worker {
   }
 }
 
-/** Claims an open run's lease for `opts.leaseOwner`: the row, or null when it is ended or held. */
-async function claimRun(runId: string, opts: AdvanceOptions): Promise<Row | null> {
+/**
+ * Claims an open run's lease for `opts.leaseOwner`: the run and the claim's id, or null when it is
+ * ended or held. A worker that claimed it before, of the same owner too, loses it at its next write.
+ */
+async function claimRun(
+  runId: string,
+  opts: AdvanceOptions,
+): Promise<{ run: RestoreRun; claim: string } | null> {
+  const claim = newId();
   const leaseNow = opts.now ? opts.now().toISOString() : null;
   const [row] = await platform().query(
     `update platform.tenant_restore_runs
-        set lease_owner = $2::uuid,
+        set lease_owner = $2::uuid, options = options || jsonb_build_object('${CLAIM}', $4::text),
             lease_until = coalesce($3::timestamptz, now()) + make_interval(secs => ${LEASE_SECONDS})
       where id = $1::uuid and state not in ('done', 'failed', 'cancelled')
         and (lease_until is null or lease_until < coalesce($3::timestamptz, now())
              or lease_owner = $2::uuid)
       returning ${COLUMNS}`,
-    [runId, opts.leaseOwner, leaseNow],
+    [runId, opts.leaseOwner, leaseNow, claim],
   );
-  return row ?? null;
+  return row ? { run: runOf(row), claim } : null;
 }
 
 /**
@@ -1138,15 +1158,15 @@ export async function advanceRun(
   if (typeof opts?.leaseOwner !== 'string' || !UUID.test(opts.leaseOwner)) {
     throw new TypeError('advanceRun: the lease owner must be a UUID');
   }
-  const row = await claimRun(runId, opts);
-  if (!row) {
+  const claimed = await claimRun(runId, opts);
+  if (!claimed) {
     const run = await loadRestoreRun(runId);
     if (!run) throw new RestoreError('NOT_FOUND', 'run_not_found');
     return { state: run.state, done: TERMINAL.has(run.state) };
   }
-  const run = runOf(row);
+  const { run, claim } = claimed;
   const tenant = await tenantOf(run.tenantId);
-  const worker = new Worker(run, tenant?.databaseId ?? 'main', opts);
+  const worker = new Worker(run, claim, tenant?.databaseId ?? 'main', opts);
   const ctx = worker.context();
   // Before the swap a failure ends the run `failed`; in the swap only one known to have changed
   // nothing (the swap phase stops with `SwapUnsettled` otherwise); after it never.
@@ -1184,17 +1204,6 @@ export async function advanceRun(
         continue;
       }
       worker.addDuration(state, performance.now() - started);
-      if ('next' in result && result.next === 'needs_command') {
-        // A run that needs the command stops here: its lease ends, the command resumes it.
-        const r = worker.run;
-        const stopped = await worker.unlessApplied(async () => {
-          r.state = 'needs_command';
-          r.phaseCursor = {};
-          await worker.save(true, state);
-        });
-        if (stopped) break;
-        continue;
-      }
       if ('next' in result) {
         const r = worker.run;
         r.state = result.next;
@@ -1202,7 +1211,11 @@ export async function advanceRun(
         if (result.patch?.startedAt !== undefined) r.startedAt = result.patch.startedAt;
         if (result.patch?.swappedAt !== undefined) r.swappedAt = result.patch.swappedAt;
         if (result.patch?.finishedAt !== undefined) r.finishedAt = result.patch.finishedAt;
-        await worker.save(TERMINAL.has(result.next), state);
+        // A run that needs the command stops here: its lease ends, the command resumes it. Its phase
+        // found the swap not applied after this claim, and no other claim came since (`save`).
+        const stop = result.next === 'needs_command';
+        await worker.save(TERMINAL.has(result.next) || stop, state);
+        if (stop) break;
       } else {
         await worker.save();
       }
@@ -1240,15 +1253,15 @@ export async function failRun(
     throw new TypeError('failRun: the lease owner must be a UUID');
   }
   if (!REFUSAL_CODE.test(code)) throw new TypeError('failRun: the code is not a refusal code');
-  const row = await claimRun(runId, opts);
-  if (!row) {
+  const claimed = await claimRun(runId, opts);
+  if (!claimed) {
     const run = await loadRestoreRun(runId);
     if (!run) throw new RestoreError('NOT_FOUND', 'run_not_found');
     return { state: run.state, done: TERMINAL.has(run.state) };
   }
-  const run = runOf(row);
+  const { run, claim } = claimed;
   const tenant = await tenantOf(run.tenantId);
-  const worker = new Worker(run, tenant?.databaseId ?? 'main', opts);
+  const worker = new Worker(run, claim, tenant?.databaseId ?? 'main', opts);
   try {
     if (typeof run.phaseCursor.failing === 'string') {
       await worker.finishFailure();

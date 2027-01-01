@@ -385,7 +385,7 @@ describe('neonSource', () => {
     );
     expect(
       (await codeAndMessage(source.close({ ...ref, ids: { [`branch:${PROJECT}`]: '../x' } }))).code,
-    ).toBe('source_unavailable');
+    ).toBe('source_refused');
     expect(neon.calls.length).toBe(before);
   });
 
@@ -488,8 +488,13 @@ describe('neonSource', () => {
         { ...good, databases: { main: { hostId: 'ep-other-777777' } } },
         { ...good, ids: { [`endpoint:${PROJECT}`]: ENDPOINT } },
         { ...good, runId: 'x' },
+        { ...good, ids: null },
+        { ...good, ids: { 'role:x': 'y' } },
+        { ...good, databases: { unknown: { hostId: ENDPOINT } } },
       ]) {
-        expect((await codeAndMessage(source.reopen(ref))).code).toBe('source_refused');
+        expect((await codeAndMessage(source.reopen(ref as RestoreSourceRef))).code).toBe(
+          'source_refused',
+        );
       }
     });
 

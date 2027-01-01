@@ -394,9 +394,8 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
     branches: Map<string, string>;
     endpoints: Map<string, string>;
   } {
-    if (ref?.kind !== 'neon' || !isObject(ref.ids)) {
-      throw unavailable('the ref is not a Neon ref');
-    }
+    if (ref?.kind !== 'neon') throw unavailable('the ref is not a Neon ref');
+    if (!isObject(ref.ids)) throw refused('the Neon ref holds no ids');
     if (typeof ref.runId !== 'string' || !RUN_ID.test(ref.runId)) {
       throw refused('the Neon ref names no run');
     }
@@ -410,12 +409,12 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
     for (const [key, value] of Object.entries(ref.ids)) {
       const [kind, project] = key.split(':');
       if (!project || !NEON_ID.test(project) || typeof value !== 'string' || !NEON_ID.test(value)) {
-        throw unavailable('the Neon ref holds an id that is not an id');
+        throw refused('the Neon ref holds an id that is not an id');
       }
       if (!configured.has(project)) throw refused('the Neon ref names a project not configured');
       if (kind === 'branch') branches.set(project, value);
       else if (kind === 'endpoint') endpoints.set(project, value);
-      else throw unavailable('the Neon ref holds an unknown id');
+      else throw refused('the Neon ref holds an unknown id');
     }
     return { name: `${prefix}${ref.runId.toLowerCase()}`, branches, endpoints };
   }
@@ -541,7 +540,7 @@ export function neonSource(options: NeonSourceOptions): NeonSource {
       const overrides: Record<string, SnapshotOverride> = {};
       for (const [databaseId, entry] of Object.entries(ref.databases ?? {})) {
         // The endpoint of the database's own project, never that of another database of the ref.
-        const projectId = projectOf(databaseId);
+        const projectId = options.projectIdFor(databaseId)?.trim() ?? '';
         const host = hostByProject.get(projectId);
         if (!host || entry?.hostId !== endpoints.get(projectId)) {
           throw refused('the Neon ref names an endpoint it does not hold for the database');

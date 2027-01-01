@@ -59,24 +59,9 @@ interface Case extends RestoreTestTenant {
   lateUser: string;
   lateMember: string;
 }
-const LABELS = [
-  'ta',
-  'tb',
-  'tc',
-  'td',
-  'te',
-  'tf',
-  'tg',
-  'th',
-  'ti',
-  'tj',
-  'tk',
-  'tl',
-  'tm',
-  'tn',
-] as const;
+const LABELS = 'ta tb tc td te tf tg th ti tj tk tl tm tn to tp tq tr ts tu'.split(' ');
 const cases = new Map<string, Case>();
-const caseOf = (label: (typeof LABELS)[number]): Case => cases.get(label) as Case;
+const caseOf = (label: string): Case => cases.get(label) as Case;
 
 let staff: RestoreStaff;
 let at: Date;
@@ -329,15 +314,23 @@ describe('a second worker while the swap of the first is open', () => {
         expect((await runRow(runId)).state).toBe('needs_command');
         held.release();
         await first;
+        // The command died right after its commit, before it wrote anything more.
+        await platform(
+          `update platform.tenant_restore_runs
+              set state = 'needs_command', phase_cursor = '{}'::jsonb, swapped_at = null
+            where id = $1::uuid`,
+          [runId],
+        );
       } finally {
         held.release();
         held.off();
       }
       // Asked again after the commit: the run is not ended but brought to its end.
-      for (let i = 0; i < 5 && (await runRow(runId)).state !== 'done'; i++) {
-        await failRun(runId, 'feature_off', engine({ now: later() }));
-        await advanceRun(runId, engine({ now: later() }));
-      }
+      expect((await runRow(runId)).state).toBe('needs_command');
+      expect(await failRun(runId, 'feature_off', engine({ now: later() }))).toEqual({
+        state: 'done',
+        done: true,
+      });
       await expectRestored(c, runId);
     },
     CASE_MS,
@@ -382,30 +375,182 @@ describe('a second worker while the swap of the first is open', () => {
     CASE_MS,
   );
 
-  it(
-    'a swap that waited at the door while its run began to end replaces nothing',
-    async () => {
-      const c = caseOf('tl');
+  /** A source whose `reopen` or `close` waits until it is let go. */
+  const gated = (call: 'reopen' | 'close', then?: RestoreSource['reopen']) => {
+    let reached = () => {};
+    const inside = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let go = () => {};
+    const gate = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const wait = async () => {
+      reached();
+      await gate;
+    };
+    const source: RestoreSource = {
+      ...kit.source,
+      ...(then ? { reopen: then } : {}),
+      ...(call === 'reopen'
+        ? {
+            reopen: async (ref) => {
+              await wait();
+              return kit.source.reopen(ref);
+            },
+          }
+        : {
+            close: async (ref) => {
+              await wait();
+              await kit.source.close(ref);
+            },
+          }),
+    };
+    return { inside, go: () => go(), source };
+  };
+
+  const expectUntouched = async (c: Case, runId: string, code: string): Promise<void> => {
+    const run = await runRow(runId);
+    expect([run.state, run.errorCode, run.swappedAt]).toEqual(['failed', code, null]);
+    expect(await appliedEntries(c.tenantId, runId)).toEqual([]);
+    expect([await records(c), await lateAccess(c)]).toEqual([0, [1, 1]]);
+  };
+
+  it.each([
+    ['its copy is gone', 'tl', 'source_failed'],
+    ['the feature was switched off', 'to', 'feature_off'],
+  ] as const)(
+    'a worker of the same owner ends the run (%s) while the first prepares: the first does not undo that',
+    async (_title, label, code) => {
+      const c = caseOf(label);
       const { runId } = await toSwap(c);
       const owner = newId();
+      const slow = gated('reopen');
+      const ending = gated('close', code === 'source_failed' ? gone.reopen : undefined);
+      try {
+        const first = outcome(
+          advanceRun(runId, engine({ leaseOwner: owner, source: slow.source })),
+        );
+        await slow.inside;
+        const second = outcome(
+          advanceRun(
+            runId,
+            engine({
+              leaseOwner: owner,
+              source: ending.source,
+              ...(code === 'feature_off' ? { refuseSwap: code } : {}),
+            }),
+          ),
+        );
+        await ending.inside;
+        slow.go();
+        expect(await first).toEqual({ state: 'swapping', done: false });
+        expect((await runRow(runId)).phaseCursor.failing).toBe(code);
+        ending.go();
+        expect(await second).toEqual({ state: 'failed', done: true });
+      } finally {
+        slow.go();
+        ending.go();
+      }
+      await expectUntouched(c, runId, code);
+    },
+    CASE_MS,
+  );
+
+  it.each([
+    [
+      'claimed again by the same owner',
+      'tp',
+      `options = options || jsonb_build_object('claim', gen_random_uuid()::text)`,
+    ],
+    ['marked as ending', 'tq', `phase_cursor = '{"failing": "source_failed"}'::jsonb`],
+  ] as const)(
+    'a swap at the door while its run is %s replaces nothing',
+    async (_title, label, change) => {
+      const c = caseOf(label);
+      const { runId } = await toSwap(c);
       let first: Promise<unknown> = Promise.resolve();
-      let second: Promise<unknown> = Promise.resolve();
       await onTenant(c.tenantId, async (q) => {
         // Every write of the tenant waits for this: the swap's transaction too, before its first step.
         await q(LOCK_WRITERS, [c.tenantId]);
-        first = outcome(advanceRun(runId, engine({ leaseOwner: owner })));
+        first = outcome(advanceRun(runId, engine()));
         await waiterOf(c.tenantId, await backendOf(q));
-        second = outcome(advanceRun(runId, engine({ leaseOwner: owner, source: gone })));
-        await vi.waitFor(
-          async () => expect((await runRow(runId)).phaseCursor.failing).toBe('source_failed'),
-          { timeout: 20_000, interval: 50 },
+        await platform(`update platform.tenant_restore_runs set ${change} where id = $1::uuid`, [
+          runId,
+        ]);
+      });
+      expect(await first).toEqual({ state: 'swapping', done: false });
+      // The stage is whole: only the look at the run row held the swap back.
+      expect(await stagePages(c.tenantId, runId)).toBeGreaterThan(0);
+      expect(await appliedEntries(c.tenantId, runId)).toEqual([]);
+      expect(await records(c)).toBe(0);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a second worker stopped by its time limit does not leave the run waiting for the command',
+    async () => {
+      const c = caseOf('tr');
+      const { runId } = await toSwap(c);
+      const held = heldSwap(c);
+      const limited: RestoreSource = {
+        ...kit.source,
+        reopen: async () => {
+          throw Object.assign(new Error('cancelled'), { code: '57014' });
+        },
+      };
+      try {
+        const first = outcome(advanceRun(runId, engine()));
+        await Promise.race([held.inside, first]);
+        expect(await outcome(advanceRun(runId, engine({ now: later(), source: limited })))).toEqual(
+          { thrown: 'swap_running' },
+        );
+        // And the end from outside leaves a run in this state alone.
+        expect(await failRun(runId, 'feature_off', engine({ now: later() }))).toEqual({
+          state: 'swapping',
+          done: false,
+        });
+        held.release();
+        await first;
+      } finally {
+        held.release();
+        held.off();
+      }
+      await workToEnd(runId);
+      await expectRestored(c, runId);
+    },
+    CASE_MS,
+  );
+
+  it.each([
+    ['a table with rows now', 'ts', 1],
+    ['a table empty now', 'tu', 0],
+  ] as const)(
+    'a swap whose staged rows are not all there any more is taken back whole: %s',
+    async (_title, label, now) => {
+      const c = caseOf(label);
+      const { runId } = await toSwap(c);
+      const live = newId();
+      await onTenant(c.tenantId, async (q) => {
+        if (now === 1) {
+          await q(
+            `insert into ${c.table} (tenant_id, id, type_id, data)
+             values ($1::uuid, $2::uuid, $3::uuid, '{}'::jsonb)`,
+            [c.tenantId, live, newId()],
+          );
+        }
+        // One page of the table is still there, with none of its rows.
+        await q(
+          `update tenant.restore_stage set rows = '[]'::jsonb
+            where tenant_id = $1::uuid and run_id = $2::uuid and table_name = $3`,
+          [c.tenantId, runId, c.table.replace('tenant.', '')],
         );
       });
-      await Promise.all([first, second]);
-      const run = await runRow(runId);
-      expect([run.state, run.errorCode, run.swappedAt]).toEqual(['failed', 'source_failed', null]);
+      expect(await outcome(advanceRun(runId, engine()))).toEqual({ state: 'failed', done: true });
+      expect((await runRow(runId)).errorCode).toBe('stage_missing');
       expect(await appliedEntries(c.tenantId, runId)).toEqual([]);
-      expect([await records(c), await lateAccess(c)]).toEqual([0, [1, 1]]);
+      expect(await records(c)).toBe(now);
     },
     CASE_MS,
   );

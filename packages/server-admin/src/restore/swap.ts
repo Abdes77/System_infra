@@ -524,6 +524,38 @@ export async function decideSwap(
   }
 }
 
+const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+
+/**
+ * Whether the swap did not put back every row the run counted in the snapshot. The function asks for
+ * one page per table before it deletes, so a stage cleared or cut short by then or later would empty
+ * a table in silence; seen here, all of it is taken back. A table the function only compares or
+ * leaves alone answers zero for both counts and still has its rows.
+ */
+async function lostRows(
+  q: Query,
+  tenantId: string,
+  run: RestoreRun,
+  manifest: PhaseContext['manifest'],
+  tables: readonly string[],
+  counts: JsonObject,
+): Promise<boolean> {
+  const counted = asObject(run.report.tables);
+  for (const table of tables) {
+    const rows = asObject(counted[table]).snapshot;
+    if (manifest[table]?.restore !== 'restore' || typeof rows !== 'number') continue;
+    const { deleted, inserted } = asObject(counts[table]);
+    if (inserted === rows) continue;
+    if (deleted !== 0 || inserted !== 0) return true;
+    const [any] = await q(
+      `select exists (select 1 from tenant.${ident(table)} t where t.tenant_id = $1::uuid) as rows`,
+      [tenantId],
+    );
+    if (any?.rows !== true) return true;
+  }
+  return false;
+}
+
 // ---- the change ----
 
 interface SwapOutcome {
@@ -657,7 +689,10 @@ function swapChange(
       const applied = await appliedDetail(q, tx.tenantId, run.id);
       if (applied !== null) throw new AlreadyApplied(applied);
       // Under the run's lock: ended or taken over meanwhile, this swap replaces nothing.
-      await ctx.keepLease();
+      await ctx.keepLease().catch((error) => {
+        // Not asked, so not known: nothing is replaced, and the run is resumed.
+        throw error instanceof LeaseLost ? error : new SwapUnsettled(failureCode(error));
+      });
       if (ctx.refuseSwap !== undefined) throw new RestoreRefusal(ctx.refuseSwap);
       // 2. No write of the tenant from here on: one under way commits first and is rewound with
       // the rest. So what is read now is what was in force, and no version is given meanwhile.
@@ -722,6 +757,8 @@ function swapChange(
         JSON.stringify(merge),
       ]);
       const counts = asObject(swapped?.result);
+      const lost = await lostRows(q, tx.tenantId, run, ctx.manifest, replace, counts);
+      if (lost) throw new RestoreRefusal('stage_missing');
       // The layout after the swap is the one the tenant had: its state row, else the default of its
       // database, as every transaction reads it (tenancy §4.1). The function left the row alone, so
       // this holds unless the database is one from before migration 3811.

@@ -561,7 +561,7 @@ export const RESTORE_SOURCE_REFUSED_RULE: AlertRule = defineAlertRule({
       `select r.id::text as id, r.tenant_id::text as tenant_id
          from platform.tenant_restore_runs r
         where (r.error_code = 'source_refused' or r.report ->> 'sourceRefused' = 'true')
-          and coalesce(r.finished_at, r.created_at) >= $1::timestamptz
+          and (r.finished_at is null or r.finished_at >= $1::timestamptz)
           and ($2::uuid[] is null or r.tenant_id = any($2::uuid[]))
         order by r.id`,
       [since.toISOString(), restriction(ctx.tenantIds)],
