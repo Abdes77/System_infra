@@ -180,6 +180,10 @@
       "title": "A deletion waits for refunds nobody knows the end of",
       "body": "Tenant {{tenantId}} is to be deleted, but the deletion has waited for 30 days: refunds that were asked for and are not settled: {{refunds}}. It goes on by itself when they are settled or cancelled. What to do: docs/RUNBOOK.md, \"A deletion waits for refunds\"."
     },
+    "deletion_names": {
+      "title": "A deletion waits for domains that are still at the hosting",
+      "body": "The data of tenant {{tenantId}} is deleted, but the deletion has waited for 6 hours to finish: domains of the workspace that are still at the hosting: {{names}}. It goes on by itself when they are gone. What to do: docs/RUNBOOK.md, \"A deletion waits for domains\"."
+    },
     "deletion_advertising": {
       "title": "A deletion waits for prepaid advertising money",
       "body": "Tenant {{tenantId}} is to be deleted, but its prepaid advertising money is not settled, and that takes longer than it should. The deletion goes on by itself once it is. Usually a refund failed: pay it back again or book it out on the page of its money. What to do: docs/RUNBOOK.md, \"A deletion waits for advertising money\"."
