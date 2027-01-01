@@ -151,6 +151,6 @@
   ],
   "watchdog": "trig_01PXCqzmh2kdyYAAfcC4xieZ",
   "runner_started_at": "2026-12-22T23:50:24Z",
-  "reason": "parked: waiting for TS6B",
+  "reason": "parked by order 1343; autobuild/handoff/TS7C/HANDOVER.md says what comes first",
   "taken_over_at": "2027-01-01T00:57:01Z"
 }
