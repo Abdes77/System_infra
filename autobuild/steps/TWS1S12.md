@@ -20,6 +20,8 @@ Nothing new. The reviews of the parts these tracks own are theirs and are done: 
 - packages/server/src/sites/health.ts, secrets.json and packages/server/test/sites/health.test.ts (the three points below)
 - packages/db/src/tenant-tables.ts, the comment at `site_previews` (TWS1-F2); autobuild/FINDINGS.md, only the state of TWS1-F1 and TWS1-F2 and new rows of this track
 - **autobuild/FABLE_OWED.md: one new row at its end** (this brief names the file, so rule 11 allows it); docs/THREAT_MODEL.md; docs/DECISIONS.md (end)
+- packages/api-contract/src/contract/site-domains.ts, packages/server/src/procedures/site-domains.ts and their tests, for `list` and `remove` (below)
+- packages/db: the type `TestTenant` exported from `@erp/db/testing`, one line, if it is still missing there (packages/server/test/sites/*support.ts import it; it stands in packages/db/src/contract.ts)
 - packages/db/migrations/platform/4509_* or tenant/4509_* for a repair that needs one, additive (S11b may have used the tenant's)
 
 ## Do not change
@@ -45,6 +47,10 @@ You did not build this. Answer each question **by trying, with a case**, not by 
 
 **A statement that is cancelled before the server told its parameter types** (main's repair in packages/db/src/platform-api.ts, `typedTexts`, merged on 31 December): the driver then waits without an end and the connection is lost to the pool. `withinLimit` sends typed parameters now; `onOneConnection` (S03b, the way of every platform and tenant statement of the site app) does not. Prove with a server that goes silent whether the site app, which has 2 and 3 connections, loses one each time (packages/db/test/registry/unanswered.test.ts shows how); if so, repair it the same way with its case.
 
+**Listing and removing an own domain without the feature key** (order 1312 (2), 31 December). `siteDomains.list` and `siteDomains.remove` answer although `sites.domains` is off for the tenant, so that a company that lost the part still sees its names and can let them go; `request` and `verify` ask for the key as before. The grant `customize`, the tenant and everything else stay as they are. Every procedure still names a feature key (CLAUDE.md): do it the way `portalDomains` does in chain E's repairs 19 (look for it in `origin/main`, else ask `git branch -r` for its branch and read it; if it is nowhere yet, take the key that stands for the basis every tenant has, and say which). The reference of the public API, the assistant's rules and the texts that say "needs the feature" follow. Cases: feature off: list and remove answer, request and verify do not; without the grant all four refuse; another tenant's name stays unknown. This changes a permission: the reviewer reads it a second time.
+
+**Customers' own domains, repairs 19** (order 1312 (1), platform migration 2090): it changes custom-domains.ts and adapters/hosting.ts, as this track does. Its functions for request, verify and remove bring site names the new rules by themselves: call them, keep no copy of the rules. If it is in the branch, try question 2 against it; if not, the closing merge does.
+
 **Three points of the third reading of health.ts**, looked at anew, because this file guards tenant isolation. Try to break each before and after the change.
 
 - **The clock.** A clock set back stops the retries of the role check: `requestsAskFrom` compares `Date.now()`. Take `performance.now()` at both places and start at `Number.NEGATIVE_INFINITY`. The retry test fakes only `Date`: it fakes `performance` too, and moves it. The kept result (`ttlCache`) has a clock of its own: look at it as well.
@@ -62,7 +68,7 @@ The one required review on Fable (tenant isolation and permissions) is started b
 - packages/server/src/custom-domains.ts, domain.ts, cron.ts (`siteDomainRules`), adapters/hosting.ts, middleware/runtime.ts, routes/health.ts; packages/server/src/tenant-payments/seams.ts, prepare.ts
 - the staff setting of S08d: packages/server/src/settings-module/store.ts, packages/server/src/procedures/settings.ts (`settings.module.list`, commit f6cfbebd33), packages/settings-registry/src/define.ts (`staffOnly`)
 - packages/api-contract/src/contract/sites.ts, site-domains.ts; packages/server/src/procedures/sites.ts, site-domains.ts; packages/server/src/assistant/rules/sites.ts, siteDomains.ts, siteImages.ts
-- packages/db/src/ db-limits.ts, tenant-db.ts, tenant-work.ts, platform-api.ts, env.ts (`foreignDbUrls`), tenant-tables.ts; packages/server-admin/src/lifecycle/delete.ts, export.ts, export-columns.ts and restore/outside.ts (what a deletion, an export and a restore do with the websites); and main's role-safety.ts and role-check.ts, on which health.ts rests; the guard of regions as the site app meets it
+- packages/db/src/ db-limits.ts, silence.ts, platform-share.ts, tenant-db.ts, tenant-work.ts, platform-api.ts, env.ts (`foreignDbUrls`), tenant-tables.ts; packages/server-admin/src/lifecycle/delete.ts, export.ts, export-columns.ts and restore/outside.ts (what a deletion, an export and a restore do with the websites); and main's role-safety.ts and role-check.ts, on which health.ts rests; the guard of regions as the site app meets it
 
 ## The row for autobuild/FABLE_OWED.md
 

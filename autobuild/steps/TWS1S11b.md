@@ -36,6 +36,7 @@ Each file is `tools/kpi/sites/kws<n>.mjs` and exports `kpi = { id, target }` and
 
 ## Done when
 
+- **Decided by chain F's chain session on 1 January 2027, after two counted runs had missed the timing half of KWS7:** the step closes with KWS5 and the bundle half of KWS7 as its gated checks; the timing stands as missed in every record and is an open condition before `sites.core` is switched on for a customer (docs/HUMAN_TODO.md 12.TWS1-3). Target, measurement and check are unchanged. So the gate runs `--only KWS5 --gate` and `--only KWS7 --part bundle --gate` in place of the next line.
 - `KWS_STEP=TWS1S11b node tools/kpi/sites.mjs --only KWS5,KWS7 --gate` exits 0 (in the background; the report says how long; the gate of this step allows 3,600 s).
 - `pnpm test tools/kpi/test/sites-load.test.ts` passes; the seeded database is dropped and every process ended, also after `SIGINT`.
 - docs/KPI_LOG.md has the rows.

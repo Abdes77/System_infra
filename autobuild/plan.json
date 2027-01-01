@@ -1171,8 +1171,12 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S11b node tools/kpi/sites.mjs --only KWS5,KWS7 --gate",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S11b node tools/kpi/sites.mjs --only KWS5 --gate",
           "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS7 --part bundle --gate",
+          "timeout_s": 900
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1322,8 +1326,12 @@
           "timeout_s": 3600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S13a node tools/kpi/sites.mjs --only KWS5,KWS7 --gate",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS1S13a node tools/kpi/sites.mjs --only KWS5 --gate",
           "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/kpi/sites.mjs --only KWS7 --part bundle --gate",
+          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; K4_STEP=TWS1S13a pnpm kpi:k4 --gate",

@@ -122,7 +122,8 @@
     },
     "TWS1S11b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TWS1S12": {
       "status": "todo",
@@ -186,5 +187,13 @@
   ],
   "watchdog": "trig_01WBPLseo2Y2oTTvupiJH4BZ",
   "runner_started_at": "2026-12-23T16:48:29Z",
-  "taken_over_at": "2026-12-31T13:20:44Z"
+  "taken_over_at": "2026-12-31T13:20:44Z",
+  "last_failure": {
+    "id": "TWS1S11b",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS1S11b.md) says:\n**Blocked by one check alone:** the gate as planned asks for `--only KWS5,KWS7 --gate`, and KWS7's timing is missed after two counted runs. The brief says that this is BLOCKED with the numbers. The chain session decided on 1 January 2027 how the step closes (below); the plan is changed for it by the runner's own `replan`.\n\n**KWS7's timing is missed.** Two counted runs, both below. The step closes with KWS5 and the bundle half of KWS7 as its gated checks, by a decision of chain F's chain session of 1 January 2027 (docs/DECISIONS.md); the reviewer may object to it. The timing stands as missed in docs/KPI_LOG.md, autobuild/kpi.json and here, and is an open condition before `sites.core` is switched on for any company (docs/HUMAN_TODO.md 12.TWS1-3). Target, measurement and check are unchanged.\n\n**After the independent review** (`TWS1S11b.review.md`; it read a snapshot of this step and its four repairs are in the code the verify and the gate ran on): the bundle half compares all 187 files a browser may ask for, not only the 181 of `dist/assets`; the English text catalog, which grew by 450 bytes packed, is named and told, not judged; a silent platform database is asked anew within seconds",
+    "log": null,
+    "at": "2027-01-01T05:56:54Z"
+  }
 }
