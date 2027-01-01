@@ -79,7 +79,12 @@ async function findLink(key: string): Promise<FoundLink | null> {
   }
 }
 
-/** Whether the link's tenant is active and has the features of Calendly's deliveries. */
+/**
+ * Whether the link's tenant is active and has the features of Calendly's deliveries. The plan's, on
+ * purpose: a booking or a cancellation that Calendly delivers is recorded also while the billing state
+ * takes the feature away, because it already happened there (docs/ARCHITECTURE.md, "The rule at the
+ * open doors").
+ */
 async function tenantTakesHooks(tenantId: string): Promise<boolean> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   if (runtime?.status !== 'active') return false;

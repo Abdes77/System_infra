@@ -306,8 +306,12 @@ export const trialsOffersEnd = impl.trials.offers.end.handler(
   },
 );
 
+/** A trial is extended to at most this long from now: 365 days. */
+const EXTEND_MAX_MS = 365 * 24 * 60 * 60 * 1000;
+
 /**
- * `trials.extend`: sets the end of a card-less trial to `until` (in the future) with the reason.
+ * `trials.extend`: sets the end of a card-less trial to `until` with the reason: no earlier than its present
+ * end (`before_end`) and at most 365 days from now (`too_far`).
  * Only a tenant that is not closed and whose trial is card-less (`trial_ends_at` set, never a row
  * in `auth.subscription` but for one whose first payment never came: `billing_state` rule 3), running
  * or just ended, is accepted (`VALIDATION`, `tenantId`, `no_trial`). The `override_*` columns of
@@ -321,6 +325,9 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
   if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
   const until = futureTime(input.until, now);
   if (typeof until === 'string') issues.push({ path: 'until', code: until });
+  else if (until.getTime() > now.getTime() + EXTEND_MAX_MS) {
+    issues.push({ path: 'until', code: 'too_far' });
+  }
   issues.push(...reasonIssues(input.reason));
   refuse(errors, issues);
   const reason = cleanReason(input.reason);
@@ -347,6 +354,10 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
       (bs.state === 'restricted' && bs.closeAt !== null);
     if (tenant.status === 'closed' || !trial?.trial_ends_at || !cardless) {
       refuse(errors, [{ path: 'tenantId', code: 'no_trial' }]);
+    }
+    // Ending a trial early is another act, not an extension with an earlier date.
+    if (trial?.trial_ends_at && (until as Date) < trial.trial_ends_at) {
+      refuse(errors, [{ path: 'until', code: 'before_end' }]);
     }
     const [dates] = await tx.query<{ shut_until: Date | null }>(
       'select shut_until from platform.tenant_overrides where tenant_id = $1::uuid for update',

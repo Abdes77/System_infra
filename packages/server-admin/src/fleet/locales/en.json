@@ -96,6 +96,10 @@
       "title": "A rollout stopped after wave {{wave}}",
       "body": "Rollout {{rolloutId}} stopped after wave {{wave}} because the check after the wave found a problem ({{reason}}). wave_failures: more tenants of the wave failed to upgrade than allowed. job_failures: an upgraded tenant has background jobs that failed since its upgrade. errors: an upgraded tenant's server errors rose since its upgrade. No more tenants are upgraded until you act. Open the rollout in the admin app, look at the tenants of the wave, then resume the rollout, roll the wave back or cancel the rollout."
     },
+    "rollout_starter_gone": {
+      "title": "An upgrade in waves stopped: its person is no longer staff",
+      "body": "Rollout {{rolloutId}} stopped because the staff member it runs for was disabled or may not run upgrades any more. No more tenants are upgraded until you act. Open the rollout in the admin app: whoever resumes it is the person it runs for from then on, or cancel it."
+    },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
       "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored: put the file back and ask for the deletion again, or, when it is lost for good, ask with a written reason and the number of lost files (acceptLostFiles). The operation's progress says how many are missing (documentFilesMissing) and altered (documentFilesAltered), of how many (documentFilesInAll); when all are missing, the file storage set up here is most likely the wrong one. no_file_store: the file storage is not set up; set it up and ask again. documents_incomplete: posted documents changed while they were being kept, or a finished file is not what was written; ask again. With these four nothing was deleted, unless the operation shows removalStartedAt; the steps are in docs/RUNBOOK.md, \"Posted documents of a deleted tenant\". Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
@@ -147,6 +151,14 @@
     "deletion_undone": {
       "title": "A deleted tenant stands in the list again",
       "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
+    },
+    "billing_closed_charged": {
+      "title": "A closed workspace is still charged",
+      "body": "Tenant {{tenantId}} is closed, but its subscriptions at Stripe that go on being charged number {{subscriptions}}. The customer pays for a workspace nobody can open and cannot stop it. Set the subscription in Stripe to end with its period. What to do: docs/RUNBOOK.md, \"A closed workspace is still charged\"."
+    },
+    "billing_end_left": {
+      "title": "An open workspace is about to lose its subscription",
+      "body": "Tenant {{tenantId}} is open, but the end that a closing set on its subscription at Stripe could not be taken back for more than two hours. The system tries again every hour. If it stays, the subscription ends with its period. What to do: docs/RUNBOOK.md, \"An opened workspace whose subscription still ends\"."
     }
   },
   "reasons": {

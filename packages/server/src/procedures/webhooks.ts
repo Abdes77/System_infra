@@ -9,6 +9,8 @@
 //   their own. The role, the caller's rights and the schema are those of the published
 //   configuration, never a draft's or a preview's, and they are judged again in the transaction
 //   that writes, on the version it holds: a publish or a role taken away meanwhile counts.
+// - `create`, `update`, `rotateSecret` and `resume` ask the grant `manageMembers` once more there too,
+//   as the making of an API key does: the request path's answer may be older than the write.
 // - `create`, `update`, `rotateSecret` and `resume` are refused to a support session before any
 //   other check: it must leave no lasting copy of the workspace's data behind, and its sign-in
 //   always counts as fresh.
@@ -20,7 +22,7 @@ import { effectiveConfig, rolesOf, toSchemaView } from '@erp/config';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { parseUrl } from '@erp/egress';
-import { NotFoundError } from '@erp/records';
+import { ForbiddenError, NotFoundError } from '@erp/records';
 import { egress } from '../adapters/egress.ts';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import { holdingPublished } from '../delegation.ts';
@@ -160,9 +162,25 @@ async function checkedInput(
   return { issues, address, events, typeIds };
 }
 
+/** Refuses a caller who does not manage members, by the rights they hold where it is asked. */
+const assertManages = (holder: PublishHolder): void => {
+  if (holder.grants.manageMembers !== true) throw new ForbiddenError();
+};
+
+/** Runs `write` with the check that the caller manages members, for its transaction. */
+const asManager = <T>(t: TenantContext, write: (manages: RoleCheck) => Promise<T>): Promise<T> =>
+  holdingPublished(t.db.tenantId, (stack, hold) =>
+    write(async (tx) => {
+      await hold(tx);
+      const { userId } = t.actor;
+      assertManages(userId ? await holderIn(tx, stack, userId) : NOBODY);
+    }),
+  );
+
 /**
  * Runs `write` when the caller may have an endpoint act as the role `roleId`; else refuses with
- * `issues` and why. `write` hands its check to the store, which asks it in the transaction.
+ * `issues` and why. `write` hands its check to the store, which asks it in the transaction, and
+ * there that they still manage members.
  */
 async function actingAs<T>(
   t: TenantContext,
@@ -186,7 +204,9 @@ async function actingAs<T>(
     return write(async (tx) => {
       await hold(tx);
       const { userId } = t.actor;
-      refuseIfAny(roleIssues(userId ? await holderIn(tx, stack, userId) : NOBODY));
+      const holder = userId ? await holderIn(tx, stack, userId) : NOBODY;
+      refuseIfAny(roleIssues(holder));
+      assertManages(holder);
     });
   });
 }
@@ -261,17 +281,17 @@ export const webhooks = {
         input.typeIds !== undefined ||
         status === 'active';
       const change = { name, address, events, typeIds, status };
-      const write = (mayActAs?: RoleCheck) =>
+      const write = (mayWrite: RoleCheck) =>
         updateEndpoint(
           t.db,
           t.actor,
           { id, expectedVersion, roleId, change },
           endpointLimit(t),
-          mayActAs,
+          mayWrite,
         );
       if (sendsOtherwise) return actingAs(t, roleId, issues, write);
       refuseIfAny(issues);
-      return write();
+      return asManager(t, write);
     }),
   ),
 
@@ -280,7 +300,7 @@ export const webhooks = {
       const t = tenantContext(context);
       assertNotStaff(t, errors);
       assertFresh(t);
-      return rotateEndpointSecret(t.db, t.actor, input.id);
+      return asManager(t, (manages) => rotateEndpointSecret(t.db, t.actor, input.id, manages));
     }),
   ),
 

@@ -34,6 +34,7 @@
 //   restore_source_refused critical, tenant 300 s  a restore of the last 7 days whose stored reference
 //                                                 named a copy that is not its own: nothing it named
 //                                                 was read or deleted
+// and `billing_closed_charged` and `billing_end_left` of `closing.ts`, described there.
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
@@ -56,6 +57,7 @@ import {
 } from '../fleet/alerts.ts';
 import { askEach, servedDatabaseIds } from '../fleet/databases.ts';
 import { blockedSql, DELETE_AT_SQL, dueSql, heldSql, POSTED_DOCUMENTS } from './auto.ts';
+import { BILLING_CLOSED_CHARGED_RULE, BILLING_END_LEFT_RULE } from './closing.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { returnedTenants } from './deleted.ts';
 import {
@@ -588,4 +590,6 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_STUCK_RULE,
   DELETION_UNDONE_RULE,
   RESTORE_SOURCE_REFUSED_RULE,
+  BILLING_CLOSED_CHARGED_RULE,
+  BILLING_END_LEFT_RULE,
 ]);

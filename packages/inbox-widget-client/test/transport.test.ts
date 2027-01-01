@@ -129,6 +129,12 @@ describe('outcomes', () => {
 
   it.each(calls)('transport-outcomes: %s refused, server and unreachable', async (_name, run) => {
     expect(await run(setup(() => json({}, 401)).transport)).toEqual({ kind: 'refused' });
+    const shut = { json: { code: 'FORBIDDEN' } };
+    expect(await run(setup(() => json(shut, 403)).transport)).toEqual({ kind: 'closed' });
+    expect(await run(setup(() => json(shut, 500)).transport)).toEqual({
+      kind: 'server',
+      status: 500,
+    });
     for (const status of [201, 403, 413, 500, 503]) {
       const t = setup(() => json(sessionBody, status));
       expect(await run(t.transport)).toEqual({ kind: 'server', status });
