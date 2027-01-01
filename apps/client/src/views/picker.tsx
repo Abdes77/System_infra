@@ -7,9 +7,9 @@ import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import {
   accountHref,
-  companySignIn,
   isPlatformMethod,
   loginHref,
+  openSsoLogin,
   openWorkspace,
   type WorkspaceRefusal,
 } from '../after-sign-in';
@@ -49,9 +49,9 @@ export function TenantPicker() {
     setOpening(null);
   }
 
-  async function company({ host, name, next }: WorkspaceRefusal) {
+  async function ssoSignIn({ host, name, next }: WorkspaceRefusal) {
     setOpening(host);
-    const opened = await companySignIn(router, host, next);
+    const opened = await openSsoLogin(router, host, next);
     if (opened === 'dropped') return;
     if (opened !== 'leaving') setRefused(name ? { name, ...opened } : opened);
     setOpening(null);
@@ -66,7 +66,7 @@ export function TenantPicker() {
             <Refused
               refusal={refused}
               busy={opening !== null}
-              onCompany={() => void company(refused)}
+              onSso={() => void ssoSignIn(refused)}
             />
           ) : null}
           {mine.isSuccess && workspaces.length === 0 ? (
@@ -127,11 +127,11 @@ export function TenantPicker() {
 function Refused({
   refusal,
   busy,
-  onCompany,
+  onSso,
 }: {
   refusal: WorkspaceRefusal;
   busy: boolean;
-  onCompany: () => void;
+  onSso: () => void;
 }) {
   const { t } = useTranslation(['shell', 'auth']);
   const router = useRouter();
@@ -140,7 +140,7 @@ function Refused({
   /** Signs in anew: here, or for the company's own sign-in on the workspace's page. */
   function signIn(method?: string): void {
     if (method === 'sso') {
-      onCompany();
+      onSso();
       return;
     }
     const platform = isPlatformMethod(method) ? method : undefined;

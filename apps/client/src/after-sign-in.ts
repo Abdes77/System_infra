@@ -51,7 +51,7 @@ export interface WorkspaceRefusal {
   methods?: string[];
   /**
    * The sign-in of the platform address, signed and for two minutes only (`workspaceLogin`): for
-   * the way on at once, never kept (`companySignIn` asks for a new one).
+   * the way on at once, never kept (`openSsoLogin` asks for a new one).
    */
   from?: string;
 }
@@ -291,7 +291,7 @@ export async function continueToWorkspace(
  * this sign-in so that it ends with the one made there. The answer may be another one by then: the
  * workspace opens, or refuses for another reason.
  */
-export async function companySignIn(
+export async function openSsoLogin(
   router: RegisteredRouter,
   host: string,
   next: string | undefined,
