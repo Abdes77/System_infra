@@ -3,9 +3,9 @@
 // migrator's platform URL names a server that is not this machine.
 import postgres, { type Sql } from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from '../env.ts';
+import { quoteIdent } from '../ident.ts';
 import { JSON_TYPES } from '../json-types.ts';
 import { LOCAL_SUPERUSER } from '../local-superuser.ts';
-import { quoteIdent } from '../migrate.ts';
 import { isPostgresError } from '../pg-error.ts';
 import {
   checkDatabaseId,

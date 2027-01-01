@@ -35,7 +35,8 @@ import { staffAudit } from '../audit.ts';
 import { closedAndCharged, subscriptionEnd } from '../auth/subscription-end.ts';
 import { openStripeSubscriptionIds } from '../auth/tenant-data.ts';
 import { type AlertRule, defineAlertRule } from '../fleet/alerts.ts';
-import type { LifecyclePartContext, LifecyclePartReport } from './operations.ts';
+import { hasStripe } from '../revenue/has-stripe.ts';
+import type { LifecyclePartContext, LifecyclePartReport, LifecyclePartRun } from './operations.ts';
 
 /** The end of the subscriptions is asked for, or is to be taken back once the workspace is open. */
 export const CLOSING_ASKED = 'billing.closing_end';
@@ -244,7 +245,10 @@ export const createClosingEnds =
     return { ran: true, units, detail: { waiting: work.length, failed } };
   };
 
-export const closingEnds = createClosingEnds(CLOSING_CALL_MS);
+/** A host that cannot ask Stripe does nothing here, and leaves the hour to one that can (T12HS04c). */
+export const closingEnds: LifecyclePartRun = Object.assign(createClosingEnds(CLOSING_CALL_MS), {
+  ready: () => (hasStripe() ? null : 'no_stripe'),
+});
 
 export const BILLING_CLOSED_CHARGED_RULE: AlertRule = defineAlertRule({
   code: 'billing_closed_charged',

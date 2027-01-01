@@ -32,7 +32,7 @@ import {
   filesDigest,
   readDatabaseIdentity,
   readMigrationFiles,
-} from './migrate.ts';
+} from './migrator.ts';
 import { assertSafeDbRoleAt } from './role-safety.ts';
 import {
   credentialAad,
@@ -347,7 +347,7 @@ async function requireRunningRelease(
 }
 
 /** The roles that `assertSafeDbRoleAt` knows; they are looked at first, in this order. */
-const APP_ROLES = ['client', 'admin'] as const;
+const APP_ROLES = ['client', 'admin', 'ops'] as const;
 const isAppRole = (role: string): role is (typeof APP_ROLES)[number] =>
   (APP_ROLES as readonly string[]).includes(role);
 
@@ -644,7 +644,7 @@ export async function setDatabase(
 /**
  * Seals `url` (already checked) under the first key of the ring of `role` and stores it for
  * `(id, role)`. Returns the key id used. The database must be in the registry. The gate looked at the credential before, so
- * with another one of `client`, `admin`, `dispatch` or `migrator` staff may not open the database
+ * with another one of `client`, `admin`, `ops`, `dispatch` or `migrator` staff may not open the database
  * until it has passed again; one that is open goes on serving. That of `backup` ends nothing: no
  * server process logs in with it.
  */

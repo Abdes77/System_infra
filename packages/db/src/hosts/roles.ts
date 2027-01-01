@@ -7,7 +7,7 @@
 // role name and an SQLSTATE at most, and it has no `cause`.
 import { randomBytes } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
-import { quoteIdent } from '../migrate.ts';
+import { quoteIdent } from '../ident.ts';
 import { isPostgresError } from '../pg-error.ts';
 import { DATABASE_ROLES, type DatabaseRole } from './database-roles.ts';
 

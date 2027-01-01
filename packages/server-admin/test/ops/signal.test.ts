@@ -144,6 +144,28 @@ describe('the rights that erp_admin still has', () => {
 });
 
 describe('nobody reaches this database', () => {
+  it.each(['preparing', 'retired'])(
+    'says nothing of a %s one, also while an address of it is in the environment',
+    async (state) => {
+      await world.bInState('B');
+      const evaluate = async () => {
+        await t.evaluate();
+        return Object.keys(await t.open());
+      };
+      expect((await t.pass(false, 'cron')).b?.role).toBe('off');
+      expect(await evaluate()).toEqual(['database_unreached']);
+      await t.sql(`update platform.databases set state = $1 where id = 'b'`, [state]);
+      try {
+        // The address of `erp_admin` still names it.
+        expect(Object.values(process.env).includes(world.address('ADMIN', 'b'))).toBe(true);
+        expect(Object.keys(await t.pass(false, 'cron'))).toEqual(['main']);
+        expect(await evaluate()).toEqual([]);
+      } finally {
+        await t.sql(`update platform.databases set state = 'active' where id = 'b'`);
+      }
+    },
+  );
+
   it('stays closed while one of two hosts does, opens once when that one is gone, closes when it is back', async () => {
     await world.bInState('B');
     const [ready, bare] = [
@@ -375,7 +397,8 @@ describe('the staff API', () => {
          select 'hangs', region, 'shared', 'local', 'active' from platform.databases where id = 'b'`,
       );
       // Five looks of this hour at the one that hangs are done, each on its own claim (T12HS04c), which the
-      // others do not have. They wait as long as the driver does, 30 s, and a call has 12 s for the fleet:
+      // others do not have, and so is `jobs_failing` of these five minutes: each of the two rules of the
+      // queues gives a database 5 s (main's TS6BS14c; `worker_down` takes them in this call). They wait as long as the driver does, 30 s, and a call has 12 s for the fleet:
       // the call that takes one of these claims has no time left for more, and the next goes on.
       const later = new Date(Date.now() + 60 * MINUTE).toISOString();
       for (const [name, cursor] of [
@@ -384,6 +407,7 @@ describe('the staff API', () => {
         ['fleet.rule.partitions_short:hangs', JSON.stringify({ slot: later })],
         ['fleet.rule.default_rows:hangs', JSON.stringify({ slot: later })],
         ['lifecycle.hourly.archiveRuns:hangs', JSON.stringify({ slot: later.slice(0, 13) })],
+        ['fleet.rule.jobs_failing', JSON.stringify({ slot: later })],
       ]) {
         await t.sql('insert into platform.job_cursors (name, cursor) values ($1, $2)', [
           name,

@@ -7,7 +7,8 @@
 // tenant/4581_restore_rule_staff_role.sql gives the rule of the restore functions (3811 to 3815) the role
 // whose rights count in the database: in state B `erp_admin` holds none, and every restore was refused.
 // tenant/4582_experiments_and_stage_narrowed.sql (T12H repair 8) does what 4535 does for 3810, 4301 and
-// 4305. Its last case compares a database that was in state B before every later file with a new one.
+// 4305, and tenant/4585_invoicing_payments_narrowed.sql for 1520. 4583_restore_rule_payments.sql makes the
+// rule once more as 4581, because main's 3816 had made it from 3815. 4582's last case compares a database that was in state B before every later file with a new one.
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/id.ts';
 import { flipToOps, giveBack, lostRights, reachState } from '../../src/ops-reach.ts';
@@ -169,12 +170,65 @@ describe('4580: the rights 4105 took by name', () => {
   );
 });
 
+describe('4585 and 4583: what came with the payments of invoices', () => {
+  const NARROWED = '4585_invoicing_payments_narrowed.sql';
+  const RULE = '4583_restore_rule_payments.sql';
+  const LATER = /^(?:1520|1521|3816|4583|4584)_/;
+  const TABLE = 'tenant.invoicing_payments';
+  const held = async (sql: Parameters<typeof tenantRights>[0], role: string) =>
+    (await tenantRights(sql, role)).filter((r) => r.endsWith(` on ${TABLE}`)).sort();
+  const MEANT = [`INSERT on ${TABLE}`, `SELECT on ${TABLE}`, `UPDATE on ${TABLE}`];
+  const rules = (url: string) =>
+    on(url, async (sql) => {
+      const rows = await sql.unsafe(
+        `select t as name, tenant_fn.rule_of_restore(t) as rule
+           from unnest(array['invoicing_payments', 'rt_invoice', 'user_roles']) t order by t`,
+      );
+      return Object.fromEntries(rows.map((r) => [r.name, r.rule]));
+    });
+  const RULES = { invoicing_payments: 'compare', rt_invoice: 'compare', user_roles: 'replace' };
+
+  it(
+    'in state B the delete goes from erp_ops, and a restore compares the payments and replaces the rest',
+    async () => {
+      const db = await scratch.create();
+      await applyTenant(db.env, (name) => name < NARROWED && !LATER.test(name));
+      const url = tenantUrl(db.env);
+      await on(url, (sql) => flipToOps(sql, 'main'));
+      // Main's file arrives behind 4581: the rule asks erp_admin, which holds nothing here.
+      await applyTenant(db.env, (name) => name < RULE);
+      expect(await rules(url)).toMatchObject({ user_roles: 'refuse' });
+      expect(await applyTenant(db.env, (name) => name <= RULE)).toEqual([RULE]);
+      expect(await rules(url)).toMatchObject(RULES);
+      await applyTenant(db.env, (name) => name < NARROWED);
+      await on(url, async (sql) => {
+        // The gap: the default privileges gave erp_ops what 1520 meant to take.
+        expect(await held(sql, 'erp_ops')).toEqual([`DELETE on ${TABLE}`, ...MEANT]);
+      });
+      expect(await applyTenant(db.env, (name) => name <= NARROWED)).toEqual([NARROWED]);
+      expect(await rules(url)).toMatchObject(RULES);
+      await on(url, async (sql) => {
+        expect(await held(sql, 'erp_ops')).toEqual(MEANT);
+        expect(await held(sql, 'erp_admin')).toEqual([]);
+        expect(await cleanState(sql)).toBe('B');
+        await giveBack(sql, 'main');
+        for (const role of ['erp_admin', 'erp_ops']) {
+          expect([role, await held(sql, role)]).toEqual([role, MEANT]);
+        }
+      });
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+});
+
 describe('4581: whose rights the rule of the restore functions asks for', () => {
   const RULE = '4581_restore_rule_staff_role.sql';
   /** 3811 to 3815, which make the rule and the two functions that ask it. */
   const MADE = /^381[1-5]_/;
-  const before = (name: string) => name < RULE;
-  const withIt = (name: string) => name <= RULE;
+  /** Main's, merged later, with a rule of its own: the case of 4583. */
+  const PAYMENTS = /^(?:1520|1521|3816)_/;
+  const before = (name: string) => name < RULE && !PAYMENTS.test(name);
+  const withIt = (name: string) => name <= RULE && !PAYMENTS.test(name);
   const FUNCTIONS = ['restore_stage_put', 'restore_swap'];
 
   /** What the rule says of every table of schema tenant, by its name. */

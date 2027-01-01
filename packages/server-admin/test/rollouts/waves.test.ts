@@ -8,7 +8,7 @@
 // after an old upgrade on purpose. Everything written is deleted.
 import type { DraftOp } from '@erp/config';
 import { applyDraftOps, commitVersion, listVersions, publish, rollback } from '@erp/config/server';
-import { getTenantDb, type SqlRunner } from '@erp/db';
+import { getTenantDb, type SqlRunner, TenantReachOffError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -299,6 +299,22 @@ describe('applying a rollout wave by wave', () => {
     expect(again.rollouts).toEqual({});
     expect(apply).toHaveBeenCalledTimes(1);
     await cancelRollout(id, staff, { now: NOW });
+  });
+
+  it('the gate waits while the queue of a database of the wave is not reached from here (T12H)', async () => {
+    const solo: string[] = [];
+    const id = await create([await tenant(solo)]);
+    await planAndStart(id);
+    const off = () => Promise.reject(new TenantReachOffError('b', 'no credential'));
+    const waits = await tick(id, { deps: { ...DEPS, queueOf: off } });
+    // No error and no pause: the upgrade is made, and another host may ask for the failures.
+    expect(waits.errors).toEqual([]);
+    expect(waits.unreached).toEqual(['b']);
+    expect(waits.rollouts[id]).toMatchObject({ state: 'running', applied: 1 });
+    expect(waits.rollouts[id]).not.toHaveProperty('gate');
+    const goesOn = await tick(id);
+    expect(goesOn).not.toHaveProperty('unreached');
+    expect(goesOn.rollouts[id]).toMatchObject({ state: 'done', gate: 'ok' });
   });
 
   it('the recheck of targets left applying under a lapsed lease marks them applied and writes no second version', async () => {

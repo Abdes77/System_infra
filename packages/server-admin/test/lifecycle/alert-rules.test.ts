@@ -49,7 +49,12 @@ const parts = vi.hoisted(() => ({
 vi.mock('@erp/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@erp/db')>()),
   datedPartsDatabaseIds: async () => parts.configured,
-  datedPartsStatus: async (id: string) => parts.rows.get(id) ?? [],
+  // As the real one (T12H): a database that is not reached from here is an error, never an empty list.
+  datedPartsStatus: async (id: string) => {
+    const { TenantReachOffError } = await importOriginal<typeof import('@erp/db')>();
+    if (!parts.configured.includes(id)) throw new TenantReachOffError(id, 'no credential');
+    return parts.rows.get(id) ?? [];
+  },
 }));
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);

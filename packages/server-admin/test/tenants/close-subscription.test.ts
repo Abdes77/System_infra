@@ -16,6 +16,7 @@ import {
   billingEndLeftRule,
   CLOSING_ASKED,
   CLOSING_SETTLED,
+  closingEnds,
   createClosingEnds,
 } from '../../src/lifecycle/closing.ts';
 import { cancelTenantSubscriptions } from '../../src/lifecycle/delete.ts';
@@ -188,6 +189,21 @@ const endLeft = (tenantId: string) => billingEndLeftRule(0).evaluate(now(tenantI
 /** Our request that sets or takes back the end of a subscription. */
 const isEnd = (method: string, path: string) =>
   method === 'POST' && path.startsWith('/v1/subscriptions/');
+
+describe('the hourly part', () => {
+  it('leaves its hour to a host that can ask Stripe (T12HS04c)', () => {
+    expect(closingEnds.ready?.()).toBeNull();
+    vi.stubEnv('STRIPE_MOCK_URL', '');
+    try {
+      expect(closingEnds.ready?.()).toBe('no_stripe');
+      vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_x');
+      expect(closingEnds.ready?.()).toBeNull();
+    } finally {
+      vi.stubEnv('STRIPE_SECRET_KEY', '');
+      vi.stubEnv('STRIPE_MOCK_URL', `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`);
+    }
+  });
+});
 
 describe('closing', () => {
   it('ends the subscription with its paid period: nothing at once, nothing paid back, audited', async () => {

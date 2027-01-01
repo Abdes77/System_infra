@@ -112,7 +112,7 @@ const sentence = async (run: Promise<unknown>): Promise<string> => (await refusa
 async function expectActive(id: string, database: string, host = 'local'): Promise<void> {
   expect(await s.row(id)).toMatchObject({ host, state: 'active', accepts_new: false });
   const urls = await s.urls(id);
-  expect(Object.keys(urls)).toEqual(['admin', 'client', 'dispatch', 'migrator']);
+  expect(Object.keys(urls)).toEqual(['admin', 'client', 'dispatch', 'migrator', 'ops']);
   for (const [role, url] of Object.entries(urls)) {
     expect(await login(url)).toBe(`erp_${role}@${database}`);
   }
@@ -179,7 +179,7 @@ describe('the host local', { timeout: CASE_MS }, () => {
       provider_ref: at >= 1 ? { database: localName(id) } : {},
     });
     const stored = await s.urls(id);
-    expect(Object.keys(stored)).toHaveLength(at >= 3 ? 4 : 0);
+    expect(Object.keys(stored)).toHaveLength(at >= 3 ? 5 : 0);
 
     const again = await s.create({ id });
     expect(again.already).toBe(stage === 'active');
@@ -249,7 +249,7 @@ describe('the host local', { timeout: CASE_MS }, () => {
     expect(lines).toEqual([expect.stringMatching(/^no dispatch credential is stored/)]);
     // The passwords of this machine are those of `pnpm db:setup`: none is to be changed.
     expect(lines[0]).not.toContain('alter role');
-    expect(Object.keys(await s.urls(id))).toEqual(['admin', 'client', 'migrator']);
+    expect(Object.keys(await s.urls(id))).toEqual(['admin', 'client', 'migrator', 'ops']);
     // What the line says: the credential, then the gate. A second creation stores nothing.
     expect(await s.create({ id })).toMatchObject({ already: true });
     const url = new URL(String(s.env.DISPATCH_TENANT_DATABASE_URL));
@@ -403,7 +403,7 @@ describe('the host postgres', { timeout: CASE_MS }, () => {
 });
 
 describe('credentials', { timeout: CASE_MS }, () => {
-  it('names the pooler for client and admin only, with the TLS parameters of the owner', async () => {
+  it('names the pooler for client, admin and ops only, with the TLS parameters of the owner', async () => {
     const id = s.id();
     const pooler = 'ep-cool-salad-a1b2c3d4-pooler.eu-central-1.aws.neon.tech';
     const owner = new URL(superuserUrl(s.empty()));
@@ -421,6 +421,7 @@ describe('credentials', { timeout: CASE_MS }, () => {
       ['client', pooler, 'erp_client', ...rest],
       ['dispatch', owner.hostname, 'erp_dispatch', ...rest],
       ['migrator', owner.hostname, 'erp_migrator', ...rest],
+      ['ops', pooler, 'erp_ops', ...rest],
     ]);
   });
 });

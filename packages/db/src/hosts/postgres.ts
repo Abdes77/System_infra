@@ -2,8 +2,9 @@
 // docs/design/part-30.md 2.10). Nothing is made here: `create` checks the owner URL it is given
 // and that the database is new, and `remove` is always refused.
 import postgres, { type Options, type Sql } from 'postgres';
+import { quoteIdent } from '../ident.ts';
 import { JSON_TYPES } from '../json-types.ts';
-import { assertDirectUrl, quoteIdent } from '../migrate.ts';
+import { assertDirectUrl } from '../migrator.ts';
 import {
   checkDatabaseId,
   type HostAdapter,

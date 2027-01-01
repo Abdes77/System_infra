@@ -364,7 +364,7 @@ describe('the host local', { timeout: CASE_MS }, () => {
     expect((await refusal(s.remove({ id }, { hostFor: after }))).message).toBe(failed);
     expect(exists(localName(id))).toBe(false);
     expect(await s.row(id)).toMatchObject(marked);
-    expect(Object.keys(await s.urls(id))).toHaveLength(4);
+    expect(Object.keys(await s.urls(id))).toHaveLength(5);
 
     expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
     await expectGone(id, localName(id));
@@ -484,7 +484,7 @@ describe('the host local', { timeout: CASE_MS }, () => {
     );
     expect(exists(database)).toBe(true);
     expect((await s.row(id))?.provider_ref).toEqual({ database });
-    expect(Object.keys(await s.urls(id))).toHaveLength(4);
+    expect(Object.keys(await s.urls(id))).toHaveLength(5);
   });
 
   it('a removal that goes on and cannot look keeps the mark, and names both ways on', async () => {
@@ -1079,7 +1079,7 @@ describe('the host neon, against the stand-in', { timeout: CASE_MS }, () => {
     await s.retire(id);
     await refusal(s.remove({ id }, { hostFor: failsAt('after') }));
     expect(s.neon.projects()).toEqual([]);
-    expect(Object.keys(await s.urls(id))).toHaveLength(4);
+    expect(Object.keys(await s.urls(id))).toHaveLength(5);
     expect(await s.remove({ id })).toEqual({ id, hostRemoved: true });
     await expectGone(id, project.database);
   });

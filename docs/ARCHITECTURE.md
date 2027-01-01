@@ -3915,7 +3915,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.months`, `month`, `schedule` (service credits, track T11C) | `credits.read` |
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
-| the same two since step TS6BS14c (read as `erp_admin` through `@erp/db/queue-figures`) | unchanged |
+| the same two since step TS6BS14c (read through `@erp/db/queue-figures` by the reach of each database: as `erp_ops` or `erp_admin`, track T12H) | unchanged |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
 | `assistantSwitch.get`, `set` (the assistant's stop for everyone, `on`, `ask_always`, `read_only` or `off`, with a reason; `assistantMode()` of `packages/server/src/assistant/mode.ts` follows within 10 s, and answers `off` once it could not read the mode for 5 minutes; track TAS8) | `jobs.manage` (owner) |
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
@@ -5736,7 +5736,7 @@ know of the queue comes through seven functions of tenant migration `3011`, read
 | Reader | Function, role | For |
 | --- | --- | --- |
 | `readinessFigures(databaseId)` | `jobs.readiness_figures`, `erp_client` | readiness: lag, dead jobs, age of the last `worker` heartbeat; shared databases only |
-| `queueReader(databaseId)`, the part of `Queue` the staff process uses | `jobs.staff_queue_figures`, `staff_workers`, `staff_open_failures`, `staff_failures`, `staff_failure`, `staff_failure_resolve`, `erp_admin` | `jobs.*` procedures, `worker_down`, `jobs_failing`, tenant health, the rollout gate |
+| `queueReader(databaseId)`, the part of `Queue` the staff process uses | `jobs.staff_queue_figures`, `staff_workers`, `staff_open_failures`, `staff_failures`, `staff_failure`, `staff_failure_resolve`, by the reach of the database (`erp_ops` or `erp_admin`, track T12H) | `jobs.*` procedures, `worker_down`, `jobs_failing`, tenant health, the rollout gate |
 
 - Each read is one transaction on the pool that serves requests, ended by the database after 5
   seconds (`statement_timeout`); one that got its connection too late is not begun.
@@ -16593,7 +16593,7 @@ a change of all or of one automation takes no lock on the automation, one of a t
 **The job `automations.results`** (bulk; feature `automations.trials`, off unless granted; dropped for a shut account). It asks the automation's `results` for the
 figures whose hours are over (200 units per automation, 10 seconds to answer, a ratio cut at 10), then sets the totals of days with a unit written in the last 15 days.
 It is queued daily by schedule, and hourly by the fleet tick (`queue-results.ts`, 200 tenants a minute) for tenants with a due unit of a trial, so none today.
-The tick queues it as an event of the tenant (`jobEvent`, as `erp_admin`), never through the queue's own login, and writes no second one while the first waits (at most a day).
+The tick queues it as an event of the tenant (`jobEvent`, by the reach of its database), never through the queue's own login, and writes no second one while the first waits (at most a day).
 So figures are computed only for tenants with that feature. Grades get values in TSI3.
 
 **Retention.** Units 180 days (`lifecycle.sweep`), totals 180 days (the tick's sweep), versions and events are kept. A deleted tenant loses its units, totals and switches.

@@ -80,8 +80,13 @@ function database(id: string): string {
 const NO_MOVES = { applied: [], failed: [] };
 const PHASE_OK = 'migrate: generated ok, 0 applied, 0 failed';
 
+/** The last lines of a run: the state of each database it reached (T12H; ops-role/migrate-all.test.ts). */
+const STATE = /^env [a-z0-9_]+: A$/;
+
 /** Runs `migrate` in this process; every line and the result hold no secret. */
-async function run(options: MigrateOptions): Promise<{ result: MigrateResult; lines: string[] }> {
+async function run(
+  options: MigrateOptions,
+): Promise<{ result: MigrateResult; lines: string[]; states: string[] }> {
   const lines: string[] = [];
   const result = await migrate({
     env: env(),
@@ -90,7 +95,11 @@ async function run(options: MigrateOptions): Promise<{ result: MigrateResult; li
     ...options,
   });
   expectClean([RING.text], lines.join('\n'), result);
-  return { result, lines };
+  return {
+    result,
+    lines: lines.filter((line) => !STATE.test(line)),
+    states: lines.filter((line) => STATE.test(line)),
+  };
 }
 
 async function refusal(work: () => unknown): Promise<string> {
@@ -316,6 +325,7 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
       // The lines name the id, not the database.
       expect(value.lines).toContain(`migrate: applied tenant/${COMPLETE.latest} to kdb01`);
       expect(value.lines.join('\n')).not.toContain('erp_ts6b_');
+      expect(value.states).toEqual(['main', ...IDS].map((id) => `env ${id}: A`));
       expect(value.lines.slice(-2)).toEqual([
         `migrate: ok, ${12 * FILES.length} file(s) applied`,
         PHASE_OK,

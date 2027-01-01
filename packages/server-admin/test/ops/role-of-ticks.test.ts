@@ -46,9 +46,9 @@ import { setRestoreRuntime, TENANT_RESTORE_JOB } from '../../src/jobs/tenant-res
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { type PartsTickSummary, partsTick } from '../../src/lifecycle/parts-tick.ts';
 import { type LifecycleTickSummary, runLifecycleTick } from '../../src/lifecycle/tick.ts';
-import { closeJobsQueues } from '../../src/procedures/jobs.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
 import { type RestoreStaff, restoreKit, restoreStaffOwner } from '../restore/support.ts';
+import { addRolloutStaff } from '../rollouts/staff.ts';
 
 vi.mock('postgres', async (original) =>
   (await import('../../../db/test/ops-role/pools.ts')).recorded(await original()),
@@ -145,6 +145,8 @@ function scene(stateOfB: 'A' | 'B', tag: string) {
       users: ['p@example.test'],
     });
     staff = await restoreStaffOwner();
+    // Nothing is upgraded in the name of somebody who is no staff member.
+    await addRolloutStaff(maker.staffId);
     const templates = [await template('running'), await template('planning')] as const;
     for (const id of DATABASES) {
       const tenant = async (status: 'active' | 'closed' = 'active') =>
@@ -373,7 +375,6 @@ function scene(stateOfB: 'A' | 'B', tag: string) {
     names: () => world.names,
     async end() {
       setRestoreRuntime({});
-      await closeJobsQueues();
       for (const queue of queues) await queue.close();
       await kit()?.cleanUp();
       await world?.drop();

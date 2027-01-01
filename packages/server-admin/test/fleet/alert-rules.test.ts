@@ -8,12 +8,13 @@
 // (`alert.env`), never `process.env`.
 import { randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import type { Queue } from '@erp/db/queue';
+import { openQueue, type Queue } from '@erp/db/queue';
 import {
   closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
+  scratchInState,
   scratchQueue,
   tenantDatabases,
   withConn,
@@ -23,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadDbEnv } from '../../../db/src/env.ts';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
 import { credentialAad, loadRoleKeys, sealSecret } from '../../../db/src/seal.ts';
+import { on, tenantUrl } from '../../../db/test/ops-role/support.ts';
 import {
   CREDITS_PENDING_RULE,
   FLEET_RULES,
@@ -77,6 +79,12 @@ const failures: string[] = [];
 const checks: string[] = [];
 let scratch: ScratchQueue;
 const queueOf = async (): Promise<Queue> => scratch.queue;
+
+/** Statements as the owner of a database of `scratchInState`. */
+const asOwner = (env: Record<string, string>, statements: string[]) =>
+  on(tenantUrl(env), async (sql) => {
+    for (const statement of statements) await sql.unsafe(statement);
+  });
 
 const addFailures = async (tenantId: string, n: number): Promise<void> => {
   for (let i = 0; i < n; i++) {
@@ -476,10 +484,35 @@ describe('worker_down', () => {
     const id = `t14d_${SUFFIX}`;
     const ring = () => `k1:${randomBytes(32).toString('base64')}`;
     const rings = { DATABASE_SECRET_KEYS: ring(), DATABASE_DISPATCH_SECRET_KEYS: ring() };
-    // The tenant database of the run once more, under an id that only the registry knows.
+    // A tenant database that only the registry knows, and that says so itself: the staff side uses none
+    // that says it is another one (T12H).
+    const own = await scratchInState('A');
+    await asOwner(own.env, [
+      `update hosting.settings set value = '${id}' where key = 'database_id'`,
+      `update staff_reach.record set database_id = '${id}'`,
+    ]);
+    const queue = await openQueue({ env: own.env });
+    for (const [worker, seconds] of [
+      [workers.down, 301],
+      [workers.edge, 300],
+    ] as const) {
+      await queue.beat({ id: worker, kind: 'worker', queues: ['bulk'] }, { at: at(-seconds) });
+    }
+    for (let i = 0; i < 20; i++) {
+      await queue.failures.add({
+        id: newId(),
+        queue: 'bulk',
+        job: `t11d.rules${SUFFIX}`,
+        tenantId: closed,
+        attempts: 3,
+        code: 'internal',
+        message: 'it failed',
+      });
+    }
+    await queue.close();
     const urls = {
-      admin: String(loadDbEnv('admin').tenantUrls.main),
-      dispatch: String(loadDbEnv('dispatch').tenantUrls.main),
+      admin: String(loadDbEnv('admin', own.env).tenantUrls.main),
+      dispatch: String(loadDbEnv('dispatch', own.env).tenantUrls.main),
     };
     for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
       vi.stubEnv(name, '');
@@ -522,8 +555,9 @@ describe('worker_down', () => {
         await c.query('delete from platform.databases where id = $1', [id]);
       });
       resetRegistryCaches();
+      await own.drop();
     }
-  });
+  }, 60_000);
 });
 
 describe('jobs_failing', () => {

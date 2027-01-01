@@ -39,6 +39,7 @@ import {
   startRollout,
 } from '../../../server-admin/src/fleet/rollouts/index.ts';
 import { signInStaff, staffApp } from '../../../server-admin/src/testing.ts';
+import { addRolloutStaff } from '../../../server-admin/test/rollouts/staff.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { CONFIG_STATE_REPORT_JOB } from '../../src/jobs/config-state-report.ts';
 import { provision } from '../../src/provision.ts';
@@ -270,6 +271,9 @@ describe('a change of the staff side reports itself, without a worker', () => {
 });
 
 describe('the rollout tick', () => {
+  // Nothing is upgraded in the name of somebody who is no staff member.
+  beforeAll(() => addRolloutStaff(actor.staffId));
+
   const tick = (id: string, apply?: typeof applyUpgrade) =>
     runRolloutTick({
       budgetMs: 60_000,

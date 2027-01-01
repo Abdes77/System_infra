@@ -4,6 +4,7 @@
 // the ops store holds there as for `main`: a file that is lost keeps the month in the database. On
 // two scratch databases, `main` (also the platform database) and `reg`, with the real copy, the real
 // store of a folder and the command's own `main`.
+import { setDbRole, withTickReach } from '@erp/db';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { main } from '../../../../tools/db/parts.mjs';
@@ -74,7 +75,8 @@ const tick = () => {
 async function copyAll(): Promise<void> {
   const open = () =>
     first.psql(`select count(*) from platform.archive_runs where state in ('queued', 'running')`);
-  for (let i = 0; i < 40 && open() !== '0'; i++) await archiveSlice.run(tick());
+  for (let i = 0; i < 40 && open() !== '0'; i++)
+    await withTickReach(() => archiveSlice.run(tick()));
   expect([open(), stateOf('reg')]).toEqual(['0', 'copied -']);
 }
 /** `pnpm db:parts` with the variables of the process; its lines about that month of `reg`. */
@@ -92,7 +94,9 @@ beforeAll(async () => {
   stubStores();
   resetRegistryCaches();
   // A copy of the template, which holds the id of `main`: as a release leaves it, it has its own.
-  second.psql(`update hosting.settings set value = 'reg' where key = 'database_id'`);
+  // So has the record of its reach (T12H): a database that says it is another one is not opened.
+  second.psql(`update hosting.settings set value = 'reg' where key = 'database_id';
+    update staff_reach.record set database_id = 'reg'`);
   const owner = first.connect('migrator');
   const urlOf = (role: 'admin' | 'migrator') =>
     loadDbEnv(role, second.env).tenantUrls.main as string;
@@ -108,6 +112,8 @@ beforeAll(async () => {
   first.psql(`update platform.databases set accepts_new = true where id = 'reg';
     update platform.tenants set database_id = 'reg' where id = '${there}'`);
   resetRegistryCaches();
+  // From here on the staff worker, which never had the workspace in `main`.
+  setDbRole('admin');
   for (const [db, tenantId, count] of [
     [first, here, 2],
     [second, there, 3],
@@ -127,6 +133,7 @@ beforeAll(async () => {
 }, SCRATCH_TIMEOUT_MS);
 
 afterAll(async () => {
+  setDbRole('client');
   vi.unstubAllEnvs();
   await closeConnections();
   resetRegistryCaches();
@@ -136,7 +143,7 @@ describe('an archived month of a database only the registry knows', () => {
   it('is copied from there, stays while a file of it is lost, and leaves after a retry', async () => {
     const before = rowsOf(second, there);
     expect(before).toHaveLength(3);
-    await archiveRuns(tick());
+    await withTickReach(() => archiveRuns(tick()));
     expect([stateOf('reg'), stateOf('main')]).toEqual(['queued -', 'queued -']);
     await copyAll();
     expect(await retainedLines(keyOf(there))).toEqual(before);

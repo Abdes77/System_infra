@@ -388,7 +388,7 @@ function credentialUrl(made: HostDatabase, role: DatabaseRole, password: string)
 
 /** Drops this process's opened credentials of `id`. */
 function forgetCredentials(id: string, env: Env): void {
-  for (const role of ['client', 'admin', 'migrator'] satisfies DbRole[]) {
+  for (const role of ['client', 'admin', 'ops', 'migrator'] satisfies DbRole[]) {
     try {
       forgetCredential(id, role, env);
     } catch (error) {
@@ -657,10 +657,10 @@ export async function createDatabase(
     await done('migrated');
 
     run.doing = `database ${id} could not be checked`;
-    for (const role of ['client', 'admin']) {
-      // `requireSafeRoles` passes over a role without one.
-      if (!credentials.has(role)) {
-        throw new CreateDatabaseError(`database ${id} has no ${role} credential`);
+    for (const role of roles) {
+      // `requireSafeRoles` passes over a role without one. That of the queue has its line above.
+      if (role.required && !isQueue(role) && !credentials.has(role.credential)) {
+        throw new CreateDatabaseError(`database ${id} has no ${role.credential} credential`);
       }
     }
     const gate = { vars: env, ...rings, secrets: [] };

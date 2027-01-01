@@ -150,8 +150,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/open-refunds.ts',
-    expression:
-      'return (await earlierRemoval(tenantId, operationId)) && !(await tenantIsOpen(tenantId));',
+    expression: 'return (await sealedOnce(tenantId)) && !(await tenantIsOpen(tenantId));',
     kind: 'exempt',
     reason: `whether the tenant's database takes writes, no row read: ${DELETION}`,
   },
@@ -336,7 +335,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'restore/swap.ts',
-    expression: "return await getTenantDb(run.tenantId, 'admin').read(async (tx) => {",
+    expression: 'return await getTenantDb(run.tenantId).read(async (tx) => {',
     kind: 'exempt',
     reason: `decideSwap, the run's own lock and entry, called by the phases and the end of a run: ${PHASE}`,
   },
@@ -466,7 +465,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'automations/queue-results.ts',
-    expression: "const db = getTenantDb(tenantId, 'admin');",
+    expression: 'const db = getTenantDb(tenantId);',
     kind: 'exempt',
     reason:
       'queueJob of the automations part of the fleet tick (worker or cron, no staff request): asks whether an event of the job automations.results waits, and writes one, a change that logs itself',

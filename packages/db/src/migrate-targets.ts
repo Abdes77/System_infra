@@ -8,7 +8,7 @@
 // sentence (`DatabasesError`) with ids, role names and an error code at most, without a cause.
 import type { DatabaseKind, DatabaseState } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
-import { connect } from './migrate.ts';
+import { connect } from './migrator.ts';
 import { DatabasesError, openCredential } from './registry-write.ts';
 import { loadSecretKeys, type RingKey } from './seal.ts';
 

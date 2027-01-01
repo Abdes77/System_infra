@@ -465,7 +465,7 @@ describe('a registry credential of role ops', () => {
       ...envFor(scratch),
       DATABASE_SECRET_KEYS: `k1:${randomBytes(32).toString('base64')}`,
     };
-    const url = `postgres://erp_ops:${randomBytes(9).toString('hex')}@db.example.test:5432/erp_db`;
+    const url = `postgres://erp_ops:${randomBytes(9).toString('hex')}@db.example.test:5432/erp_db?sslmode=verify-full`;
     expect(checkCredentialUrl(url, 'ops')).toBe(url);
     expect(() => checkCredentialUrl(url, 'admin')).toThrow('the user of the URL is not erp_admin');
     const sql = superuser();

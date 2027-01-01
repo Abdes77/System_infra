@@ -16,7 +16,6 @@ import { defineJob } from '@erp/jobs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeWorld, WORLD_MS, type World } from '../../../db/test/ops-role/world.ts';
 import { workerHostName } from '../../src/ops/look.ts';
-import { closeJobsQueues } from '../../src/procedures/jobs.ts';
 import { ADMIN_TEST_HOST, adminTestApp } from '../../src/testing.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
 import { type Looks, looksOf, newProcess } from './looks.ts';
@@ -62,7 +61,6 @@ beforeEach(async () => {
 afterAll(async () => {
   for (const child of children) child.kill('SIGKILL');
   vi.restoreAllMocks();
-  await closeJobsQueues();
   await world?.drop();
 }, WORLD_MS);
 

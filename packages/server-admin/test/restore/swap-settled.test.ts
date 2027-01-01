@@ -658,7 +658,8 @@ describe('a second worker while the swap of the first is open', () => {
 describe('a worker killed', () => {
   /** Ends the database connection of the open swap, as the death of its process does. */
   async function killSwap(c: Case): Promise<void> {
-    await withConn('admin', await targetOf(c.tenantId), (conn) =>
+    // As the role the run works as there (T12H): who may end a connection is its own role.
+    await withConn('ops', await targetOf(c.tenantId), (conn) =>
       conn.query(
         `select pg_terminate_backend(l.pid) from pg_catalog.pg_locks l
           where l.locktype = 'advisory' and l.mode = 'ExclusiveLock' and l.granted

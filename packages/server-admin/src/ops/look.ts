@@ -2,7 +2,7 @@
 // and the evidence it leaves for the command that revokes the rights of `erp_admin`.
 //
 // Each pass (the loop of the staff worker, the cron route, a runner of staff tasks) looks at each id
-// of `staffDatabaseIds`, at most once a minute per process, whether there is work or not. A look asks
+// of `staffDatabaseIds` that the registry has not put out of service, at most once a minute per process, whether there is work or not. A look asks
 // `tenantReach` and, unless the answer is `off`, calls `platform_api.staff_reach_seen` on the platform
 // connection of the role it would open the database with: the row in `platform.staff_reach_use` is
 // that of the login itself, so nobody without the login of `erp_ops` can claim one. The looks of a
@@ -37,6 +37,7 @@ import {
 } from '@erp/jobs';
 import { fleetErrorCode } from '../fleet/budget.ts';
 import { readCursor } from '../fleet/cursors.ts';
+import { withoutUnserved } from '../fleet/databases.ts';
 
 /** A process looks at one database at most once in this time. */
 export const LOOK_EVERY_MS = 60_000;
@@ -294,7 +295,10 @@ let listFailed = false;
 /** The databases to look at. While the list cannot be read, those of the last pass. */
 async function databases(): Promise<{ ids: string[]; complete: boolean }> {
   try {
-    const ids = await answersWithin(LOOK_WAIT_MS, staffDatabaseIds());
+    const ids = await answersWithin(
+      LOOK_WAIT_MS,
+      staffDatabaseIds().then((named) => withoutUnserved(named)),
+    );
     listFailed = false;
     return { ids, complete: true };
   } catch (error) {

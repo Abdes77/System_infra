@@ -8,6 +8,8 @@
 //   nourl   `active`, with no connection of any role: no worker serves it and staff cannot ask it
 //   reg     (the exports) `active`, a second database with its own id and rows, reached through its
 //           sealed admin credential only
+// A process that has no credential of a database does not reach it (T12H): that says nothing about its
+// workers, and the alarm of such a database is `database_unreached`, which goes by what all hosts say.
 // Neon is the stand-in `tools/neon-mock`, which records its calls; no live key is used.
 import { rmSync } from 'node:fs';
 import type { IsolationProbeOptions, IsolationReport } from '@erp/db';
@@ -35,6 +37,7 @@ import { createExportRunner, exportTableNames } from '../../src/lifecycle/export
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { partsTick } from '../../src/lifecycle/parts-tick.ts';
+import { lookAtDatabases } from '../../src/ops/look.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { operationRow, stubStores } from '../lifecycle/delete-support.ts';
 import { checkTables, exportedFile, readArchive, runExport } from '../lifecycle/export-support.ts';
@@ -125,7 +128,13 @@ function fakeProbe(broken: readonly string[] = []) {
   return { probe, probed };
 }
 
-const failedRules = (): string[] => logged.filter((l) => l.includes('rule_failed'));
+const failedRules = (): string[] =>
+  logged.filter((l) => l.includes('rule_failed') && !SIGNIN_UNSEEN.test(l));
+/**
+ * `signin_rule_unmet` has a claim per database, of a host that reaches it (T12H): no host looks at
+ * `nourl`, so the rule never says that no workspace has an unmet rule.
+ */
+const SIGNIN_UNSEEN = /rule signin_rule_unmet .*not every workspace could be looked at yet/;
 
 beforeAll(async () => {
   platform = createScratchPlatform('fleetreg');
@@ -177,27 +186,23 @@ beforeEach(() => {
 });
 
 describe('the rules and the hourly parts beside rows that serve nobody', () => {
-  it('worker_down opens for main and for an active row that nobody can connect to; a preparing or retired row is never asked', async () => {
+  it('worker_down opens for main, database_unreached for an active row that nobody can connect to; a preparing or retired row is never asked', async () => {
     const queue = await openQueue({ databaseId: 'main' });
     queues.push(queue);
     await queue.beat(
       { id: newId(), kind: 'worker', queues: ['bulk'] },
       { at: new Date(NOW.getTime() - 600_000) },
     );
+    await lookAtDatabases({ host: 'registry-rows' });
     await allRules();
-    expect(await openAlerts('worker_down')).toEqual([
-      'worker_down:main:worker',
-      'worker_down:nourl:worker',
-    ]);
+    expect(await openAlerts('worker_down')).toEqual(['worker_down:main:worker']);
+    expect(await openAlerts('database_unreached')).toEqual(['database_unreached:nourl']);
     // `jobs_failing` does not call it 0 failures that one database could not be asked.
     expect(failedRules()).toEqual([
       expect.stringMatching(/rule_failed rule jobs_failing .*not every database could be asked/),
     ]);
     expect([...new Set(asked)].sort()).toEqual(['main', 'nourl']);
-    expect(logged.filter((l) => l.startsWith('alerts.database_unavailable'))).toEqual([
-      expect.stringContaining('{"rule":"worker_down","databaseId":"nourl"'),
-      expect.stringContaining('{"rule":"jobs_failing","databaseId":"nourl"'),
-    ]);
+    expect(logged.filter((l) => l.startsWith('alerts.database_unavailable'))).toEqual([]);
     // Nothing asked for the credential of the queue's role.
     expect(logged.join('\n')).not.toContain('"role":"dispatch"');
     expect(logged.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
@@ -255,12 +260,19 @@ describe('the rules and the hourly parts beside rows that serve nobody', () => {
       requestId: 'registry-rows',
       seams: { now: () => NOW },
     });
-    expect(summary).toEqual({ read: 1, skipped: 1, failed: 0, warnings: 0 });
+    expect(summary).toEqual({
+      read: 1,
+      skipped: 1,
+      failed: 0,
+      warnings: 0,
+      unreached: ['nourl'],
+    });
     expect(report).not.toHaveBeenCalled();
     const cursors = await sql<{ name: string }>(
       `select name from platform.job_cursors where name like 'lifecycle.parts:%' order by name`,
     );
-    expect(cursors.map((r) => r.name)).toEqual(['lifecycle.parts:main', 'lifecycle.parts:nourl']);
+    // The hour of the one this process does not reach is left to another host (T12H).
+    expect(cursors.map((r) => r.name)).toEqual(['lifecycle.parts:main']);
   });
 
   it('partitions_short opens for main and skips both rows', async () => {
@@ -343,13 +355,11 @@ describe('the rules beside a served database that cannot be asked', () => {
         'worker_down:down:staff',
         'worker_down:down:worker',
         'worker_down:main:worker',
-        'worker_down:nourl:worker',
       ]);
       expect(await openAlerts('jobs_failing')).toEqual(['jobs_failing']);
       for (const rule of ['worker_down', 'jobs_failing']) {
         expect(unavailable(rule).sort()).toEqual([
           expect.stringContaining(`{"rule":"${rule}","databaseId":"down"`),
-          expect.stringContaining(`{"rule":"${rule}","databaseId":"nourl"`),
         ]);
       }
       // Too few failures in the databases that answer say nothing about all of them.
@@ -358,6 +368,9 @@ describe('the rules beside a served database that cannot be asked', () => {
       await sql(`delete from jobs.failures where id = (select id from jobs.failures limit 1)`);
       await allRules();
       expect(await openAlerts('jobs_failing')).toEqual(['jobs_failing']);
+      expect(failedRules()).toEqual([
+        expect.stringMatching(/rule_failed rule jobs_failing .*not every database could be asked/),
+      ]);
       expect(logged.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
     },
     RUN_MS,
@@ -454,6 +467,10 @@ describe('the export of a tenant whose database has no Neon branch to read', () 
         ),
       second.env,
     );
+    // So does the record of its reach: a database that says it is another one is not opened (T12H).
+    const other = connect(second.urls.migrator);
+    await other.unsafe(`update staff_reach.record set database_id = 'reg'`);
+    await other.end({ timeout: 5 });
     await register(owner, 'reg', { state: 'active' });
     // The placement trigger keeps the database only when it takes new tenants.
     await owner.unsafe(`update platform.databases set accepts_new = true where id = 'reg'`);

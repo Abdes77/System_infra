@@ -89,7 +89,9 @@ function assertLogin(login: string | undefined, as: Asker): void {
   const logins = as === 'client' ? ['erp_client'] : ['erp_ops', 'erp_admin'];
   if (login !== undefined && logins.includes(login)) return;
   throw Object.assign(
-    new Error(`the figures of the queue need a connection that signed in as ${logins.join(' or ')}`),
+    new Error(
+      `the figures of the queue need a connection that signed in as ${logins.join(' or ')}`,
+    ),
     { code: 'QUEUE_FIGURES_LOGIN' },
   );
 }

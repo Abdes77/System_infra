@@ -51,11 +51,10 @@ import {
   ensureMetaTables,
   isTransient,
   quoteIdent,
-  readDatabaseIdentity,
   reachLines,
+  readDatabaseIdentity,
   withTryLock,
 } from '../migrate.ts';
-import { ReachStoppedError, reachPass, readyInStateB } from '../ops-reach.ts';
 import {
   codeSuffix,
   ownerTargets,
@@ -63,6 +62,7 @@ import {
   TARGET_PROBLEMS,
   type TargetProblem,
 } from '../migrate-targets.ts';
+import { ReachStoppedError, reachPass, readyInStateB } from '../ops-reach.ts';
 import { DatabasesError } from '../registry-write.ts';
 import {
   GeneratedPlanError,

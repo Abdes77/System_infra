@@ -10,12 +10,15 @@
 // process that dies in between leaves its page to the next minute: a tenant may be queued twice
 // then (a second run finds nothing), never missed.
 //
-// The job is queued as an event of the tenant (`jobEvent`), written as the admin role: this code runs
+// The job is queued as an event of the tenant (`jobEvent`), written by the reach of its database (T12H;
+// the tick's scope, `withTickReach`): this code runs
 // inside the staff project's scheduled call too, and only a worker's lane or a drain opens the queue
 // with its login (docs/contracts/tenancy.md 5.5, TS6BS14c). The worker of the tenant's own region
 // dispatches it, and the write touches a dedicated database that sleeps, as every write does. A
 // tenant whose last such event still waits gets no second one, so a worker that is away finds one a
-// tenant, not one an hour; after a day a new one is written all the same.
+// tenant, not one an hour; after a day a new one is written all the same. The tenants of a database that
+// this process does not reach are passed over and the database is named (`leftOut`): a pass of a host
+// that reaches it queues them, and the job's daily schedule in any case.
 import {
   type Actor,
   type AuthDb,
@@ -24,6 +27,7 @@ import {
   commitChange,
   getTenantDb,
   OUTBOX_TABLES,
+  TenantReachOffError,
 } from '@erp/db';
 import { accountOpen, jobEvent } from '@erp/jobs';
 import { AUTOMATIONS_RESULTS_JOB } from '@erp/server';
@@ -113,7 +117,7 @@ const WAITS = `select ${OUTBOX_TABLES.map(
 ).join(' or ')} as waits`;
 
 async function queueJob(tenantId: string): Promise<boolean> {
-  const db = getTenantDb(tenantId, 'admin');
+  const db = getTenantDb(tenantId);
   const [row] = await db.read((tx) => tx.query<{ waits: boolean }>(WAITS, [tx.tenantId, TOPIC]));
   if (row?.waits) return false;
   await commitChange(db, {
@@ -135,7 +139,7 @@ async function queueJob(tenantId: string): Promise<boolean> {
  * is counted and passed over: it has the next pass and the daily run.
  */
 export async function queueResults(
-  ctx: Pick<FleetContext, 'now' | 'cursorPrefix' | 'tenantIds'>,
+  ctx: Pick<FleetContext, 'now' | 'cursorPrefix' | 'tenantIds' | 'leftOut'>,
   left: () => number,
   deps: QueueResultsDeps = {},
 ): Promise<{ queued: number; failed: number }> {
@@ -156,6 +160,7 @@ export async function queueResults(
     try {
       if (await answerOf(queue(tenantId))) counts.queued += 1;
     } catch (error) {
+      if (error instanceof TenantReachOffError) ctx.leftOut?.(error.databaseId);
       const code = fleetErrorCode(error);
       counts.failed += 1;
       // One tenant that is gone or being moved says nothing about the others of its database.

@@ -477,13 +477,25 @@ describe('a rotated password of a warm sealed pool (review)', () => {
       ['client', () => readinessFigures(ROT, { env }), 'QUEUE_FIGURES_LOGIN'],
       ['admin', () => queueReader(ROT, { env }).failures.openCounts([newId()]), null],
     ] as const;
-    for (const [role, read, refusal] of roles) {
-      const warm = await rotatedWarmPool(role);
-      const { outcome, lines } = await refetches<unknown>(read);
-      if (refusal === null) expect(outcome.status, role).toBe('fulfilled');
-      else expect(outcome, role).toMatchObject({ status: 'rejected', reason: { code: refusal } });
-      expect(lines).toEqual([`db.credential_refetch ${JSON.stringify({ databaseId: ROT, role })}`]);
-      expect(await openTenantPool(ROT, role, env)).not.toBe(warm);
+    // The staff side reads by the reach of the database (T12H): without an id in its record the scratch
+    // database serves ROT too. The reach is kept from before the rotation, so the read itself meets
+    // the old password.
+    await migrator?.unsafe('update staff_reach.record set database_id = null');
+    try {
+      await rotateTo(secret(), 'admin');
+      expect(await tenantReach(ROT, env)).toMatchObject({ role: 'admin' });
+      for (const [role, read, refusal] of roles) {
+        const warm = await rotatedWarmPool(role);
+        const { outcome, lines } = await refetches<unknown>(read);
+        if (refusal === null) expect(outcome.status, role).toBe('fulfilled');
+        else expect(outcome, role).toMatchObject({ status: 'rejected', reason: { code: refusal } });
+        expect(lines).toEqual([
+          `db.credential_refetch ${JSON.stringify({ databaseId: ROT, role })}`,
+        ]);
+        expect(await openTenantPool(ROT, role, env)).not.toBe(warm);
+      }
+    } finally {
+      await migrator?.unsafe(`update staff_reach.record set database_id = 'main'`);
     }
   });
 

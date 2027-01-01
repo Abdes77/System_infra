@@ -25,7 +25,6 @@ import {
   revenueOfEvent,
   type StripeClient,
   stripeClient,
-  usesStripeMock,
 } from '@erp/server';
 import { type CursorDbOption, readCursor, updateCursor } from '../fleet/cursors.ts';
 import {
@@ -37,6 +36,7 @@ import {
   STOPPED_FOR_BUDGET,
 } from '../fleet/tick.ts';
 import { clearDeletedSignups, DELETED_SIGNUP_ROWS } from './deleted-signups.ts';
+import { hasStripe } from './has-stripe.ts';
 import { storedInvoices } from './stored.ts';
 
 const HOUR_MS = 3_600_000;
@@ -158,11 +158,6 @@ function newPass(before: RevenueState | null, now: Date) {
 
 const leaseHeld = (state: RevenueState, now: Date): boolean =>
   state.holder !== null && state.until !== null && Date.parse(state.until) > now.getTime();
-
-/** True when this process can ask Stripe, or a stand-in it was pointed at. */
-const hasStripe = (): boolean =>
-  Boolean(process.env.STRIPE_SECRET_KEY) ||
-  (usesStripeMock() && Boolean(process.env.STRIPE_MOCK_URL));
 
 /** The next events of the pass, newest first. */
 async function nextEvents(stripe: StripeClient, { from, began, last }: RevenueState) {

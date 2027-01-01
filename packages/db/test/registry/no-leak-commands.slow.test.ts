@@ -369,7 +369,7 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
       const argv = createArgs(id, host);
       // What stops it for the command is a migration that fails.
       await breaksOff({ id, host: host as 'local' | 'neon' });
-      await forbidCredentials(id, 4);
+      await forbidCredentials(id, 5);
       const { migrator = '' } = await s.urls(id);
       const name = new URL(migrator).pathname.slice(1);
       await on(superuserUrl(name), (sql) => sql.unsafe('create schema tenant'));
@@ -377,7 +377,7 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
       await on(superuserUrl(name), (sql) => sql.unsafe('drop schema tenant'));
 
       expect((await creates(argv)).join('\n')).toContain(`${id}: active in `);
-      await forbidCredentials(id, 4);
+      await forbidCredentials(id, 5);
       expect(await creates(argv)).toEqual([`${id} is active already`]);
       await refuses(removeArgs(id), env(), /is active; only a retired database is removed/);
       await s.retire(id);
@@ -423,12 +423,12 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
     const bare = s.id();
     const said = await creates(createArgs(bare, 'local'), env({ [QUEUE]: undefined }));
     expect(said.join('\n')).toContain('no dispatch credential is stored');
-    await forbidCredentials(bare, 3);
+    await forbidCredentials(bare, 4);
     // A run that goes on with another ring cannot open what the first one stored.
     const name = s.empty();
     const ownerUrl = superuserUrl(name);
     await breaksOff({ id, host: 'postgres', ownerUrl });
-    await forbidCredentials(id, 4);
+    await forbidCredentials(id, 5);
     await refuses(
       createArgs(id, 'postgres'),
       env({ DATABASE_SECRET_KEYS: OTHER_RING }),
@@ -567,7 +567,7 @@ describe('pnpm db:create', { timeout: CASE_MS }, () => {
     const file = 'tools/db/create.mjs';
     const made = await child(file, createArgs(id, 'neon'), env());
     expect(made).toMatchObject({ code: 0, err: [] });
-    await forbidCredentials(id, 4);
+    await forbidCredentials(id, 5);
     const wrong = await child(
       file,
       createArgs(s.id(), 'neon'),

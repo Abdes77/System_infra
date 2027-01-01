@@ -1,6 +1,7 @@
 // The hourly pass of `automations.results` on two real databases (`twoRegions()`): the staff process is
 // the EU's and has no login of the queue, and the job of a workspace of `na` waits in the queue of its
 // own database, for the worker of its region. queue-results.test.ts holds everything within one region.
+import { withTickReach } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -40,7 +41,9 @@ it('writes the event and its pointer in the database of the workspace, whatever 
   const tenantIds = tenants.map((t) => t.tenantId);
   const now = new Date('2026-12-24T08:00:00.000Z');
   const ctx = { now, cursorPrefix: `tsi1r_${newId().slice(-10)}`, tenantIds };
-  expect(await queueResults(ctx, () => 10_000)).toEqual({ queued: 2, failed: 0 });
+  // As the fleet tick runs it: by the reach of each database (T12H).
+  const pass = withTickReach(() => queueResults(ctx, () => 10_000));
+  expect(await pass).toEqual({ queued: 2, failed: 0 });
   for (const { tenantId, target } of tenants) {
     const pointers = await withConn('dispatch', target, (c) =>
       c.query('select topic from jobs.due where tenant_id = $1::uuid', [tenantId]),

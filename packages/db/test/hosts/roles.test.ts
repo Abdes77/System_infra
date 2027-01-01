@@ -59,7 +59,7 @@ describe('DATABASE_ROLES', () => {
     }
   });
 
-  it('has one owner, one role past row security, one optional role and two pooled ones', () => {
+  it('has one owner, one role past row security, one optional role and three pooled ones', () => {
     const names = (keep: (r: DatabaseRole) => boolean) =>
       DATABASE_ROLES.filter(keep).map((r) => r.name);
     expect(names((r) => r.ownsDatabase)).toEqual(['erp_migrator']);
@@ -67,7 +67,7 @@ describe('DATABASE_ROLES', () => {
     expect(names((r) => !r.required)).toEqual(['erp_backup']);
     expect(names((r) => r.memberOf.length > 0)).toEqual(['erp_backup']);
     expect(role('erp_backup').memberOf).toEqual(['pg_read_all_data']);
-    expect(names((r) => r.connection === 'pooled')).toEqual(['erp_client', 'erp_admin']);
+    expect(names((r) => r.connection === 'pooled')).toEqual(['erp_client', 'erp_admin', 'erp_ops']);
   });
 
   it('newRolePassword gives 32 random bytes that the password rule accepts', () => {

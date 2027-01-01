@@ -37,6 +37,9 @@ export const DATABASE_ROLES: readonly DatabaseRole[] = [
   },
   { ...APP_ROLE, name: 'erp_client', credential: 'client', connection: 'pooled' },
   { ...APP_ROLE, name: 'erp_admin', credential: 'admin', connection: 'pooled' },
+  // The staff side's background work (docs/contracts/tenancy.md §1.7; track T12H). Its rights come from
+  // the migrate run, which finds the role here already.
+  { ...APP_ROLE, name: 'erp_ops', credential: 'ops', connection: 'pooled' },
   // Direct, not pooled: the job workers get their direct address (docs/RUNBOOK.md, "Run the job
   // workers"). Every client and staff process can read its sealed row
   // (`platform_api.dispatch_endpoint`, 3023), so it is sealed under a key ring that only the workers

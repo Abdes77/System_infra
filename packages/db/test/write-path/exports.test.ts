@@ -521,6 +521,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // owner code only (not exported from the entry), no tenant data.
         'migrate-targets.ts',
         'migrate.ts',
+        // What migrate.ts shares with the owner's code: the migrator's connection, and the id and the
+        // migration list a tenant database holds; not exported from the entry, no tenant data.
+        'migrator.ts',
         'online.ts',
         // T12HS02a, T12HS02b: the rights of erp_ops and erp_admin, from the catalog and the record of
         // the state alone, on the migrator's connection of a migrate run or of the command that
@@ -529,12 +532,12 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // T11FS01: the owner-function calls of the batch deletion, as the role of the reach.
         'purge.ts',
+        // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction
+        // of its own with a time limit, on the pool of the client or of the role the staff side is reached by (T12H).
+        'queue-figures.ts',
         // T12HS03: the look that decides as which role a tenant database is opened for background
         // work: fixed reads of its reach record and the role catalog, no row of a tenant.
         'reach.ts',
-        // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction
-        // of its own with a time limit, on the pool of the client or the admin role.
-        'queue-figures.ts',
         // TS6BS06: the owner's writes to `platform.databases` and `platform.database_credentials` on
         // the caller's migrator connection; owner code only (not exported from the entry), no
         // tenant data.

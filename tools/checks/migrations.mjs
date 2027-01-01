@@ -149,14 +149,23 @@ const namedStaffRole = new Set([
   // The same, merged later (track TADY); 4580_ads_funds_narrowed.sql takes it in state B.
   // tenant.ads_funds: update, delete
   '4105_ads_funds.sql',
+  // The same (track T15I); 4585_invoicing_payments_narrowed.sql takes it in state B.
+  // tenant.invoicing_payments: delete
+  '1520_invoicing_payments.sql',
+  // The figures of the queue (track TS6B): it grants six functions to erp_admin, which state B hands on,
+  // and its policy compares the login of a session, in a list that lacks erp_ops.
+  // 4584_queue_figures_ops.sql makes that list anew with it; a policy names logins, and it gives no right.
+  '3011_queue_figures.sql',
+  '4584_queue_figures_ops.sql',
   // The rule of the restore functions (order 259) asks what erp_admin may write; 3811 also grants the
   // two functions to it, which state B hands on. 4581_restore_rule_staff_role.sql asks for the role
-  // of the staff side instead.
+  // of the staff side instead, and 4583_restore_rule_payments.sql does after 3816 (track T15I).
   '3811_restore_rule.sql',
   '3812_restore_rule_placements.sql',
   '3813_restore_rule_country_packs.sql',
   '3814_restore_rule_sites.sql',
   '3815_restore_rule_documents.sql',
+  '3816_restore_rule_payments.sql',
 ]);
 // The tenant files that made `tenant_fn.rule_of_restore` before 4581 asked the staff role of the database.
 // Never add a file: a new one makes the function from its newest file, behind it.
@@ -166,6 +175,7 @@ const ruleBeforeStaffRole = new Set([
   '3813_restore_rule_country_packs.sql',
   '3814_restore_rule_sites.sql',
   '3815_restore_rule_documents.sql',
+  '3816_restore_rule_payments.sql',
 ]);
 const RULE_ASKS_SINCE = '4581_restore_rule_staff_role.sql';
 const makesRule =

@@ -10,6 +10,7 @@ import { toSchemaView } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { authDb, commitChange, type DbTarget, failEvent, getTenantDb, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { openQueue } from '@erp/db/queue';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { RecordTypeDef } from '@erp/records';
 import { ACTIVE, setRollupState, storedRollups } from '@erp/records/rollup-maintenance';
@@ -21,7 +22,6 @@ import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { exportKeyOf } from '../../src/lifecycle/export.ts';
 import { EXPORT_RULE } from '../../src/lifecycle/export-columns.ts';
 import { opsStore, retainedKey } from '../../src/lifecycle/ops-store.ts';
-import { jobsQueueOf } from '../../src/procedures/jobs.ts';
 import { testInput } from '../experiments/stories/input.ts';
 
 export interface KindInput {
@@ -61,17 +61,22 @@ async function failure(tenantId: string): Promise<{ id: string }> {
   });
   await failEvent(db, outboxId);
   const id = newId();
-  const queue = await jobsQueueOf(await databaseOf(tenantId));
-  await queue.failures.add({
-    id,
-    queue: 'interactive',
-    job: 'kindtest.job',
-    tenantId,
-    outboxId,
-    attempts: 5,
-    code: 'internal',
-    message: 'it failed',
-  });
+  // As the worker that gave up: the staff side reads a failure and never writes one.
+  const queue = await openQueue({ databaseId: await databaseOf(tenantId) });
+  try {
+    await queue.failures.add({
+      id,
+      queue: 'interactive',
+      job: 'kindtest.job',
+      tenantId,
+      outboxId,
+      attempts: 5,
+      code: 'internal',
+      message: 'it failed',
+    });
+  } finally {
+    await queue.close();
+  }
   return { id };
 }
 

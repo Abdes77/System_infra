@@ -26,7 +26,7 @@ it('a workspace of another region: its staff events are sent, and the log names 
   await sendWaitingEvents(tenantId);
   expect(rebuildPointers.mock.calls).toEqual([
     [{ tenantId, role: 'client' }],
-    [{ tenantId, role: 'admin' }],
+    [{ tenantId, role: 'admin', topics: 'staff' }],
   ]);
   expect(log.mock.calls).toEqual([
     ['tenants.reopen_events_failed', { tenantId, role: 'client', code: 'WRONG_REGION' }],

@@ -3131,6 +3131,9 @@ prints a URL, password or key.
    URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`. Every process
    that opens tenant databases needs the same `DATABASE_SECRET_KEYS`: the client, staff and
    portal projects and both job workers.
+   Since track T12H also one for `ops` (the pooled URL of `erp_ops`, the staff side's background
+   role); `pnpm db:create` makes the role and stores it. Without it the background work of the
+   staff side reaches the database as `erp_admin`, as long as that role holds its rights there.
 
    ```
    read -rs DB_URL

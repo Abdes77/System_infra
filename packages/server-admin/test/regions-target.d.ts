@@ -8,7 +8,7 @@ declare module '*/db/regions-target.mjs' {
     unsafe(text: string, params?: unknown[]): Promise<object[]>;
   }
   export function localUrl(
-    role: 'client' | 'admin' | 'migrator' | 'dispatch',
+    role: 'client' | 'admin' | 'ops' | 'migrator' | 'dispatch',
     name: string,
   ): string;
   export function regionVars(region: Region, names: Record<string, string>, keys: string): Vars;

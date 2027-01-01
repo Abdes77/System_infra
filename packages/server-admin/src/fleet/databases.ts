@@ -22,6 +22,24 @@ export async function servedDatabaseIds(db: AuthDb = authDb('admin')): Promise<s
 }
 
 /**
+ * Of `ids`, those the registry does not put out of service. One without a row stays: the environment
+ * names it. One that is being prepared, switched off or retired goes, also while an address of it is
+ * left in the environment.
+ */
+export async function withoutUnserved(
+  ids: readonly string[],
+  db: AuthDb = authDb('admin'),
+): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select id from platform.databases
+      where id = any($1::text[]) and state not in ('active', 'draining')`,
+    [[...ids]],
+  );
+  const out = new Set(rows.map((r) => String(r.id)));
+  return ids.filter((id) => !out.has(id));
+}
+
+/**
  * Asks each of `ids` on its own: one that refuses its connection must not take the rule from the
  * others. It is named in the log, and its open alerts stay (`ctx.notReached`); the hourly isolation
  * check, which connects to every served database by its reach (T12H), raises the alert

@@ -1,6 +1,7 @@
 // TS6BS14c (order 748): the queue's figures without the queue's login. The seven functions of tenant
 // migration 3011 (their columns, the one role of each, what they never answer), and the reader of
-// `@erp/db/queue-figures` beside `openQueue` on the same rows, so neither drifts alone. In a
+// `@erp/db/queue-figures` beside `openQueue` on the same rows, so neither drifts alone. The staff
+// side reads them by the reach of the database, as `erp_ops` or `erp_admin` (track T12H). In a
 // database of its own, because most numbers are over whole tables.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -58,7 +59,7 @@ afterEach(() => {
 
 /** `work` on a connection of its own as `role`. */
 async function as<T>(
-  role: 'client' | 'admin' | 'migrator',
+  role: 'client' | 'admin' | 'ops' | 'migrator',
   work: (sql: postgres.Sql) => Promise<T>,
 ) {
   const sql = postgres(platformUrlFor(role, db).toString(), { max: 1, onnotice: () => {} });
@@ -146,7 +147,7 @@ describe('the functions of migration 3011', () => {
     ]);
   });
 
-  it('each may be run by its one role, and by no other role and not by PUBLIC', () => {
+  it('each may be run by its one side, and by no other role and not by PUBLIC', () => {
     const may = rowsOf(
       `select r.rolname || ' ' || replace(p.oid::regprocedure::text, 'jobs.', '')
          from pg_proc p, pg_roles r
@@ -155,7 +156,10 @@ describe('the functions of migration 3011', () => {
         order by 1`,
     );
     expect(may.sort()).toEqual(
-      [...ADMIN.map((f) => `erp_admin ${f}`), ...CLIENT.map((f) => `erp_client ${f}`)].sort(),
+      [
+        ...ADMIN.flatMap((f) => [`erp_admin ${f}`, `erp_ops ${f}`]),
+        ...CLIENT.map((f) => `erp_client ${f}`),
+      ].sort(),
     );
     expect(
       rowsOf(
@@ -165,7 +169,7 @@ describe('the functions of migration 3011', () => {
     ).toEqual([]);
   });
 
-  it('are refused to the other app role, and neither reads a row of the tables itself', async () => {
+  it('are refused to the other side, and neither reads a row of the tables itself', async () => {
     const calls = {
       client: ['select * from jobs.readiness_figures()'],
       admin: [
@@ -177,12 +181,13 @@ describe('the functions of migration 3011', () => {
         `select jobs.staff_failure_resolve('${randomUUID()}', 'retried', '${randomUUID()}')`,
       ],
     };
-    for (const role of ['client', 'admin'] as const) {
+    for (const role of ['client', 'admin', 'ops'] as const) {
+      const side = role === 'client' ? 'client' : 'admin';
       await as(role, async (sql) => {
         for (const [owner, texts] of Object.entries(calls)) {
           for (const text of texts) {
             expect(await codeOf(sql.unsafe(text)), `${role}: ${text}`).toBe(
-              owner === role ? 'ok' : DENIED,
+              owner === side ? 'ok' : DENIED,
             );
           }
         }
@@ -237,6 +242,8 @@ describe('a login the policy on the pointers does not name', () => {
       ...env,
       CLIENT_TENANT_DATABASE_URL: asOther(env.CLIENT_TENANT_DATABASE_URL, 'erp_client'),
       ADMIN_TENANT_DATABASE_URL: asOther(env.ADMIN_TENANT_DATABASE_URL, 'erp_admin'),
+      // Not the plain erp_ops, so the reach falls back to erp_admin, whose login is another too.
+      OPS_TENANT_DATABASE_URL: asOther(env.OPS_TENANT_DATABASE_URL, 'erp_ops'),
     };
   });
   afterAll(async () => {
@@ -582,16 +589,17 @@ describe('the reader', () => {
 
   it('asks on the pool that serves requests, whose connections close when idle', async () => {
     await reader.failures.openCounts();
-    const pool = await openTenantPool('main', 'admin', env);
+    // By the reach of the database, which is erp_ops here.
+    const pool = await openTenantPool('main', 'ops', env);
     // A dedicated database without a use hears nothing after this (`newPool`, 3 connections).
     expect(pool.options.idle_timeout).toBe(20);
     const sessions = rowsOf(
       `select usename || ' ' || state from pg_stat_activity
-        where datname = '${db}' and usename = 'erp_admin'`,
+        where datname = '${db}' and usename = 'erp_ops'`,
     );
     expect(sessions.length).toBeGreaterThan(0);
     expect(sessions.length).toBeLessThanOrEqual(pool.options.max);
-    expect(new Set(sessions)).toEqual(new Set(['erp_admin idle']));
+    expect(new Set(sessions)).toEqual(new Set(['erp_ops idle']));
   });
 
   it('a read that hangs is ended by the database, and one without a connection is never begun', async () => {
