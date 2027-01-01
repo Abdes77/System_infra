@@ -277,6 +277,9 @@ const line = (number: number, text = `line ${number}`, more: Partial<DocLine> = 
   role: 'text',
   ...more,
 });
+/** `count` lines with the same text, from number `from` on. */
+const linesOf = (count: number, from = 1, text = 'x'): DocLine[] =>
+  Array.from({ length: count }, (_, i) => line(from + i, text));
 /** A table of `rows` rows whose cells say where they stand, from row `from` on. */
 function table(
   number: number,
@@ -1076,6 +1079,59 @@ describe('an answer that ends its document', () => {
     expect(await collect(projectId, { sliceMs: 0 })).toMatchObject(DONE);
     expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'failed', error: 'corrupt' });
   });
+
+  const ROWS = gives({ tables: [table(1, STAGE_PAGE_ROWS + 1), table(2, 1)] });
+  it.each<[string, ...{ gives: DocResult }[]]>([
+    [
+      // Nothing of this one is left to write, and `resume` would be the same for ever.
+      'fewer lines',
+      gives({ lines: linesOf(PART_LINES + 1) }, at(2)),
+      gives({ lines: linesOf(PART_LINES) }, at(2)),
+    ],
+    [
+      'other lines in a part that is written',
+      gives({ lines: linesOf(PART_LINES + 1) }, at(2)),
+      gives({ lines: linesOf(PART_LINES + 1, 2) }),
+    ],
+    [
+      'fewer rows than are written',
+      // Asked for the second time it writes the first page.
+      ROWS,
+      ROWS,
+      gives({ tables: [table(1, STAGE_PAGE_ROWS), table(2, 1)] }),
+    ],
+  ])(
+    'cut and asked for the same again, it gives %s: `corrupt`',
+    async (_, ...reads) => {
+      const reader = use(...reads);
+      const projectId = await project(['a.pdf', '%PDF-a'], CSV);
+      const runId = await start(projectId);
+      // One commit a slice, up to the other answer.
+      while (reader.reads.length < reads.length) await slice(runId, { sliceMs: 0 });
+      for (let n = 0; n < 5 && (await runNow(runId)).state === 'running'; n++) await slice(runId);
+      expect(await runNow(runId)).toMatchObject(DONE);
+      expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'failed', error: 'corrupt' });
+    },
+    60_000,
+  );
+
+  it.each<[string, (call: number) => Partial<ReadDocument>]>([
+    ['lines without a word', (n) => ({ lines: linesOf(340_000, (n - 1) * 340_000 + 1, '') })],
+    ['notices', () => ({ notices: Array(340_000).fill({ code: 'page_unread' }) })],
+    ['names of columns', (n) => ({ tables: [table(n, 0, { columns: ['x'.repeat(3_400_000)] })] })],
+  ])(
+    'over all its calls more than a document holds, %s: `corrupt`',
+    async (_, part) => {
+      const answer = (n: number) =>
+        gives({ pages: [page(n)], ...part(n) }, n === 3 ? null : at(n + 1));
+      use(answer(1), answer(2), answer(3));
+      const projectId = await project(['a.pdf', '%PDF-a'], CSV);
+      expect(await collect(projectId)).toMatchObject(DONE);
+      expect((await sourcesOf(projectId))[0]).toMatchObject({ state: 'failed', error: 'corrupt' });
+      expect(await partsOf(projectId)).toEqual([]);
+    },
+    60_000,
+  );
 });
 
 describe('an answer that is taken with care', () => {

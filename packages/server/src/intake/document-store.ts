@@ -436,8 +436,12 @@ export async function documentWithParts(
   };
 }
 
-/** A part without its lines: of them only the number of the last one and their characters. */
-export type PartSoFar = Omit<DocumentPart, 'lines'> & { lastLine: number; chars: number };
+/** A part without its lines: only how many, the number of the last one and their characters. */
+export type PartSoFar = Omit<DocumentPart, 'lines'> & {
+  lines: number;
+  lastLine: number;
+  chars: number;
+};
 
 /** The document with what is written of it so far, in one statement for the same reason. */
 export async function documentSoFar(
@@ -446,10 +450,11 @@ export async function documentSoFar(
 ): Promise<{ document: StoredDocument; parts: PartSoFar[] } | null> {
   const [first, ...rest] = await tx.query<Row & PartSoFar & { document: DocumentRow | null }>(
     `select 0 as part_no, d.document, null::jsonb as pages, null::jsonb as tables,
-            null::jsonb as notices, 0 as "lastLine", 0::float8 as chars
+            null::jsonb as notices, 0 as lines, 0 as "lastLine", 0::float8 as chars
        from (${DOCUMENT}) d
      union all
-     select part_no, null, pages, tables, notices, coalesce((lines->-1->>'line')::int, 0),
+     select part_no, null, pages, tables, notices, jsonb_array_length(lines),
+            coalesce((lines->-1->>'line')::int, 0),
             (select coalesce(sum(length(l->>'text')), 0)::float8 from jsonb_array_elements(lines) l)
        from tenant.intake_document_parts
       where tenant_id = $1::uuid and source_id = $2::uuid and project_id = $3::uuid
@@ -460,10 +465,11 @@ export async function documentSoFar(
   return {
     document: documentIn(first.document),
     parts: rest.map(
-      ({ pages, tables, notices, lastLine, chars }): PartSoFar => ({
+      ({ pages, tables, notices, lines, lastLine, chars }): PartSoFar => ({
         pages,
         tables,
         notices,
+        lines,
         lastLine,
         chars,
       }),

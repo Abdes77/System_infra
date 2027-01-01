@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:06:22Z",
   "runner": "01LiNex34fqoVzPPdwPSkc7p",
   "lean": true,
-  "current": {
-    "id": "TIMPUS03a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "82aaa0e68e8a25c371ae8e4fa1b677ea31d74e6e",
-    "issued": false,
-    "issued_at": "2026-12-30T16:32:34Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPUS01a": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TIMPUS03a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T01:30:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPUS03b": {
       "status": "todo",
@@ -112,5 +107,6 @@
   ],
   "watchdog": "trig_01JqLUieW1Gp8pL66sffWM9K",
   "runner_started_at": "2026-12-29T22:06:25Z",
-  "taken_over_at": "2026-12-31T21:40:27Z"
+  "taken_over_at": "2026-12-31T21:40:27Z",
+  "reason": "correct two briefs and the verify cadence at the boundary after TIMPUS03a"
 }

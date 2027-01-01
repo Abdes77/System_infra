@@ -68,6 +68,11 @@ export const READER_NEEDS_MS = 18_000;
 const COMMIT_NEEDS_MS = 3_000;
 /** The most of one document (D14): more rows are an export, tables beyond are named in a notice. */
 export const DOCUMENT_MAX = { rows: 20_000, tables: 50, columns: 50 } as const;
+/**
+ * The most lines, tables, columns and notices of a document, and characters of its names, over all calls:
+ * twice what one answer may hold, so that a true one is never too much, also with the names said again.
+ */
+const OVER_ALL = { items: 2 * READER_FIGURES.maxItems, names: 2 * READER_FIGURES.maxChars };
 /** The most characters of the name of a table or a column that are kept. */
 const NAME_MAX = 200;
 
@@ -138,6 +143,22 @@ const outlineOf = ({ pages, tables }: Pick<PartSoFar, 'pages' | 'tables'>) => [
   tables.map(({ number, name, columns, page }) => [number, name, columns, page]),
 ];
 
+/** The lines, tables, columns and notices of an answer or a part, and the characters of its names. */
+function sizeOf(of: {
+  lines: number;
+  tables: readonly (TableHead | FoundTable)[];
+  notices: readonly unknown[];
+}): { items: number; names: number } {
+  let items = of.lines + of.notices.length;
+  let names = 0;
+  for (const one of of.tables) {
+    const { name, columns } = 'table' in one ? one.table : one;
+    items += 1 + columns.length;
+    names += columns.reduce((sum, column) => sum + column.length, name.length);
+  }
+  return { items, names };
+}
+
 /**
  * Whether `read` can be the answer that comes after what is stored; with a `position` the one that is
  * being written, given once more. The number of a page, a line and a table is given once only, and
@@ -153,10 +174,16 @@ function follows(read: ReadDocument, soFar: SoFar | null): boolean {
   if (soFar && soFar.document.format !== read.format) return false;
   if (position && written.length > 0) {
     const given = partsOf(read);
-    const [first] = given;
-    if (!first || written.length > given.length) return false;
+    const isAlike = written.every((part, i) => {
+      const { lines } = given[i] ?? { lines: [] };
+      return part.lines === lines.length && part.lastLine === (lines.at(-1)?.line ?? 0);
+    });
+    if (!isAlike || written.length > given.length) return false;
+    const [first] = given as [DocumentPart];
     if (!isSame(outlineOf(asStored(first)), outlineOf(written[0] as PartSoFar))) return false;
-    if (position.row > (read.tables[position.table]?.table.rows.length ?? 0)) return false;
+    // The row that is next was there.
+    const { table, row } = position;
+    if (row > 0 && row >= (read.tables[table]?.table.rows.length ?? 0)) return false;
   }
 
   const lastPage = before.flatMap(({ pages }) => pages).at(-1)?.page;
@@ -169,6 +196,10 @@ function follows(read: ReadDocument, soFar: SoFar | null): boolean {
     before.reduce((sum, part) => sum + part.chars, 0) +
     read.lines.reduce((sum, { text }) => sum + text.length, 0);
   if (chars > READER_FIGURES.maxChars) return false;
+  // Lines without a word, names and notices take room too, and no limit of the project counts them.
+  const all = [...before, { ...read, lines: read.lines.length }].map(sizeOf);
+  if (all.reduce((sum, { items }) => sum + items, 0) > OVER_ALL.items) return false;
+  if (all.reduce((sum, { names }) => sum + names, 0) > OVER_ALL.names) return false;
 
   const heads = new Map(before.flatMap(({ tables }) => tables).map((head) => [head.number, head]));
   const marked = new Set(read.lines.filter((line) => line.maybeHidden).map(({ line }) => line));
@@ -394,6 +425,8 @@ async function writeAnswer(
     tables.set(objectNo, { key, rows: written + rows.length });
     if (writer.isOver) return AGAIN;
   }
+  // Given once more it holds less than when its writing began: going on would never end.
+  if (writer.document?.position) return CORRUPT;
   return resume ? AGAIN : endSource(at, writer);
 }
 
