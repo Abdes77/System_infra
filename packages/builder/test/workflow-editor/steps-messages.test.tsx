@@ -102,6 +102,9 @@ describe('Send an email', () => {
     };
     const older = await open(Email, email);
     expect(sends(older.host).on).toBe(true);
+    expect(older.host.querySelector(`label[for="${sends(older.host).at.id}"]`)?.textContent).toBe(
+      'Also send to unconfirmed addresses',
+    );
     expect(sends(older.host).said).toMatch(/^This step was made before this setting/);
     expect(older.changes).toEqual([]);
     await click(sends(older.host).at);
