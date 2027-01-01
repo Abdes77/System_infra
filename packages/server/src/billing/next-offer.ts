@@ -11,7 +11,8 @@ export const FEATURE_OFFERS = 'billing.offers';
 /**
  * Whether the company has the feature: in its plan or given by staff (`held`, before its billing state), and not
  * left out by the offer in force. What a policy leaves a read-only workspace does not count, for that is when
- * going on is needed.
+ * going on is needed. An offer leaves out only while it is in force: to keep the feature from a company, it is
+ * taken from the plan or switched off for the company.
  */
 export const mayGoOn = (
   held: readonly string[],

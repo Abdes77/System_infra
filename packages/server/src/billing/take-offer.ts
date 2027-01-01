@@ -101,6 +101,10 @@ export const wentOnWith = async (tenantId: string, offerId: string): Promise<boo
 /** The row is there already: nothing more is written. */
 class AlreadyWritten extends Error {}
 
+/**
+ * Whether the change of that moment has its row. The row is never older than the change, so only the log since
+ * then is read; the day is for two clocks that differ.
+ */
 async function isRecorded(
   tx: { query(text: string, params?: unknown[]): Promise<unknown[]> },
   tenantId: string,
@@ -109,6 +113,7 @@ async function isRecorded(
   const rows = await tx.query(
     `select 1 from ${AUDIT_LOG_SOURCE} a
       where a.tenant_id = $1::uuid and a.action = $2 and a.detail ->> 'takenAt' = $3
+        and a.at > ($3 || 'Z')::timestamptz - interval '1 day'
       limit 1`,
     [tenantId, OFFER_TAKEN, takenAt],
   );

@@ -4,7 +4,7 @@ STATUS: IN PROGRESS
 
 What a customer gains: whoever pays for a workspace can go on with the offer staff named as the next one, while the present one runs and in the read-only time after it. Everything in the workspace stays. When more people are in it than that offer allows, they are told both numbers, and whoever manages members can make room first, also in a read-only or shut workspace. The mails before the end name the next offer.
 
-Base: `bf31f46664`, the join of TOF1S09a (`c2665449e9`), TOF1S09ab (`f7e0b69e2f`) and TOF2S09 (`ae5701d13f`); TOF1's head `d9fdc297ec` (S09ab reviewed, main `a068347301`) was joined after the review (`7463337253`).
+Base: `bf31f46664`, the join of TOF1S09a (`c2665449e9`), TOF1S09ab (`f7e0b69e2f`) and TOF2S09 (`ae5701d13f`); TOF1's head `d9fdc297ec` (S09ab reviewed, main `a068347301`) was joined after the first look of the review (`7463337253`), and `f1b68f7d48` after the second.
 
 ## What this step added
 

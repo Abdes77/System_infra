@@ -9,7 +9,16 @@ import { billingNoticeMessage } from '../../src/emails/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportCookie } from '../billing/support.ts';
 import type { Workspace } from '../procedures/support.ts';
-import { as, companyBefore, offer, planOf, putOnOffer, sql, staffSay } from './next-support.ts';
+import {
+  as,
+  audited,
+  companyBefore,
+  offer,
+  planOf,
+  putOnOffer,
+  sql,
+  staffSay,
+} from './next-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -34,6 +43,18 @@ vi.mock('../../src/billing/next-offer.ts', async (importOriginal) => {
     nextOfferOf: async (...args: Parameters<typeof real.nextOfferOf>) => {
       if (away.now) throw new Error('the platform did not answer');
       return real.nextOfferOf(...args);
+    },
+  };
+});
+/** While it is set the audit row of an offer cannot be written. */
+const log = vi.hoisted(() => ({ closed: false }));
+vi.mock('../../src/billing/take-offer.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/billing/take-offer.ts')>();
+  return {
+    ...real,
+    recordOffer: async (...args: Parameters<typeof real.recordOffer>) => {
+      if (log.closed) throw new Error('the company did not answer');
+      return real.recordOffer(...args);
     },
   };
 });
@@ -195,6 +216,50 @@ describe('`offer` of `billing.status`, the one in force', () => {
       // After its end none is in force.
       await on(running, -1);
       expect(await offerOf('admin')).toBeUndefined();
+      const [was] = await sql('select plan_key from platform.trial_offers where id = $1', [
+        present,
+      ]);
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+        ws.tenantId,
+        was?.plan_key,
+      ]);
+    },
+    TIMEOUT,
+  );
+});
+
+describe('the audit row of an offer that was taken', () => {
+  const rows = async () => (await audited(ws.tenantId, 'billing.offer')).length;
+
+  it(
+    'cannot be written: the customer is told that it is done, and the page writes it later, for 30 days',
+    async () => {
+      await on(present, 10);
+      const before = await rows();
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+      log.closed = true;
+      try {
+        const taken = await as(ws).call('billing.takeOffer', { offerId: next });
+        expect(taken.status, JSON.stringify(taken.data)).toBe(200);
+        // Nor does the page fail for it.
+        expect((await as(ws).call('billing.status')).status).toBe(200);
+        expect(said).toHaveBeenCalled();
+      } finally {
+        log.closed = false;
+        said.mockRestore();
+      }
+      expect(await rows()).toBe(before);
+      const taken = (ago: string) =>
+        sql(
+          `update platform.tenant_billing set offer_taken_at = now() - $2::interval where tenant_id = $1::uuid`,
+          [ws.tenantId, ago],
+        );
+      await taken('31 days');
+      expect((await as(ws).call('billing.status')).status).toBe(200);
+      expect(await rows()).toBe(before);
+      await taken('29 days');
+      for (let n = 0; n < 2; n += 1) expect((await as(ws).call('billing.status')).status).toBe(200);
+      expect(await rows()).toBe(before + 1);
       const [was] = await sql('select plan_key from platform.trial_offers where id = $1', [
         present,
       ]);

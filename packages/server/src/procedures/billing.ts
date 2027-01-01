@@ -384,11 +384,15 @@ export const billing = {
     billingUserOnly(t, () => errors.FORBIDDEN());
     try {
       const taken = await takeNextOffer(t.tenant.id, input.offerId);
-      await recordOffer(t.db, t.actor, taken.taken ? taken.beforePlan : null).finally(async () => {
-        // What this process keeps of the company is read anew at once; elsewhere it is 30 seconds old at most.
-        forgetOfferKinds(t.tenant.id);
-        await context.runtimeNow?.({ fresh: true });
-      });
+      try {
+        await recordOffer(t.db, t.actor, taken.taken ? taken.beforePlan : null);
+      } catch (error) {
+        // The offer stands, so the customer is told so; the page asks for the status next, which writes the row.
+        console.error('billing: the audit row of an offer could not be written', scrubError(error));
+      }
+      // What this process keeps of the company is read anew at once; elsewhere it is 30 seconds old at most.
+      forgetOfferKinds(t.tenant.id);
+      await context.runtimeNow?.({ fresh: true });
       return { planKey: taken.planKey, offerId: taken.offerId };
     } catch (error) {
       if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();
