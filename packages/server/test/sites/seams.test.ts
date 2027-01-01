@@ -113,7 +113,9 @@ describe('the lists of a withdrawn consent and of an erased person', () => {
   it('a second line under one key is a TypeError, also beside those of registerSites()', () => {
     sites.registerSites();
     const before = sites.siteSeamKeys();
-    expect(before).toEqual(expect.arrayContaining(['consent:outcomes', 'erase:outcomes']));
+    expect(before).toEqual(
+      expect.arrayContaining(['consent:entries', 'consent:outcomes', 'erase:outcomes']),
+    );
     for (const add of [sites.onConsentBack, sites.onSitePersonErased]) {
       expect(() => add('outcomes', async () => {})).toThrow(TypeError);
       add('mine', async () => {});

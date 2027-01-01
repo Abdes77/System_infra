@@ -115,7 +115,7 @@ describe('the seams of the websites in every process', () => {
       expect(differences(keys)).toEqual([]);
       for (const process of PROCESSES) {
         expect(keys[process.name], process.name).toEqual(
-          expect.arrayContaining(['consent:outcomes', 'erase:outcomes']),
+          expect.arrayContaining(['consent:entries', 'consent:outcomes', 'erase:outcomes']),
         );
       }
 
@@ -126,6 +126,7 @@ describe('the seams of the websites in every process', () => {
         loads: `(await import('./packages/server/src/sites/index.ts')).onSitePersonErased('outcomes', async () => {});`,
       });
       expect(differences({ ...keys, 'made up': third })).toEqual([
+        'made up lacks consent:entries',
         'made up lacks consent:outcomes',
       ]);
       expect(differences({ ...keys, 'made up': [] })).toEqual(['made up has no key']);
@@ -150,11 +151,11 @@ describe('the seams of the websites in every process', () => {
       };
       for (const env of [{ APP_ENV: 'production' }, { APP_ENV: '', VERCEL_ENV: 'production' }]) {
         const { keys, log } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
-        expect(keys).toEqual(['consent:outcomes', 'erase:outcomes']);
+        expect(keys).toEqual(['consent:entries', 'consent:outcomes', 'erase:outcomes']);
         expect(log.match(/SITES_RISK_CHECK/g)).toHaveLength(1);
       }
       const other = runOf(registers, { SITES_RISK_CHECK: 'yes' });
-      expect(other.keys).toEqual(['consent:outcomes', 'erase:outcomes']);
+      expect(other.keys).toEqual(['consent:entries', 'consent:outcomes', 'erase:outcomes']);
     },
     8 * SPAWN_TIMEOUT,
   );

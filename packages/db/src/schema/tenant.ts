@@ -4708,6 +4708,84 @@ export const siteOutcomes = tenantSchema.table(
   ],
 );
 
+/** What a stranger sent, once per command (`tenant_fn.site_entries_guard`: emptied, never rewritten). */
+export const siteEntries = tenantSchema.table(
+  'site_entries',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    siteId: uuid('site_id').notNull(),
+    versionId: uuid('version_id').notNull(),
+    pageKey: text('page_key').notNull(),
+    sectionId: text('section_id').notNull(),
+    kind: text('kind').notNull(),
+    reference: text('reference'),
+    commandId: uuid('command_id').notNull(),
+    /** The person and the answers; null once emptied. */
+    answers: jsonb('answers'),
+    state: text('state').notNull(),
+    suspect: boolean('suspect').notNull(),
+    /** Hashes of the e-mail and the phone; none once `answers` is emptied. */
+    personKeys: text('person_keys').array().notNull(),
+    visitorId: uuid('visitor_id'),
+    landing: text('landing'),
+    consent: text('consent').notNull(),
+    /** The lead, with `recordId`. */
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    /** Set when this entry makes the lead: the command its record is created with. */
+    leadCommandId: uuid('lead_command_id'),
+    outcomeId: uuid('outcome_id'),
+    errorCode: text('error_code'),
+    toldAt: at('told_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    foreignKey({
+      name: 'site_entries_site_fkey',
+      columns: [t.tenantId, t.siteId],
+      foreignColumns: [sites.tenantId, sites.id],
+    }),
+    unique('site_entries_command_key').on(t.tenantId, t.commandId),
+    check('site_entries_page_key_len', sql`char_length(${t.pageKey}) between 1 and 100`),
+    check('site_entries_section_id_len', sql`char_length(${t.sectionId}) between 1 and 100`),
+    check('site_entries_kind_check', sql`${t.kind} in ('form', 'booking', 'order')`),
+    check('site_entries_reference_len', sql`char_length(${t.reference}) between 1 and 100`),
+    check('site_entries_answers_check', sql`jsonb_typeof(${t.answers}) = 'object'`),
+    check('site_entries_answers_size', sql`octet_length(${t.answers}::text) <= 65536`),
+    check('site_entries_state_check', sql`${t.state} in ('held', 'received', 'done', 'failed')`),
+    check('site_entries_person_keys_count', sql`cardinality(${t.personKeys}) <= 2`),
+    check(
+      'site_entries_person_keys_hex',
+      sql`array_to_string(${t.personKeys}, ',', '?') ~ case cardinality(${t.personKeys})
+        when 0 then '^$' when 1 then '^[0-9a-f]{64}$' else '^[0-9a-f]{64},[0-9a-f]{64}$' end`,
+    ),
+    check(
+      'site_entries_keys_answers',
+      sql`${t.answers} is not null or cardinality(${t.personKeys}) = 0`,
+    ),
+    check('site_entries_landing_len', sql`char_length(${t.landing}) <= 2000`),
+    check('site_entries_consent_check', sql`${t.consent} in ('granted', 'denied', 'unknown')`),
+    check('site_entries_lead', sql`(${t.typeId} is null) = (${t.recordId} is null)`),
+    check('site_entries_held_outcome', sql`${t.outcomeId} is null or ${t.state} <> 'held'`),
+    check('site_entries_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check(
+      'site_entries_failed_trace',
+      sql`${t.state} <> 'failed'
+        or (${t.consent} = 'denied' and ${t.visitorId} is null and ${t.landing} is null)`,
+    ),
+    index('site_entries_created_idx').on(t.tenantId, t.createdAt, t.id),
+    index('site_entries_record_idx').on(t.tenantId, t.typeId, t.recordId),
+    index('site_entries_visitor_idx')
+      .on(t.tenantId, t.visitorId)
+      .where(sql`${t.visitorId} is not null`),
+    index('site_entries_received_idx')
+      .on(t.tenantId, t.state, t.createdAt)
+      .where(sql`${t.state} = 'received'`),
+  ],
+);
+
 /** A picture of a website, once per site under the hash of its content. */
 export const siteImages = tenantSchema.table(
   'site_images',

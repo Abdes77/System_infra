@@ -18,3 +18,23 @@ How it is built (track session): the row of a notification holds identifiers onl
 - An entry whose lead could not be made stays `received` with an `error_code`; `failed` is only an end without a lead.
 - `bodyDetail` goes into the instant e-mail, so S04 adds an optional `openDetail`, asked only in `notifications.list` for a reader with `customize`.
 - Whole verify at S03, S06, S08: the track session runs `bash autobuild/handoff/TWS8/verify-run.sh <step>` between build and gate; `verify-check.sh` proves it.
+
+## Decided for TWS8S01a after its first build (part of the step; for its builder and its reviewer)
+
+1. **`personKeys` hangs on no secret of a process.** The website server has `SITES_SIGNING_KEY`, the client app and the worker have not, so an erasure or a match from there would find nothing, without an error; a changed key would have the same effect. The row holds the plain e-mail and phone for exactly as long as it holds the keys, so a secret protects nothing there. Make the key SHA-256 over a fixed label, the tenant's id, the kind (e-mail or phone) and the normalized value, as JSON (`JSON.stringify` of the parts, as `mac` does), without `counterKey`. Tests: the same keys with `SITES_SIGNING_KEY` alone, with `AUTH_SECRET` alone and with neither; other keys for another tenant. Every change that empties the answers empties the keys in the same statement, and the table refuses keys without answers: check it, add the check to 4510 if it is missing (4510 is not merged anywhere).
+2. **The GIN index on `person_keys` goes**: row security keeps `&&` and `@>` out of an index for the app's role, so it costs writes and helps nobody. Say in a comment at the query how it reads (the tenant's rows), and measure once as `erp_client` with 365,000 entries of one tenant (a year at the day's limit); write the figure into the report. If it is over 200 ms, say so under "For the chain session:", with what you would do.
+3. One line for each in docs/DECISIONS.md.
+
+## To be written into briefs BETWEEN two steps (never while a step is open: the gate takes it for tampering)
+- S03: every measurement of a look-up runs as `erp_client` after `analyze`, never as the superuser: row security keeps `&&`, `@>` of arrays and `@@` out of an index for the app's role. The `explain` stands in the report.
+- S03, board order 1294: in part d the entry is read again under its lock; the text is in commit 97fb6b7ff6 (`git show 97fb6b7ff6:autobuild/steps/TWS8S03.md`).
+- S03, S05: the keys of a person come from `personKeys` without a secret; no index on them.
+- The look by key without an index: 62 to 126 ms over 365,000 entries with parallel workers, 261 to 272 ms in one process. Accepted: only the job and an erasure look, nobody waits. S03 measures part b as a whole (500 ms); if that is missed because of this, 4511 adds the two ordinary indexes named in TWS8S01a's report (0.1 ms).
+- The text of those two indexes, from the report of S01a's second attempt (the script removes a report when a new attempt is issued): on `(tenant_id, (person_keys[1]))` and on `(tenant_id, (person_keys[2]))`, asked with `person_keys[1] = any($2) or person_keys[2] = any($2)`. Equality of texts is leakproof, so row security lets it into an index. Tried once as `erp_client` in a rolled-back transaction with 365,000 entries: both used, 0.1 ms.
+- archive.test.ts (packages/server-admin): its cause IS known: it takes the time of the run and adds one and two hours, so it is red in the last two hours of a month (UTC).
+- Attempts 1 and 2 of S01a reported no refused command.
+- Before every gate the track session runs the step's first check itself and copies the report to its scratchpad.
+
+## Two machines (offered to the chain session, 1 January 2027, 00:55 UTC; holds once it starts the second)
+- Second machine, claude/final-build-tws8-f-b: S01b, S02. Here: S03, S05. Meeting before S04.
+- When S01a is closed: replan here. S01b and S02 become one step that merges the other branch's reviewed head (covers what they covered); S03 depends on S01a alone; S04 on the merge and S05; the whole verify of S03 moves behind the merge (order 1263: after the third step). If no second machine starts, the plan stays as it is.

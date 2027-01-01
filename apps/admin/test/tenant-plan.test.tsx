@@ -468,6 +468,7 @@ describe('the limits', () => {
       'imports.schedules',
       'made.up_key',
       'roles.perUser',
+      'sites.entries_day',
       'sites.max',
       'workflows.active',
       'z.last',

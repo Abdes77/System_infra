@@ -5567,7 +5567,8 @@
       "intake_projects": "⟦Öþéñ íɱþöŕţ þŕöĵéçţš⟧",
       "intake_file_bytes": "⟦Ɓýţéš öƒ öñé íɱþöŕţ ƒíļé⟧",
       "intake_staged_bytes": "⟦Ɓýţéš öƒ ţĥé šţáĝéð ðáţá öƒ öñé íɱþöŕţ þŕöĵéçţ⟧",
-      "sites_max": "⟦Ŵéƀšíţéš⟧"
+      "sites_max": "⟦Ŵéƀšíţéš⟧",
+      "sites_entries_day": "⟦Ŵéƀšíţé ƒöŕɱ éñţŕíéš þéŕ ðáý⟧"
     },
     "limitZero": {
       "noLimit": "⟦Ñö ļíɱíţ⟧",
