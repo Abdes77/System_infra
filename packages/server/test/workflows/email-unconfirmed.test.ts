@@ -38,6 +38,7 @@ import {
   type InboxTenant,
   inChange,
   jobContext,
+  type MessageInput,
   testMessage,
 } from '../inbox/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -205,10 +206,12 @@ async function leadWith(email: string, marked = true) {
   });
 }
 /** A visitor of the website chat, as the inbox takes them in: `email` is what they typed into its form. */
-async function visitor(email: string | null) {
+const visitor = (email: string | null, phone: string | null = null) =>
+  arrives('widget', { name: 'Vera', email, phone });
+async function arrives(kind: 'widget' | 'whatsapp', input: MessageInput) {
   const tenant = { tenantId: ws.tenantId, db: ws.db } as InboxTenant;
-  const channel = await addChannel(tenant, 'widget');
-  const message = { ...testMessage({ name: 'Vera', email }), channel: 'widget' as const };
+  const channel = await addChannel(tenant, kind);
+  const message = { ...testMessage(input), channel: kind };
   const { messageId } = await stageInbound(ws.db, channel, message);
   await ingestStaged(jobContext(tenant, messageId));
   const [row] = await asOwner((tx) =>
@@ -545,6 +548,33 @@ describe('an address of a lead that nobody confirmed', () => {
     expect(await newest('old', lead)).toBe('unconfirmed');
     expect(await got(to)).toBe(1);
   }, 30_000);
+
+  it('off: a visitor who types what a known person gave takes nothing from that person', async () => {
+    const [to, phone] = [address(), '+15125550147'];
+    const person = await arrives('whatsapp', { name: 'Walt', phone });
+    await inChange(ws.db, (tx) =>
+      recordConversationKeys(tx, {
+        leadId: person.lead,
+        identityId: person.identity,
+        keys: [{ kind: 'email', value: to }],
+      }),
+    );
+    const row = await inbox.get(LEAD, person.lead);
+    await inbox.update(LEAD, person.lead, {
+      expectedVersion: row?.version as number,
+      values: { [L('email')]: to } as Values,
+    });
+    expect((await runOf('off', person.lead)).email).toBe('sent');
+    expect((await visitor(to, phone)).lead).toBe(person.lead);
+    expect.soft((await runOf('off', person.lead)).email).toBe('sent');
+    // Nor the address the lead had before, which two flows send to.
+    await runJobs();
+    await changeEmail({ id: person.lead }, address());
+    await runJobs();
+    expect.soft(await newest('old', person.lead)).toBe('sent');
+    expect(await newest('oldCopy', person.lead)).toBe('sent');
+    expect(await got(to)).toBe(4);
+  }, 60_000);
 
   it('off: it is confirmed as any other: by a mail that proves it, a merge, or a member', async () => {
     // The same address proved itself on the lead.

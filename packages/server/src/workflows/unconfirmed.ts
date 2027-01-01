@@ -25,6 +25,7 @@ import { markedSql, unconfirmedFields } from '../inbox/leads/unconfirmed.ts';
 import {
   normalizeEmailKey,
   provenIdentitySql,
+  typedKeySql,
   verifiedIdentitySql,
 } from '../inbox/leads-resolve.ts';
 import { InboxBindingError, inboxRecords } from '../inbox/records.ts';
@@ -125,7 +126,9 @@ export async function unconfirmedAddresses(
 
 /**
  * Of the keys `keys`, those a person of the leads and conversations `ids` writes from, or gave in the
- * start form of the website chat, which proves nothing: whether one of them is confirmed, and whether an email that proves its sender is being taken in from one.
+ * start form of the website chat, which proves nothing: whether one of them is confirmed, and whether an
+ * email that proves its sender is being taken in from one. Not what a visitor typed and a verified person
+ * of the lead gave too (`typedKeySql`).
  */
 function peopleWith(ctx: StepContext, keys: string[], ids: string[]) {
   return ctx.job.db.read((tx) =>
@@ -144,6 +147,7 @@ function peopleWith(ctx: StepContext, keys: string[], ids: string[]) {
          join tenant.inbox_identities i on i.tenant_id = $1::uuid and i.id = k.identity_id
         where k.tenant_id = $1::uuid and k.kind = 'email' and k.source = 'channel'
           and k.value = any($2::text[])
+          and (${provenIdentitySql('i')} or ${typedKeySql('k', 'i')})
           and (i.lead_id = any($3::uuid[]) or i.id in (
                  select th.identity_id from tenant.inbox_threads th
                   where th.tenant_id = $1::uuid and th.conversation_id = any($3::uuid[])))
@@ -171,7 +175,7 @@ async function writtenBefore(
                       join tenant.inbox_identities i
                         on i.tenant_id = $1::uuid and i.id = k.identity_id and i.lead_id = $2::uuid
                      where k.tenant_id = $1::uuid and k.lead_id = $2::uuid and k.kind = 'email'
-                       and k.value = any($4::text[]) and not ${provenIdentitySql('i')}
+                       and k.value = any($4::text[]) and ${typedKeySql('k', 'i')}
                        and not exists (
                          select 1 from tenant.inbox_identity_confirmations said
                           where said.tenant_id = $1::uuid and said.identity_id = i.id)) as typed`,

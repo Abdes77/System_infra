@@ -25,6 +25,7 @@ import {
   normalizeEmailKey,
   normalizePhoneKey,
   provenIdentitySql,
+  typedKeySql,
   verifiedIdentitySql,
 } from '../leads-resolve.ts';
 import { inboxText } from '../text.ts';
@@ -59,7 +60,7 @@ export const isNameless = (value: unknown): boolean =>
  * Of the fields `asked`, those whose value on `lead` comes from an email whose sender is not confirmed
  * (the head of this file). `lead` is as `store` answered it: a field hidden from the store's caller has
  * no value there and is never named. `visitors`: also an email or phone that only a website visitor
- * typed, whom no member confirmed and no proving channel has on this lead.
+ * typed, whom no member confirmed, and which no verified person of this lead gave too.
  */
 export async function unconfirmedFields(
   db: TenantDb,
@@ -108,7 +109,7 @@ export async function unconfirmedFields(
           }>(
             `select c.field_id,
                     bool_or(k.source = 'channel' and ${provenIdentitySql('i')}) as proving,
-                    bool_or(not ${provenIdentitySql('i')}) as typed,
+                    bool_or(${typedKeySql('k', 'i')}) as typed,
                     bool_or(${verifiedIdentitySql('i')} or exists (
                       select 1 from tenant.inbox_identity_confirmations said
                        where said.tenant_id = $1::uuid and said.identity_id = i.id)) as confirmed
