@@ -663,14 +663,19 @@ export class PicturePages {
     }
     if (!isFirst && turn === before) {
       // Read as it stands. Of a whole picture that failed the bands are asked, but not of cards,
-      // which a band would cut.
-      if (failed.length > 0 && layout === 'cards') this.giveUp(page);
+      // which a band would cut, nor when the look saw nothing of it.
+      if (failed.length > 0 && (layout === 'cards' || isPartEmpty)) this.giveUp(page);
       else if (failed.length > 0) {
         this.dropOpen(page);
         delete known.planned;
       }
       this.clear(page);
       return;
+    }
+    if (isPartEmpty && failed.length > 0) {
+      // A whole picture at another turn that nobody could read: an empty part says nothing of it.
+      this.run.notice({ pieces_unread: failed.length });
+      this.run.setAside(failed.map(({ piece }) => piece));
     }
     this.dropOpen(page);
     delete known.planned;

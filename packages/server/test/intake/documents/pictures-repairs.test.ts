@@ -568,6 +568,38 @@ describe('a look at the first band of a tall page', () => {
     expect([again.names, again.drawn, again.result.state]).toEqual([[], [], result.state]);
   });
 
+  it('finding 8: a whole picture that failed is told, as an empty top says nothing of it', async () => {
+    // Page 1 makes page 2 a whole picture at 90, which nobody can read.
+    const cards = { layout: 'cards', turn: 90, count: 8 } as const;
+    for (const { stands, says, asked, read } of [
+      { stands: 90, says: 0, asked: ['b2-0-812-1708', 'b2-0-3248-4032'], read: 0 },
+      { stands: 0, says: 0, asked: ['b2-0-812-1708', 'b2-0-3248-4032'], read: 6 },
+      { stands: 90, says: 90, asked: [], read: 0 },
+    ] as const) {
+      const document = documentOf(
+        scan(1, 1, cards),
+        scan(2, 9, { ...TALL, count: 8, turn: stands }),
+      );
+      const { result, names } = await run(document, {
+        model: (name) => {
+          if (name === 'look 2') return turnOf({ tables: [], layout: 'none', turn: says });
+          return name === 'w2-90' ? FAILED() : undefined;
+        },
+      });
+      expect(names.slice(0, 5)).toEqual(['look 1', 'w1-90', 'w2-90', 'w2-90', 'look 2']);
+      const rest = names.slice(5);
+      expect([rest.at(0), rest.at(-1)]).toEqual([asked.at(0), asked.at(-1)]);
+      expect(result).toMatchObject({
+        ended: 'done',
+        unread: [{ page: 2, kind: 'whole', turn: 90 }],
+      });
+      expect(result.state.notices).toMatchObject({ pieces_unread: 1 });
+      expect(dishesIn(result).flat()).toHaveLength(8 + read);
+      const again = await run(document, { state: result.state });
+      expect([again.names, again.drawn, again.result.state]).toEqual([[], [], result.state]);
+    }
+  });
+
   it('finding 8: past the most turns the rest of the page is told as unread', async () => {
     const document = documentOf(scan(1, 1, TALL));
     const { result } = await run(document, { model: emptyTop, limits: { turnsPerDocument: 3 } });
