@@ -10,11 +10,16 @@
 // 4.4). `themeUpload` checks a file of the theme by its bytes and stores it through the file
 // adapter.
 import {
+  CONFIG_SCHEMA_VERSION,
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
   configLimitsOf,
+  type DraftOp,
+  effectiveConfig,
+  hasNewSteps,
   parseConfigDoc,
+  withNewSteps,
 } from '@erp/config';
 import {
   applyDraftOps,
@@ -214,6 +219,24 @@ export async function draftStackOf(
   }
 }
 
+/**
+ * The operations with the settings of new workflow steps (`withNewSteps`), judged by the draft as it
+ * is now: the store refuses them when it is another one than the caller's (`expectedRev`).
+ */
+async function opsWithNewSteps(db: TenantDb, ops: DraftOp[]): Promise<DraftOp[]> {
+  if (!hasNewSteps(ops)) return ops;
+  const stack = await draftStackOf(db);
+  if (!stack) return withNewSteps(ops, []);
+  const { layers, draft } = stack;
+  const below = effectiveConfig({
+    layers,
+    doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+  }).objects;
+  const published = (await publishedConfig(db.tenantId))?.effective.objects ?? [];
+  const { objects } = effectiveConfig({ layers, doc: draft.doc });
+  return withNewSteps(ops, objects, [...below, ...published]);
+}
+
 export const builder = {
   draftGet: impl.builder.draftGet.handler(({ context, errors }) =>
     mapped(errors, async () => {
@@ -239,7 +262,7 @@ export const builder = {
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const { ops } = input;
+      const ops = await opsWithNewSteps(t.db, input.ops as DraftOp[]);
       const limits = configLimitsOf(t.limits);
       const published = (await publishedConfig(t.db.tenantId))?.effective ?? null;
       return applyDraftOps(

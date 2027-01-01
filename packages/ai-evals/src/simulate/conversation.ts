@@ -196,7 +196,10 @@ export async function runConversation(options: ConversationOptions): Promise<Tra
     const text = reply.text.trim();
     if (reply.facts !== undefined) facts = reply.facts;
     if (reply.outcome !== undefined) outcome = reply.outcome;
-    const usage = usageOf({ tokens: reply.tokens ?? 0 });
+    const usage = usageOf({
+      ...(reply.tokens === undefined ? {} : { tokens: reply.tokens }),
+      ...(reply.usage === undefined ? {} : { usage: reply.usage }),
+    });
     botUsage = addUsage(botUsage, usage);
     if (reply.model !== undefined) botModels.add(reply.model);
     handedOff = handedOff || reply.actions.some((action) => action.kind === HANDOFF_ACTION);
