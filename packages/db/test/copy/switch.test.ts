@@ -691,7 +691,11 @@ describe('a target that is away in the switch', () => {
   it('the mark of an earlier window counts for that window only', async () => {
     const { moveId, tenantId } = await plantReady(multi.env);
     // The first window asks the target to open, and is given up with it.
-    const first = await turn(moveId, {}, once('route', () => setTarget(`state = 'draining'`)));
+    const first = await turn(
+      moveId,
+      {},
+      once('route', () => setTarget(`state = 'draining'`)),
+    );
     expect(first).toMatchObject({ state: 'ready', error: 'database_not_active' });
     expect((await move(moveId)).stats).toHaveProperty('targetOpening');
     setTarget(`state = 'active'`);

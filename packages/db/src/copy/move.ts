@@ -809,8 +809,7 @@ async function run(move: Move): Promise<Outcome> {
         // This run copies nothing more; the checks of the next one say what the target is by then.
         const closed = early && codeOf(move.givenUp.reason) === TARGET_NOT_ACTIVE;
         turn =
-          missing ??
-          (closed ? await later(move, TARGET_NOT_ACTIVE) : await turnOf(move, onSaved));
+          missing ?? (closed ? await later(move, TARGET_NOT_ACTIVE) : await turnOf(move, onSaved));
       }
       if (!turn) return { ended: null };
       onSaved();

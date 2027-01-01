@@ -84,9 +84,7 @@ const schedule = (platform: SqlRunner, tenantId: string) =>
     { hasFiles: false },
   );
 const movesOf = (tenantId: string): string =>
-  multi.platform.psql(
-    `select count(*) from platform.tenant_moves where tenant_id = '${tenantId}'`,
-  );
+  multi.platform.psql(`select count(*) from platform.tenant_moves where tenant_id = '${tenantId}'`);
 /** `platform`, with `act` done once, right before the first statement that holds `text`. */
 function before(platform: SqlRunner, text: string, act: () => unknown): SqlRunner {
   let done = false;
@@ -179,9 +177,10 @@ describe('a change of state', () => {
       const was = await moveOf(multi.env, moveId);
       const platform = platformRunner(sqlOf('mover'));
       setB(set);
-      await expect(
-        setState(platform, moveId, from, to, { error: 'late' }),
-      ).rejects.toMatchObject({ code: 'database_not_active', found: from });
+      await expect(setState(platform, moveId, from, to, { error: 'late' })).rejects.toMatchObject({
+        code: 'database_not_active',
+        found: from,
+      });
       expect(await moveOf(multi.env, moveId)).toEqual(was);
       // What leads back, and what follows the switch, never asks for it.
       await setState(platform, moveId, from, 'ready');
@@ -239,17 +238,20 @@ describe('a run whose target is closed after its checks', () => {
     expect(await turn(moveId)).toMatchObject({ state: 'failed', error: 'database_state' });
   });
 
-  it.each(AWAY)('copies nothing in a later run while it is %s, and goes on after that', async (_, set) => {
-    const { moveId, tenantId } = await plantMove(multi.env);
-    expect(await turn(moveId)).toMatchObject({ state: 'copying', error: null });
-    setB(set);
-    const was = (await moveOf(multi.env, moveId)).cursor;
-    expect(await turn(moveId)).toMatchObject({ state: 'copying', error: 'database_state' });
-    expect((await moveOf(multi.env, moveId)).cursor).toEqual(was);
-    expect(await hostedAt(multi.env, tenantId)).toEqual([null, 'incoming']);
-    setB(IN_SERVICE);
-    expect(await turn(moveId)).toMatchObject({ state: 'copying', error: null });
-  });
+  it.each(AWAY)(
+    'copies nothing in a later run while it is %s, and goes on after that',
+    async (_, set) => {
+      const { moveId, tenantId } = await plantMove(multi.env);
+      expect(await turn(moveId)).toMatchObject({ state: 'copying', error: null });
+      setB(set);
+      const was = (await moveOf(multi.env, moveId)).cursor;
+      expect(await turn(moveId)).toMatchObject({ state: 'copying', error: 'database_state' });
+      expect((await moveOf(multi.env, moveId)).cursor).toEqual(was);
+      expect(await hostedAt(multi.env, tenantId)).toEqual([null, 'incoming']);
+      setB(IN_SERVICE);
+      expect(await turn(moveId)).toMatchObject({ state: 'copying', error: null });
+    },
+  );
 
   it('ends a copy that runs, and the move can still be given up', async () => {
     const { moveId, tenantId } = await plantMove(multi.env);
@@ -434,9 +436,7 @@ describe('a database that a move names', () => {
 
   /** Sets it as the operator's command (`owner`) or the staff app (`admin`) does, past no trigger. */
   const setAs = (role: 'owner' | 'admin', id: string, to: string): Promise<string> =>
-    answer(
-      sqlOf(role).unsafe('update platform.databases set state = $2 where id = $1', [id, to]),
-    );
+    answer(sqlOf(role).unsafe('update platform.databases set state = $2 where id = $1', [id, to]));
 
   it.each(OPEN)('is not removed while the move is %s, whoever asks', async (state) => {
     for (const id of await plantBetween(state)) {
@@ -459,23 +459,26 @@ describe('a database that a move names', () => {
     }
   });
 
-  it.each(OPEN)('can leave the work while the move is %s, and is not removed from there', async (state) => {
-    for (const id of await plantBetween(state)) {
-      for (const role of ['owner', 'admin'] as const) {
-        expect(await setAs(role, id, 'disabled')).toBe('accepted');
-        for (const to of CLOSED) {
-          expect(await setAs(role, id, to), `${role} ${to}`).toBe('DATABASE_IN_MOVE');
+  it.each(OPEN)(
+    'can leave the work while the move is %s, and is not removed from there',
+    async (state) => {
+      for (const id of await plantBetween(state)) {
+        for (const role of ['owner', 'admin'] as const) {
+          expect(await setAs(role, id, 'disabled')).toBe('accepted');
+          for (const to of CLOSED) {
+            expect(await setAs(role, id, to), `${role} ${to}`).toBe('DATABASE_IN_MOVE');
+          }
+          expect(stateOf(id)).toBe('disabled');
+          expect(await setAs('owner', id, 'active')).toBe('accepted');
         }
+        await setDatabase(sqlOf('owner'), { id, state: 'disabled' });
+        await expect(setDatabase(sqlOf('owner'), { id, state: 'retired' })).rejects.toThrow(
+          `an open move of a tenant names database ${id}`,
+        );
         expect(stateOf(id)).toBe('disabled');
-        expect(await setAs('owner', id, 'active')).toBe('accepted');
       }
-      await setDatabase(sqlOf('owner'), { id, state: 'disabled' });
-      await expect(setDatabase(sqlOf('owner'), { id, state: 'retired' })).rejects.toThrow(
-        `an open move of a tenant names database ${id}`,
-      );
-      expect(stateOf(id)).toBe('disabled');
-    }
-  });
+    },
+  );
 
   it.each(OVER)('is retired once the move is %s', async (state) => {
     const owner = sqlOf('owner');
