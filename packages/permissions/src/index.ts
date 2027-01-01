@@ -8,6 +8,7 @@ export {
   covers,
   coversChangedConditions,
   coversMovedMember,
+  coversPlacedChange,
   coversPlacedRole,
   type DelegationReason,
   type DelegationResult,

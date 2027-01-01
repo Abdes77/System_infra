@@ -562,6 +562,66 @@ function placedRuleHeld(
   });
 }
 
+/** How much of a field an entry of `fields` keeps from the holder of the role. */
+const keptBack = (entry: unknown): number =>
+  entry === 'hidden' ? 2 : entry === 'readonly' ? 1 : 0;
+
+/** Some field that `was` kept from its holders, all or its writing, and `now` keeps less. */
+function opensField(was: unknown, now: unknown): boolean {
+  const [before, after] = [was, now].map((rule) => {
+    const fields = isObject(rule) ? rule.fields : undefined;
+    return isObject(fields) ? fields : {};
+  }) as [Record<string, unknown>, Record<string, unknown>];
+  return Object.keys(before).some(
+    (id) => keptBack(before[id]) > keptBack(Object.hasOwn(after, id) ? after[id] : undefined),
+  );
+}
+
+/**
+ * permissions.md §2.15, beside `covers`, for a role of members that others hold and whose body a
+ * write changes from `before` to `after` (undefined: no such role on that side). Its holders are
+ * anywhere, now and later, so each rule over "my units", groups or colleagues that the write gives
+ * them or takes from them must be the actor's without `when` and without `via`. What stays as it was
+ * is not judged: an action counts when its own rule is written otherwise on the other side, when the
+ * `read` of its type is (one reads a record before one does anything else to it), or when the write
+ * opens a field of the type that the role kept from them. `links`: some role of members names a
+ * variable of a member's place, so a rule with `via`, which leads where the other roles of its
+ * reader read, counts as one that does.
+ */
+export function coversPlacedChange(
+  actorRoles: readonly RoleDef[],
+  before: RoleDef | undefined,
+  after: RoleDef | undefined,
+  links: boolean,
+): boolean {
+  const actors = uniqueById(actorRoles);
+  const rulesOf = (role: RoleDef | undefined): Record<string, unknown> =>
+    role !== undefined && isObject(role.rules) ? role.rules : {};
+  const own = (rules: Record<string, unknown>, typeId: string): TypeRule =>
+    (Object.hasOwn(rules, typeId) && isObject(rules[typeId]) ? rules[typeId] : {}) as TypeRule;
+  const [was, now] = [rulesOf(before), rulesOf(after)];
+  /** Whether what `side` has on the type and `other` has not is the actor's everywhere. */
+  const covered = (typeId: string, side: TypeRule, other: TypeRule, opens: boolean): boolean => {
+    const mine = actorRulesFor(actors, typeId);
+    const differs = (pick: (r: TypeRule) => unknown): boolean => {
+      const [here, there] = [written(pick(side)), written(pick(other))];
+      return here === null || here !== there;
+    };
+    const readDiffers = differs((r) => ownAction(r, 'read'));
+    return actionsOf(side).every(({ action, pick }) => {
+      const rule = pick(side);
+      if (!allowsRaw(rule) || !isObject(rule)) return true;
+      if (!opens && !differs(pick) && !(readDiffers && action !== 'create')) return true;
+      if (!namesPlace([rule.when, rule.via]) && !(links && has(rule, 'via'))) return true;
+      return mine.some((r) => unconditional(pick(r)));
+    });
+  };
+  return [...new Set([...Object.keys(was), ...Object.keys(now)])].every((typeId) => {
+    const [old, next] = [own(was, typeId), own(now, typeId)];
+    return covered(typeId, next, old, opensField(old, next)) && covered(typeId, old, next, false);
+  });
+}
+
 /**
  * permissions.md §2.15: whether the holder of `actorRoles` may make `changes` to the place in the
  * organisation of a member who holds `heldRoles`: put them into a unit or a group, take them out, or
