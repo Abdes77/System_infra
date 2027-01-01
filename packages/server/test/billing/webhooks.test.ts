@@ -700,6 +700,9 @@ describe('an event whose work failed or is still running', () => {
         data: [{ ...rig.mock.state.subscriptions.get(sub)?.items.data[0], quantity: 6 }],
       },
     });
+    // Not older than the one the change below sends, whenever a second begins between the two: an event of an
+    // earlier second is dropped before anything is read.
+    earlier.created += 60;
     await failedRun(earlier.id);
     await rig.mock.setQuantity(sub, 4);
     expect(await seatsOf(tenantId)).toBe(4);
@@ -1236,6 +1239,8 @@ describe('an event whose work failed or is still running', () => {
     const { tenantId, sub } = await paidSignup(2);
     // A seat change, in its first run.
     const change = seatEvent(sub, 5);
+    // Not older than the event `setQuantity` sends below, whenever a second begins between the two.
+    change.created += 60;
     const deps = failingOnce('retrieve');
     await expect(onBillingEvent(change, deps)).rejects.toThrow('no answer');
     expect(await seatsOf(tenantId)).toBe(2);

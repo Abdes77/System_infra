@@ -356,9 +356,16 @@ describe('tenant export and deletion', () => {
   // The deletion cancels the tenant's subscriptions first (T06BS10): a Stripe stand-in answers;
   // the planted subscription ids are unknown to it, so each is `not_found` and the deletion goes on.
   let mock: StripeMock;
+  let knowCustomer: (tenant: Tenant) => void;
 
   beforeAll(async () => {
     mock = await startStripeMock({ port: 0 });
+    // Closing asks Stripe about the subscription; that it has none is only believed of a customer it knows.
+    knowCustomer = ({ stripeCustomerId: id }) =>
+      void (mock.state as unknown as { customers: Map<string, unknown> }).customers.set(id, {
+        id,
+        object: 'customer',
+      });
     vi.stubEnv('STRIPE_SECRET_KEY', '');
     vi.stubEnv('STRIPE_MOCK_URL', mock.url);
     vi.stubEnv('FILES_S3_BUCKET', '');
@@ -635,6 +642,7 @@ describe('tenant export and deletion', () => {
     const active = await del(owner, a.tenantId, a.subdomain);
     expect(active.status).toBe(422);
     expect(active.data).toMatchObject({ data: { issues: [{ code: 'not_closed' }] } });
+    knowCustomer(a);
     expect((await app.call('tenants.close', { tenantId: a.tenantId }, owner.cookie)).status).toBe(
       200,
     );
@@ -662,6 +670,7 @@ describe('tenant export and deletion', () => {
         bytes: new TextEncoder().encode('kept'),
         contentType: 'text/plain',
       });
+      knowCustomer(far);
       const closed = await app.call('tenants.close', { tenantId: far.tenantId }, owner.cookie);
       expect(closed.status).toBe(200);
       before = await tenantCounts(far.tenantId);

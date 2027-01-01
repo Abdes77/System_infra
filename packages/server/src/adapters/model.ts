@@ -48,6 +48,11 @@
 // gives each step as a `ModelTurn` with the prompt it was sent to `onStep` and to the test step
 // listener, and its stand-in is the same replay as `askModel`'s (`scriptedStep`, `mockTurn`), tool
 // calls included, read from the SDK's prompt. Without a task it is unchanged.
+//
+// A user message of `askModel` may carry pictures (`files`, TIMPU3S01; `model-files.ts`): they are
+// checked before the first ask, on the stand-in too, and go out before the text as the AI SDK's
+// file parts, the same on both routes. What such a turn throws is made anew without the request,
+// and the test listener sees the files without their bytes. Without files nothing is different.
 import { readFileSync } from 'node:fs';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
@@ -69,6 +74,9 @@ import {
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import { type AiTask, type AiTaskSettings, taskSettings } from '../ai/tasks.ts';
+import { checkFiles, cleanError, fileTokens, type ModelFile, TOO_LARGE } from './model-files.ts';
+
+export type { ModelFile } from './model-files.ts';
 
 /** A tool the model may call: its description and the Zod schema of its input. */
 export interface ModelToolSpec {
@@ -92,7 +100,12 @@ export interface ModelToolResult {
 
 /** The conversation as the caller keeps it, independent of the provider. */
 export type ModelMessage =
-  | { role: 'user'; content: string }
+  | {
+      role: 'user';
+      content: string;
+      /** Pictures shown before the text (`askModel` only): at most `MAX_FILES`, checked by `checkFiles`. */
+      files?: readonly ModelFile[];
+    }
   | { role: 'assistant'; content: string; toolCalls?: ModelToolCall[] }
   | { role: 'tool'; results: ModelToolResult[] };
 
@@ -229,14 +242,6 @@ export function usageBefore(error: unknown): ModelUsage | undefined {
 }
 
 /**
- * What the providers say when the conversation does not fit the model (Anthropic, and it on Bedrock).
- * Only these sentences: a tool schema that is "too large" or a name that is "too long" is our fault,
- * and stays an error that staff see.
- */
-const TOO_LARGE =
-  /(?<![\w.])(prompt is too long|input is too long for (the )?requested model|exceeds? (the )?context (limit|window|length))\b/i;
-
-/**
  * Why the provider refused a request for what it is, so that the same request would fail again:
  * `too_large`, or `refused` for any other 4xx except a timeout, a conflict or a rate limit. Null for
  * every other error (an overloaded provider is `ModelUnavailableError`).
@@ -281,6 +286,13 @@ const UNTASKED_SETTINGS: Readonly<AiTaskSettings> = {
 function turnSettings(task: AiTask | undefined): AiTaskSettings {
   return task === undefined ? UNTASKED_SETTINGS : taskSettings(task);
 }
+
+/** The files of a message; none for every message but a user's. */
+const filesOf = (message: ModelMessage): readonly ModelFile[] =>
+  message.role === 'user' ? (message.files ?? []) : [];
+
+const hasFiles = (messages: readonly ModelMessage[]): boolean =>
+  messages.some((message) => filesOf(message).length > 0);
 
 // ---------- stand-in ----------
 
@@ -354,6 +366,13 @@ function fixtureFor(question: string): MockFixture | undefined {
 }
 
 const estimateTokens = (text: string): number => Math.ceil(text.length / 4);
+
+/** The stand-in's tokens of a message: its text form without the files, and each file by its size. */
+function messageTokens(message: ModelMessage): number {
+  if (message.role !== 'user') return estimateTokens(JSON.stringify(message));
+  const { files = [], ...rest } = message;
+  return files.reduce((n, file) => n + fileTokens(file), estimateTokens(JSON.stringify(rest)));
+}
 
 /** The tool messages after the last user message: how many mock steps were already replayed. */
 function stepIndex(messages: readonly ModelMessage[]): number {
@@ -444,9 +463,7 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
       }));
   const object = input.output && !refused ? scripted.object : undefined;
   const usage: ModelUsage = {
-    input:
-      estimateTokens(input.system) +
-      input.messages.reduce((n, m) => n + estimateTokens(JSON.stringify(m)), 0),
+    input: estimateTokens(input.system) + input.messages.reduce((n, m) => n + messageTokens(m), 0),
     output:
       estimateTokens(text) +
       estimateTokens(JSON.stringify(toolCalls)) +
@@ -470,7 +487,21 @@ function mockTurn(input: TurnRequest, route: AiRoute, attempt: Attempt): ModelTu
 /** The messages in the form the AI SDK takes. */
 function toSdkMessages(messages: readonly ModelMessage[]): SdkMessage[] {
   return messages.map((m): SdkMessage => {
-    if (m.role === 'user') return { role: 'user', content: m.content };
+    if (m.role === 'user') {
+      const files = filesOf(m);
+      if (files.length === 0) return { role: 'user', content: m.content };
+      return {
+        role: 'user',
+        content: [
+          ...files.map((file) => ({
+            type: 'file' as const,
+            mediaType: file.mediaType,
+            data: { type: 'data' as const, data: file.bytes },
+          })),
+          ...(m.content ? [{ type: 'text' as const, text: m.content }] : []),
+        ],
+      };
+    }
     if (m.role === 'assistant') {
       return {
         role: 'assistant',
@@ -625,11 +656,26 @@ function declinedStructured(input: TurnRequest, error: unknown): ModelTurn | nul
 }
 
 /**
+ * One live turn (`generatedTurn`). With files, whatever it throws, also while the result is read,
+ * is made anew without the request (`cleanError`) before anybody sees it; without files every error
+ * stays what it is.
+ */
+async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
+  if (!hasFiles(input.messages)) return generatedTurn(input, model);
+  try {
+    return await generatedTurn(input, model);
+  } catch (error) {
+    // The adapter's own error names a status or a kind only, and has no cause.
+    throw error instanceof ModelUnavailableError ? error : cleanError(error);
+  }
+}
+
+/**
  * One live turn through `generateText` with the route's provider model: the task's effort and
  * output limit, the system text and the last tool marked for caching. Both routes take the
  * Anthropic provider options (the Bedrock provider speaks the same Messages API).
  */
-async function sdkTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
+async function generatedTurn(input: TurnRequest, model: LanguageModel): Promise<ModelTurn> {
   const settings = turnSettings(input.task);
   const system: SystemModelMessage = {
     role: 'system',
@@ -850,6 +896,9 @@ async function runTurn(asked: TurnRequest): Promise<ModelTurn> {
       : { ...asked, deadline: AbortSignal.timeout(asked.timeoutMs) };
   // Read on every turn, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
   turnSettings(input.task);
+  // Before the first ask, and with no `await` before the stand-in's answer: the evaluation sets its
+  // fixture and calls `askModel` in the same tick for turns side by side.
+  for (const message of input.messages) checkFiles(filesOf(message));
   const first = await askOnce(input, route, 'primary');
   if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
   try {
@@ -883,11 +932,22 @@ export function setModelTurnListenerForTests(listener: ModelTurnListener | null)
   turnListener = listener;
 }
 
+/** The input as the listener sees it: the files without their bytes, else the very same object. */
+function withoutBytes(input: AskModelInput): AskModelInput {
+  if (!hasFiles(input.messages)) return input;
+  const messages = input.messages.map((message): ModelMessage => {
+    if (message.role !== 'user' || !message.files) return message;
+    const files = message.files.map((file) => ({ ...file, bytes: new Uint8Array(0) }));
+    return { ...message, files };
+  });
+  return { ...input, messages };
+}
+
 /** One model turn of a task, with tools. */
 export async function askModel(input: AskModelInput): Promise<ModelTurn> {
   const started = performance.now();
   const turn = await runTurn({ ...input, textOnly: false });
-  turnListener?.(input, turn, performance.now() - started);
+  turnListener?.(withoutBytes(input), turn, performance.now() - started);
   return turn;
 }
 

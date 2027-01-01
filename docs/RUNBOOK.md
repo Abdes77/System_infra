@@ -112,6 +112,66 @@ Only prepaid advertising money goes its own way: read "After reopening, look at 
 3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
    shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
    customer subscribes again: agree on that with him first.
+4. Read what the page says about the subscription. Closing had set it to end with the paid period; opening takes that
+   back. "Goes on": the customer is charged again from the next period. "Still ends": the customer had cancelled it
+   before, and that stays. "Over": the period ran out while it was closed, so a new plan must be bought. "Stripe did not
+   answer": it is tried again every hour ("An opened workspace whose subscription still ends" below).
+
+## Close a tenant: what happens to its payment
+
+**Close tenant** (tab Overview) first asks Stripe to end each subscription of the workspace with the period that is
+paid, and closes the workspace only when Stripe has done it. Nothing more is charged and nothing is paid back; a
+refund is made by hand in Stripe. An invoice that is owed stays owed, and Stripe goes on trying to collect it: void
+it in Stripe when it is to be forgiven. An open payment page is expired. The staff audit log names the subscriptions
+(`tenants.close`: `subscriptionsEnding`, `subscriptionsLeft`). When it is refused, nothing is closed:
+
+| The page says | Reason | Do |
+| --- | --- | --- |
+| Stripe did not answer | `stripe_no_answer` | Try again in some minutes. Stays it so, look at Stripe's status and at `STRIPE_SECRET_KEY` of the staff application |
+| Stripe will not end the subscription | `stripe_refused` | Open the subscription it names in Stripe and end it there (one with a schedule: release the schedule first), then close the tenant again |
+| Stripe knows neither the subscription nor its customer | `stripe_not_found` | See below the table |
+| Its subscription changed | `subscription_changed` | Close it again |
+
+`stripe_not_found` comes from a wrong key or from a row that was made with another one (in test mode, say). First check that
+the staff application has the right `STRIPE_SECRET_KEY`, of the right mode. When it has, search for the subscription's id in the
+Stripe dashboard, in live **and** in test mode. Only when it is in neither, or only in test mode, does it charge nobody: then end
+its row by hand, as the database owner, note it in the operations log, and close the tenant again:
+
+```sql
+update auth.subscription set status = 'canceled', ended_at = now()
+ where stripe_subscription_id = '<sub_…>' and reference_id = '<tenant id>';
+```
+
+### A closed workspace is still charged
+
+The alert `billing_closed_charged` (critical, looked at every five minutes) names a closed workspace with a subscription
+that goes on: it was closed before the release that ends subscriptions at the closing, or by an old server beside
+it, or somebody took the subscription up again in Stripe, or it is an `unpaid` one that Stripe would not set to end (it
+charges nothing until its debt is paid). Where a closing had asked for the end, the hourly part `closingEnds` sets it again by
+itself; an alert older than two hours needs a person.
+
+1. In Stripe open the customer (search for the address of the person responsible for payment, or list the ids with the
+   query below) and cancel the subscription **at the end of the period**. Not at once: the customer has paid for it.
+2. If the customer was charged after the closing, decide on a refund and make it by hand in Stripe.
+3. The alert closes by itself within five minutes after Stripe's event has arrived.
+
+```sql
+select s.reference_id as tenant_id, s.stripe_customer_id, s.stripe_subscription_id, s.status, s.period_end
+  from auth.subscription s join platform.tenants t on t.id = s.reference_id
+ where t.status = 'closed' and s.status in ('active', 'trialing', 'past_due', 'unpaid')
+   and not coalesce(s.cancel_at_period_end, false);
+```
+
+An end set by hand in Stripe is not taken back when the workspace is opened again: do that in Stripe too.
+
+### An opened workspace whose subscription still ends
+
+The alert `billing_end_left` (warning, hourly) names an open workspace whose subscription still has, after two hours,
+the end that a closing set: Stripe did not answer when it was opened, or a closing stopped half-way. The hourly part
+`closingEnds` of the lifecycle tick goes on trying. If the alert stays, look at Stripe's status and the log line
+`closing: an end is not taken back`; then in Stripe choose "Don't cancel" on the subscription and remove the key
+`closing_end` from its metadata. The alert closes after the next hourly look. The metadata key says that the end is
+that of a closing; an end without it is never taken back.
 
 **What happens to its deletion.** A closed tenant is deleted by itself ("Automatic deletion of closed tenants, and how to
 hold it" below). One that nobody paid for has this long, with the standard settings:
@@ -2687,6 +2747,10 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   their work is still not done; the alert names how many. A customer may have paid and wait. Follow
   "A payment event that is never done". It resolves at the next look (hourly) after the last of them
   is done.
+- `billing_closed_charged` (critical): a closed workspace has a subscription that goes on being charged. Follow
+  "A closed workspace is still charged". It resolves by itself once the subscription is set to end.
+- `billing_end_left` (warning): the end that a closing set on a subscription could not be taken back. Follow
+  "An opened workspace whose subscription still ends". It resolves by itself.
 - `finder_canary_missing` (warning): the file `t/finder-canary` is not in the bucket, so the import of the catalogue
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
@@ -3491,7 +3555,7 @@ must have these eight events selected; the server does nothing with any other
 | Event | What the server does on it |
 |---|---|
 | `checkout.session.completed`, `checkout.session.async_payment_succeeded` | the paid signup gets its workspace and its subscription row; a paid `billing.checkout` gets its row |
-| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one, nor for one that names no workspace. They also clear the clock, the end too, when nothing is owed |
+| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one, nor for one that names no workspace. They also clear the clock, the end too, when nothing is owed, and start it when none runs and the newest invoice of an overdue or ended subscription is owed (its `invoice.payment_failed` was lost) |
 | `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; also after the subscription ended, unless the workspace runs on another one that was paid; not for the first payment of a Checkout that never went through |
 | `invoice.paid` | clears the clock, when nothing of the workspace is owed (the section above) |
 | `invoice.voided` | the same: staff voided the invoice that was owed |
@@ -3531,6 +3595,7 @@ The staff pages are described in "Plans, trials and presets on the staff pages" 
 - `advertising_not_settled`: the first look stops collection and voids unpaid invoices. It takes 7 days; when days of spending are missing or lead finding does not finish, at most 35 days from the stop. When it takes longer, Stripe does not answer: look in the log for `lifecycle: funds.unanswered` and `funds.unsettled`, and check `STRIPE_SECRET_KEY`.
 - `advertising_refund_open`: see `advertisingFunds.funds.get`. A refund that is `sending` or `waiting` needs time at Stripe. For a `failed` one, call `funds.refund` to pay it back again; or pay by hand and take the amount out with `funds.adjust`, down to what is no longer refundable (`refundableMinor` 0).
 - With some dozens of advertising invoices or more, one look cannot read or pay back all of them, and either reason can mean only that. Each look reads about 70 invoices or pays back about 20; the next hour goes on. To be faster, call `tenants.delete` again at once, several times.
+- While the workspace's database takes no write, because it is being moved, nothing can be settled or cancelled and the deletion waits: that ends with the move. If no move is under way and people there still read `TENANT_MOVING`, the owner decides whether it is opened ("A deleted workspace put back"); after that it can be settled.
 - A deletion that ends with `fundsUnsettled` in its result left money unsettled, because an earlier deletion had already closed the database for good: look the customer's advertising invoices up in Stripe (metadata `tenantId`) and pay back by hand what is owed.
 - The ledger, the charges and the refunds of a deleted tenant are kept like its audit log, in `retained/<tenant>/adsfunds/`, `adscharges/` and `adsrefunds/` of the ops store.
 
@@ -3680,6 +3745,10 @@ A rollout pauses by itself when the check after a wave fails. You get the warnin
 
 On the screen: the alert on `/alerts` links to the waves; the page of the upgrade shows what the check
 found, the failed customers with their reasons, and "Go on" or "Cancel the upgrade".
+
+It also pauses, with the reason `starter_gone`, when the person who started it (or last resumed it) was disabled or may
+not run upgrades any more: nothing is upgraded in their name. The alert says so. Nothing is wrong with the
+customers: look at the waves and choose "Go on", which makes you its person, or cancel it.
 
 **Where to look, by reason** (when several hold, `pauseReason` names the first; the wave's gate
 lists all):
@@ -5337,7 +5406,7 @@ The procedures and their rules are in "Plans, trial offers, stage overrides and 
 
 **Give a trial.** `/trials`, make an offer (`plans.write`): a code for a campaign (the visitor opens `/signup?offer=<code>`), one e-mail address (a prospect) or a plan. Set the days, whether a card is needed, the features that are off, the limits, the uses and the last day. An offer counts from signup only: there is no button that gives a running workspace a trial.
 
-**Extend it.** `/tenants/<id>?tab=billing`, "Extend the trial" (`billing.override`): days to add, or the new end, and a reason. Only a trial without a card can be extended.
+**Extend it.** `/tenants/<id>?tab=billing`, "Extend the trial" (`billing.override`): days to add, or the new end, and a reason. Only a trial without a card can be extended, to at most 365 days from now (`too_far`), and never to an earlier end than it has (`before_end`): there is no button yet that ends a trial early.
 
 **Change a stage, with a reason.** The same tab, "Change the rules" (`billing.override`): the billing policy, the days until read-only and until shut, the two fixed dates, or "Days to add" to the lock date of an overdue payment. Every change needs a reason. When the new values make the customer read-only or shut at once, the page asks a second time. A change reaches the workspace within 30 seconds.
 
@@ -5890,6 +5959,7 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 3. With `account_closed` it can never be settled here: Stripe no longer lets us see the account. Ask the customer to look in their Stripe dashboard whether the money went back.
 4. "Cancel refund" ends one, with a reason, after a sign-in of at most 15 minutes. Stripe is asked first: a refund it has is recorded and not cancelled. When Stripe cannot be asked, the page says so; tick the box only after somebody looked in Stripe's dashboard. The same answer comes (`cannot_settle` in `fields`) when Stripe has the refund but an earlier deletion of the workspace had begun to remove its rows: then no job can record it any more. The money went back; tick the box to let the deletion go on, and write in the reason that Stripe made the refund. In such a workspace no job runs, the mail to its admins neither: tell the customer yourself, also when you cancel a refund that Stripe does not have. A cancelled refund sends no money any more: if the payer is still owed it, the customer pays them in another way.
 5. The deletion goes on at its next hourly look, at the earliest 15 minutes after a cancel.
+6. While the workspace's database takes no write, because it is being moved, nothing can be settled or cancelled and the deletion waits: that ends with the move. If no move is under way and people there still read `TENANT_MOVING`, the owner decides whether it is opened ("A deleted workspace put back"); after that it can be settled.
 
 The staff application asks Stripe with `STRIPE_CONNECT_SECRET_KEY`: set it in the project `admin` too, or every cancel needs the box. A deletion that ends with `refundsUnsettled` in its result had to leave that many refunds unsettled, because an earlier deletion had already closed the database for good: look them up in Stripe by the audit log that was kept.
 
