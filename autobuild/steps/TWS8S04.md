@@ -83,3 +83,14 @@ Erasing and removing after a time (S05); any page, panel or block; an answer to 
 ## Besides (this step now comes after S05)
 
 - Accepting and discarding against S05's functions: an entry erased or cleaned away while an admin accepts or discards it, over two real connections: no lead, no deadlock, `CONFLICT` or `NOT_FOUND`, never a 500.
+
+## The phone and two e-mails (ruling of the chain session, 1 January 2027)
+
+Q45.804 was corrected, and this step builds it, in packages/server/src/sites/entries/{records,match}.ts (also under "Owns"):
+
+- **The phone decides only when the entry or the lead has no e-mail, or when both e-mails are the same (`normalizeEmailKey`). With two different e-mails a new lead is made.** It holds for a lead that is there and for one that another entry is making. Of several leads with the number, those with another e-mail drop out first; of the rest the one changed last. A bound e-mail field that holds no address counts as none.
+- `records.ts` stays inside its frozen clause: it still gives ids alone, and the comparing happens inside it. If the clause would have to change, stop and report it.
+- Tests, each through the queue's own runner: both e-mails differ; the entry's missing; the lead's missing; the same in upper and lower case; several leads with the number, one of them with the right e-mail, one without; an entry still making its lead, with another e-mail and with none; two entries with one number and two e-mails at the same moment: two leads, no deadlock. The cases of S03 that say otherwise are changed to this rule and named in the report; no other case gets weaker.
+- One plain line in docs/DECISIONS.md: the rule, and that one person can have two leads, which are joined by hand.
+- **`sites.entries.get` says that another lead has the same number**: `samePhone: true`, only when the caller's own store shows the caller such a lead and its number; else the member is absent, and nobody learns that there is one. Not in the list, so that no page searches fifty times.
+- An entry whose search for its lead has not finished (`error_code` `lead_search`) is among those that wait, in the notice and in the figure for staff.

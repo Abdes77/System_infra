@@ -39,3 +39,10 @@ How it is built (track session): the row of a notification holds identifiers onl
 - Second machine, claude/final-build-tws8-f-b: S01b, S02. Here: S03, S05. Meeting before S04.
 - When S01a is closed: replan here. S01b and S02 become one step that merges the other branch's reviewed head (covers what they covered); S03 depends on S01a alone; S04 on the merge and S05; the whole verify of S03 moves behind the merge (order 1263: after the third step). If no second machine starts, the plan stays as it is.
 - 03:35 UTC: S01a closed at cc18ecabdb. The plan now has 8 steps: S01a, S03, S05, S02m (the joint, after the merge of the second machine's reviewed head), S04, S06, S07, S08. The run files of the second machine (its plan.json, state.json) are never taken; its reports are. Main and TWS1's newer reviewed head are merged at S02m, not before.
+
+## Ruling of the chain session, 1 January 2027, 06:24 UTC (written into S04 and both specs at 07:20 UTC)
+- Q45.804 is corrected: **the phone decides only when the entry or the lead has no e-mail, or when both e-mails are the same; with two different e-mails a new lead is made.** Two leads for one person can result and are joined by hand. It holds for a lead that is there and for one that another entry is making.
+- S04 changes `packages/server/src/sites/entries/{records,match}.ts` for it, with tests: both e-mails differ, one of the two missing, upper and lower case, several leads with the number. One plain line in docs/DECISIONS.md; autobuild/SPEC.md and autobuild/specs/TWS8/SPEC.md say the same.
+- S04 shows on an entry that another lead has the same number, only to a reader who may see that lead and its number.
+- S04 shows entries whose search for a lead has not finished (`lead_search`) among those that wait.
+- 07:15 UTC, for S05: the check entry by an independent reviewer (done, b4f3424fcb); `leadKeys` allowed, with its tests; the ticket of packages/site/src/client/ticket.ts on a 429 is ours, built in S02m. All written into the briefs. S05 was replanned under its own id.

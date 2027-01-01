@@ -383,8 +383,7 @@
     "packages/site/test",
     "packages/server/src/sites/door",
     "packages/server/test/sites/door",
-    "packages/db/migrations",
-    "docs/contracts"
+    "packages/db/migrations"
    ]
   },
   {
@@ -414,7 +413,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/sites/door packages/site/test/parts",
+     "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/sites/entries packages/server/test/sites/door packages/site/test",
      "timeout_s": 1200
     },
     {
@@ -467,8 +466,6 @@
     "tools/accept/suites.json",
     "autobuild/handoff/TWS8/verify-run.sh",
     "autobuild/handoff/TWS8/verify-check.sh",
-    "packages/site/src",
-    "packages/site/test",
     "packages/server/src/sites/door",
     "packages/server/test/sites/door",
     "packages/db/migrations",

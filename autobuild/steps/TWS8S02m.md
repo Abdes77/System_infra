@@ -12,7 +12,12 @@ autobuild/SPEC.md Q45.802 to Q45.805 and Q45.811; autobuild/handoff/TWS8/NOTES.m
 
 packages/server/src/sites/entries/**, packages/site/src/parts/form/**, apps/site/server/routes/form.ts and their tests; packages/server/test/sites/entries/joined.test.ts (new); docs/DECISIONS.md (end). Files of TWS1, TWS7 and TWS18 only where the briefs of S01b, S02, S03 and S05 named them.
 
+Also packages/site/src/client/ticket.ts and its test (TWS7's file; allowed by the chain session, 1 January 2027), for this alone: **a 429 without `x-door` says no more than a 5xx, so the ticket stays.** Today any answer below 500 drops it, and the same words then go out with a new one. Of packages/site nothing else but the form.
+
 ## Done when
+
+- The ticket: a try that got no answer, then a 429 of a route, then a third try: the same ticket all three times, one entry; any other answer below 500 drops the ticket as before. The script stays inside its size (`node tools/checks/site-script.mjs`).
+- The privacy text of S02 says what S05 does (12 months without a lead, else as long as the record), in every language.
 
 - joined.test.ts, through the real route and the queue's own runner: a form sent from a page with questions becomes one lead with its outcome; the same sending twice, one; corrected words on a used ticket are asked again; a suspect one makes no lead; the site in `pages` and in a preview takes nothing; a tenant in `restricted` takes the form and gets the lead; a person erased, or a consent taken back, between the answer "sent" and the job.
 - No name, rule or helper stands twice in the two halves (look for it); what was written against a stand-in in either half now uses the real thing.

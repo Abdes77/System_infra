@@ -69,3 +69,13 @@ You did not see the work and try to break it. Look for what survives: the outbox
 ## Out of scope
 
 The erasure's own procedure (T12I calls the list), visits and visitors (TWS3), orders (TWS10).
+
+## After the first build (rulings of the chain session, 1 January 2027; they stand above what is said before)
+
+The step was built once and stopped, rightly, at two limits. Its work is saved: the track session names the files. Put it back, keep what is good, add what follows.
+
+- **The check entry** for `packages/server/src/sites/entries/clean-job.ts` in tools/checks/assistant-actions.mjs is there: an independent reviewer read the job and added it in a commit of its own. Do not touch tools/checks. The job takes `record.deleted` only and writes nothing that reacts to a save; if you change what it takes or writes, say so in the report.
+- **The fifth function of records.ts is allowed**: `leadKeys(tx, id)`, the hashes of the e-mail and phone of one lead of the bound type, in the caller's transaction, never the values; the list of importers unchanged. docs/contracts/permissions.md 6.2 says it, with its hash, the `- CONTRACT` line and the reason in docs/DECISIONS.md; the review of this step is its independent reading.
+- **More tests for it**: the id of a record of another type, of another company's lead, and of a lead that is not there give nothing; the hashes are in no log line, no error and no answer of a procedure, and in no audit row or event.
+- A waiting entry that shares only the phone with the erased person is erased, also with another e-mail. S04 narrows the matching by phone, not this.
+- An entry that was only about to join a deleted lead is left to `sites.entry`; a held and suspect booking is ended and not deleted; the visit of the outcome of a released booking is emptied with the erasure. Accepted as built; the reviewer judges them again.
