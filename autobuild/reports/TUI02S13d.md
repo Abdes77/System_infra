@@ -150,3 +150,5 @@ Every number above is of c4d9233538. Since then:
 - The step's checks were changed by board order 1186 (`docs/DECISIONS.md`, "TUI02S13d, its checks").
 - This step's gate reads K1, K2, K6, `test:pwa` and `test:a11y` once more on this tree. What it writes into
   `docs/KPI_LOG.md`, `autobuild/kpi.json` and `docs/acceptance/suites.json` is later than every number above.
+
+Red before green: 53109306669 tests (6): cancelled by GitHub at the job's limit of 30 minutes, on a slow machine: 2,569 test files had passed and none failed, the last of them seconds before the cut; the job took 18 to 24 minutes in the three runs before. That job alone was run again on the same commit.
