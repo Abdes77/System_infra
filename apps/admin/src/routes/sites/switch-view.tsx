@@ -57,17 +57,18 @@ function Strip({ state, onAsk }: { state: SiteSwitch; onAsk: SiteSwitchViewProps
   const key = state.on ? 'on' : 'off';
   return (
     <div
-      // Off is nobody's ordinary day: it is read out, and drawn as a warning.
+      // Off is nobody's ordinary day: it is read out, and drawn as a warning. Its colour is the
+      // border's and the ground's alone: as a text it is too dark to read in a dark design.
       role={state.on ? undefined : 'alert'}
       data-slot="switch-strip"
       data-on={state.on}
       className={cn(
         'flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[14px] border bg-card p-4',
-        state.on ? null : 'border-2 border-destructive',
+        state.on ? null : 'border-2 border-destructive bg-destructive/10',
       )}
     >
       <div className="flex min-w-0 flex-[1_1_16rem] flex-col gap-0.5 text-sm">
-        <p className={cn('m-0 font-semibold', state.on ? null : 'text-base text-destructive')}>
+        <p className={cn('m-0 font-semibold', state.on ? null : 'text-base')}>
           {t(`sites.switch.${key}`)}
         </p>
         {state.on ? null : <p className="m-0">{t('sites.switch.offText')}</p>}

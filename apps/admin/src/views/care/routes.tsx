@@ -112,6 +112,8 @@ export function validateCatalogueSearch(raw: Record<string, unknown>): Catalogue
   return kind ? { part: 'changes', kind } : { part: 'changes' };
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /** The filters of `/sites`; what is left out is not filtered by. */
 export type SitesSearch = {
   status?: (typeof SITE_STATES)[number] | undefined;
@@ -131,7 +133,7 @@ export function validateSitesSearch(raw: Record<string, unknown>): SitesSearch {
   if (Number(raw.flagged) === 1) out.flagged = 1;
   const address = typeof raw.address === 'number' ? String(raw.address) : raw.address;
   if (typeof address === 'string' && address.trim() !== '') out.address = address.trim();
-  if (typeof raw.tenant === 'string' && /^[0-9a-f-]{36}$/i.test(raw.tenant)) {
+  if (typeof raw.tenant === 'string' && UUID.test(raw.tenant)) {
     out.tenant = raw.tenant;
   }
   return out;

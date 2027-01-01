@@ -26,6 +26,8 @@ export interface SitesListViewProps {
   onFilter: (filters: SiteFilters) => void;
   /** Opens a page of the console. */
   onNavigate: (href: string) => void;
+  /** The page of a company is open to this reader; else its name is no link. */
+  mayTenants: boolean;
   list: Read<readonly StaffSite[]>;
   /** What was typed is no address; the list is then not drawn. */
   addressRefused: string | undefined;
@@ -37,16 +39,21 @@ export function SitesListView(props: SitesListViewProps) {
   const { filters, onFilter, list, addressRefused } = props;
   const rows = useRef<HTMLTableSectionElement>(null);
   const keepFocus = useKeepFocus();
-  const filtered = Object.values(filters).some(Boolean);
+  const set = Object.values(filters).filter(Boolean).length;
+  const count = addressRefused ? undefined : list.data?.length;
   return (
     <section
       {...keepFocus}
       tabIndex={-1}
-      aria-label={t('sites.listLabel')}
+      aria-label={t('sites.title')}
       data-slot="sites-list"
       className="flex min-w-0 flex-col gap-4 outline-none"
     >
       <Filters filters={filters} onFilter={onFilter} refused={addressRefused} list={list.data} />
+      {/* A filter keeps the focus, so what it found is said. */}
+      <p role="status" data-slot="sites-found" className="sr-only">
+        {count === undefined ? '' : t('sites.found', { count })}
+      </p>
       {addressRefused ? null : (
         <PageState
           query={list}
@@ -56,10 +63,12 @@ export function SitesListView(props: SitesListViewProps) {
           empty={(sites) =>
             sites.length > 0
               ? null
-              : filtered
+              : set > 0
                 ? {
                     title: t('sites.emptyFilter'),
-                    text: t(filters.address ? 'sites.emptyAddress' : 'sites.emptyFilterText'),
+                    text: t(
+                      filters.address && set === 1 ? 'sites.emptyAddress' : 'sites.emptyFilterText',
+                    ),
                     action: { label: t('sites.showAll'), onSelect: () => onFilter({}) },
                   }
                 : { title: t('sites.empty'), text: t('sites.emptyText') }
@@ -82,7 +91,12 @@ export function SitesListView(props: SitesListViewProps) {
                   </TableHeader>
                   <TableBody ref={rows}>
                     {sites.map((site) => (
-                      <SiteRow key={siteKey(site)} site={site} onNavigate={props.onNavigate} />
+                      <SiteRow
+                        key={siteKey(site)}
+                        site={site}
+                        mayTenants={props.mayTenants}
+                        onNavigate={props.onNavigate}
+                      />
                     ))}
                   </TableBody>
                 </Table>
@@ -209,7 +223,15 @@ function Filters({
   );
 }
 
-function SiteRow({ site, onNavigate }: { site: StaffSite; onNavigate: (href: string) => void }) {
+function SiteRow({
+  site,
+  mayTenants,
+  onNavigate,
+}: {
+  site: StaffSite;
+  mayTenants: boolean;
+  onNavigate: (href: string) => void;
+}) {
   const { t } = useTranslation('admin');
   const { when } = useFormat();
   const { mainAddress, freeAddress, status, flagged, stoppedCode } = site;
@@ -225,9 +247,13 @@ function SiteRow({ site, onNavigate }: { site: StaffSite; onNavigate: (href: str
         )}
       </th>
       <TableCell data-label={t('sites.column.tenant')}>
-        <PageLink href={`/tenants/${encodeURIComponent(site.tenantId)}`} onNavigate={onNavigate}>
-          <bdi>{site.tenantName}</bdi>
-        </PageLink>
+        {mayTenants ? (
+          <PageLink href={`/tenants/${encodeURIComponent(site.tenantId)}`} onNavigate={onNavigate}>
+            <bdi>{site.tenantName}</bdi>
+          </PageLink>
+        ) : (
+          <bdi className="wrap-anywhere">{site.tenantName}</bdi>
+        )}
       </TableCell>
       <TableCell data-label={t('sites.column.status')}>
         <SiteStatus status={status} />
@@ -237,7 +263,7 @@ function SiteRow({ site, onNavigate }: { site: StaffSite; onNavigate: (href: str
       </TableCell>
       <TableCell data-label={t('sites.column.waits')} data-waits={flagged}>
         {flagged ? (
-          <span className="font-semibold text-destructive">{t('sites.waits.flagged')}</span>
+          <span className="font-bold">{t('sites.waits.flagged')}</span>
         ) : (
           t('sites.waits.no')
         )}

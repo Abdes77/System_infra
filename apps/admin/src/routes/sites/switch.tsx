@@ -22,6 +22,8 @@ export function SitesSwitch() {
   const [asked, setAsked] = useState({ open: false, seen: true });
   const [problem, setProblem] = useState<string | undefined>();
   const [reasonProblem, setReasonProblem] = useState<string | undefined>();
+  /** The state that the last change made; its sentence goes when somebody else turns the switch. */
+  const [made, setMade] = useState<boolean | null>(null);
   const close = () => setAsked((last) => ({ ...last, open: false }));
 
   const sameStaff = useSameStaff(asked.open);
@@ -32,10 +34,14 @@ export function SitesSwitch() {
     },
     onMutate: sameSession,
     onSuccess: async (state: SiteSwitch, _input, isMine) => {
+      // Somebody else is signed in by now: this is no news for them, and their reading goes on.
+      if (!isMine()) return;
       // A reading still under way may be older than this answer.
       await client.cancelQueries({ queryKey: switchQuery().queryKey });
-      if (isMine()) client.setQueryData(switchQuery().queryKey, state);
+      if (!isMine()) return;
+      client.setQueryData(switchQuery().queryKey, state);
       close();
+      setMade(state.on);
       setTold({ tone: 'done', text: t(state.on ? 'sites.switch.doneOn' : 'sites.switch.doneOff') });
     },
     onError: (error) => {
@@ -70,7 +76,7 @@ export function SitesSwitch() {
         refetch: current.refetch,
         staleSince: current.isRefetchError ? current.dataUpdatedAt : null,
       }}
-      told={told}
+      told={told?.tone === 'done' && current.data?.on !== made ? null : told}
       onAsk={
         maySwitch
           ? ({ on }) => {

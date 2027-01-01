@@ -164,6 +164,17 @@ describe('the list', () => {
     expect(row(1).querySelector('a[href^="/sites/"]')).toBeNull();
   });
 
+  it('the company is a name alone for who may not open its page', async () => {
+    await open('/sites', {}, READER);
+    expect(row(1).textContent).toContain('Company 1');
+    expect(row(1).querySelector('a:not([target])')).toBeNull();
+  });
+
+  it('the time of the approval is not called the time since when it is online', () => {
+    // `liveAt` is when a person said yes to the version, also of a website that is paused or stopped.
+    expect(tx('sites.column.live')).not.toMatch(/online|since/i);
+  });
+
   it('foreign text stays text: markup, marks of direction, 300 characters', async () => {
     const name = `<img src=x onerror=alert(1)>\u202e\u200f${'x'.repeat(300)}`;
     const address = `"><script>alert(1)</script>${'y'.repeat(300)}`;
@@ -302,6 +313,42 @@ describe('the filters', () => {
     expect(field(page.host, tx('sites.filter.address')).value).toBe('');
   });
 
+  it('nothing found with a second filter: does not say that the address does not exist', async () => {
+    await open('/sites?status=stopped&address=www.company-1.example.test', {
+      [LIST]: { sites: [], nextCursor: null },
+    });
+    expect(page.host.textContent).toContain(tx('sites.emptyFilterText'));
+    expect(page.host.textContent).not.toContain(tx('sites.emptyAddress'));
+  });
+
+  it('what a filter found is heard: the focus stays at the filter', async () => {
+    await open('/sites', {
+      [LIST]: (input: { flagged?: boolean }) => ({
+        sites: input.flagged ? [siteOf(1)] : [siteOf(1), siteOf(2)],
+        nextCursor: null,
+      }),
+    });
+    const said = page.host.querySelector('[data-slot="sites-found"]');
+    expect(said?.getAttribute('role')).toBe('status');
+    expect(said?.textContent).toBe('2 websites are shown.');
+    await click(field(page.host, tx('sites.filter.flagged')));
+    await until(() => expect(said?.textContent).toBe('1 website is shown.'));
+    expect(said?.isConnected).toBe(true);
+  });
+
+  it('the list and the box of its table have a name each', async () => {
+    await open();
+    const names = [...page.host.querySelectorAll('[data-care-page] section[aria-label]')].map(
+      (el) => el.getAttribute('aria-label'),
+    );
+    expect(names.length).toBeGreaterThan(1);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('a company of the address that is no id is not asked for', () => {
+    expect(validateSitesSearch({ tenant: '-'.repeat(36) })).toEqual({});
+  });
+
   it('what is no address is refused at its field, once, and no list is drawn', async () => {
     const staff = await open('/sites?address=company', {
       [LIST]: refusal('VALIDATION', { issues: [{ path: 'address', code: 'invalid_hostname' }] }),
@@ -395,6 +442,57 @@ describe('the switch for all', () => {
     await click(button(dialog(), tx('sites.switch.askOn.confirm')));
     await until(() => expect(text('[data-slot="told-done"]')).toBe(tx('sites.switch.doneOn')));
     expect(staff.inputs(TURN)).toEqual([{ on: true, expected: false, reason: 'It is over' }]);
+  });
+
+  it('the result is no longer said when somebody else turned the switch back', async () => {
+    const staff = await open('/sites', { [TURN]: OFF });
+    await ask();
+    await typeReason('A false bank');
+    staff.answers[GET] = OFF;
+    await click(confirmOff());
+    await until(() => expect(text('[data-slot="told-done"]')).toBe(tx('sites.switch.doneOff')));
+    staff.answers[GET] = { ...ON, changedAt: '2026-12-30T11:00:00.000Z', changedBy: 'staff-8' };
+    void page.client.invalidateQueries({ queryKey: ['sites', 'switch'] });
+    await until(() => expect(text('[data-slot="switch-strip"]')).toContain(tx('sites.switch.on')));
+    expect(text('[data-slot="told-done"]')).toBe('');
+  });
+
+  it('an answer that comes after somebody else signed in does not stop their reading', async () => {
+    const turned = gate();
+    const read = gate();
+    const staff = await open('/sites', { [TURN]: after(turned, OFF) });
+    await ask();
+    await typeReason('A false bank');
+    await click(confirmOff());
+    await until(() => expect(staff.count(TURN)).toBe(1));
+    staff.answers[GET] = after(read, OFF);
+    staff.somebodyElse();
+    void page.client.invalidateQueries({ queryKey: ['me'] });
+    await until(() => expect(staff.count(GET)).toBe(2));
+    await turned.open();
+    await read.open();
+    await until(() => expect(text('[data-slot="switch-strip"]')).toContain(tx('sites.switch.off')));
+    expect(text('[data-slot="told-done"]')).toBe('');
+  });
+
+  it('the warning and what waits are no dark red text, which a dark design hides', async () => {
+    await open('/sites', {
+      [GET]: OFF,
+      [LIST]: { sites: [siteOf(1, { flagged: true })], nextCursor: null },
+    });
+    const strip = page.host.querySelector('[data-slot="switch-strip"]');
+    expect(strip?.className).toContain('border-destructive');
+    expect(strip?.querySelector('[class*="text-destructive"]')).toBeNull();
+    expect(row(1).querySelector('[data-waits] [class*="text-destructive"]')).toBeNull();
+  });
+
+  it('on again promises no more than the server does: in time, and not every website', () => {
+    for (const key of ['askOn.text', 'doneOn'])
+      expect(tx(`sites.switch.${key}`)).toContain('ithin 90 seconds');
+    expect(tx('sites.switch.askOn.text')).toContain('another reason');
+    expect(tx('sites.switch.offText')).toContain('90 seconds');
+    // The state of one website is its own: some can be paused while the switch is on.
+    expect(tx('sites.switch.on')).toContain('switch');
   });
 
   it('`stale`: the new state is shown and has to be asked about anew', async () => {
