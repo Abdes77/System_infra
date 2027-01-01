@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:06:35Z",
   "runner": "016RdqYmGiSjSknDHa4QihG6",
   "lean": true,
-  "current": {
-    "id": "TOF2S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "92fa40e214c2c5c64d8ee291bb27462c10c1cdba",
-    "issued": false,
-    "issued_at": "2027-01-01T07:53:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF2S02": {
       "status": "todo",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TOF2S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T08:59:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF2S05": {
       "status": "todo",
@@ -65,5 +60,6 @@
     "TOF2S05"
   ],
   "watchdog": "trig_01B1qzHvXT9UgSbpxSgrf8Yb",
-  "runner_started_at": "2026-12-31T21:06:39Z"
+  "runner_started_at": "2026-12-31T21:06:39Z",
+  "reason": "S04 closes, TOF1 is merged; S05 is not issued here (order 1420: another chain goes on)"
 }

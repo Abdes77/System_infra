@@ -358,19 +358,25 @@ describe('signups written while the plan is taken over', () => {
     expect(await salePrice(key, { stripe: at.stripe })).toEqual({ by: 'line', line, held: false });
   });
 
+  /** Error reporting is on, and what is sent there is kept. */
+  function reports(): string[] {
+    vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/1');
+    const real = globalThis.fetch;
+    const sent: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (!String(input).startsWith('https://reports.example.test/')) return real(input, init);
+      sent.push(String(init?.body));
+      return new Response(null, { status: 200 });
+    });
+    return sent;
+  }
+
   it('a second look that fails: the takeover stands and the line is answered; it is logged and reported', async () => {
     const plan = await linedPlan({ mock: at.mock, stripe: at.stripe }, 'ad', { unitAmount: 900 });
     Object.assign(soldAt(plan.key), { tax_behavior: 'exclusive' });
     const tenantId = await plan.trial();
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/1');
-    const real = globalThis.fetch;
-    const reported: string[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      if (!String(input).startsWith('https://reports.example.test/')) return real(input, init);
-      reported.push(String(init?.body));
-      return new Response(null, { status: 200 });
-    });
+    const reported = reports();
     const failing = secondLook(async () => {
       throw new Error('the database is away, at 10.0.0.7');
     });
@@ -393,9 +399,10 @@ describe('signups written while the plan is taken over', () => {
     expect(reported[0]).not.toContain('10.0.0.7');
   });
 
-  it('a line taken out of use before the second look: nothing to do, and nothing to report', async () => {
+  it('a line taken out of use before the second look: nothing to do; one line in the log, and nothing to report', async () => {
     const key = await at.plan({});
-    const logged = vi.spyOn(console, 'error');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reported = reports();
     const stopping = secondLook(async () => {
       const [taken] = await linesOf(key);
       await at.db.query('select platform_api.plan_price_stop($1::uuid)', [taken?.id]);
@@ -403,10 +410,16 @@ describe('signups written while the plan is taken over', () => {
     const line = await adoptPrice(stopping, at.stripe, key, SEEN, writer().by);
     expect(line).toMatchObject({ planKey: key, inUse: true });
     expect(await linesOf(key)).toMatchObject([{ id: line.id, in_use: false }]);
-    expect(logged).not.toHaveBeenCalled();
+    await settleReports();
+    expect(logged.mock.calls).toEqual([
+      [
+        `prices: the plan ${key} was taken over, and its line ${line.id} was not given to signups written meanwhile: it is no longer in use`,
+      ],
+    ]);
+    expect(reported).toEqual([]);
   });
 
-  it('another line put in use before the second look: the signup may have been shown that one, and is given none', async () => {
+  it('another line put in use before the second look: the signup may have been shown that one, and is given none; the log says so', async () => {
     const key = await at.plan({});
     const yearly = await makePrice(
       at.db,
@@ -415,7 +428,8 @@ describe('signups written while the plan is taken over', () => {
       { staffId: STAFF },
     );
     const signup = await openSignup(key);
-    const logged = vi.spyOn(console, 'error');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const reported = reports();
     const since = secondLook(async () => {
       await use(yearly.id);
       await signup.commit();
@@ -427,7 +441,13 @@ describe('signups written while the plan is taken over', () => {
       { id: line.id, in_use: true },
     ]);
     expect(await lineOfSignup(signup.id)).toBeNull();
-    expect(logged).not.toHaveBeenCalled();
+    await settleReports();
+    expect(logged.mock.calls).toEqual([
+      [
+        `prices: the plan ${key} was taken over, and its line ${line.id} was not given to signups written meanwhile: another line of the plan was put in use since`,
+      ],
+    ]);
+    expect(reported).toEqual([]);
   });
 });
 

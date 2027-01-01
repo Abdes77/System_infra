@@ -954,10 +954,22 @@ describe('billing_price_differs in the mail', () => {
   const TO = `close-${SUFFIX}@example.test`;
   const env = { ALERT_EMAILS: TO };
   type Mail = Parameters<typeof sendEmail>[0];
-  /** One tick of the rules without a rule; what it sent about the alert `id`. Others' go the same way. */
-  async function tick(id: string, send: (mail: Mail) => Promise<void> = async () => {}) {
+  /** The mails are looked for once a minute: each tick here is a minute after the one before. */
+  let minute = 0;
+  const nextMinute = () => new Date(Date.now() + ++minute * 60_000);
+  afterAll(() =>
+    withConn('admin', 'platform', (c) =>
+      c.query('delete from platform.job_cursors where name like $1', [`${CODE}.%`]),
+    ),
+  );
+  /** A tick of the rules, without a rule; what it sent about the alert `id`. Others' go the same way. */
+  async function tick(
+    id: string,
+    send: (mail: Mail) => Promise<void> = async () => {},
+    at: { now?: Date; budgetMs?: number; rules?: Parameters<typeof rulesPart>[0] } = {},
+  ) {
     const mails: Mail[] = [];
-    const part = rulesPart([], {
+    const part = rulesPart(at.rules ?? [], {
       alert: {
         env,
         send: (async (mail: Mail) => {
@@ -967,7 +979,12 @@ describe('billing_price_differs in the mail', () => {
         }) as unknown as typeof sendEmail,
       },
     });
-    const summary = await runFleetTick({ budgetMs: 60_000, cursorPrefix: CODE, parts: [part] });
+    const summary = await runFleetTick({
+      budgetMs: at.budgetMs ?? 60_000,
+      now: at.now ?? nextMinute(),
+      cursorPrefix: CODE,
+      parts: [part],
+    });
     expect(summary.errors).toEqual([]);
     return mails;
   }
@@ -1002,6 +1019,72 @@ describe('billing_price_differs in the mail', () => {
     expect((await close(closed.id)).status).toBe(200);
     expect(await tick(closed.id)).toEqual([]);
   });
+
+  it('two ticks at once: one of them mails it', async () => {
+    const { id } = await priceDiffers('archived');
+    const now = nextMinute();
+    const slow = () => new Promise<void>((resolve) => setTimeout(resolve, 200));
+    const both = await Promise.all([tick(id, slow, { now }), tick(id, slow, { now })]);
+    expect(both.map((mails) => mails.length).sort()).toEqual([0, 1]);
+  });
+
+  it('one that is closed, or gets another reason, while an earlier one is mailed: as it is then', async () => {
+    const [closed, changed] = [await priceDiffers('differs'), await priceDiffers('archived')];
+    // The newest is mailed first.
+    const first = await priceDiffers('missing');
+    const mails: Mail[] = [];
+    const part = rulesPart([], {
+      alert: {
+        env,
+        send: (async (mail: Mail) => {
+          mails.push(mail);
+          if (!mail.idempotencyKey?.startsWith(`alert:${first.id}:`)) return;
+          expect((await close(closed.id)).status).toBe(200);
+          await changed.fire('missing');
+        }) as unknown as typeof sendEmail,
+      },
+    });
+    await runFleetTick({
+      budgetMs: 60_000,
+      now: nextMinute(),
+      cursorPrefix: CODE,
+      parts: [part],
+    });
+    const about = (id: string) => mails.filter((m) => m.idempotencyKey?.startsWith(`alert:${id}:`));
+    expect(about(first.id)).toHaveLength(1);
+    expect(about(closed.id)).toEqual([]);
+    expect(about(changed.id).map((m) => m.text)).toEqual([expect.stringContaining('(missing)')]);
+  });
+
+  it('a mail that hangs: every rule was evaluated before it, and it is given up in time', async () => {
+    const { id } = await priceDiffers('archived');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const order: string[] = [];
+    const rule = defineAlertRule({
+      code: `${CODE}_first`,
+      severity: 'info',
+      subjectKind: 'platform',
+      everySeconds: 60,
+      params: {},
+      evaluate: async () => {
+        order.push('rule');
+        return [];
+      },
+    });
+    const hangs = (mail: Mail) => {
+      order.push('mail');
+      return new Promise<void>((_, reject) =>
+        mail.signal?.addEventListener('abort', () => reject(new Error('given up'))),
+      );
+    };
+    const began = Date.now();
+    expect(await tick(id, hangs, { rules: [rule], budgetMs: 3_000 })).toEqual([]);
+    expect(Date.now() - began).toBeLessThan(10_000);
+    log.mockRestore();
+    expect(order).toEqual(['rule', 'mail']);
+    expect((await getAlert(id))?.notifiedAt).toBeNull();
+    expect(await tick(id)).toHaveLength(1);
+  }, 20_000);
 
   it('the other payment alerts are not mailed, and a tick about some tenants mails none', async () => {
     const other = await unattached();

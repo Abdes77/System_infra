@@ -701,13 +701,15 @@ const notifies = (severity: AlertSeverity): boolean =>
 
 /**
  * Emails one committed alert to every address; `notified_at` is set when every address was
- * sent. Returns the messages sent. A failed send is logged and left for the next evaluation.
+ * sent. Returns the messages sent. A failed send is logged and left for the next evaluation; so is one
+ * that `signal` ends, of which nobody knows whether it went out: the same key sends it once.
  */
 async function notifyAlert(
   alert: Alert,
   addresses: readonly string[],
   send: typeof sendEmail,
   now: Date,
+  signal?: AbortSignal,
 ): Promise<number> {
   const { link, to: page } = mailLinkOf(alert);
   const { linkLabel, reason } = alertEmailText('en', page);
@@ -722,7 +724,12 @@ async function notifyAlert(
         linkLabel,
         reason,
       });
-      await send({ ...content, platform: true, idempotencyKey: `alert:${alert.id}:${index}` });
+      await send({
+        ...content,
+        platform: true,
+        idempotencyKey: `alert:${alert.id}:${index}`,
+        ...(signal ? { signal } : {}),
+      });
       sent++;
     } catch (error) {
       failed = true;
@@ -754,26 +761,43 @@ async function notifyAlert(
 const MAILED_AS_WRITTEN = ['billing_price_differs'] as const;
 /** The most one call mails; the next one goes on. */
 const MAILED_AT_ONCE = 20;
+/** One call waits no longer than this for the mail: the rest of the tick has work of its own. */
+const MAIL_MS = 5_000;
 
 /**
  * Emails the open alerts of `MAILED_AS_WRITTEN` that nobody was told of yet, as `evaluateRules` does with
  * its own; once each, and again after a failed send. Nothing is opened or closed. The newest come first,
- * so that some that fail every time hold up no other. Returns the messages sent.
+ * so that some that fail every time hold up no other. Each is read again before its mail, as it may have
+ * been closed, or got another reason, while the ones before it were sent. It ends after `forMs`, at most
+ * `MAIL_MS`: what was not sent by then is left for the next call. Returns the messages sent.
  */
-export async function mailWrittenAlerts(opts: { now: Date; deps?: AlertDeps }): Promise<number> {
+export async function mailWrittenAlerts(opts: {
+  now: Date;
+  forMs?: number;
+  deps?: AlertDeps;
+}): Promise<number> {
   const addresses = alertEmails(opts.deps?.env ?? process.env);
   if (addresses.length === 0) return 0;
-  const rows = await db().query<AlertRow>(
-    `select ${COLUMNS} from platform.alerts
-      where resolved_at is null and notified_at is null and rule = any($1::text[])
-        and severity in ('critical', 'warning')
+  const forMs = Math.max(0, Math.floor(Math.min(MAIL_MS, opts.forMs ?? MAIL_MS)));
+  const signal = AbortSignal.timeout(forMs);
+  const open = `resolved_at is null and notified_at is null and severity in ('critical', 'warning')`;
+  const waiting = await db().query<{ id: string }>(
+    `select id::text as id from platform.alerts
+      where ${open} and rule = any($1::text[])
       order by first_seen_at desc, id
       limit ${MAILED_AT_ONCE}`,
     [[...MAILED_AS_WRITTEN]],
   );
   let sent = 0;
-  for (const row of rows) {
-    sent += await notifyAlert(alertOf(row), addresses, opts.deps?.send ?? sendEmail, opts.now);
+  for (const { id } of waiting) {
+    if (signal.aborted) break;
+    const [row] = await db().query<AlertRow>(
+      `select ${COLUMNS} from platform.alerts where id = $1::uuid and ${open}`,
+      [id],
+    );
+    if (!row) continue;
+    const send = opts.deps?.send ?? sendEmail;
+    sent += await notifyAlert(alertOf(row), addresses, send, opts.now, signal);
   }
   return sent;
 }

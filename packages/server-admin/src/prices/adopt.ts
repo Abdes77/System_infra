@@ -77,17 +77,29 @@ const OTHER_USED = `select 1 from platform.plan_prices
  * nothing here is thrown. A line taken out of use since then gives nothing. Nor is anything given once
  * another line of the plan was put in use: a signup without a line may have been shown that one, and it
  * asks for its price itself. The plan's row is locked as in the takeover, so that no line is put in use
- * while this looks. Any other failure is logged and reported, by the plan's key and the line's id only.
+ * while this looks. Each of these two ends is one line in the server's log and no error, so that somebody
+ * can find out that signups of that moment may be without a line. Any other failure is logged and
+ * reported. Each of these lines has the plan's key and the line's id only.
  */
 async function holdStartedSince(db: AuthDb, line: PlanPrice): Promise<void> {
+  const gaveNothing = (why: string) =>
+    console.error(
+      `prices: the plan ${line.planKey} was taken over, and its line ${line.id} was not given to signups written meanwhile: ${why}`,
+    );
   try {
-    await db.transaction(async (tx) => {
+    const otherUsed = await db.transaction(async (tx) => {
       await planNamed(tx, line.planKey, true);
       const other = await tx.query(OTHER_USED, [line.planKey, line.livemode, line.id]);
-      if (other.length === 0) await tx.query(HOLD_STARTED, [line.id]);
+      if (other.length > 0) return true;
+      await tx.query(HOLD_STARTED, [line.id]);
+      return false;
     });
+    if (otherUsed) gaveNothing('another line of the plan was put in use since');
   } catch (error) {
-    if (error instanceof Error && error.message === 'PRICE_NOT_IN_USE') return;
+    if (error instanceof Error && error.message === 'PRICE_NOT_IN_USE') {
+      gaveNothing('it is no longer in use');
+      return;
+    }
     const message = `prices: the plan ${line.planKey} was taken over, and the signups written meanwhile were not given its line ${line.id}`;
     console.error(message, scrubError(error));
     throttledReport(reportError, `prices.adopt:${line.id}`, reportableError(error, message), {
