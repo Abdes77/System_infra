@@ -143,7 +143,7 @@ describe('the classification of the contract', () => {
       branding.get signup.regions signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
       connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list
-      emailSuppressions.check device.open device.settingsGet assistant.settingsGet offline.settingsGet people.list notifications.list
+      emailSuppressions.check device.open device.settingsGet assistant.settingsGet assistant.turn offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
       approvals.get workflowHooks.list workflows.list workflows.runs workflows.runGet
@@ -172,21 +172,27 @@ describe('the classification of the contract', () => {
       screens.check webhooks.events webhooks.list webhooks.deliveries
       intake.projects.list intake.projects.get intake.runs.get intake.tables.get
       intake.plan.get
+      intake.setup.get
+      intake.setup.ops
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history
       finance.periods.list
+      invoicing.documents.calculate invoicing.payments.list invoicing.settings.get
       voice.recordingList
       payments.account.get
       screens.sharedGet screens.sharedList
       personal.pages.list personal.pages.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
-    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
+    // 4.3), taking a cancellation back (it renews), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
       'ai.converse',
+      'assistant.send',
+      'assistant.continue',
       'billing.change',
       'billing.checkout',
+      'billing.resume',
       'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',

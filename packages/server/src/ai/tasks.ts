@@ -12,6 +12,8 @@ export const AI_TASKS = [
   'builder.propose',
   'knowledge.playbook',
   'intake.map',
+  'assistant',
+  'assistant.permit',
   'ads.text',
   'intake.extract',
 ] as const;
@@ -38,6 +40,10 @@ export const AI_TASK_SETTINGS: Record<AiTask, AiTaskSettings> = {
   'knowledge.playbook': { model: 'default', effort: 'high', maxOutputTokens: 16_000 },
   // Intake mapping (TIMPA, Q40.60): up to 12 columns with transforms; thinking counts in the limit.
   'intake.map': { model: 'default', effort: 'high', maxOutputTokens: 8192 },
+  // The assistant (TAS1): what a step of 20 seconds can write, thinking included; more would be lost.
+  assistant: { model: 'default', effort: 'high', maxOutputTokens: 2000 },
+  // The assistant's check whether the user's own words permit an action (TAS1): a short verdict.
+  'assistant.permit': { model: 'default', effort: 'high', maxOutputTokens: 600 },
   'ads.text': { model: 'default', effort: 'high', maxOutputTokens: 8000 },
   // Tables out of documents (TIMPU2, Q40.430), one piece a turn; the model's own thinking counts in
   // the 4,000.

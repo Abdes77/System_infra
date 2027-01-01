@@ -138,6 +138,43 @@ describe('checkFacts', () => {
     );
   });
 
+  it('takes a fact for a staff limit only when it is of the type of the limit and fits the op', async () => {
+    const isWhole = (fact: unknown) => Number.isSafeInteger(fact);
+    const isSwitch = (fact: unknown) => typeof fact === 'boolean';
+    const isList = (fact: unknown) => Array.isArray(fact);
+    const isTextOrList = (fact: unknown) => typeof fact === 'string' || isList(fact);
+    // A pair of type and op that is not here takes no fact at all.
+    const TAKES: Record<string, (fact: unknown) => boolean> = {
+      'number is': isWhole,
+      'number below': isWhole,
+      'number at_least': isWhole,
+      'number at_most': isWhole,
+      'switch is': isSwitch,
+      'list in': isTextOrList,
+      'list none_of': isTextOrList,
+      'list all_of': isList,
+    };
+    const VALUES = { number: 2, switch: true, list: ['email'] };
+    const staffSpec = spec.filter((s) => 'staff' in s.value);
+    await fc.assert(
+      fc.property(staffSpec, value, currency, (one, fact, money) => {
+        if (!('staff' in one.value)) return;
+        const { type, per } = one.value;
+        const key = per ? `${one.code}:${money}` : one.code;
+        const known = { [one.fact]: fact, currency: money };
+        const isFact = TAKES[`${type} ${one.op}`]?.(fact) ?? false;
+        for (const all of [{}, { [key]: VALUES[type] }]) {
+          for (const mode of ['skip', { waived: [key] }, { waived: [] }] as const) {
+            const answer = checkFacts([one], limits(all), one.act, known, mode);
+            if (isFact) expect(answer).not.toMatchObject({ kind: 'fact_missing' });
+            else expect(answer).toEqual({ ok: false, code: one.code, kind: 'fact_missing' });
+          }
+        }
+      }),
+      SEED,
+    );
+  });
+
   it('refuses what it cannot read', () => {
     const one = (op: LimitSpec['op'], fixed: FactValue): LimitSpec[] => [
       { code: 'x', kind: 'never', act: 'a.b', fact: 'f', op, value: { fixed } },
@@ -182,13 +219,16 @@ describe('missingCodes and limitsComplete', () => {
   it('names exactly the keys for which a challenger is refused as limit_missing', async () => {
     await fc.assert(
       fc.property(spec, values, currency, (one, all, money) => {
-        const staff = { ...one, op: 'is' as const };
-        fc.pre('staff' in staff.value);
+        fc.pre('staff' in one.value);
+        const { type } = one.value as { type: 'number' | 'switch' | 'list' };
+        // A fact of the type of the limit, or its value is never asked for.
+        const staff = { ...one, op: type === 'list' ? ('all_of' as const) : ('is' as const) };
+        const fact = { number: 1, switch: true, list: ['email'] }[type];
         const answer = checkFacts(
           [staff],
           limits(all),
           staff.act,
-          { [staff.fact]: 1, currency: money },
+          { [staff.fact]: fact, currency: money },
           { waived: [] },
         );
         const refused = !answer.ok && answer.kind === 'limit_missing' ? [answer.code] : [];

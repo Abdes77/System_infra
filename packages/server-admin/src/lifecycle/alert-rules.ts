@@ -31,6 +31,10 @@
 //   deletion_undone   critical, tenant    3600 s  a deleted tenant stands in the platform database
 //                                                 again (it was put back from a backup); it is
 //                                                 found on the list in the ops store (`deleted.ts`)
+//   restore_source_refused critical, tenant 300 s  a restore of the last 7 days whose stored reference
+//                                                 named a copy that is not its own: nothing it named
+//                                                 was read or deleted
+// and `billing_closed_charged` and `billing_end_left` of `closing.ts`, described there.
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
@@ -53,6 +57,7 @@ import {
 } from '../fleet/alerts.ts';
 import { askEach, servedDatabaseIds } from '../fleet/databases.ts';
 import { blockedSql, DELETE_AT_SQL, dueSql, heldSql, POSTED_DOCUMENTS } from './auto.ts';
+import { BILLING_CLOSED_CHARGED_RULE, BILLING_END_LEFT_RULE } from './closing.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { returnedTenants } from './deleted.ts';
 import {
@@ -61,6 +66,7 @@ import {
   removalBegunSql,
   servedByStaffSql,
   switchedOffSql,
+  whenAutoDeletedSql,
 } from './operations.ts';
 import { opsStore } from './ops-store.ts';
 
@@ -101,6 +107,7 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'documents_incomplete',
   'purge_refused',
   'rows_left',
+  'not_closed_for_deletion',
   'deletion_running',
   'no_primary_key',
   'too_many_attempts',
@@ -109,6 +116,7 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'closed',
   'source_unavailable',
   'source_failed',
+  'source_refused',
   'snapshot_invalid_override',
   'snapshot_host_refused',
   'snapshot_no_database',
@@ -299,7 +307,6 @@ export const DELETION_DUE_RULE: AlertRule = defineAlertRule({
               to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenant_operations o
          left join platform.tenants t on t.id = o.tenant_id
-         left join platform.tenant_retention r on r.tenant_id = o.tenant_id
         where o.kind = 'delete' and o.state = 'queued' and o.requested_by is null
           and not ${switchedOffSql('o')}
           and not coalesce(o.progress ? 'waitingFor', false)
@@ -334,12 +341,10 @@ export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where t.status = 'closed' and t.closed_at is not null
           and ${servedByStaffSql('t')}
-          and ${DELETE_AT_SQL} <= $1::timestamptz
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
-          and ${autoDeleteOnSql('t.id')}
+          and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
           and (not ${canBeToldSql('t.id')}
                or exists (
                 select 1 from platform.tenant_operations o
@@ -378,7 +383,6 @@ export const DELETION_WITHHELD_RULE: AlertRule = defineAlertRule({
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
         where t.status = 'closed' and t.closed_at is not null
           and ($1::uuid[] is null or t.id = any($1::uuid[]))
           and ${autoDeleteOnSql('t.id')}
@@ -542,6 +546,34 @@ export const DELETION_UNDONE_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** `restore_source_refused`: a run that ended counts this many days. */
+export const RESTORE_REFUSED_DAYS = 7;
+
+export const RESTORE_SOURCE_REFUSED_RULE: AlertRule = defineAlertRule({
+  code: 'restore_source_refused',
+  severity: 'critical',
+  subjectKind: 'tenant',
+  everySeconds: 300,
+  params: { tenantId: 'uuid', runId: 'uuid' },
+  async evaluate(ctx) {
+    const since = new Date(ctx.now.getTime() - RESTORE_REFUSED_DAYS * DAY_MS);
+    const rows = await authDb('admin').query<{ id: string; tenant_id: string }>(
+      `select r.id::text as id, r.tenant_id::text as tenant_id
+         from platform.tenant_restore_runs r
+        where (r.error_code = 'source_refused' or r.report ->> 'sourceRefused' = 'true')
+          and (r.finished_at is null or r.finished_at >= $1::timestamptz)
+          and ($2::uuid[] is null or r.tenant_id = any($2::uuid[]))
+        order by r.id`,
+      [since.toISOString(), restriction(ctx.tenantIds)],
+    );
+    return rows.map((row) => ({
+      key: `restore_source_refused:${row.id}`,
+      subjectId: row.tenant_id,
+      params: { tenantId: row.tenant_id, runId: row.id },
+    }));
+  },
+});
+
 /** The rules of the data lifecycle, in the order the part evaluates them. */
 export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   LIFECYCLE_FAILED_RULE,
@@ -555,4 +587,7 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_ADVERTISING_RULE,
   DELETION_STUCK_RULE,
   DELETION_UNDONE_RULE,
+  RESTORE_SOURCE_REFUSED_RULE,
+  BILLING_CLOSED_CHARGED_RULE,
+  BILLING_END_LEFT_RULE,
 ]);

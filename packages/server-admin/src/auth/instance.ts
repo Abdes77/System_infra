@@ -35,6 +35,7 @@ import {
   unmailedCodeRequest,
   withClientAddress,
 } from '@erp/server/auth/rate-limit';
+import { endOwnSession, SIGN_OUT_UNCOUNTED } from '@erp/server/auth/sign-out';
 import { settlingTwoFactor, widenTwoFactorAfter } from '@erp/server/auth/two-factor';
 import { notingAuthDb, surfacingUnavailable } from '@erp/server/auth/unavailable';
 import { adminHost, deployModeTest } from '@erp/server/domain';
@@ -112,6 +113,7 @@ interface HookLibrary {
       token: string,
     ): Promise<{ session: { id: string; userId: string; expiresAt: Date } } | null>;
     findUserById(userId: string): Promise<object | null>;
+    deleteSession(token: string): Promise<unknown>;
     findVerificationValue(identifier: string): Promise<{ value: string; expiresAt: Date } | null>;
     createVerificationValue(input: {
       identifier: string;
@@ -216,6 +218,7 @@ function build(deps: StaffAuthDeps) {
         '/email-otp/send-verification-otp': { window: 600, max: 5 },
         '/sign-in/email-otp': { window: 600, max: 10 },
         [PASSKEY_SIGN_IN_PATH]: { window: 60, max: 20 },
+        ...SIGN_OUT_UNCOUNTED,
       },
       customStorage: rateLimitStorage('staff', db),
     },
@@ -259,6 +262,9 @@ function build(deps: StaffAuthDeps) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await endOwnSession(ctx, (token) =>
+          (ctx.context as unknown as HookLibrary).internalAdapter.deleteSession(token),
+        );
         // At most five sign-in codes an hour for one address, from any client address.
         if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
         await limitCodeRequests(ctx, db, 'staff');

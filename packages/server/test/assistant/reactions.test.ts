@@ -238,9 +238,11 @@ describe('schedule and inbox', () => {
   });
 
   // For every entry the jobs register nothing reacts to a contact here.
-  it('F-50: a process that loads the jobs alone, which know no `access`, says yes', () => {
+  // The list of all jobs knows every name since a turn saves without asking (TAS1S08); two jobs do not.
+  it('F-50: a process that loads some jobs alone, which know no `access`, says yes', () => {
     const script = `
-      await import('./packages/server/src/jobs/index.ts');
+      await import('./packages/server/src/jobs/record-jobs.ts');
+      await import('./packages/server/src/jobs/totals-sync.ts');
       const { getTenantDb } = await import('./packages/db/src/index.ts');
       const { reactionNames, reactsTo } = await import('./packages/server/src/assistant/reactions.ts');
       const tenant = { id: '${w.tenantId}' };
@@ -341,6 +343,18 @@ describe('webhooks', () => {
       expect(await answers(as, CONTACT), status).toEqual(NOBODY);
     }
     await cleared();
+  });
+});
+
+describe('invoicing', () => {
+  // The job writes the amounts and a version of the draft, with events of their own.
+  it('reacts to an invoice and its lines, whatever the features, and to nothing an invoice names', async () => {
+    const off = { ...ctx, features: [] };
+    for (const key of ['invoice', 'invoice_line']) {
+      expect(await answers(ctx, typeOf(key)), key).toEqual(BOTH);
+      expect(await answers(off, typeOf(key)), key).toEqual(BOTH);
+    }
+    expect(await answers(ctx, typeOf('product'))).toEqual(NOBODY);
   });
 });
 

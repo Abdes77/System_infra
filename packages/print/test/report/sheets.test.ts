@@ -270,6 +270,26 @@ describe('buildReportSheets', () => {
     expect(off).toEqual({ sheets: [], leftOut: 0, calculatedInvalid: 0 });
   });
 
+  it('leaves out a tab whose feature the tenant lacks, silently', () => {
+    const tabs = [
+      { id: 'on', label: { en: 'On' } },
+      { id: 'off', label: { en: 'Off' }, feature: 'records.pdf' },
+    ];
+    const root = page(
+      node(
+        'tabs',
+        { tabs },
+        { slots: { on: [sheetNode('On')], off: [sheetNode('Off'), node('screen.map', {})] } },
+      ),
+    );
+    const result = (features: string[]) => {
+      const { sheets, leftOut } = buildReportSheets(root, walk({ features }), ctx());
+      return { names: sheets.map((s) => s.name), leftOut };
+    };
+    expect(result(['reports.pages'])).toEqual({ names: ['On'], leftOut: 0 });
+    expect(result(['reports.pages', 'records.pdf'])).toEqual({ names: ['On', 'Off'], leftOut: 1 });
+  });
+
   it('gives no sheets for a page without report blocks', () => {
     expect(buildReportSheets(page(), walk(), ctx())).toEqual({
       sheets: [],

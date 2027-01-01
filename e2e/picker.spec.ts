@@ -38,3 +38,43 @@ test('signing out at the shared address ends the session', async ({ page }) => {
   await page.goto(`http://${APP}/`);
   await expect(page).toHaveURL(`http://${APP}/login`);
 });
+
+// SR-6: whoever opens an address of the product next at this browser is nobody.
+for (const at of ['a workspace', 'the shared address'] as const) {
+  test(`signing out at ${at} ends the shared address and every workspace opened from it`, async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(90_000);
+    await signInOnPage(page, APP, 'multi@demo.test');
+    const openFromPicker = async (name: RegExp, host: string, title: string) => {
+      await page.goto(`http://${APP}/`);
+      await page.getByRole('button', { name }).click();
+      await expectToday(page, host, title);
+    };
+    await openFromPicker(/acme/i, ACME, 'Acme');
+    await openFromPicker(/globex/i, GLOBEX, 'Globex');
+    // The same person in another browser.
+    const other = await browser.newContext();
+    const elsewhere = await other.newPage();
+    await signInOnPage(elsewhere, APP, 'multi@demo.test');
+    await expect(elsewhere.getByText('Choose a workspace')).toBeVisible();
+
+    if (at === 'a workspace') {
+      await page.locator('[data-slot="user-menu"]').click();
+      await page.getByRole('menuitem', { name: 'Sign out' }).click();
+      await expect(page).toHaveURL(`http://${GLOBEX}/login`);
+    } else {
+      await page.goto(`http://${APP}/`);
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      await expect(page).toHaveURL(`http://${APP}/login`);
+    }
+    for (const host of [APP, ACME, GLOBEX]) {
+      await page.goto(`http://${host}/`);
+      await expect(page).toHaveURL(`http://${host}/login`);
+    }
+    await elsewhere.goto(`http://${APP}/`);
+    await expect(elsewhere.getByText('Choose a workspace')).toBeVisible();
+    await other.close();
+  });
+}

@@ -38,7 +38,7 @@ export interface TestRow {
   winner: VersionKey | null;
   outcome: Outcome | null;
   outcomeCode: string | null;
-  /** Who wrote it down first. */
+  /** Who wrote it down first; `ai` as soon as the AI wrote it anew or started it. */
   origin: 'ai' | 'staff' | 'kind';
   staffId: string | null;
   startedAt: string | null;
@@ -50,6 +50,8 @@ export interface TestRow {
   rev: number;
   createdAt: string;
   updatedAt: string;
+  /** The code of the limit for which the watched winner goes back; null: nothing asks for it. */
+  returnWanted: string | null;
 }
 
 const COLUMNS: Readonly<
@@ -89,6 +91,7 @@ const COLUMNS: Readonly<
   rev: ['rev', 'int'],
   createdAt: ['created_at', 'timestamptz'],
   updatedAt: ['updated_at', 'timestamptz'],
+  returnWanted: ['return_wanted', 'text'],
 };
 const FIELDS = Object.keys(COLUMNS) as (keyof TestRow)[];
 
@@ -141,6 +144,10 @@ export const isTestId = (id: unknown): id is string => typeof id === 'string' &&
 export const isOpen = (state: TestState): state is OpenTest['state'] =>
   state === 'running' || state === 'waits' || state === 'watching';
 
+/** The versions that are out. */
+export const droppedOf = (versions: readonly TestVersion[]): VersionKey[] =>
+  versions.filter(({ droppedAt }) => droppedAt !== null).map(({ key }) => key);
+
 /** What the draw and the guard read of an open test; null when the test is not open. */
 export function openTestOf(row: TestRow, scope: Scope): OpenTest | null {
   if (!isOpen(row.state) || row.intakeUntil === null) return null;
@@ -158,8 +165,7 @@ export function openTestOf(row: TestRow, scope: Scope): OpenTest | null {
     intakeUntil: row.intakeUntil,
     watchedUntil: row.watchedUntil,
     limitsRev: row.limitsRev,
-    // Comes with the applies (track TAB3).
-    returnWanted: null,
+    returnWanted: row.returnWanted,
     rev: row.rev,
     waived: row.waived,
   };

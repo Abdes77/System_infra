@@ -607,6 +607,12 @@ beforeAll(async () => {
       return null;
     }
     const calls = callsOf(d, entry.args, w.a.ids);
+    const first = definerInputs[d.key]?.first;
+    if (first) {
+      // Both end well in every session, or the call would stop before it reached the body.
+      for (const call of calls) if (call.label === VALID) call.expected = 'success';
+      calls.unshift({ key: d.key, label: 'what comes first', ...first, expected: 'success' });
+    }
     // Nothing else reads the copy: the expiry gets every lock it asks for.
     if (d.key === EXPIRE) for (const call of calls) call.expected = 'success';
     callsBySignature.set(signature, calls);

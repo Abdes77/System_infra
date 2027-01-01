@@ -55,9 +55,10 @@ const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
 const isRefusal = (error: unknown) => UNREADABLE.has(errorCodeOf(error) ?? '');
 
 /**
- * Reads a page of a query that keeps its loaded pages. A refusal stands until a read succeeds: a
- * read that fails otherwise afterwards (the server is away for a moment) does not say that the
- * user may read the record again, so it fails with the refusal, and the pages stay hidden.
+ * Reads a page of the comments or the history. The pages leave the cache with a refusal
+ * (`followRefusals`), and the refusal stands until a read succeeds: a read that fails otherwise
+ * afterwards (the server is away for a moment) does not say that the user may read the record
+ * again, so it fails with the refusal, and the block goes on saying that.
  */
 export async function readAfterRefusal<T>(
   { client, queryKey }: { client: QueryClient; queryKey: QueryKey },
@@ -96,9 +97,9 @@ export const timelineOptions = (
   });
 
 /**
- * The state a block sees from the infinite query's result. The query keeps its pages when a later
- * read is refused: once the record is not the user's to read, its comments are not shown either.
- * After any other failure they stay.
+ * The state a block sees from the infinite query's result. A refusal takes the pages out of the
+ * cache (`followRefusals`): once the record is not the user's to read, its comments are not shown
+ * here either. After any other failure they stay.
  */
 export function timelineState(
   q: {

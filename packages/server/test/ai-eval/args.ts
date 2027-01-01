@@ -45,7 +45,10 @@ export function parseEvalArgs(argv: readonly string[]): EvalOptions {
   if (!(AI_TASKS as readonly string[]).includes(task)) {
     throw new ArgError(`--task must be one of ${AI_TASKS.join(', ')}, got "${task}"`);
   }
-  const efforts = list(values.efforts ?? 'high', '--efforts');
+  const efforts = list(
+    values.efforts ?? (task === 'assistant' ? 'high,medium' : 'high'),
+    '--efforts',
+  );
   for (const effort of efforts) {
     if (!(AI_EFFORTS as readonly string[]).includes(effort)) {
       throw new ArgError(`--efforts entries must be ${AI_EFFORTS.join(', ')}, got "${effort}"`);

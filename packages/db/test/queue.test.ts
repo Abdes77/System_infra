@@ -7,6 +7,7 @@ import { parseEnv } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestTenant } from '../src/contract.ts';
 import { DbEnvError } from '../src/env.ts';
+import { newId } from '../src/id.ts';
 import { commitChange, getTenantDb } from '../src/index.ts';
 import {
   assertDispatchConfigured,
@@ -17,6 +18,7 @@ import {
   JobFailure,
   jobKey,
   openQueue,
+  parseQueueData,
   QUEUE_NAMES,
   QUEUE_SETTINGS,
   type Queue,
@@ -245,6 +247,54 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     await queue.complete('webhooks', second as string);
   });
 
+  // In a small table the claim walks an index by time and gives its rows back in that order by luck;
+  // in a bigger one it gives them back as they are stored, and a new row may take a freed place in front.
+  it('a fetch of several jobs hands them out oldest first, however their rows are stored', async () => {
+    for (let i = 0; i < 300; i++) await queue.send('bulk', data());
+    const done = await queue.fetch('bulk', { batchSize: 300 });
+    for (const j of done) await queue.complete('bulk', j.id);
+    expect(done).toHaveLength(300);
+
+    const sent: string[] = [];
+    for (let i = 0; i < 6; i++) sent.push((await queue.send('bulk', data())) as string);
+    // Written again one by one, the first one first: the row stored last is that of the oldest job.
+    await withConn('dispatch', 'tenant', async (c) => {
+      for (const [i, id] of sent.entries()) {
+        await c.query(
+          `update ${scratch.schema}.job set created_on = now() - make_interval(mins => $2::int)
+            where id = $1::uuid`,
+          [id, i + 1],
+        );
+      }
+    });
+    const jobs = await queue.fetch('bulk', { batchSize: 10 });
+    for (const j of jobs) await queue.complete('bulk', j.id);
+    expect(jobs.map((j) => sent.indexOf(j.id))).toEqual([5, 4, 3, 2, 1, 0]);
+  });
+
+  // Two sends can fall into one millisecond, and a `Date` tells no finer: then the events say the order.
+  it('jobs of one millisecond come in the order of their events', async () => {
+    const sent: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      sent.push((await queue.send('bulk', data({ ref: newId() }))) as string);
+    }
+    await withConn('dispatch', 'tenant', async (c) => {
+      // Written again, the last one first, so that the rows are stored the other way round.
+      for (const [i, id] of [...sent.entries()].reverse()) {
+        await c.query(
+          `update ${scratch.schema}.job
+              set created_on = date_trunc('second', now()) + make_interval(secs => $2::int / 1000000.0)
+            where id = $1::uuid`,
+          [id, i],
+        );
+      }
+    });
+    const jobs = await queue.fetch('bulk', { batchSize: 10 });
+    for (const j of jobs) await queue.complete('bulk', j.id);
+    expect(new Set(jobs.map((j) => j.createdOn.getTime())).size).toBe(1);
+    expect(jobs.map((j) => sent.indexOf(j.id))).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
   // `webhooks` too (T09E): a workspace that floods it holds one place, the next goes to another.
   it('a tenant with many waiting jobs takes no more than its per-tenant share of one fetch batch', async () => {
     for (const name of ['automation', 'interactive', 'webhooks'] as const) {
@@ -300,6 +350,40 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     const id = await queue.send('interactive', settle);
     const [job] = await queue.fetch('interactive');
     expect([job?.id, job?.data]).toEqual([id, settle]);
+    await queue.complete('interactive', id as string);
+  });
+
+  it('`without` is taken as 1 to 100 names of other jobs beside a ref, and changes no key', async () => {
+    const d = data();
+    const without = ['invoicing.recalc', 'on.record.*'];
+    const refused: Record<string, unknown>[] = [
+      { ...d, without: [] },
+      { ...d, without: 'invoicing.recalc' },
+      { ...d, without: undefined },
+      { ...d, without: null },
+      { ...d, without: ['bad:job#name'] },
+      { ...d, without: [7] },
+      { ...d, without: ['@settle'] },
+      { ...d, without: ['ok', d.job] },
+      { ...d, without: Array.from({ length: 101 }, (_, i) => `job.${i}`) },
+      { ...d, ref: null, without },
+      { ...d, job: '@settle', refs: [randomUUID()], without },
+      { ...d, job: '@settle', ref: null, refs: [randomUUID()], without },
+    ];
+    for (const r of refused) {
+      expect(() => parseQueueData(r), JSON.stringify(r).slice(0, 200)).toThrow(QueueDataError);
+    }
+    expect(parseQueueData({ ...d, without })).toEqual({ ...d, without });
+    expect(jobKey({ ...d, without })).toBe(jobKey(d));
+    // Data without it is byte for byte what it was.
+    expect(JSON.stringify(parseQueueData(d))).toBe(
+      JSON.stringify({ v: 1, job: d.job, tenantId: d.tenantId, ref: d.ref, n: d.n }),
+    );
+    const id = await queue.send('interactive', { ...d, without });
+    // The same job, whoever is left out: one waits per key.
+    expect(await queue.send('interactive', d)).toBeNull();
+    const [job] = await queue.fetch('interactive');
+    expect([job?.id, job?.data]).toEqual([id, { ...d, without }]);
     await queue.complete('interactive', id as string);
   });
 

@@ -56,10 +56,35 @@ export const billingStatusSchema = z.object({
    */
   subscribed: z.boolean().optional(),
   /**
-   * The current subscription, a trial with a card too, is cancelled and ends at this time (ISO date);
-   * nothing is charged after it. Absent while it goes on and without one.
+   * The last day (ISO date) of a workspace that is cancelled and still open: the last paid one while a
+   * subscription, a trial with a card too, runs until then, and nothing is charged after it; once it ended,
+   * the day it is open until. Absent while it goes on, without a subscription, once access ended, and while
+   * an ended workspace is open without a day.
    */
   endsAt: z.string().optional(),
+  /**
+   * The last paid day (ISO date) a cancellation made now would have; `billing.cancel` takes it back. Given
+   * to the billing user while a subscription runs on and that day is known.
+   */
+  cancelEndsAt: z.string().optional(),
+  /** The last paid day of a workspace whose access ended because it was cancelled, not for a debt. */
+  endedAt: z.string().optional(),
+  /** The day access ends or ended, where it is later than the last paid day (14 days more, say). */
+  openUntil: z.string().optional(),
+  /**
+   * The day the data is kept until, after that it can be deleted; while the workspace is not cancelled, given
+   * only to the billing user, as if it were cancelled now. Absent while no such day is known.
+   */
+  keptUntil: z.string().optional(),
+  /** The days the data is kept after access ended; given with `keptUntil`. */
+  keepDays: z.number().int().optional(),
+  /** `true`: the subscription ended and no last day is known; the workspace stays open. Else absent. */
+  endedDayUnknown: z.boolean().optional(),
+  /**
+   * Something is owed and the subscription is over: paying opens the workspace for this many days, after
+   * that a new plan has to be bought. Else absent.
+   */
+  payOpensDays: z.number().int().optional(),
   /** Who to ask to pay; given to everyone but the billing user, and only when it is known. */
   payer: z.object({ name: z.string(), email: z.string() }).nullable().optional(),
 });
@@ -116,6 +141,24 @@ export const BILLING_CHANGE_REFUSALS = [
   'metered_interval',
 ] as const;
 export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
+
+/**
+ * The codes of a refused `billing.cancel` or `billing.resume` (`VALIDATION`, `data.issues[0].code`). A
+ * client shows a general text for a code it does not know; codes are only ever added.
+ */
+export const BILLING_CANCEL_REFUSALS = [
+  /** There is no subscription that runs. */
+  'no_subscription',
+  /**
+   * The last day is another one than the customer read, or the subscription changed meanwhile: read
+   * `billing.status` again. Never say that nothing was changed: when it was renewed or changed right beside
+   * the cancellation, that was made all the same.
+   */
+  'changed_meanwhile',
+  /** Of `billing.resume`: the subscription is over, a new plan has to be bought. */
+  'already_ended',
+] as const;
+export type BillingCancelRefusal = (typeof BILLING_CANCEL_REFUSALS)[number];
 
 /** An amount in the minor units of `@erp/money` with its currency (lower case, as Stripe writes it). */
 export const moneySchema = z.object({ amount: z.number().int(), currency: z.string() });
@@ -210,6 +253,21 @@ export const billing = {
   checkout: procedure({ ...exempt, effect: 'spend' })
     .input(z.strictObject({ planKey: planKeySchema, seats: seatCountSchema }))
     .output(z.object({ url: z.string() })),
+  /**
+   * Ends the subscription for its last paid day; until then everything works, and `billing.resume` takes it
+   * back. `endsAt` is the day the customer read (`cancelEndsAt` of `billing.status`): with another one by now
+   * it is refused. What is cancelled already is answered as done. A debt stays owed. The answer: the last
+   * paid day, and the day the data is kept until (null: not known). Refusals: `VALIDATION` with a code of
+   * `BILLING_CANCEL_REFUSALS`. Only for the billing user, signed in by himself.
+   */
+  cancel: procedure({ ...exempt, effect: 'change' })
+    .input(z.strictObject({ endsAt: z.iso.datetime() }))
+    .output(z.object({ endsAt: z.string(), keptUntil: z.string().nullable() })),
+  /**
+   * Takes a cancellation back before its last day: the subscription goes on and is charged as before. One
+   * that is not cancelled is answered as done. Refusals and caller as `billing.cancel`.
+   */
+  resume: procedure({ ...exempt, effect: 'spend' }).output(z.object({})),
   /**
    * The current plan and the plans the workspace may choose, with their prices: the public ones, and first
    * its own when that is not public. A retired one is listed only while the subscription runs on it (its

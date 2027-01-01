@@ -36,7 +36,6 @@
 //
 // The process ends when its input ends, so none outlives a harness that was killed; `even`, which
 // uses no database, first counts to its end.
-import { writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -85,7 +84,9 @@ import {
   testInput,
   version,
 } from '../../packages/server-admin/test/experiments/stories/input.ts';
-import { refuseOtherDatabases } from './experiments.mjs';
+import { refuseOtherDatabases, writeLine } from './experiments/child-tools.mjs';
+
+export { writeLine } from './experiments/child-tools.mjs';
 
 type Shares = Stage['shares'];
 
@@ -96,8 +97,8 @@ const ACTOR: Actor = { userId: null, staffId: newId(), requestId: 'kpi-experimen
 const STOPPED = { outcome: 'stopped', code: 'measured' } as const;
 
 /**
- * What makes and moves tests, with the stand-in kinds and their gates open. Loaded by the first call
- * that needs it: it takes over a second, and the processes that are killed only note units.
+ * What makes and moves tests, with the stand-in kinds, which pass the real gates. Loaded by the first
+ * call that needs it: it takes over a second, and the processes that are killed only note units.
  */
 async function loadStores() {
   const [server, staff, planted, kinds] = await Promise.all([
@@ -160,8 +161,10 @@ export function splitFails(seen: readonly number[], parts: readonly number[]): b
 // ---------------------------------------------------------------------------------------------
 // The two homes, by the functions of the product.
 
-const versionsFor = (shares: Shares) => Object.keys(shares).map(version);
-const inputFor = (kind: string, shares: Shares): TestInput =>
+/** Version `a` is what the stand-in kinds have in use for every subject: the start gate asks for it. */
+const versionsFor = (shares: Shares) =>
+  Object.keys(shares).map((key) => version(key === 'a' ? 'first' : key));
+export const inputFor = (kind: string, shares: Shares): TestInput =>
   testInput(kind, { versions: versionsFor(shares), shares });
 
 const asStaff = <T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> =>
@@ -791,17 +794,15 @@ const measure: NonNullable<TestKind['measure']> = async (_read, { key }, units) 
   return found;
 };
 
-/** Defines the two stand-in kinds whose results the engine measures, with these answers, and opens their gates. */
+/** Defines the two stand-in kinds whose results the engine measures, with these answers. */
 async function defineMeasured(answers: NonNullable<TestKind['measure']>) {
-  const [{ defineTestKind }, { measuredKinds }, { passGatesForTests }] = await Promise.all([
+  const [{ defineTestKind }, { measuredKinds }] = await Promise.all([
     import('../../packages/server/src/experiments/index.ts'),
     import('../../packages/server/test/experiments/measured-kinds.ts'),
-    import('../../packages/server/src/experiments/gates.ts'),
   ]);
   const { platform, tenant } = measuredKinds();
   for (const kind of [platform, tenant]) {
     defineTestKind({ ...kind, measure: answers });
-    passGatesForTests(kind.key);
   }
   return { platform: platform.key, tenant: tenant.key };
 }
@@ -931,16 +932,17 @@ async function verdict({ now }: { now: string }) {
 
 /** What of the product and its test helpers only these two measurements need. */
 async function loadPages() {
-  const [rows, columns, support, app, context, records, blocks] = await Promise.all([
+  const [rows, columns, brake, support, app, context, records, blocks] = await Promise.all([
     import('../../packages/server/test/experiments/platform-tests.ts'),
     import('../../packages/server/src/experiments/row.ts'),
+    import('../../packages/server/test/experiments/planted-brake.ts'),
     import('../../packages/server/test/procedures/support.ts'),
     import('../../packages/server/src/testing.ts'),
     import('../../packages/server/src/context.ts'),
     import('../../packages/records/src/testing.ts'),
     import('../../packages/blocks/src/index.ts'),
   ]);
-  return { ...rows, ...columns, ...support, ...app, ...context, ...records, ...blocks };
+  return { ...rows, ...columns, ...brake, ...support, ...app, ...context, ...records, ...blocks };
 }
 
 const JSON_COLUMNS = ['versions', 'stages', 'goals'];
@@ -1048,13 +1050,14 @@ const nothingSeen = (): Seen => ({
 export async function openNow(tenantId: string) {
   const ofPlatform = await openTests({ fresh: true });
   const ofTenant = await openTenantTests(getTenantDb(tenantId), { fresh: true });
-  openSeamForTests()();
+  openSeamForTests({})();
   return { platformTests: ofPlatform.length, tenantTests: ofTenant.length };
 }
 
 /**
  * KTB 3. The same two loads in blocks without any open test (A) and in blocks with `platformTests`
- * open tests of the platform, `tenantTests` of this tenant and the feature on (B): A B B A, and
+ * open tests of the platform, `tenantTests` of this tenant and the feature on (B), with limits, modes and
+ * refusals of their kinds beside them (`setBrake`): A B B A, and
  * again. One call after the other, list and home page in turn. Each block has an app of its own,
  * because an app remembers the features of a tenant for 30 seconds; its first calls are not timed.
  *
@@ -1125,13 +1128,22 @@ async function pages(o: {
   }
 
   // ---- the two states
-  const platformRows = await runningTests(o.platformTests);
-  const tenantRows = await runningTests(o.tenantTests, { kind: 'standin.tenant' });
+  const checked = { limitsRev: 1 };
+  const platformRows = await runningTests(o.platformTests, checked);
+  const tenantRows = await runningTests(o.tenantTests, { ...checked, kind: 'standin.tenant' });
   const ids = platformRows.map((row) => row.id);
+  const brake = {
+    kinds: ['standin.platform', 'standin.tenant'],
+    tests: [
+      ...platformRows.map(({ id }) => ({ id, kind: 'standin.platform', tenant: null })),
+      ...tenantRows.map(({ id }) => ({ id, kind: 'standin.tenant', tenant: tenantId })),
+    ],
+  };
   const setState = (open: boolean) =>
     withConn('migrator', 'platform', async (c) => {
       await c.query('delete from platform.experiment_index where tenant_id = $1::uuid', [tenantId]);
       await c.query('delete from platform.experiments where id = any($1::uuid[])', [ids]);
+      await p.setBrake(c, brake, open);
       if (open) {
         await insertPlatformTests(c, platformRows);
         await insertIndexRows(
@@ -1582,7 +1594,8 @@ interface TimedTick {
  * The staff worker's fleet tick with the part `experiments` alone, `count` times one after the other. The
  * first is at `start` and 30 seconds, each next one 30 seconds later. The steps are those of the product;
  * only a clock stands around each. `passes`: the passes of verdicts that began and came to their end; `looks`:
- * where the cursor of the verdicts stood after each tick.
+ * where the cursor of the verdicts stood after each tick; `watched`: the test the watch looked at last in each
+ * tick, by its cursor (null: at all of them), and how many looks went well.
  */
 async function ticks({ start, count }: { start: string; count: number }) {
   // As apps/admin/server/worker.ts does.
@@ -1595,6 +1608,7 @@ async function ticks({ start, count }: { start: string; count: number }) {
     costless(),
   ]);
   let steps: TimedTick['steps'] = {};
+  let watchEnded = false;
   const parts = [
     part.experimentsPart({
       steps: part.PLATFORM_TICK_STEPS.map((step) => ({
@@ -1602,6 +1616,7 @@ async function ticks({ start, count }: { start: string; count: number }) {
         run: async (ctx) => {
           const { ms, value } = await timed(() => step.run(ctx));
           steps[step.name] = { ms, units: value.units };
+          if (step.name === 'watch') watchEnded = value.stopped === undefined;
           return value;
         },
       })),
@@ -1610,6 +1625,7 @@ async function ticks({ start, count }: { start: string; count: number }) {
   const all: TimedTick[] = [];
   const passes = new Set<unknown>();
   const looks: unknown[] = [];
+  const watched: { after: unknown; units: number }[] = [];
   for (let i = 1; i <= count; i += 1) {
     const now = new Date(Date.parse(start) + i * fleet.FLEET_WORKER_EVERY_MS);
     steps = {};
@@ -1624,12 +1640,17 @@ async function ticks({ start, count }: { start: string; count: number }) {
     const pass = await cursors.readCursor('fleet.experiments.verdicts');
     if (pass?.done === true) passes.add(pass.start);
     looks.push(pass && { start: pass.start, after: pass.after, done: pass.done });
+    const round = await cursors.readCursor('fleet.experiments.watch');
+    watched.push({
+      after: watchEnded ? null : (round?.after ?? null),
+      units: steps.watch?.units ?? 0,
+    });
     const did = Object.entries(steps).map(
       ([name, step]) => `${name} ${step.ms.toFixed(0)} ms ${step.units}`,
     );
     console.log(`tick ${i}: ${ms.toFixed(0)} ms (${did.join(', ')})`);
   }
-  return { ticks: all, passes: passes.size, looks };
+  return { ticks: all, passes: passes.size, looks, watched };
 }
 
 /**
@@ -1697,25 +1718,6 @@ async function work() {
 }
 
 // ---------------------------------------------------------------------------------------------
-
-/**
- * Writes a whole line before it returns. The output does not block (tsx makes it so), and a plan is up to
- * 100 KB: when the harness is slow to read, a write takes a part of the line, or none (`EAGAIN`).
- */
-export function writeLine(
-  line: string,
-  write: (rest: Uint8Array) => number = (rest) => writeSync(1, rest),
-): void {
-  let rest: Uint8Array = Buffer.from(`${line}\n`);
-  while (rest.length > 0) {
-    try {
-      rest = rest.subarray(write(rest));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
-    }
-  }
-}
 
 /** Written at once: a line said before a kill is never lost in a buffer of this process. */
 const say = (line: string) => writeLine(line);

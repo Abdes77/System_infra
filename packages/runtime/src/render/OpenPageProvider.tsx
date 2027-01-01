@@ -23,16 +23,18 @@ import { awaitsPeriods, loadPeriods, periodsFor } from './periods.ts';
  * The variables of a page as they start: `initial`, else null; then the initial period of each
  * period of its report parameters, for the day it is in `timeZone` at `now` (ISO). The page and its
  * prefetch both start here, so a report asks its first figures under one key. A page that
- * `awaitsPeriods` needs `loadPeriods()` first, and throws without it.
+ * `awaitsPeriods` needs `loadPeriods()` first, and throws without it. A tab whose feature is not in
+ * `features` sets nothing; absent, every tab counts.
  */
 export function initialVars(
   page: Pick<ResolvedPage, 'vars' | 'root'>,
-  { now, timeZone }: { now: string; timeZone: string },
+  { now, timeZone, features }: { now: string; timeZone: string; features?: readonly string[] },
 ): Record<string, ScopeValue> {
   const out: Record<string, ScopeValue> = {};
   for (const v of page.vars) out[v.name] = v.initial ?? null;
   const periods = periodsFor(page.root);
-  return periods?.withInitialPeriods(page.root, out, periods.dayIn(now, timeZone)) ?? out;
+  if (!periods) return out;
+  return periods.withInitialPeriods(page.root, out, periods.dayIn(now, timeZone), [], features);
 }
 
 /** The catalog key (under `workflows:startErrors`) of what `workflows.start` refused with. */
@@ -101,6 +103,7 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
     initialVars(page, {
       now: new Date().toISOString(),
       timeZone: browserTimeZone() ?? 'UTC',
+      features,
     }),
   );
 

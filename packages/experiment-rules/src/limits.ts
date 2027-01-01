@@ -2,7 +2,7 @@
 // let through on purpose: with `'skip'` (the version in use) a staff limit without a value does not stop it.
 import type { Facts, FactValue, LimitAnswer, LimitSpec, StaffLimits } from './contract.ts';
 
-type StaffSpec = LimitSpec & { value: Extract<LimitSpec['value'], { staff: true }> };
+export type StaffSpec = LimitSpec & { value: Extract<LimitSpec['value'], { staff: true }> };
 type Refusal = Extract<LimitAnswer, { ok: false }>;
 
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -16,17 +16,17 @@ const isCurrency = (value: unknown): value is string => isText(value) && value !
 const own = <T>(values: Readonly<Record<string, T>>, name: string): T | undefined =>
   Object.hasOwn(values, name) ? values[name] : undefined;
 
-const isOfType = (type: StaffSpec['value']['type'], value: unknown): boolean => {
+export const isOfType = (type: StaffSpec['value']['type'], value: unknown): boolean => {
   if (type === 'number') return Number.isSafeInteger(value);
   if (type === 'switch') return typeof value === 'boolean';
   return type === 'list' && isTexts(value);
 };
 
 /**
- * The key and the value of a staff limit; `checkFacts` and `missingCodes` both ask here. No `value`: the staff set
- * none, or (`wrong`) one of another type. A limit per currency without a currency has no value.
+ * The key and the value of a staff limit; `checkFacts`, `missingCodes` and `valueFaults` ask here. No `value`: the
+ * staff set none, or (`wrong`) one of another type. A limit per currency without a currency has no value.
  */
-function staffLimit(
+export function staffLimit(
   spec: StaffSpec,
   values: Readonly<Record<string, FactValue>>,
   currency: unknown,
@@ -60,6 +60,13 @@ function canTake(op: LimitSpec['op'], fact: unknown): fact is FactValue {
   }
 }
 
+/**
+ * Whether the fact is of the type of a staff limit. A limit with a list is about one text or several; under `is`,
+ * which compares the whole, one text is no list.
+ */
+const isAbout = (type: StaffSpec['value']['type'], op: LimitSpec['op'], fact: FactValue): boolean =>
+  isOfType(type, fact) || (type === 'list' && op !== 'is' && isText(fact));
+
 /** What must hold. A limit value that does not fit the `op` holds for nothing. */
 function holds(op: LimitSpec['op'], fact: FactValue, value: FactValue): boolean {
   if (op === 'is') return fact === value;
@@ -91,6 +98,7 @@ function refusalBy(
   if ('fixed' in spec.value) {
     return holds(spec.op, fact, spec.value.fixed) ? null : refuse(spec.kind);
   }
+  if (!isAbout(spec.value.type, spec.op, fact)) return refuse('fact_missing');
   const currency = own(facts, 'currency');
   if (spec.value.per === 'currency' && !isCurrency(currency)) return refuse('fact_missing');
   const { key, value, wrong } = staffLimit(spec as StaffSpec, values, currency);

@@ -1,0 +1,26 @@
+{
+  "id": "assistant.q-grove-2-verloren",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["Grove 2 upgrade ist leider verloren, bitte ändern"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.grove-2-upgrade}}",
+        "values": {
+          "{{field.deal.stage}}": "lost"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

@@ -32,9 +32,13 @@ import {
   sweepImports,
 } from '../../src/jobs/records-import-sweep.ts';
 import { BULK_BATCH_ROWS, SLICE_MS } from '../../src/limits/bulk.ts';
+import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { writeCommandRow } from '../../src/procedures/csv-import.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
+import { measureTenantUsage } from '../../src/usage-sweep.ts';
+import { setLimits } from '../email/tenant-support.ts';
+import { endTrial, removeOffers, startTrialWithout } from '../inbox/billing-support.ts';
 import { casesEnded, it } from '../isolation/cases.ts';
 import {
   AMOUNT,
@@ -62,7 +66,18 @@ afterAll(async () => {
 const hooks = vi.hoisted(() => ({
   writes: 0,
   afterWrite: null as null | ((writes: number) => void | Promise<void>),
+  /** What the count of the workspace's records fails with. */
+  countFails: null as null | Error,
 }));
+
+vi.mock('../../src/usage-sweep.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/usage-sweep.ts')>();
+  const countRecords: typeof real.countRecords = async (...args) => {
+    if (hooks.countFails) throw hooks.countFails;
+    return real.countRecords(...args);
+  };
+  return { ...real, countRecords };
+});
 
 vi.mock('../../src/notifications/recipient.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/notifications/recipient.ts')>();
@@ -107,6 +122,20 @@ const readonlyRole = {
   },
 } as ConfigObject;
 
+/** A role of the tenant that reads and updates deals and never creates one. */
+const UPDATE_ROLE = '0190f300-0000-7000-8000-00000000c605';
+const updateRole = {
+  id: UPDATE_ROLE,
+  kind: 'role',
+  key: 'x_import_update',
+  rev: 1,
+  body: {
+    name: { en: 'Import updates' },
+    grants: {},
+    rules: { [DEAL]: { read: { allow: true }, update: { allow: true } } },
+  },
+} as ConfigObject;
+
 /** A money field, a text field whose key is that of the money's second column, and who sees the text. */
 const [FEE, FEE_CURRENCY, FEELESS_ROLE] = [
   '0190f300-0000-7000-8000-00000000c602',
@@ -142,6 +171,7 @@ let app: ReturnType<typeof testApp>;
 beforeAll(async () => {
   ws = await crmWorkspace('standard', [
     readonlyRole,
+    updateRole,
     feelessRole,
     feeField(FEE, 'x_fee', 'money'),
     feeField(FEE_CURRENCY, 'x_fee_currency', 'text'),
@@ -533,6 +563,241 @@ describe("records.import: the importer's present rights", () => {
     expect(await stateOf(during)).toMatchObject({ status: 'cancelled', next_row: 0, chunks: 0 });
     expect(await dealCount('Midcancel')).toBe(4);
   });
+});
+
+describe('records.import: the quota records.count', () => {
+  /** The live records of the workspace, of every type, as `limits.measure` counts them. */
+  const live = async () => (await measureTenantUsage(ws.tenantId)).records;
+  let before: QuotaUsageCache | undefined;
+  /** Room for `room` records more, in `enforce` unless told; the starts see the same measured use. */
+  async function roomFor(room: number, enforce: 0 | 1 = 1): Promise<number> {
+    const limit = (await live()) + room;
+    await setLimits(ws.tenantId, { 'records.count': limit, 'limits.enforce': enforce });
+    freshApp();
+    before = setQuotaUsage(quotaUsageCache());
+    return limit;
+  }
+  afterEach(async () => {
+    await setLimits(ws.tenantId, { 'records.count': null, 'limits.enforce': null });
+    freshApp();
+    if (before) setQuotaUsage(before);
+    before = undefined;
+  });
+  /** Its requests read the limits as they are now: the state of a workspace is cached 30 s per app. */
+  const freshApp = () => {
+    app = testApp({ usage: async () => {} });
+  };
+  const reasonAt = (row: number) => ({ row, field: null, message: 'quota_exceeded' });
+
+  it('imports started together end at the limit: what fits is taken, the rest is left with the reason', async () => {
+    const limit = await roomFor(10);
+    const admin = ws.members.admin;
+    // Each fits alone, and nothing is written yet, so each may start.
+    const ids: string[] = [];
+    for (const tag of ['Quota A', 'Quota B', 'Quota C'])
+      ids.push(await start(admin, deals(7, tag)));
+    expect(await runAll()).toEqual(['done', 'done', 'done']);
+    expect(await live()).toBe(limit);
+    const states = await Promise.all(ids.map((id) => stateOf(id)));
+    expect(states.filter((s) => s?.status === 'done')).toMatchObject([{ next_row: 7, created: 7 }]);
+    const failed = states.filter((s) => s?.status === 'failed');
+    expect(failed.map((s) => s?.created).sort()).toEqual([0, 3]);
+    for (const s of failed) {
+      expect(s).toMatchObject({
+        // Everything before its place was taken, nothing after it.
+        next_row: s?.created,
+        updated: 0,
+        failed: 0,
+        errors: [reasonAt(Number(s?.created) + 2)],
+        chunks: 0,
+      });
+    }
+    // The importer reads the same.
+    const partly = ids[states.findIndex((s) => s?.created === 3)];
+    const told = await call(admin, 'records.importStatus', { importId: partly });
+    expect(told.data).toMatchObject({ status: 'failed', rows: 7, done: 3, created: 3, failed: 0 });
+  }, 30_000);
+
+  it('asks again at every slice: room that others took meanwhile ends it in the middle', async () => {
+    smallSlices();
+    await roomFor(10);
+    const id = await start(ws.members.admin, deals(10, 'Quota S'));
+    expect(await runImport(contextOf({ importId: id }), opts)).toEqual({
+      again: { afterSeconds: 0 },
+    });
+    expect(await dealCount('Quota S')).toBe(4);
+    for (let i = 0; i < 4; i += 1) {
+      const values = {
+        [NAME]: `Quota other ${i}`,
+        [STAGE]: 'lead',
+        [AMOUNT]: { amount: 100, currency: 'EUR' },
+      };
+      const made = await call(ws.members.sales, 'records.create', { typeId: DEAL, values });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+    }
+    expect((await runAll()).at(-1)).toBe('done');
+    expect(await dealCount('Quota S')).toBe(6);
+    expect(await stateOf(id)).toMatchObject({
+      status: 'failed',
+      next_row: 6,
+      created: 6,
+      errors: [reasonAt(8)],
+      chunks: 0,
+    });
+  }, 30_000);
+
+  it('a full workspace: rows that change a record go on, a faulty row takes no room, the first new one ends it', async () => {
+    const admin = ws.members.admin;
+    const seed = await start(admin, deals(2, 'Quota U'));
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(seed)).toMatchObject({ status: 'done' });
+    const ids = (await dealsNamed('Quota U')).map((d) => d.id);
+    await roomFor(2);
+    const file = [
+      'id,name,stage',
+      `${ids[0]},Quota U first,lead`,
+      ',Quota N 0,no-such-stage',
+      ',Quota N 1,lead',
+      ',Quota N 2,lead',
+      `${ids[1]},Quota U second,lead`,
+      ',Quota N 3,lead',
+      `${ids[1]},Quota U third,lead`,
+    ].join('\r\n');
+    // Its start sees the use of before: two rows more than there is room for would be refused there.
+    await setLimits(ws.tenantId, { 'limits.enforce': 0 });
+    freshApp();
+    const id = await start(admin, `${file}\r\n`, 'upsert');
+    await setLimits(ws.tenantId, { 'limits.enforce': 1 });
+    freshApp();
+    expect(await runAll()).toEqual(['done']);
+    const state = await stateOf(id);
+    expect(state).toMatchObject({
+      status: 'failed',
+      next_row: 5,
+      created: 2,
+      updated: 2,
+      failed: 1,
+    });
+    expect(state?.errors[0]).toEqual(reasonAt(7));
+    expect(state?.errors[1]).toMatchObject({ row: 3 });
+    expect((await dealsNamed('Quota U')).map((d) => d.data[NAME]).sort()).toEqual([
+      'Quota U first',
+      'Quota U second',
+    ]);
+    expect(await dealCount('Quota N')).toBe(2);
+  }, 30_000);
+
+  it('a row with the version of a record that is gone is refused by itself, also in a full workspace', async () => {
+    const admin = ws.members.admin;
+    await start(admin, deals(1, 'Quota V'));
+    await runAll();
+    const [held] = await dealsNamed('Quota V');
+    await roomFor(2);
+    const rows = [`${newId()},Quota gone,lead`, `${held?.id},Quota V changed,lead`];
+    const id = await start(admin, `id,name,stage\r\n${rows.join('\r\n')}\r\n`, 'upsert');
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      await c.query(
+        `update tenant.import_chunks
+            set lines = (select jsonb_agg(l || '{"version": 1}'::jsonb order by n)
+                           from jsonb_array_elements(lines) with ordinality as e(l, n))
+          where tenant_id = $1::uuid and import_id = $2::uuid`,
+        [ws.tenantId, id],
+      );
+      await c.query('commit');
+    });
+    await setLimits(ws.tenantId, { 'records.count': await live() });
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(id)).toMatchObject({
+      status: 'done',
+      updated: 1,
+      failed: 1,
+      errors: [{ row: 2, message: 'not_found' }],
+    });
+  }, 30_000);
+
+  it('a run that was cut off: a refused row before rows that are written keeps its own reason', async () => {
+    await roomFor(4);
+    const csv = 'name,stage\r\nQuota K 0,lead\r\n,lead\r\nQuota K 1,lead\r\nQuota K 2,lead\r\n';
+    const id = await start(ws.members.admin, csv);
+    hooks.afterWrite = (writes) => {
+      if (writes === 3) throw new Error('cut off');
+    };
+    await expect(runImport(contextOf({ importId: id }), opts)).rejects.toThrow('cut off');
+    hooks.afterWrite = null;
+    await setLimits(ws.tenantId, { 'records.count': await live() });
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(id)).toMatchObject({ status: 'done', next_row: 4, created: 3, failed: 1 });
+    expect((await stateOf(id))?.errors[0]?.message).not.toBe('quota_exceeded');
+  }, 30_000);
+
+  it('an importer who may not create is told so, not that the workspace is full', async () => {
+    await roomFor(1);
+    const sales = ws.members.sales;
+    const id = await start(sales, `id,name,stage\r\n${newId()},Quota none,lead\r\n`, 'upsert');
+    await roleOf(sales, UPDATE_ROLE);
+    try {
+      await setLimits(ws.tenantId, { 'records.count': await live() });
+      expect(await runAll()).toEqual(['done']);
+    } finally {
+      await roleOf(sales, ROLE_IDS.sales);
+    }
+    expect(await stateOf(id)).toMatchObject({
+      status: 'done',
+      created: 0,
+      failed: 1,
+      errors: [{ row: 2, message: 'forbidden' }],
+    });
+  }, 30_000);
+
+  it('a trial has the limit of its offer', async () => {
+    await roomFor(100);
+    const id = await start(ws.members.admin, deals(5, 'Quota T'));
+    await startTrialWithout(ws.tenantId, [], { 'records.count': (await live()) + 2 });
+    try {
+      expect(await runAll()).toEqual(['done']);
+    } finally {
+      await endTrial(ws.tenantId);
+      await removeOffers();
+    }
+    expect(await stateOf(id)).toMatchObject({
+      status: 'failed',
+      created: 2,
+      errors: [reasonAt(4)],
+    });
+  }, 30_000);
+
+  it('the time before the first row is not the slice’s, and a count that takes too long gives way to the use measured last', async () => {
+    await roomFor(6);
+    const id = await start(ws.members.admin, deals(6, 'Quota C2'));
+    let at = 0;
+    opts.clock = () => at;
+    opts.sliceMs = 4;
+    opts.stageOf = async () => {
+      at += 1000;
+      return 'ok';
+    };
+    hooks.countFails = Object.assign(new Error('canceling statement'), { code: '57014' });
+    try {
+      expect(await runAll()).toEqual(['done']);
+    } finally {
+      hooks.countFails = null;
+    }
+    expect(await stateOf(id)).toMatchObject({ status: 'done', created: 6 });
+  }, 30_000);
+
+  it('limits that only observe, and a workspace without the limit, take every row', async () => {
+    await roomFor(1, 0);
+    const observed = await start(ws.members.admin, deals(3, 'Quota O'));
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(observed)).toMatchObject({ status: 'done', created: 3 });
+    await setLimits(ws.tenantId, { 'records.count': null, 'limits.enforce': 1 });
+    freshApp();
+    const free = await start(ws.members.admin, deals(3, 'Quota F'));
+    expect(await runAll()).toEqual(['done']);
+    expect(await stateOf(free)).toMatchObject({ status: 'done', created: 3 });
+  }, 30_000);
 });
 
 describe('records.import: every row once', () => {

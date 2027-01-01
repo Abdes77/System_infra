@@ -6,7 +6,7 @@
 // `Intl` clock below.
 import type { BlockNode } from '@erp/config';
 import type { Scope } from '@erp/records/expr';
-import { throughNodes } from '../nodes.ts';
+import { offeredNodes, throughNodes } from '../nodes.ts';
 import type { ReportPeriod } from './settings/common.ts';
 
 export const DAY_MS = 86_400_000;
@@ -168,12 +168,16 @@ const isEmpty = (vars: Vars, name: string): boolean =>
  * `sent` are the names of the variables a request gave (an export): an item one of whose two
  * variables was sent, also as empty, keeps both as they are, so "All time" and a single date stay
  * what the person chose. Absent, no variable counts as sent (the start of a page).
+ *
+ * A tab whose feature is not in `features` is passed over: nobody sees its bar. Absent, every tab
+ * counts.
  */
 export function withInitialPeriods(
   root: BlockNode,
   vars: Vars,
   today: string,
   sent: readonly string[] = [],
+  features?: readonly string[],
 ): Vars {
   const out: Vars = { ...vars };
   const visit = (node: BlockNode): void => {
@@ -193,7 +197,7 @@ export function withInitialPeriods(
         out[toVar] = period.to;
       }
     }
-    for (const child of throughNodes(node)) visit(child);
+    for (const child of features ? offeredNodes(node, features) : throughNodes(node)) visit(child);
   };
   visit(root);
   return out;

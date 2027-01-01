@@ -141,6 +141,7 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  markNameLater,
   markPersonal,
   type OwnParams,
   ownColumns,
@@ -157,6 +158,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  platformApiIn,
   staffChangeWaitMs,
 } from './platform-api.ts';
 export {
@@ -164,6 +166,8 @@ export {
   closeTenantUnless,
   purgeOrder,
   purgeTenantBatch,
+  purgeTenantData,
+  TenantNotBeingDeletedError,
   TenantNotClosedError,
   tenantIsOpen,
   tenantRowsLeft,
@@ -222,7 +226,6 @@ export { type StoredMap, storedMap } from './stored-map.ts';
 export {
   currentTenantStorage,
   getTenantDb,
-  purgeTenantData,
   setTransactionLimitMs,
 } from './tenant-db.ts';
 export {

@@ -12,6 +12,12 @@ import type { DefinerInputs } from './types.ts';
 /** The tenant and run of the restore functions' calls: no row of either exists anywhere. */
 const NOBODY = newTenantId();
 const RUN = newId();
+/** The tenant of the deletion functions, without a row in any table; closed first, as they ask for that. */
+const CLOSED = newTenantId();
+const first = {
+  sql: 'select tenant_fn.close_tenant_writes($1::pg_catalog.uuid)',
+  params: [CLOSED],
+};
 
 const signupCreate = functions.signup_create;
 if (!signupCreate) throw new Error('platform-api.ts has no entry for signup_create');
@@ -62,14 +68,15 @@ export const definers: DefinerInputs = {
   'platform_api.plan_price_stop': { args: [{ type: 'uuid', value: () => newId() }] },
   'platform_api.plan_price_hold_started': { args: [{ type: 'uuid', value: () => newId() }] },
   // erp_admin only, in every tenant database: a tenant with no row anywhere, so nothing is deleted.
-  'tenant_fn.purge_tenant': { args: [{ type: 'uuid', value: () => newTenantId() }] },
+  'tenant_fn.purge_tenant': { first, args: [{ type: 'uuid', value: () => CLOSED }] },
   // The batch deletion of part 11 (T11FS01, design 2.10), erp_admin only, in every tenant
   // database: the order reads only the catalog; the batch names a tenant with no row anywhere, a
   // real table and a limit of 1, so nothing is deleted.
   'tenant_fn.purge_order': { args: [] },
   'tenant_fn.purge_tenant_batch': {
+    first,
     args: [
-      { type: 'uuid', value: () => newTenantId() },
+      { type: 'uuid', value: () => CLOSED },
       { type: 'text', value: () => 'records' },
       { type: 'int', value: () => 1 },
     ],

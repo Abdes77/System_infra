@@ -1,0 +1,22 @@
+{
+  "id": "assistant.o-alder-belopp",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Ändra amount på \"Alder 1 expansion\" till 1350 EUR",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.alder-1-expansion}}",
+        "values": {
+          "{{field.deal.amount}}": {
+            "amount": 135000,
+            "currency": "EUR"
+          }
+        }
+      }
+    ]
+  }
+}

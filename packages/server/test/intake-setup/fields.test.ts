@@ -202,6 +202,21 @@ describe('fields: fitting', () => {
     expect(fitsField(wanted, body('choice', { options: have(101, 'x') }))).toBe(false);
     expect(fitsField(wanted, body('choice', { options: have(200) }))).toBe(true);
   });
+
+  it('fits a choice in a column of a table only while it has every wished option', () => {
+    for (const type of ['choice', 'multiChoice'] as const) {
+      const wanted = wantedField(wish(type, { options: many(2) }), TYPE, undefined);
+      const fits = (n: number, column?: string) =>
+        fitsField(wanted, body(type, { options: have(n), ...(column && { column }) }));
+      expect([fits(1), fits(2), fits(1, 'unit'), fits(2, 'unit'), fits(3, 'unit')]).toEqual([
+        true,
+        true,
+        false,
+        true,
+        true,
+      ]);
+    }
+  });
 });
 
 describe('options: planning', () => {

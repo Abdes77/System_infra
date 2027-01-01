@@ -66,6 +66,8 @@ export const session = authSchema.table(
     absoluteExpiresAt: at('absolute_expires_at'),
     /** `second-factor` while the session may only enrol (none). */
     pending: text('pending'),
+    /** The session the sign-in in this browser began with (migration 1291); null: support, older. */
+    browserId: uuid('browser_id'),
   },
   (t) => [
     index('session_user_id_idx').on(t.userId),

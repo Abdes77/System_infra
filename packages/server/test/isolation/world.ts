@@ -34,7 +34,8 @@
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
-// with its bytes in the store, a staged table and a ledger.
+// with its bytes in the store, a staged table, a ledger and a proposed set-up (TIMPCS03).
+// Each has a draft invoice and a posted one with a payment (T15IS06, T15IS09, T15IS10).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
 // screens as links nobody was mailed (TAS5S05).
@@ -42,11 +43,11 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FEATURE_KEYS, type Pin } from '@erp/config';
+import { type ConfigDoc, FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
 import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { withConn, withTenantConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer } from '@erp/egress/testing';
 import {
   listGroups,
@@ -61,7 +62,15 @@ import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
-import { insertSql } from '../../../db/test/contract/support.ts';
+import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
+import {
+  documentWrite,
+  draftInvoice,
+  must,
+  OK,
+  postOutcome,
+  put,
+} from '../../../db/test/documents/support.ts';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
@@ -245,6 +254,13 @@ export interface Tenant {
   /** The token of the public link `ids.portalLinkId` (its row holds the hash only). */
   portalLink: { token: string };
 }
+/** The invoice types of the CRM template (docs/design/part-15.md 4.6). */
+const INVOICE_TYPE_IDS = {
+  invoice: '01a2a4c9-29a4-74a2-b780-eafb8b022a24',
+  line: '01a2a4c9-29a4-74a3-8200-19f8b537aca8',
+  tax: '01a2a4c9-29a4-74a4-8390-8472b4460e50',
+} as const;
+
 export interface World {
   a: Tenant;
   b: Tenant;
@@ -446,6 +462,11 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             [own.typeId as string]: rule,
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
             [SCHEDULE_BOOKING_TYPE_ID]: rule,
+            ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
+            [INVOICE_TYPE_IDS.invoice]: {
+              ...rule,
+              actions: { post: { allow: true }, pay: { allow: true } },
+            },
           },
         },
       },
@@ -746,7 +767,7 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return withConn('migrator', 'tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+  return withTenantConn('migrator', 'tenant', tenantId, (c) => c.query(sql, params));
 }
 
 /**
@@ -811,6 +832,19 @@ export async function uploadAttachment(
   }
   return fileId;
 }
+
+/** The field of a CRM type that holds a column of its table. */
+const columnsOfType = (typeId: string) => {
+  const { doc } = readTemplate(join(templatesDir, 'crm')) as { doc: ConfigDoc };
+  return (column: string): string => {
+    const field = doc.objects.find((o) => {
+      const body = o.body as { typeId?: string; column?: string } | undefined;
+      return o.kind === 'field' && body?.typeId === typeId && body.column === column;
+    });
+    if (!field) throw new Error(`world: no field holds the column ${column}`);
+    return field.id;
+  };
+};
 
 /** The CRM template, seeded (or found seeded) on the platform, as a pin. */
 async function crmPin(): Promise<Pin> {
@@ -1207,6 +1241,14 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // Refused acts of a test of the tenant (TAB3S02a): the test has the id of its record, the code
+    // is the sentinel.
+    await c.query(
+      `insert into platform.experiment_touches
+         (kind, test_id, version, code, day, tenant_id, count, last_at)
+       values ('k1.touch', $1::uuid, 'b', $2, (now() at time zone 'utc')::date, $3::uuid, 3, now())`,
+      [recordId, sentinel, seeded.tenantId],
+    );
     // The payment account of the tenant (TWS9S02), named after the tenant id.
     await c.query(
       `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
@@ -1376,6 +1418,90 @@ async function buildTenant(
        (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
      values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
+  );
+
+  // A draft invoice of the entity with one line (T15IS04), made as the owner makes
+  // one; the buyer's name, a person's, and the line's text carry the sentinel.
+  const invoiceFields = columnsOfType(INVOICE_TYPE_IDS.invoice);
+  const lineFields = columnsOfType(INVOICE_TYPE_IDS.line);
+  const invoiced = async (typeId: string, values: Record<string, unknown>): Promise<string> => {
+    const res = await as.call('records.create', { typeId, values });
+    if (res.status !== 200) throw new Error(`world: records.create answered ${res.status}`);
+    return (res.data as { id: string }).id;
+  };
+  const invoiceId = await invoiced(INVOICE_TYPE_IDS.invoice, {
+    [invoiceFields('legal_entity_id')]: entity.id,
+    [invoiceFields('buyer_name')]: `${sentinel} buyer`,
+  });
+  await invoiced(INVOICE_TYPE_IDS.line, {
+    [lineFields('invoice_id')]: invoiceId,
+    [lineFields('description')]: `${sentinel} service`,
+    [lineFields('quantity')]: 1,
+    [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
+  });
+  // A second one, posted (T15IS09). With SQL: the entity has no country pack to post it by, and no
+  // record event starts jobs in every test that runs the tenant's jobs to their end.
+  const invoicePaymentId = newId();
+  const postedInvoiceId = await inTenant(
+    'admin',
+    'tenant',
+    seeded.tenantId,
+    async (c) => {
+      const owned = { owner_id: user(ownerEmail), created_by: user(ownerEmail) };
+      const id = await draftInvoice(c, seeded.tenantId, entity.id, {
+        ...owned,
+        type_id: INVOICE_TYPE_IDS.invoice,
+        currency: entity.baseCurrency,
+        buyer_name: `${sentinel} buyer`,
+      });
+      await documentWrite(c, true);
+      await put(c, 'rt_invoice_line', {
+        ...owned,
+        tenant_id: seeded.tenantId,
+        id: newId(),
+        type_id: INVOICE_TYPE_IDS.line,
+        invoice_id: id,
+        position: 1,
+        description: `${sentinel} service`,
+        quantity: 1,
+        unit_price: 4711,
+        unit_price_currency: entity.baseCurrency,
+        net_amount: 4711,
+        net_amount_currency: entity.baseCurrency,
+        tax_category: 'S',
+        tax_rate: 25,
+        posted_tax_code: 'S25',
+      });
+      // What a posting and the payment below leave on the invoice.
+      const money = (column: string, amount: number) =>
+        `${column} = ${amount}, ${column}_currency = $2`;
+      await must(
+        c,
+        `update tenant.rt_invoice
+            set ${money('net_total', 4711)}, ${money('tax_total', 1178)}, ${money('total', 5889)},
+                ${money('credited_amount', 0)}, ${money('paid_amount', 100)},
+                ${money('open_amount', 5789)}, payment_state = 'partial'
+          where id = $1::uuid`,
+        [id, entity.baseCurrency],
+      );
+      const outcome = await postOutcome(c, id);
+      if (outcome !== OK) throw new Error(`world: posting the invoice answered ${outcome}`);
+      // Its payment (T15IS10).
+      await put(c, 'invoicing_payments', {
+        tenant_id: seeded.tenantId,
+        id: invoicePaymentId,
+        document_id: id,
+        legal_entity_id: entity.id,
+        paid_on: '2026-01-15',
+        amount: 100,
+        currency: entity.baseCurrency,
+        method: 'bank',
+        reference: `${sentinel} reference`,
+        note: `${sentinel} note`,
+      });
+      return id;
+    },
+    true,
   );
 
   // What a version of an automation did for the tenant (track TSI1): the row its totals above count,
@@ -1828,6 +1954,10 @@ async function buildTenant(
     );
   }
   const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
+  const assistantTurns = await seedAssistantTurns(seeded.tenantId, sentinel, user(ownerEmail), {
+    assistantTurnId: aiMessageId,
+    conversationId: aiConversationId,
+  });
   // A single sign-on connection (part 12), a draft: no discovery, no event that ends a session.
   const ssoConnection = await saveSsoConnection(
     db,
@@ -1884,6 +2014,7 @@ async function buildTenant(
     staleFileId,
     keptFileId,
     ...assistantFiles,
+    ...assistantTurns,
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
@@ -1919,6 +2050,9 @@ async function buildTenant(
     entityId: entity.id,
     entityVersion: entity.version,
     taxRegistrationId,
+    invoiceId,
+    postedInvoiceId,
+    invoicePaymentId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -2008,6 +2142,7 @@ async function buildTenant(
       ids.keptFileId,
       ids.assistantFileId,
       ids.expiredAssistantFileId,
+      ids.assistantWorkingTurnId,
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
@@ -2032,6 +2167,9 @@ async function buildTenant(
       ids.groupId,
       ids.entityId,
       ids.taxRegistrationId,
+      ids.invoiceId,
+      ids.postedInvoiceId,
+      ids.invoicePaymentId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
@@ -2270,12 +2408,28 @@ export type IntakeHome = Pick<
 export const intakeCsv = (sentinel: string): Uint8Array =>
   new TextEncoder().encode(`Id,Name\n1,${sentinel} person\n`);
 
+/** The set-up of a tenant's intake project (TIMPCS03): one new record type with the sentinel in its label. */
+function seededSetup(sentinel: string, objectId: string) {
+  const type = { key: 'visit', label: `${sentinel} visit`, pluralLabel: `${sentinel} visits` };
+  const item = {
+    key: `type:${type.key}`,
+    kind: 'type',
+    label: type.label,
+    detail: type.pluralLabel,
+    objectId,
+    choice: 'create',
+    notes: ['needs_roles_grant'],
+  };
+  return { wishes: { language: 'en', types: [type], fields: [], options: [] }, items: [item] };
+}
+
 /**
  * The intake project of a tenant (TIMPS1S03; docs/design/part-40-core.md section 3), plain rows as
  * the import will write them: the project of the owner named after the sentinel, a finished
  * `collect` run, one uploaded source with its `file_objects` row (kind `intake_source`) and its
  * bytes in the active store (size and hash are theirs), one table with one staged row, a key, a page of
- * what the source says about itself, the link of that row to `recordId` and its ledger row.
+ * what the source says about itself, the link of that row to `recordId`, its ledger row, and a set-up
+ * nobody settled (`intake_setup`, TIMPCS03).
  *
  * With `ids` it puts the project of those ids back as it was: every row of the project and of its
  * runs goes first, those a call or a job added too, then the rows and the bytes are written again.
@@ -2367,6 +2521,16 @@ export async function seedIntake(
     ['intake_source_info', { project_id: project, run_id: run, items: [{ name: person }] }],
     ['intake_links', { ...link, ...record, project_id: project, record_version: 1 }],
     ['intake_writes', { ...link, ...record, command_id: newId(), object_no: 1, row_no: 1 }],
+    // The project's own id is its revision, so that the row comes back the same.
+    [
+      'intake_setup',
+      {
+        project_id: project,
+        revision: project,
+        ...seededSetup(subdomain, project),
+        plan_version: 0,
+      },
+    ],
   ];
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
@@ -2382,6 +2546,7 @@ export async function seedIntake(
       [file, project],
     );
     for (const table of [
+      'intake_setup',
       'intake_links',
       'intake_source_info',
       'intake_keys',
@@ -2408,6 +2573,36 @@ export async function seedIntake(
     intakeFileId: file,
     intakeObjectKey: objectKey,
   };
+}
+
+/**
+ * Two turns of the owner with the assistant (TAS1S04), as plain rows, so that building a world asks
+ * no model and does not depend on the stop that staff set for everyone: one that is done, with the
+ * stored answer of `conversationId` to the message of its id, and one that is `working`.
+ */
+async function seedAssistantTurns(
+  tenantId: string,
+  sentinel: string,
+  ownerId: string,
+  { assistantTurnId, conversationId }: { assistantTurnId: string; conversationId: string },
+): Promise<{ assistantTurnId: string; assistantWorkingTurnId: string }> {
+  const assistantWorkingTurnId = newId();
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.assistant_turns
+         (tenant_id, id, user_id, conversation_id, state, text, access_digest, created_at, expires_at)
+       select $1::uuid, t.id, $2::uuid, $3::uuid, t.state, t.text, c.access_digest, now(),
+              now() + interval '1 day'
+         from tenant.ai_conversations c,
+              (values ($4::uuid, 'done', ''), ($5::uuid, 'working', $6 || ' turn')) t(id, state, text)
+        where c.tenant_id = $1::uuid and c.id = $3::uuid`,
+      [tenantId, ownerId, conversationId, assistantTurnId, assistantWorkingTurnId, sentinel],
+    );
+    await c.query('commit');
+  });
+  return { assistantTurnId, assistantWorkingTurnId };
 }
 
 /**
@@ -2755,9 +2950,15 @@ export async function createWorld(app: TestApp): Promise<World> {
 /**
  * The migrator's connections for the reads `fingerprint` and `refresh` repeat after every case,
  * kept open between them (`heldConn`): a fresh connection per read loads the catalog entries of
- * every tenant table and partition again, which cost most of a fingerprint.
+ * every tenant table and partition again, which cost most of a fingerprint. Five seconds without a
+ * read, for a longer case between two of them: a new connection plans the one statement over every
+ * table again, which takes as long as five readings.
  */
-const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migrator', 'platform') };
+const HELD_MS = 5_000;
+const held = {
+  tenant: heldConn('migrator', 'tenant', HELD_MS),
+  platform: heldConn('migrator', 'platform', HELD_MS),
+};
 const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
   held[target].run(fn);
 
@@ -2863,6 +3064,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.tenant_overrides x where x.tenant_id = $1::uuid',
     ],
+    // The days its data is kept: staff write them, `workspace_end` answers them (migration 5990).
+    'platform.tenant_retention': [
+      'x::text',
+      'platform.tenant_retention x where x.tenant_id = $1::uuid',
+    ],
     'platform.signups': [
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
@@ -2920,6 +3126,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     ],
     'platform.oauth_states': ['x::text', 'platform.oauth_states x where x.tenant_id = $1::uuid'],
     'platform.api_key_hours': ['x::text', 'platform.api_key_hours x where x.tenant_id = $1::uuid'],
+    'platform.hostname_holds': [
+      'x::text',
+      'platform.hostname_holds x where x.tenant_id = $1::uuid',
+    ],
     'platform.portal_domains': [
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
@@ -2927,6 +3137,11 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    // Not `experiment_kinds`: it names no tenant, and other test files write kinds meanwhile.
+    'platform.experiment_touches': [
+      'x::text',
+      'platform.experiment_touches x where x.tenant_id = $1::uuid',
     ],
     // Staff code alone writes it; `tenant_settles` and `settling_tenants` (4534) read it for erp_client.
     'platform.tenant_operations': [

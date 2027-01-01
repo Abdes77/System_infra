@@ -342,10 +342,14 @@ describe('auth_subscription_save with trial dates (0642)', () => {
       expect(await read()).toEqual([
         { plan: 'first', status: 'past_due', trial_start: iso(start), trial_end: iso(ended) },
       ]);
-      // Another column of the table is still refused.
+      // Another column of the table is still refused (`cancel_at` is written since migration 5990).
       expect(
         await refusal(c, 'select platform_api.auth_subscription_save($1::jsonb)', [
-          JSON.stringify({ reference_id: org, stripe_subscription_id: stripeId, cancel_at: end }),
+          JSON.stringify({
+            reference_id: org,
+            stripe_subscription_id: stripeId,
+            stripe_schedule_id: 's',
+          }),
         ]),
       ).toBe('AUTH_COLUMN_NOT_WRITABLE');
     });

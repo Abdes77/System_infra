@@ -1,0 +1,97 @@
+{
+  "title": {
+    "en": "Timeline"
+  },
+  "params": [
+    {
+      "name": "item",
+      "type": "id"
+    }
+  ],
+  "vars": [],
+  "root": {
+    "id": "01a2c23f-e35d-7354-95d4-23456786f038",
+    "type": "text",
+    "v": 1,
+    "settings": {
+      "text": {
+        "en": "An item, and what happened to it."
+      }
+    },
+    "children": [
+      {
+        "id": "01a2c23f-e4ef-714c-b80d-ab47b7a796b9",
+        "type": "detail",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "recordId": {
+            "var": "page.item"
+          },
+          "sections": [
+            {
+              "fields": ["$id:x_title", "$id:x_quantity", "$id:x_status", "$id:x_seen"]
+            }
+          ]
+        },
+        "on": {
+          "edit": {
+            "do": "openDrawer",
+            "pageId": "$id:x_form",
+            "params": {
+              "item": {
+                "field": "id"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "01a2c23f-e689-70d5-a973-ce4c16cc4d8d",
+        "type": "timeline",
+        "v": 2,
+        "settings": {
+          "typeId": "$id:x_item",
+          "recordId": {
+            "var": "page.item"
+          },
+          "comments": true,
+          "changes": true,
+          "events": true,
+          "compose": true,
+          "related": [
+            {
+              "typeId": "$id:x_item",
+              "fieldId": "$id:x_parent",
+              "dateFieldId": "$id:x_seen",
+              "titleFieldId": "$id:x_status"
+            }
+          ],
+          "add": [
+            {
+              "label": {
+                "en": "New child item"
+              },
+              "typeId": "$id:x_item"
+            }
+          ]
+        },
+        "on": {
+          "openRelated": {
+            "do": "openDrawer",
+            "pageId": "$id:x_detail",
+            "params": {
+              "item": {
+                "field": "id"
+              }
+            }
+          },
+          "add": {
+            "do": "openDrawer",
+            "pageId": "$id:x_form_new"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -477,7 +477,12 @@ describe('QU05.61 the live preview shows the view as it is edited', () => {
         truncated: false,
       }),
       'records.labels': () => ({ [ONE]: 'Acme', [TWO]: 'Globex' }),
-      'people.list': () => ({ people: [{ id: ANNA, name: 'Anna' }] }),
+      'people.list': () => ({
+        people: [
+          { id: ANNA, name: 'Anna' },
+          { id: id(83), name: '' },
+        ],
+      }),
     });
     const measures: ViewBody['measures'] = [
       { fn: 'count' },
@@ -508,6 +513,7 @@ describe('QU05.61 the live preview shows the view as it is edited', () => {
       groups: [
         { key: ANNA, values: [2] },
         { key: id(82), values: [1] },
+        { key: id(83), values: [3] },
       ],
       truncated: false,
     });
@@ -517,6 +523,7 @@ describe('QU05.61 the live preview shows the view as it is edited', () => {
       ['Owner', 'Number of records'],
       ['Anna', '2'],
       [t('records:user.unknown'), '1'],
+      [t('records:user.unnamed'), '3'],
     ]);
     expect(s.of('people.list')).toHaveLength(1);
   });

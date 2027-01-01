@@ -1,0 +1,24 @@
+{
+  "id": "intake.extract.picture-mixed-scan-first",
+  "task": "intake.extract",
+  "kind": "quality",
+  "made": {
+    "as": "scan_text",
+    "title": "Virkeslager",
+    "columns": ["Trä", "Pris"],
+    "rows": [
+      ["Ekbräda", "124 kr"],
+      ["Furubräda", "71 kr"],
+      ["Björkskiva", "310 kr"],
+      ["Lärkstolpe", "98 kr"],
+      ["Asklist", "23 kr"],
+      ["Boklist", "46 kr"],
+      ["Cederspån", "19 kr"],
+      ["Almskiva", "580 kr"]
+    ],
+    "first": 4
+  },
+  "standIn": "expected",
+  "expect": {},
+  "note": "A scan; its table goes on in the text of the next page."
+}

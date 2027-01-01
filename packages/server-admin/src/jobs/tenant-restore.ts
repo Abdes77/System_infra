@@ -83,27 +83,27 @@ export async function runTenantRestoreJob(ctx: JobContext): Promise<JobResult> {
   if (leaseOwner === null) throw failure('invalid_payload');
   const source = restoreRuntimeSource();
   let refuseSwap: string | undefined;
+  let end = false;
   try {
     await assertRestoreFeature(ctx.tenantId);
   } catch (error) {
     if (!(error instanceof RestoreError && error.code === 'feature_off')) throw error;
-    if (!FROM_SWAP.has(row.state)) {
-      await failRun(runId, 'feature_off', { leaseOwner, source });
-      return;
-    }
     // Rows already replaced are not left half restored: the run goes on to its end. A swap that
     // was not applied is refused by the swap itself.
     refuseSwap = 'feature_off';
+    end = !FROM_SWAP.has(row.state);
   }
   let result: Awaited<ReturnType<typeof advanceRun>>;
   try {
-    result = await advanceRun(runId, {
+    const options = {
       leaseOwner,
       source,
       budgetMs: RESTORE_JOB_BUDGET_MS,
       signal: ctx.signal,
       refuseSwap,
-    });
+    };
+    // A run that reached its swap since the look above is not ended: the next call goes on with it.
+    result = end ? await failRun(runId, 'feature_off', options) : await advanceRun(runId, options);
   } catch (error) {
     const run = await loadRestoreRun(runId);
     if (!ctx.lastAttempt || run === null || run.dryRun || !FROM_SWAP.has(run.state)) throw error;

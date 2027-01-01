@@ -143,6 +143,8 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUI04 (own name, migration 5941): as `markPersonal`, its one fixed upsert and nothing more.
+  'markNameLater',
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
@@ -167,6 +169,9 @@ const ENTRY_FUNCTIONS = [
   'pingDb',
   'planHash',
   'platformApi',
+  // TAB3S03c: `platformApi` over a platform transaction the caller already has (`authDb`); it opens
+  // nothing and reaches no tenant.
+  'platformApiIn',
   // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
   'positiveIntegerOr',
   'probeIsolation',

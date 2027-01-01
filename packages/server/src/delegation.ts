@@ -2,7 +2,9 @@
 // an invitation, `portalUsers.invite` and `.update` when a portal role is given or taken, and the
 // sign-in instance when an invitation is accepted (./auth/instance.ts). Also where an administrator
 // decides which roles others get later: the default roles of a sign-on connection, the map of the
-// directory's groups and a token of the directory feed (./procedures/signin-sso.ts).
+// directory's groups and a token of the directory feed (./procedures/signin-sso.ts). And where no role
+// changes hands but what one gives does: a member's units and groups, a group's members and a unit's
+// parent (./procedures/org.ts, `withMoves`), by hand or by the map of the directory's groups.
 // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
 import { effectiveConfig, isMemberRole, isPortalRole, type RoleAudience } from '@erp/config';
 import {
@@ -12,10 +14,33 @@ import {
   rolesOf,
   toSchemaView,
 } from '@erp/config/server';
-import { AUDIT_LOG_SOURCE, type TenantDb, type TenantWriteTx, type ValidationIssue } from '@erp/db';
-import { covers, grantsOf } from '@erp/permissions';
-import { getUserRoleIds, type RoleChange } from '@erp/permissions/server';
-import { effectivePolicy } from '@erp/records/model';
+import {
+  AUDIT_LOG_SOURCE,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+  type ValidationIssue,
+} from '@erp/db';
+import {
+  covers,
+  coversMovedMember,
+  coversPlacedRole,
+  grantsOf,
+  type OrgChange,
+  type RolePlaces,
+  type UserAttributes,
+  usesRoleVars,
+} from '@erp/permissions';
+import {
+  attributesIn,
+  getUserRoleIds,
+  lockOrg,
+  lockRoleAssignments,
+  type OrgJudge,
+  type RoleChange,
+} from '@erp/permissions/server';
+import { type AccessPolicy, effectivePolicy } from '@erp/records/model';
+import { openingsIn } from './role-openings.ts';
 
 /**
  * The delegation rule where roles are handed out (design part 12, 2.13): the live roles of the
@@ -39,14 +64,37 @@ export interface Delegation {
    * `actorRoleIds` does not cover, by path. `audience`: who the roles are handed to or taken from.
    * A role of the other audience is judged as one that is no longer live: handing it out is
    * refused, taking it away needs no rights (it gave nothing). The actor is a member whatever the
-   * audience: a portal role among their ids counts for nothing.
+   * audience: a portal role among their ids counts for nothing. A role of members that something of
+   * the configuration names is covered only by who has the same by their own roles (`openingsIn`).
    */
   uncovered(
     actorRoleIds: readonly string[],
     change: { before: readonly string[]; after: readonly string[] },
     audience?: RoleAudience,
+    /** Where the member is, for a role over their units, groups or colleagues; absent: anywhere. */
+    places?: ChangePlaces,
+    /** More roles that the member may hold beside those of the change. */
+    beside?: readonly string[],
   ): ValidationIssue[];
+  /** The live member roles a rule of which names a unit, group or colleagues variable. */
+  movable: ReadonlySet<string>;
+  /**
+   * Whether the holder of `actorRoleIds` may make `changes` to the units, groups or colleagues of a
+   * member who holds `heldRoleIds` (`coversMovedMember`, permissions.md §2.15).
+   */
+  mayMove(
+    actorRoleIds: readonly string[],
+    heldRoleIds: readonly string[],
+    changes: ReadonlySet<OrgChange>,
+  ): boolean;
 }
+
+/** The places of a change of roles: for a role that is given and for one that is taken away. */
+export interface ChangePlaces {
+  given: RolePlaces;
+  taken: RolePlaces;
+}
+const ANYWHERE: ChangePlaces = { given: 'anywhere', taken: 'anywhere' };
 
 type Published = Awaited<ReturnType<typeof loadConfigInput>>;
 /**
@@ -102,23 +150,42 @@ function delegationIn(loaded: Published): Delegation {
   const managers = [...byAudience.members.values()]
     .filter((r) => grantsOf([r]).manageMembers)
     .map((r) => r.id);
+  const hasOpenings = openingsIn(effective);
+  const rolesHeldBy = (ids: readonly string[]) =>
+    [...new Set(ids)].flatMap((id) => byAudience.members.get(id) ?? []);
+  const applied = (policy: AccessPolicy) => [effectivePolicy(policy, schemaOf())];
+  const movable = [...byAudience.members.values()].filter((r) => usesRoleVars(r.rules));
   return Object.freeze<Delegation>({
     version: loaded.version,
     managers: Object.freeze(managers),
     memberRoles,
     portalRoles,
-    uncovered(actorRoleIds, { before, after }, audience = 'members') {
-      const actorRoles = actorRoleIds.flatMap((id) => byAudience.members.get(id) ?? []);
+    uncovered(
+      actorRoleIds,
+      { before, after },
+      audience = 'members',
+      places = ANYWHERE,
+      beside = [],
+    ) {
+      const actorRoles = rolesHeldBy(actorRoleIds);
       const covered = (id: string, isGone: boolean): boolean => {
         const role = byAudience[audience].get(id);
         // A role that is no longer live, or is of the other audience, gives nothing: taking it
         // away needs no rights; handing it out is refused (fail closed; the known-role check and
         // `portal_role` normally refused it already).
         if (role === undefined) return isGone;
-        return covers(actorRoles, role, {
-          linked: audience === 'portal',
-          applied: (policy) => [effectivePolicy(policy, schemaOf())],
-        }).ok;
+        if (!covers(actorRoles, role, { linked: audience === 'portal', applied }).ok) return false;
+        // The portal has neither data sources nor workflows to start or approve, and no units.
+        return (
+          audience === 'portal' ||
+          (coversPlacedRole(
+            actorRoles,
+            role,
+            isGone ? places.taken : places.given,
+            rolesHeldBy([...(isGone ? before : after), ...beside]),
+          ) &&
+            hasOpenings(actorRoles, id))
+        );
       };
       const added = after.filter((id) => !before.includes(id) && !covered(id, false));
       const removed = before.filter((id) => !after.includes(id) && !covered(id, true));
@@ -126,6 +193,11 @@ function delegationIn(loaded: Published): Delegation {
         .sort()
         .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
     },
+    movable: frozenSet(movable.map((r) => r.id)),
+    mayMove: (actorRoleIds, heldRoleIds, changes) =>
+      coversMovedMember(rolesHeldBy(actorRoleIds), rolesHeldBy(heldRoleIds), changes, {
+        applied,
+      }).ok,
   });
 }
 
@@ -192,7 +264,55 @@ export async function rolesHeldSince(
  */
 export interface Coverage {
   delegation: Delegation;
-  uncovered(change: { before: readonly string[]; after: readonly string[] }): ValidationIssue[];
+  /** `places`: `joining` for roles that people get who join; absent: anywhere. */
+  uncovered(
+    change: { before: readonly string[]; after: readonly string[] },
+    places?: ChangePlaces,
+    beside?: readonly string[],
+  ): ValidationIssue[];
+  joining: ChangePlaces;
+  /** `Delegation.mayMove` for anybody who may hold all of `heldRoleIds`. */
+  mayMove(heldRoleIds: readonly string[], changes: ReadonlySet<OrgChange>): boolean;
+}
+
+/** The place of somebody who is no member yet. */
+const NOWHERE: UserAttributes = {
+  orgUnits: [],
+  orgUnitsBelow: [],
+  groups: [],
+  colleagues: [],
+  primaryOrgUnit: null,
+};
+
+/**
+ * Where the member `userId` (null: somebody who joins) and the actor are while the roles of `change`
+ * are given or taken. Read under the org lock with `lock`, which goes after the lock of role
+ * assignments, so nobody is moved between this and the write; and only when a role of the change names
+ * a unit, group or colleagues variable. While the map of the company's directory gives units or groups
+ * a role that is given counts as given anywhere: the directory places its people later.
+ */
+export async function placesIn(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  delegation: Delegation,
+  who: { actorId: string; userId: string | null },
+  change: { before: readonly string[]; after: readonly string[] },
+  { lock = false } = {},
+): Promise<ChangePlaces> {
+  if (![...change.before, ...change.after].some((id) => delegation.movable.has(id))) {
+    return ANYWHERE;
+  }
+  if (lock) await lockOrg(tx);
+  const places: RolePlaces = {
+    mine: await attributesIn(tx, who.actorId),
+    theirs: who.userId === null ? NOWHERE : await attributesIn(tx, who.userId),
+    theirId: who.userId,
+  };
+  const placedLater = await tx.query(
+    `select 1 from tenant.directory_group_map
+      where tenant_id = $1::uuid and target_kind <> 'role' limit 1`,
+    [tx.tenantId],
+  );
+  return { given: placedLater.length > 0 ? 'anywhere' : places, taken: places };
 }
 
 /** A publish came between the reads of a role write and its lock. */
@@ -218,6 +338,102 @@ export async function withDelegation<T>(
       if ((await publishedVersionIn(tx)) !== stack.version) throw new ConfigMoved();
     }),
   );
+}
+
+/**
+ * Runs a write of a member's units and groups, a group's members or a unit's parent, judged as a
+ * role write is: under the lock of role assignments, by the published configuration as it is there
+ * and by the roles the member `userId` holds there. `write` hands the judge to the store. Refused at
+ * `path` (`exceeds_own_rights`) is one that changes which records anybody's roles give, when the
+ * member does not hold those rights on every record (permissions.md §2.15). What the company's own
+ * directory sends is written without it (./scim/mapping.ts): who saved its map was asked.
+ */
+export const withMoves = <T>(
+  tenantId: string,
+  userId: string,
+  path: string,
+  write: (judge: OrgJudge) => Promise<T>,
+): Promise<T> =>
+  withDelegation(tenantId, (delegation, stillPublished) =>
+    write({
+      async ahead(tx) {
+        await lockRoleAssignments(tx);
+        await stillPublished({ tx });
+      },
+      async judge({ tx, moved, resorted }) {
+        if (delegation.movable.size === 0) return;
+        const actorRoleIds = await memberRoleIdsIn(tx, userId);
+        if (resorted && (await givenByDirectory(tx, resorted))) {
+          // Whom the directory places by it, now or later, is not known: whoever holds a role.
+          const kinds = MOVED_BY_TARGET[resorted.kind];
+          if (!delegation.mayMove(actorRoleIds, await rolesOfAnybody(tx), new Set(kinds))) {
+            throw new ValidationError([{ path, code: 'exceeds_own_rights' }]);
+          }
+        }
+        for (const { userIds, changes } of await moved()) {
+          for (const held of await roleSetsOf(tx, userIds, delegation.movable)) {
+            if (delegation.mayMove(actorRoleIds, held, changes)) continue;
+            throw new ValidationError([{ path, code: 'exceeds_own_rights' }]);
+          }
+        }
+      },
+    }),
+  );
+
+/** What the directory changes of a member by a target of each kind. */
+export const MOVED_BY_TARGET: Readonly<
+  Record<'role' | 'org_unit' | 'user_group', readonly OrgChange[]>
+> = {
+  role: [],
+  org_unit: ['units', 'below', 'primary'],
+  user_group: ['groups'],
+};
+
+/** Whether the map of the company's directory gives the unit or group. */
+async function givenByDirectory(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  target: { kind: 'org_unit' | 'user_group'; id: string },
+): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 from tenant.directory_group_map
+      where tenant_id = $1::uuid and target_kind = $2 and target_id = $3::uuid limit 1`,
+    [tx.tenantId, target.kind, target.id],
+  );
+  return rows.length > 0;
+}
+
+/** Every role that somebody holds, the directory gives, or a sign-on connection gives who joins. */
+export async function rolesOfAnybody(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    `select role_id::text as id from tenant.user_roles where tenant_id = $1::uuid
+     union
+     select target_id::text from tenant.directory_group_map
+      where tenant_id = $1::uuid and target_kind = 'role'
+     union
+     select unnest(default_role_ids)::text from tenant.sso_connections
+      where tenant_id = $1::uuid`,
+    [tx.tenantId],
+  );
+  return rows.map((r) => r.id);
+}
+
+/** The different sets of roles that those of `userIds` hold who hold one of `movable`. */
+async function roleSetsOf(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  userIds: readonly string[],
+  movable: ReadonlySet<string>,
+): Promise<string[][]> {
+  if (userIds.length === 0) return [];
+  const rows = await tx.query<{ role_ids: string[] }>(
+    `select distinct s.role_ids from (
+       select array_agg(r.role_id::text order by r.role_id) as role_ids from tenant.user_roles r
+        where r.tenant_id = $1::uuid and r.user_id = any($2::uuid[])
+        group by r.user_id having bool_or(r.role_id = any($3::uuid[]))) s`,
+    [tx.tenantId, userIds, [...movable]],
+  );
+  return rows.map((r) => r.role_ids);
 }
 
 /** Runs `write` with the published stack, again while it ends with `ConfigMoved`. */
@@ -266,12 +482,23 @@ export const withCoverage = <T>(
 ): Promise<T> =>
   holdingPublished(db.tenantId, async (stack, hold) => {
     const delegation = ruleOf(stack);
-    const by = (held: readonly string[]): Coverage => ({
+    const by = (held: readonly string[], joining: ChangePlaces): Coverage => ({
       delegation,
-      uncovered: (change) => delegation.uncovered(held, change),
+      joining,
+      uncovered: (change, places, beside) =>
+        delegation.uncovered(held, change, 'members', places, beside),
+      mayMove: (heldRoleIds, changes) => delegation.mayMove(held, heldRoleIds, changes),
     });
-    return write(by(await getUserRoleIds(db, userId)), async (tx) => {
+    const joiningIn = (tx: Pick<TenantWriteTx, 'query' | 'tenantId'>) =>
+      placesIn(
+        tx,
+        delegation,
+        { actorId: userId, userId: null },
+        { before: [], after: [...delegation.movable] },
+      );
+    const before = by(await getUserRoleIds(db, userId), await db.read(joiningIn));
+    return write(before, async (tx) => {
       await hold(tx);
-      return by(await memberRoleIdsIn(tx, userId));
+      return by(await memberRoleIdsIn(tx, userId), await joiningIn(tx));
     });
   });
