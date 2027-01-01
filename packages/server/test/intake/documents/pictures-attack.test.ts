@@ -1024,10 +1024,15 @@ describe('going on', () => {
 });
 
 describe('wrong without a word', () => {
-  /** One entry in the overlap of the first two bands, read as `upper` and as `lower`. */
-  const twice = async (upper: (string | null)[], lower: (string | null)[]) => {
+  /** One entry in the overlap of the first two bands, read as `upper` and as `lower`. Its box ends
+   * at row 880 of the page, 16 before the edge, or as told for each. */
+  const twice = async (
+    upper: (string | null)[],
+    lower: (string | null)[],
+    [endsAbove, endsBelow] = [880, 880],
+  ) => {
     const document = documentOf(scan(1, 1));
-    const answer = (top: number, cells: (string | null)[]) =>
+    const answer = (top: number, cells: (string | null)[], end: number) =>
       turnOf({
         tables: [
           {
@@ -1036,14 +1041,14 @@ describe('wrong without a word', () => {
               { name: 'Dish', left: 50, right: 600 },
               { name: 'Price', left: 600, right: 1_300 },
             ],
-            rows: [{ box: [50, 830 - top, 1_300, 880 - top], cells, unsure: [] }],
+            rows: [{ box: [50, 830 - top, 1_300, end - top], cells, unsure: [] }],
           },
         ],
       });
     pictureWorld(document, (name) => {
       if (name.startsWith('look')) return undefined;
-      if (name === BANDS[0]) return answer(0, upper);
-      return name === BANDS[1] ? answer(812, lower) : turnOf({ tables: [] });
+      if (name === BANDS[0]) return answer(0, upper, endsAbove);
+      return name === BANDS[1] ? answer(812, lower, endsBelow) : turnOf({ tables: [] });
     });
     const { state, rows } = await readPictures(document, sourceOf(document));
     return { dishes: dishesIn({ state, rows }), marks: marksOf(state, rows, []) };
@@ -1091,7 +1096,8 @@ describe('wrong without a word', () => {
         places.Price?.unsure,
       ]);
     expect(marked({ Fish: 'Cod', Cost: '4' })).toEqual([[true, true]]);
-    expect(marked({ Meal: 'Soup', Cost: '4' })).toEqual([[undefined, undefined]]);
+    // Also with the same values: another table says something else of them.
+    expect(marked({ Meal: 'Soup', Cost: '4' })).toEqual([[true, true]]);
   });
 
   it('attack 8: a sign, a group of thousands or a word that only one reading has is no cut', async () => {
@@ -1134,16 +1140,22 @@ describe('wrong without a word', () => {
         ['SOUP', '4'],
         ['Soup', '4'],
       ],
+    ] as const) {
+      const { marks } = await twice([...upper], [...lower]);
+      expect(marks.flat(2)).not.toContain('unsure');
+    }
+    // The upper band ends in the entry, whose last line only the lower one shows.
+    for (const [upper, lower] of [
       [
-        ['Fish so', null],
-        ['Fish soup', '4'],
+        ['Fish soup', null],
+        ['Fish soup with cream', '4'],
       ],
       [
         ['Soup', '4.50'],
         ['Soup', '4.50 kr'],
       ],
     ] as const) {
-      const { marks } = await twice([...upper], [...lower]);
+      const { marks } = await twice([...upper], [...lower], [896, 930]);
       expect(marks.flat(2)).not.toContain('unsure');
     }
   });

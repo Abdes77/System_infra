@@ -98,6 +98,9 @@ function stripOfRows({ y0, y1 }: BandPiece, height: number): Strip {
 
 const digestOf = ({ jpeg }: Band): string => createHash('sha256').update(jpeg).digest('base64');
 
+/** The bottom pixel row that the id of a band names; 0 for any other id. */
+const bottomOf = (id: string): number => Number(/^b\d+-\d+-\d+-(\d+)$/.exec(id)?.[1] ?? 0);
+
 /** Each field read once, so that what is checked, judged and sent is the same. */
 function readOnce(piece: Band): Band {
   const { id, page, turn, jpeg, width, height } = piece;
@@ -118,6 +121,8 @@ export class PicturePages {
   private readonly resting = new Set<number>();
   /** By page the good drawings since its last turn. */
   private readonly unsent = new Map<number, number>();
+  /** Planned pages whose height the state lost: what is open of them is known once they are drawn. */
+  private readonly unmeasured = new Set<number>();
   private hasDrawn = false;
   /** The source has not answered yet, though nobody waits any more: never two drawings at once. */
   private busy = false;
@@ -142,9 +147,10 @@ export class PicturePages {
     return pictureChoice({ pages, docPages, setting, limits: this.run.limits });
   }
 
-  /** Whether a page may be asked at all, whatever became of it. */
+  /** Whether a page may be asked at all, whatever became of it, or is not asked for a limit, which
+   * has to be told. */
   get any(): boolean {
-    return this.ask.length > 0;
+    return this.ask.length > 0 || this.choice().over.length > 0;
   }
 
   // ---------- the state ----------
@@ -226,7 +232,7 @@ export class PicturePages {
     const known = this.known(page);
     if (known === undefined) return false;
     if (known.out || known.held !== undefined || known.layout === 'none') return true;
-    if (!known.planned || this.openOf(page).length > 0) return false;
+    if (!known.planned || this.unmeasured.has(page) || this.openOf(page).length > 0) return false;
     if (known.looked || known.rows > 0) return true;
     // Without rows and with a piece that nobody could read there is nothing to learn from a look.
     return this.run.state.unread.some((piece) => piece.page === page && isPicture(piece));
@@ -237,23 +243,46 @@ export class PicturePages {
     return this.ask.filter((page) => !this.isFinished(page));
   }
 
-  /** Whether an open piece is one that `plan` or `afterFailure` made of the page as it now lies. */
-  private isOwn(piece: PicturePiece): boolean {
-    const { id, page, kind } = piece;
+  /** The ids of what is read or given up. */
+  private settledIds(): Set<string> {
+    const { done, unread } = this.run.state;
+    return new Set([...done, ...unread.map(({ id }) => id)]);
+  }
+
+  /** How a page was cut at the turn it has, as the ids of its pieces show; undefined without one. */
+  private cutBefore(page: number, ids: Iterable<string>): 'band' | 'whole' | undefined {
     const turn = this.turnOf(page);
-    if (piece.turn !== turn) return false;
-    if (kind === 'whole') return id === wholePiece(page, turn).id;
-    const { y0, y1 } = piece;
-    const height = this.heightAt(page, turn);
-    const isInside = kind === 'band' && y0 >= 0 && y0 < y1 && Math.round(y1 * height) <= height;
-    return isInside && id === bandPiece(page, turn, { from: y0, share: y1 - y0 }, height).id;
+    const wholeId = wholePiece(page, turn).id;
+    let kind: 'whole' | undefined;
+    for (const id of ids) {
+      if (id.startsWith(`b${page}-${turn}-`)) return 'band';
+      if (id === wholeId) kind = 'whole';
+    }
+    return kind;
+  }
+
+  /** How a page is cut that has no piece yet: by its own look, or by that of another page. */
+  private kindOf(page: number): 'band' | 'whole' {
+    const known = this.known(page);
+    const layout = known?.looked ? known.layout : this.assumed()?.layout;
+    const size = this.docPages.get(page);
+    const isTooTall = size !== undefined && isTall(size, this.turnOf(page), this.run.limits);
+    return layout === 'cards' && !isTooTall ? 'whole' : 'band';
+  }
+
+  /** All pieces of a page of this height, as they are first cut. */
+  private piecesOf(page: number, kind: 'band' | 'whole', height: number): PicturePiece[] {
+    const turn = this.turnOf(page);
+    if (kind === 'whole') return [wholePiece(page, turn)];
+    return bandStrips(height, this.run.limits).map((strip) => bandPiece(page, turn, strip, height));
   }
 
   /**
-   * What a state cannot have from here is taken out of it: a page that is no object, a piece twice.
-   * A page with an open piece that is none of its own is cut anew, and what of it is not read yet is
-   * asked (`plan`); so is each planned page when the list of open pieces is damaged. Such a piece would be drawn without end, or its rows would stand beside those of
-   * the bands around it.
+   * What a state cannot have from here is taken out of it, and the list of open pieces is made anew.
+   * What must be open of a planned page follows from its height, its turn and what of it is read or
+   * given up; of the list itself only the tries count. So a list that lost a piece, or holds one that
+   * is none of its page, leaves out no part of a page, and no part is asked twice: such a piece would
+   * be drawn without end, or its rows would stand beside those of the bands around it.
    */
   private repair(): void {
     const { state } = this.run;
@@ -267,30 +296,77 @@ export class PicturePages {
       }
     }
     const given: unknown = state.openPictures;
-    const list: (PictureEntry | null)[] = Array.isArray(given) ? given : [];
-    // Pages were planned, so there was a list, and each entry of it was a piece.
-    const isDamaged = !Array.isArray(given) || list.some((entry) => !entry?.piece);
-    const byId = new Map<string, PictureEntry>();
-    for (const entry of list) {
-      if (!entry?.piece) continue;
-      byId.set(entry.piece.id, entry.tries >= 0 ? entry : { ...entry, tries: 0 });
+    const tries = new Map<string, number>();
+    for (const entry of Array.isArray(given) ? given : []) {
+      const id: unknown = entry?.piece?.id;
+      if (typeof id !== 'string') continue;
+      const isCount = entry.tries >= 0;
+      tries.set(id, isCount ? entry.tries : 0);
     }
-    if (Array.isArray(given)) state.openPictures = [...byId.values()];
-    else delete state.openPictures;
-    if (isDamaged) {
-      // Which page lost a piece is not known: left alone, it would pass for read.
-      for (const page of this.ask) this.cutAnew(page);
+    this.unmeasured.clear();
+    const settled = this.settledIds();
+    const open = new Map<string, PictureEntry>();
+    let isPlanned = false;
+    for (const [key, known] of Object.entries(state.pictures ?? {})) {
+      if (!known.planned) continue;
+      isPlanned = true;
+      if (known.out || known.held !== undefined || known.layout === 'none') continue;
+      for (const entry of this.mustBeOpen(Number(key), settled, tries)) {
+        open.set(entry.piece.id, entry);
+      }
+    }
+    if (!isPlanned && !Array.isArray(given)) {
+      delete state.openPictures;
       return;
     }
-    for (const page of this.left()) {
-      if (!this.openOf(page).every(({ piece }) => this.isOwn(piece))) this.cutAnew(page);
-    }
+    // Those the list had keep their places in it.
+    const had = [...tries.keys()].flatMap((id) => open.get(id) ?? []);
+    state.openPictures = [
+      ...had,
+      ...[...open.values()].filter(({ piece }) => !tries.has(piece.id)),
+    ];
   }
 
-  private cutAnew(page: number): void {
-    if (!this.known(page)?.planned) return;
-    this.dropOpen(page);
-    delete this.page(page).planned;
+  /** What must be open of a planned page. A page without a height that fits is `unmeasured`, unless
+   * all of it is settled: it has to be drawn, as it was cut before. */
+  private mustBeOpen(
+    page: number,
+    settled: ReadonlySet<string>,
+    tries: ReadonlyMap<string, number>,
+  ): PictureEntry[] {
+    const known = this.page(page);
+    const turn = this.turnOf(page);
+    const start = `b${page}-${turn}-`;
+    const { id: wholeId } = wholePiece(page, turn);
+    const kind =
+      this.cutBefore(page, settled) ??
+      (tries.has(wholeId) ? 'whole' : this.cutBefore(page, tries.keys())) ??
+      this.kindOf(page);
+    if (kind === 'whole') return this.unsettled(wholePiece(page, turn), settled, tries);
+    const { drawnPixels, narrowestWidth } = this.run.limits;
+    let lowest = 1;
+    for (const id of [...settled, ...tries.keys()]) {
+      if (id.startsWith(start)) lowest = Math.max(lowest, bottomOf(id));
+    }
+    const { height: was = 0 } = known;
+    // No page is drawn higher: a number without end would be cut into bands without end.
+    const isHeight =
+      Number.isSafeInteger(was) && was >= lowest && was <= drawnPixels / narrowestWidth;
+    if (!isHeight) {
+      delete known.width;
+      delete known.height;
+      if (!this.docPages.has(page)) {
+        this.unmeasured.add(page);
+        return [];
+      }
+    }
+    const height = this.heightAt(page, turn);
+    const open = this.piecesOf(page, 'band', height).flatMap((piece) =>
+      this.unsettled(piece, settled, tries, height),
+    );
+    if (isHeight || (open.length === 0 && lowest === height)) return open;
+    this.unmeasured.add(page);
+    return [];
   }
 
   /**
@@ -534,9 +610,10 @@ export class PicturePages {
   toLookAt(mayAsk: (page: number) => boolean): PictureItem | undefined {
     const assumed = this.assumed();
     for (const page of this.left()) {
+      if (this.unmeasured.has(page)) continue;
       const wants = this.known(page)?.planned
         ? this.openOf(page).every((entry) => this.waitsForLook(entry))
-        : assumed === undefined;
+        : assumed === undefined && !this.known(page)?.looked;
       if (!wants || !mayAsk(page)) continue;
       const hand = this.hand.get(this.lookPiece(page).id) ?? null;
       if (hand || this.mayDraw(page)) return { page, entry: null, hand };
@@ -561,7 +638,8 @@ export class PicturePages {
     if (!(known.lookTries < this.run.limits.openingTries)) this.giveUp(page);
   }
 
-  /** What a look said. */
+  /** What a look said. Of a tall page it saw the first band only, so `none` settles that band, not the
+   * page: the rest is asked in bands, and no layout is taken from it. */
   looked(page: number, { layout, turn }: { layout: Layout; turn: Turn }): void {
     const { state } = this.run;
     const known = this.page(page);
@@ -569,9 +647,12 @@ export class PicturePages {
     const failed = this.openOf(page);
     const before = this.turnOf(page);
     const others = Object.values(state.pictures ?? {}).some((other) => other.looked);
+    const shown = this.lookPiece(page);
+    const isPartEmpty = layout === 'none' && shown.kind === 'band';
     known.looked = true;
-    known.layout = layout;
-    if (layout === 'none') {
+    if (isPartEmpty) delete known.layout;
+    else known.layout = layout;
+    if (layout === 'none' && !isPartEmpty) {
       this.dropOpen(page);
       this.clear(page);
       // The document has no entries: nobody shall think that the other pages were read. But an earlier
@@ -594,9 +675,13 @@ export class PicturePages {
     this.dropOpen(page);
     delete known.planned;
     this.setTurn(page, turn);
+    if (isPartEmpty && turn === shown.turn && !state.done.includes(shown.id)) {
+      state.done.push(shown.id);
+    }
     const whole = this.hand.get(wholePiece(page, 0).id);
     this.clear(page);
-    if (whole && turn === 0 && layout === 'cards') {
+    const kind = this.cutBefore(page, this.settledIds()) ?? this.kindOf(page);
+    if (whole && turn === 0 && kind === 'whole') {
       const width = this.widthAt(page, turn);
       if (width !== null) Object.assign(known, { width, height: whole.height });
       this.plan(page, [wholePiece(page, 0)]);
@@ -607,27 +692,30 @@ export class PicturePages {
   // ---------- the pieces ----------
 
   private plan(page: number, pieces: readonly PicturePiece[]): void {
-    const { done, unread } = this.run.state;
-    const settled = new Set([...done, ...unread.map(({ id }) => id)]);
+    const settled = this.settledIds();
     this.page(page).planned = true;
-    this.open(
-      pieces
-        .flatMap((piece) => this.unsettled(piece, settled))
-        .map((piece) => ({ piece, tries: 0 })),
-    );
+    this.unmeasured.delete(page);
+    this.open(pieces.flatMap((piece) => this.unsettled(piece, settled)));
   }
 
   /** What of a piece is neither read nor given up, so that no row is asked, paid or given twice: all
-   * of it, but where a page is cut anew (`repair`). Of a band that was halved, the halves left. */
-  private unsettled(piece: PicturePiece, settled: ReadonlySet<string>): PicturePiece[] {
-    const { page, turn } = piece;
-    if (settled.has(piece.id) || settled.has(wholePiece(page, turn).id)) return [];
-    const height = this.known(page)?.height ?? 0;
-    const halves = piece.kind === 'band' ? halveBand(piece, height, this.run.limits) : null;
-    if (halves === null) return [piece];
-    const left = halves.flatMap((half) => this.unsettled(half, settled));
-    const isUntouched = left.length === 2 && halves.every((half, at) => left[at] === half);
-    return isUntouched ? [piece] : left;
+   * of it, but where a part of the page is settled before (`repair`). Of a band that was halved, as
+   * its halves in `settled` or in `tries` show, the halves left. `tries`: of the pieces open so far. */
+  private unsettled(
+    piece: PicturePiece,
+    settled: ReadonlySet<string>,
+    tries: ReadonlyMap<string, number> = new Map(),
+    height = this.known(piece.page)?.height ?? 0,
+  ): PictureEntry[] {
+    if (settled.has(piece.id) || settled.has(wholePiece(piece.page, piece.turn).id)) return [];
+    const halvesOf = (one: PicturePiece): readonly BandPiece[] =>
+      (one.kind === 'band' && halveBand(one, height, this.run.limits)) || [];
+    const isKnown = (one: BandPiece): boolean =>
+      settled.has(one.id) || tries.has(one.id) || halvesOf(one).some(isKnown);
+    const halves = halvesOf(piece);
+    return halves.some(isKnown)
+      ? halves.flatMap((half) => this.unsettled(half, settled, tries, height))
+      : [{ piece, tries: tries.get(piece.id) ?? 0 }];
   }
 
   /** What can be asked now, drawn or to be drawn. */
@@ -635,8 +723,8 @@ export class PicturePages {
     const assumed = this.assumed();
     return this.left().flatMap((page): PictureItem[] => {
       const known = this.known(page);
-      if (!known?.planned) {
-        const isKnown = known?.looked || assumed !== undefined;
+      if (!known?.planned || this.unmeasured.has(page)) {
+        const isKnown = known?.planned || known?.looked || assumed !== undefined;
         return isKnown && this.mayDraw(page) ? [{ page, entry: null, hand: null }] : [];
       }
       return this.openOf(page)
@@ -649,7 +737,7 @@ export class PicturePages {
 
   /** Draws the pieces of a page that are not at hand; of a page without pieces, all of them. */
   async draw(page: number): Promise<void> {
-    if (!this.known(page)?.planned) return this.drawFirst(page);
+    if (!this.known(page)?.planned || this.unmeasured.has(page)) return this.drawFirst(page);
     const { stripsPerDraw } = this.run.limits;
     const missing = this.openOf(page)
       .filter((entry) => !this.waitsForLook(entry) && !this.hand.has(entry.piece.id))
@@ -671,35 +759,35 @@ export class PicturePages {
     if (drawn) this.keep(bands, drawn);
   }
 
-  /** The first drawing for its pieces, which are made with it. */
+  /** The first drawing for its pieces, which are made with it; also of a page whose height was lost. */
   private async drawFirst(page: number): Promise<void> {
     const { limits } = this.run;
     const known = this.known(page);
-    const assumed = this.assumed();
-    // Its own look says more than that of another page.
-    const turn = known?.looked ? this.turnOf(page) : (assumed?.turn ?? 0);
-    const layout = known?.looked ? known.layout : assumed?.layout;
+    // Its own look, and how it was cut before, say more than the look of another page.
+    const settled = this.settledIds();
+    const isOwn = known?.looked || known?.planned || this.cutBefore(page, settled) !== undefined;
+    const turn = isOwn ? this.turnOf(page) : (this.assumed()?.turn ?? 0);
     this.setTurn(page, turn);
-    if (layout === 'cards' && !isTall(this.docPages.get(page) as DocPage, turn, limits)) {
+    const kind = this.cutBefore(page, settled) ?? this.kindOf(page);
+    if (kind === 'whole') {
       const drawn = await this.drawn(page, turn, 'whole');
       if (!drawn) return;
-      const pieces = [wholePiece(page, turn)];
+      const pieces = this.piecesOf(page, kind, drawn.height);
       this.plan(page, pieces);
       this.keep(pieces, drawn);
       return;
     }
     const isUsual =
       limits.bandRows === LIMITS.bandRows && limits.bandOverlapRows === LIMITS.bandOverlapRows;
-    const strips = bandStrips(this.heightAt(page, turn), limits);
+    const expected = this.heightAt(page, turn);
+    const strips = bandStrips(expected, limits);
     const cut: Cut = isUsual ? 'bands' : { strips: strips.slice(0, limits.stripsPerDraw) };
     const drawn = await this.drawn(page, turn, cut);
     if (!drawn) return;
-    const { height } = drawn;
-    const pieces = (isUsual ? bandStrips(height) : strips).map((strip) =>
-      bandPiece(page, turn, strip, height),
-    );
+    const pieces = this.piecesOf(page, kind, drawn.height);
     this.plan(page, pieces);
-    this.keep(pieces, drawn);
+    // Strips of a height that it has not are those of other rows: the pieces are drawn anew.
+    if (isUsual || drawn.height === expected) this.keep(pieces, drawn);
   }
 
   /** The piece was read. */

@@ -73,13 +73,13 @@ describe('the rows that two overlapping bands both gave', () => {
   });
 
   it('joins: a row that the edge cuts in one band and the other shows whole', () => {
-    // At the edge of A only its upper part is seen; in B it stands 48 rows from the edge.
-    const cut = read(`${A}.9`, [860, 896], { Dish: 'Fish so' });
-    const whole = read(`${B}.1`, [860, 900], { Dish: 'Fish soup' });
+    // At the edge of A only its first line is seen; in B it stands 48 rows from the edge.
+    const cut = read(`${A}.9`, [860, 896], { Dish: 'Fish soup' });
+    const whole = read(`${B}.1`, [860, 930], { Dish: 'Fish soup with cream' });
     expect(joinPictures([cut, whole])).toEqual([whole]);
     // And one that the upper edge of B cuts.
-    const upper = read(`${A}.8`, [790, 830], { Dish: 'Bread' });
-    const lower = read(`${B}.1`, [812, 830], { Dish: 'read' });
+    const upper = read(`${A}.8`, [790, 830], { Dish: 'Rye bread' });
+    const lower = read(`${B}.1`, [812, 830], { Dish: 'bread' });
     expect(joinPictures([upper, lower])).toEqual([upper]);
   });
 

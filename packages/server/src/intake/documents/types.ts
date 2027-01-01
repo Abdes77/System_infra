@@ -91,7 +91,7 @@ export interface PicturePage {
   draws: number;
   /** Looks that failed. */
   lookTries: number;
-  /** From its own look. */
+  /** From its own look; not there when that saw only a part of a tall page and no entry in it. */
   layout?: Layout;
   looked?: true;
   /** How wide it is drawn at its turn, and how high it then was: strips are parts of that height. */

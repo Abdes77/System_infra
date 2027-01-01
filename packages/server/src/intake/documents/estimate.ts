@@ -15,7 +15,7 @@ import { drawnWidth, pictureChoice } from './picture-pages.ts';
 import { buildPictureOpening, buildPicturePiece, pictureSchema } from './picture-request.ts';
 import { bandPiece, bandStrips } from './pictures.ts';
 import { openingLines } from './pieces.ts';
-import { buildExtractRequest, buildOpeningRequest } from './request.ts';
+import { buildExtractRequest, buildOpeningRequest, foundForOpening } from './request.ts';
 import {
   type DocLine,
   type Estimate,
@@ -234,8 +234,9 @@ const ascending = (numbers: Iterable<number>): number[] =>
 /** The turns about the text: the opening and one for each piece. `past`: lines past a limit. */
 function countText(
   estimate: Estimate,
-  { plan, document, pages }: Input,
+  { plan, pages }: Input,
   lines: readonly DocLine[],
+  found: readonly FoundTable[],
   past: ReadonlySet<DocLine>,
 ): void {
   const asked = new Set(pages);
@@ -249,7 +250,7 @@ function countText(
     if (line.role === 'heading') heading = line;
   }
 
-  const opening = buildOpeningRequest({ lines: openingLines(chosen, 0), found: document.tables });
+  const opening = buildOpeningRequest({ lines: openingLines(chosen, 0), found });
   estimate.tokensIn = requestTokens(opening, 'opening');
   estimate.tokensOut = ESTIMATE.openingOutput;
   estimate.turns = Math.min(LIMITS.turnsPerDocument, 1 + plan.pieces.length);
@@ -299,9 +300,11 @@ export function estimateReading(input: Input): Estimate {
     for (const line of ownLines(piece, lines, all).own) past.add(line);
   }
   estimate.over = past.size;
-  if (plan.pieces.length > 0) countText(estimate, input, lines, past);
+  // As the run sends them: the first requests show no other table and no longer name.
+  const found = foundForOpening(document.tables, input.pages, LIMITS);
+  if (plan.pieces.length > 0) countText(estimate, input, lines, found, past);
 
-  const pictures = pictureTurns(drawn, document.tables, LIMITS.turnsPerDocument - estimate.turns);
+  const pictures = pictureTurns(drawn, found, LIMITS.turnsPerDocument - estimate.turns);
   const openings = (estimate.turns > 0 ? 1 : 0) + (pictures.turns > 0 ? 1 : 0);
   estimate.turns += pictures.turns;
   estimate.tokensIn += pictures.tokensIn;

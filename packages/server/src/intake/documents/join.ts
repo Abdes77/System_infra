@@ -2,7 +2,7 @@
 // both show is one row, and a heading above a band fills the first rows of it. Pure, and the same
 // whatever the order the rows come in: they come from several runs. The order of the rows of a
 // bundle (bundle.ts) is here too, since a heading is looked for in it.
-import { comparable } from './names.ts';
+import { joinSpaces } from './names.ts';
 import type { ExtractedRow, RowPlaces } from './types.ts';
 
 // ---------- the order of the bundle ----------
@@ -182,8 +182,24 @@ interface Twins {
   lower: ExtractedRow;
   /** Which of them is seen farther from the edge that cuts its band. */
   keep: 'upper' | 'lower';
+  /** The edge went through the entry, as the boxes show, and the other row lacks lines of it. */
+  isCut: boolean;
   pair: Pair;
 }
+
+/** The row that is dropped, and the lines its band could not show of the entry, if any: the last
+ * ones of the upper band, the first ones of the lower. */
+interface Dropped {
+  row: ExtractedRow;
+  lacks: 'end' | 'beginning' | null;
+}
+
+/** So many pixels a side of a box may lie off: as far as one may lie outside its picture. */
+const NEAR = 10;
+
+/** Whether an edge cut the entry: the box of the dropped row ends at the edge, and that of the row
+ * that stays goes on beyond it. `toEdge` and `beyond`: how far. */
+const isCutAt = (toEdge: number, beyond: number): boolean => toEdge <= NEAR && beyond > NEAR;
 
 function twinsOf(upper: Shown, lower: Shown): Twins[] {
   const above = upper.rows.filter(({ at }) => at.y1 > lower.top);
@@ -191,13 +207,16 @@ function twinsOf(upper: Shown, lower: Shown): Twins[] {
   const boxes = (rows: readonly InBand[]): Rect[] => rows.map(({ at }) => at);
   return onEachOther(boxes(above), boxes(below)).map((pair) => {
     const [a, b] = [above[pair.a] as InBand, below[pair.b] as InBand];
-    const farther = b.at.y0 - lower.top > upper.bottom - a.at.y1;
-    return { upper: a.row, lower: b.row, keep: farther ? 'lower' : 'upper', pair };
+    const [toTop, toBottom] = [b.at.y0 - lower.top, upper.bottom - a.at.y1];
+    const rows = { upper: a.row, lower: b.row, pair };
+    return toTop > toBottom
+      ? { ...rows, keep: 'lower', isCut: isCutAt(toBottom, b.at.y1 - upper.bottom) }
+      : { ...rows, keep: 'upper', isCut: isCutAt(toTop, lower.top - a.at.y0) };
   });
 }
 
 /** For each row that stays of two the other one. `rows` in the order of the bundle. */
-function joined(rows: readonly ExtractedRow[]): Map<ExtractedRow, ExtractedRow> {
+function joined(rows: readonly ExtractedRow[]): Map<ExtractedRow, Dropped> {
   const twins: Twins[] = [];
   for (const bands of bandsOf(rows)) {
     for (const [at, upper] of bands.entries()) {
@@ -218,51 +237,54 @@ function joined(rows: readonly ExtractedRow[]): Map<ExtractedRow, ExtractedRow> 
       placeOf(a.lower) - placeOf(b.lower),
   );
   const taken = new Set<ExtractedRow>();
-  const kept = new Map<ExtractedRow, ExtractedRow>();
-  for (const { upper, lower, keep } of twins) {
+  const kept = new Map<ExtractedRow, Dropped>();
+  for (const { upper, lower, keep, isCut } of twins) {
     if (taken.has(upper) || taken.has(lower)) continue;
     taken.add(upper).add(lower);
-    if (keep === 'upper') kept.set(upper, lower);
-    else kept.set(lower, upper);
+    if (keep === 'upper') kept.set(upper, { row: lower, lacks: isCut ? 'beginning' : null });
+    else kept.set(lower, { row: upper, lacks: isCut ? 'end' : null });
   }
   return kept;
 }
 
-/** With their sign, also one behind them or a bracket, and with spaces between the thousands: `12.50`
- * is not the rest of `-12.50`, nor `234` that of `1 234`. */
-const NUMBER =
-  /(?:[-\u2212(]\s?)?\p{Nd}+(?:[.,]\p{Nd}+|[\s'\u2019]\p{Nd}{3}(?!\p{Nd}))*(?:[-\u2212](?!\p{L}))?/gu;
-const numbersIn = (text: string): string[] => text.match(NUMBER) ?? [];
+/** A value as two readings of it are compared. Capitals make no other word (`SOUP` and `Soup`), but
+ * they make another unit or sign (`mg` and `MG`), and those are short. */
+const asRead = (text: string): string =>
+  joinSpaces(text)
+    .normalize('NFC')
+    .replace(/\p{L}{4,}/gu, (word) => word.toLowerCase());
 
-/** Whether an edge can have cut `part` out of `whole`; but `4` is not the rest of `14`. */
-function isPart(part: string, whole: string): boolean {
-  const numbers = numbersIn(whole);
-  return whole.includes(part) && numbersIn(part).every((number) => numbers.includes(number));
+/**
+ * Whether the value that stays says all that the dropped one says: both are the same, or the edge
+ * cut lines off the dropped one. An edge is horizontal, so what is left is whole lines: the
+ * beginning of the value or its end, up to a space. What it lacks has to have a letter: without one
+ * it is a sign or a part of a number (`1/2` of `1 1/2`), which stands on the same line.
+ */
+function covers(own: string, other: string, lacks: Dropped['lacks']): boolean {
+  const [whole, part] = [asRead(own), asRead(other)];
+  if (whole === part) return true;
+  if (lacks === 'end') {
+    return whole.startsWith(`${part} `) && /\p{L}/u.test(whole.slice(part.length));
+  }
+  if (lacks === 'beginning') {
+    return whole.endsWith(` ${part}`) && /\p{L}/u.test(whole.slice(0, -part.length));
+  }
+  return false;
 }
-
-/** Whether the value that stays says all that the dropped reading says. Only that one can have been
- * cut by the edge: the row that stays is the one farther from it, so a longer value is not told by
- * a shorter one (`vegan` for `not vegan`). */
-const covers = (own: string, dropped: string): boolean =>
-  own === dropped || isPart(comparable(dropped), comparable(own));
 
 /** The row that stays, unsure where the other reading said something else: one of the two is wrong,
  * or they were two entries. No code can tell which, so the person has to look. The whole row, when
- * the other has a value that this one lacks: an empty cell cannot be marked. In the same table that
- * is each column this row has not, also when its value stands in another one; the columns of another
- * table have other names, so there the value is looked for in all of them. */
-function withDoubt(row: ExtractedRow, twin: ExtractedRow | undefined): ExtractedRow {
+ * the other has a column that this one has not, since an empty cell cannot be marked, and when the
+ * other is of another table: its columns say something else of the same values. */
+function withDoubt(row: ExtractedRow, twin: Dropped | undefined): ExtractedRow {
   if (!twin) return row;
+  const { row: dropped, lacks } = twin;
   const names = Object.keys(row.cells);
-  const isElsewhere = (other: string): boolean =>
-    twin.table !== row.table && names.some((one) => covers(row.cells[one] as string, other));
-  const doubted = new Set<string>();
-  for (const [name, other] of Object.entries(twin.cells)) {
+  const doubted = new Set<string>(dropped.table === row.table ? [] : names);
+  for (const [name, other] of Object.entries(dropped.cells)) {
     const own = cellOf(row, name);
-    if (own && !covers(own.text, other)) doubted.add(name);
-    else if (!own && !isElsewhere(other)) {
-      for (const one of names) doubted.add(one);
-    }
+    if (!own) for (const one of names) doubted.add(one);
+    else if (!covers(own.text, other, lacks)) doubted.add(name);
   }
   if (doubted.size === 0) return row;
   const places = [...doubted].map((name) => [name, { ...row.places[name], unsure: true as const }]);
@@ -321,12 +343,12 @@ function columnsAbove(rows: readonly ExtractedRow[]): Map<string, Map<string, Co
  */
 function underHeadings(
   rows: readonly ExtractedRow[],
-  twins: ReadonlyMap<ExtractedRow, ExtractedRow>,
+  twins: ReadonlyMap<ExtractedRow, Dropped>,
 ): ExtractedRow[] {
   const tables = columnsAbove(rows);
   return rows.map((row) => {
     const columns = tables.get(row.table) as Map<string, Column>;
-    const twin = twins.get(row);
+    const twin = twins.get(row)?.row;
     const found = (row.above ?? []).flatMap((name) => {
       if (Object.hasOwn(row.cells, name)) return [];
       const other = twin?.table === row.table ? cellOf(twin, name) : undefined;
@@ -364,7 +386,7 @@ export function joinPictures(rows: readonly ExtractedRow[]): ExtractedRow[] {
   if (!rows.some(isPictureRow)) return [...rows];
   const all = inOrder(rows).map(({ row }) => row);
   const twins = joined(all);
-  const dropped = new Set(twins.values());
+  const dropped = new Set([...twins.values()].map(({ row }) => row));
   const kept = all.filter((row) => !dropped.has(row));
   return underHeadings(kept, twins).map((row, at) =>
     withDoubt(row, twins.get(kept[at] as ExtractedRow)),

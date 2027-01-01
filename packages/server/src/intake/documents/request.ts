@@ -3,7 +3,7 @@
 // block and the names of the tables in one `<tables>` block, and neither can close or open a tag
 // (`neutral` of knowledge/model.ts) or start a line of its own. Page numbers are never sent.
 import { neutral } from '../../knowledge/model.ts';
-import { comparable } from './names.ts';
+import { comparable, cutName } from './names.ts';
 import { linesOf } from './pieces.ts';
 import {
   type DocLine,
@@ -11,6 +11,7 @@ import {
   type ExtractTable,
   type FoundTable,
   LIMITS,
+  type Limits,
   type LinePiece,
   type ShownLine,
 } from './types.ts';
@@ -83,6 +84,29 @@ export const eachOnce = (found: readonly FoundTable[]): FoundTable[] => {
   const seen = new Set<number>();
   return found.filter(({ number }) => !seen.has(number) && seen.add(number));
 };
+
+/** The found tables the opening and a look are told of: those of the chosen pages, their names within
+ * the limits of names (`@erp/intake-docs` allows 500 columns and names of any length). The estimate
+ * counts the same ones. */
+export function foundForOpening(
+  tables: readonly FoundTable[],
+  pages: readonly number[],
+  limits: Limits,
+): FoundTable[] {
+  const asked = [...new Set(pages)].sort((a, b) => a - b).slice(0, limits.pagesPerDocument);
+  const chosen = new Set(asked);
+  const seen = new Set<number>();
+  let characters = 0;
+  return tables.flatMap(({ number, page, table }) => {
+    if (!chosen.has(page) || seen.has(number)) return [];
+    seen.add(number);
+    const columns = table.columns.slice(0, limits.columnsPerTable).map(cutName);
+    const length = columns.reduce((sum, name) => sum + name.length, 0);
+    if (characters + length > limits.namesCharsInAll) return [];
+    characters += length;
+    return [{ number, page, table: { name: '', columns, rows: [] }, places: [] }];
+  });
+}
 
 /** `lines`: visible ones; one that is perhaps hidden throws. */
 export function buildOpeningRequest(input: {

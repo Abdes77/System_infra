@@ -53,7 +53,6 @@ import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state
 import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../../usage.ts';
 import { checkOpening, checkPiece, openingSchema, pieceSchema } from './answer.ts';
 import { requestTokens } from './estimate.ts';
-import { cutName } from './names.ts';
 import { checkPictureOpening, checkPicturePiece } from './picture-answer.ts';
 import {
   type AtHand,
@@ -71,7 +70,12 @@ import {
   pictureSchema,
 } from './picture-request.ts';
 import { chosenLines, halve, hasText, openingLines, pieceOf, planPieces } from './pieces.ts';
-import { buildExtractRequest, buildOpeningRequest, windowFinder } from './request.ts';
+import {
+  buildExtractRequest,
+  buildOpeningRequest,
+  foundForOpening,
+  windowFinder,
+} from './request.ts';
 import {
   type DocLine,
   type Estimate,
@@ -286,28 +290,6 @@ function joined(
     }
   }
   return [...kept, ...entries.filter((piece) => !isLines(piece))];
-}
-
-/** The found tables the opening is told of: those of the chosen pages, their names within the
- * limits of names (`@erp/intake-docs` allows 500 columns and names of any length). */
-function foundForOpening(
-  tables: readonly FoundTable[],
-  pages: readonly number[],
-  limits: Limits,
-): FoundTable[] {
-  const asked = [...new Set(pages)].sort((a, b) => a - b).slice(0, limits.pagesPerDocument);
-  const chosen = new Set(asked);
-  const seen = new Set<number>();
-  let characters = 0;
-  return tables.flatMap(({ number, page, table }) => {
-    if (!chosen.has(page) || seen.has(number)) return [];
-    seen.add(number);
-    const columns = table.columns.slice(0, limits.columnsPerTable).map(cutName);
-    const length = columns.reduce((sum, name) => sum + name.length, 0);
-    if (characters + length > limits.namesCharsInAll) return [];
-    characters += length;
-    return [{ number, page, table: { name: '', columns, rows: [] }, places: [] }];
-  });
 }
 
 // ---------- one turn ----------
@@ -560,7 +542,7 @@ class Reading {
   }
 
   /** Whether the asked pages hold nothing but lines that are perhaps hidden, and no picture that may
-   * be asked or was begun: what is left of one has to be told as unread. */
+   * be asked, was begun or is past the limit of pages: what is left of one has to be told as unread. */
   private isHiddenOnly(): boolean {
     const { lines, pages, tables } = this.input;
     const asked = new Set(pages);
