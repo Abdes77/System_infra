@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS8S02m",
+    "phase": "build",
+    "attempt": 1,
+    "base": "72f866bc4cfbe397b5f3b98a07c23574d9663c35",
+    "issued": true,
+    "issued_at": "2027-01-01T10:48:37Z"
+  },
   "steps": {
     "TWS8S01a": {
       "status": "done",
@@ -64,7 +71,7 @@
     },
     "TWS8S02m": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
@@ -79,5 +86,6 @@
     "TWS8S08"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T21:37:22Z"
+  "runner_started_at": "2026-12-31T21:37:22Z",
+  "reason": "order 1420: chain E takes TWS8 over"
 }
