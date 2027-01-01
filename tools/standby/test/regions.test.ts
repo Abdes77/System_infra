@@ -65,6 +65,8 @@ function env(more: Vars = {}): Vars {
     VERCEL_ORG_ID: 'team_test',
     VERCEL_CLIENT_PROJECT_ID: 'prj_client',
     VERCEL_ADMIN_PROJECT_ID: 'prj_admin',
+    // The addresses of erp_ops have their own cases in hosting.test.ts.
+    SWITCH_ADMIN_OPS: 'none',
     STANDBY_HOSTING_REGION: 'lhr1',
     APP_DOMAIN: 'example.test',
   };
@@ -133,6 +135,8 @@ async function go(o: Case) {
       },
     ]),
   );
+  // Both sides of every pair are in one state (reach.slow.test.ts).
+  passing.states = async () => ({ result: 'done' });
   const code = await runSwitch({
     argv: [...(o.argv ?? ['--disaster']), '--confirm', 'platform,main'],
     env: o.env,

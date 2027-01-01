@@ -5,10 +5,12 @@
 // of the state file and --resume. The cases do not assert the full list of stages, since the
 // hosting stages (TS7AS07) come between `open` and `report`.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { closeConnections } from '../../../packages/db/src/testing.ts';
+import { pairProblem, pairStates } from '../../db/ops-reach.mjs';
 import {
   DEFAULT_STATE_FILE,
   kpiRow,
@@ -74,7 +76,8 @@ const RESULTS: Record<string, unknown> = {
 function stages(over: Record<string, StageFn> = {}) {
   const calls: string[] = [];
   const contexts: Ctx[] = [];
-  const stageFns: Record<string, StageFn> = {};
+  // The look at both sides of every pair before stage 1 of a planned switch (reach.slow.test.ts).
+  const stageFns: Record<string, StageFn> = { states: async () => undefined };
   for (const id of Object.keys(RESULTS)) {
     stageFns[id] = async (pair, ctx) => {
       calls.push(`${id}:${pair.name}`);
@@ -214,6 +217,114 @@ describe('standby:switch without --confirm', () => {
       expect(s.calls).toEqual([]);
     });
   }
+});
+
+// T12HS15c: which role holds the staff rights is asked on both sides before a planned switch fences.
+describe('the look at both sides of every pair', () => {
+  it('a planned switch asks it before stage 1, in a dry run and when resumed before its fence only', async () => {
+    const cwd = folder();
+    let refuse = true;
+    const s = stages();
+    const asked: unknown[] = [];
+    s.stageFns.states = async (pairs) => {
+      asked.push((pairs as unknown as { name: string }[]).map((p) => p.name));
+      if (refuse) throw new Error('the sides differ');
+      return undefined;
+    };
+    const planned = ['--planned', '--confirm', 'platform,main'];
+    const go = (argv: string[], stopAfter?: string) =>
+      run(argv, { cwd, stageFns: s.stageFns, stopAfter });
+
+    const dry = await go(['--planned', '--dry-run']);
+    expect(dry.code).toBe(1);
+    expect(dry.text).toContain('--dry-run states: the sides differ');
+    s.calls.length = 0;
+    expect((await go(planned)).lines.at(-1)).toBe('standby:switch refused: the sides differ');
+    expect(s.calls).toEqual([]);
+    expect(existsSync(join(cwd, DEFAULT_STATE_FILE))).toBe(false);
+
+    refuse = false;
+    expect((await go(planned, 'preflight')).code).toBe(0);
+    refuse = true;
+    s.calls.length = 0;
+    expect((await go([...planned, '--resume'])).text).toContain('refused: the sides differ');
+    expect(s.calls).toEqual([]);
+    refuse = false;
+    expect((await go([...planned, '--resume'], 'fence')).code).toBe(0);
+    expect(asked).toEqual(Array.from({ length: 5 }, () => ['platform', 'main']));
+    // Once the old primary is fenced the switch goes through, whatever the sides say.
+    refuse = true;
+    expect((await go([...planned, '--resume'])).code).toBe(0);
+    expect(asked).toHaveLength(5);
+  });
+
+  it('a disaster switch is not stopped by it, and its report names what the preflight found', async () => {
+    const s = stages({
+      preflight: async (pair) =>
+        pair.name === 'main'
+          ? {
+              ...(RESULTS.preflight as object),
+              openProblems: ['the role erp_ops does not exist'],
+              reach: 'the sides of "main" differ',
+            }
+          : RESULTS.preflight,
+    });
+    s.stageFns.states = async () => {
+      throw new Error('a disaster switch may not ask this');
+    };
+    const r = await run(['--disaster', '--confirm', 'platform,main'], { stageFns: s.stageFns });
+    expect(r.code, r.text).toBe(0);
+    const report = r.text.slice(r.text.indexOf('standby:switch report:'));
+    expect(report).toContain('  Before this switch the sides of "main" differ.');
+    expect(report).toContain(
+      'the roles at the standby of "main", which serves now: the role erp_ops does not exist. Repair',
+    );
+    expect(report).not.toContain('the roles at the standby of "platform"');
+  });
+
+  it('asks every pair but the platform, and names the database by its id, not by the pair', async () => {
+    const silent = createServer();
+    await new Promise<void>((ready) => silent.listen(0, '127.0.0.1', ready));
+    const { port } = silent.address() as AddressInfo;
+    const gone = 'postgres://erp_migrator:gone-pw-4417@127.0.0.1:1/x';
+    const hangs = `postgres://erp_migrator:gone-pw-4417@127.0.0.1:${port}/x`;
+    const sides = { primaryUrl: hangs, standbyUrl: gone };
+    try {
+      const states = await pairStates(
+        [
+          { name: 'platform', ...sides },
+          { name: 'b-2', ...sides },
+        ],
+        { timeoutMs: 300 },
+      );
+      expect(states).toEqual([
+        {
+          name: 'b-2',
+          id: 'b_2',
+          primary: { error: 'TIMEOUT' },
+          standby: { error: 'ECONNREFUSED' },
+        },
+      ]);
+      expect(pairProblem(states[0])).toBe(
+        'which role holds the staff rights could not be read on the primary of "b-2" (TIMEOUT) and the standby of "b-2" (ECONNREFUSED)',
+      );
+    } finally {
+      silent.close();
+    }
+    const of = (primary: 'A' | 'B' | null, standby: 'A' | 'B' | null) =>
+      pairProblem({
+        name: 'b-2',
+        id: 'b_2',
+        primary: { state: primary },
+        standby: { state: standby },
+      });
+    expect(of('A', 'A')).toBeNull();
+    expect(of('B', 'B')).toBeNull();
+    expect(of('B', 'A')).toMatch(/run pnpm db:ops-reach --revoke b_2$/);
+    expect(of('A', 'B')).toMatch(/--revoke b_2 again, or --give-back b_2$/);
+    expect(of(null, 'B')).toMatch(/^the primary of "b-2" has no record /);
+    expect(of(null, null)).toMatch(/^the primary and the standby of "b-2" have no record /);
+  });
 });
 
 describe('standby:switch --dry-run', () => {

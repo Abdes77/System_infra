@@ -10,8 +10,10 @@
 //               `standbyStatus`. A run of `standby:migrate` that has not finished on the standby (its
 //               mark, seeds.mjs) refuses a planned switch and is named in a disaster's report; so are
 //               tables the subscription does not fill, and a planned switch also refuses missing
-//               migrations and a source URL that is not the primary's. Read only, but for the
-//               planned beat.
+//               migrations and a source URL that is not the primary's. Last, what the stage `open`
+//               asks of the application roles is asked now, read only (`openProblems`): a planned
+//               switch that would end there is refused while the old primary still works, a disaster
+//               goes on and names it. Read only, but for the planned beat.
 //   fence       on each old primary as erp_migrator: `revoke connect … from public` and from every
 //               other holder, `grant connect` to erp_migrator, erp_replicator and erp_backup, a check
 //               that no other role can still connect, then `pg_terminate_backend` for every
@@ -54,6 +56,9 @@
 // and the run is refused naming every missing variable, never a value. A planned switch with the
 // driver `vercel` is also refused, before stage 1, when a project's production deployment runs in
 // STANDBY_HOSTING_REGION already (`assertRegionMoves`): the variable still names the last switch's.
+// It is refused before stage 1 as well when the two sides of a pair differ in which role holds the
+// staff rights, or one has no record of it (`assertPairStates` of tools/db/ops-reach.mjs: the record is
+// not copied, so the switch would change the role); a disaster switch goes on and its report names it.
 //
 // Without `--confirm` repeating exactly the names of the run, the plan is printed and nothing is
 // opened or changed; `--dry-run` also runs the read-only preflight. Every finished stage is written
@@ -64,8 +69,10 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { reachState } from '../../packages/db/src/ops-reach.ts';
 import { unsafeRoleReason } from '../../packages/db/src/role-safety.ts';
 import { root as repoRoot } from '../db/lib.mjs';
+import { assertPairStates, pairProblem, pairStates } from '../db/ops-reach.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
 import { afterStage, parseAfterSwitch } from './after-switch.mjs';
 import { loadStandbyConfig, requireSource, standbyEnv } from './config.mjs';
@@ -133,6 +140,8 @@ export const DEFAULT_WAITS = Object.freeze({
   terminateMs: DEFAULT_TERMINATE_MS,
   finalBeatMs: 120_000,
   slotMs: 30_000,
+  // A disaster switch asks the old primary for its state (ops-reach.mjs), which may be gone.
+  reachMs: 5_000,
 });
 /** KSB2: a disaster switch's scripted stages take at most this long (design section 9). */
 export const DISASTER_TARGET_SECONDS = 300;
@@ -423,6 +432,75 @@ async function readSeeds(replicator, pair, ctx) {
   );
 }
 
+/**
+ * What of the stage `open` would end there, read now on the standby (as erp_migrator, `sql`), one
+ * line each: a role of OPEN_CHECKED_ROLES that is missing or not safe, and a database erp_migrator
+ * does not own, on which the opening's grant changes nothing. A right to create that comes from
+ * PUBLIC is named with the statement that takes it away.
+ */
+async function openProblems(sql) {
+  const out = [];
+  for (const [role, kind] of OPEN_CHECKED_ROLES) {
+    const [found] = await sql`select 1 from pg_catalog.pg_roles where rolname = ${role}`;
+    if (!found) {
+      // In state B the staff side works as erp_ops alone.
+      if (OPEN_OPTIONAL_ROLES.includes(role) && (await reachState(sql)) !== 'B') continue;
+      out.push(`the role ${role} does not exist`);
+      continue;
+    }
+    const reason = await unsafeRoleReason(sql, role, kind);
+    if (!reason) continue;
+    const statement = reason === 'may-create' ? await revokeFromPublic(sql) : '';
+    out.push(`${role} is not a safe ${kind} role (${reason})${statement}`);
+  }
+  const [own] = await sql`
+    select pg_catalog.pg_has_role(r.oid, d.datdba, 'USAGE') as owns
+      from pg_catalog.pg_database d, pg_catalog.pg_roles r
+     where d.datname = pg_catalog.current_database() and r.rolname = 'erp_migrator'`;
+  if (own?.owns === false) out.push('erp_migrator does not own the database');
+  return out;
+}
+
+/** `; its owner runs there: REVOKE … FROM PUBLIC;` for what PUBLIC may make in the database, or ''. */
+async function revokeFromPublic(sql) {
+  const [row] = await sql`
+    select pg_catalog.current_database() as db,
+           pg_catalog.has_database_privilege('public', pg_catalog.current_database(), 'TEMP') as temp,
+           pg_catalog.has_database_privilege('public', pg_catalog.current_database(), 'CREATE') as make`;
+  const rights = [row.temp ? 'TEMPORARY' : '', row.make ? 'CREATE' : ''].filter(Boolean);
+  if (rights.length === 0) return '';
+  return `; its owner runs there: REVOKE ${rights.join(', ')} ON DATABASE ${quoteIdent(row.db)} FROM PUBLIC;`;
+}
+
+/**
+ * What `openProblems` and the state of both sides (ops-reach.mjs) say of `pair`. A planned switch is
+ * refused for the first (the second was asked before stage 1); a disaster switch goes on with both in
+ * its result: `{ openProblems?, reach? }`. That something could not be read never stops it.
+ */
+async function readRights(standby, pair, ctx) {
+  let problems;
+  try {
+    problems = await openProblems(standby);
+  } catch (e) {
+    if (ctx.mode === 'planned') throw e;
+    problems = [`the roles could not be checked: ${cleanError(e, ctx.clean).message}`];
+  }
+  if (ctx.mode === 'planned') {
+    if (problems.length === 0) return {};
+    throw new StandbyError(
+      'UNSAFE_ROLE',
+      `the standby of "${pair.name}" could not be opened: ${problems.join('; ')}`,
+    );
+  }
+  const options = { connect: ctx.connect, timeoutMs: ctx.waits.reachMs };
+  const [states] = await pairStates([pair], options);
+  const reach = states && pairProblem(states);
+  return {
+    ...(problems.length > 0 ? { openProblems: problems } : {}),
+    ...(reach ? { reach } : {}),
+  };
+}
+
 /** Stage `preflight` of one pair; with `ctx.readOnly` (`--dry-run`) it does not beat. */
 async function preflight(pair, ctx) {
   const standby = ctx.connect(pair.standbyUrl, APP);
@@ -491,6 +569,7 @@ async function preflight(pair, ctx) {
         );
       }
     }
+    const rights = await readRights(standby, pair, ctx);
     return {
       dataUpTo: status.dataUpTo,
       lagSeconds: status.lagSeconds,
@@ -498,6 +577,7 @@ async function preflight(pair, ctx) {
       subscription: sub.enabled ? 'enabled' : 'disabled',
       ...(seeds ? { seeds } : {}),
       ...(uncopied.length > 0 ? { uncopied } : {}),
+      ...rights,
     };
   } finally {
     await Promise.all([closeDb(standby), closeDb(replicator)]);
@@ -1019,6 +1099,14 @@ function describeSeeds(name, { phase, files, reason }) {
   return `Whether a run of standby:migrate had finished on the standby of "${name}" could not be read (${reason ?? 'unknown'}): compare the rows its latest migrations seed.`;
 }
 
+/** `admin: OPS_…, …` of the addresses a disaster switch left on the old primary; '' without any. */
+function opsLeftOf(state) {
+  const left = state.stages.find((s) => s.id === 'hosting')?.opsLeft ?? {};
+  return Object.entries(left)
+    .map(([target, names]) => `${target}: ${names.join(', ')}`)
+    .join('; ');
+}
+
 /** The last lines of the report: what the hosting stages left for the operator to do. */
 function targetWarnings(state) {
   const stage = (id) => state.stages.find((s) => s.id === id);
@@ -1031,6 +1119,11 @@ function targetWarnings(state) {
   }
   const hosting = stage('hosting');
   const health = stage('health');
+  for (const [name, names] of Object.entries(hosting?.opsLeft ?? {})) {
+    lines.push(
+      `  ${name}: ${names.join(', ')} got no new value, so where its host has them they still lead to the old primary and the background work of the staff side stays there: set them to the new primary's addresses of erp_ops and redeploy it by hand.`,
+    );
+  }
   for (const name of Object.keys(hosting?.result ?? {})) {
     if (!health || health.status === 'skipped' || Object.hasOwn(health.result, name)) continue;
     lines.push(
@@ -1093,6 +1186,14 @@ export function reportOf(state) {
         `  The standby of "${name}" did not copy these tables, so their rows are missing there: ${uncopied.join(', ')}.`,
       );
     }
+    const reach = preflightStage?.result?.[name]?.reach;
+    if (reach) lines.push(`  Before this switch ${reach}.`);
+    const problems = preflightStage?.result?.[name]?.openProblems;
+    if (problems?.length > 0) {
+      lines.push(
+        `  The preflight found this of the roles at the standby of "${name}", which serves now: ${problems.join('; ')}. Repair what still holds.`,
+      );
+    }
   }
   const hosting = state.stages.find((s) => s.id === 'hosting');
   for (const [target, r] of Object.entries(hosting?.result ?? {})) {
@@ -1145,7 +1246,7 @@ export function kpiRow(state, report, date, tag) {
 function describe(id, r) {
   if (r === null || typeof r !== 'object') return String(r);
   if (id === 'preflight') {
-    return `data up to ${r.dataUpTo ?? 'unknown'}${r.lagSeconds === null || r.lagSeconds === undefined ? '' : `, lag ${r.lagSeconds} s`}${r.seeds ? `, a migration run has not finished there (${r.seeds.phase})` : ''}`;
+    return `data up to ${r.dataUpTo ?? 'unknown'}${r.lagSeconds === null || r.lagSeconds === undefined ? '' : `, lag ${r.lagSeconds} s`}${r.seeds ? `, a migration run has not finished there (${r.seeds.phase})` : ''}${r.openProblems ? `; the stage open may stop there: ${r.openProblems.join('; ')}` : ''}${r.reach ? `; ${r.reach}` : ''}`;
   }
   if (id === 'fence') {
     return r.result === 'fenced'
@@ -1176,7 +1277,8 @@ function describe(id, r) {
 /**
  * `pnpm standby:switch` as a function. `options`: `argv` (the command line), `env`, `log` (one line
  * a call), `connect(url, application)` (the connector of every connection a stage opens; default
- * `connectDb`), `stageFns` (stage functions by id, replacing the real ones), `targets` (the hosting
+ * `connectDb`), `stageFns` (stage functions by id, replacing the real ones; `states(pairs)`
+ * replaces the check of both sides of every pair before stage 1 of a planned switch), `targets` (the hosting
  * targets of design 2.8, default `[]`: the hosting stages are then recorded `skipped`), `hosting`
  * (`{ local, fetch, vercelBaseUrl, run, healthFetch }`: the function of the driver `local`, the
  * fetch and base URL of the Vercel driver, the command runner of the after-commands and the Vercel
@@ -1257,6 +1359,7 @@ export async function runSwitch(options = {}) {
             driver: args.driver,
             local: hostingOptions.local,
             log: say,
+            mode,
           });
     const hosting = plan?.targets.length ? plan : undefined;
     // The after-commands are read now too: a malformed STANDBY_AFTER_SWITCH is refused before
@@ -1285,6 +1388,7 @@ export async function runSwitch(options = {}) {
       sequenceMargin: config.sequenceMargin,
       readOnly: false,
       notSwitched: plan?.notSwitched ?? {},
+      opsLeft: plan?.opsLeft ?? {},
       hosting: hosting && {
         ...hosting,
         env,
@@ -1312,7 +1416,7 @@ export async function runSwitch(options = {}) {
         },
       },
     };
-    const fns = { ...STAGE_FNS, ...stageFns };
+    const fns = { states: (all) => assertPairStates(all, { connect }), ...STAGE_FNS, ...stageFns };
 
     // A planned switch that would leave the functions where they run is refused before stage 1.
     const regionMoves = async () => {
@@ -1325,14 +1429,27 @@ export async function runSwitch(options = {}) {
       }
     };
 
+    // So is one of a pair whose sides differ in which role holds the staff rights, also when it is
+    // resumed before its fence.
+    const sameStates = async () => {
+      if (mode === 'planned' && (resumeAt ?? 0) <= switchStages(mode).indexOf('fence')) {
+        await fns.states(pairs);
+      }
+    };
+
     if (args.dryRun) {
       let failed = false;
-      let refused = false;
-      try {
-        await regionMoves();
-      } catch (e) {
-        refused = true;
-        say(`standby:switch --dry-run hosting: ${cleanError(e, clean).message}`);
+      const refused = [];
+      for (const [what, check] of [
+        ['hosting', regionMoves],
+        ['states', sameStates],
+      ]) {
+        try {
+          await check();
+        } catch (e) {
+          refused.push(what);
+          say(`standby:switch --dry-run ${what}: ${cleanError(e, clean).message}`);
+        }
       }
       for (const pair of pairs) {
         try {
@@ -1346,9 +1463,9 @@ export async function runSwitch(options = {}) {
       say(
         failed
           ? 'standby:switch --dry-run: the preflight failed; nothing was changed'
-          : `standby:switch --dry-run: the preflight passed${refused ? ', but the switch would be refused (hosting)' : ''}; nothing was changed`,
+          : `standby:switch --dry-run: the preflight passed${refused.length > 0 ? `, but the switch would be refused (${refused.join(', ')})` : ''}; nothing was changed`,
       );
-      return failed || refused ? 1 : 0;
+      return failed || refused.length > 0 ? 1 : 0;
     }
 
     if (!args.confirm || !sameSet(args.confirm, names)) {
@@ -1365,6 +1482,7 @@ export async function runSwitch(options = {}) {
       return 0;
     }
     await regionMoves();
+    await sameStates();
     return await execute({
       mode,
       pairs,
@@ -1502,6 +1620,7 @@ async function execute({
       ...(id === 'hosting' && Object.keys(ctx.notSwitched).length > 0
         ? { notSwitched: ctx.notSwitched }
         : {}),
+      ...(id === 'hosting' && Object.keys(ctx.opsLeft).length > 0 ? { opsLeft: ctx.opsLeft } : {}),
       result,
     });
     if (id === 'report') state.finishedAt = finishedAt.toISOString();
@@ -1525,7 +1644,10 @@ async function execute({
       return 0;
     }
   }
-  say(`standby:switch: the ${mode} switch of ${names.join(', ')} is done (${statePath})`);
+  const left = opsLeftOf(state);
+  say(
+    `standby:switch: the ${mode} switch of ${names.join(', ')} is done (${statePath})${left ? `; still leading to the old primary: ${left}` : ''}`,
+  );
   return 0;
 }
 
