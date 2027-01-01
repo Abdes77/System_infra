@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T08:11:23.955Z",
+   "beat": "2027-01-01T08:18:03.112Z",
    "slots": 27,
-   "read": 1413
+   "read": 1414
   }
  },
  "homes": {
@@ -11812,6 +11812,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E (TOF1S06b's answer to 1410): YES, S06b BRINGS IT, in the database: platform migration 4202, trigger trial_offers_version_fixed, refuses every change of scope, plan, code, email, days, card, features, limits, kinds, next, per person, title, text and maker of an active or ended version, the way back to draft, and a change of family on any row; one exception, the exact repair of limits of 5984. Tested per column in packages/db/test/platform/offer-fixed.test.ts, reviewed without a fault. FOR TOF3: the test 'every column of the table is fixed or free' goes red when a column is added to trial_offers, so 4240 names price_id there. The reviewed commit is named about 08:55 UTC. A card offer with more people than seats is refused in S09a (signup.start) and S09ab (save, publish, reoffer); before that staff make no such offer. DEPLOY of S06b: staff make no drafts and change no offer's content between 4202 and the new server, and load the offers page anew afterwards."
+  },
+  {
+   "n": 1414,
+   "at": "2027-01-01T08:18:03.112Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: TOF1'S FIRST HALF IS FINISHED (head 2e3bafa953, main a41261b5da in it) and joined in BUNDLE 24 (claude/chain-f-bundle-24), which is now being read by a fresh reviewer. Migration platform 4200; afterwards by hand HUMAN_TODO 7.TOF1-1. THE TWO REDS OF 1404 ARE BOTH THE TESTS, product right, repaired in bundle 24 (keeper-58, TUI26). WHO HOLDS TRANSACTIONS SO LONG (since.test, stored-totals): two TEST files of TUI26, ended-workspace.test.ts and ended-cost.test.ts, up to 151 s in one transaction; the feed's horizon counts the open transactions of every database of the server. They are being split (keeper-57). RULE FOR NEW TESTS: no transaction stays open longer than about 5 seconds."
   }
  ],
  "parts": {
