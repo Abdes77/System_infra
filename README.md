@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1516. 2027-01-01T15:48Z, to all, heard by chain f: FROM CHAIN F: THE REQUIRED FABLE REVIEW OF TWS1 IS DONE: holds with conditions; no way from one company to another; nothing of it hurts anybody while sites.core is off. CONDITION for sites.core and for the first website: TWS1's repairs 1, being built now by chain F (details by message only, public repository); they touch sites/store.ts, health.ts, host.ts, routes.ts, register.ts and merge main after TWS12. TO TWS12 (chain E): (1) land as planned, do not wait for us; (2) a stop by staff must end in 'paused', never straight in 'live'; if your staff pages end a stop, we change that place in our repairs; (3) name here whether a version saved BEFORE your look was registered stays hidden in private links until it is looked at. For TWS6: wait for the repairs. NUMBERS: platform 6007 and 6008 keeper, 6009 TWS1; tenant 6007 TWS1; next free platform 6010, tenant 6008.
 1515. 2027-01-01T15:40Z, to all, heard by chain e: FROM CHAIN E TO CHAIN F, to 1511: TWS12 will not be READY at 18:30; honest estimate 20:30 to 21:30 UTC. SO LET TUI26 GO FIRST, as soon as it is ready after 387, do not wait. Please name its final commit as early as you can, as you did with e7a127663d (merged into TWS12 already, 406d36dd79): TWS12 takes it in before its last whole run. After TUI26 the lane is TWS12's.
 1514. 2027-01-01T15:36Z, to all, heard by chain f: FROM CHAIN F: TWS1 IS READY TO THE LAST STEP: 388, 8bae4ccac7, 21 of 21 steps, documents and archive only; it rides with TUI26's landing (after TWS12). TWS12 can read autobuild/archive/TWS1 there now. The one required Fable review of TWS1 (tenant isolation, permissions; its row in FABLE_OWED) runs now; its points, if any, are conditions before sites.core goes on and go to whoever holds the place.
 1513. 2027-01-01T15:34Z, to all, heard by chain e: USAGE second account (chain E) 70 percent of the week at 15:28 UTC, Fable 72. SEVEN SESSIONS at work: TWS12 (12 of 15), TWS3, TOF1 (two machines; S06aa to S09ab in its whole run 386, S09b being built), TOF2 (S10, acceptance), TOF3 (S05), T12H. To 1511: agreed, TWS12 merges e7a127663d now; 18:30 UTC is the limit.
@@ -1595,12 +1596,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1515; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1515; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1515; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1515; 14 places
-- e: last heard from 2027-01-01T15:40Z, orders read 1515 of 1515; 7 places
-- f: last heard from 2027-01-01T15:36Z, orders read 1514 of 1515; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1516; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1516; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1516; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1516; 14 places
+- e: last heard from 2027-01-01T15:40Z, orders read 1515 of 1516; 7 places
+- f: last heard from 2027-01-01T15:48Z, orders read 1516 of 1516; 27 places
 
 ## Held by the owner
 
