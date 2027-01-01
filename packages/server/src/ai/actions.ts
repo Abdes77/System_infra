@@ -194,7 +194,13 @@ async function checkRecord(ctx: TenantContext, request: RecordRequest): Promise<
       depsOf(ctx),
       request.kind === 'create'
         ? { action: 'create', typeId: type.id, values: request.values }
-        : { action: 'update', typeId: type.id, id: request.id, values: request.values },
+        : {
+            action: 'update',
+            typeId: type.id,
+            id: request.id,
+            values: request.values,
+            expectedVersion: request.expectedVersion,
+          },
     );
   } catch (error) {
     if (error instanceof ForbiddenError) {
@@ -423,7 +429,8 @@ export async function performAction(
     }
     if (action.kind === 'update') {
       const { typeId, recordId, expectedVersion, values } = action;
-      await checkWrite(depsOf(ctx), { action: 'update', typeId, id: recordId, values });
+      const write = { action: 'update', typeId, id: recordId, values, expectedVersion } as const;
+      await checkWrite(depsOf(ctx), write);
       const row = await ctx.store.update(typeId, recordId, { expectedVersion, values, commandId });
       return { recordId: row.id, version: row.version };
     }

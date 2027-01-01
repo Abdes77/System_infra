@@ -108,7 +108,7 @@ interface Place {
   a: string;
   b: string;
   tables: Table[];
-  /** What `tenant_fn.rule_of_restore` (migrations 3811 to 3815) says of each table for A. */
+  /** What `tenant_fn.rule_of_restore` (migrations 3811 to 3816) says of each table for A. */
   rules: Record<string, string>;
 }
 

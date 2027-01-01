@@ -579,8 +579,10 @@ describe('a document that is not a draft', () => {
         const update = (expectedVersion: number, values: Sent) =>
           issuesOf(store.update(w.invoice.id, id, { expectedVersion, values: values as never }));
         expect(await update(1, { [note]: 'Other' })).toEqual(refused(note, 'document_posted'));
-        // Before the version rule, and before a value is judged.
-        expect(await update(9, { [note]: 5 })).toEqual(refused(note, 'document_posted'));
+        // Another version than the stored one is told what a draft's writer is told.
+        expect(await update(9, { [note]: 5 })).toEqual(refused(note, 'invalid_type'));
+        const other = { expectedVersion: 9, values: { [note]: 'Other' } };
+        expect(await errorOf(store.update(w.invoice.id, id, other))).toBeInstanceOf(ConflictError);
         const status = fieldOf(w.invoice, 'status').id;
         expect(await update(1, { [status]: 'draft', [note]: 'x' })).toEqual(
           refused(status, 'document_posted'),
@@ -595,11 +597,10 @@ describe('a document that is not a draft', () => {
     const { w, id } = await posted();
     const before = await w.everything(w.invoice, id);
     for (const store of [w.store, w.as(person())]) {
-      for (const expectedVersion of [1, 9]) {
-        expect(await issuesOf(store.remove(w.invoice.id, id, { expectedVersion }))).toEqual(
-          refused('id', 'document_posted'),
-        );
-      }
+      const remove = (expectedVersion: number) =>
+        store.remove(w.invoice.id, id, { expectedVersion });
+      expect(await issuesOf(remove(1))).toEqual(refused('id', 'document_posted'));
+      expect(await errorOf(remove(9))).toBeInstanceOf(ConflictError);
     }
     expect(await w.everything(w.invoice, id)).toEqual(before);
   });
@@ -655,13 +656,14 @@ describe('the lines of a document', () => {
       expect(await issuesOf(store.create(w.line.id, { values: w.lineOf(invoice.id) }))).toEqual(
         refused(first, 'document_posted'),
       );
-      const input = { expectedVersion: 9, values: { [note]: 'Other' } };
-      expect(await issuesOf(store.update(w.line.id, line.id, input))).toEqual(
-        refused(note, 'document_posted'),
-      );
-      expect(await issuesOf(store.remove(w.line.id, line.id, { expectedVersion: 9 }))).toEqual(
-        refused('id', 'document_posted'),
-      );
+      const update = (expectedVersion: number) =>
+        store.update(w.line.id, line.id, { expectedVersion, values: { [note]: 'Other' } });
+      const remove = (expectedVersion: number) =>
+        store.remove(w.line.id, line.id, { expectedVersion });
+      expect(await issuesOf(update(1))).toEqual(refused(note, 'document_posted'));
+      expect(await issuesOf(remove(1))).toEqual(refused('id', 'document_posted'));
+      expect(await errorOf(update(9))).toBeInstanceOf(ConflictError);
+      expect(await errorOf(remove(9))).toBeInstanceOf(ConflictError);
     }
     expect(await w.everything(w.line, line.id)).toEqual(before);
   });

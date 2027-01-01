@@ -446,11 +446,12 @@ describe('a deletion and prepaid advertising money', () => {
     expect(await DELETION_DUE_RULE.evaluate(at(20))).toEqual([]);
   }, 60_000);
 
-  it('keeps the three tables of our books, each by a column every change of a row moves', () => {
+  it('keeps the three tables of our books and the payments of invoices, each by a column every change of a row sets', () => {
     expect(RETAINED_ON_DELETION.map(({ table, changed }) => [table, changed])).toEqual([
       ['ads_funds', 'updated_at'],
       ['ads_charges', 'updated_at'],
       ['ads_refunds', 'updated_at'],
+      ['invoicing_payments', 'voided_at'],
     ]);
   });
 });

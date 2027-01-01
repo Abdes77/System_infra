@@ -708,6 +708,174 @@ export interface PrintRuntime extends OutputsRuntime {
   };
 }
 
+/**
+ * What an invoice or a credit note amounts to, and all that stands against posting it. Amounts are
+ * minor units of `currency`; `issues` is empty when a posting would go through as far as is known.
+ */
+export interface InvoicingCalculation {
+  currency: string;
+  /** The day whose rates apply, `YYYY-MM-DD`. */
+  taxPoint: string;
+  lines: {
+    id: string;
+    net: number | null;
+    category: string | null;
+    rate: string | null;
+    /** The code the rules decided, which may differ from the one chosen on the line. */
+    taxCode: string | null;
+    /** Why the line has its tax, `invoicing:taxReason.<reason>`; null on a posted one and a credit note. */
+    reason: string | null;
+    issue?: string | undefined;
+    /** What a person should confirm before posting; texts `invoicing:warning.<code>`. */
+    warnings?: string[] | undefined;
+  }[];
+  /** One row per tax category and rate. */
+  breakdown: {
+    category: string;
+    rate: string;
+    taxCode: string | null;
+    taxable: number;
+    tax: number;
+    exemptionCode: string | null;
+    exemptionText: string | null;
+  }[];
+  /** Null, like the others, while an issue stands against the figures. */
+  netTotal: number | null;
+  taxTotal: number | null;
+  total: number | null;
+  /** The path of a line is `lines.<id>`; the texts of the codes are `invoicing:issue.<code>`. */
+  issues: { path: string; code: string }[];
+}
+export type InvoicingPaymentMethod = 'bank' | 'card' | 'cash' | 'other';
+/** The posted record, with what a person should confirm of its lines (`lines.<id>`), if anything. */
+export type PostedInvoice = RecordRow & {
+  warnings?: { path: string; code: string }[] | undefined;
+};
+/** Money paid on an invoice or, with a negative amount, paid back. A voided one does not count. */
+export interface InvoicingPayment {
+  id: string;
+  documentId: string;
+  /** `YYYY-MM-DD` */
+  paidOn: string;
+  /** Minor units. */
+  amount: { amount: number; currency: string };
+  method: InvoicingPaymentMethod;
+  reference: string;
+  note: string;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  createdBy: string | null;
+}
+/** The answer to `recordPayment`. */
+export type InvoicingRecordedPayment = InvoicingPayment & {
+  /**
+   * There when an earlier ask with the same input ended without an answer: this may be the payment
+   * that one made, so ONE payment stands and not two (`voidedAt` is set when it was voided since).
+   * A screen says so (the text `payment.maybeEarlier` of `invoicing`) and never only "recorded"; who
+   * means a second payment asks once more.
+   */
+  maybeEarlier?: true;
+};
+/** A tax code of a company's country pack as it stands on one day; names are language maps. */
+export interface InvoicingTaxCode {
+  id: string;
+  code: string;
+  name: Record<string, string>;
+  category: string;
+  rateClass: string;
+  country: string;
+  /** A decimal in percent. */
+  rate: string;
+  exemptionCode?: string | undefined;
+  exemptionText?: Record<string, string> | undefined;
+  packId: string;
+  packVersion: string;
+  purchaseKind?: string | undefined;
+  providerRated: boolean;
+  /** `sales`, `purchases` or `both`. */
+  appliesTo: string;
+  /** Whether the company's settings offer the code in forms. */
+  offered: boolean;
+  source: 'pack';
+}
+/** The invoicing settings of a company; `version` 0 while they are the defaults. */
+export interface InvoicingSettingsInfo {
+  legalEntityId: string;
+  paymentTermsDays: number;
+  accounts: {
+    kind: 'iban' | 'bankgiro' | 'plusgiro';
+    account: string;
+    bic?: string | undefined;
+  }[];
+  ocr: boolean;
+  peppolId: string;
+  printPageId: string | null;
+  emailPageId: string | null;
+  footer: Record<string, string>;
+  version: number;
+  updatedAt: string | null;
+}
+interface InvoicingRead {
+  status: LoadStatus;
+  /** `FORBIDDEN` when a figure, or a value it is made of, is hidden from the user. */
+  error: BlockDataError | null;
+  refetch(): void;
+}
+/**
+ * Invoices (docs/design/part-15.md 4.6). A null id reads nothing. The changes reject with a
+ * `BlockDataError`, a refusal with its `issues`. `post`, `credit` and `recordPayment` are done once
+ * however often they are sent: one that failed without an answer may be called again with the same
+ * input, and answers what the first one made. Only while the page stays open: after a reload, or with
+ * another input, it is a new one, so a screen shows the payments read again before it offers a repeat.
+ */
+export interface InvoicingRuntime {
+  /**
+   * The figures of a draft come from here, and a screen shows these, not those of the record: the
+   * stored ones of a waiting credit note are not computed again when another credit note of the same
+   * invoice is posted, while this read and the posting go by what is posted.
+   */
+  useCalculation(
+    documentId: string | null,
+  ): InvoicingRead & { calculation: InvoicingCalculation | null };
+  /**
+   * The newest day first, voided ones too. `FORBIDDEN`, and no payments, for who may not see the paid
+   * amount: they may still record a payment, but nothing tells them of one that was voided since.
+   */
+  usePayments(documentId: string | null): InvoicingRead & { payments: InvoicingPayment[] };
+  /** The codes of `day` (today where the company is); none without the feature `finance.tax`. */
+  useTaxCodes(
+    legalEntityId: string | null,
+    day?: string,
+  ): InvoicingRead & { codes: InvoicingTaxCode[] };
+  useSettings(
+    legalEntityId: string | null,
+  ): InvoicingRead & { settings: InvoicingSettingsInfo | null };
+  /**
+   * Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's.
+   * `expectedTotal` is the total shown, in minor units: always send it, as a line changed by somebody
+   * else shows only there. On `stale_version` load the draft again and show it; never repeat the
+   * posting by itself.
+   */
+  post(input: {
+    id: string;
+    expectedVersion: number;
+    exchangeRate?: string;
+    expectedTotal?: { amount: number; currency: string };
+  }): Promise<PostedInvoice>;
+  /** Makes the draft of a credit note of a posted invoice and answers its id. */
+  credit(input: { id: string }): Promise<{ id: string }>;
+  recordPayment(input: {
+    documentId: string;
+    paidOn: string;
+    amount: { amount: number; currency: string };
+    method: InvoicingPaymentMethod;
+    reference?: string;
+    note?: string;
+  }): Promise<InvoicingRecordedPayment>;
+  voidPayment(input: { id: string; reason: string }): Promise<InvoicingPayment>;
+}
+
 /** The value of one page variable an export sends. */
 export type ReportVarValue = string | number | boolean | null;
 /**
@@ -864,6 +1032,8 @@ export interface BlockRuntime {
   useRecordHistory?(typeId: string, id: string | null): HistoryState;
   /** Print templates and files; absent without the feature `print.templates` or its client. */
   print?: PrintRuntime;
+  /** Invoices and their payments; absent without the feature `invoicing.core` or its client. */
+  invoicing?: InvoicingRuntime;
   /**
    * The user's made files; there with the feature `print.templates` or `reports.export` and a
    * client that can read them. `print` has the same two members.
@@ -1012,6 +1182,10 @@ export function hasMoneyRates(): boolean {
 /** Print templates and files; `null` when the runtime offers no printing. */
 export function usePrint(): BlockRuntime['print'] | null {
   return useBlockRuntime('usePrint').print ?? null;
+}
+/** Invoices and their payments; `null` when the runtime offers none. */
+export function useInvoicing(): InvoicingRuntime | null {
+  return useBlockRuntime('useInvoicing').invoicing ?? null;
 }
 /** The user's made files (state and download); `null` when the runtime offers none. */
 export function useOutputs(): OutputsRuntime | null {
