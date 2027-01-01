@@ -52,6 +52,11 @@ The lifecycle that exists deletes an ended workspace on its day without ever hav
 - **The deletion must not put itself off** (money and access review of part 1, finding 1). A closed workspace with an `unpaid` subscription and no debt clock: the deletion's `check` ends that subscription, `auth_subscription_save` writes the hold of D15 (14 days from now), and 5996 takes a dated hold into the day, so the deletion ends `extended` and comes about 97 days later. A dated hold written after the closing gives a closed workspace no day (new migration 5997, `workspace_end` alone). Red before: the end of that subscription leaves `delete_at` as it was; no case may get an earlier day than without that hold.
 - **Cost** (finding 2, to be weighed, not promised): `platform_api.billing_advance` computes the state of every workspace that ever ended on each call: 0.94 s with 3,000 ended of 20,000. If the candidates can be narrowed without a missed one, do it here with a measured before and after; else one line in the report.
 
+## Beside chain E's repairs 18 (orders 1308 and 1311)
+
+- Once `claude/keeper-repairs-18-e` is in main, `tenants.close` sets the end at Stripe itself, with the metadata key `closing_end`. An end this step sets for a closed workspace carries the same key, so that reopening takes both back; what stays for this step is a workspace closed before that.
+- Its debt clock starts from a subscription event as well. If it is in main before the first part of TUI26 or this step is merged, read the tests of D15 against it and say in the report what was compared.
+
 ## Done when
 
 - closed while its subscription runs: one end asked for at Stripe, none twice, the deletion due `keep_days` after the last paid period; opened again before the hour: nothing asked
