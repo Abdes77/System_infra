@@ -121,7 +121,12 @@ describe('helpers', () => {
     const opts = { lang: 'en', timeZone: zone, empty: '—', yes: 'Yes', no: 'No' };
     const person = (id: string) => (id === 'u1' ? 'Ada Lovelace' : undefined);
     expect(formatValue({ type: 'user' }, 'u1', { ...opts, person })).toBe('Ada Lovelace');
-    expect(formatValue({ type: 'user' }, 'u2', { ...opts, person })).toBe('u2');
+    // Somebody without a name is never printed by the id.
+    expect(formatValue({ type: 'user' }, 'u2', { ...opts, person })).toBe('—');
+    expect(formatValue({ type: 'user' }, 'u2', opts)).toBe('—');
+    expect(
+      formatValue({ type: 'user' }, 'u2', { ...opts, person, unknownPerson: 'Not available' }),
+    ).toBe('Not available');
     // An org unit prints its id: no name lookup, not even through `person` (T12CS03).
     expect(formatValue({ type: 'orgUnit' }, 'u1', { ...opts, person })).toBe('u1');
     expect(formatValue({ type: 'money' }, { amount: 1234, currency: 'nope' }, opts)).toBe(

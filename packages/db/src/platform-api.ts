@@ -27,7 +27,12 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  EndNext,
+  EndToCheck,
+  EndWish,
+  ExperimentPolicyRow,
   ExperimentRow,
+  ExperimentTouchEffect,
   ExperimentUnitRow,
   FunnelEvent,
   FxRateItem,
@@ -68,6 +73,7 @@ import type {
   TenantScript,
   TrialOfferMatch,
   UsageItem,
+  WorkspaceEnd,
 } from './contract.ts';
 import { PlatformApiError, PlatformTimeout } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
@@ -112,6 +118,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_DRAW',
   'INVALID_UNIT',
   'TEST_TAKEN',
+  'INVALID_TOUCH',
   'INVALID_HOUR',
   'INVALID_COUNT',
   'INVALID_RANGE',
@@ -412,6 +419,7 @@ const experimentOf = (r: Row): ExperimentRow => ({
   limitsRev: r.limits_rev as number | null,
   waived: r.waived as string[],
   rev: r.rev as number,
+  returnWanted: r.return_wanted as string | null,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -487,6 +495,11 @@ const signupArgs = (i: SignupInput): unknown[] => [
 ];
 const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::int';
 
+/** Sends one statement with its parameters and answers its rows; with `limitMs`, `withinLimit`. */
+type Send = (text: string, params: unknown[], limitMs?: number) => Promise<readonly Row[]>;
+/** Runs `ask` in a read committed transaction of its own. */
+type Alone = (ask: (send: Send) => Promise<boolean>) => Promise<boolean>;
+
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
  * until `setDbRole` is called). `signup_create_staff` needs `admin`. `env` names the connections
@@ -495,15 +508,53 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
+  const pool = () => poolOf(role ?? currentDbRole(), env);
+  return apiOver(
+    async (text, params, limitMs) =>
+      limitMs === undefined
+        ? pool().unsafe<Row[]>(text, params as never[])
+        : withinLimit(pool(), limitMs, (conn) =>
+            conn.unsafe<Row[]>(text, typedTexts(conn, params)),
+          ),
+    (ask) =>
+      pool().begin('isolation level read committed', (tx) =>
+        ask((text, params) => tx.unsafe<Row[]>(text, params as never[])),
+      ),
+  );
+}
+
+/**
+ * The same functions over a transaction of the platform that is open already (`authDb`), as its
+ * role: they see what it wrote, and take no second connection of the pool of 4, for which a few
+ * such transactions at once would wait for ever. As with every statement of a transaction, one that
+ * fails ends it. A function that moves a hostname counts the change before the commit, so its
+ * caller calls `noteHostChange` once more after it. `handoff_staff_allowed` needs a transaction of
+ * its own, whose lock limit and snapshots are not those of `tx`: it is refused here. So is a call
+ * with a time limit, before anything is sent, because cancelling it would end `tx`:
+ * `databases_list`, `database_region`, `database_endpoint`, `database_touch`, `dispatch_endpoint`,
+ * `assistant_mode`, `personal_switch`, and a `door_` call that is given one.
+ */
+export function platformApiIn(tx: SqlRunner): PlatformApi {
+  return apiOver(
+    async (text, params, limitMs) => {
+      if (limitMs !== undefined) {
+        throw new TypeError(
+          'a call with a time limit needs platformApi(): the transaction is open',
+        );
+      }
+      return tx.query(text, params);
+    },
+    async () => {
+      throw new TypeError('handoff_staff_allowed: only platformApi() has a transaction of its own');
+    },
+  );
+}
+
+function apiOver(send: Send, alone: Alone): PlatformApi {
   /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
   async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
     try {
-      const pool = poolOf(role ?? currentDbRole(), env);
-      const result =
-        limitMs === undefined
-          ? await pool.unsafe(text, params as never[])
-          : await withinLimit(pool, limitMs, (conn) => conn.unsafe(text, typedTexts(conn, params)));
-      return result.map((row) => ({ ...row }));
+      return (await send(text, params, limitMs)).map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
     }
@@ -569,6 +620,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         trialLimits: r.trial_limits as Record<string, number> | null,
       };
       return state;
+    },
+    async workspace_end(tenantId) {
+      const r = (await first('select * from platform_api.workspace_end($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const end: WorkspaceEnd = {
+        endsAt: r.ends_at as Date | null,
+        wouldEndAt: r.would_end_at as Date | null,
+        endedAt: r.ended_at as Date | null,
+        dayUnknown: r.day_unknown as boolean,
+        openUntil: r.open_until as Date | null,
+        held: r.held as boolean,
+        ownUntil: r.own_until as Date | null,
+        payOpensDays: r.pay_opens_days as number | null,
+        goneAt: r.gone_at as Date | null,
+        keepDays: r.keep_days as number,
+        keepUntil: r.keep_until as Date | null,
+        deleteAt: r.delete_at as Date | null,
+        cancelled: r.cancelled as boolean,
+      };
+      return end;
+    },
+    async billing_end_hold(tenantId, end) {
+      const r = await first(
+        'select platform_api.billing_end_hold($1::uuid, $2::timestamptz) as until',
+        [tenantId, end ? iso(end) : null],
+      );
+      return (r as Row).until as Date | null;
     },
     async tenant_set_plan(tenantId, planKey) {
       await rows('select platform_api.tenant_set_plan($1::uuid, $2::text)', [tenantId, planKey]);
@@ -644,6 +723,105 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
+    },
+    async billing_notice_day(tenantId, key) {
+      const r = await first('select platform_api.billing_notice_day($1::uuid, $2::text) as day', [
+        tenantId,
+        key,
+      ]);
+      return (r as Row).day as Date | null;
+    },
+    async billing_end_told(tenantId, until) {
+      const r = await first(
+        'select platform_api.billing_end_told($1::uuid, $2::timestamptz) as until',
+        [tenantId, iso(until)],
+      );
+      return (r as Row).until as Date | null;
+    },
+    async billing_ends_to_check(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_ends_to_check($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): EndToCheck => ({
+          tenantId: r.tenant_id as string,
+          subscriptionId: r.stripe_subscription_id as string,
+          plannedEnd: r.planned_end as Date | null,
+          report: r.report as boolean,
+        }),
+      );
+    },
+    async billing_end_answered(subscriptionId) {
+      await rows('select platform_api.billing_end_answered($1::text)', [subscriptionId]);
+    },
+    async billing_end_wish(tenantId, subscriptionId, lastDay) {
+      const r = await first(
+        'select platform_api.billing_end_wish($1::uuid, $2::text, $3::timestamptz) as noted',
+        [tenantId, subscriptionId, lastDay],
+      );
+      return (r as Row).noted as boolean;
+    },
+    async billing_end_next(subscriptionId) {
+      const [r] = await rows('select * from platform_api.billing_end_next($1::text)', [
+        subscriptionId,
+      ]);
+      if (!r) return null;
+      return {
+        todo: r.todo as EndNext['todo'],
+        lastDay: r.last_day as Date,
+        ours: r.ours as boolean,
+        setFor: r.set_for as Date | null,
+      };
+    },
+    async billing_end_asking(subscriptionId, end) {
+      const r = await first(
+        'select platform_api.billing_end_asking($1::text, $2::timestamptz) as asking',
+        [subscriptionId, end],
+      );
+      return (r as Row).asking as boolean;
+    },
+    async billing_end_at_once(tenantId, subscriptionId) {
+      const r = await first(
+        'select platform_api.billing_end_at_once($1::uuid, $2::text) as noted',
+        [tenantId, subscriptionId],
+      );
+      return (r as Row).noted as boolean;
+    },
+    async billing_end_pressed(tenantId) {
+      await rows('select platform_api.billing_end_pressed($1::uuid)', [tenantId]);
+    },
+    async billing_end_wish_failed(subscriptionId, reason, code) {
+      const r = await first(
+        'select platform_api.billing_end_wish_failed($1::text, $2::text, $3::text) as told',
+        [subscriptionId, reason, code],
+      );
+      return (r as Row).told as boolean;
+    },
+    async billing_end_wish_settled(subscriptionId, hasEnd) {
+      const r = await first(
+        'select platform_api.billing_end_wish_settled($1::text, $2::boolean) as settled',
+        [subscriptionId, hasEnd],
+      );
+      return (r as Row).settled as boolean;
+    },
+    async billing_end_wishes_dropped(tenantId) {
+      await rows('select platform_api.billing_end_wishes_dropped($1::uuid)', [tenantId]);
+    },
+    async billing_end_wishes_take(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_end_wishes_take($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): EndWish => ({
+          tenantId: r.tenant_id as string,
+          subscriptionId: r.stripe_subscription_id as string,
+          lastDay: r.last_day as Date,
+          todo: r.todo as EndWish['todo'],
+          triedAt: r.tried_at as Date,
+        }),
+      );
     },
     async meter_open() {
       await rows('select platform_api.meter_open()', []);
@@ -888,13 +1066,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select platform_api.billing_clock_at($1::uuid) as at', [tenantId]);
       return (r as Row).at as Date | null;
     },
-    async billing_clock_save(tenantId, since, seen, asOf) {
+    async billing_clock_save(tenantId, since, seen, asOf, paid = null) {
       const r = await first(
         `select platform_api.billing_clock_save(
-           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) as saved`,
-        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf)],
+           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz, $5::text) as saved`,
+        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf), paid],
       );
       return (r as Row).saved as boolean;
+    },
+    async billing_invoice_paid(tenantId, subscriptionId, until) {
+      const r = await first(
+        'select platform_api.billing_invoice_paid($1::uuid, $2::text, $3::timestamptz) as noted',
+        [tenantId, subscriptionId, iso(until)],
+      );
+      return (r as Row).noted as boolean;
     },
     async billing_unprovisioned(signupId, failed) {
       const r = await first(
@@ -1072,21 +1257,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       // question that could not be asked in time is answered `false`, so the redeem fails closed.
       // The limit is for the lock alone: the question runs with the connection's own setting.
       try {
-        return await poolOf(role ?? currentDbRole(), env).begin(
-          'isolation level read committed',
-          async (tx) => {
-            await tx.unsafe(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
-            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
-              STAFF_CHANGE_LOCK_KEY,
-            ]);
-            await tx.unsafe('set local lock_timeout to default');
-            const [r] = await tx.unsafe(
-              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
-              [handoffId],
-            );
-            return r?.allowed === true;
-          },
-        );
+        return await alone(async (ask) => {
+          await ask(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`, []);
+          await ask('select pg_advisory_xact_lock_shared($1::bigint)', [STAFF_CHANGE_LOCK_KEY]);
+          await ask('set local lock_timeout to default', []);
+          const [r] = await ask('select platform_api.handoff_staff_allowed($1::uuid) as allowed', [
+            handoffId,
+          ]);
+          return r?.allowed === true;
+        });
       } catch (error) {
         if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
         throw toPlatformError(error);
@@ -1193,6 +1372,24 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return Number((r as Row).ended);
     },
+    async signin_handoff_from(handoffId, token) {
+      const r = await first(
+        'select platform_api.signin_handoff_from($1::uuid, $2::text) as linked',
+        [handoffId, token],
+      );
+      return (r as Row).linked === true;
+    },
+    async signin_sign_out(token) {
+      const r = await first('select platform_api.signin_sign_out($1::text) as ended', [token]);
+      return Number((r as Row).ended);
+    },
+    async signin_browser_join(token, browserId) {
+      const r = await first(
+        'select platform_api.signin_browser_join($1::text, $2::uuid) as browser',
+        [token, browserId],
+      );
+      return ((r as Row).browser as string | null) ?? null;
+    },
     async signin_handoff_create(userId, tenantId, proof) {
       const r = (await first(
         `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},
@@ -1225,6 +1422,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [tenantId, email],
       );
       return (r as Row).open === true;
+    },
+    async signin_user_name_first(userId, was, name) {
+      const r = await first(
+        'select platform_api.signin_user_name_first($1::uuid, $2::text, $3::text) as named',
+        [userId, was, name],
+      );
+      return (r as Row).named === true;
     },
     async branding_set(tenantId, branding) {
       await rows('select platform_api.branding_set($1::uuid, $2::text::jsonb)', [
@@ -1568,6 +1772,36 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async experiment_policy(kind) {
+      const result = await rows('select * from platform_api.experiment_policy($1::text)', [kind]);
+      return result.map((r) => ({
+        kind: r.kind as string,
+        mode: r.mode as ExperimentPolicyRow['mode'],
+        limits: r.limits as JsonObject,
+        limitsRev: r.limits_rev as number,
+        confirmed: r.confirmed as boolean,
+        rev: r.rev as number,
+      }));
+    },
+    async experiment_touch_counts(tenantId, testId, since) {
+      const result = await rows(
+        'select * from platform_api.experiment_touch_counts($1::uuid, $2::uuid, $3::date)',
+        [tenantId, testId, since],
+      );
+      return result.map((r) => ({
+        version: r.version as string,
+        code: r.code as string,
+        refused: Number(r.refused),
+      }));
+    },
+    async experiment_touch(kind, testId, version, code, never, tenantId) {
+      const r = await first(
+        `select platform_api.experiment_touch(
+           $1::text, $2::uuid, $3::text, $4::text, $5::bool, $6::uuid) as effect`,
+        [kind, testId, version, code, never, tenantId],
+      );
+      return (r as Row).effect as ExperimentTouchEffect;
     },
     async payment_account_get(tenantId) {
       const r = await first('select * from platform_api.payment_account_get($1::uuid)', [tenantId]);

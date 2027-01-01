@@ -62,7 +62,9 @@ export async function answered<T>(
         return await run();
       } catch (error) {
         if (!(error instanceof IntakeConflictError)) throw error;
-        throw (errors as Raise).CONFLICT?.({ data: { reason: error.reason } });
+        throw (errors as Raise).CONFLICT?.({
+          data: { reason: error.reason, fields: error.fields },
+        });
       }
     });
   } catch (error) {

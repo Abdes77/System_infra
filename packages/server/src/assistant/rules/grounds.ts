@@ -68,6 +68,16 @@ export function pageGrounds(
   return rowsGrounds(rows);
 }
 
+/** The records the handler told, for rows that do not say their type; what told nothing is unknown. */
+export function toldGrounds(
+  _output: unknown,
+  _input: unknown,
+  told?: Grounds,
+): Grounds | 'overflow' {
+  if (told !== undefined) return told;
+  return 'overflow';
+}
+
 /** The record something else points at (`record` of an approval or a run); `null` names none. */
 export function refGrounds(ref: { typeId: string; recordId: string } | null): Grounds {
   return ref === null ? {} : idsOf(ref.typeId, [ref.recordId]);

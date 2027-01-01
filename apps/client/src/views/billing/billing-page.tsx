@@ -15,8 +15,10 @@ import { cachedMe } from '../../page-data';
 import { PlanPage } from '../plan-pages/parts';
 import { billingStatusQuery } from './billing';
 import { billingPlansQuery, ChangePlan } from './change-plan';
+import { cancelledOf, endableOf, endedOf } from './end-state';
 import { CHECK_AFTER_MS, forgetTerms, keepTerms, readTerms, type Terms } from './kept';
 import { type BillingProblem, billingProblem } from './problems';
+import { Subscription } from './subscription';
 import { TrialLines, trialOf } from './trial';
 
 type Status = Awaited<ReturnType<typeof api.billing.status>>;
@@ -277,8 +279,21 @@ function Payment({
   // One main action: paying or changing the plan where the page offers it, but the payment page
   // while a payment is overdue on a subscription, and where it is all there is.
   const choosingButton = choosing && !plansFailed && plans.data?.plans.length !== 0;
+  // Before a new plan is bought, an invoice that is still open: unpaid, it keeps the workspace locked.
+  const debtFirst = status.pastDueSince !== null && status.subscribed === false;
+  // What a new plan does while it is open, as far as the status tells (autobuild/SPEC.md, D18): nothing
+  // where the payment service only gave the subscription up; where all is over it opens the workspace,
+  // but with `payOpensDays` an older one may still be given up and not over.
+  const openInvoice = endedOf(status)
+    ? 'page.openInvoiceToo'
+    : status.payOpensDays === undefined
+      ? 'page.openInvoiceFirst'
+      : 'page.openInvoiceMayLock';
   const portalFirst =
-    hasPortal && !canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null));
+    hasPortal &&
+    (debtFirst || (!canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null))));
+  // Whoever ends here, or has, needs no letter to stop.
+  const stopsHere = endableOf(status) || cancelledOf(status);
   const problem = invalid ?? (paid ? undefined : refusal);
   const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
   // While a payment page is on its way, "Cancel" could not stop it.
@@ -381,11 +396,18 @@ function Payment({
           {t('problems.hasSubscription')}
         </p>
       ) : null}
+      {debtFirst ? (
+        <p className="m-0 text-sm font-medium" data-slot="billing-open-invoice">
+          {t(openInvoice)}
+        </p>
+      ) : null}
       {hasPortal ? (
         <div className="flex flex-col items-start gap-2">
-          <p className="m-0 text-sm text-muted-foreground">
-            {t(canAdd ? 'page.payHereToo' : 'page.payHere')}
-          </p>
+          {debtFirst ? null : (
+            <p className="m-0 text-sm text-muted-foreground">
+              {t(canAdd ? 'page.payHereToo' : 'page.payHere')}
+            </p>
+          )}
           <Button
             ref={portalButton}
             type="button"
@@ -393,7 +415,7 @@ function Payment({
             disabled={portal.isPending}
             onClick={() => portal.mutate(undefined, leave)}
           >
-            {t(canAdd ? 'page.portalDetails' : 'page.portal')}
+            {t(canAdd && !debtFirst ? 'page.portalDetails' : 'page.portal')}
           </Button>
           {portal.isError ? (
             <p role="alert" className="m-0 text-sm text-destructive">
@@ -445,6 +467,7 @@ function Payment({
             <Button
               ref={addButton}
               type="button"
+              variant={portalFirst ? 'outline' : 'default'}
               aria-describedby={status.state === 'trialing' ? 'billing-pays-now' : undefined}
               onClick={start}
             >
@@ -475,9 +498,13 @@ function Payment({
           heading={planHeading}
         />
       ) : null}
-      <p className="m-0 text-sm text-muted-foreground">
-        {t(selfService ? 'page.stopWrite' : 'page.changeWrite')}
-      </p>
+      {endedOf(status) !== null ||
+      status.payOpensDays !== undefined ||
+      (stopsHere && selfService) ? null : (
+        <p className="m-0 text-sm text-muted-foreground">
+          {t(stopsHere ? 'page.changeOnly' : selfService ? 'page.stopWrite' : 'page.changeWrite')}
+        </p>
+      )}
     </div>
   );
 }
@@ -553,7 +580,8 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
   const since = data.pastDueSince ? day(data.pastDueSince) : '';
   const trial = trialOf(data);
   // Cancelled and still running; nothing is charged at its end.
-  const cancelled = data.endsAt ? { date: day(data.endsAt) } : null;
+  const cancelled = data.endsAt && cancelledOf(data) ? { date: day(data.endsAt) } : null;
+  const end = endedOf(data);
   // The banner above the page then says that nothing can be saved, and whom to ask.
   const bannered = me?.stage === 'restricted';
   const overdue = () => {
@@ -567,24 +595,33 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
       lockAt,
     });
   };
-  const state = data.locked
-    ? t('page.stateLocked', { since })
-    : data.pastDueSince && data.lockAt
-      ? overdue()
-      : trial === 'ended'
-        ? t(bannered ? 'page.stateTrialEndedShort' : 'page.stateTrialEnded')
-        : data.state === 'trialing'
-          ? cancelled && trial === 'card'
-            ? t('page.stateTrialCancelled', cancelled)
-            : t('page.stateTrial')
-          : data.portal === false
-            ? t('page.stateNoPayment')
-            : data.subscribed === false
-              ? t('page.stateNoSubscription')
-              : cancelled
-                ? t('page.stateCancelled', cancelled)
-                : // Nobody but the payer is told whether there is a subscription at all.
-                  t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
+  // The end is asked first: an ended workspace is locked too, and not for an overdue payment.
+  const endSaid = () => {
+    if (end === 'shut') return t('page.stateEnded', { date: day(data.endedAt as string) });
+    if (end === 'over') return t('page.stateOver');
+    const date = day(data.endsAt as string);
+    return t(data.billingUser ? 'page.stateOpenChoose' : 'page.stateOpen', { date });
+  };
+  const state = end
+    ? endSaid()
+    : data.locked
+      ? t('page.stateLocked', { since })
+      : data.pastDueSince && data.lockAt
+        ? overdue()
+        : trial === 'ended'
+          ? t(bannered ? 'page.stateTrialEndedShort' : 'page.stateTrialEnded')
+          : data.state === 'trialing'
+            ? cancelled && trial === 'card'
+              ? t('page.stateTrialCancelled', cancelled)
+              : t('page.stateTrial')
+            : data.portal === false
+              ? t('page.stateNoPayment')
+              : data.subscribed === false
+                ? t('page.stateNoSubscription')
+                : cancelled
+                  ? t('page.stateCancelled', cancelled)
+                  : // Nobody but the payer is told whether there is a subscription at all.
+                    t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
   // After an ended trial there are no payment details yet to update.
   const payer = data.payer
     ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {
@@ -594,7 +631,22 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
     : t(trial === 'ended' ? 'page.payerUnknownTrial' : 'page.payerUnknown');
   // Nothing is owed there, so nobody is asked to pay: only who can answer questions, when known.
   const over =
-    trial === 'card' ? cancelled : trial === null && (cancelled || data.subscribed === false);
+    trial === 'card'
+      ? cancelled
+      : trial === null && (end !== null || cancelled || data.subscribed === false);
+  // Cancelled and still running: the day, unless the line above says it, and what comes after.
+  const stateSaysCancelled =
+    cancelled !== null &&
+    (state === t('page.stateCancelled', cancelled) ||
+      state === t('page.stateTrialCancelled', cancelled));
+  const kept = data.keptUntil ? day(data.keptUntil) : null;
+  const dataLine = () => {
+    if (end === 'shut') {
+      return kept ? t('page.endedData', { date: kept }) : t('page.endedDataNoDay');
+    }
+    if (end === 'open') return kept ? t('page.keptUntil', { date: kept }) : t('page.keptNoDay');
+    return null;
+  };
   const seesTrial = data.billingUser || me?.grants?.manageMembers === true;
 
   return (
@@ -614,16 +666,38 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
         >
           <AlertDescription>{state}</AlertDescription>
         </Alert>
+        {cancelled ? (
+          <div className="flex flex-col gap-1 text-sm" data-slot="billing-cancelled">
+            {stateSaysCancelled ? null : <p className="m-0">{t('page.cancelledDay', cancelled)}</p>}
+            <p className="m-0">
+              {data.openUntil
+                ? t('page.afterEndLater', { open: day(data.openUntil) })
+                : t('end.access')}{' '}
+              {kept ? t('end.data', { date: kept }) : t('end.dataNoDay')}
+            </p>
+          </div>
+        ) : null}
+        {end === 'shut' || end === 'open' ? (
+          <p className="m-0 text-sm" data-slot="billing-data">
+            {dataLine()}
+          </p>
+        ) : null}
+        {data.payOpensDays !== undefined ? (
+          <p className="m-0 text-sm font-medium" data-slot="billing-debt">
+            {t('page.payOpens', { count: data.payOpensDays })}
+          </p>
+        ) : end && data.pastDueSince ? (
+          <p className="m-0 text-sm font-medium" data-slot="billing-debt">
+            {t('page.debtToo', { since })}
+          </p>
+        ) : null}
         {seesTrial ? <TrialLines status={data} /> : null}
         {data.billingUser ? (
           // A part of one user: another one starts it anew.
           me ? (
-            <Payment
-              key={me.user.id}
-              userId={me.user.id}
-              status={data}
-              checkoutDone={checkoutDone}
-            />
+            <Subscription key={me.user.id} status={data}>
+              <Payment userId={me.user.id} status={data} checkoutDone={checkoutDone} />
+            </Subscription>
           ) : null
         ) : data.pastDueSince || trial === 'ended' ? (
           bannered ? null : (

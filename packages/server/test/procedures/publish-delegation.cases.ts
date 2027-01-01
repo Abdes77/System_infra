@@ -85,7 +85,9 @@ export const publishDelegationCases = (storage: 'storage 1' | 'storage 2') =>
     const t = () => tenant;
     beforeAll(async () => {
       const ws = await crmWorkspace('standard', extra);
-      await overrideFeatures(ws.tenantId, { 'records.formulas': true, 'access.rules': true });
+      // `access.rules` for the role that follows a link, `access.tags` for the field's tags and the tag rules.
+      const features = { 'records.formulas': true, 'access.rules': true, 'access.tags': true };
+      await overrideFeatures(ws.tenantId, features);
       if (storage === 'storage 2') {
         await toRows(ws.db);
         expect(await storageOf(ws.db)).toBe(2);

@@ -39,6 +39,7 @@ import {
   bodyLimitStage,
   ORIGIN_EXEMPT_ROUTES,
   originStage,
+  procedureMethodStage,
   requestIdStage,
   securityHeadersStage,
   settingsRefusalStage,
@@ -253,6 +254,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // Meta's webhook counts only refused signatures: before any body is read (route-limiter.ts).
   app.use('/api/*', signedRouteLimiter());
   app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
+  app.use(`${RPC_PREFIX}/*`, procedureMethodStage());
   // A connection failure of the database before a procedure ran (host stage, session, tenant
   // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
   app.onError((error, c) => {

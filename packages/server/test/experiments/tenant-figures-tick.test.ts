@@ -29,6 +29,7 @@ import {
 import { figuresStep } from '../../src/experiments/figures.ts';
 import { removeTestKindForTests } from '../../src/experiments/kinds.ts';
 import { tenantTick } from '../../src/experiments/tenant-tick.ts';
+import { jobContext } from './job-context.ts';
 import {
   asTenantOwner,
   deleteIndexRows,
@@ -40,7 +41,6 @@ import {
 } from './planted-tests.ts';
 import { AHEAD } from './report-as-verdict.ts';
 import { standIns } from './stand-in-kinds.ts';
-import { tickContext } from './tick-context.ts';
 
 type Measure = NonNullable<TestKind['measure']>;
 
@@ -94,6 +94,10 @@ const said = async (): Promise<string[]> => {
   return reports.flatMap((body) => body.match(/experiments: [^\n]*?\([A-Za-z0-9_]+\)/)?.[0] ?? []);
 };
 
+/**
+ * A test of a kind that watches itself: the figures are the same, and the engine's watch, which runs in the same
+ * job, decides nothing on them. What it does with them is in tenant-watch.test.ts, "the stored figures".
+ */
 async function open(
   units: readonly PlannedUnit[] = [],
   over: Partial<TestRow> = {},
@@ -101,7 +105,7 @@ async function open(
 ): Promise<string> {
   const id = await plantTest(tenant, {
     ...evenly,
-    kind: KEY,
+    ...{ kind: KEY, watchedBy: 'kind' },
     goals: [goal('chosen_1d')],
     ...over,
   });
@@ -109,10 +113,10 @@ async function open(
   if (units.length > 0) await plantPlanned(tenant, id, units);
   return id;
 }
-const tick = (now = NOW, over: Parameters<typeof tickContext>[1] = {}) =>
-  tenantTick(tickContext(t.tenantId, over).ctx, { now });
+const tick = (now = NOW, over: Parameters<typeof jobContext>[1] = {}) =>
+  tenantTick(jobContext(t.tenantId, over).ctx, { now });
 /** The step alone, with another time for its slices. */
-const tickFor = (forMs: number) => figuresStep({ forMs }).run(tickContext(t.tenantId).ctx, NOW);
+const tickFor = (forMs: number) => figuresStep({ forMs }).run(jobContext(t.tenantId).ctx, NOW);
 const measuredOf = async (id: string, tenant = t) =>
   (await tenantTotals(tenant, id)).reduce((n, row) => n + row.n, 0);
 const eventsOf = async (id: string, name = 'verdict') =>
@@ -198,7 +202,7 @@ describe('tenant tick: a verdict', () => {
   it('that cannot be kept does not keep the others', async () => {
     const bad = await open([], { kind: KINDS.handed.key });
     const good = await open([], { kind: KINDS.handed.key });
-    const { ctx } = tickContext(t.tenantId);
+    const { ctx } = jobContext(t.tenantId);
     const commit: typeof ctx.commit = (change) =>
       change.object.id === bad
         ? Promise.reject(Object.assign(new Error('a secret'), { code: '57P01' }))
@@ -338,7 +342,7 @@ describe('due units', () => {
     };
     // As the runner does: a run that is over commits nothing.
     const commit = () => Promise.reject(new Error('the run took too long'));
-    const { ctx } = tickContext(t.tenantId, { signal: cut.signal, commit });
+    const { ctx } = jobContext(t.tenantId, { signal: cut.signal, commit });
     expect(await figuresStep().run(ctx, NOW)).toEqual({ again: false });
     expect(asked).toEqual([first]);
     expect(await said()).toEqual([]);
@@ -363,14 +367,14 @@ describe('due units', () => {
 
   it('begins no slice and no verdict once the run has ended', async () => {
     const id = await open(crowd('a', 1, { from: at(0) }));
-    const { ctx } = tickContext(t.tenantId, { signal: AbortSignal.abort() });
+    const { ctx } = jobContext(t.tenantId, { signal: AbortSignal.abort() });
     expect(await figuresStep().run(ctx, NOW)).toEqual({ again: false });
     expect(asked).toEqual([]);
     expect(await tenantEvents(t, id)).toEqual([]);
   });
 
   it('one query when nothing is there: no open test and no old units', async () => {
-    const { ctx, statements } = tickContext(t.tenantId);
+    const { ctx, statements } = jobContext(t.tenantId);
     expect(await tenantTick(ctx, { now: NOW })).toBeUndefined();
     expect(statements).toHaveLength(1);
   });

@@ -89,6 +89,16 @@ async function customer(): Promise<{ tenantId: string; sub: string }> {
   );
   return { tenantId, sub };
 }
+/** What every invoice of Stripe says of itself: what it is for, here the month that began then. */
+const line = (sub: string, start: number) => ({
+  object: 'line_item',
+  amount: 4500,
+  period: { start, end: start + 30 * 86_400 },
+  parent: {
+    type: 'subscription_item_details',
+    subscription_item_details: { subscription: sub, proration: false },
+  },
+});
 /**
  * A renewal that fails or is paid at Stripe now, and its event, `seconds` from now by Stripe's time. The
  * invoice of a failed one stays open there; a payment settles what is open.
@@ -96,16 +106,35 @@ async function customer(): Promise<{ tenantId: string; sub: string }> {
 function renewal(sub: string, outcome: 'failed' | 'paid', seconds: number): { id: string } {
   stripeSays.set(sub, outcome === 'paid' ? 'active' : 'past_due');
   const id = crypto.randomUUID().replaceAll('-', '');
-  const invoice = { id: `in_${id}`, object: 'invoice', customer: null, subscription: sub };
+  const at = Math.floor(Date.now() / 1000) + seconds;
+  const invoice = {
+    id: `in_${id}`,
+    object: 'invoice',
+    customer: null,
+    subscription: sub,
+    total: 4500,
+    lines: { object: 'list', has_more: false, data: [line(sub, at)] },
+  };
   if (outcome === 'paid') owes.delete(sub);
   else owes.set(sub, [...(owes.get(sub) ?? []), { id: invoice.id }]);
   return {
     id: `evt_${id}`,
     object: 'event',
     type: outcome === 'paid' ? 'invoice.paid' : 'invoice.payment_failed',
-    created: Math.floor(Date.now() / 1000) + seconds,
+    created: at,
     data: { object: invoice },
   } as { id: string };
+}
+/** Makes it the invoice of an item that was billed on its own, which pays no period. */
+function paysExtra(event: { id: string }): void {
+  const { lines } = (event as unknown as { data: { object: { lines: { data: unknown[] } } } }).data
+    .object;
+  for (const one of lines.data as { parent: unknown }[]) {
+    one.parent = {
+      type: 'invoice_item_details',
+      invoice_item_details: { proration: false },
+    };
+  }
 }
 /** Through the webhook, signed. */
 const deliver = async (event: { id: string }): Promise<void> => {
@@ -195,6 +224,7 @@ describe('a customer who was given fixed dates', () => {
     const dates = { graceUntil, shutUntil };
     const extra = renewal(sub, 'paid', -200);
     owes.set(sub, [{ id: 'in_main' }]);
+    paysExtra(extra);
     await deliver(extra);
     expect(await billingOf(tenantId)).toMatchObject({ ...dates, stage: 'shut' });
     await deliver(renewal(sub, 'paid', -100));

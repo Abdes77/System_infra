@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-cedar-ansprechpartner",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["wer ist nochmal unser Ansprechpartner bei Cedar 2 Industries"],
+  "expect": {
+    "answerIncludes": ["Weber"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["list_records", "use_action"],
+    "proposalsExactly": [],
+    "maxSteps": 6
+  }
+}

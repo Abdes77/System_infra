@@ -14,6 +14,9 @@ export interface BillingDeps {
   db?: AuthDb;
   /** Called when a signup has paid; default: the `onPaid` hook of `hooks.ts`. */
   onPaid?(signupId: string): Promise<void>;
-  /** Told when an event's revenue could not be stored; default: `reportError`. */
+  /**
+   * Told when an event's revenue could not be stored, or the period that an invoice paid is not known; default:
+   * `reportError`.
+   */
   report?: ErrorReporter;
 }

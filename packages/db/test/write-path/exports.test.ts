@@ -61,6 +61,9 @@ const ENTRY_FUNCTIONS = [
   // T11FS02 (part 11, 2.16): one fixed select of the given transaction's tenant on audit_log_v2;
   // opens nothing.
   'auditPartRows',
+  // TBLK2S03 (part 60, 4.2): the same names by the rows of a page: one fixed read more of the given
+  // transaction's tenant (audit log); opens nothing.
+  'auditRowStaffNames',
   // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
   // opens nothing.
   'auditStaffNames',
@@ -143,6 +146,8 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUI04 (own name, migration 5941): as `markPersonal`, its one fixed upsert and nothing more.
+  'markNameLater',
   // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
   // opens nothing.
   'markPersonal',
@@ -167,6 +172,9 @@ const ENTRY_FUNCTIONS = [
   'pingDb',
   'planHash',
   'platformApi',
+  // TAB3S03c: `platformApi` over a platform transaction the caller already has (`authDb`); it opens
+  // nothing and reaches no tenant.
+  'platformApiIn',
   // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
   'positiveIntegerOr',
   'probeIsolation',

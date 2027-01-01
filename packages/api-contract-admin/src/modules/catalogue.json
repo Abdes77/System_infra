@@ -1,1 +1,150 @@
-[]
+[
+  {
+    "name": "plans.all",
+    "kind": "rows",
+    "procedure": "views.plans.all",
+    "labelKey": "admin:plans",
+    "feature": "admin.core",
+    "effect": "read",
+    "permission": "tenants.read",
+    "columns": {
+      "name": {
+        "type": "text",
+        "labelKey": "admin:plansPage.name"
+      },
+      "key": {
+        "type": "text",
+        "labelKey": "admin:plansPage.key"
+      },
+      "status": {
+        "type": "choice",
+        "labelKey": "admin:plansPage.status",
+        "options": [
+          {
+            "value": "active",
+            "labelKey": "admin:plansPage.statusValue.active",
+            "tone": "good"
+          },
+          {
+            "value": "retired",
+            "labelKey": "admin:plansPage.statusValue.retired",
+            "tone": "neutral"
+          }
+        ]
+      },
+      "public": {
+        "type": "boolean",
+        "labelKey": "admin:plansPage.public"
+      },
+      "seatMin": {
+        "type": "number",
+        "labelKey": "admin:plansPage.seatMin"
+      },
+      "seatMax": {
+        "type": "number",
+        "labelKey": "admin:plansPage.seatMax"
+      },
+      "billingPolicy": {
+        "type": "text",
+        "labelKey": "admin:plansPage.billingPolicy"
+      },
+      "featureCount": {
+        "type": "number",
+        "labelKey": "admin:plansPage.features"
+      },
+      "tenantCount": {
+        "type": "number",
+        "labelKey": "admin:plansPage.tenants"
+      }
+    },
+    "title": "name"
+  },
+  {
+    "name": "tenants.all",
+    "kind": "rows",
+    "procedure": "views.tenants.all",
+    "labelKey": "admin:tenants",
+    "feature": "admin.core",
+    "effect": "read",
+    "permission": "tenants.read",
+    "columns": {
+      "name": {
+        "type": "text",
+        "labelKey": "admin:tenantsList.name",
+        "sort": true
+      },
+      "subdomain": {
+        "type": "text",
+        "labelKey": "admin:tenantsList.subdomain"
+      },
+      "status": {
+        "type": "choice",
+        "labelKey": "admin:tenantsList.status",
+        "filter": true,
+        "options": [
+          {
+            "value": "active",
+            "labelKey": "admin:status.active",
+            "tone": "good"
+          },
+          {
+            "value": "closed",
+            "labelKey": "admin:status.closed",
+            "tone": "neutral"
+          }
+        ]
+      },
+      "planKey": {
+        "type": "text",
+        "labelKey": "admin:tenantsList.plan",
+        "filter": true
+      },
+      "region": {
+        "type": "text",
+        "labelKey": "admin:tenantsList.region",
+        "filter": true
+      },
+      "databaseId": {
+        "type": "text",
+        "labelKey": "admin:tenantsList.database",
+        "filter": true
+      },
+      "health": {
+        "type": "choice",
+        "labelKey": "admin:tenantsList.healthColumn",
+        "filter": true,
+        "options": [
+          {
+            "value": "ok",
+            "labelKey": "admin:careParts.health.ok",
+            "tone": "good"
+          },
+          {
+            "value": "watch",
+            "labelKey": "admin:careParts.health.watch",
+            "tone": "warn"
+          },
+          {
+            "value": "bad",
+            "labelKey": "admin:careParts.health.bad",
+            "tone": "bad"
+          }
+        ]
+      },
+      "createdAt": {
+        "type": "dateTime",
+        "labelKey": "admin:tenantsList.created",
+        "sort": true
+      },
+      "lastActiveDay": {
+        "type": "date",
+        "labelKey": "admin:tenantsList.lastActive"
+      }
+    },
+    "title": "name",
+    "defaultSort": {
+      "column": "createdAt",
+      "dir": "desc"
+    }
+  }
+]

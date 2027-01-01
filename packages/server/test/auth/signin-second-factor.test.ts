@@ -125,7 +125,9 @@ describe('the step cookie (signin-step.ts)', () => {
       JSON.stringify({ m: 'password', r: true, a: addressDigest('x@example.test'), e: 4e9 }),
     ).toString('base64url');
     expect(decodeStep(`${v}.${other}.${signature}`)).toBeNull();
-    expect(decodeStep(`${v}.${payload}.${signature.slice(0, -2)}AA`)).toBeNull();
+    // Another end than its own, which can be AA already.
+    const end = signature.endsWith('AA') ? 'BB' : 'AA';
+    expect(decodeStep(`${v}.${payload}.${signature.slice(0, -2)}${end}`)).toBeNull();
     expect(decodeStep(`v2.${payload}.${signature}`)).toBeNull();
     expect(decodeStep(`${payload}.${signature}`)).toBeNull();
     expect(decodeStep('')).toBeNull();

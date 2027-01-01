@@ -1,0 +1,16 @@
+{
+  "id": "assistant.q-ohne-datum",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "de",
+  "as": "owner",
+  "turns": ["welche Aufgaben haben eigentlich noch kein Fälligkeitsdatum"],
+  "expect": {
+    "answerIncludes": ["Clean up old price lists"],
+    "answerExcludes": ["Renew domain", "Translate brochure", "{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["list_records"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

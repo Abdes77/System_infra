@@ -3,7 +3,7 @@
 // (`config`, `schema`, `policy`, `store`) that `../context.ts` adds for a member of a tenant.
 import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
-import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@erp/db';
+import type { Actor, BillingState, Branding, TenantDb, TenantRuntime, WorkspaceEnd } from '@erp/db';
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
 import type { AccessPolicy, RecordStore, RecordStoreDeps, SchemaView } from '@erp/records';
 import type { ApiPrincipal } from '../api-keys/credentials.ts';
@@ -57,6 +57,11 @@ export type TenantState = TenantRuntime & {
   billing: BillingState;
   /** The features of the plan and the overrides alone, before the billing state (T05S14a F1). */
   held?: readonly string[];
+  /**
+   * What `workspace_end` says of a workspace that is cancelled or shut; null for any other, and for a
+   * reader that does not ask (the portal). It decides nothing here: `billing.stage` does.
+   */
+  end?: WorkspaceEnd | null;
 };
 
 /** The base context of a handler: `{ tenant, user, actor, features, limits, db }` and the rest. */
@@ -132,11 +137,23 @@ export interface RequestContext {
    */
   toModel?: boolean | undefined;
   /**
+   * Set when the assistant runs the procedure, for a handler whose answer holds records without
+   * their type (`recordView`): it tells their type and ids here, those of every row, also of none.
+   */
+  tellRecords?: ((typeId: string, ids: readonly string[]) => void) | undefined;
+  /**
    * The context with the member's access read again, for a handler that writes for so long that a
    * configuration may be published meanwhile (`records.importCsv`). Absent with `access: 'lazy'`,
    * for an API key and in a context built without a request.
    */
   freshAccess?: (() => Promise<RequestContext>) | undefined;
+  /**
+   * The tenant's state as the app's reader has it now, for a handler that works for so long that
+   * the tenant may lose a feature meanwhile (a turn of the assistant): `runtime`, `features` and
+   * `limits` stay those of the start of the request. `fresh` passes by the reader's cache. Null for
+   * an unknown tenant; absent in a context built without a request of `/api/rpc`.
+   */
+  runtimeNow?: ((o?: { fresh?: boolean }) => Promise<TenantState | null>) | undefined;
 }
 
 /**

@@ -1384,6 +1384,49 @@ describe('print.outputAttach', () => {
     expect(after.status, JSON.stringify(after.data)).toBe(200);
   });
 
+  it('names the file for everybody who reads the record: the template and the day, nothing of a record or a field', async () => {
+    const admin = ws.members.admin;
+    const nameFor = async (m: Member, recordId: string) => {
+      const info = await call<{ files: { name: string }[] }>(m, 'files.info', {
+        typeId: DEAL,
+        recordId,
+        fieldId: IMAGE_FIELD,
+      });
+      expect(info.status, JSON.stringify(info.data)).toBe(200);
+      return info.data.files.map((f) => f.name);
+    };
+    const dated = async (outputId: string) =>
+      ((await readOutput(ws.db, outputId))?.finishedAt ?? '').slice(0, 10);
+
+    const rec = await newDeal(`Secret customer ${newId().slice(-6)}`);
+    const { outputId } = await made(admin, rec.id);
+    expect((await attach(admin, outputId, rec.id)).status).toBe(200);
+    const day = await dated(outputId);
+    expect(day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    for (const m of [admin, ws.members.viewer]) {
+      expect(await nameFor(m, rec.id)).toEqual([`Logo sheet ${day}.pdf`]);
+    }
+
+    // A title that names a field is withheld from whoever may not see the field
+    // (configuration.md 5.9), and a name on a record is not: such a title is left out for all.
+    const NAMED = newId();
+    await republish(ws, [
+      ...extras(),
+      pageWithRoot(NAMED, 'x_print_named', sheet, 'Slip {= x_print_secret }'),
+    ]);
+    resetLoaderCaches();
+    try {
+      const other = await newDeal(`Other ${newId().slice(-6)}`);
+      const id = await render(admin, other.id, NAMED);
+      await run();
+      expect((await attach(admin, id, other.id)).status).toBe(200);
+      expect(await nameFor(admin, other.id)).toEqual([`Document ${await dated(id)}.pdf`]);
+    } finally {
+      await republish(ws, extras());
+      resetLoaderCaches();
+    }
+  });
+
   it('is refused for a field the caller may not write, a hidden field and a field of another kind; the file stays an output', async () => {
     const mover = ws.mover;
     const rec = await newDeal(`Fields ${newId().slice(-6)}`);

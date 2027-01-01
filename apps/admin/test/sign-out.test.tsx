@@ -36,7 +36,7 @@ vi.mock('@orpc/client/fetch', () => ({
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8'));
 const { left } = en.auth;
 const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
-const { meQuery, queryClient } = await import('../src/api');
+const { meQuery, queryClient, signOut: leave } = await import('../src/api');
 const { router } = await import('../src/router');
 
 let host: HTMLElement;
@@ -134,4 +134,19 @@ describe('the sign-out of the staff app', () => {
     },
     30_000,
   );
+
+  it('keeps the address of the sign-in page that the one who asked has led to meanwhile', async () => {
+    fake.answers = [503];
+    // Asked for by a page that leads on by itself, as "Sign in again" of the passkeys page does.
+    await act(async () => void leave());
+    await settle();
+    expect(host.textContent).toContain(left.title.refused);
+    // Should that page come first, once the server has said yes.
+    await act(async () => router.history.push('/login?next=passkeys'));
+    await settle();
+    expect(host.textContent).toContain(left.title.refused);
+    await press(left.again);
+    await until(() => expect(host.textContent).toContain(en.admin.signIn.sendCode));
+    expect(router.state.location.href).toBe('/login?next=passkeys');
+  }, 30_000);
 });

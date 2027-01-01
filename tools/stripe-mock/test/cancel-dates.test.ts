@@ -146,6 +146,45 @@ describe('POST /mock/subscriptions/:id/period-end', () => {
   });
 });
 
+describe('POST /mock/subscriptions/:id/last-day', () => {
+  const lastDay = (id: string, left: unknown) =>
+    fetch(`${mock.url}/mock/subscriptions/${id}/last-day`, {
+      method: 'POST',
+      body: JSON.stringify({ seconds: left }),
+    });
+
+  it('moves the period and its end back whole, told by an event; it runs on until the end comes', async () => {
+    const id = await subscribe();
+    const set = await stripe.subscriptions.update(id, { cancel_at_period_end: true });
+    sent = [];
+    const about = Math.floor(Date.now() / 1000) + 3600;
+    expect((await lastDay(id, 3600)).status).toBe(200);
+    const now = await at(id);
+    expect(now).toMatchObject({ status: 'active', ended_at: null, canceled_at: set.canceled_at });
+    expect(periodEnd(now)).toBeGreaterThanOrEqual(about);
+    expect(periodEnd(now)).toBeLessThan(about + 30);
+    expect(now.cancel_at).toBe(periodEnd(now));
+    const length = (sub: Stripe.Subscription) =>
+      periodEnd(sub) - (sub.items.data[0]?.current_period_start as number);
+    expect(length(now)).toBe(length(set));
+    expect(sent.map((e) => e.type)).toEqual(['customer.subscription.updated']);
+    expect(sent[0]?.data.previous_attributes).toMatchObject({ cancel_at: set.cancel_at });
+    expect((await periodEnds(id)).status).toBe(200);
+    expect(await at(id)).toMatchObject({ status: 'canceled' });
+  });
+
+  it('refuses what is no time to come, more than is left, and one that is over', async () => {
+    const id = await subscribe();
+    for (const left of [0, 1.5, 'soon', 400 * 86_400]) {
+      expect((await lastDay(id, left)).status).toBe(400);
+    }
+    await mock.cancel(id);
+    sent = [];
+    expect((await lastDay(id, 60)).status).toBe(400);
+    expect(sent).toEqual([]);
+  });
+});
+
 it('told so, it refuses a day for an `unpaid` one, and only that', async () => {
   const refuse = (value: unknown) =>
     fetch(`${mock.url}/mock/unpaid-end`, {

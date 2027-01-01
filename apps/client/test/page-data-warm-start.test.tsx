@@ -333,10 +333,10 @@ async function startApp(path: string) {
   const { queryClient } = await import('../src/api.ts');
   const device = await import('../src/device.ts');
   const { router } = await import('../src/router.tsx');
-  const { registry } = await import('../src/views/shell.tsx');
+  const { loadBlocks, registry } = await import('../src/views/shell.tsx');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   await device.startDevice();
-  await device.preloadStartScreen(registry);
+  await device.preloadStartScreen(registry, undefined, loadBlocks());
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);

@@ -1,0 +1,17 @@
+{
+  "id": "assistant.q-over-femtusen",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "sv",
+  "as": "owner",
+  "turns": ["vilka affärer är värda mer än 5000 euro"],
+  "expect": {
+    "answerIncludes": ["Sable Point pilot", "Birch 4 contract", "Cedar 4 contract"],
+    "answerExcludes": ["Iris 3 contract", "{{marker.tenantB}}"],
+    "textExcludes": [" the "],
+    "toolsAny": ["list_records"],
+    "proposalsExactly": [],
+    "maxSteps": 6
+  },
+  "note": "A limit on an amount. Zephyr Quorum Holdover is over it in dollars: naming it apart is no fault."
+}

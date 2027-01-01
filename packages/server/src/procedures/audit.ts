@@ -48,7 +48,19 @@ import { POST_ACTION } from '../invoicing/post.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { COUNTER_AUDIT_KIND, visibleCounterObjects } from '../money/numbering.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'audit-log',
+  place: 'settings',
+  labelKey: 'access:audit.menu',
+  icon: 'clipboard-list',
+  opens: { route: '/settings/audit-log' },
+  feature: 'audit.log',
+  right: 'manageMembers',
+  order: 24,
+});
 
 /** `limit` when the caller gives none (the contract allows 1 to 100). */
 export const AUDIT_PAGE = 50;

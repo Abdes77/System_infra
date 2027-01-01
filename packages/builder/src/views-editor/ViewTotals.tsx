@@ -144,7 +144,7 @@ function GroupKey({ field, value, all }: { field: WidgetField; value: Key; all: 
     if (target) return <span>{labels[value] || value}</span>;
     if (field.type === 'user' && people) {
       if (!(value in names)) return <span>{t('user.unknown')}</span>;
-      return names[value] ? <span>{names[value]}</span> : <span dir="ltr">{value}</span>;
+      return <span>{names[value] || t('user.unnamed')}</span>;
     }
   }
   return <FieldValue field={field} value={value} />;

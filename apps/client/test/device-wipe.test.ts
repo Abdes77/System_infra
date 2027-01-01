@@ -469,6 +469,28 @@ describe("the tenant's mode while the app is open", () => {
     expect(device.currentDeviceBoot()).not.toBeNull();
   });
 
+  it('between the two factors of a sign-in it is not asked, and a refusal of then wipes nothing', async () => {
+    const { beginRest, endRest } = await import('@erp/runtime');
+    const { device } = await startFromCopy();
+    // Asked just before the first factor went out, which ends the session.
+    fake.api.device.open.mockImplementationOnce(async () => {
+      beginRest();
+      throw refusal('UNAUTHENTICATED', 401);
+    });
+    hideAndShow();
+    await turns(60);
+    hideAndShow();
+    await turns(60);
+    expect(fake.api.device.open).toHaveBeenCalledTimes(2);
+    expect((await rawRows()).profiles).toHaveLength(1);
+    expect(device.currentDeviceBoot()).not.toBeNull();
+    await endRest(async () => true);
+    fake.api.device.open.mockResolvedValueOnce(answer(null));
+    hideAndShow();
+    await turns(60);
+    expect(fake.api.device.open).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps the profile on a time-out, and keeps a device answer', async () => {
     const { device } = await startFromCopy();
     const { BOOT_OPEN_TIMEOUT_MS } = await import('@erp/runtime');
