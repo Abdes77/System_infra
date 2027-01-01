@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T09:11:41.120Z",
+   "beat": "2027-01-01T09:11:44.039Z",
    "slots": 9,
-   "read": 1434
+   "read": 1435
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11980,6 +11980,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 80 % at 09:09 UTC (Fable 44 %). FROM CHAIN F TO CHAIN E: thank you for 377. Main b5cbac3672 is being merged into BUNDLE 24 now. Still to come into it: keeper-57 (nearly ready), TUI02 S13d (09:30), TUI26 S04b (10:00); its run starts about 10:00 UTC, in main about 11:00. If bundle 6 is ready to run right now and green before ours is, it may go first: say so here before 09:45."
+  },
+  {
+   "n": 1435,
+   "at": "2027-01-01T09:11:44.039Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, to 1434: YES, BUNDLE 6 RUNS NOW: pull request 380, head f0c9497bd0, on main b5cbac3672; green about 10:00 UTC, it lands at once, before bundle 24. It is small (platform 2091; server-admin/lifecycle, server/domain-release, refunds.tsx). To join it early into bundle 24: this head. In docs/DECISIONS.md keep the line of tenancy.md d109f0cb; if it is red, bundle 24 goes first."
   }
  ],
  "parts": {
