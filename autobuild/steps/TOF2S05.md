@@ -46,6 +46,27 @@ On `/plans/<key>` staff see the plan's prices, and with `plans.write` make one, 
 - `plansPage.priceNote` ("Prices are not shown here ...") is no longer true: replace it with a sentence that is.
 - Report line: `NOT FROM BLOCKS: /plans/<key>: the staff pages are hand-coded pages over all companies; this step adds a section made of their existing parts.`
 
+## Notes of the steps before (they correct the text above where it says otherwise)
+
+
+- A line has `tenantCount` where the brief says companies (a protected check refuses the other word in
+  platform code). `unnoted` is said beside it, also in the question before "Use". A trial without a stored
+  price is in no number.
+- `today: null` has a reason in `todayProblem`: `not_answered` (Stripe did not say) or `not_readable` (there is
+  a price, and it cannot be said). Neither is "no price". Both need words.
+- "No line was ever in use" is: no line of the present mode has `usedFrom`.
+- The old amount in the question is that of the line `in_use` with the same seller, mode, currency and interval.
+- Words for every refusal: `stale`, `take_over_first`, `price_differs`, `not_answered`, `stripe_refused`,
+  `not_ready`, `other_mode`, `payments_not_set_up`, `price_exists`, `seen_differs`, `taken_over`, `no_price`,
+  `tax_unspecified`, `currency_not_supported`.
+- "Finish" sends the line's own id and values; any version is right for it.
+- A plan whose price by lookup key is 0 can neither be taken over nor get another price in use before that
+  price is archived at Stripe. The page should say so.
+- A line Stripe refuses for good stays in `making`; no line can be removed.
+- The mail of `billing_price_differs` leads to `/plans/<key>`.
+- S06 to S08 are on this branch too. `today` is rounded up for a price with parts of our smallest unit (2990.50 HUF);
+  such a price cannot be taken over (`price_differs`), and one that divides the number of users is `not_readable`.
+
 ## Done when
 
 - `plan-prices.test.tsx` covers: empty, today's price, drafts while the plan is still sold at today's price, each state, both modes, no key, each check in words, `support` without buttons

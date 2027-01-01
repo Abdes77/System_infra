@@ -397,8 +397,9 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 
 ## Track TOF3: offers with places and prices
 
-Fable stood above 70 % of the account's week (board orders 1420 and 1455), so this review was done by another agent at high effort that did not see the work.
+Fable stood above 70 % of the account's week (board orders 1420 and 1455), so these reviews were done by another agent at high effort that did not see the work.
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TOF3 | TOF3S04b (review) | money and sign-up: an offer is shown, stored and paid at its own price, and never without the offer; `withoutOffer`; no payment page after a refused trial of such an offer. `autobuild/reports/TOF3S04b.review.md` | git log --oneline --grep '^TOF3S04b' |
+| TOF3 | TOF3S04c (review) | money, a write by staff: which price an offer may name, the question to the payment service before the transaction, opening an offer again. `autobuild/reports/TOF3S04c.review.md` | git log --oneline --grep '^TOF3S04c' |

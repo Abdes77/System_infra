@@ -1,4 +1,4 @@
-// The `version` of a plan and of a trial offer (`plans.*`, `trials.offers.*`; TUI08S02): a short
+// The `version` of a plan, of its prices and of a trial offer (`plans.*`, `trials.offers.*`; TUI08S02): a short
 // hash of the columns the staff form edits. A save that names the version its form was loaded with
 // is refused when somebody changed one of those columns in between (`CONFLICT`, reason `stale`).
 // What the form does not edit stays out of the hash, so it never makes an open form stale: the
@@ -40,6 +40,23 @@ export function planVersion(plan: PlanForm): string {
   return hashValue(form);
 }
 
+/** What the version of a plan's prices knows of one line; the rest of a line never changes. */
+export interface PriceLineState {
+  id: string;
+  stripePriceId: string | null;
+  inUse: boolean;
+}
+
+/**
+ * The version of the prices of a plan (`plans.price*`; TOF2S04): over the plan's own version and, of each
+ * line, its id, its Stripe id and whether it is in use. The plan's version alone stays the same when a
+ * price is made or put in use, so it could not tell a second person. The order of the lines is no part.
+ */
+export function pricesVersion(plan: string, lines: readonly PriceLineState[]): string {
+  const states = lines.map(({ id, stripePriceId, inUse }) => ({ id, stripePriceId, inUse }));
+  return hashValue({ plan, lines: states.sort((a, b) => (a.id < b.id ? -1 : 1)) });
+}
+
 const sorted = (keys: readonly string[]): string[] => [...new Set(keys)].sort();
 
 /** What an offer gives, in one form: sets sorted, a field that is absent as what it stands for. */
@@ -56,6 +73,7 @@ export function offerContent(offer: OfferContent): Record<keyof OfferContent, un
     perPerson: offer.perPerson ?? 1,
     title: offer.title ?? null,
     description: offer.description ?? null,
+    priceId: offer.priceId ?? null,
   };
 }
 

@@ -52,6 +52,10 @@
       "title": "The end of a customer's older subscription is not right at Stripe",
       "body": "Workspace {{tenantId}} has an older subscription {{subscriptionId}} that is unpaid and holds a debt, and its end at Stripe is not as it should be ({{reason}}, code {{code}}). The customer has nothing to do. What to do depends on the reason. refused (Stripe answered no) or no_answer (Stripe gave no answer): the workspace is cancelled, and this subscription should end after the last paid day, but Stripe did not set that; until it has that end, whoever pays the old debt can be charged for it again every period. It is asked for again; if it stays for three days, open the subscription in Stripe and set it to cancel on a day after the last paid day. back_refused or back_no_answer: the customer goes on, with another plan say, and Stripe did not take back the end we had set; when that end comes first, the debt is no longer held. It is asked for again every 10 minutes; do it the same day: open the subscription in Stripe and remove the planned cancellation, and set no other day. ends_too_early: somebody set an end at Stripe on or before the last paid day, and from that day the debt is no longer held; we never change an end that staff set. If it is not meant, move it at Stripe to a day after the last paid day, or remove it. Never cancel the subscription at once and do not void its invoice while the debt is open: the debt stays owed. This alert closes when the end is right, the debt is paid or the subscription is over. If you close it by hand, you do not hear of the same reason again."
     },
+    "billing_price_differs": {
+      "title": "The plan {{planKey}} is not sold: its price at Stripe is not ours",
+      "body": "Somebody wanted to buy the plan {{planKey}} and could not: the price at Stripe is not what our price says ({{reason}}). Nobody was charged a wrong amount. Until this is put right nobody can buy at this price; a company that pays already goes on as before. archived: the price was archived at Stripe; activate it there again. differs: its currency, tax, interval or amount at Stripe is another than ours, or it can also be paid in a second currency; take away at Stripe what was added, or, where Stripe does not let you change it, make a new price in the staff app and put it in use. missing: Stripe does not know the price; check first that the payment key of this server is the one of the right account, and only then make a new price and put it in use. Open the plan in the staff app (/plans/{{planKey}}): beside each price stands what Stripe says of it now. Then close this alert with a note. It does not close by itself, and it opens again when somebody wants to buy and the price is still wrong."
+    },
     "finder_canary_missing": {
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
@@ -211,6 +215,7 @@
   },
   "email": {
     "linkLabel": "Open the alert",
+    "planLinkLabel": "Open the plan",
     "reason": "You get this email because your address is on the platform's alert list (ALERT_EMAILS)."
   }
 }

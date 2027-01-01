@@ -1,7 +1,7 @@
 # TOF3: hand-over
 
 Chain E builds the whole track on `claude/final-build-tof3-e` (taken over from chain F's plan, `abf9c8081d`).
-In the branch: TOF1's joined head (`aa184cb60e`, with main `954aa3f539`), TOF2 (`f0c9d979a7`).
+In the branch: TOF1's joined head (`aa184cb60e`, with main `954aa3f539`), TOF2 (`433c27913c`).
 Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuild/state.json`.
 
 | Step | State | Waits for |
@@ -12,7 +12,7 @@ Plan: `autobuild/plan.json`, briefs `autobuild/steps/TOF3S*.md`, state `autobuil
 | S03b, the server and KOF5 | being built on `cfbb567d4c` (`4243`, `4244`: as many unpaid places as one person and one address may hold; `billing/places.ts`), local branch `tof3-s03b-local` | the commit "TOF1S09a: review" before it is joined |
 | S04a, the database (`4240`) | **done**, reviewed | goes out only after `4202` |
 | S04b, the signup | **done**, reviewed with a second look | |
-| S04c, staff's save with a price | built with TOF2's `433c27913c`, in review; local branch `tof3-s04c-local` until then | |
+| S04c, staff's save with a price | **done**, reviewed | |
 | S05 to S08 | wait | S02, S04b; the whole of TOF1 and TOF2 |
 | S09 to S11 | wait | the second part of TUI26 (S04b) and TOF1's `5998`; the numbers 6190 to 6199 are given |
 | S12 | waits | all |

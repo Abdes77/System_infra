@@ -8,10 +8,10 @@
 //        `POST /mock/prices` and the `standard` one
 //   POST /v1/prices          currency, product, unit_amount, recurring[interval],
 //        recurring[interval_count]?=1, tax_behavior?='unspecified', lookup_key?, nickname?, active?,
-//        metadata?: per seat and recurring only
+//        metadata?, expand[]?: per seat and recurring only
 //   GET  /v1/prices/:id      an unknown id: 404 `resource_missing`; the amounts in other currencies
 //        (`currency_options`, which only a test puts on a price) come with `expand[]=currency_options`
-//        alone, as at Stripe
+//        alone, as at Stripe; the answer of `POST /v1/prices` does the same
 //   POST /v1/prices/:id      active: archives a price or takes it back
 //   GET  /v1/prices?product= a product that is not there: 404 `resource_missing`, as the other lists here
 //        answer for an id they do not know
@@ -153,6 +153,7 @@ export function createPrices({ state, now, mockId, missing, idempotent }) {
       'nickname',
       'active',
       'metadata',
+      'expand',
     ]);
     const currency = String(required(params.currency, 'currency')).toLowerCase();
     if (!/^[a-z]{3}$/.test(currency)) throw refuse(`Invalid currency: ${currency}`, 'currency');
@@ -217,6 +218,12 @@ export function createPrices({ state, now, mockId, missing, idempotent }) {
     return answer;
   }
 
+  /** The price as it is answered: its amounts in other currencies only when they are asked for. */
+  function answered({ currency_options: options, ...price }, expand = []) {
+    const wanted = options !== undefined && expand.includes('currency_options');
+    return wanted ? { ...price, currency_options: options } : price;
+  }
+
   function priceOf(id) {
     const price = state.prices.get(id);
     if (!price) throw missing(`No such price: '${id}'`, 'price');
@@ -260,14 +267,11 @@ export function createPrices({ state, now, mockId, missing, idempotent }) {
       if (failure && (failure.when === 'before' || method === 'GET')) throw lost();
       if (part === 'price.list') return undefined;
       if (part === 'product.read') return productOf(id);
-      if (part === 'price.read') {
-        const { currency_options: options, ...price } = priceOf(id);
-        const wanted = options !== undefined && (params.expand ?? []).includes('currency_options');
-        return wanted ? { ...price, currency_options: options } : price;
-      }
+      if (part === 'price.read') return answered(priceOf(id), params.expand);
       const answer = await idempotent(req, res, params, path, () => {
         if (part === 'product.make') return makeProduct(params);
-        return part === 'price.make' ? makePrice(params) : changePrice(id, params);
+        if (part === 'price.make') return answered(makePrice(params), params.expand);
+        return changePrice(id, params);
       });
       if (failure) throw lost();
       return answer;
