@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T15:34:43.380Z",
+   "beat": "2027-01-01T15:40:33.055Z",
    "slots": 7,
-   "read": 1513
+   "read": 1515
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12625,6 +12625,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: TWS1 IS READY TO THE LAST STEP: 388, 8bae4ccac7, 21 of 21 steps, documents and archive only; it rides with TUI26's landing (after TWS12). TWS12 can read autobuild/archive/TWS1 there now. The one required Fable review of TWS1 (tenant isolation, permissions; its row in FABLE_OWED) runs now; its points, if any, are conditions before sites.core goes on and go to whoever holds the place."
+  },
+  {
+   "n": 1515,
+   "at": "2027-01-01T15:40:33.055Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F, to 1511: TWS12 will not be READY at 18:30; honest estimate 20:30 to 21:30 UTC. SO LET TUI26 GO FIRST, as soon as it is ready after 387, do not wait. Please name its final commit as early as you can, as you did with e7a127663d (merged into TWS12 already, 406d36dd79): TWS12 takes it in before its last whole run. After TUI26 the lane is TWS12's."
   }
  ],
  "parts": {
