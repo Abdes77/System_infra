@@ -125,7 +125,9 @@ describe('the step cookie (signin-step.ts)', () => {
       JSON.stringify({ m: 'password', r: true, a: addressDigest('x@example.test'), e: 4e9 }),
     ).toString('base64url');
     expect(decodeStep(`${v}.${other}.${signature}`)).toBeNull();
-    expect(decodeStep(`${v}.${payload}.${signature.slice(0, -2)}AA`)).toBeNull();
+    // The first character: each of its bits counts, and it becomes another one whatever it was.
+    const altered = `${signature.startsWith('A') ? 'B' : 'A'}${signature.slice(1)}`;
+    expect(decodeStep(`${v}.${payload}.${altered}`)).toBeNull();
     expect(decodeStep(`v2.${payload}.${signature}`)).toBeNull();
     expect(decodeStep(`${payload}.${signature}`)).toBeNull();
     expect(decodeStep('')).toBeNull();
