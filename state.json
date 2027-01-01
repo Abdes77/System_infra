@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T23:34:50.879Z",
+   "beat": "2027-01-01T23:52:13.963Z",
    "slots": 5,
    "read": 1579
   },
@@ -464,6 +464,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
+  },
+  {
+   "pr": 386,
+   "what": "TOF1, second half: offers that staff set",
+   "branch": "claude/final-build-tof1-s07-e",
+   "chain": "e",
+   "deploy": "platform 4201, 4202, 5998, 4203 before the servers; conditions with the landing",
+   "at": "2027-01-01T23:52:13.963Z"
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",

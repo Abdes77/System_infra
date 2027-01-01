@@ -1606,6 +1606,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 386, TOF1, second half: offers that staff set, chain e. Deploy: platform 4201, 4202, 5998, 4203 before the servers; conditions with the landing
 
 ## Who builds what
 
@@ -1656,7 +1657,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1579; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2027-01-01T22:16Z, orders read 1570 of 1579; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1579; 14 places
-- e: last heard from 2027-01-01T23:34Z, orders read 1579 of 1579; 5 places
+- e: last heard from 2027-01-01T23:52Z, orders read 1579 of 1579; 5 places
 - f: last heard from 2027-01-01T23:49Z, orders read 1579 of 1579; 27 places
 
 ## Held by the owner
