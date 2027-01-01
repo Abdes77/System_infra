@@ -99,6 +99,7 @@ export {
   AUDIT_LOG_SOURCE,
   AUDIT_PART_ROWS_MAX,
   AUDIT_TABLES,
+  AUDIT_VIEW,
   type AuditCursor,
   type AuditLogRow,
   type AuditPage,
@@ -109,6 +110,7 @@ export {
   auditDateOf,
   auditListQuery,
   auditPartRows,
+  auditRowStaffNames,
   auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
@@ -141,6 +143,7 @@ export {
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
+  countLeavingAnew,
   markNameLater,
   markPersonal,
   type OwnParams,
@@ -158,6 +161,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  platformApiIn,
   staffChangeWaitMs,
 } from './platform-api.ts';
 export {

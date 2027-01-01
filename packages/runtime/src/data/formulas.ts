@@ -7,7 +7,7 @@ import type { ComputedState, TypePlans } from '@erp/blocks';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { POLL_MS, pollEvery } from './cache.ts';
 import { toDataError } from './errors.ts';
-import { computedKey, plansKey } from './keys.ts';
+import { computedKey, PLANS_NOT_ASKED_KEY, plansKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
 /** The `formulas` procedure the runtime calls. */
@@ -56,11 +56,13 @@ export function createFormulasAccess({
   configVersion,
 }: FormulasAccessInput) {
   return {
+    /** An empty `typeId` names no type and asks nothing (`useRows` over a view). */
     usePlans(typeId: string): TypePlans | null {
       const client = useQueryClient();
       const q = useQuery(
         queryOptions({
-          queryKey: plansKey(tenantId, configVersion),
+          queryKey: typeId ? plansKey(tenantId, configVersion) : PLANS_NOT_ASKED_KEY,
+          enabled: typeId !== '',
           queryFn: () => formulas.plans(),
           // The answer holds for the configuration version in the key: no polling, no refetch;
           // a failed load is tried again at the usual period (else the plans stay away until the

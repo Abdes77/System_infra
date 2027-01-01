@@ -57,16 +57,24 @@ import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import {
+  experimentsAppliesList,
   experimentsCreate,
+  experimentsDecide,
   experimentsEvents,
   experimentsForecast,
   experimentsGet,
+  experimentsKindsList,
+  experimentsKindsSetMode,
+  experimentsLimitsGet,
+  experimentsLimitsHistory,
+  experimentsLimitsSave,
   experimentsList,
   experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
   experimentsSwitch,
+  experimentsUndo,
 } from './experiments.ts';
 import { tenantsExport } from './export.ts';
 import {
@@ -197,6 +205,7 @@ import {
 import { trialsExtend, trialsOffersEnd, trialsOffersList, trialsOffersSave } from './trials.ts';
 import { upgradesApply, upgradesCandidates, upgradesPlan, upgradesRollback } from './upgrades.ts';
 import { usageDaily } from './usage.ts';
+import { views } from './views/index.ts';
 
 type Tree = { [key: string]: Tree | unknown };
 
@@ -404,7 +413,16 @@ export const implemented: Tree = {
     start: experimentsStart,
     setShares: experimentsSetShares,
     stop: experimentsStop,
+    decide: experimentsDecide,
+    undo: experimentsUndo,
     switch: experimentsSwitch,
+    kinds: { list: experimentsKindsList, setMode: experimentsKindsSetMode },
+    limits: {
+      get: experimentsLimitsGet,
+      save: experimentsLimitsSave,
+      history: experimentsLimitsHistory,
+    },
+    applies: { list: experimentsAppliesList },
   },
   advertisingManagers: {
     list: advertisingManagersList,
@@ -425,6 +443,7 @@ export const implemented: Tree = {
     putBack: automationsPutBack,
     switch: automationsSwitch,
   },
+  views,
 };
 
 type Implementer = {

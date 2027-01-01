@@ -124,6 +124,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // Erasures are run again inside the swap (T12I's replay hook `privacy.erasures`, by
   // `forgetPersonalIn`), and the sweep takes away the rows of people who left.
   personal_users: { restore: 'restore' },
+  // TUP1: how a user arranged the app, with the row that says they did.
+  personal_layouts: { restore: 'restore' },
   // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
   // accounts in it are the tenant's own.
   invoicing_settings: { restore: 'restore' },
@@ -216,6 +218,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAB3: what a test put into use, and its undo; a restore must not forget it.
+  experiment_applies: { restore: 'keep' },
   // TADY: advertising money received, spent and paid back outside the database; never rewound.
   ads_funds: { restore: 'keep' },
   ads_charges: { restore: 'keep' },
@@ -274,6 +278,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   intake_sources: { restore: 'restore' },
   intake_links: { restore: 'restore' },
   intake_writes: { restore: 'restore' },
+  // TIMPC: what the workspace lacked for a project and what settling made goes back with both. A row
+  // is at most about 5.5 MiB (`wishes` 1, `items` and `made` 2 each, a plan 512 KiB): a page 16.5.
+  intake_setup: { restore: 'restore', pageRows: 3 },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
@@ -321,14 +328,19 @@ export const TRANSIENT_TABLES: readonly string[] = Object.entries(TENANT_TABLES)
 /**
  * The personal tables (part 47) no export of a workspace holds. `personal_users` says who has a
  * layer of their own and of which parts, and whoever gets the file must not learn that of a
- * colleague. `personal_pages` holds the pages people made for themselves: whoever gets the file must
- * not learn of a colleague's pages either, and a page holds a layout and the person's own texts, no
- * data of the company (docs/OPEN_QUESTIONS.md C47-7, a default). The file's manifest names both
- * tables as left out, the same for every workspace, which tells of nobody. A later table
- * `personal_*` is decided by the track that makes it: a member's own fields belong in the full
- * export by default (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
+ * colleague; `personal_layouts` says how they arranged their app, which is theirs alone (TUP1).
+ * `personal_pages` holds the pages people made for themselves: whoever gets the file must not learn
+ * of a colleague's pages either, and a page holds a layout and the person's own texts, no data of
+ * the company (docs/OPEN_QUESTIONS.md C47-7, a default). The file's manifest names the tables as
+ * left out, the same for every workspace, which tells of nobody. A later table `personal_*` is
+ * decided by the track that makes it: a member's own fields belong in the full export by default
+ * (docs/REQUIREMENTS.md section 21; docs/OPEN_QUESTIONS.md C47-4).
  */
-export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = ['personal_users', 'personal_pages'];
+export const UNEXPORTED_PERSONAL_TABLES: readonly string[] = [
+  'personal_users',
+  'personal_layouts',
+  'personal_pages',
+];
 
 const KINDS: readonly RestoreKind[] = ['restore', 'keep', 'counter', 'guard', 'transient'];
 

@@ -3,12 +3,14 @@
 // (`finder_removed`, `finder_catalogue_in_use`). What a row may hold, that a place or a record is
 // listed once, who may do what, and that no answer gives the list itself.
 //
-// Every row is written in a transaction that is rolled back.
+// Every row is written in a transaction that is rolled back. The case that reads the whole list
+// holds the lock of finder-catalogue.ts as well: other files commit removals under it.
 import { describe, expect, it } from 'vitest';
 import type { DbRole, SqlRunner } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
 import { platformApi } from '../../src/index.ts';
 import { withConn } from '../../src/testing.ts';
+import { holdFinderCatalogue } from '../finder-catalogue.ts';
 
 const code = (call: Promise<unknown>): Promise<string> =>
   call.then(
@@ -164,7 +166,9 @@ describe('platform.finder_removals', () => {
   ])(
     'a row %s alone is completed by a later add of all three, which answers the row as it was',
     async (_what, first) => {
-      await rolledBack('admin', async (c) => {
+      // The list is read whole here, so no row that another file has committed may stand in it.
+      const hold = await holdFinderCatalogue();
+      const alone = rolledBack('admin', async (c) => {
         const whole = { placeId: 'p1', source: 'meta', recordId: '1' };
         const id = await add(c, first);
         const [row] = await all(c);
@@ -196,7 +200,8 @@ describe('platform.finder_removals', () => {
         const other = first.placeId ? { source: 'meta', recordId: '1' } : { placeId: 'p1' };
         await add(c, other);
         expect(await takeBack(c, id, first, whole)).toBe(false);
-      });
+      }).finally(() => hold.release());
+      await alone;
     },
   );
 

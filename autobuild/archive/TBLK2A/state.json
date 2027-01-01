@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-31T13:52:04Z",
+  "runner": "016RdqYj7yYCi5Q9WamUZnqE",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TBLK2S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T14:33:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-31T15:15:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S03": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "bash autobuild/steps/tblk2.sh lanes 'pnpm test packages/server/test/module-views' 'pnpm test packages/db/test/logs packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/isolation/audit-log.test.ts' 'pnpm test packages/api-contract packages/module-registry tools/modules packages/server/test/billing-stage packages/server/test/assistant' 'pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts' 'node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check'"
+      ],
+      "done_at": "2026-12-31T17:34:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T19:04:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:09:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T21:06:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T22:42:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T03:57:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TBLK2S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK2S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK2S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK2S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK2S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK2S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK2S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TBLK2S16": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "TBLK2S01",
+    "TBLK2S02",
+    "TBLK2S03",
+    "TBLK2S04",
+    "TBLK2S05",
+    "TBLK2S06",
+    "TBLK2S07",
+    "TBLK2S08",
+    "TBLK2S09",
+    "TBLK2S10",
+    "TBLK2S11",
+    "TBLK2S12",
+    "TBLK2S13",
+    "TBLK2S14",
+    "TBLK2S15",
+    "TBLK2S16"
+  ],
+  "watchdog": "trig_01L9aNRWP59q8EatTFTiwGpp",
+  "runner_started_at": "2026-12-31T13:52:07Z",
+  "reason": "Steps 1 to 8 may go into main by themselves after the independent rights review; steps 9 to 16 rest until 5 or 7 January (chain session, order 1343)."
+}

@@ -63,6 +63,8 @@ registerStandardBlocks(registry);
 beforeAll(async () => {
   const definition = registry.get('timeline');
   if (definition) await loadBlock(definition);
+  // Loaded when a timeline is first read, which takes the machine's time and not the test's clock.
+  await import('../src/data/timeline/writes.ts');
 });
 let host: HTMLElement;
 let root: Root;

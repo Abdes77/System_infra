@@ -9,6 +9,10 @@ export interface WishOption {
   label: string;
   order: number;
   outcome?: 'open' | 'won' | 'lost';
+  /** The label is only the id the source has for it: nobody named it, so none is made of it. */
+  open?: true;
+  /** The person gave the label: it stays when the source names the option later. */
+  given?: true;
 }
 export interface WishField {
   key: string;
@@ -39,6 +43,8 @@ export type SetupItem = {
   detail: string;
   objectId: string;
   optionIds?: Record<string, string>;
+  /** By the keys of `optionIds`: null for an option to add whose name is open, else the name given. */
+  optionNames?: Record<string, string | null>;
   choice: 'create' | 'map' | 'leave';
   mapTo?: string;
   order?: 'first' | 'last';
@@ -50,6 +56,7 @@ export type SetupNote =
   | 'too_many_options'
   | 'became_text'
   | 'shared_stage'
+  | 'names_open'
   | 'needs_roles_grant';
 
 /** The field that holds the stage of a record type (a field key) with its two closing option ids. */
@@ -77,6 +84,7 @@ export const SETUP_PROBLEMS = [
   'not_fitting',
   'too_many_options',
   'stale',
+  'names_open',
   'id_taken',
   'too_large',
 ] as const;

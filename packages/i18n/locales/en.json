@@ -88,29 +88,45 @@
       "asking": "Signing you out",
       "again": "Sign out again"
     },
+    "emailPlaceholder": "you@company.com",
+    "newCode": "Send a new code",
+    "staySignedIn": "Stay signed in",
+    "securedBy": "Sign-in is secured by {{domain}}.",
+    "noWayIn": "This workspace uses a way of signing in that this page does not offer. Ask your workspace's administrator.",
+    "refusal": {
+      "network": "This workspace does not allow signing in from your network. Try again from your company's network, or ask your workspace's administrator.",
+      "method": "This way of signing in is not accepted here any more. Ask your workspace's administrator if you see no other way.",
+      "sso": "This workspace signs its people in through the company's own sign-in. Ask your workspace's administrator how to get in.",
+      "again": "The rules for signing in changed in the meantime. Start again.",
+      "wait": "Too many tries. Wait a moment, then try again.",
+      "lost": "The server did not answer. Check your connection and try again: what you typed is still here."
+    },
     "workspaceSignIn": "Sign in here with the code we email you. Passkeys and Google or Microsoft sign-in work at your workspace's own address.",
     "secondFactor": {
       "title": {
         "checking": "Checking your sign-in",
-        "code": "Enter your authenticator code",
+        "code": "Enter the code from your authenticator app",
         "backup": "Enter a backup code",
         "intro": "Set up an authenticator app",
         "password": "Confirm your password",
         "scan": "Scan the QR code",
         "codes": "Save your backup codes",
         "ended": "Sign in again",
-        "unavailable": "An authenticator cannot be set up here"
+        "unavailable": "An authenticator app cannot be set up here",
+        "already": "You already have an authenticator app"
       },
       "hint": {
         "checking": "One moment, please.",
         "code": "Open your authenticator app and enter the code it shows for this account.",
-        "backup": "Enter one of the backup codes you saved when you set up your authenticator. Each code works once.",
-        "backupOnly": "The set-up of your authenticator was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
+        "backup": "Enter one of the backup codes you saved when you set up your authenticator app. Each code works once.",
+        "backupOnly": "The set-up of your authenticator app was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
         "intro": "This workspace asks for a second step at sign-in. You need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
-        "password": "Enter the password of your account. Forgotten it? Ask your workspace's administrator.",
+        "password": "Enter the password of your account.",
         "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
         "oldEntry": "Does the app still have an entry from an earlier try? Delete that entry.",
-        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place."
+        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place.",
+        "introOwn": "Once this is set up, signing in takes a second step: a code from an app on your phone. You need an authenticator app, such as Google Authenticator or Microsoft Authenticator. It will be set up for this account:",
+        "already": "Signing in already asks for a code from the app you set up. This is the account:"
       },
       "appCode": "Code from the app",
       "backupCode": "Backup code",
@@ -150,8 +166,197 @@
         "tooMany": "There were too many wrong codes. Sign in again to get a new try.",
         "locked": "There were too many wrong codes. Wait 15 minutes, then sign in again.",
         "networkRefused": "This workspace does not allow sign-in from your network. Signing in again from here does not help: use an allowed network, or ask your workspace's administrator.",
-        "elsewhere": "Your authenticator was already set up elsewhere. Sign in again and use its code.",
-        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again."
+        "elsewhere": "Your authenticator app was already set up elsewhere. Sign in again and use its code.",
+        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator app may already be set up: keep these codes and sign in again.",
+        "tooOld": "To set up an authenticator app you must have signed in a moment ago. Sign in again, then start the set-up once more."
+      },
+      "back": "Go back",
+      "notNow": "Not now",
+      "unavailableOwn": "Authenticator apps are not available here. Your sign-in stays as it is.",
+      "forgottenPassword": "Forgotten password?"
+    },
+    "continueAs": {
+      "text": "Somebody is already signed in here. Is it you? Then go on to {{workspace}}.",
+      "textUnnamed": "Somebody is already signed in here. Is it you? Then go on to the workspace.",
+      "continue": "Continue as {{email}}",
+      "other": "Somebody else",
+      "failed": "That did not work. Check your connection and try again."
+    },
+    "workspaceRefused": {
+      "unknown": "There is no workspace at the address {{host}}. Check the address with the person who gave it to you.",
+      "noAccess": "You are signed in, but {{workspace}} has no access for this account. Sign in with another address, or ask the workspace's administrator to invite you.",
+      "old": "{{workspace}} asks for a more recent sign-in.",
+      "signInAgain": "Sign in again to open {{workspace}}",
+      "methods": "{{workspace}} accepts:"
+    },
+    "with": {
+      "email-code": "Sign in with a code by email",
+      "password": "Sign in with a password",
+      "passkey": "Sign in with a passkey",
+      "google": "Sign in with Google",
+      "microsoft": "Sign in with Microsoft",
+      "sso": "Sign in through your company"
+    },
+    "usePassword": "Use a password",
+    "useCode": "Send code instead",
+    "forgotten": "Forgotten or no password yet?",
+    "passwordRefused": "That address and password were not accepted.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "reset": {
+      "title": "Set your password",
+      "intro": "Enter your email address. We send a code to it, and with the code you choose a password.",
+      "codeSent": "If {{email}} has an account, we sent a code to it.",
+      "newPassword": "New password",
+      "rules": "12 to 128 characters. Not your email address or the part before the @.",
+      "signsOut": "Setting a password signs you out on every device.",
+      "submit": "Set password",
+      "tooShort": "The password needs at least 12 characters.",
+      "tooLong": "The password can have at most 128 characters.",
+      "isAddress": "The password cannot be your email address or the part before the @.",
+      "done": "Your password is set. Sign in with it.",
+      "doneElsewhere": "Your password is set. Now sign in to {{workspace}} again.",
+      "toSignIn": "Go to sign in",
+      "back": "Back to sign in",
+      "onPlatform": "Here you do not sign in with a password. A password for your account is set on {{domain}}.",
+      "onPlatformLink": "Set your password on {{domain}}",
+      "notAccepted": "Passwords are not used here."
+    },
+    "or": "or",
+    "leavesApp": "The ways below leave the app and open a page of the browser.",
+    "passkey": {
+      "closed": "No passkey was used. Try again, or sign in another way.",
+      "refused": "That passkey was not accepted. Try another one, or sign in another way.",
+      "unsupported": "This browser cannot use passkeys. Sign in another way."
+    },
+    "provider": {
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "either": "Google or Microsoft",
+      "leaving": "Taking you to {{provider}}.",
+      "unverified": "{{provider}} has not confirmed your email address. Confirm it there first, or sign in another way.",
+      "secondFactor": "Signing in with {{provider}} is not enough here: your account asks for a second step. Sign in with a passkey, or with a code or password and then your authenticator app.",
+      "account": "This {{provider}} account cannot be used here. Sign in another way.",
+      "failed": "Signing in with {{provider}} did not work. Try again, or sign in another way."
+    },
+    "again": {
+      "title": "Sign in again",
+      "fresh": "This needs a recent sign-in. Sign in again here: what you typed on the page stays.",
+      "accepts": "This workspace does not accept the way you signed in. It accepts: {{ways}}. Sign in again here: what you typed on the page stays.",
+      "acceptsOther": "This workspace does not accept the way you signed in. Sign in again here with one it accepts: what you typed on the page stays.",
+      "code": "The code from your authenticator app is asked for as well. Until you enter it you are signed out; what you typed on the page stays.",
+      "leavesApp": "This workspace takes no way of signing in that works inside the app. If you sign in below, the app leaves this page: what you typed and did not save is lost.",
+      "newTab": "The ways below open a new tab. Sign in there, then come back here.",
+      "signedOut": "You are signed out at the moment. Enter the code, or leave this page. What you typed here is then lost.",
+      "signedOutFirst": "You are signed out at the moment. Sign in, or leave this page. What you typed here is then lost.",
+      "stay": "Go on signing in",
+      "leave": "Leave this page",
+      "close": "Close",
+      "noAddress": "The server did not answer. Check your connection and try again: what you typed is still here.",
+      "done": "You are signed in. Save again.",
+      "elsewhere": "You are signing in again in another tab. Finish there, then try again.",
+      "support": "Open the workspace again from the staff console."
+    },
+    "way": {
+      "email-code": "a code by email",
+      "password": "a password",
+      "passkey": "a passkey",
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "sso": "your company's own sign-in"
+    },
+    "signedIn": {
+      "title": "You are signed in",
+      "text": "Close this tab and go on in the tab you came from. What you typed there is still there."
+    },
+    "account": {
+      "menu": "Account security",
+      "title": "Account security",
+      "workspaces": "Your workspaces",
+      "loading": "Loading your account…",
+      "failed": "Your account could not be loaded. Check your connection and try again.",
+      "signedInAs": "Signed in as",
+      "notYou": "Not you?",
+      "continue": "Continue to {{workspace}}",
+      "addPasskey": "Add a passkey",
+      "password": {
+        "set": "A password is set.",
+        "none": "No password is set.",
+        "add": "Set a password",
+        "change": "Change password"
+      },
+      "authenticator": {
+        "title": "Authenticator app",
+        "on": "Signing in asks for a code from your authenticator app.",
+        "off": "No authenticator app is set up.",
+        "newCodes": "New backup codes",
+        "remove": "Remove",
+        "removeTitle": "Remove the authenticator app?",
+        "removeText": "Signing in no longer asks for its code, and your backup codes stop working.",
+        "required": "If one of your workspaces requires a second step, your next sign-in there asks you to set it up again.",
+        "codesTitle": "Make new backup codes?",
+        "codesText": "You get ten new codes, shown once. The old codes stop working.",
+        "codesShown": "Keep these codes in a safe place. Each works once. They are shown only now, and the old ones no longer work."
+      },
+      "passkeys": {
+        "title": "Passkeys",
+        "empty": "You have no passkey yet.",
+        "unnamed": "Passkey without a name",
+        "added": "Added on {{date}}",
+        "synced": "synchronised",
+        "local": "on this device only",
+        "remove": "Remove",
+        "removeNamed": "Remove the passkey {{name}}",
+        "removeTitle": "Remove this passkey?",
+        "removeText": "You can no longer sign in with the passkey {{name}}.",
+        "name": "Name of the passkey",
+        "create": "Create passkey",
+        "cancel": "Cancel"
+      },
+      "linked": {
+        "title": "Google and Microsoft",
+        "yes": "{{provider}}: linked",
+        "no": "{{provider}}: not linked",
+        "how": "An account is linked by signing in with it."
+      },
+      "signIns": {
+        "title": "Where you are signed in",
+        "note": "Each line is one sign-in. One browser can have several: one for your account and one for each workspace.",
+        "account": "Your account",
+        "unknownBrowser": "Unknown browser",
+        "browserOn": "{{browser}} on {{system}}",
+        "signedIn": "Signed in on {{date}}",
+        "lastUsed": "Last used on {{date}}",
+        "with": "With {{ways}}",
+        "current": "This one",
+        "end": "End",
+        "endNamed": "End the sign-in: {{where}}, {{browser}}",
+        "endOthers": "End all others",
+        "endOthersTitle": "End all other sign-ins?",
+        "endOthersText": "This also signs you out of the workspaces open in this browser.",
+        "onlyThis": "You have no other sign-in."
+      },
+      "how": {
+        "email-code": "a code by email",
+        "password": "a password",
+        "passkey": "a passkey",
+        "google": "Google",
+        "microsoft": "Microsoft",
+        "sso": "your company's own sign-in",
+        "totp": "an authenticator app",
+        "backup-code": "a backup code"
+      },
+      "problem": {
+        "wrongPassword": "That password was not accepted.",
+        "switchedOff": "The way you signed in is switched off. Sign out and sign in another way.",
+        "support": "This cannot be done while support is signed in as this person.",
+        "wait": "Too many tries. Wait a moment, then try again.",
+        "lost": "The server did not answer. It may have been done all the same: check the page, then try again.",
+        "codesLost": "The server did not answer. Your old backup codes may no longer work: ask for new ones again.",
+        "general": "That did not work. Try again.",
+        "again": "You are signed in. Press again.",
+        "exists": "This device already has a passkey for your account.",
+        "closed": "No passkey was created. Try again."
       }
     }
   },
@@ -314,6 +519,7 @@
       "seats": "Seats used: {{used}} of {{limit}}",
       "seatsUnlimited": "Seats used: {{used}}",
       "seatsHelp": "Members and open invitations use a seat.",
+      "signInRules": "How people sign in to this workspace",
       "membersHeading": "People in this workspace",
       "name": "Name",
       "email": "Email",
@@ -328,6 +534,16 @@
       "remove": "Remove",
       "removeTitle": "Remove {{name}}?",
       "removeText": "{{name}} loses access to this workspace and gives up the seat.",
+      "more": "More",
+      "moreFor": "More for {{name}}",
+      "signOut": "Sign out of this workspace",
+      "signOutTitle": "Sign {{name}} out of this workspace?",
+      "signOutText": "This ends every sign-in of {{name}} here, on every device. What is typed there and not saved is lost.",
+      "signOutAgain": "{{name}} can sign in again at once. To keep somebody out, remove them from the workspace.",
+      "signOutConfirm": "Sign out",
+      "signedOut_one": "Ended {{count}} sign-in of {{name}}.",
+      "signedOut_other": "Ended {{count}} sign-ins of {{name}}.",
+      "notSignedIn": "{{name}} was not signed in.",
       "removeLinks": "The public links {{name}} made end with this.",
       "invitationsHeading": "Open invitations",
       "noInvitations": "No open invitations.",
@@ -511,12 +727,12 @@
       "verify": "Verify",
       "remove": "Remove",
       "removeTitle": "Remove {{hostname}}?",
-      "removeText": "The workspace stops answering on this domain. Its address on the platform keeps working.",
+      "removeText": "The workspace stops answering on this domain. Its address on the platform keeps working. Afterwards, delete the DNS record for this domain at your DNS provider too.",
       "cancel": "Cancel",
       "added": "{{hostname}} was added. Create the DNS record, then verify.",
       "verified": "{{hostname}} is verified and now answers for this workspace.",
       "notYet": "The DNS record is not visible yet. Changes can take a while to spread; try again later. We also check by ourselves.",
-      "removed": "{{hostname}} was removed.",
+      "removed": "{{hostname}} was removed. Now delete its DNS record at your DNS provider.",
       "expiresAt": "This request expires on {{date}}. Create the DNS record and verify before then.",
       "failingTitle": "The DNS check fails",
       "failing": "The DNS record has not been found since {{since}}. If it is still missing, this domain is disconnected on {{until}}.",
@@ -525,6 +741,7 @@
         "reserved": "That domain belongs to the platform. Use your own domain.",
         "tooMany": "This workspace has the most domains it may have. Remove one first.",
         "taken": "That domain is already in use.",
+        "proof": "This domain was used by another workspace before. To show that it is yours, create the DNS record below at your DNS provider. Then add the domain again.",
         "notFound": "That domain no longer exists.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again."
@@ -2880,7 +3097,7 @@
       "signedOut": "You are not signed in any more. Sign in again to go on; your entries are kept.",
       "signedInAs": "Signed in as {{email}}",
       "signInToGoOn": "Sign in with the address you signed up with to go on to your workspace.",
-      "selfSignupOff": "New workspaces cannot be created here at the moment.",
+      "selfSignupOff": "Creating a workspace here is switched off. Ask the people who run this app for an invitation.",
       "planRefused": "The plan of your link cannot be chosen.",
       "planRefusedOffer": "The plan of your link cannot be chosen with this offer code. Check the code, or use the standard plan.",
       "standardUnavailable": "The standard plan cannot be chosen at the moment. Try again later, or open a link that names another plan.",
@@ -2960,7 +3177,7 @@
       "stateTrialEndedShort": "Changes can be saved again once payment is added.",
       "stateNoPayment": "There is no paid subscription for this workspace yet.",
       "stateNoSubscription": "This workspace has no active subscription.",
-      "stateCancelled": "The subscription is cancelled. It ends on {{date}}, and nothing is charged after that.",
+      "stateCancelled": "The subscription is cancelled. It ends on {{date}}, and no further period is charged. Extra use up to that day, if there is any, comes on a last invoice.",
       "stateTrialCancelled": "The free trial is cancelled. It ends on {{date}}, and nothing is charged.",
       "whoToAsk": "For questions, ask {{name}} ({{email}}), who manages billing for this workspace.",
       "processingHelp": "This page follows by itself. If nothing changes after ten minutes, choose Check again.",
@@ -2968,7 +3185,28 @@
       "checkAgain": "Check again",
       "notProcessed": "No payment is being processed for this workspace. You can add payment again.",
       "followsSelf": "This page follows by itself.",
-      "unheard": "This page has not heard of a payment yet."
+      "unheard": "This page has not heard of a payment yet.",
+      "changeOnly": "To change the plan, write to us.",
+      "stateEnded": "The subscription ended on {{date}}.",
+      "stateOver": "The subscription is over.",
+      "stateOpen": "The subscription is over. The workspace is open until {{date}}.",
+      "stateOpenChoose": "The subscription is over. The workspace is open until {{date}}. To go on, buy a new plan.",
+      "cancelledDay": "The subscription is cancelled. It ends on {{date}}.",
+      "afterEndLater": "The workspace is open until {{open}}. After that day nobody can use it.",
+      "endedData": "Your data is kept until {{date}} and can be deleted after that. Write to us and we send you your data.",
+      "endedDataNoDay": "Write to us and we send you your data.",
+      "keptUntil": "Your data is kept until {{date}} and can be deleted after that.",
+      "keptNoDay": "Your data is kept and can be deleted later.",
+      "debtToo": "A payment has also been open since {{since}}.",
+      "openInvoiceFirst": "An older invoice is still open. It has to be paid too, or the workspace stays locked. Pay it on the payment page first.",
+      "openInvoiceMayLock": "An older invoice is still open. It has to be paid too, also when you buy again, and the workspace can stay locked until it is paid. Pay it on the payment page first.",
+      "openInvoiceToo": "An older invoice is still open. It has to be paid too, also when you buy again. Pay it on the payment page first.",
+      "payOpens_zero": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
+      "payOpens_one": "The subscription is over. Paying the open invoice opens the workspace for {{count}} day. To go on after that, buy a new plan.",
+      "payOpens_two": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
+      "payOpens_few": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
+      "payOpens_many": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan.",
+      "payOpens_other": "The subscription is over. Paying the open invoice opens the workspace for {{count}} days. To go on after that, buy a new plan."
     },
     "trial": {
       "daysLeft_zero": "{{count}} days left in the trial. Last day: {{date}}.",
@@ -2996,7 +3234,10 @@
       "unavailable": "The service is briefly unavailable. Try again in a moment.",
       "notAllowed": "Only the person who pays for this workspace can do this.",
       "meteredInterval": "This plan cannot be combined with AI use that is billed. Write to us.",
-      "other": "That did not work. Try again."
+      "other": "That did not work. Try again.",
+      "nothingToEnd": "No subscription is running that could be ended.",
+      "endChanged": "The subscription changed in the meantime. Look at what is shown about it now.",
+      "alreadyEnded": "The subscription is already over. To go on, buy a new plan."
     },
     "links": {
       "label": "Plan pages",
@@ -3051,6 +3292,44 @@
       "readAgain": "Check again",
       "noPortal": "There is no payment page for this workspace yet. Choose a plan and continue to payment to set one up.",
       "notProcessed": "No payment is being processed for this workspace. You can continue to payment again."
+    },
+    "end": {
+      "action": "End subscription",
+      "trialAction": "End the free trial",
+      "title": "End the subscription?",
+      "trialTitle": "End the free trial?",
+      "help": "Nothing ends until you confirm.",
+      "day": "The last day of the subscription is {{date}}.",
+      "trialDay": "The free trial ends on {{date}}, and nothing is charged.",
+      "access": "After that day nobody can use the workspace.",
+      "data": "The data is kept until {{date}} and can be deleted after that.",
+      "dataNoDay": "The data is kept and can be deleted later.",
+      "back": "If a plan is bought before then, everything is back.",
+      "backNoDay": "If a plan is bought before the data is deleted, everything is back.",
+      "debt": "The open invoice stays owed.",
+      "confirm": "End the subscription on {{date}}",
+      "trialConfirm": "End the free trial on {{date}}",
+      "keep": "Keep the subscription",
+      "done": "The subscription is cancelled. You can take this back until the last day.",
+      "kept": "The cancellation is taken back. The subscription goes on.",
+      "reading": "The answer did not arrive. Reading what the workspace has now…",
+      "lostCancelled": "The answer did not arrive. The subscription is cancelled and ends on {{date}}.",
+      "lostKept": "The answer did not arrive. The subscription goes on.",
+      "lostNotShown": "The answer did not arrive, and the cancellation does not show yet. Check what is shown before you try again.",
+      "lostStillCancelled": "The answer did not arrive, and the subscription still shows as cancelled. Check what is shown before you try again.",
+      "lostRead": "The answer did not arrive. What you see is what the workspace has now.",
+      "unknownCancel": "The answer did not arrive and the workspace could not be read. It is not known whether the subscription was cancelled.",
+      "unknownResume": "The answer did not arrive and the workspace could not be read. It is not known whether the cancellation was taken back."
+    },
+    "banner": {
+      "cancelledTitle": "The subscription is cancelled",
+      "cancelled": "It ends on {{date}}. After that day nobody can use the workspace.",
+      "cancelledLater": "It ends on {{date}}. The workspace is open until {{open}}. After that day nobody can use it.",
+      "overTitle": "The subscription is over",
+      "openUntil": "The workspace is open until {{date}}.",
+      "overPayer": "The workspace is open until {{date}}. To go on, buy a new plan.",
+      "plans": "Buy a new plan",
+      "askUnknown": "For questions, ask the person who manages billing for this workspace."
     }
   },
   "admin": {
@@ -3166,7 +3445,8 @@
     "shell": {
       "brand": "Staff",
       "signOut": "Sign out",
-      "toggleSidebar": "Toggle sidebar"
+      "toggleSidebar": "Toggle sidebar",
+      "passkeys": "Your passkeys"
     },
     "roles": {
       "owner": "Owner",
@@ -3196,6 +3476,8 @@
       "codeRefused": "That code was not accepted. Check it or ask for a new one.",
       "authenticatorRefused": "That code was not accepted. Wait for the next code and try again.",
       "enrolFailed": "The authenticator could not be set up with that code. Try again.",
+      "passkey": "Sign in with a passkey",
+      "passkeyRefused": "The sign-in with a passkey did not work. Try again, or use your email.",
       "enrolClosed": "The time to set up your authenticator is over. Ask a colleague who manages staff to open it again on the page Users, then sign in once more."
     },
     "tenantsList": {
@@ -3351,7 +3633,14 @@
       "signInDescription": "Opens the workspace as this user. Your reason is kept in the audit log.",
       "reason": "Reason",
       "signInSubmit": "Open workspace",
-      "signInFailed": "The session could not be started."
+      "signInFailed": "The session could not be started.",
+      "removeAuth": "Remove authenticator",
+      "removeAuthFor": "Remove authenticator of {{name}}",
+      "removeAuthTitle": "Remove the authenticator of {{name}}?",
+      "removeAuthText": "{{name}} ({{email}}) is a member of {{workspace}}. Their sign-ins end, and they set a new authenticator up where a workspace requires one. Check first that it is really this person.",
+      "removeAuthDone": "Removed. The authenticator of {{name}} is gone and their sign-ins have ended.",
+      "removeAuthNone": "Had none. {{name}} has no authenticator, so nothing was changed.",
+      "removeAuthUnsure": "It is not certain whether it was removed. Try again."
     },
     "empty": {
       "templates": "No templates to show yet.",
@@ -5974,13 +6263,13 @@
       }
     },
     "reopen": {
-      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. That happens by itself, 30 days after the closing at the earliest.",
+      "kept": "Closed since {{when}}. It can be opened again until its data is deleted. The day is “deleteAt” in lifecycle.retention: for a customer at least 90 days after the closing or the last paid day, whichever is later; for a trial that never paid, at least 30 days after the closing.",
       "deletionStarted": "Its deletion has begun, so it cannot be opened again. The deletion goes on by itself; if it failed, delete the tenant once more.",
       "needsRight": "Nobody has paid for it, so opening it again needs a new end of its trial. Your role may not set one: ask somebody who may change billing.",
       "open": "Open tenant again",
       "title": "Open {{name}} again?",
-      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
-      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
       "payment": {
         "ends": "Its subscription is set to end on {{when}}. Opening takes that back: the subscription goes on, and the customer is charged again from that day. If the customer had cancelled it before the tenant was closed, it still ends then.",
         "ended": "Its subscription is over. Opening does not start it again: a new plan must be bought, so tell the customer."
@@ -5989,6 +6278,7 @@
       "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
       "reason": "Reason",
       "said": "The tenant is open again. This reaches its members within 30 seconds.",
+      "saidShut": "The tenant is open again, but its members cannot use it, because its access ended before. They can once a plan is bought again or staff give it a later day.",
       "after": {
         "goes_on": "Its subscription goes on: the customer is charged again from the next period.",
         "ends": "Its subscription still ends on its day, because that was not set by the closing. After it, a new plan must be bought.",
@@ -6000,6 +6290,7 @@
         "deletion_started": "Nothing was changed: the deletion of this tenant has begun, so it cannot be opened again.",
         "restore_open": "Nothing was changed: the data of this tenant is being restored. Try again when that is done.",
         "not_future": "Choose a time in the future.",
+        "too_far": "Nothing was changed: a trial can run until at most 365 days from now.",
         "invalid_date": "This is not a date and time.",
         "until": {
           "required": "Nothing was changed: the trial of this tenant needs a new end. Load the page again.",
@@ -6341,6 +6632,35 @@
         "needs_confirm": "This version was sent back before, so it has to be confirmed.",
         "other_format": "This build of the platform cannot run this version."
       }
+    },
+    "passkeysPage": {
+      "title": "Your passkeys",
+      "intro": "A passkey signs you in without the emailed code and the authenticator.",
+      "loading": "Loading your passkeys…",
+      "failed": "Your passkeys could not be loaded.",
+      "emptyTitle": "No passkeys yet",
+      "emptyText": "You sign in with the emailed code and your authenticator.",
+      "add": "Add a passkey",
+      "addTitle": "Add a passkey",
+      "name": "Name",
+      "nameHelp": "For example the device it is on.",
+      "unnamed": "Passkey without a name",
+      "addedOn": "Added {{date}}",
+      "synced": "On several devices",
+      "local": "On one device",
+      "remove": "Remove",
+      "removeNamed": "Remove {{name}}",
+      "removeTitle": "Remove this passkey?",
+      "removeText": "{{name}} no longer signs you in. The emailed code with your authenticator always remains.",
+      "added": "The passkey was added.",
+      "removed": "The passkey was removed.",
+      "closed": "No passkey was added.",
+      "exists": "This device already has a passkey for your account.",
+      "addFailed": "The passkey could not be added. Try again.",
+      "removeFailed": "The passkey could not be removed. Try again.",
+      "unsupported": "This browser cannot use passkeys.",
+      "again": "Sign in again to do this. Adding and removing a passkey needs a sign-in from the last 15 minutes.",
+      "againButton": "Sign in again"
     },
     "money": "Money",
     "moneyPage": {
@@ -8901,7 +9221,8 @@
     "reasons": {
       "old": "Too old to send safely. Send it again or discard it.",
       "dependsOnRefused": "Depends on a change that was not sent.",
-      "idTaken": "A record with this id already exists, so this new record was not saved."
+      "idTaken": "A record with this id already exists, so this new record was not saved.",
+      "signIn": "Waiting to be sent. Sign in again, or choose Send again."
     }
   },
   "intake": {
@@ -9630,6 +9951,23 @@
       "people": {
         "list": "Find people"
       },
+      "personal": {
+        "admin": {
+          "reset": "Put a member's arrangement of the app back to the workspace's"
+        },
+        "layout": {
+          "change": "Change your own arrangement of the app",
+          "undo": "Undo the last change of your own arrangement",
+          "reset": "Go back to the workspace's arrangement for yourself"
+        },
+        "pages": {
+          "list": "List your own pages",
+          "get": "Show a page of your own",
+          "create": "Keep a page of your own",
+          "update": "Change a page of your own",
+          "remove": "Delete a page of your own"
+        }
+      },
       "portalDomains": {
         "list": "List portal domains",
         "remove": "Remove a portal domain",
@@ -9733,13 +10071,17 @@
           "disconnect": "Disconnect the Stripe account"
         }
       },
-      "personal": {
-        "pages": {
-          "list": "List your own pages",
-          "get": "Open a page of your own",
-          "create": "Keep a page of your own",
-          "update": "Change a page of your own",
-          "remove": "Delete a page of your own"
+      "views": {
+        "inbox": {
+          "leads": "Show the leads of the inbox, as a view"
+        },
+        "members": {
+          "all": "Show the members, page by page",
+          "invitations": "Show the open invitations",
+          "seats": "Show the seats in use"
+        },
+        "people": {
+          "all": "Find people, as a view"
         }
       }
     },
@@ -10017,6 +10359,19 @@
       "to": "Shared by",
       "emails": "Email addresses",
       "createdAt": "Created",
+      "target": "Part of the app",
+      "arrangedMenu": "the menu",
+      "arrangedHow": "What to do",
+      "arrangedWays": {
+        "hide": "hide",
+        "show": "show",
+        "place": "place"
+      },
+      "arrangedWhat": "Entry",
+      "arrangedAfter": "Behind",
+      "arrangedFirst": "nothing, as the first",
+      "arrangedIn": "In the list",
+      "arrangedTop": "top of the menu",
       "invoice": "Invoice",
       "expectedTotal": "Total",
       "payment": "Payment",
@@ -10372,6 +10727,19 @@
       "NETWORK_NOT_ALLOWED": "This workspace cannot be used from this network. Use the network of your work, or ask an administrator.",
       "REFRESH_REQUIRED": "There is a new version of the app. Load the page again to go on.",
       "rule_failed": "A rule of your workspace does not allow this. Ask an administrator."
+    },
+    "leads": {
+      "label": "Leads of the inbox",
+      "columns": {
+        "name": "Name",
+        "channels": "Channels",
+        "lastChannel": "Last channel",
+        "lastMessagePreview": "Last message",
+        "lastMessageAt": "Last message at",
+        "assignee": "Assigned to",
+        "unreadCount": "Unread messages",
+        "lastInboundAt": "Customer last wrote"
+      }
     }
   },
   "meetings": {
@@ -10481,7 +10849,8 @@
           "NOT_FOUND": "This connection is gone. Choose another.",
           "general": "That did not work. Try again."
         }
-      }
+      },
+      "signInOld": "This was not saved, because it needs a new sign-in. What you typed stays."
     },
     "noRight": "You may not see meetings. Ask an administrator.",
     "loadFailed": "This could not be loaded. Try again.",
@@ -13358,6 +13727,180 @@
       "always": "With AI replies on, pinned and basic facts are always given to the AI as well, at most {{max}} of them. Everything else the AI looks up in the same way this field does, except that this field also finds the facts marked “Only for your team”, which the AI that answers customers never gets."
     }
   },
+  "notifications": {
+    "menu": "Notifications",
+    "unread_one": "{{count}} notification you have not read",
+    "unread_other": "{{count}} notifications you have not read",
+    "page": {
+      "filter": "Which notifications",
+      "all": "All",
+      "unread": "Unread",
+      "markAll": "Mark all as read",
+      "new": "Unread",
+      "markRead": "Mark as read",
+      "markUnread": "Mark as unread",
+      "archive": "Archive",
+      "more": "Show more",
+      "loading": "Loading your notifications…",
+      "none": "You have no notifications.",
+      "noneUnread": "You have nothing unread.",
+      "gone": "This notification is no longer here.",
+      "loadFailed": "Your notifications could not be loaded.",
+      "offline": "You have no connection. Your notifications show when you are back online.",
+      "changeFailed": "That did not work. Try again.",
+      "retry": "Try again",
+      "formerMember": "Someone who has left"
+    }
+  },
+  "signin": {
+    "menu": "Sign-in rules",
+    "title": "Sign-in rules",
+    "help": "How people sign in to this workspace, and how long a sign-in lasts.",
+    "loading": "Loading the sign-in rules…",
+    "loadFailed": "The sign-in rules could not be loaded. Try again.",
+    "networks": "Allowed networks",
+    "default": "Nothing is set yet. What you see here holds until you save.",
+    "kept": "These rules were set earlier and stay in force. Changing them is not part of what this workspace has now, but you can loosen them.",
+    "keptReadOnly": "These rules stay in force. This workspace is read-only, so for now you can only loosen them.",
+    "defaultReadOnly": "Nothing is set. This is what holds. This workspace is read-only, so it cannot be changed now.",
+    "ssoRequired": "The people of your company's domains sign in through the company. The ways above are for everybody else.",
+    "methods": {
+      "title": "Ways to sign in",
+      "help": "A person can use every way that is switched on.",
+      "plan": "Not part of your plan.",
+      "here": "Not available here.",
+      "sso": "Your company's own sign-in is not connected."
+    },
+    "method": {
+      "email-code": "Code by email",
+      "password": "Password",
+      "passkey": "Passkey",
+      "google": "Google",
+      "microsoft": "Microsoft",
+      "sso": "Your company's own sign-in"
+    },
+    "second": {
+      "title": "Second step",
+      "help": "After the first step, a person confirms with a code from an authenticator app. A passkey counts as both steps.",
+      "optional": "Optional",
+      "optionalHelp": "Each person decides under “Account security”.",
+      "required": "Required",
+      "requiredHelp": "Whoever has none sets one up at the next sign-in.",
+      "unavailable": "Authenticator apps are not available here."
+    },
+    "limits": {
+      "title": "How long a sign-in lasts",
+      "help": "Afterwards the person signs in again.",
+      "stay": "Offer “Stay signed in”",
+      "stayHelp": "A person can tick it on their own device when they sign in.",
+      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
+      "rememberIdleDaysHelp": "1 to 90 days.",
+      "idleMinutes": "An unused sign-in ends after",
+      "idleMinutesHelp": "15 minutes to 30 days.",
+      "absoluteHours": "Every sign-in ends after",
+      "absoluteHoursHelp": "1 hour to 90 days, counted from the moment of signing in.",
+      "unitOf": "Unit: {{label}}"
+    },
+    "unit": {
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days"
+    },
+    "part": {
+      "methods": "Ways to sign in",
+      "secondFactor": "Second step",
+      "rememberIdleDays": "With “Stay signed in”, an unused sign-in ends after",
+      "idleMinutes": "An unused sign-in ends after",
+      "absoluteHours": "Every sign-in ends after",
+      "ssoRequired": "Sign-in through the company",
+      "limits": "How long a sign-in lasts"
+    },
+    "value": {
+      "none": "None",
+      "optional": "Optional",
+      "required": "Required",
+      "notOffered": "“Stay signed in” is not offered"
+    },
+    "problem": {
+      "no_method": "Switch on at least one way to sign in.",
+      "method_unavailable": "One of the ways that are switched on is not available here. Switch it off.",
+      "own_session": "The way you are signed in now does not fit these rules, and you would lock yourself out. Sign in the new way first, then save.",
+      "exempt_no_method": "The one member who need not sign in through the company would have no way in. Switch on another way too.",
+      "needs_second_factor": "Google and Microsoft do not work with a required second step. Switch them off, or leave the second step optional.",
+      "second_factor_unavailable": "Authenticator apps are not available here, so a second step cannot be required.",
+      "whole": "Enter a whole number.",
+      "idleMinutes": "Choose between 15 minutes and 30 days, and no longer than every sign-in lasts.",
+      "rememberIdleDays": "Choose between 1 and 90 days, and no longer than every sign-in lasts.",
+      "absoluteHours": "Choose between 1 hour and 90 days.",
+      "sso_unavailable": "Your company's own sign-in is not connected any more, so these rules cannot be saved as they are.",
+      "unknown_member": "The one member who need not sign in through the company is not in this workspace any more, so these rules cannot be saved as they are."
+    },
+    "save": "Save",
+    "question": {
+      "title": "Save these rules?",
+      "ends_one": "This ends {{count}} sign-in. The person signs in again.",
+      "ends_other": "This ends {{count}} sign-ins. The people sign in again.",
+      "endsNobody": "Nobody is signed out.",
+      "counts": "Sign-ins are counted, not people: a person with two devices counts twice.",
+      "own": "Your own sign-in stays.",
+      "unsaved": "Pages that are open in those sign-ins lose what was typed and not saved.",
+      "required": "Everybody without a second step is signed out and sets one up at the next sign-in.",
+      "requiredLater": "Whoever has no second step yet sets one up at the next sign-in.",
+      "passkeys": "Passkeys are then the only way in: members without one add it under “Account security” first."
+    },
+    "saved": {
+      "ended_one": "Saved. {{count}} sign-in was ended.",
+      "ended_other": "Saved. {{count}} sign-ins were ended.",
+      "nobody": "Saved. Nobody was signed out.",
+      "later": "Saved. The rules take effect within a few minutes.",
+      "same": "These rules hold already. Nothing was changed.",
+      "loosened": "The rules were loosened.",
+      "reload": "The rules were loosened. Open the page again to see them."
+    },
+    "conflict": {
+      "text": "Somebody else changed the rules in the meantime. Nothing of yours is saved yet. Choose again.",
+      "now": "Now: {{value}}",
+      "yours": "Your choice: {{value}}",
+      "keep": "Go on with my choice",
+      "take": "Take the rules as they are now",
+      "loosen": "Somebody else changed the rules in the meantime. These are the rules now."
+    },
+    "error": {
+      "signIn": "This was not saved, because it needs a recent sign-in. Your changes are still here.",
+      "support": "This was not saved, because the sign-in of support is too old.",
+      "forbidden": "You may not change these rules any more.",
+      "general": "That did not work. Try again.",
+      "lost": "The server did not answer. Nothing was saved, and your changes are still here. Try again.",
+      "unknown": "The server did not answer. It may have been saved all the same: save again to be sure."
+    },
+    "loosen": {
+      "action": "Loosen",
+      "named": "Loosen: {{part}}",
+      "back": "You cannot tighten this again until the rules can be changed here again.",
+      "secondFactor": {
+        "title": "Make the second step optional?",
+        "text": "Signing in then needs a second step only from people who set one up themselves."
+      },
+      "methods": {
+        "title": "Accept a code by email too?",
+        "text": "Everybody can then sign in with a code sent to their email address, beside the ways that hold now."
+      },
+      "limits": {
+        "title": "Go back to the usual limits?",
+        "text": "An unused sign-in then lasts {{idle}}, with “Stay signed in” {{remember}}, and every sign-in ends after {{absolute}}. A limit that is longer already stays."
+      },
+      "ssoRequired": {
+        "title": "No longer require the company's sign-in?",
+        "text": "The people of your company's domains can then use the other ways too."
+      },
+      "ssoEnds": "If your company's own sign-in is not part of your plan, it ends with this: whoever came in that way is signed out and signs in with a code by email.",
+      "ssoSecond": "The second step stays required, so these people then need one of their own.",
+      "reason": "Reason",
+      "reasonHelp": "The workspace reads it in its own log. At most 500 characters.",
+      "reasonRequired": "Enter a reason.",
+      "reasonTooLong": "The reason can have at most 500 characters."
+    }
+  },
   "access": {
     "explain": {
       "title": "Check access",
@@ -14308,12 +14851,12 @@
       "verify": "Verify",
       "remove": "Remove",
       "removeTitle": "Remove {{hostname}}?",
-      "removeText": "The portal stops answering at this address. Everybody who is signed in at this address is signed out. The standard address of the portal stays.",
+      "removeText": "The portal stops answering at this address. Everybody who is signed in at this address is signed out. The standard address of the portal stays. Afterwards, delete the DNS record for this address at your DNS provider too.",
       "cancel": "Cancel",
       "added": "{{hostname}} was added. Create the DNS record, then verify.",
       "verified": "{{hostname}} is verified and now answers for the portal.",
       "notYet": "The DNS record is not visible yet. Changes can take a while to spread; try again later. We also check by ourselves.",
-      "removed": "{{hostname}} was removed.",
+      "removed": "{{hostname}} was removed. Now delete its DNS record at your DNS provider.",
       "expiresAt": "This request expires on {{date}}. Create the DNS record and verify before then.",
       "failingTitle": "The DNS check fails",
       "failing": "The DNS record has not been found since {{since}}. If it is still missing, this address is disconnected on {{until}}.",
@@ -14322,11 +14865,82 @@
         "reserved": "That address belongs to the platform. Use an address of your own.",
         "tooMany": "The portal has the most addresses it may have. Remove one first.",
         "taken": "That address is already in use.",
+        "proof": "This address was used by another workspace before. To show that it is yours, create the DNS record below at your DNS provider. Then add the address again.",
         "notFound": "That address is not there any more.",
         "notSetUp": "Own addresses for portals are not set up on this platform yet.",
         "goneOrNotSetUp": "This name is not there any more, or own addresses are not set up on this platform yet.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again."
+      }
+    }
+  },
+  "audit": {
+    "entries": {
+      "label": "Audit log",
+      "columns": {
+        "at": "Time",
+        "actorUserId": "Person",
+        "staffName": "Support staff member",
+        "action": "Action",
+        "objectKind": "Kind of object",
+        "objectId": "Object",
+        "requestId": "Request"
+      },
+      "params": {
+        "staffOnly": "Only what support staff did",
+        "everyone": "Everybody"
+      }
+    }
+  },
+  "members": {
+    "all": {
+      "label": "Members",
+      "columns": {
+        "name": "Name",
+        "email": "Email",
+        "roles": "Roles",
+        "joinedAt": "Joined",
+        "directoryManaged": "Managed by the company directory"
+      }
+    },
+    "invitations": {
+      "label": "Open invitations",
+      "columns": {
+        "email": "Email",
+        "roles": "Roles",
+        "createdAt": "Sent",
+        "expiresAt": "Valid until"
+      }
+    },
+    "seats": {
+      "label": "Seats",
+      "columns": {
+        "used": "Seats in use",
+        "limit": "Seat limit"
+      }
+    }
+  },
+  "people": {
+    "all": {
+      "label": "Colleagues",
+      "columns": {
+        "name": "Name"
+      },
+      "params": {
+        "query": "Name starts with",
+        "noQuery": "Any name",
+        "ids": "Only these people",
+        "noIds": "Everybody"
+      }
+    }
+  },
+  "roles": {
+    "all": {
+      "label": "Roles",
+      "columns": {
+        "name": "Name",
+        "key": "Key",
+        "portal": "For the customer portal"
       }
     }
   }

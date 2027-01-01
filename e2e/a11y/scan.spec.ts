@@ -173,6 +173,21 @@ test('a page is not known by a second look alone, and waits its half second agai
   expect(await restMs(page)).toBeGreaterThanOrEqual(500);
 });
 
+test('a clock the test takes after the notes of the page began is asked the time once', async ({
+  page,
+}) => {
+  await watch(page);
+  await page.clock.install();
+  // In a new document the notes come before the clock, which then sets its own timer through them.
+  await page.goto('about:blank');
+  await page.setContent(pageWith('<div id="parts"></div>'));
+  await expect(page.evaluate(() => (window as Watched).__whole)).resolves.toBe(true);
+  const ran = page.evaluate(() => new Promise((done) => setTimeout(() => done('ran'), 10)));
+  await expect(ran).resolves.toBe('ran');
+  // Its timer comes round every tenth of a second: such a page is given its half second.
+  expect(await restMs(page)).toBeGreaterThanOrEqual(500);
+});
+
 /** How long the page took to come to rest. */
 async function restMs(page: Page): Promise<number> {
   const began = performance.now();

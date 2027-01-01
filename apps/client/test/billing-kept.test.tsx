@@ -3,9 +3,8 @@
 // or by itself, drops what the signup form kept.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { onAppEvent, queryClient, signOut } from '../src/api';
+import { forgetSession, onAppEvent, queryClient, signOut } from '../src/api';
 import { BillingAlert } from '../src/views/billing/billing-alert';
-import { forgetSession } from '../src/views/root';
 import { en, mount } from './plan-page';
 
 const me = vi.hoisted(() => ({ id: 'u-a' }));

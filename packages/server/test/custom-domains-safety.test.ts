@@ -164,7 +164,7 @@ async function enableCustomDomains(): Promise<void> {
 // ---------- the rules, one by one ----------
 
 describe('a pending request', () => {
-  it('stays for 7 days, then expires: audit and event first, then the hosting, then the row', async () => {
+  it('stays for 7 days, then expires: the hosting first, then audit and event, then the row', async () => {
     const name = await pending();
     await advance(7 * DAY - 2 * MIN);
     expect(await rules()).toEqual([]);
@@ -178,8 +178,8 @@ describe('a pending request', () => {
     expect(await eventsOf(name)).toEqual([
       { topic: 'domains.expired', payload: { hostname: name } },
     ]);
-    // The hosting was asked to remove it, and the audit row was already there.
-    expect(hosting.removed).toEqual([{ hostname: name, auditThen: ['domain.expire'] }]);
+    // The hosting was asked first: had it failed, nobody would have been told and the row had stayed.
+    expect(hosting.removed).toEqual([{ hostname: name, auditThen: [] }]);
     expect(hosting.checks).toEqual([]);
   });
 

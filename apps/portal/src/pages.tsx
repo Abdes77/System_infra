@@ -194,7 +194,9 @@ export function RuntimePage() {
   useEffect(() => {
     if (isGone) void router.navigate({ to: '/', replace: true });
   }, [isGone, router]);
-  if (!isGone) return <PageView />;
+  // The page's own title, also on the page of a record: the head of a record (its name, the way back,
+  // its status) is the workspace's, and the company's menu is the way back here.
+  if (!isGone) return <PageView ownTitle />;
   return (
     <p role="status" className="text-muted-foreground">
       {t('loading')}

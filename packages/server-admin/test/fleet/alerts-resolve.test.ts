@@ -9,6 +9,7 @@ import { contract } from '@erp/api-contract';
 import { ALERT_NOTE_MAX, type AlertEntry } from '@erp/api-contract-admin';
 import {
   type BillingUnattachedReason,
+  type EndWishFailure,
   platformApi,
   type SqlRunner,
   type UnmatchedPayment,
@@ -144,6 +145,23 @@ async function unprovisioned(reason: 'address_taken' | 'failed' = 'address_taken
   return { signupId, key, id: await newest(key), fire };
 }
 
+/** The end of an older subscription with a debt that Stripe did not set (migration 5994). */
+async function endRefused(reason: EndWishFailure) {
+  const t = await tenant(true);
+  const sub = await subscribe(t, 'unpaid');
+  await sql(
+    `insert into platform.tenant_billing (tenant_id, past_due_since) values ($1::uuid, now())
+     on conflict (tenant_id) do update set past_due_since = now()`,
+    [t],
+  );
+  expect(await api().billing_end_wish(t, sub, new Date())).toBe(true);
+  const fire = (again: EndWishFailure = reason) =>
+    api().billing_end_wish_failed(sub, again, 'invalid_request_error');
+  expect(await fire()).toBe(true);
+  const key = `billing_end_refused:${sub}`;
+  return { sub, key, id: await newest(key), fire };
+}
+
 /** A payment that is not what a signup bought; there may be no such signup. */
 async function unmatched(reason: UnmatchedPayment['reason'] = 'other_reference', known = true) {
   const sessionId = `cs_close_${newId().replaceAll('-', '')}`;
@@ -264,6 +282,8 @@ describe('closes an alert that only a person can settle', () => {
     ['billing_unmatched, unknown_signup', () => unmatched('unknown_signup', false)],
     ['billing_unmatched, other_subscription', () => unmatched('other_subscription')],
     ['billing_unmatched, other_purchase', () => unmatched('other_purchase')],
+    ['billing_end_refused, refused', () => endRefused('refused')],
+    ['billing_end_refused, no_answer', () => endRefused('no_answer')],
   ];
   for (const [name, open] of kinds) {
     it(name, async () => {
@@ -563,6 +583,21 @@ describe('the same condition again', () => {
     ]);
   });
 
+  it('billing_end_refused: closed by hand it is not opened again for the same reason; it also ends by itself', async () => {
+    const wish = await endRefused('refused');
+    expect((await close(wish.id)).status).toBe(200);
+    expect(await wish.fire()).toBe(false);
+    expect(await states(wish.key)).toEqual([['refused', true]]);
+    expect(await wish.fire('no_answer')).toBe(true);
+    // The other one does not come back either because another reason stood between.
+    expect((await close(await newest(wish.key))).status).toBe(200);
+    expect(await wish.fire()).toBe(false);
+    const other = await endRefused('refused');
+    expect(await api().billing_end_wish_settled(other.sub, true)).toBe(true);
+    expect(await states(other.key)).toEqual([['refused', true]]);
+    expect((await alertsOf(other.key))[0]?.params).not.toHaveProperty('resolvedBy');
+  });
+
   it('billing_duplicate: after `kept` a new not_cancelled_yet opens anew, and only it is closed', async () => {
     const trace = await duplicate('kept');
     expect(await trace.fire()).toMatchObject({ state: 'not_cancelled_yet' });
@@ -823,6 +858,13 @@ describe('the daily list of docs/RUNBOOK.md', () => {
       expected.push([(await unattached(why as BillingUnattachedReason)).key, why, todo]);
     for (const [why, todo] of Object.entries(match))
       expected.push([(await unmatched(why as UnmatchedPayment['reason'])).key, why, todo]);
+    const older: Record<EndWishFailure, RegExp> = {
+      refused: /set it to cancel on a day after the last paid day/,
+      no_answer: /set it to cancel on a day after the last paid day/,
+    };
+    const ends = [];
+    for (const [why, todo] of Object.entries(older))
+      ends.push([(await endRefused(why as EndWishFailure)).key, why, todo] as const);
     const closed = await unattached();
     expect((await close(closed.id)).status).toBe(200);
 
@@ -838,6 +880,11 @@ describe('the daily list of docs/RUNBOOK.md', () => {
       expect(found[0]).toMatchObject({ why, invoice: 'in_1' });
       expect(found[0]?.subscription, key).toMatch(/^sub_/);
       expect(found[0]?.what_to_do, key).toMatch(todo);
+    }
+    // No payment, so no invoice.
+    for (const [key, why, todo] of ends) {
+      expect(rowsOf(key), key).toMatchObject([{ why, invoice: null }]);
+      expect(rowsOf(key)[0]?.what_to_do, key).toMatch(todo);
     }
     for (const key of [twice.key, late.key, pending.key, latePending.key])
       expect(rowsOf(key)[0]?.keep_this_one).toMatch(/^sub_/);

@@ -14,6 +14,7 @@ import {
   useAsk,
   useCsv,
   useEmailTemplates,
+  useModuleRows,
   useOutputs,
   usePrint,
   useRecordOpener,
@@ -149,6 +150,7 @@ function standIn({ features = FEATURES, values = {} }: StandIn = {}) {
     },
     reports: { export: answer('reports.export', { outputId: 'o1' }) },
     ai: { ask: answer('ai.ask', { answer: '', stopped: 'done' }) },
+    call: answer('call', { rows: [], nextCursor: null, hidden: [] }),
   } as unknown as RuntimeApi;
   return { api, calls, acts: () => calls.filter((name) => !READS.has(name)) };
 }
@@ -394,6 +396,9 @@ const HOSTILE = [
 
 beforeAll(async () => {
   await import('../../src/render/AnswerScreen.tsx');
+  // Loaded when something first uses one, which takes the machine's time.
+  await import('../../src/data/timeline/writes.ts');
+  await import('../../src/data/print/access.ts');
   await Promise.all(standard().list().map(loadBlock));
 }, 60_000);
 beforeEach(() => {
@@ -668,6 +673,7 @@ describe('AnswerScreen', () => {
       const emails = useEmailTemplates();
       const reports = useReports();
       const ask = useAsk();
+      const view = useModuleRows({ view: 'people.all' });
       const flow = { do: 'runWorkflow', workflowId: newId() } as unknown as Parameters<
         typeof action.run
       >[0];
@@ -692,6 +698,7 @@ describe('AnswerScreen', () => {
         // block in it follows or downloads a file, or reads a template's e-mail.
         results.push(`outputs: ${outputs ? 'there' : 'absent'}`);
         results.push(`emails: ${emails ? 'there' : 'absent'}`);
+        results.push(`view: ${view.status}`);
       };
       return (
         <button type="button" data-testid="probe" onClick={() => void run()}>
@@ -718,6 +725,7 @@ describe('AnswerScreen', () => {
       'printPage: absent',
       'outputs: absent',
       'emails: absent',
+      'view: unavailable',
     ]);
     expect(stand.acts()).toEqual([]);
     await app?.unmount();
@@ -726,14 +734,20 @@ describe('AnswerScreen', () => {
     const before = results.length;
     const onPage = await drawPage(node('figure', {}), registry);
     await click(onPage.querySelector('[data-testid="probe"]'));
-    await settle();
+    // `render` loads its code on the first call, which takes as long as the machine needs: the last
+    // line says that the probe is through.
+    for (let i = 0; i < 200 && !results.slice(before).some((x) => x.startsWith('view: ')); i += 1) {
+      await settle();
+    }
     // Control: there the runtime has both, so "absent" above is the screen's doing.
     expect(results.slice(before)).toEqual(
       expect.arrayContaining(['outputs: there', 'emails: there']),
     );
+    await settle();
     expect(new Set(stand.acts())).toEqual(
       new Set([
         'workflows.start',
+        'call',
         'records.create',
         'records.update',
         'records.remove',

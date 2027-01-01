@@ -15,8 +15,9 @@
 // another rule's alert, and reconcile resolves only rows of the evaluated rule (column `rule`),
 // within the restriction of the evaluation.
 //
-// Three alerts are written by the payment events, not by a rule (migrations 5980 and 5981), and end
-// by a person's decision made outside (a refund in Stripe). `resolveAlertByHand` closes those and no
+// Some alerts are written by the server of the clients, not by a rule: four by the payment events (migrations
+// 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe), and
+// `billing_end_refused` (5994), which also ends by itself. `resolveAlertByHand` closes those and no
 // other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
 // condition from opening it again (migration 5982); one that ended by itself carries no mark.
 //
@@ -356,6 +357,8 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_unattached', { rule: 'billing_unattached' }],
   ['billing_unprovisioned', { rule: 'billing_unprovisioned', when: ['reason', 'address_taken'] }],
   ['billing_unmatched', { rule: 'billing_unmatched' }],
+  // It ends by itself too, once Stripe has the end or nobody wishes it any more (migration 5994).
+  ['billing_end_refused', { rule: 'billing_end_refused' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */

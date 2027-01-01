@@ -1,7 +1,8 @@
 // Tests of the pure parts of tools/kpi/experiments.mjs: the arguments, the readings of KTB1 to KTB4 and of
-// the parts `results` of KTB2 and `tick` of KTB4 (each at its target, past it, and from a measurement too small to mean
-// anything), what counts as a broken history, the plans of the histories, the questions of KTB4, the room
-// on the disk, what is written down and what is not, the deadlines and the environment of the children.
+// the parts `results` of KTB2 and `tick` of KTB4 (each at its target, past it, and from a measurement too small
+// to mean anything), what counts as a broken history, the plans of the histories, whether their tests pass the
+// real gates, the questions of KTB4, the room on the disk, what is written down and what is not, the deadlines
+// and the environment of the children.
 // The measurement itself (the database, the processes, the kills) is not run here.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,7 +11,16 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { seeded } from '../../../packages/ads-signals/test/random.ts';
 import { getTenantDb } from '../../../packages/db/src/index.ts';
 import { closeConnections, createTestTenant } from '../../../packages/db/src/testing.ts';
+import {
+  type GateRun,
+  stageGate,
+  startGate,
+} from '../../../packages/server/src/experiments/gates.ts';
 import { openTenantTests, openTests } from '../../../packages/server/src/experiments/open.ts';
+import {
+  standIns,
+  useStandInKinds,
+} from '../../../packages/server/test/experiments/stand-in-kinds.ts';
 import {
   answerOf,
   DATABASE,
@@ -45,12 +55,14 @@ import {
   resultsReading,
   saveReading,
   TICK_COUNTS,
+  watchRoundsOf,
   withDeadline,
 } from '../experiments.mjs';
 import {
   even,
   growingShares,
   historyPlan,
+  inputFor,
   openNow,
   questionLists,
   resultsPlan,
@@ -58,6 +70,8 @@ import {
   writeLine,
 } from '../experiments-child.ts';
 import { brokenReading, exitCodeOf } from '../limits.mjs';
+
+type Shares = ReturnType<typeof growingShares>[number];
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -434,6 +448,12 @@ describe('KTB4, part tick', () => {
       ...Array.from({ length: 9 }, () => ({ start: START, after: 't3', done: true })),
       { start: NEXT, after: 't3', done: true },
     ],
+    // One test in the first tick, the two others in the second, then all of them.
+    watched: [
+      { after: 't1', units: 1 },
+      { after: 't3', units: 2 },
+      ...Array.from({ length: 58 }, () => ({ after: null, units: 3 })),
+    ],
     tests: ['t1', 't2', 't3'],
     count: 'one vacuum',
     platform: { before: none, after: { settled: 15_000, counted: 15_000, due: 3, judged: 200 } },
@@ -469,6 +489,9 @@ describe('KTB4, part tick', () => {
     expect(reading.detail).toContain(
       'first over 2 ticks, the longest over 2, at most 300 s between two looks at the same test; one vacuum;',
     );
+    expect(reading.detail).toContain(
+      'the watch looked at every open test within its first 2 ticks, and never left one alone for longer than 2 ticks',
+    );
     expect(reading.detail).toMatch(/answers cost nothing.* revenue takes 38.00 ms for 500 persons/);
   });
 
@@ -494,6 +517,32 @@ describe('KTB4, part tick', () => {
     // A pass that has not ended has no length, and one that found no time looked at nothing.
     expect(passesOf([null, ...one, at(NEXT, null)], tests)).toEqual({ lengths: [1], gap: 0 });
     expect(passesOf([...one, ...two.slice(0, 3)], tests)).toEqual({ lengths: [1], gap: 12 });
+  });
+
+  it('counts the rounds of the watch by its cursor', () => {
+    const tests = ['c', 'a', 'b', 'd'];
+    const to = (after: string | null, units = 1) => ({ after, units });
+    // Two ticks for the first round. `a` is looked at again in the third, `b` had to wait for the fourth.
+    expect(watchRoundsOf([to('b', 2), to('d', 2), to('a'), to('d', 3)], tests)).toEqual({
+      first: 2,
+      longest: 3,
+    });
+    // A tick that looked at all of them leaves the position where it was.
+    expect(watchRoundsOf([to('b', 2), to(null, 4), to('c'), to('b', 3)], tests)).toEqual({
+      first: 2,
+      longest: 2,
+    });
+    // Ticks without a look, one in the middle and three at the end.
+    expect(watchRoundsOf([to('d', 4), to('d', 0), to('a')], tests)).toEqual({
+      first: 1,
+      longest: 2,
+    });
+    const quiet = Array.from({ length: 3 }, () => to('d', 0));
+    expect(watchRoundsOf([to('d', 4), ...quiet], tests)).toEqual({ first: 1, longest: 3 });
+    // `d` never had its turn.
+    expect(watchRoundsOf([to('b', 2), to('c')], tests)).toEqual({ first: null, longest: 2 });
+    // Once round, to the same test again: all four were looked at.
+    expect(watchRoundsOf([to('b', 2), to('b', 4)], tests)).toEqual({ first: 2, longest: 2 });
   });
 
   it('takes the longest of all ticks, whichever it is', () => {
@@ -1011,6 +1060,56 @@ describe('the random choices', () => {
     expect(shape(11)).toEqual(shape(11));
     expect(shape(11)).not.toEqual(shape(12));
     expect(even({ seed: 5, tests: 4, units: 100 })).toMatchObject({ tests: 4 });
+  });
+});
+
+describe('the tests of the measurement', () => {
+  it.each(['platform', 'tenant'] as const)('pass the real gates of the %s', async (scope) => {
+    const undo = useStandInKinds();
+    try {
+      const by = { origin: 'staff', staffId: 'staff' } as const;
+      const run: GateRun = {
+        by,
+        read: { scope: 'tenant', tenantId: 'tenant', db: {} as never },
+        off: async () => false,
+        policy: async () => ({
+          mode: 'staff_first',
+          limits: { rev: 0, values: {}, complete: true },
+        }),
+        openTestsOfAi: async () => 0,
+      };
+      const random = seeded(9);
+      const sizes = new Set<number>();
+      for (let i = 0; i < 50; i += 1) {
+        const [first, ...later] = growingShares(random, 4) as [Shares, ...Shares[]];
+        const input = inputFor(standIns()[scope].key, first);
+        const keys = Object.keys(first) as (keyof Shares)[];
+        const test = {
+          ...input,
+          id: 'id',
+          scope,
+          origin: 'staff' as const,
+          delivery: 'drawn' as const,
+          watchedBy: 'engine' as const,
+          versions: input.versions.map((version, k) => ({
+            ...version,
+            key: keys[k] as keyof Shares,
+            droppedAt: null,
+            dropCode: null,
+          })),
+          stages: [{ no: 1, from: '', shares: first }],
+          rev: 1,
+        };
+        sizes.add(keys.length);
+        expect(await startGate(test, run)).toEqual({ ok: true, limitsRev: 0, waived: [] });
+        for (const shares of later) {
+          expect(await stageGate(test, shares, by, run)).toEqual({ ok: true });
+        }
+      }
+      expect([...sizes].sort()).toEqual([2, 3, 4]);
+    } finally {
+      undo();
+    }
   });
 });
 

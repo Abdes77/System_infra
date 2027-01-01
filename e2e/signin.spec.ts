@@ -114,13 +114,15 @@ test('the navigation follows the roles', async ({ browser }) => {
   await member.goto(`http://${GALLERY}/`);
   await expect(sidebar(member).getByRole('link', { name: 'Home' })).toBeVisible();
   await expect(sidebar(member).getByText('Admin area')).toHaveCount(0);
-  // Its own pages, Today, which the CRM template brings for every role, and Settings, which is
-  // there because the workspace has the feature `assistant.voice` (tools/e2e/reset.mjs): the page
-  // Voice is for every member.
-  for (const name of ['Today', 'Settings']) {
-    await expect(sidebar(member).getByRole('link', { name, exact: true })).toHaveCount(1);
+  // Its own pages, Today, which the CRM template brings for every role, Notifications, which the
+  // workspace has with `notifications.inbox` (tools/seed/gallery.mjs), and Settings, which is there
+  // because of the feature `assistant.voice` (tools/e2e/reset.mjs): the page Voice is for every
+  // member. The name of Notifications goes on with the count of what is unread, which the specs
+  // before this one may have left (a11y/timeline.spec.ts mentions this member).
+  for (const name of [/^Today$/, /^Notifications( \d|$)/, /^Settings$/]) {
+    await expect(sidebar(member).getByRole('link', { name })).toHaveCount(1);
   }
-  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 2);
+  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 3);
   // Settings holds what the member may open and no administrator's entry.
   expect(await settingsNames(member, GALLERY)).toEqual(['Voice']);
 

@@ -125,6 +125,9 @@ async function mountApp() {
   const { createRoot } = await import('react-dom/client');
   const { emitAppEvent, queryClient } = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
+  // A start with own pages waits for the code of the layer, a chunk that arrives in real time.
+  const { loadPersonalCode } = await import('@erp/runtime');
+  await loadPersonalCode();
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   // Fake time from here: the modules are loaded with real timers.
   vi.useFakeTimers();

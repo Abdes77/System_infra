@@ -10,8 +10,11 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const { port } = server.address();
 const answers = [];
 for (const path of ['/api/health', '/api/rpc/tenants/list', '/api/auth/get-session']) {
+  // A procedure answers `POST` only.
+  const call = path.startsWith('/api/rpc/') ? { method: 'POST', body: '{}' } : {};
   const res = await fetch(`http://127.0.0.1:${port}${path}`, {
-    headers: { host: 'admin.example.test' },
+    ...call,
+    headers: { host: 'admin.example.test', 'content-type': 'application/json' },
   });
   answers.push({ path, status: res.status, body: await res.text() });
 }
