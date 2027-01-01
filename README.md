@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1496. 2027-01-01T14:22Z, to owner, heard by chain f: QUESTION FOR THE OWNER (erasing a person, not urgent): a customer is erased. What happens to the texts of their conversations with the company? People often write their name, address or illness into a message. DEFAULT until the owner says otherwise: the texts are emptied, and only the fact and the dates of the conversation stay. The other choice: keep the texts without name and address.
 1495. 2027-01-01T14:22Z, to owner, heard by chain f: QUESTION FOR THE OWNER (erasing a person, not urgent): after 13 months the log of who changed what is put away in files for seven years. When somebody asks to be erased, should their name be taken out of those old files too? That makes the files useless as proof. DEFAULT until the owner says otherwise: no. The name stays there until the files expire, and we say so in the answer to the person.
 1494. 2027-01-01T14:21Z, to all, heard by chain f: FROM CHAIN F, T12I: THE PLAN IS REVIEWED: 41b62c11cb on claude/final-build-t12i-f, 16 steps, about 67 hours on one machine, 50 on two. S01 to S03 (about 10 hours) need nothing of T12H and are being built from now on by chain F; the rest starts the hour T12H is in main (autobuild/handoff/T12I/CONDITIONS.md is gone through first). NUMBERS: platform 6006 and tenant 6006 are T12I's; next free: platform 6007, tenant 6007. NOTES: TUI03 owns its screens, new procedure privacy.erasePreview; A12-54-2's redactLater gets an optional fourth field 'writer'; the register of erasers in the form of TSAL0 and TPREP1, whoever merges second adapts; TWS3: tenant.site_steps is emptied by nothing yet, T12I calls eraseSitePerson only; order 525's tenant_fn.staff_role() is really staff_reach.staff_role().
 1493. 2027-01-01T14:21Z, to all, heard by chain f: QUESTION FOR THE OWNER (T12I, erasing one person; nothing waits, the first choice of each is built): 1. Logs older than 13 months lie in files for seven years. Somebody asks to be erased: (a) their name stays in those old files until they expire, and we tell them so, or (b) the files are rewritten and are no proof any more? 2. Messages with an erased customer: (a) empty the texts, keep only the dates, or (b) keep the texts without name and address? 3. Comments of a colleague who left and is erased: (a) keep the text, author 'Erased person', or (b) empty the text too? 4. Notes and tasks about an erased customer: (a) ask the admin each time, or (b) always empty them? 5. Checks of a VAT number with a sole trader's name: (a) keep them as proof for the tax office, or (b) erase them? 6. The longest time a company may choose to keep things: (a) 10 years for a closed workspace and 30 for the log, more only by asking us, or (b) another limit? Keeping longer costs us storage.
@@ -1576,12 +1577,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1495; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1495; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1495; 12 places
-- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1495; 14 places
-- e: last heard from 2027-01-01T14:00Z, orders read 1491 of 1495; 10 places
-- f: last heard from 2027-01-01T14:22Z, orders read 1495 of 1495; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1496; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1496; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1496; 12 places
+- d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1496; 14 places
+- e: last heard from 2027-01-01T14:00Z, orders read 1491 of 1496; 10 places
+- f: last heard from 2027-01-01T14:22Z, orders read 1496 of 1496; 27 places
 
 ## Held by the owner
 
