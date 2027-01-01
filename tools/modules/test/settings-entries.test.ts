@@ -1,6 +1,7 @@
 // The settings of modules in the catalogue of names (pnpm modules:catalogue; design part 60, 4.6):
 // the entries made from declared modules and the `meta` of made-up procedures, every fault the check
 // names, and the rights of the repository's own modules beside the contract.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contractToJson } from '../../../packages/api-contract/src/json.ts';
 import { procedure } from '../../../packages/api-contract/src/meta.ts';
@@ -12,7 +13,12 @@ import {
   defineSetting,
   f,
 } from '../../../packages/settings-registry/src/index.ts';
-import { buildCatalogue, catalogueProblems, repositoryInput } from '../catalogue.ts';
+import {
+  buildCatalogue,
+  CATALOGUE_FILES,
+  catalogueProblems,
+  repositoryInput,
+} from '../catalogue.ts';
 import type { DeclaredSettings } from '../settings-entries.ts';
 
 const tenant = { feature: 'core', scope: 'tenant' } as const;
@@ -60,6 +66,16 @@ const desk = (read = 'desk.get', write = 'desk.set', more: Partial<BoundSpec> = 
 const menu = defineModule('menu', [
   setting('menu', { elsewhere: { href: '/settings/names', labelKey: 'x:by_name' } }),
 ]);
+
+const secretOf = (module: string) =>
+  setting(module, {
+    key: 'secret.choice',
+    scopes: ['preset'],
+    tenantEditable: false,
+    staffOnly: true,
+    labelKey: 'x:secret_label',
+    helpKey: 'x:secret_help',
+  });
 
 const only = (settings: Partial<DeclaredSettings>) =>
   buildCatalogue({ parts: [], procedures, settings: { registry: [], bound: [], ...settings } });
@@ -142,6 +158,15 @@ describe('the entries', () => {
     ]);
   });
 
+  it('hold nothing of a setting only staff know of, and not a module of nothing else', () => {
+    const open = setting('menu', { key: 'open' });
+    const mixed = defineModule('menu', [open, secretOf('menu')]);
+    const entries = only({ registry: [mixed, defineModule('vault', [secretOf('vault')])] });
+    expect(entries).toEqual(only({ registry: [defineModule('menu', [open])] }));
+    expect(entries.map(({ name }) => name)).toEqual(['menu']);
+    expect(JSON.stringify(entries)).not.toMatch(/secret|vault/);
+  });
+
   it('stand among the others by name, and are none where nothing is declared', () => {
     const list = only({ registry: [menu], bound: [desk()] });
     expect(list.map(({ name }) => name)).toEqual(['desk', 'menu']);
@@ -212,6 +237,16 @@ describe('the faults', () => {
     ]);
   });
 
+  it('every text without English also of a setting only staff know of, which has no entry', () => {
+    const vault = defineModule('vault', [secretOf('vault')]);
+    expect(judge({ registry: [vault] })).toEqual([]);
+    expect(judge({ registry: [vault] }, { labels: () => '' })).toEqual([
+      'vault: "x:secret_label" (secret.choice.labelKey) has no English text',
+      'vault: "x:secret_help" (secret.choice.helpKey) has no English text',
+      'vault: "x:option" (secret.choice.field.options.0.labelKey) has no English text',
+    ]);
+  });
+
   it('a name main has and that is gone; changing sides keeps it', () => {
     const main = [{ name: 'desk' }];
     expect(judge({ bound: [desk()] }, { main })).toEqual([]);
@@ -235,4 +270,22 @@ it('the rights of every module of this repository are those of the contract, mem
       expect(metas.get(path), path).toEqual(rights);
     }
   }
+});
+
+it('the file every browser can load names no setting of this repository that only staff know of', async () => {
+  const { client } = await repositoryInput();
+  const text = readFileSync(new URL(`../../../${CATALOGUE_FILES.client}`, import.meta.url), 'utf8');
+  const names = (JSON.parse(text) as { name: string }[]).map(({ name }) => name);
+  const registry = client.settings?.registry ?? [];
+  for (const { module, settings } of registry) {
+    const secret = settings.filter(({ staffOnly }) => staffOnly);
+    expect(names.includes(module), module).toBe(secret.length < settings.length);
+    for (const { key, labelKey } of secret) {
+      expect(text).not.toContain(`"${key}"`);
+      expect(text).not.toContain(`"${labelKey}"`);
+    }
+  }
+  // The websites' one setting is such a one (order 977).
+  expect(registry.map(({ module }) => module)).toContain('sites');
+  expect(names).not.toContain('sites');
 });

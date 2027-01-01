@@ -134,6 +134,8 @@ describe('settings.module.*', () => {
     expect(res.data.modules.map(({ module }) => module)).toEqual(
       moduleSettingsRegistry()
         .modules()
+        // Nor a module of settings only staff know of (procedures/settings-module.test.ts).
+        .filter(({ settings }) => settings.some(({ staffOnly }) => !staffOnly))
         .map(({ module }) => module),
     );
     expect(res.data.modules.map(({ module }) => module)).not.toContain(KEPT);

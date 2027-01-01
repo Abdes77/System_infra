@@ -91,20 +91,22 @@ describe('moduleSettingsRegistry', () => {
       '@erp/settings-registry',
       './modules.ts',
     ]);
-    // A module's declaration file (the shell's navigation, the voice, the knowledge and the intake settings)
-    // imports the registry only; the personal layer's (TUP5S03) also its limits, which are data of
-    // @erp/config.
+    // A module's declaration file (the shell's navigation, the voice, the knowledge, the intake and
+    // the websites' settings) imports the registry only; the personal layer's (TUP5S03) also its
+    // limits, which are data of @erp/config.
     expect(importsOf('modules.ts')).toEqual([
       '@erp/settings-registry',
       '../intake/settings.ts',
       '../knowledge/settings.ts',
       '../personal/settings.ts',
       '../shell/settings.ts',
+      '../sites/settings.ts',
       '../voice/settings.ts',
     ]);
     expect(importsOf('../intake/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../knowledge/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../shell/settings.ts')).toEqual(['@erp/settings-registry']);
+    expect(importsOf('../sites/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../voice/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../personal/settings.ts')).toEqual(['@erp/config', '@erp/settings-registry']);
     const text = readFileSync(

@@ -6,12 +6,29 @@
 // an invalid value is refused with one issue per problem at `value.<path>`, a stale version is a
 // CONFLICT, `reset` returns to the inherited value, and the audit rows and events of a sensitive
 // setting hold no value. `list` (TUI08S01) names exactly the modules `get` answers for.
+// setting hold no value. A setting only staff know of (`staffOnly`, TWS1S08d) is not there for a tenant:
+// not in the view, its issues or its hash, nor for `set` and `reset`.
 import { contract } from '@erp/api-contract';
-import { closeConnections } from '@erp/db/testing';
-import { KEY_PATTERN, MAX_VALUE_BYTES, MODULE_PATTERN } from '@erp/settings-registry';
+import { getTenantDb } from '@erp/db';
+import { closeConnections, withConn } from '@erp/db/testing';
+import {
+  defineModule,
+  defineSetting,
+  f,
+  hashValue,
+  KEY_PATTERN,
+  MAX_VALUE_BYTES,
+  MODULE_PATTERN,
+  type SettingDeclaration,
+} from '@erp/settings-registry';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
-import { moduleSettingsRegistry, registerModuleSettings } from '../../src/settings-module/index.ts';
+import {
+  createModuleSettingsReader,
+  MODULE_SETTINGS,
+  moduleSettingsRegistry,
+  registerModuleSettings,
+} from '../../src/settings-module/index.ts';
 import { type TestSession, testApp, unregisterModuleSettings } from '../../src/testing.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import {
@@ -158,6 +175,7 @@ describe('who may call settings.module.*', () => {
 describe('settings.module.list', () => {
   const list = () => call<ModuleList>('settings.module.list');
 
+  // Not the modules of settings only staff know of: the cases of `staffOnly` below.
   it('names every module of the registry in its order, with its settings and how many a tenant may change', async () => {
     const res = await list();
     expect(res.status, JSON.stringify(res.data)).toBe(200);
@@ -166,6 +184,7 @@ describe('settings.module.list', () => {
     expect(names).toEqual(
       moduleSettingsRegistry()
         .modules()
+        .filter((m) => m.settings.length === 0 || m.settings.some((s) => !s.staffOnly))
         .map((m) => m.module),
     );
     expect(names).toEqual(expect.arrayContaining(['shell', shown, written]));
@@ -407,6 +426,137 @@ describe('settings.module.set and .reset', () => {
     // A setting that is not sensitive keeps its before and after in the audit row.
     const greeting = await auditOf(ws.tenantId, written, 'reply.greeting');
     expect(greeting[0]?.detail).toMatchObject({ before: null, after: 'Welcome', version: 1 });
+  });
+});
+
+describe('a setting only staff know of', () => {
+  const CHOICES = ['until_shut', 'keep', 'until_restricted'] as const;
+  /** A module with one such setting beside two that are shown, and the same module without it. */
+  const mixed = moduleName('tws1_mixed');
+  const plainOne = moduleName('tws1_plain');
+  /** A module of nothing else, as the websites' is. */
+  const hidden = moduleName('tws1_hidden');
+  const shownOnes = (module: string) =>
+    fixtureModule(module).settings.filter(({ key }) =>
+      ['reply.greeting', 'reply.tone'].includes(key),
+    );
+  const secret = (module: string) =>
+    defineSetting({
+      module,
+      key: 'unpaid.website',
+      field: f.choice(CHOICES.map((value) => ({ value, labelKey: `tset:unpaid.${value}` }))),
+      default: 'until_shut',
+      scopes: ['preset'],
+      staffOnly: true,
+      labelKey: 'tset:settings.unpaid',
+    });
+  beforeAll(async () => {
+    const [greeting, tone] = shownOnes(mixed) as [SettingDeclaration, SettingDeclaration];
+    registerModuleSettings(defineModule(mixed, [greeting, secret(mixed), tone]));
+    registerModuleSettings(defineModule(plainOne, shownOnes(plainOne)));
+    registerModuleSettings(defineModule(hidden, [secret(hidden)]));
+  });
+  afterAll(async () => {
+    await dropPresets([mixed, plainOne, hidden]);
+    for (const module of [mixed, plainOne, hidden]) unregisterModuleSettings(module);
+    // By this preset's own name: other files write choices for `sites` at the same time.
+    await dropRow('sites');
+  });
+  const dropRow = (module: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query('delete from platform.module_setting_presets where preset = $1 and module = $2', [
+        preset,
+        module,
+      ]),
+    );
+
+  it('is in no view: not the key, the value, an issue, a word of it or another hash, whatever staff chose', async () => {
+    const without = (await get(plainOne)).data;
+    const answers = new Set<string>();
+    // The last one is no choice, and leaves an issue behind the scenes.
+    for (const value of [undefined, ...CHOICES, 'never']) {
+      if (value !== undefined) await putPreset(preset, mixed, { 'unpaid.website': value });
+      const res = await get(mixed);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data.settings.map(({ key }) => key)).toEqual(['reply.greeting', 'reply.tone']);
+      expect(res.data.issues).toEqual([]);
+      expect({ ...res.data, module: plainOne }).toEqual(without);
+      answers.add(JSON.stringify(res.data));
+    }
+    expect(answers.size).toBe(1);
+    const [text] = answers;
+    for (const word of ['unpaid', 'until_', 'keep', 'never']) expect(text).not.toContain(word);
+
+    // A row of the tenant's own, written past the store.
+    await insertRaw(ws.tenantId, mixed, [
+      { key: 'unpaid.website', value: 'keep' },
+      { key: 'reply.tone', value: 'shouting' },
+    ]);
+    const planted = (await get(mixed)).data;
+    expect(planted.issues.map(({ key }) => key)).toEqual(['reply.tone']);
+    expect(JSON.stringify(planted)).not.toContain('unpaid');
+    expect(planted.hash).toBe(without.hash);
+  });
+
+  it('is not in the list: not counted, and a module of nothing else is not named, whatever staff chose', async () => {
+    const list = () => call<ModuleList>('settings.module.list');
+    const before = (await list()).data;
+    await putPreset(preset, mixed, { 'unpaid.website': 'keep' });
+    await putPreset(preset, 'sites', { 'unpaid.website': 'keep' });
+    const res = await list();
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(res.data).toEqual(before);
+    const names = res.data.modules.map((m) => m.module);
+    expect(names).not.toContain('sites');
+    expect(names).not.toContain(hidden);
+    const of = (module: string) => res.data.modules.find((m) => m.module === module);
+    expect(of(plainOne)).toEqual({ module: plainOne, settings: 2, editable: 2 });
+    expect(of(mixed)).toEqual({ ...of(plainOne), module: mixed });
+    // What a tenant sees and cannot change stays, and is counted: `modules.locked`.
+    expect(of('shell')).toEqual({ module: 'shell', settings: 4, editable: 3 });
+  });
+
+  it("the websites' module, and its setting, are answered as ones that are not there", async () => {
+    await putPreset(preset, 'sites', { 'unpaid.website': 'keep' });
+    const unknown = `tws1_none_${RUN}`;
+    for (const module of ['sites', hidden]) {
+      const got = [
+        await get(module),
+        // Also a value that is none: a refusal of the value would tell that the setting is there.
+        await set('unpaid.website', 'until_restricted', null, module),
+        await set('unpaid.website', 'never', null, module),
+        await reset('unpaid.website', 1, module),
+      ];
+      const nobody = [
+        await get(unknown),
+        await set('unpaid.website', 'until_restricted', null, unknown),
+        await set('unpaid.website', 'never', null, unknown),
+        await reset('unpaid.website', 1, unknown),
+      ];
+      expect(got).toEqual(nobody);
+      for (const { status } of got) expect(status).toBe(404);
+      expect(await storedRow(ws.tenantId, module, 'unpaid.website')).toBeUndefined();
+      expect(await auditOf(ws.tenantId, module, 'unpaid.website')).toEqual([]);
+    }
+    expect((await set('unpaid.website', 'keep', null, mixed)).status).toBe(404);
+  });
+
+  it('every other module answers what it did: all its settings, and the hash of all of them', async () => {
+    const reader = createModuleSettingsReader({ db: getTenantDb(ws.tenantId), planKey: 'none' });
+    for (const { module, settings } of [...MODULE_SETTINGS, fixtureModule(shown)]) {
+      if (settings.some(({ staffOnly }) => staffOnly)) {
+        expect(module).toBe('sites');
+        continue;
+      }
+      const view = (await get(module)).data;
+      expect(view.settings.map(({ key }) => key)).toEqual(settings.map(({ key }) => key));
+      expect(view.hash).toBe((await reader.resolve(module)).hash);
+      expect(view.hash).toBe(
+        hashValue(Object.fromEntries(view.settings.map((s) => [s.key, s.value]))),
+      );
+    }
+    const shell = (await get('shell')).data;
+    expect(entryOf(shell, 'modules.locked')).toMatchObject({ value: 'show', scopes: ['preset'] });
   });
 });
 

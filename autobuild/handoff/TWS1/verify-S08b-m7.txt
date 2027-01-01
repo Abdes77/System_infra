@@ -1,0 +1,38 @@
+Full pnpm verify: S08b-m7, on commit d15ad029b29085cf65e96308aa40ae811aa572ed and the working tree, written by a script, 2026-12-30, 13:22 to 14:49 UTC
+exit code: 1, seconds: 5210
+code unchanged while it ran: yes
+erp_test rebuilt before (new); lock-order (it makes the plan standard, which row-version needs) and page-data-settings alone before; the latter:       Tests  66 passed (66)
+      Tests  3 failed | 166275 passed | 92 skipped (166370)
+verify: FAILED at "pnpm test"
+verify: pnpm test exited with 1 after 5210.0 s
+verify: failed in 5210.1 s at "pnpm test"
+red:
+ FAIL  |browser| packages/market/test/hostile.test.ts > any value at all > is answered by the parser of a terms, 1,000 from 18000
+ FAIL  |browser| packages/market/test/hostile.test.ts > ten times the size > of a list costs a listing at most 20 times
+ FAIL  |browser| packages/posts/test/text.test.ts > the work is linear in the length > for a long run of "a-"
+ ❯ packages/market/test/hostile.test.ts:387:21
+ ❯ packages/market/test/hostile.test.ts:486:73
+ ❯ packages/posts/test/text.test.ts:434:35
+AssertionError: 24.7 and 527.0 microseconds: expected 21.346835443037975 to be less than or equal to 20
+AssertionError: expected 92.05350499998895 to be less than 85.52720000036061
+AssertionError: expected [ Array(1) ] to deeply equal []
+KINB9 p95 5934 ms (20 conversations; missing 0, double 0)
+e2e/admin/plans-billing.spec.ts:118:30 lint/performance/useDomNodeTextContent  FIXABLE  ━━━━━━━━━━━━
+e2e/admin/signin.spec.ts:6:8 lint/correctness/noUnusedImports  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+e2e/admin/templates.spec.ts:34:77 lint/performance/useDomNodeTextContent  FIXABLE  ━━━━━━━━━━━━━━━━━
+e2e/connections.spec.ts:85:37 lint/performance/useDomNodeTextContent  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+packages/permissions/test/matrix/part-ts10a-pages.test.ts:534:12 lint/correctness/noUnusedFunctionParameters  FIXABLE  ━━━━━━━━━━
+packages/print/src/blocks/index.ts:49:48 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+packages/print/src/blocks/settings/index.ts:42:60 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━
+packages/print/src/report/index.ts:124:45 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+packages/print/src/report/screen.ts:229:45 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━
+packages/print/src/report/settings/index.ts:26:61 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━
+packages/print/src/walk.ts:223:26 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+packages/print/src/walk.ts:224:31 lint/suspicious/noExplicitAny ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+packages/scheduling/src/rules.ts:79:20 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+packages/scheduling/src/rules.ts:80:21 lint/complexity/useMathMinMax  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━
+packages/scheduling/test/availability.test.ts:211:19 lint/style/noNonNullAssertion ━━━━━━━━━━━━━━━━━
+tools/db/prune-test-tenants.mjs:507:16 lint/correctness/noUnusedVariables  FIXABLE  ━━━━━━━━━━━━━━━━
+tools/db/prune-test-tenants.test.ts:64:15 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━
+tools/db/prune-test-tenants.test.ts:75:12 lint/style/noNonNullAssertion  FIXABLE  ━━━━━━━━━━━━━━━━━━
+tools/rehearse/lib.mjs:211:11 lint/complexity/useOptionalChain  FIXABLE  ━━━━━━━━━━━━━━━━━━━━━━━━━━━

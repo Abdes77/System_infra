@@ -81,6 +81,9 @@ function checkFunction(module: string, what: string, value: unknown): void {
 
 function checkSetting({ module, key, scopes, ...setting }: SettingDeclaration): void {
   const name = `${module}.${key}`;
+  if (setting.staffOnly) {
+    refuse(`${name}: the module keeps the value for the tenant, so it cannot be staffOnly.`);
+  }
   if (scopes.length !== 1 || scopes[0] !== 'tenant') {
     refuse(`${name}: the module keeps the value, so its only scope is "tenant" (no preset).`);
   }

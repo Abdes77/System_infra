@@ -34,6 +34,11 @@ export interface SettingSpec<F extends AnyField> {
   /** Audit and logs say "changed", never the value. Default false. */
   sensitive?: boolean;
   elsewhere?: SettingElsewhere;
+  /**
+   * Only staff know of it: `settings.module.*` answers a tenant as if there were no such setting.
+   * Default false; true needs scopes to be exactly `['preset']`.
+   */
+  staffOnly?: boolean;
 }
 
 /** One declared setting: everything the resolver, the store, the docs and a form need. */
@@ -49,6 +54,7 @@ export interface SettingDeclaration<T = unknown> {
   readonly labelKey: string;
   readonly helpKey: string | null;
   readonly sensitive: boolean;
+  readonly staffOnly: boolean;
   /** Left out when there is no better place. */
   readonly elsewhere?: SettingElsewhere;
 }
@@ -110,6 +116,10 @@ export function defineSetting<F extends AnyField>(
   if (tenantEditable && !scopes.includes('tenant')) {
     refuse(`${name}: tenantEditable needs the scope "tenant".`);
   }
+  const staffOnly = spec.staffOnly ?? false;
+  if (staffOnly && (scopes.length !== 1 || scopes[0] !== 'preset')) {
+    refuse(`${name}: staffOnly needs the scope "preset" and no other.`);
+  }
 
   const schema = spec.field.schema as z.ZodType<FieldValue<F>>;
   const checked = validateSetting({ schema }, spec.default);
@@ -132,6 +142,7 @@ export function defineSetting<F extends AnyField>(
     helpKey: spec.helpKey ?? null,
     sensitive: spec.sensitive ?? false,
     ...(spec.elsewhere === undefined ? {} : { elsewhere: Object.freeze({ ...spec.elsewhere }) }),
+    staffOnly,
   });
 }
 

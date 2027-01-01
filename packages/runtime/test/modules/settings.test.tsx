@@ -461,6 +461,21 @@ describe('a module of the registry', () => {
     expect(hrefs.at(-1)).toBe('/settings/modules/newer');
   });
 
+  it('one left out of the catalogue because only staff know of it is any unknown name', async () => {
+    await open('sites');
+    expect(requests).toEqual(['settings.module.get']);
+    expect(get).toHaveBeenCalledWith({ module: 'sites' });
+    const asked = now();
+    expect(asked).toMatchObject({ status: 'unavailable', descriptions: [], values: {} });
+    expect(asked.canEdit).toBe(false);
+    await open('nobody');
+    expect(JSON.stringify(now())).toBe(JSON.stringify(asked));
+    expect(await done(() => now().saveOne?.('unpaid.website', 'keep'))).toMatchObject({
+      status: 'refused',
+    });
+    expect(set).not.toHaveBeenCalled();
+  });
+
   it('a name that every object has is a module like any other', async () => {
     await open('constructor');
     expect(get).toHaveBeenCalledWith({ module: 'constructor' });

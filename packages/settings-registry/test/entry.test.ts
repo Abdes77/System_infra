@@ -122,6 +122,7 @@ describe('entry point', () => {
       './hash.ts',
       './names.ts',
       './resolve.ts',
+      './shown.ts',
       './validate.ts',
     ]);
   });

@@ -35,6 +35,11 @@
 // 10. What was judged when the page was made (plan, seats, price, offer) changes while it is open: it
 //     can still be paid, so it is short-lived (`pageEnd`). Stripe shows a message that it has expired;
 //     the way back is our own page, which makes a new one, judged anew.
+// 11. The workspace is closed meanwhile, by staff or by its deletion: nothing is sold (`WorkspaceClosedError`,
+//     `NOT_FOUND` like every route of a closed workspace). The store refuses it in the database
+//     (5992), so a page made at that moment is expired and its address given to nobody. A deletion ends the
+//     stored page before it closes the workspace (`endStoredCheckout`), and looks that it is still the
+//     stored one in the transaction that closes it.
 //
 // The Checkout of a signup (step TUI08S12c) is the same with another owner (`signupOwner`): its session
 // is kept in `signup_checkouts` (migration 5981), and "has a subscription" is "is no longer
@@ -86,10 +91,24 @@ export type CheckoutRefused = 'has_subscription' | 'payment_processing';
 /** The session to send the browser to, or why there is none. */
 export type OpenCheckout = { session: { id: string; url: string } } | { refused: CheckoutRefused };
 
+/** The workspace is closed by now: nothing is sold to it, and no page it was sent to is handed out again. */
+export class WorkspaceClosedError extends Error {
+  constructor() {
+    super('billing: the workspace is closed');
+    this.name = 'WorkspaceClosedError';
+  }
+}
+
+/** Whether the workspace is closed, or gone. */
+export const isClosedWorkspace = async (tenantId: string, api: PlatformApi): Promise<boolean> =>
+  (await api.tenant_runtime(tenantId))?.status !== 'active';
+
 /** Whose Checkout it is: a workspace (`billing.checkout`) or a signup. */
 interface Owner {
   /** Names the keys of the create call. */
   id: string;
+  /** A closed workspace: nothing is sold, and nobody is told that he paid. */
+  isClosed(): Promise<boolean>;
   /** A payment is in effect: nothing is sold. */
   hasPaid(): Promise<boolean>;
   read(): Promise<StoredCheckout>;
@@ -103,6 +122,7 @@ interface Owner {
 /** A workspace; `deps` with the Stripe client in use. */
 const tenantOwner = (tenantId: string, api: PlatformApi, deps: BillingDeps): Owner => ({
   id: tenantId,
+  isClosed: () => isClosedWorkspace(tenantId, api),
   hasPaid: async () => (await subscriptionSeats(tenantId, deps.db)) !== null,
   read: () => api.billing_checkout_session(tenantId),
   store: (...stored) => api.billing_checkout_store(tenantId, ...stored),
@@ -115,6 +135,7 @@ const signupOwner = (signupId: string, api: PlatformApi, deps: BillingDeps): Own
   const hasPaid = async () => (await api.signup_get(signupId))?.status !== 'started';
   return {
     id: signupId,
+    isClosed: async () => false,
     hasPaid,
     read: () => api.signup_checkout_session(signupId),
     store: (...stored) => api.signup_checkout_store(signupId, ...stored),
@@ -195,6 +216,30 @@ async function storedSession(
 }
 
 /**
+ * Ends a session of the owner for good: an open one is expired. Null once nobody can pay it and no purchase of it
+ * is under way, else what became of the payment. When Stripe does not say so, it throws.
+ */
+async function endSession(
+  owner: Owner,
+  stripe: Stripe,
+  deps: BillingDeps,
+  session: Stripe.Checkout.Session,
+): Promise<{ refused: CheckoutRefused } | null> {
+  const { sessions } = stripe.checkout;
+  let now = session;
+  if (now.status === 'open') {
+    try {
+      now = await sessions.expire(session.id);
+    } catch (error) {
+      // Paid or run out a moment ago, or a failure: only the session itself tells.
+      now = await sessions.retrieve(session.id);
+      if (now.status === 'open') throw error;
+    }
+  }
+  return now.status === 'complete' ? afterPayment(owner, stripe, deps, now) : null;
+}
+
+/**
  * What the stored session means for a request of `terms`: the same session again, a refusal, or
  * null when it can no longer be paid (expired by now, or here).
  */
@@ -205,27 +250,40 @@ async function afterStored(
   stored: { sessionId: string; terms: string | null },
   terms: string,
 ): Promise<OpenCheckout | null> {
-  const { sessions } = stripe.checkout;
-  let session = await storedSession(owner, stripe, stored.sessionId);
+  const session = await storedSession(owner, stripe, stored.sessionId);
   if (!session) return null;
-  if (session.status === 'open') {
-    const same = stored.terms === terms ? payable(session) : null;
-    if (same) return { session: same };
-    try {
-      session = await sessions.expire(session.id);
-    } catch (error) {
-      // Paid or run out a moment ago, or a failure: only the session itself tells.
-      session = await sessions.retrieve(session.id);
-      if (session.status === 'open') throw error;
-    }
-  }
-  return session.status === 'complete' ? afterPayment(owner, stripe, deps, session) : null;
+  const same = stored.terms === terms ? payable(session) : null;
+  return same ? { session: same } : endSession(owner, stripe, deps, session);
+}
+
+/** What became of the payment page of a workspace that is to be deleted. */
+export type EndedCheckout =
+  /** The session that was stored (null: none): nobody can pay it, and nothing bought on it is under way. */
+  { over: string | null } | { refused: CheckoutRefused };
+
+/**
+ * Ends the payment page the workspace was sent to, before its deletion closes it: judged as for a new purchase,
+ * so a page that was paid and whose event is overdue is attached here. `refused`: somebody paid, or is paying.
+ * Without an answer of Stripe it throws, and nothing is known then.
+ */
+export async function endStoredCheckout(
+  tenantId: string,
+  deps: BillingDeps = {},
+): Promise<EndedCheckout> {
+  const api = deps.platform ?? platformApi();
+  const { sessionId } = await api.billing_checkout_session(tenantId);
+  if (!sessionId) return { over: null };
+  const stripe = deps.stripe ?? stripeClient();
+  const owner = tenantOwner(tenantId, api, { ...deps, stripe });
+  const session = await storedSession(owner, stripe, sessionId);
+  const answer = session && (await endSession(owner, stripe, deps, session));
+  return answer ?? { over: sessionId };
 }
 
 /**
  * The Checkout session of workspace `tenantId` for `params` (whose metadata names the workspace):
  * at most one session whose address was handed out can be paid at any time. A failure of Stripe is
- * thrown and leaves nothing that stops the next try.
+ * thrown and leaves nothing that stops the next try. A closed workspace: `WorkspaceClosedError`.
  */
 export async function openCheckoutOnce(
   tenantId: string,
@@ -302,6 +360,7 @@ async function openOnce(
 ): Promise<OpenCheckout> {
   const terms = createHash('sha256').update(JSON.stringify(params)).digest('hex');
   for (let round = 0; round < ROUNDS; round += 1) {
+    if (await owner.isClosed()) throw new WorkspaceClosedError();
     if (await owner.hasPaid()) return { refused: 'has_subscription' };
     const { sessionId, version, terms: storedTerms } = await owner.read();
     if (sessionId) {
@@ -329,7 +388,7 @@ async function openOnce(
     const stored = await owner.store(version, session?.id ?? null, session ? terms : null);
     if (stored && session) return { session };
     if (stored) continue;
-    // Another request was first, or a subscription is current by now. This session's address was
+    // Another request was first, a subscription is current by now, or the workspace is closed. This session's address was
     // given to nobody: expired as a courtesy, unless it is the very session the other one stored.
     const now = await owner.read();
     if (now.sessionId === made.id) continue;

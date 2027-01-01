@@ -19,6 +19,8 @@ import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { cutForSender } from '../share/cut.ts';
 import { defineScreensShareSend } from '../share/send.ts';
+import { registerSitesJobs } from '../sites/jobs.ts';
+import { registerSites } from '../sites/register.ts';
 import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -138,5 +140,7 @@ export function registerServerJobs(): void {
   registerVoiceRecordingsSweepJob();
   defineScreensShareSend({ cut: cutForSender });
   registerScreensShareExpireJob();
+  registerSites();
+  registerSitesJobs();
   registerOutboxHandlers(outboxHandlers);
 }

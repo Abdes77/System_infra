@@ -4,8 +4,9 @@
 // that is not there, an effect that does not fit, a text that is missing, a reference to no view, a
 // name that main has and this tree has not; for the settings of a module (tools/modules/
 // settings-entries.ts) also a procedure of another scope, a `read` that changes, a `write` that only
-// reads, and a module that is bound and in the settings registry at once. Both functions are those of
-// tools/modules/catalogue.ts.
+// reads, and a module that is bound and in the settings registry at once. A setting only staff know of
+// (`staffOnly`) and a module of nothing else are in no fresh run, so a file that names one fails too.
+// Both functions are those of tools/modules/catalogue.ts.
 // A root without `packages/module-registry/src/index.ts` (a selftest fixture) gives the input as
 // JSON: `current/parts.json` and `current/procedures.json`, each `{ "client": [], "staff": [] }`
 // (declared parts as JSON; `path` and `meta` of a procedure), and `current/labels.json`, catalog key
@@ -68,7 +69,7 @@ function difference(committed, fresh) {
   const names = new Set(fresh.map((e) => e.name));
   const gone = list.find((e) => !names.has(e.name));
   return gone
-    ? `"${gone.name}" is in the file but not declared`
+    ? `"${gone.name}" is in the file but not declared, or only staff know of it`
     : 'the order or the formatting of the file differs';
 }
 

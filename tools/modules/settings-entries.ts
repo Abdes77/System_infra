@@ -10,6 +10,7 @@ import type {
   ModuleSettings,
   SettingDeclaration,
 } from '../../packages/settings-registry/src/index.ts';
+import { settingsForTenants } from '../../packages/settings-registry/src/shown.ts';
 import { fieldsOf, labelKeys, present } from './catalogue.ts';
 
 export interface DeclaredSettings {
@@ -22,7 +23,12 @@ type Named = { readonly procedure: string };
 const settingOf = ({ key, labelKey, elsewhere }: SettingDeclaration) =>
   present({ key, labelKey, elsewhere });
 
-/** One entry per module; `rights` reads those of a procedure from its `meta`. */
+/**
+ * One entry per module a tenant may know of. Every customer's browser can load the file, so a
+ * setting only staff know of (`staffOnly`) is left out as `settings.module.*` leaves it out, and so is
+ * a module of nothing else: that name is an unknown one, of which the server says NOT_FOUND.
+ * `rights` reads those of a procedure from its `meta`.
+ */
 export function settingsEntries(
   declared: DeclaredSettings | undefined,
   rights: (part: Named) => CatalogueRights,
@@ -32,8 +38,10 @@ export function settingsEntries(
     keeps: CatalogueSettings['keeps'],
     more: Pick<CatalogueSettings, 'retired' | 'page' | 'params'>,
     [read, write]: readonly [Named, Named],
-  ): CatalogueSettings =>
-    present({
+  ): CatalogueSettings[] => {
+    const shown = settingsForTenants({ settings });
+    if (shown === null) return [];
+    const one: CatalogueSettings = present({
       name: module,
       kind: 'settings' as const,
       keeps,
@@ -41,19 +49,21 @@ export function settingsEntries(
       retired: more.retired,
       page: more.page,
       params: more.params,
-      settings: settings.map(settingOf),
+      settings: shown.map(settingOf),
       read: present({ procedure: read.procedure, ...rights(read) }),
       write: present({ procedure: write.procedure, ...rights(write) }),
     });
+    return [one];
+  };
   const { registry, bound } = declared ?? { registry: [], bound: [] };
   return [
-    ...registry.map((mod) =>
+    ...registry.flatMap((mod) =>
       entry(mod, 'registry', { page: mod.page }, [
         { procedure: 'settings.module.get' },
         { procedure: 'settings.module.set' },
       ]),
     ),
-    ...bound.map((mod) => {
+    ...bound.flatMap((mod) => {
       const { retired, page, params, read, write } = mod.spec;
       const has = params !== undefined && Object.keys(params).length > 0;
       const more = { retired, page, params: has ? fieldsOf(params) : undefined };
@@ -87,7 +97,8 @@ export function* settingsFaults(
 
 /**
  * What the entries cannot show: a module declared both ways, and the words of a setting that stay
- * out of them (its help, and those of its field) without English text.
+ * out of them (its help, those of its field, and the label of one only staff know of) without
+ * English text.
  */
 export function* settingsProblems(
   declared: DeclaredSettings | undefined,
@@ -101,8 +112,12 @@ export function* settingsProblems(
     }
   }
   for (const { module, settings } of [...registry, ...bound]) {
-    for (const { key, helpKey, field } of settings) {
-      const words = present({ helpKey: helpKey ?? undefined, field: field?.description });
+    for (const { key, labelKey, helpKey, field, staffOnly } of settings) {
+      const words = present({
+        labelKey: staffOnly ? labelKey : undefined,
+        helpKey: helpKey ?? undefined,
+        field: field?.description,
+      });
       for (const [place, text] of labelKeys(words, [key])) {
         if (!labels(text)?.trim()) yield `${module}: "${text}" (${place}) has no English text`;
       }

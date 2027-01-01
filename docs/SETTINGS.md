@@ -46,6 +46,12 @@ applies.
 | `navigation.members` | Members with their own choice | list (up to 100) of: { user: text, up to 36 characters; desktop: one of: `side`, `bottom`, `both`, or empty; mobile: one of: `side`, `bottom`, `both`, or empty } | `[]` | tenant | yes |
 | `navigation.mobile` | Phone | one of: `side`, `bottom`, `both` | `"side"` | preset, tenant | yes |
 
+## sites
+
+| Key | Label | Accepts | Default | Layers | Tenant-editable |
+| --- | --- | --- | --- | --- | --- |
+| `unpaid.website` | Website of a company that does not pay | one of: `until_shut`, `keep`, `until_restricted` | `"until_shut"` | preset | no |
+
 ## Kept by the module itself
 
 The values of these modules live in a table of the module. They are read and written with the two

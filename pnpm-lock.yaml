@@ -792,6 +792,31 @@ importers:
         specifier: 'catalog:'
         version: 8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1)
 
+  apps/site:
+    dependencies:
+      '@erp/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@erp/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.11(hono@4.13.23)
+      hono:
+        specifier: 'catalog:'
+        version: 4.13.23
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.20.7
+      tsx:
+        specifier: 'catalog:'
+        version: 4.23.15
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   apps/worker:
     dependencies:
       '@erp/db':
@@ -2115,6 +2140,9 @@ importers:
       '@erp/settings-registry':
         specifier: workspace:*
         version: link:../settings-registry
+      '@erp/site':
+        specifier: workspace:*
+        version: link:../site
       '@erp/tax':
         specifier: workspace:*
         version: link:../tax

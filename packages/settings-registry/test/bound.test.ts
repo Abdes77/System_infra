@@ -158,6 +158,13 @@ describe('defineBoundModule', () => {
       [setting('on', { scopes: ['preset'], tenantEditable: false })],
       /its only scope is "tenant"/,
     ],
+    [
+      'a setting only staff know of',
+      'desk',
+      onPath,
+      [setting('on', { scopes: ['preset'], tenantEditable: false, staffOnly: true })],
+      /desk\.on: .* cannot be staffOnly/,
+    ],
     ['a sensitive setting', 'desk', onPath, [setting('on', { sensitive: true })], /sensitive/],
     [
       'a setting nobody may change',

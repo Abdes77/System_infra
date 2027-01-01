@@ -1,0 +1,6 @@
+{
+  "menu:settings.mode": "Mode",
+  "shell:moduleSettings.modules.menu.title": "Menu",
+  "shell:moduleSettings.modules.vault.title": "Vault",
+  "staff:secret": "Secret"
+}

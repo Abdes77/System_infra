@@ -58,6 +58,7 @@ export {
   type SettingViewEntry,
   type StoredValue,
 } from './resolve.ts';
+export { settingsForTenants } from './shown.ts';
 export {
   MAX_VALUE_BYTES,
   type SettingCheck,
