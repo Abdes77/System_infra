@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": {
-    "id": "TWS12S16",
-    "phase": "review",
-    "attempt": 1,
-    "base": "62595e70edd82dfa2f96b5d408182cb0693bee4e",
-    "issued": false,
-    "issued_at": "2027-01-01T19:18:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -173,7 +164,7 @@
       "review": "none"
     },
     "TWS12S16": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
@@ -181,8 +172,19 @@
           "tests_passed_on": null,
           "no_commit_because": "no command ran tests",
           "at": "2027-01-01T19:26:38Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "no command ran tests",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-01T19:58:59Z"
         }
-      }
+      },
+      "done_at": "2027-01-01T19:58:59Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
