@@ -65,6 +65,7 @@ import {
   buildAll,
   byId,
   definition,
+  HORIZON_HOOK_MS,
   horizonPast,
   idOf,
   inChange,
@@ -184,7 +185,7 @@ const pendingOf = async (db: TenantDb, type: RecordTypeDef) =>
  * A pass that leaves nothing pending: a transaction of another test file that is still open holds
  * the horizon, and a change above it stays pending whatever a pass does. So the horizon is waited
  * for first, with reads, and then one pass does it. That wait is as long as the longest transaction
- * of any other file, so it belongs in a hook and never in the time of a case.
+ * of any other file, so it belongs in a hook; a case that waits so has the time of one.
  */
 const caughtUp = async (db: TenantDb, id: string, type: RecordTypeDef) => {
   await horizonPast(db);
@@ -511,7 +512,7 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
         // Written by another process: nothing here forgets a total.
         await create(w.db, { choice: 'todo' });
         await caughtUp(w.db, w.id, type);
-      });
+      }, HORIZON_HOOK_MS);
 
       it('memory-separate: a stored answer is not kept, a live one is, and the memory never holds a time or an advice', async () => {
         const { db, id } = w;
@@ -542,7 +543,7 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     beforeAll(async () => {
       w = await world(type, owned());
       await caughtUp(w.db, w.id, type);
-    });
+    }, HORIZON_HOOK_MS);
 
     it('fresh-pending-live: after a save `fresh` is computed live and holds it', async () => {
       const { db } = w;
@@ -555,7 +556,7 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     });
 
     describe('once the save is counted', () => {
-      beforeAll(() => caughtUp(w.db, w.id, type));
+      beforeAll(() => caughtUp(w.db, w.id, type), HORIZON_HOOK_MS);
 
       it('fresh-pending-live: with nothing pending stored totals answer `fresh`, the save included', async () => {
         expect(countOf(await served(w.db, type, COUNT, {}, { fresh: true }))).toBe(6);
@@ -603,10 +604,10 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     let plain: Awaited<ReturnType<typeof family>>;
     beforeAll(async () => {
       ruled = await family([`COUNT(${type.key}) <= 1 OR number > 100`]);
-    });
+    }, HORIZON_HOOK_MS);
     beforeAll(async () => {
       plain = await family();
-    });
+    }, HORIZON_HOOK_MS);
 
     it('system-read-live: a rule and a stored `job` rollup count the records as they are, this very save included, though a synced rollup says otherwise', async () => {
       const w = ruled;
@@ -883,13 +884,17 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     expect(await timeAhead(db, 0)).toBe(pass.toISOString());
   });
 
-  it('computed-at-copy-clock: the hour in which "nothing pending" is believed counts from the time of the copy too', async () => {
-    const { db, id } = await world(type, owned());
-    await caughtUp(db, id, type);
-    await set(db, id, `synced_at = now() - interval '100 seconds'`);
-    expect(await timeAhead(db, 3550)).toBeUndefined();
-    expect(await timeAhead(db, 3400)).toBeDefined();
-  });
+  it(
+    'computed-at-copy-clock: the hour in which "nothing pending" is believed counts from the time of the copy too',
+    async () => {
+      const { db, id } = await world(type, owned());
+      await caughtUp(db, id, type);
+      await set(db, id, `synced_at = now() - interval '100 seconds'`);
+      expect(await timeAhead(db, 3550)).toBeUndefined();
+      expect(await timeAhead(db, 3400)).toBeDefined();
+    },
+    HORIZON_HOOK_MS,
+  );
 
   it('computed-at-copy-clock: a reporting handle that reads the database itself goes by the clock of the database, with the statements of any other handle', async () => {
     const { db, id } = await world(type, owned());
