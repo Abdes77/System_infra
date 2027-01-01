@@ -2397,6 +2397,7 @@ beforehand, and what was deleted has to be answered before anything is sent:
    line per phase and a last line `tenant:restore <run id>: <state> ...`. It exits 0 when the run
    ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
    is not available.
+
    **One worker at a time for a restore.** Before you run `resume`, see that no other command works on the
    same run and that the staff job has stopped with it (the state is `needs_command`, or nothing of the
    run has moved for some minutes). Do not stop a command that is replacing the rows; when one was stopped or
@@ -2408,12 +2409,25 @@ beforehand, and what was deleted has to be answered before anything is sent:
    `swapping`), look in the company's own log before you start again, whatever the run says:
 
    ```
-   select at, object_id from tenant.audit_log_v2
-    where tenant_id = '<tenant id>' and action = 'tenant.restore.applied' and object_id = '<run id>';
+   begin read only;
+   select hosting.enter('<tenant id>', '<database_id>', false);
+   select count(*) as entries_of_the_run from
+     (select object_id from tenant.audit_log_v2 union all select object_id from tenant.audit_log) l
+    where object_id = '<run id>';
+   select at, action from
+     (select at, action, object_id from tenant.audit_log_v2
+      union all select at, action, object_id from tenant.audit_log) l
+    where object_id = '<run id>' and action = 'tenant.restore.applied';
+   rollback;
    ```
 
-   No row: nothing was replaced, and a restore can be started again. A row: the rows **were** replaced at that
-   time. Do not start another restore from the same preview: it would throw away what people did since. The
+   Run the lines together as `erp_admin` on the company's own database (`<database_id>` is `database_id` in
+   `platform.tenants`); an error in the second line means the wrong database. The first number must not be 0 (every
+   run writes its request there): with 0 you are on the wrong database or the company is not set, and the
+   second answer says nothing. No row in the second: nothing was replaced so far. First make
+   sure that no worker of the run is still at work (no `pnpm tenant:restore` runs anywhere, and ten minutes have
+   passed), ask once more, and with no row then a restore can be started again. A row: the rows **were** replaced at
+   that time. Do not start another restore from the same preview: it would throw away what people did since. The
    access may not have been narrowed: make a new preview of the same moment, take from its `access` part the
    members, roles and invitations that came after that moment, remove or lower those by hand, and
    have the company's sessions ended. Tell a developer, with the id of the run.
