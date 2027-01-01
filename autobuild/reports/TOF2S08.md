@@ -30,7 +30,7 @@ STATUS: DONE
 
 - `toPay` is left out for a support session too, because `billing.checkout` sells nothing to one.
 - The cases are in `held-price.test.ts` and `module.test.ts`; `procedures.test.ts` passes unchanged.
-- `billing.plans` answers a plan without a price when Stripe does not answer for its lookup key; before, the whole answer failed then.
+- `billing.plans` first answered without a price when Stripe was silent about a lookup key; the review changed that back: the whole answer fails then, as before this step.
 
 Deploy: nothing to run. No migration, no variable. The new fields are optional: an older page ignores them.
 

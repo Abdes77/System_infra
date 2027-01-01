@@ -214,8 +214,30 @@ describe('billing.plans', () => {
     expect(await listed(c, p.key)).not.toHaveProperty('otherCurrency');
   });
 
-  it('Stripe does not answer: the own plan has no price, never the one of now; the others have theirs', async () => {
-    const [p, other, keyed] = [await plan(), await plan(), await plan({ unitAmount: 700 })];
+  it('a plan that was given up is not listed for a subscription at the price of another one', async () => {
+    const [gone, p] = [await plan(), await plan()];
+    const c = await company(gone.key, await gone.sell({ amountMinor: 500 }));
+    await grantSelfService(c.tenantId);
+    const id = await c.buy(1);
+    await sql(`update platform.plans set status = 'retired', public = false where key = $1`, [
+      gone.key,
+    ]);
+    expect(await listed(c, gone.key)).toMatchObject({ price: { unitAmount: 500 } });
+    // Staff moved it at Stripe and the event is not here yet: the preview refuses the old plan as well.
+    const { stripePriceId } = await p.sell({ amountMinor: 900 });
+    await p.sell({ amountMinor: 1200 });
+    const item = subscriptionAt(id).items.data[0] as Stripe.SubscriptionItem;
+    item.price = structuredClone(rig.mock.state.prices.get(stripePriceId as string)) as never;
+    expect(await listed(c, gone.key)).toBeUndefined();
+    const refused = await c.call('billing.preview', { planKey: gone.key, seats: 2 });
+    expect(JSON.stringify(refused.data)).toContain('plan_not_available');
+    expect(await listed(c, p.key)).toMatchObject({ price: { unitAmount: 900 }, held: true });
+    const said = ok<Preview>(await c.call('billing.preview', { planKey: p.key, seats: 2 }));
+    expect(said.next.amount).toBe(1800);
+  });
+
+  it('Stripe does not say what is paid: the own plan has no price, never the one of now; the others have theirs', async () => {
+    const [p, other] = [await plan(), await plan()];
     const c = await company(p.key, await p.sell({ amountMinor: 900 }));
     await grantSelfService(c.tenantId);
     await c.buy(1);
@@ -223,12 +245,21 @@ describe('billing.plans', () => {
     await other.sell({ amountMinor: 2000 });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(stripeClient().subscriptions, 'list').mockRejectedValue(away());
-    vi.spyOn(stripeClient().prices, 'list').mockRejectedValue(away());
     const own = await listed(c, p.key);
     expect(own).toMatchObject({ price: null });
     expect(own).not.toHaveProperty('held');
     expect(await listed(c, other.key)).toMatchObject({ price: { unitAmount: 2000 } });
-    expect(await listed(c, keyed.key)).toMatchObject({ price: null });
+  });
+
+  it('Stripe does not say the price of a plan sold by its lookup key: the answer fails, it does not say "no price"', async () => {
+    const keyed = await plan({ unitAmount: 700 });
+    const c = await company(keyed.key);
+    await grantSelfService(c.tenantId);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const list = vi.spyOn(stripeClient().prices, 'list').mockRejectedValue(away());
+    expect((await c.call('billing.plans')).status).toBe(500);
+    list.mockRestore();
+    expect(await listed(c, keyed.key)).toMatchObject({ price: { unitAmount: 700 } });
   });
 });
 
@@ -271,6 +302,17 @@ describe('billing.status: what is to pay', () => {
     expect(byKey).toMatchObject({ unitAmount: 1100, seats: 2, total: 2200, tax: 'unspecified' });
     expect(byKey).not.toHaveProperty('seller');
     expect(await asked(b, keyed.key, 2)).toBe(2200);
+  });
+
+  it('a company whose subscription ended holds no price: it is told, and pays, the one of now', async () => {
+    const p = await plan();
+    const c = await company(p.key, await p.sell({ amountMinor: 900 }));
+    const id = await c.buy(1);
+    await p.sell({ amountMinor: 1200 });
+    await rig.mock.cancel(id);
+    const said = await c.status();
+    expect(said).toMatchObject({ subscribed: false, toPay: { unitAmount: 1200, total: 1200 } });
+    expect(await asked(c, p.key, 1)).toBe(1200);
   });
 
   it('is for the billing user alone, signed in by themselves', async () => {

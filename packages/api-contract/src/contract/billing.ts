@@ -192,7 +192,8 @@ export const moneySchema = z.object({ amount: z.number().int(), currency: z.stri
  * A plan the workspace may choose, with its per-seat price: a public, active one, or its own. Of its own
  * plan `price` is the one it holds, of another one the price of now. `price`
  * is null when the plan has no Stripe price by the month or year, or one in a currency Stripe does not
- * list (the server logs which plan), and when it cannot be read now.
+ * list (the server logs which plan), and, of the own plan alone, while the price on the subscription cannot
+ * be read. When the price of another plan cannot be read, the whole answer fails.
  */
 export const billingPlanSchema = z.object({
   key: z.string(),

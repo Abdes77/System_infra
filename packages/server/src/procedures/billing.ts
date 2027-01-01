@@ -107,8 +107,9 @@ export async function payingOf(tenantId: string): Promise<Paying> {
 /**
  * What the workspace would pay for a plan, as the next press charges it: for its own plan the price it
  * holds, for another one the price of now (`priceFor`); `held` when a new customer gets another one. Null
- * without a price, and while the payment service does not answer: never the price of now in place of the
- * one that is held.
+ * without a price, and for the own plan while the price on the subscription cannot be read: never the
+ * price of now in place of the one that is held. When the payment service does not answer for the price of
+ * a plan that is sold by its lookup key, its error is thrown: "no price" is never said of a plan that has one.
  */
 export async function priceToShow(
   { tenantId, present, unread }: Paying,
@@ -116,15 +117,9 @@ export async function priceToShow(
 ): Promise<{ price: ShownPrice | null; held: boolean }> {
   if (unread === planKey) return { price: null, held: false };
   const stripe = stripeClient();
-  try {
-    const choice = await priceFor({ tenantId, planKey, subscribed: present }, { stripe });
-    const price = await shownPrice(choice, { stripe });
-    return { price, held: price !== null && choice?.held === true };
-  } catch (error) {
-    if (!(error instanceof stripe.errors.StripeError)) throw error;
-    console.error(`billing: the price of the plan ${planKey} could not be read`, scrubError(error));
-    return { price: null, held: false };
-  }
+  const choice = await priceFor({ tenantId, planKey, subscribed: present }, { stripe });
+  const price = await shownPrice(choice, { stripe });
+  return { price, held: price !== null && choice?.held === true };
 }
 
 /**

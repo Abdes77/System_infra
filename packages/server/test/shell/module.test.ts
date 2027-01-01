@@ -6,7 +6,8 @@ import { type PublicPlan, platformApi } from '@erp/db';
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
-import { stripeClient } from '../../src/billing/index.ts';
+import { stripeClient, subscriptionFields } from '../../src/billing/index.ts';
+import { saveSubscription } from '../../src/billing/store.ts';
 import { setPublicPlansForTests } from '../../src/shell/plans.ts';
 import type { ShellEntry } from '../../src/shell/registry.ts';
 import { linedPlan, retirePlans } from '../billing/price-lines.ts';
@@ -293,6 +294,36 @@ describe('the price a company holds (TOF2S08)', () => {
       plans: [{ key: p.key, price: month(1200) }],
       current: null,
     });
+  });
+
+  it('a company that pays: the price on its subscription; none, never the one of now, while Stripe does not say it', async () => {
+    const payer = await crmWorkspace(plan.basic);
+    const p = await linedPlan({ mock, stripe: stripeClient() }, 'mdpaid', { features: ['core'] });
+    const line = await p.sell({ amountMinor: 900 });
+    await p.sell({ amountMinor: 1200 });
+    listed = [...listed, p.key];
+    const { admin } = payer.members;
+    await putInState(payer.tenantId, { planKey: p.key, billingUserId: admin.userId });
+    const session = await stripeClient().checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [{ price: line.stripePriceId as string, quantity: 1 }],
+      customer_email: admin.email,
+      success_url: `https://${payer.host}/`,
+    });
+    await mock.pay(session.id);
+    const id = mock.state.sessions.get(session.id)?.subscription as string;
+    const sub = await stripeClient().subscriptions.retrieve(id);
+    await saveSubscription(payer.tenantId, p.key, subscriptionFields(sub));
+    expect((await ask(admin.session, payer)).current).toEqual(month(900));
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { errors, subscriptions } = stripeClient();
+    vi.spyOn(subscriptions, 'list').mockRejectedValue(
+      new errors.StripeConnectionError({ type: 'api_error', message: 'down' }),
+    );
+    const silent = await ask(admin.session, payer);
+    expect(silent).toMatchObject({ canBuy: true, current: null });
+    expect(silent.plans[0]?.price).toEqual(month(2500));
   });
 });
 
