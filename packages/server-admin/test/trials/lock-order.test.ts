@@ -370,7 +370,7 @@ describe('staff, payment events and the AI meter on one tenant', () => {
       { timeout: 4_000, interval: 20 },
     );
 
-  /** A payment event. Whatever it saves, it locks the tenant first (5993), so it stands behind the staff changes. */
+  /** A saved subscription locks the tenant first (5993), so it stands behind the staff changes. */
   const saveSubscription = (status: 'active' | 'canceled') => (tenantId: string) =>
     sql(`${tag('event', tenantId)} select platform_api.auth_subscription_save($1::jsonb)`, [
       JSON.stringify({
@@ -383,6 +383,7 @@ describe('staff, payment events and the AI meter on one tenant', () => {
         period_start: new Date().toISOString(),
       }),
     ]);
+  /** This one does not lock the tenant: it waits for the meter itself, and either order is right. */
   const setPastDue = (tenantId: string) =>
     sql(`${tag('event', tenantId)} select platform_api.billing_set_past_due($1::uuid, now())`, [
       tenantId,
