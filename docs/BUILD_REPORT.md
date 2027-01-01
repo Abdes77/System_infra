@@ -10193,7 +10193,7 @@ drawer, make a quote with lines and a total, print it as a PDF, and see their ta
 The keys `records.comments`, `records.history`, `calendar.view`, `print.templates` and `notifications.inbox` are in
 no plan yet (`docs/HUMAN_TODO.md`, 12.TUI09-1).
 
-| Requirement (`autobuild/SPEC.md`) | What | State |
+| Requirement (`autobuild/archive/TUI09/SPEC.md`) | What | State |
 | --- | --- | --- |
 | QU09.1 to QU09.8 | history hook; the block `timeline` with its states, writing, mentions, reply, edit, delete, related records and "Log …" buttons; gallery page and browser suite | met |
 | QU09.9 to QU09.12, QU09.25, QU09.26 | the look of `form`, `detail`, `calendar` and `list`; `copyFrom`, `showDelete`, a tab's `feature`, `createLabel`; the block `print.button` | met; a report export still reads a tab whose feature is off |
@@ -10221,7 +10221,7 @@ passed. full verify: exit 0 in 5,144 s, 176,038 passed, 0 failed.
 each of which builds and starts its servers anew, where one run has 2,400 s; main's last whole run took 2,235.8 s for
 275 tests. A whole run of the 286 on the build machine was not made: count on little room or none.
 
-**Pictures.** 44 in `autobuild/reports/TUI09-screens/` (1440 and 390 px, English), with `shots.ts`. Three states
+**Pictures.** 44 in `autobuild/archive/TUI09/reports/TUI09-screens/` (1440 and 390 px, English), with `shots.ts`. Three states
 in them are staged in the browser: the timeline's error, its empty state and the print progress.
 
 **Known faults** (not repaired; each needs a change outside this track's blocks, or a decision):

@@ -33,7 +33,7 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
   `useLanguage`, `expectNoSidewaysScroll` and `settled` (no animation that ends is running: wait for it before pressing
   a button of a drawer that has just opened, or Playwright's retries cost up to 0.7 s). A second window of the same person is a context with the first one's
   `storageState`, never a second sign-in. Together with `calendar-phone.spec.ts` they may take 60 s
-  (`node autobuild/steps/tui09-checks.mjs journeys`): a new surface joins the walk, it gets no test of its own.
+  (`node autobuild/archive/TUI09/steps/tui09-checks.mjs journeys`): a new surface joins the walk, it gets no test of its own.
 - A camera: `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of `camera.ts`,
   before `page.goto`. From then on `getUserMedia` gives a stream drawn from that picture, ten times a second, with no
   start option of the browser and no permission. After the page has loaded: `camera.show(picture)` shows another one,
