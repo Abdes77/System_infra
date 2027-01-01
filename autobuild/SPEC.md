@@ -163,7 +163,7 @@ export function giveAnswer(db: TenantDb, input: GivenAnswer): Promise<{ state: '
 export type OnConsent = (tx: TenantWriteTx, given: { visitor: SiteVisitor; siteId: string; versionId: string; pageKey: string; fresh: boolean }) => Promise<void>;
 export function onConsent(key: string, run: OnConsent): void;                                    // TWS6 adds its draw; empty is allowed
 // back.ts
-export function takeBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean; basis: 'no' | 'signal' | 'on_request' }): Promise<boolean>;
+export function takeBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<boolean>;
 export function onTakenBack(key: string, run: (tx: TenantWriteTx, leads: readonly { typeId: string; recordId: string }[]) => Promise<void>): void;  // S20 adds TADI's setOriginConsent; empty until then
 ```
 

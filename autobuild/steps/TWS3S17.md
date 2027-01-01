@@ -17,6 +17,8 @@ Everything built before TADI was attacked by somebody who did not build it, what
 
 ## Interfaces
 
+From the steps before: to repair here unless it was repaired since: "only statistics" sent from a page whose version may no longer be shown gets 400, although for somebody who had allowed advertising it is a withdrawal, and a withdrawal works from every page (Q45.304, Q45.309; review of S06). The visitor keeps statistics, advertising goes, and the version is not asked; a case that failed before.
+
 From the steps before: for the attack, from the review of S05: above the number of refusals an hour a refusal leaves no claim, so a yes with the same ticket that was held up and arrives AFTER it is taken as a first answer. Judge it: can a person who said no end as tracked this way, and if so, close it. Also try to fill the audit log with the answers of one known visitor from many addresses (S06 gave them a number).
 
 From the steps before: Clause 5.1 of docs/contracts/tenancy.md: the sentence "From part 11 on they act on the event" means the three outbox functions and now stands behind `insertBeacon`; put the names in, with its CONTRACT line.
