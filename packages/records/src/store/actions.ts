@@ -9,6 +9,7 @@ import { ForbiddenError } from '@erp/db';
 import type { AccessRule, RecordTypeDef, TypePolicy } from '../contract.ts';
 import { type CompiledRule, compileRule } from './condition.ts';
 import {
+  ofTenant,
   type ReadAccess,
   readAccessOrNull,
   readSettings,
@@ -131,6 +132,7 @@ export async function allows(
       'r.type_id = $1::uuid',
       'r.id = $2::uuid',
       'r.deleted_at is null',
+      ofTenant(tx, params),
       ...read.conditions(params),
       ...(own ? [own(params)] : []),
     ];

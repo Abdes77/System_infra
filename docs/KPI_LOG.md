@@ -4055,3 +4055,4 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | TUI02S13d | KU2e | 0 serious or critical findings | target met; `test:a11y` passed on the build machine |
 | 2027-01-01 | TUI02S13d | KU2f | 1 act | target met; at most 3; asserted by `e2e/access-scopes.spec.ts` (green, same run), counted in TUI02S09 |
 | 2027-01-01 | TUI02S13d | KU2g | p95 577.8 ms | target met; at most 2000 ms; p50 519 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2027-01-01 | chain F keeper 47 | KINB1 | 600 messages (1000 posts) over 3 tenants, one run before and two after, on one quiet machine: lost 0, duplicates 0, wrong tenant 0 each time; to stored record p95 before 3034 ms, after 2111, 2244 ms; inbox.ingest run p50 before 59, after 40, 41 ms; webhook answer p95 before 12.0, after 11.4, 11.9 ms | target met (5,000 ms; 150 ms); INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts |

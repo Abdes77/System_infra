@@ -31,6 +31,7 @@ import type { Json, JsonObject } from '@erp/db';
 import type { RecordStoreDeps, RecordTypeDef, SchemaView, Values } from '../contract.ts';
 import { effectivePolicy } from '../formula/classify.ts';
 import {
+  ofTenant,
   type ReadAccess,
   readAccessOrNull,
   readSettings,
@@ -234,6 +235,7 @@ export async function auditDetailsFor(
         'r.type_id = $1::uuid',
         'r.id = any($2::uuid[])',
         'r.deleted_at is null',
+        ofTenant(tx, params),
         ...read.conditions(params),
       ];
       const rows = await tx.query<{ id: string }>(
