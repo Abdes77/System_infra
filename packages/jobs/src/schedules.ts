@@ -39,6 +39,8 @@ export interface ScheduleOptions {
    * Called once more for the schedules with `among`, which are claimed after the others.
    */
   onClaimed?: (names: readonly string[]) => void;
+  /** `runSchedules`: the milliseconds all questions of `among` may take together; absent: their own. */
+  askMs?: number;
 }
 
 /** What one `runSchedules` call did. */
@@ -299,12 +301,22 @@ export async function runSchedules(
   const asks = (name: string) => byName.get(name)?.among !== undefined;
   await claim(due.filter((name) => !asks(name)));
   const named = new Map<string, ReadonlySet<string>>();
-  for (const name of due.filter(asks)) {
+  const asking = due.filter(asks);
+  const askUntil = performance.now() + (options.askMs ?? 0);
+  for (const [i, name] of asking.entries()) {
+    // Each has its share of what is left, so that a slow one leaves time for those behind it.
+    const withinMs =
+      options.askMs === undefined
+        ? undefined
+        : Math.max(0, askUntil - performance.now()) / (asking.length - i);
     const { job, among } = byName.get(name) as ScheduleDef;
     const ids = tenants.filter((tenant) => wouldRun(job, tenant)).map((tenant) => tenant.id);
     try {
       // Nobody to ask about: it is claimed all the same, as a schedule without tenants is.
-      named.set(name, new Set(ids.length > 0 ? await among?.(queue.databaseId, ids) : []));
+      named.set(
+        name,
+        new Set(ids.length > 0 ? await among?.(queue.databaseId, ids, withinMs) : []),
+      );
     } catch (error) {
       // Not claimed, so still due: the next pass asks again.
       logError({ schedule: name, tenantId: null, databaseId: queue.databaseId }, error);

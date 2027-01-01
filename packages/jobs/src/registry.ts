@@ -94,10 +94,12 @@ export interface ScheduleDef {
 /**
  * Of `tenantIds`, tenants of `databaseId` for which the job would run, those that have work now.
  * It names a tenant it is not sure about: that job finds out. An id it was not asked for is ignored.
+ * `withinMs`: the pass has no more time than this; whoever is not known by then is named.
  */
 export type ScheduleAmong = (
   databaseId: string,
   tenantIds: readonly string[],
+  withinMs?: number,
 ) => Promise<readonly string[]>;
 
 /** The queues a job may name, in the order of `WORK_QUEUES` of `@erp/db/queue`. */

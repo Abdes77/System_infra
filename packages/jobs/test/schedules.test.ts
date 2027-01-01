@@ -561,9 +561,9 @@ describe('schedules', () => {
         name,
         job,
         everySeconds: 60,
-        among: async (databaseId, ids) => {
+        among: async (databaseId, ids, withinMs) => {
           asked.push({ databaseId, ids: [...ids].sort() });
-          return among(databaseId, ids);
+          return among(databaseId, ids, withinMs);
         },
       });
       return { name, job, asked };
@@ -678,6 +678,33 @@ describe('schedules', () => {
       expect(await isDue(s.name)).toBe(true);
       answer([a.tenantId]);
       expect(await pass).toEqual({ claimed: 2, sent: 3, waiting: 0 });
+    });
+
+    it('is told how long it may take: `askMs` is shared by all that ask, and without it there is none', async () => {
+      const given: (number | undefined)[] = [];
+      const asks = () =>
+        choosing(async (_id, _ids, withinMs) => {
+          given.push(withinMs);
+          return [];
+        });
+      const names = [asks().name, asks().name];
+      const options = { tenantIds, scheduleNames: names };
+      await syncSchedules(queue, options);
+      expect(await runSchedules(queue, { ...options, askMs: 10_000 })).toMatchObject({
+        claimed: 2,
+      });
+      const [first = 0, second = 0] = given;
+      expect(first).toBeGreaterThan(4_000);
+      expect(first).toBeLessThanOrEqual(5_000);
+      // The first was quick: what it left is the second's.
+      expect(second).toBeGreaterThan(5_000);
+      expect(second).toBeLessThanOrEqual(10_000);
+
+      const free = asks();
+      given.length = 0;
+      await syncSchedules(queue, { tenantIds, scheduleNames: [free.name] });
+      await runSchedules(queue, { tenantIds, scheduleNames: [free.name] });
+      expect(given).toEqual([undefined]);
     });
 
     it('of two passes at once one claims, and one job a tenant is queued', async () => {

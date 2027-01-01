@@ -54,8 +54,10 @@ const SEARCH: readonly string[] = [
 const ANY_COUNTRY = /\.(?:com|[a-z]{2}|(?:com|co)\.[a-z]{2})$/;
 
 function isSearch(host: string): boolean {
-  const name = host.replace(/^(?:www|m|[a-z]{2})\./, '');
-  return SEARCH.includes(name) || SEARCH.includes(name.replace(ANY_COUNTRY, '.*'));
+  // As it is too: the `ya` of `ya.ru` is a name and no country.
+  return [host, host.replace(/^(?:www|m|[a-z]{2})\./, '')].some(
+    (name) => SEARCH.includes(name) || SEARCH.includes(name.replace(ANY_COUNTRY, '.*')),
+  );
 }
 
 /** A short mark that tells two values apart and cannot be read back. */

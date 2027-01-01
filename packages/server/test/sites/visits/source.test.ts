@@ -19,6 +19,8 @@ describe('the channel', () => {
     ['/', 'cn.bing.com', 'search', null],
     ['/', 'se.search.yahoo.com', 'search', null],
     ['/', 'duckduckgo.com', 'search', null],
+    ['/', 'ya.ru', 'search', null],
+    ['/', 'www.ya.ru', 'search', null],
     ['/', 'mail.google.com', 'link', null],
     ['/', 'google.com.example.test', 'link', null],
     ['/', 'notgoogle.com', 'link', null],

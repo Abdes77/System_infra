@@ -2,6 +2,7 @@
 // `among` of a schedule. Each company is asked by itself, in its own context, one small read by the
 // primary key; no function of the database sees two.
 import { getTenantDb } from '@erp/db';
+import type { ScheduleAmong } from '@erp/jobs';
 
 /** How many companies are asked at once. */
 const AT_ONCE = 4;
@@ -27,13 +28,13 @@ async function hasRows(tenantId: string, tables: readonly string[]): Promise<boo
 /**
  * Of the companies asked about, those with a page view (`beacons`), or with anything of visitors at
  * all (`any`), and those nobody knows of, because the question failed, the company was busy or the
- * time was over: their job finds out.
+ * time was over (the caller's, when that is shorter): their job finds out.
  */
 export function tenantsWithRows(
   what: keyof typeof TABLES,
   { ask = hasRows, askingMs = ASKING_MS }: { ask?: typeof hasRows; askingMs?: number } = {},
-): (databaseId: string, tenantIds: readonly string[]) => Promise<readonly string[]> {
-  return async (_databaseId, tenantIds) => {
+): ScheduleAmong {
+  return async (_databaseId, tenantIds, withinMs = askingMs) => {
     const named = new Set(tenantIds);
     const waiting = tenantIds.values();
     let over = false;
@@ -48,7 +49,7 @@ export function tenantsWithRows(
     await Promise.race([
       Promise.all(Array.from({ length: AT_ONCE }, lane)),
       new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, askingMs);
+        timer = setTimeout(resolve, Math.min(askingMs, withinMs));
       }),
     ]);
     over = true;

@@ -143,6 +143,12 @@ describe('a question', () => {
     expect(await stuck('main', ids)).toEqual([ids[0]]);
     expect(asked).toHaveLength(ids.length);
 
+    // A pass with less time than that: its own 20 s would outlast this case.
+    const hangs = tenantsWithRows('beacons', {
+      ask: (id) => (id === ids[0] ? new Promise(() => {}) : Promise.resolve(false)),
+    });
+    expect(await hangs('main', ids, 50)).toEqual([ids[0]]);
+
     asked.length = 0;
     const late: (() => void)[] = [];
     const away = tenantsWithRows('beacons', {
