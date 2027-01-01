@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:06:35Z",
   "runner": "016RdqYmGiSjSknDHa4QihG6",
   "lean": true,
-  "current": {
-    "id": "TOF2S03b",
-    "phase": "review",
-    "attempt": 3,
-    "base": "43480d9759b2400a93f838d76683b62a042e7a18",
-    "issued": false,
-    "issued_at": "2027-01-01T06:15:05Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF2S02": {
       "status": "todo",
@@ -29,11 +20,15 @@
       "review": "applied"
     },
     "TOF2S03b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 3,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/billing/"
-      ]
+      ],
+      "done_at": "2027-01-01T07:53:50Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF2S04": {
       "status": "todo",
@@ -61,13 +56,5 @@
     "TOF2S05"
   ],
   "watchdog": "trig_01B1qzHvXT9UgSbpxSgrf8Yb",
-  "runner_started_at": "2026-12-31T21:06:39Z",
-  "last_failure": {
-    "id": "TOF2S03b",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TUI09S01.md; autobuild/steps/TUI09S02.md; autobuild/steps/TUI09S03.md; autobuild/steps/TUI09S04.md; autobuild/steps/TUI09S05.md; autobuild/steps/TUI09S05a.md; autobuild/steps/TUI09S05b.md; autobuild/steps/TUI09S06a.md; autobuild/steps/TUI09S07.md; autobuild/steps/TUI09S08.md; autobuild/steps/TUI09S09.md; autobuild/steps/TUI09S10.md; autobuild/steps/TUI09S11.md; autobuild/steps/TUI09S12.md; autobuild/steps/TUI09S13.md; autobuild/steps/TUI09S14.md; autobuild/steps/TUI09S15.md; autobuild/steps/TUI09S16.md; autobuild/steps/TUI09S17.md; autobuild/steps/TUI09S18.md; autobuild/steps/TUI09S19.md; apps/admin/src/routes/templates/detail.tsx, apps/admin/src/views/tenants/overview.tsx, apps/admin/src/views/tenants/reopen.tsx, apps/admin/test/tenant-reopen.test.tsx, apps/client/server/index.ts, apps/client/src/app.tsx, apps/client/src/device.ts, apps/client/src/page-data.ts, apps/client/src/pwa/chunk-errors.ts, apps/client/src/router.tsx, apps/client/src/views/billing/billing-page.tsx, apps/client/src/views/billing/end-call.tsx, apps/client/src/views/billing/end-dialog.tsx, apps/client/src/views/billing/end-state.ts, apps/client/src/views/billing/ending-banner.tsx, apps/client/src/views/billing/ending-reminder.tsx, apps/client/src/views/billing/problems.ts, apps/client/src/views/billing/subscription.tsx, apps/client/src/views/builder-access.ts, apps/client/src/views/builder.tsx and 726 more (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit bb7ccd44449b91a315cf59702e34f1f9f5a60a4a (git show bb7ccd44449b91a315cf59702e34f1f9f5a60a4a:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2027-01-01T06:14:23Z"
-  }
+  "runner_started_at": "2026-12-31T21:06:39Z"
 }

@@ -65,17 +65,27 @@ async function soldNow(stripe: StripeClient, planKey: string, seen: SeenPrice) {
 }
 
 const HOLD_STARTED = 'select platform_api.plan_price_hold_started($1::uuid)';
+/** Another line of the plan that was ever in use in this mode. */
+const OTHER_USED = `select 1 from platform.plan_prices
+  where plan_key = $1::text and livemode = $2::bool and id <> $3::uuid and used_from is not null
+  limit 1`;
 
 /**
  * Gives the line once more to the signups that began at its price, now that the takeover is there. A
  * signup written in a transaction that was still open while the takeover's ran was not seen by it, and
  * committed without a line; the function takes only signups that have none. The takeover has happened:
- * nothing here is thrown. A line taken out of use since then gives nothing; any other failure is logged
- * and reported, by the plan's key and the line's id only.
+ * nothing here is thrown. A line taken out of use since then gives nothing. Nor is anything given once
+ * another line of the plan was put in use: a signup without a line may have been shown that one, and it
+ * asks for its price itself. The plan's row is locked as in the takeover, so that no line is put in use
+ * while this looks. Any other failure is logged and reported, by the plan's key and the line's id only.
  */
 async function holdStartedSince(db: AuthDb, line: PlanPrice): Promise<void> {
   try {
-    await db.query(HOLD_STARTED, [line.id]);
+    await db.transaction(async (tx) => {
+      await planNamed(tx, line.planKey, true);
+      const other = await tx.query(OTHER_USED, [line.planKey, line.livemode, line.id]);
+      if (other.length === 0) await tx.query(HOLD_STARTED, [line.id]);
+    });
   } catch (error) {
     if (error instanceof Error && error.message === 'PRICE_NOT_IN_USE') return;
     const message = `prices: the plan ${line.planKey} was taken over, and the signups written meanwhile were not given its line ${line.id}`;
@@ -93,6 +103,11 @@ async function holdStartedSince(db: AuthDb, line: PlanPrice): Promise<void> {
  * second currency, with a part of our smallest unit) is `price_differs`. After that transaction the
  * signups are looked through a second time (`holdStartedSince`); one that commits later still is
  * without a line, and whoever wrote it asks for the price again.
+ *
+ * The plan's row is locked `for no key update`, never `for update`: the foreign key of a signup or a
+ * company takes `for key share` on it and must pass. `provision_tenant` locks the signup's row and
+ * then writes the company; the takeover holds the plan and then waits for that signup's row
+ * (`plan_price_hold_started`). With `for update` each would wait for the other.
  */
 export async function adoptPrice(
   db: AuthDb,

@@ -2,7 +2,7 @@
 // functions of migration 4220 and the stand-in of tools/stripe-mock.
 import { type AuthDb, type PlanPrice, platformApi, platformApiIn } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { newTenantId, withConn } from '@erp/db/testing';
 import { settleReports } from '@erp/jobs';
 import { chargedPrice, priceObjectOf, salePrice } from '@erp/server';
 import { findOrCreateUser } from '@erp/server/auth';
@@ -100,14 +100,97 @@ async function openSignup(planKey: string): Promise<{ id: string; commit(): Prom
   };
 }
 
-/** The staff's database, with something else in the place of the look for signups after a takeover. */
-const secondLook = (instead: (id: string) => Promise<unknown>): AuthDb => ({
-  transaction: (fn) => at.db.transaction(fn),
-  query: async (text, params) => {
-    if (text.includes('plan_price_hold_started')) await instead(String(params?.[0]));
-    return at.db.query(text, params);
-  },
-});
+/**
+ * The staff's database, with something that happens after the takeover's transaction and before the
+ * look for signups that follows it, which is the second transaction of a takeover.
+ */
+function secondLook(before: () => Promise<unknown>): AuthDb {
+  let count = 0;
+  return {
+    query: (text, params) => at.db.query(text, params),
+    transaction: async (fn) => {
+      count += 1;
+      if (count === 2) await before();
+      return at.db.transaction(fn);
+    },
+  };
+}
+
+/** The lock `provision_tenant` takes between the signup's row and the company's (migration 3111). */
+const HOSTNAME_LOCK = "pg_catalog.hashtextextended('platform.hostname:' || $1::text, 0)";
+
+/**
+ * A paid signup of the plan whose `provision_tenant` has locked the signup's row and not yet written
+ * the company: it stands at the lock on its hostname until `end` is called.
+ */
+async function provisioning(planKey: string) {
+  const api = platformApi();
+  const email = `${unique('owner')}@example.test`;
+  const userId = await findOrCreateUser(email);
+  const subdomain = unique('s');
+  const signup = await api.signup_create({
+    id: newId(),
+    email,
+    userId,
+    companyName: `Company ${unique('c')}`,
+    subdomain,
+    planKey,
+    seats: 1,
+  });
+  await api.signup_mark_paid(signup.id);
+  const host = `${subdomain}.example.test`;
+  let go!: () => void;
+  const told = new Promise<void>((resolve) => {
+    go = resolve;
+  });
+  let isHeld!: () => void;
+  const heldNow = new Promise<void>((resolve) => {
+    isHeld = resolve;
+  });
+  const holder = withConn('migrator', 'platform', async (c) => {
+    await c.query(`select pg_catalog.pg_advisory_lock(${HOSTNAME_LOCK})`, [host]);
+    isHeld();
+    await told;
+    await c.query(`select pg_catalog.pg_advisory_unlock(${HOSTNAME_LOCK})`, [host]);
+  });
+  await Promise.race([heldNow, holder]);
+  let pid = 0;
+  const done = withConn('client', 'platform', async (c) => {
+    const [me] = await c.query<{ pid: number }>('select pg_catalog.pg_backend_pid() as pid');
+    pid = me?.pid ?? 0;
+    return platformApiIn(c).provision_tenant(signup.id, newTenantId(), userId, host);
+  }).then(
+    (tenantId) => ({ tenantId, error: null }),
+    (error: unknown) => ({ tenantId: null, error }),
+  );
+  const count = async (text: string) => Number((await sql<{ n: string }>(text, [pid]))[0]?.n);
+  await vi.waitFor(
+    async () =>
+      expect(
+        await count(
+          `select count(*) as n from pg_catalog.pg_locks
+            where pid = $1::int4 and locktype = 'advisory' and not granted`,
+        ),
+        'the signup is at the lock on its hostname',
+      ).toBe(1),
+    { timeout: 20_000 },
+  );
+  return {
+    signupId: signup.id,
+    /** How many sessions wait for something this one holds. */
+    waiting: () =>
+      count(
+        `select count(distinct l.pid) as n from pg_catalog.pg_locks l
+          where not l.granted and $1::int4 = any (pg_catalog.pg_blocking_pids(l.pid))`,
+      ),
+    /** Lets it go on, and answers how it ended. */
+    async end() {
+      go();
+      await holder;
+      return done;
+    },
+  };
+}
 
 describe('taken over', () => {
   it('with the amount seen: the first line, in use, without a creator; nothing is written at Stripe', async () => {
@@ -313,13 +396,82 @@ describe('signups written while the plan is taken over', () => {
   it('a line taken out of use before the second look: nothing to do, and nothing to report', async () => {
     const key = await at.plan({});
     const logged = vi.spyOn(console, 'error');
-    const stopping = secondLook((id) =>
-      at.db.query('select platform_api.plan_price_stop($1::uuid)', [id]),
-    );
+    const stopping = secondLook(async () => {
+      const [taken] = await linesOf(key);
+      await at.db.query('select platform_api.plan_price_stop($1::uuid)', [taken?.id]);
+    });
     const line = await adoptPrice(stopping, at.stripe, key, SEEN, writer().by);
     expect(line).toMatchObject({ planKey: key, inUse: true });
     expect(await linesOf(key)).toMatchObject([{ id: line.id, in_use: false }]);
     expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('another line put in use before the second look: the signup may have been shown that one, and is given none', async () => {
+    const key = await at.plan({});
+    const yearly = await makePrice(
+      at.db,
+      at.stripe,
+      toMake(key, { interval: 'year', amountMinor: 9000 }),
+      { staffId: STAFF },
+    );
+    const signup = await openSignup(key);
+    const logged = vi.spyOn(console, 'error');
+    const since = secondLook(async () => {
+      await use(yearly.id);
+      await signup.commit();
+    });
+    const line = await adoptPrice(since, at.stripe, key, SEEN, writer().by);
+    // Both are in use, each for its interval: the line taken over did not go out of use.
+    expect(await linesOf(key)).toMatchObject([
+      { id: yearly.id, in_use: true },
+      { id: line.id, in_use: true },
+    ]);
+    expect(await lineOfSignup(signup.id)).toBeNull();
+    expect(logged).not.toHaveBeenCalled();
+  });
+});
+
+describe('the order of locks', () => {
+  // The plan's row is held `for no key update`. With `for update` the two below would wait for each
+  // other: the signup's row is locked before the company is written, whose foreign key wants the plan.
+  it('a signup that is made a company while the plan is taken over: both end, and the company holds the line', async () => {
+    const key = await at.plan({});
+    const company = await provisioning(key);
+    const taken = adopt(key).then(
+      (line) => ({ line, error: null }),
+      (error: unknown) => ({ line: null, error }),
+    );
+    // The takeover holds the plan and waits for the signup's row.
+    await vi.waitFor(async () => expect(await company.waiting()).toBe(1), { timeout: 20_000 });
+    const { tenantId, error } = await company.end();
+    expect(error).toBeNull();
+    const { line, error: refusedWith } = await taken;
+    expect(refusedWith).toBeNull();
+    expect(line).toMatchObject({ planKey: key, inUse: true });
+    expect(await lineOfSignup(company.signupId)).toBe(line?.id);
+    expect(await held(tenantId as string)).toEqual(line);
+  }, 30_000);
+
+  it('a signup that is written while the takeover holds the plan does not wait for it, and gets the line', async () => {
+    const key = await at.plan({});
+    let signupId = '';
+    const line = await adopt(key, SEEN, {
+      staffId: STAFF,
+      // The takeover holds the plan's row here: the signup's foreign key passes it.
+      written: async () => {
+        const pending = openSignup(key);
+        const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000));
+        const signup = await Promise.race([pending, late]);
+        if (!signup) {
+          // It ends once this takeover is undone.
+          void pending.then((s) => s.commit());
+          throw new Error('the signup waited for the takeover');
+        }
+        await signup.commit();
+        signupId = signup.id;
+      },
+    });
+    expect(await lineOfSignup(signupId)).toBe(line.id);
   });
 });
 
