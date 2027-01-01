@@ -11,6 +11,7 @@ import { WORDING } from '@erp/site';
 import { keyedList } from '../keyed.ts';
 import { outcomeLeadsOf } from '../outcomes.ts';
 import { consentTakenBack, cutLanding } from '../visitor.ts';
+import { withoutClicks } from '../visits/days.ts';
 import { type Basis, forgetVisitor } from './visitors.ts';
 
 /** What runs with the leads of a visitor who took something back, whether all or advertising. */
@@ -62,9 +63,37 @@ async function cutBeacons(tx: TenantWriteTx, of: readonly string[]): Promise<voi
 }
 
 /**
+ * Takes the whole address from the visits, and from what they remember the marks of click ids. A visit
+ * keeps its path and its campaign in columns of their own.
+ */
+async function cutVisits(tx: TenantWriteTx, of: readonly string[]): Promise<void> {
+  await tx.query(
+    `update tenant.site_visits set landing = null where ${OF_VISITOR} and landing is not null`,
+    [...of],
+  );
+  const rows = await tx.query<{ id: string; once: string[] }>(
+    `select id::text as id, counted -> 'once' as once from tenant.site_visits
+      where ${OF_VISITOR} and jsonb_typeof(counted -> 'once') = 'array'`,
+    [...of],
+  );
+  const cut = rows.flatMap(({ id, once }) => {
+    const kept = withoutClicks(once);
+    return kept.some((entry, i) => entry !== once[i]) ? [{ id, once: kept }] : [];
+  });
+  if (cut.length === 0) return;
+  await tx.query(
+    `update tenant.site_visits v set counted = jsonb_set(v.counted, '{once}', c.once)
+       from jsonb_to_recordset($4::jsonb) as c(id uuid, once jsonb)
+      where ${OF_VISITOR} and v.id = c.id`,
+    [...of, JSON.stringify(cut)],
+  );
+}
+
+/**
  * Takes back what a visitor of a site had allowed, in the caller's change. `all`: afterwards there is
  * no visitor, no visit and no page view; otherwise advertising alone ends, and with it every whole
- * address. False when the visitor is gone already, which is no error: nothing is changed then.
+ * address and every mark of a click id. False when the visitor is gone already, which is no error:
+ * nothing is changed then.
  */
 export async function takeBack(
   tx: TenantWriteTx,
@@ -88,11 +117,7 @@ export async function takeBack(
     await tx.query(`delete from tenant.site_visitors where ${THE_VISITOR}`, of);
   } else {
     await cutBeacons(tx, of);
-    // A visit keeps its path and its campaign in columns of their own.
-    await tx.query(
-      `update tenant.site_visits set landing = null where ${OF_VISITOR} and landing is not null`,
-      of,
-    );
+    await cutVisits(tx, of);
     await tx.query(
       `update tenant.site_visitors set marketing = false, landing = $4 where ${THE_VISITOR}`,
       [...of, cutLanding(visitor.landing)],

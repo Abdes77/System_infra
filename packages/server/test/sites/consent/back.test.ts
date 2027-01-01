@@ -12,6 +12,7 @@ import { onTakenBack, takeBack, withTries } from '../../../src/sites/consent/bac
 import { readVisitor } from '../../../src/sites/consent/visitors.ts';
 import { DoorUnavailable } from '../../../src/sites/door/index.ts';
 import { onConsentBack, registerSites, visitorNow } from '../../../src/sites/index.ts';
+import { sourceOf } from '../../../src/sites/visits/source.ts';
 import { inChange, outcomeById, outcomesOf } from '../seams-support.ts';
 import { type Online, SITES } from '../serve-support.ts';
 import { rowsOf } from '../store-support.ts';
@@ -23,6 +24,7 @@ import {
   setOverdue,
   setStatus,
 } from '../support.ts';
+import { foldAll, sumsIn, visitsIn } from '../visits/fold-support.ts';
 import {
   anyAddress,
   Browser,
@@ -290,6 +292,36 @@ describe('advertising alone', () => {
     // And then the rest.
     await browser.send(NO);
     expect(await leftOf(at, id)).toEqual(NOTHING);
+  });
+
+  it('takes the mark of a click id from what a visit remembers, and no page view brings it back', async () => {
+    const at = await newSite();
+    const { id } = await addVisitor(at.t, at.siteId, { landing: LANDING });
+    const other = await addVisitor(at.t, at.siteId, { landing: LANDING });
+    const { click, campaign } = sourceOf(LANDING, null);
+    const visit = async (of = id) => (await visitsIn(at)).filter((row) => row.visitor_id === of);
+    for (const one of [id, other.id]) await sendBeacon(at, one);
+    await foldAll(at.t);
+    const [before] = await visit();
+    const theirs = await visit(other.id);
+    expect(before?.counted.once).toEqual([`arrival ${click} ${campaign}`]);
+    expect(await placesOf(at, click)).toEqual(['site_visits.counted']);
+    const sums = await sumsIn(at);
+
+    // One page view waits when the consent ends, and one comes after it.
+    await sendBeacon(at, id);
+    await give(at, { visitor: { id }, what: 'stats', basis: 'yes' });
+    const cut = { ...before?.counted, once: [`arrival  ${campaign}`] };
+    expect(await visit()).toEqual([{ ...before, landing: null, counted: cut }]);
+    await sendBeacon(at, id);
+    await foldAll(at.t);
+    expect(await visit()).toMatchObject([
+      { landing: null, utm: { source: 'paper' }, counted: { once: cut.once, views: 3 } },
+    ]);
+    // The same arrival, cut, is no second one.
+    const day = Object.keys(sums).find((key) => key.endsWith(' view'));
+    expect(await sumsIn(at)).toEqual({ ...sums, [day ?? '']: 4 });
+    expect(await visit(other.id)).toEqual(theirs);
   });
 });
 

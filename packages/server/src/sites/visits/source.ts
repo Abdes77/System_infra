@@ -2,7 +2,7 @@
 // autobuild/SPEC.md Q45.306). Pure. `from` and `ref` were cut by the server as the visitor's consent
 // allows (message.ts, `insertBeacon`), and a stranger wrote both: reading never throws.
 import { createHash } from 'node:crypto';
-import { type AdsPlatform, parseLanding } from '@erp/ads';
+import { type AdsPlatform, type Landing, parseLanding } from '@erp/ads';
 import type { Channel } from '@erp/site';
 import { cutLanding } from '../visitor.ts';
 
@@ -17,7 +17,7 @@ export interface VisitSource {
   path: string | null;
   /** The host the visitor came from. */
   host: string | null;
-  /** The same for the same click ids, and for the same campaign values; '' for none. */
+  /** The same for the same click ids of an advertisement, and for the same campaign; '' for none. */
   click: string;
   campaign: string;
 }
@@ -60,6 +60,19 @@ function isSearch(host: string): boolean {
   );
 }
 
+/** The values of `utm_medium` that say a click was paid for. */
+const PAID = /^(?:paid.*|cp[acmv]|ppc|retargeting)$/i;
+
+/**
+ * Whether what `parseLanding` read is an advertisement. Facebook adds `fbclid` to unpaid links too:
+ * by itself it says only where the visitor came from.
+ */
+const isAd = ({ clickIds, utm, platform }: Landing): boolean =>
+  platform !== null &&
+  (clickIds.fbclid === undefined ||
+    Object.keys(clickIds).length > 1 ||
+    PAID.test(utm.medium ?? ''));
+
 /** A short mark that tells two values apart and cannot be read back. */
 const markOf = (values: object): string =>
   Object.keys(values).length === 0
@@ -73,16 +86,20 @@ const markOf = (values: object): string =>
 export function sourceOf(from: string | null, ref: string | null): VisitSource {
   // Put together as text: as a relative address `//name/…` would be another host.
   const address = from === null ? ORIGIN : `${ORIGIN}${from.startsWith('/') ? '' : '/'}${from}`;
-  const { clickIds, utm: read, platform } = parseLanding(address);
+  const landing = parseLanding(address);
+  const { clickIds, utm: read, platform } = landing;
   const utm: Utm = {};
   for (const [name, value] of Object.entries(read) as [keyof Utm, string][]) {
     utm[name] = [...value].slice(0, UTM_MAX).join('');
   }
-  const click = markOf(clickIds);
+  const ad = isAd(landing);
+  // An unpaid link is no second arrival of a visit, whatever Facebook added to it.
+  const click = ad ? markOf(clickIds) : '';
   const campaign = markOf(utm);
   let channel: Channel = 'direct';
-  if (platform !== null) channel = 'ads';
+  if (ad) channel = 'ads';
   else if (campaign !== '') channel = 'campaign';
+  else if (platform !== null) channel = 'link';
   else if (ref !== null) channel = isSearch(ref) ? 'search' : 'link';
   const path = from === null ? null : (cutLanding(address)?.split('?')[0] ?? null);
   return { utm, platform, channel, path, host: ref, click, campaign };

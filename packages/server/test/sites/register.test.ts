@@ -115,7 +115,12 @@ describe('the seams of the websites in every process', () => {
       expect(differences(keys)).toEqual([]);
       for (const process of PROCESSES) {
         expect(keys[process.name], process.name).toEqual(
-          expect.arrayContaining(['consent:outcomes', 'erase:outcomes', 'visitor']),
+          expect.arrayContaining([
+            'consent:outcomes',
+            'consent:steps',
+            'erase:outcomes',
+            'visitor',
+          ]),
         );
         // The lists `onConsent`, `onTakenBack` and `onVisitsFolded` may be empty, and still are
         // (TWS3S04, TWS3S06).
@@ -133,6 +138,7 @@ describe('the seams of the websites in every process', () => {
       });
       expect(differences({ ...keys, 'made up': third })).toEqual([
         'made up lacks consent:outcomes',
+        'made up lacks consent:steps',
         'made up lacks visitor',
       ]);
       expect(differences({ ...keys, 'made up': [] })).toEqual(['made up has no key']);
@@ -157,11 +163,16 @@ describe('the seams of the websites in every process', () => {
       };
       for (const env of [{ APP_ENV: 'production' }, { APP_ENV: '', VERCEL_ENV: 'production' }]) {
         const { keys, log } = runOf(registers, { ...env, SITES_RISK_CHECK: 'stand-in' });
-        expect(keys).toEqual(['consent:outcomes', 'erase:outcomes', 'visitor']);
+        expect(keys).toEqual(['consent:outcomes', 'consent:steps', 'erase:outcomes', 'visitor']);
         expect(log.match(/SITES_RISK_CHECK/g)).toHaveLength(1);
       }
       const other = runOf(registers, { SITES_RISK_CHECK: 'yes' });
-      expect(other.keys).toEqual(['consent:outcomes', 'erase:outcomes', 'visitor']);
+      expect(other.keys).toEqual([
+        'consent:outcomes',
+        'consent:steps',
+        'erase:outcomes',
+        'visitor',
+      ]);
     },
     8 * SPAWN_TIMEOUT,
   );

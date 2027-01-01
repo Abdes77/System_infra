@@ -160,8 +160,8 @@ it('fifty who invent parts, links and versions fill no more than the ceiling, an
   expect([sums[`${day} arrival direct`], sums[`${day} arrival ads`]]).toEqual([1, 1]);
   const clicks = Object.entries(sums).filter(([key]) => key.startsWith(`${day} click `));
   expect(clicks.reduce((n, [, more]) => n + more, 0)).toBe(50 * 80);
-  // Of 800 links that could be: room is kept for the 18 other refs this page can have.
-  expect(clicks).toHaveLength(BEACON.refsPerPageDay - 18 + 1);
+  // Of 800 links that could be: room is kept for the 22 other refs this page can have.
+  expect(clicks).toHaveLength(BEACON.refsPerPageDay - 22 + 1);
   expect(sums[`${day} click other`]).toBeGreaterThan(1_000);
   expect(await mostRows(site)).toBeLessThanOrEqual(CEILING);
   expect(Object.keys(sums).filter((key) => key.includes('made'))).toEqual([]);

@@ -21,6 +21,7 @@ import {
   visitorSeams,
 } from './visitor.ts';
 import { foldedKeys } from './visits/folded.ts';
+import { clearStepVisitor } from './visits/steps.ts';
 
 let registered = false;
 
@@ -29,6 +30,7 @@ export function registerSites(): void {
   if (registered) return;
   // In the order of the keys.
   onConsentBack('outcomes', clearOutcomeVisitor);
+  onConsentBack('steps', clearStepVisitor);
   onSitePersonErased('outcomes', eraseOutcomePerson);
   setVisitorReader(readVisitor);
   setVisitorNow(visitorUnderLock);

@@ -4,8 +4,9 @@
 //
 // Its order is that of every writer: the visitors, their page views, the visits, the sums. The
 // visitors are held with others (`for share`) and never changed, so a fold waits only for somebody
-// who takes something back or answers anew, never for one it blocks. Who is gone by then is counted
-// nowhere. One fold runs in a company at a time: two would open two visits for one visitor.
+// who takes something back, answers anew or counts an outcome (outcome.ts), never for one it blocks.
+// Who is gone by then is counted nowhere. One fold runs in a company at a time: two would open two
+// visits for one visitor.
 import type { BeaconSource, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -13,6 +14,7 @@ import { eventOf, type SiteEvent } from '@erp/site';
 import { BULK_BATCH_ROWS, SLICE_MS } from '../../limits/bulk.ts';
 import { type Counted, countedOf, DaySums, takeMessage, VISIT_GAP_MS, type Visit } from './days.ts';
 import { type FoldedView, visitsFolded } from './folded.ts';
+import { markFirstOutcomes } from './outcome.ts';
 import { sourceOf } from './source.ts';
 
 /** A page view is not read any more, and deleted, when it is this old. */
@@ -210,8 +212,11 @@ const saveVisits = (tx: TenantWriteTx, visits: readonly Visit[]): Promise<unknow
     ),
   ]);
 
-/** The most refs beside its links a page can have: each part seen, begun and sent, 4 depths, 5 channels. */
-const othersOn = (sections: number): number => 3 * sections + 9;
+/**
+ * The most refs beside its links a page can have: each part seen, begun and sent, 4 depths, 5
+ * channels, 4 ways of an outcome.
+ */
+const othersOn = (sections: number): number => 3 * sections + 13;
 
 /** One change; what it did, and whether it found as many page views as it takes. */
 async function fold(
@@ -299,7 +304,19 @@ async function fold(
       });
     }
   }
-  if (changed.size > 0) await saveVisits(tx, [...changed]);
+  if (changed.size > 0) {
+    await saveVisits(tx, [...changed]);
+    // The outcomes whose job came before their visit was there. The job alone counts them.
+    await markFirstOutcomes(
+      tx,
+      [...changed].map(({ siteId, visitorId, startedAt, endedAt }) => ({
+        siteId,
+        visitorId,
+        from: startedAt,
+        to: endedAt,
+      })),
+    );
+  }
   await sums.write(tx, ({ site_id, version_id, page_key }) =>
     othersOn(outlines.get(versionKey(site_id, version_id))?.get(page_key)?.size ?? 0),
   );

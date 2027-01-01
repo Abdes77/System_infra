@@ -6,6 +6,17 @@ describe('the channel', () => {
   it.each([
     ['/offer?gclid=Click987', null, 'ads', 'google'],
     ['/offer?utm_source=meta&utm_medium=paid&utm_campaign=abcdefghijkl', null, 'ads', 'meta'],
+    // Facebook adds `fbclid` to unpaid links too: alone it says where somebody came from, and no more.
+    ['/offer?fbclid=Click987', null, 'link', 'meta'],
+    ['/offer?fbclid=Click987', 'l.facebook.com', 'link', 'meta'],
+    ['/?fbclid=1&utm_medium=social', null, 'campaign', 'meta'],
+    ['/?fbclid=1&utm_medium=unpaid', null, 'campaign', 'meta'],
+    ['/?fbclid=1&utm_medium=paid_social', null, 'ads', 'meta'],
+    ['/?fbclid=1&utm_medium=CPC', null, 'ads', 'meta'],
+    ['/?fbclid=1&utm_source=google&utm_medium=paid', null, 'ads', 'google'],
+    ['/?fbclid=1&gclid=2', null, 'ads', 'google'],
+    // Without a click id nobody knows which platform was paid.
+    ['/?utm_medium=paid_social', null, 'campaign', null],
     // A click id says more than the search it was clicked in.
     ['/?msclkid=1', 'www.bing.com', 'ads', 'microsoft'],
     ['/?utm_source=paper', 'www.google.se', 'campaign', null],
@@ -94,6 +105,9 @@ it('marks the same click and the same campaign, in any order, and tells others a
     campaign: one.campaign,
   });
   expect(sourceOf('/a?gclid=2', null).click).not.toBe(one.click);
+  // An unpaid link of Facebook is no advertisement, so its click is none that could come again.
+  expect(sourceOf('/a?fbclid=2', null).click).toBe('');
+  expect(sourceOf('/a?fbclid=2&utm_medium=paid', null).click).not.toBe('');
   expect(sourceOf('/a', 'example.test')).toMatchObject({ click: '', campaign: '' });
   expect(JSON.stringify([one.click, one.campaign])).toMatch(/^\["[0-9a-f]{12}","[0-9a-f]{12}"\]$/);
 });

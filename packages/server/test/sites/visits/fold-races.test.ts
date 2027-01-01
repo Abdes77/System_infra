@@ -9,10 +9,12 @@ import { giveAnswer } from '../../../src/sites/consent/answers.ts';
 import { onTakenBack } from '../../../src/sites/consent/back.ts';
 import { recordSiteOutcome, registerSites } from '../../../src/sites/index.ts';
 import { foldBeacons } from '../../../src/sites/visits/fold.ts';
+import { sourceOf } from '../../../src/sites/visits/source.ts';
 import { KEY, keepingSite } from '../consent/answers-support.ts';
 import {
   busyVisitor,
   gate,
+  LANDING,
   leftOf,
   NOTHING,
   newTicket,
@@ -72,7 +74,7 @@ const fold = () => foldBeacons(context(site.t));
 const foldStopped = (at: number, most?: number) =>
   foldWith((n) => (n === at ? stop.pass() : undefined), most);
 /** How many statements a run of these tests has. */
-const STATEMENTS = 9;
+const STATEMENTS = 10;
 
 /** Runs `second` while `first` is open; whether it was done before `first` was let go. */
 async function overlap(first: () => Promise<unknown>, second: () => Promise<unknown>) {
@@ -262,6 +264,7 @@ const OTHERS: readonly Other[] = [
         { landing: null, landing_page: '/offer', utm: { source: 'paper' } },
       ]);
       expect(await placesOf(site, 'Click987')).toEqual([]);
+      expect(await placesOf(site, sourceOf(LANDING, null).click)).toEqual([]);
       expect(await views()).toBe(1);
     },
   },

@@ -12,6 +12,8 @@
 // marked for A's own domains frees nobody at B's (track TWS3, step TWS3S04). An answer given at A's
 // website, its ticket, its cookie and its version count for nothing at B's (step TWS3S05).
 // What A's visitor takes back is taken from A's rows alone, also where B has the same ids (TWS3S06).
+// What becomes of somebody after A's website is written in A alone, whatever ids of B it names, and
+// an outcome of A marks A's visit and A's day only (TWS3S10).
 // Tenants of this file only.
 import { FEATURE_KEYS } from '@erp/config';
 import { getTenantDb, platformApi, writeEvent } from '@erp/db';
@@ -64,6 +66,7 @@ import {
   pauseSite,
   readSite,
   recordSiteOutcome,
+  recordSiteStep,
   registerSiteLoader,
   releaseSiteSubdomain,
   renameSite,
@@ -84,6 +87,7 @@ import {
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
+import { SITES_VISIT_OUTCOME_JOB } from '../../src/sites/visits/jobs.ts';
 import { visitRoutes } from '../../src/sites/visits/route.ts';
 import { isActiveSiteAddress } from '../../src/tenant-payments/seams.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
@@ -133,6 +137,8 @@ import {
   tenantSql,
   versionStatement,
 } from '../sites/support.ts';
+import { visitsIn } from '../sites/visits/fold-support.ts';
+import { paymentOf, record, stepOf, stepsIn } from '../sites/visits/steps-support.ts';
 
 const run = newId().replaceAll('-', '').slice(-10);
 const free = (label: string): string => `${label}.sites${run}.example.test`;
@@ -1254,5 +1260,97 @@ describe("K1: a page view is written at its own tenant's website only (TWS3S07)"
     await addVisitor(b.t, ids.siteId, { id: ids.visitorId, token });
     expect((await tell(theirs, token)).status).toBe(204);
     expect([await rows(mine), await rows(theirs)]).toEqual([[], [{ visitor_id: ids.visitorId }]]);
+  });
+});
+
+describe("K1: what becomes of somebody after the website is its own tenant's (TWS3S10)", () => {
+  /** Site, visitor, source and subject are the same in both. */
+  const ids = { siteId: newId(), visitorId: newId(), sourceId: newId(), subjectId: newId() };
+  const signup = stepOf({ ...ids });
+  const open = async (s: Side) => {
+    await setFeatures(s.t.tenantId, { core: true, 'sites.tracking': true });
+    const made = await makeSite(s.t, { siteId: ids.siteId });
+    const at = { t: s.t, ...made };
+    await busyVisitor(at, { id: ids.visitorId });
+    return at;
+  };
+  let mine: Awaited<ReturnType<typeof open>>;
+  let theirs: Awaited<ReturnType<typeof open>>;
+  beforeAll(async () => {
+    mine = await open(a);
+    theirs = await open(b);
+  });
+  afterAll(async () => {
+    resetJobs();
+    await closeJobsHarness();
+  });
+  const rows = async (at: typeof mine) => [await stepsIn(at.t), await visitsIn(at)];
+
+  it("A's signup and payment are A's, with the very same ids in B; and A has none of B's", async () => {
+    const before = await rows(theirs);
+    // B's signup is none in A: a payment there has nothing to stand on, and B's is no repeat of A's.
+    expect(await record(theirs.t, signup)).toMatchObject({ state: 'recorded' });
+    const payment = paymentOf(ids.subjectId);
+    expect(await record(mine.t, payment)).toEqual({ state: 'signup_missing', id: null });
+    expect(await stepsIn(mine.t)).toEqual([]);
+    const after = await rows(theirs);
+    expect(after).not.toEqual(before);
+
+    expect(await record(mine.t, signup)).toMatchObject({ state: 'recorded' });
+    expect(await record(mine.t, payment)).toMatchObject({ state: 'recorded' });
+    const visitIds = (await visitsIn(mine)).map(({ id }) => id);
+    for (const row of await stepsIn(mine.t)) {
+      expect(row.visitor_id).toBe(ids.visitorId);
+      expect(visitIds).toContain(row.visit_id);
+    }
+    expect(await rows(theirs)).toEqual(after);
+  });
+
+  it("A can name neither B's website nor B's visitor", async () => {
+    const only = await makeSite(b.t);
+    const stranger = await addVisitor(b.t, ids.siteId);
+    const before = [await rows(mine), await rows(theirs)];
+    const atTheirs = stepOf({ siteId: only.siteId, visitorId: stranger.id });
+    await expect(inChange(mine.t, (tx) => recordSiteStep(tx, atTheirs))).rejects.toThrow(
+      'siteId is no website of this tenant',
+    );
+    expect([await rows(mine), await rows(theirs)]).toEqual(before);
+    const withTheirs = stepOf({ siteId: ids.siteId, visitorId: stranger.id });
+    await record(mine.t, withTheirs);
+    expect(await stepsIn(mine.t, withTheirs.subjectId)).toMatchObject([
+      { site_id: ids.siteId, visitor_id: null, visit_id: null },
+    ]);
+    expect(await rows(theirs)).toEqual(before[1]);
+  });
+
+  it("A's outcome marks and counts in A, and A's withdrawal leaves B's steps", async () => {
+    const sums = (at: typeof mine) =>
+      rowsOf(
+        at.t,
+        `select day::text, n::int from tenant.site_days
+          where tenant_id = $1::uuid and site_id = $2::uuid and kind = 'outcome'`,
+        [at.t.tenantId, ids.siteId],
+      );
+    const before = await rows(theirs);
+    registerServerJobs();
+    const over = {
+      visitorId: ids.visitorId,
+      consent: 'granted',
+      at: '2026-12-30T10:10:00Z',
+    } as const;
+    await inChange(mine.t, (tx) => recordSiteOutcome(tx, outcome(mine, over)));
+    const ran = await runJobsUntilIdle({ tenantIds: [mine.t.tenantId] });
+    const mineRan = ran.filter((one) => one.job === SITES_VISIT_OUTCOME_JOB);
+    expect(mineRan.length).toBeGreaterThan(0);
+    expect(new Set(mineRan.map(({ tenantId }) => tenantId))).toEqual(new Set([mine.t.tenantId]));
+    expect((await visitsIn(mine)).map(({ outcome: kind }) => kind)).toContain('lead');
+    expect(await sums(mine)).toContainEqual({ day: '2026-12-30', n: 1 });
+    expect([await rows(theirs), await sums(theirs)]).toEqual([before, []]);
+
+    const who = { siteId: ids.siteId, visitorId: ids.visitorId, all: true };
+    expect(await inChange(mine.t, (tx) => takeBack(tx, who))).toBe(true);
+    for (const row of await stepsIn(mine.t)) expect(row.visitor_id).toBeNull();
+    expect(await rows(theirs)).toEqual(before);
+    expect((await stepsIn(theirs.t))[0]).toMatchObject({ visitor_id: ids.visitorId });
   });
 });

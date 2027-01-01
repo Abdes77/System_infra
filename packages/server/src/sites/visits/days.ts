@@ -72,7 +72,8 @@ export const countedOf = (stored: Partial<Counted>): Counted => ({
   ...stored,
 });
 
-const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
+/** The day (UTC) of a time. */
+export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);
 
 /** A page of a version of a site on a day. */
 export interface PageDay {
@@ -199,6 +200,14 @@ function firstTime(counted: Counted, entry: string): boolean {
   counted.once.push(entry);
   return true;
 }
+
+/**
+ * The list `counted.once` without the marks of click ids, as it must be when advertising is taken
+ * back: a mark is made from an identifier that rested on that consent. Campaigns stay, and so does
+ * the number of entries, so that a visit adds no more than before.
+ */
+export const withoutClicks = (once: readonly string[]): string[] =>
+  once.map((entry) => entry.replace(/^arrival \S+ /, 'arrival  '));
 
 /**
  * Whether a source is an arrival of its own: the first of the visit, or one with a click id or a

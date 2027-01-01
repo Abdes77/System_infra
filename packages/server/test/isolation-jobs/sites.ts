@@ -15,6 +15,10 @@
 // `sites.visits` (step TWS3S09) runs on its queued topic in the same way: A, B and C each have the same
 // visitor with the same page view, of the same ids. A's becomes a visit, B's and C's wait on.
 // `produced` is A's visit.
+//
+// `sites.visit-outcome` (step TWS3S10) takes `site.outcome.recorded`: A, B and C each have the same
+// outcome of the same visitor with the same visit, of the same ids, and B one more of its own. A's
+// visit gets its outcome and A's day its sum, B's and C's do not. `produced` is A's visit.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobCaseIds, JobInputs } from './types.ts';
@@ -159,6 +163,70 @@ async function viewsOf(tenantId: string): Promise<number[]> {
   return counts;
 }
 
+const RECORDED = 'site.outcome.recorded';
+/** The same ids in all three tenants. */
+const led = {
+  siteId: newId(),
+  versionId: newId(),
+  visitorId: newId(),
+  visitId: newId(),
+  outcomeId: newId(),
+};
+/** An outcome only B has. */
+const ofB = newId();
+
+/** An outcome of the visitor of `led`, in the middle of the visit. */
+const addOutcome = (tenantId: string, id: string) =>
+  inTenant(
+    tenantId,
+    `insert into tenant.site_outcomes
+       (tenant_id, id, site_id, version_id, page_key, section_id, via, source_id, kind, at,
+        visitor_id, consent)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'home', 'contact', 'form', $2::uuid, 'lead',
+        '2026-12-14T10:05:00Z', $5::uuid, 'denied')`,
+    [tenantId, id, led.siteId, led.versionId, led.visitorId],
+  );
+
+/** A website, a visitor with a visit, and what it led to. */
+async function seedOutcome(tenantId: string): Promise<void> {
+  await inTenant(
+    tenantId,
+    `insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, 'Example Plumbing')`,
+    [tenantId, led.siteId],
+  );
+  await inTenant(
+    tenantId,
+    `insert into tenant.site_visitors (tenant_id, id, site_id, token_hash, basis, scripted, marketing)
+     values ($1::uuid, $2::uuid, $3::uuid, repeat('c', 64), 'yes', true, false)`,
+    [tenantId, led.visitorId, led.siteId],
+  );
+  await inTenant(
+    tenantId,
+    `insert into tenant.site_visits
+       (tenant_id, id, site_id, visitor_id, started_at, ended_at, first_page, version_id)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, '2026-12-14T10:00:00Z', '2026-12-14T10:10:00Z',
+             'home', $5::uuid)`,
+    [tenantId, led.visitId, led.siteId, led.visitorId, led.versionId],
+  );
+  await addOutcome(tenantId, led.outcomeId);
+}
+
+/** What the visit led to, and how often an outcome was counted. */
+async function outcomeOf(tenantId: string): Promise<unknown[]> {
+  const visits = await inTenant(
+    tenantId,
+    'select outcome from tenant.site_visits where tenant_id = $1::uuid and id = $2::uuid',
+    [tenantId, led.visitId],
+  );
+  const sums = await inTenant(
+    tenantId,
+    `select n::int as n from tenant.site_days
+      where tenant_id = $1::uuid and site_id = $2::uuid and kind = 'outcome'`,
+    [tenantId, led.siteId],
+  );
+  return [...visits.map((row) => row.outcome), ...sums.map((row) => row.n)];
+}
+
 export const jobs: JobInputs = {
   'sites.clean': {
     setup: async ({ b, c }: JobCaseIds) => {
@@ -217,6 +285,33 @@ export const jobs: JobInputs = {
         throw new Error(`sites.forget: ${emptied.length} of ${rows.length} outcomes of A emptied`);
       }
       return rows;
+    },
+  },
+  'sites.visit-outcome': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedOutcome(b.tenantId);
+      await addOutcome(b.tenantId, ofB);
+      await seedOutcome(c.tenantId);
+    },
+    prepare: ({ a }) => seedOutcome(a.tenantId),
+    events: ({ b, c }) => [
+      { topic: RECORDED, payload: { id: led.outcomeId } },
+      { topic: RECORDED, payload: { id: ofB } },
+      { topic: RECORDED, payload: { id: ofB, tenantId: b.tenantId } },
+      { topic: RECORDED, payload: { id: c.tenantId, siteId: led.siteId } },
+    ],
+    produced: async ({ a, b, c }) => {
+      const got = [
+        await outcomeOf(a.tenantId),
+        await outcomeOf(b.tenantId),
+        await outcomeOf(c.tenantId),
+      ];
+      if (JSON.stringify(got) !== '[["lead",1],[null],[null]]') {
+        throw new Error(`sites.visit-outcome: left ${JSON.stringify(got)}`);
+      }
+      return inTenant(a.tenantId, 'select * from tenant.site_visits where tenant_id = $1::uuid', [
+        a.tenantId,
+      ]);
     },
   },
   'sites.visits': {

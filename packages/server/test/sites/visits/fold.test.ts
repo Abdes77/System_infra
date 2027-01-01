@@ -233,6 +233,15 @@ describe('where a visit came from', () => {
     });
   });
 
+  it('an unpaid link of Facebook after an advertisement is a link in between, not an arrival', async () => {
+    await go(await visitor(), [
+      [AD, null],
+      ['/offer?fbclid=Click999', 'l.facebook.com'],
+    ]);
+    expect(await single()).toMatchObject({ channel: 'ads', platform: 'google', landing: AD });
+    expect(await arrivals()).toEqual({ [`${DAY} home arrival ads`]: 1 });
+  });
+
   it('keeps no whole address without advertising', async () => {
     await go(await visitor(site, { marketing: false }), [[AD, 'example.test']]);
     expect(await single()).toMatchObject({ landing: null, landing_page: '/offer' });

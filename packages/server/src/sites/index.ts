@@ -145,3 +145,9 @@ export {
 export { type FoldedView, type OnVisitsFolded, onVisitsFolded } from './visits/folded.ts';
 export { type BeaconMessage, readMessage } from './visits/message.ts';
 export { visitRoutes } from './visits/route.ts';
+export {
+  recordSiteStep,
+  type SiteStep,
+  type SiteStepKind,
+  type SiteStepResult,
+} from './visits/steps.ts';
