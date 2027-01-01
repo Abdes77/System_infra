@@ -190,6 +190,8 @@ describe('the list of job accounts', () => {
       'inbox.send',
       'inbox.whatsapp.templates.sync',
       'intake.collect',
+      'intake.load',
+      'intake.preview',
       'intake.propose',
       'notifications.deliver',
       'notifications.digest',
