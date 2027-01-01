@@ -332,7 +332,7 @@ describe('the list', () => {
     expect(cells()).toEqual([
       `Person 1 | ${text.can} | Sales`,
       `Person 2 | ${text.can} | Sales, Branch manager`,
-      `Person 3 | ${text.can} | ${explain.together}`,
+      `Person 3 | ${text.can} | ${text.noSingleRole}`,
       `Person 4 | ${text.cannot} | `,
       `Person 5 | ${explain.depends} | `,
       `p6@acme.test | ${text.can} | Sales`,
@@ -400,6 +400,9 @@ describe('the list', () => {
       page([member(1, { userId: SELF }), member(2, { visible: false, roleIds: [] })]);
     await mount();
     expect(said()).toContain(text.onlyYou);
+    // The list holds members alone: a customer, or whoever has a public link, may see it too.
+    expect(text.onlyYou).toBe('No other member can see this record.');
+    expect(said()).toContain('people with a public link, are not listed');
   });
 
   it('is loading until the first page is there', async () => {

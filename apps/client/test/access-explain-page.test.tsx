@@ -376,6 +376,18 @@ describe('choosing', () => {
     expect(window.location.search).toBe(`?member=${BOB}`);
   });
 
+  it('asks anew when the page is opened again: a role may have changed since', async () => {
+    const { router } = await mount();
+    expect(verdict('read')).toBe(text.yes);
+    await act(async () => router.history.push('/settings/members'));
+    await settle();
+    fake.explain = () => answerOf(roleOf({ actions: [action('read', { allow: false })] }));
+    await act(async () => router.history.push(person()));
+    await settle();
+    expect(calls('access.explain')).toHaveLength(2);
+    expect(verdict('read')).toBe(text.no);
+  });
+
   it('reads the choice from the address, a record with its name', async () => {
     fake.names = { [DEAL_RECORD]: 'Big deal' };
     fake.explain = () =>
@@ -559,7 +571,9 @@ describe('the answers', () => {
     const { router } = await mount(person(`&type=${DEAL}&record=${DEAL_RECORD}`));
     expect(verdict('create')).toBe(text.some);
     expect(result('create').querySelectorAll('td')[1]?.textContent).toBe('Sales');
-    expect(cardAction('create').textContent).toBe(`Create: ${text.some}linked through Company`);
+    expect(cardAction('create').textContent).toBe(
+      `Create: ${text.some}linked through Company, when the person may see that Company`,
+    );
     // To change this one takes the right of one role and the reading of the other.
     expect(verdict('update')).toBe(text.yes);
     expect(result('update').textContent).toContain(text.together);
@@ -778,6 +792,8 @@ describe('the words of a role', () => {
     await mount();
     expect(calls('org.unitsList')).toEqual([]);
     expect(said()).not.toMatch(UUID);
+    // Nobody looked: the page does not say that the unit is gone.
+    expect(said()).toContain('Branch is a name that could not be loaded');
   });
 
   it.each<[Lookups, string]>([
@@ -843,8 +859,8 @@ describe('the words of a role', () => {
     await mount(person(`&type=${DEAL}&record=${DEAL_RECORD}`));
     const links = [...cardAction('read').querySelectorAll('[data-slot="access-links"] li')];
     expect(links.map((l) => l.textContent)).toEqual([
-      `linked through Company, when this person may change that Company (${text.linkYes})`,
-      `linked through Company (${text.linkNo})`,
+      `linked through Company, when the person may change that Company (${text.linkYes})`,
+      `linked through Company, when the person may see that Company (${text.linkNo})`,
       `linked through a field you cannot see (${text.linkDepends})`,
     ]);
     expect(cardAction('read').textContent).toContain(text.anyLink);
@@ -867,12 +883,86 @@ describe('the words of a role', () => {
     await mount();
     const sizes = [...card().querySelectorAll('[data-slot="access-sizes"] li')];
     expect(sizes.map((s) => s.textContent)).toEqual([
-      'my units: 0 units',
-      'my units and the units below: 3 units',
-      'my colleagues: more than 10,000 people',
-      'my primary unit: 1 unit',
+      "the person's units: 0 units",
+      "the person's units and the units below: 3 units",
+      "the person's colleagues: more than 10,000 people",
+      "the person's primary unit: 1 unit",
     ]);
   });
+
+  it('says the names of a condition of the person, never as "me" and "my", which is the reader', async () => {
+    const { ROLE_VARIABLES } = await import('@erp/permissions');
+    const variables = ['user.id', ...ROLE_VARIABLES.map((v) => v.name)];
+    fake.explain = () =>
+      answerOf(
+        roleOf({
+          actions: [
+            action('read', {
+              condition: 'lines',
+              conditions: variables.map((name, i) =>
+                line(HANDLER, 'in', [{ var: name }], `or.${i}`),
+              ),
+            }),
+          ],
+          variables: ROLE_VARIABLES.map((v) => ({ name: v.name, size: 1 })),
+        }),
+      );
+    await mount();
+    const words = card().textContent ?? '';
+    expect(words).toContain('Handler is one of the person');
+    expect(words).toContain("Handler is one of the person's units");
+    expect(words).toContain("the person's groups: 1 group");
+    expect(words).not.toMatch(/\b(me|my)\b/);
+    expect(words).not.toContain(en.builder.condition.gone.variable);
+  });
+
+  it('promises no record where a condition may hold on none or on all of them', async () => {
+    // Somebody in no unit: "one of their units" holds on nothing, "not one of them" on everything.
+    fake.explain = () =>
+      answerOf(
+        roleOf({
+          actions: [
+            action('read', {
+              condition: 'lines',
+              conditions: [line(BRANCH, 'in', [{ var: 'user.orgUnits' }])],
+            }),
+          ],
+          variables: [{ name: 'user.orgUnits', size: 0 }],
+        }),
+      );
+    await mount();
+    expect(verdict('read')).toBe('Only under a condition');
+    expect(card().textContent).toContain("the person's units: 0 units");
+  });
+
+  const OPEN = { condition: 'lines', conditions: [line(STATE, 'eq', [{ value: 'open' }])] };
+  const LINKED = { condition: 'lines', branches: [{ field: CUSTOMER, holds: null }] };
+  const CHANGES = {
+    condition: 'lines',
+    branches: [{ field: CUSTOMER, holds: null, action: 'update' }],
+  };
+  /** A condition of the role at this place in the total, beside a link of the other role. */
+  const partOf = (place: number) => ({
+    ...LINKED,
+    conditions: [line(STATE, 'eq', [{ value: 'open' }], `or.${place}`)],
+  });
+  it.each([
+    ['one by links, one by a condition', LINKED, OPEN, true],
+    ['two different links', LINKED, CHANGES, true],
+    ['the same links', LINKED, LINKED, false],
+    ['two conditions', OPEN, { ...OPEN, conditions: [line(STATE, 'eq', [])] }, false],
+    ['every record to read', {}, LINKED, false],
+    ['the same parts, each of another role', partOf(0), partOf(1), false],
+    ['no export', LINKED, { ...OPEN, allow: false }, false],
+  ])(
+    'says whether reading and exporting make no PDF: %s',
+    async (_name, read, exporting, said_) => {
+      fake.explain = () =>
+        answerOf(roleOf({ actions: [action('read', read), action('export', exporting)] }));
+      await mount();
+      expect(said().includes(text.noPdf)).toBe(said_);
+    },
+  );
 
   it('says why each field is hidden', async () => {
     fake.explain = () =>
@@ -893,7 +983,7 @@ describe('the words of a role', () => {
       'State: hidden in the role',
       'Phone: hidden by the tag Personal data',
       'Handler: hidden by the tag salary_data',
-      'Company: calculated from a hidden field',
+      'Company: hidden because of what it is made from',
       text.unseenFields,
     ]);
     // With one role what it hides is what the person does not see: said once.

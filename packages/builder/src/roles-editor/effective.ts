@@ -328,11 +328,13 @@ export interface AlsoSeen {
   roleId: string;
   name: RoleBody['name'];
   fields: { typeId: string; fieldId: string }[];
+  /** Whether the field itself opens too. */
+  itself: boolean;
 }
 
 /**
  * The fields that open together with a stored field once it is as `field` has it, its tags and its
- * formula: what is calculated from it, in every record type. Empty where the schema cannot be read.
+ * formula: what is calculated from it, in every record type, and the field itself. Empty where the schema cannot be read.
  */
 export function alsoSeen(
   objects: readonly LiveObject[],
@@ -347,7 +349,8 @@ export function alsoSeen(
     if (role.kind !== 'role') return [];
     const { seen } = openedBy(before, role.id, role.body, role.body, after);
     const fields = seen.filter((f) => f.fieldId !== field.id);
-    return fields.length > 0 ? [{ roleId: role.id, name: role.body.name, fields }] : [];
+    const itself = fields.length < seen.length;
+    return seen.length > 0 ? [{ roleId: role.id, name: role.body.name, fields, itself }] : [];
   });
 }
 

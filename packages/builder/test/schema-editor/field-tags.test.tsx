@@ -407,7 +407,7 @@ describe('what a tag touches', () => {
     await click(check(form, 'Personal data'));
     expect(said(form)).toEqual([
       'Sales will see this field again.',
-      'Sales will also see these fields again, which are calculated from it: x_line.',
+      'Sales will see these fields again, which are made from this one: x_line.',
     ]);
     await click(check(form, 'Personal data'));
     expect(said(form)).toEqual([]);

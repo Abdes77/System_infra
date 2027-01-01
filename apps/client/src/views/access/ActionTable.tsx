@@ -14,6 +14,7 @@ import {
 import {
   type ActionExplain,
   actionName,
+  closesPdf,
   grantName,
   isAboutRecord,
   type RoleExplain,
@@ -79,6 +80,10 @@ export function ActionTable({
   const needsRead = rows.some((row) => row.isLessened) ? (
     <p className="text-sm text-muted-foreground">{t('access:explain.needsRead')}</p>
   ) : null;
+  const exporting = total.actions.find((a) => a.action === 'export');
+  const noPdf = closesPdf(read, exporting) ? (
+    <p className="text-sm text-muted-foreground">{t('access:explain.noPdf')}</p>
+  ) : null;
 
   const list = () => (
     <ul aria-label={caption} data-slot="access-result" className="flex flex-col gap-2">
@@ -138,6 +143,7 @@ export function ActionTable({
     <>
       {phone ? list() : table()}
       {needsRead}
+      {noPdf}
     </>
   );
 }

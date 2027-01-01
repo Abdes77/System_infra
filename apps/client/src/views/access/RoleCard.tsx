@@ -48,10 +48,9 @@ export function RuleWords({
   const linkWords = (branch: ActionExplain['branches'][number]) => {
     if (branch.field === null) return t('access:explain.linkHidden');
     const field = fieldName(t, type, branch.field, i18n.language);
-    if (branch.action !== 'update') return t('access:explain.link', { field });
     const targetId = type?.fields.find((f) => f.id === branch.field)?.targetTypeId;
     const target = text(types.find((x) => x.id === targetId)?.name, i18n.language);
-    return t('access:explain.linkUpdate', {
+    return t(branch.action === 'update' ? 'access:explain.linkUpdate' : 'access:explain.link', {
       field,
       target: target || t('access:explain.aRecord'),
     });

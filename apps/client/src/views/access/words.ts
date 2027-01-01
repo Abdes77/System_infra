@@ -2,7 +2,7 @@
 // `access.explain` in words. The server judges; nothing here computes a right. Where an answer is
 // `null`, `other` or names no field, the words say that something is not known or not seen, never
 // "yes", and no id is ever shown.
-import { idsIn, roleVariables, type sentenceOf, treeOfLines } from '@erp/builder/condition/words';
+import { idsIn, type sentenceOf, treeOfLines } from '@erp/builder/condition/words';
 import type { ResolvedConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { SYSTEM_FIELDS } from '@erp/records/model';
@@ -92,6 +92,31 @@ export function totalVerdictOf(
   return REACH.indexOf(most) < REACH.indexOf(own) ? most : own;
 }
 
+/**
+ * Whether these rules give a list (CSV) and no PDF: reading and exporting are both limited, not by
+ * the same rule, and one of them by links (permissions.md §2.13, fail closed).
+ */
+export function closesPdf(
+  read: ActionExplain | undefined,
+  exporting: ActionExplain | undefined,
+): boolean {
+  const isLimited = (x: ActionExplain | undefined): x is ActionExplain =>
+    x?.allow === true && x.condition !== 'none';
+  if (!isLimited(read) || !isLimited(exporting)) return false;
+  if (read.branches.length + exporting.branches.length === 0) return false;
+  // The parts of several roles count as one rule, whichever role each comes from.
+  const rule = ({ conditions, branches }: ActionExplain) =>
+    [
+      ...conditions.map((line) =>
+        JSON.stringify({ ...line, path: line.path.replace(/^or\.\d+\.?/, '') }),
+      ),
+      ...branches.map(({ field, action }) => JSON.stringify([field, action])),
+    ]
+      .sort()
+      .join();
+  return rule(read) !== rule(exporting);
+}
+
 /** A call of `t` with a key that is put together. */
 const say = (t: T, key: string, values?: Record<string, unknown>): string =>
   String(t(key as never, (values ?? {}) as never));
@@ -99,6 +124,18 @@ const say = (t: T, key: string, values?: Record<string, unknown>): string =>
 export const verdictText = (t: T, verdict: Verdict): string => say(t, `access:explain.${verdict}`);
 
 // ---------- names ----------
+
+/** What the variables of a condition stand for, said of the person: "my units" would be the reader's. */
+const VARIABLES: Readonly<Record<string, string>> = {
+  'user.id': 'access:explain.var.user',
+  now: 'builder:condition.var.now',
+  'user.orgUnits': 'access:explain.var.orgUnits',
+  'user.orgUnitsBelow': 'access:explain.var.orgUnitsBelow',
+  'user.primaryOrgUnit': 'access:explain.var.primaryOrgUnit',
+  'user.groups': 'access:explain.var.groups',
+  'user.colleagues': 'access:explain.var.colleagues',
+  'user.portalRecord': 'builder:condition.var.portalRecord',
+};
 
 /** The actions the product itself asks for (`builder:roles.action.*`); any other is said by its key. */
 const BUILT_IN_ACTIONS = ['read', 'create', 'update', 'delete', 'export', 'pay', 'post'];
@@ -240,9 +277,8 @@ export function useConditionNames(
         const name = text(u.name, i18n.language);
         return [u.id, u.archived ? say(t, 'builder:condition.archived', { name }) : name] as const;
       })
-    : wantsUnits
-      ? standIn(ids.units, unitList.isError)
-      : [];
+    : // A workspace without units any more is not asked for them: nothing says that one is gone.
+      standIn(ids.units, unitList.isError || !wantsUnits);
   // A member who signed up by email may have no name: they are there all the same.
   const personNames = people.flatMap((q, i) =>
     q.data
@@ -258,7 +294,7 @@ export function useConditionNames(
   return {
     fields,
     variables: Object.fromEntries(
-      roleVariables((key) => say(t, key)).map((v) => [v.name, v.label]),
+      Object.entries(VARIABLES).map(([name, key]) => [name, say(t, key)]),
     ),
     units: Object.fromEntries(unitNames),
     people: Object.fromEntries(personNames),

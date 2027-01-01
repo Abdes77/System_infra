@@ -50,7 +50,8 @@ export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
   }
   const typeId = typeOf(at, client.getQueryData(configQuery().queryKey)?.config.recordTypes);
   const members = membersQuery();
-  const answer = explainQuery(at.member, typeId, at.record);
+  // Every visit asks anew: a role changed a moment ago is not answered from what was kept before.
+  const answer = { ...explainQuery(at.member, typeId, at.record), staleTime: 0 };
   await Promise.all([
     loadFresh(members.queryKey, () => client.prefetchQuery(members)),
     at.member && typeId

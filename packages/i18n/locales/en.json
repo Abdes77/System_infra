@@ -562,11 +562,11 @@
         "alreadyMember": "That person is a member already.",
         "unknownRole": "One of the roles does not exist.",
         "self": "You cannot remove yourself.",
-        "exceeds": "This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far.",
+        "exceeds": "This goes beyond what you may do yourself. If the role opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far, or every record where the person has not joined yet or a company directory places them.",
         "notFound": "That person or invitation no longer exists.",
         "forbidden": "You are not allowed to do that.",
         "generic": "The change was not saved. Try again.",
-        "exceedsRole": "You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far.",
+        "exceedsRole": "You cannot give or take away this role: it holds more than you hold yourself. If it opens a data source, a workflow or an approval, one of your own roles must open it too. If it follows the units or groups of the person, yours must reach as far, or every record where the person has not joined yet or a company directory places them.",
         "lastAdmin": "Nobody would be left who can manage members.",
         "tooManyRoles": "This person would hold more roles than this workspace allows.",
         "portalRole": "A role for customers of the portal cannot be given to a colleague."
@@ -2432,7 +2432,7 @@
           "writable": "{{role}} will be able to change this field again.",
           "willHide": "{{role}} will not see this field.",
           "willLock": "{{role}} will not be able to change this field.",
-          "also": "{{role}} will also see these fields again, which are calculated from it: {{fields}}."
+          "also": "{{role}} will see these fields again, which are made from this one: {{fields}}."
         }
       }
     },
@@ -13930,18 +13930,19 @@
       "together": "through several roles together",
       "roleDepends": "which role gives it depends on something you cannot see",
       "needsRead": "Whatever a person does with a record, they must be able to read it too.",
+      "noPdf": "With these rules the person gets a list (CSV) and no PDF: a rule with links cannot be combined with another rule.",
       "unnamed": "a person without a name",
       "yes": "Yes",
-      "some": "Yes, for some records",
+      "some": "Only under a condition",
       "no": "No",
       "depends": "Depends on something you cannot see",
       "other": "Under a condition that cannot be shown here",
-      "andOther": "and under a condition that cannot be shown here",
+      "andOther": "A part of this rule cannot be shown here.",
       "when": "Only when:",
       "and": "and",
       "anyLink": "Any of these links:",
-      "link": "linked through {{field}}",
-      "linkUpdate": "linked through {{field}}, when this person may change that {{target}}",
+      "link": "linked through {{field}}, when the person may see that {{target}}",
+      "linkUpdate": "linked through {{field}}, when the person may change that {{target}}",
       "linkHidden": "linked through a field you cannot see",
       "aRecord": "record",
       "linkYes": "allows it for this record",
@@ -13953,6 +13954,14 @@
       "aRole": "A role",
       "openRole": "Open the role in the builder",
       "sizes": "What the names in the conditions stand for",
+      "var": {
+        "user": "the person",
+        "orgUnits": "the person's units",
+        "orgUnitsBelow": "the person's units and the units below",
+        "primaryOrgUnit": "the person's primary unit",
+        "groups": "the person's groups",
+        "colleagues": "the person's colleagues"
+      },
       "size": {
         "units_one": "{{n}} unit",
         "units_other": "{{n}} units",
@@ -13976,7 +13985,7 @@
       "reason": {
         "explicit": "hidden in the role",
         "tag": "hidden by the tag {{tag}}",
-        "formula": "calculated from a hidden field"
+        "formula": "hidden because of what it is made from"
       },
       "refusal": {
         "nothing": "{{action}}: this rule allows nothing.",
@@ -13987,7 +13996,7 @@
     },
     "viewers": {
       "title": "Who can see this record?",
-      "help": "The members of the workspace, and whether each can see it.",
+      "help": "The members of the workspace, and whether each can see it. Others, such as customers in the portal or people with a public link, are not listed.",
       "loadFailed": "The list could not be loaded.",
       "caption": "Who can see {{record}}",
       "person": "Person",
@@ -13998,9 +14007,10 @@
       "more": "Load more",
       "added_one": "{{count}} more person shown.",
       "added_other": "{{count}} more people shown.",
-      "onlyYou": "Nobody but you can see this record.",
+      "onlyYou": "No other member can see this record.",
       "empty": "There is nobody to show.",
       "rules": "How the roles give it",
+      "noSingleRole": "No single role, as far as you may know",
       "everyRecord": "Reads every record.",
       "ruleFailed": "The rule of this role could not be loaded."
     },

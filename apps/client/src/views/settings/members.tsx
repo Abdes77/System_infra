@@ -158,7 +158,11 @@ function useChange<V, R>(
       onResult({ kind: 'error', error }, variables);
     },
     onSuccess: (_result, variables) => onResult(null, variables),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: KEY }),
+    onSettled: () => {
+      // What Check access kept of a person is asked anew after a change.
+      void queryClient.invalidateQueries({ queryKey: ['access'] });
+      return queryClient.invalidateQueries({ queryKey: KEY });
+    },
   });
 }
 

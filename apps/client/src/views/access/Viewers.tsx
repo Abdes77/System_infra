@@ -200,7 +200,10 @@ export function Viewers({
         : t('access:viewers.cannot');
   const by = (m: Viewer) => {
     if (m.visible !== true) return '';
-    return m.roleIds.length > 0 ? m.roleIds.map(roleName).join(', ') : t('access:explain.together');
+    // One role may give it alone all the same: the server names it only where the reader may know.
+    return m.roleIds.length > 0
+      ? m.roleIds.map(roleName).join(', ')
+      : t('access:viewers.noSingleRole');
   };
   const person = (m: Viewer) => {
     const href = hrefOf({ member: m.userId, type: typeId, record: recordId });

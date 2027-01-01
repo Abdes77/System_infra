@@ -194,14 +194,14 @@ test('from the members page to what a person with two roles may see and do', asy
     s.reader.name,
   );
   await expect(card(page, s.reader.id).locator('[data-action="read"]')).toContainText(
-    'Unit is one of my units',
+    "Unit is one of the person's units",
   );
   await expect(card(page, s.reader.id).locator('[data-slot="access-hidden"]')).toHaveText(
     'Budget: hidden by the tag Financial data',
   );
   await expect(
     main(page).locator('[data-slot="access-result"] [data-action="read"]'),
-  ).toContainText('Yes, for some records');
+  ).toContainText('Only under a condition');
   await picture(page, 'check-access');
 
   // Another type is another address, and a reload keeps it.
@@ -258,7 +258,7 @@ test('who can see a deal, and one of them', async ({ page }) => {
   await expect(row(s.north)).toContainText(s.reader.name);
   await expect(row(s.south)).toContainText('Cannot see it');
   await expect(main(page).locator(`[data-rule="${s.reader.id}"]`)).toContainText(
-    'Unit is one of my units',
+    "Unit is one of the person's units",
   );
   await picture(page, 'who-can-see');
 
@@ -267,7 +267,7 @@ test('who can see a deal, and one of them', async ({ page }) => {
   await link.press('Enter');
   await expect(page).toHaveURL(new RegExp(`member=${s.north}&type=${DEAL}&record=${s.deal.id}$`));
   await expect(card(page, s.reader.id).locator('[data-action="read"]')).toContainText(
-    'Unit is one of my units',
+    "Unit is one of the person's units",
   );
   await expect(card(page, s.reader.id).locator('[data-action="read"]')).toContainText('Read: Yes');
   await page.goBack();

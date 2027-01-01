@@ -448,21 +448,29 @@ export function FieldForm({
         groupRef={tagsGroup}
         touches={
           tagsOn
-            ? tagTouches(
-                store.objects,
-                typeId,
-                fieldId,
-                initial?.tags ?? [],
-                draft.tags,
-                everComputed,
-              )
+            ? [
+                ...tagTouches(
+                  store.objects,
+                  typeId,
+                  fieldId,
+                  initial?.tags ?? [],
+                  draft.tags,
+                  everComputed,
+                ),
+                // Of a calculated field the tags alone do not say that it opens: the engine does.
+                ...also.flatMap(({ roleId, name, itself }) =>
+                  everComputed && itself ? [{ roleId, name, effect: 'visible' as const }] : [],
+                ),
+              ]
             : []
         }
-        also={also.map((x) => ({
-          roleId: x.roleId,
-          name: x.name,
-          fields: new Intl.ListFormat(i18n.language).format(x.fields.map(nameOfField)),
-        }))}
+        also={also
+          .filter((x) => x.fields.length > 0)
+          .map((x) => ({
+            roleId: x.roleId,
+            name: x.name,
+            fields: new Intl.ListFormat(i18n.language).format(x.fields.map(nameOfField)),
+          }))}
         onChange={(tags) => set({ tags })}
       />
 
