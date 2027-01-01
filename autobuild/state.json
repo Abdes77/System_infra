@@ -17,7 +17,7 @@
     "TWS8S07",
     "TWS8S08"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01DGC9eXKorxUJuu76JQUASr",
   "runner_started_at": "2026-12-31T21:37:22Z",
   "taken_over_at": "2027-01-01T00:55:54Z"
 }

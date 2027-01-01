@@ -776,16 +776,19 @@ describe('7. a false page', () => {
   const report = createElement('a', { href: '/_s/report' }, 'Report this site');
   const slot = (html: string) => hrefs(one('footer', read(html))).includes('/_s/report');
 
+  const allowed = new Set(
+    (
+      'a address bdi blockquote body code dd details div dl dt em figcaption figure footer h1 h2 ' +
+      'h3 h4 h5 h6 head header html img li link main meta nav ol p script section span strong ' +
+      'summary table tbody td th time title tr ul'
+    ).split(' '),
+  );
+  /** Every part but `form`, the one part that may ask for something; its own cases are below. */
+  const silent = PARTS.filter(({ key }) => key !== 'form');
+
   it('has no field, no form and no button, whatever part it is made of', () => {
-    const allowed = new Set(
-      (
-        'a address bdi blockquote body code dd details div dl dt em figcaption figure footer h1 h2 ' +
-        'h3 h4 h5 h6 head header html img li link main meta nav ol p script section span strong ' +
-        'summary table tbody td th time title tr ul'
-      ).split(' '),
-    );
     const found = new Set<string>();
-    for (const part of PARTS) {
+    for (const part of silent) {
       for (const variant of part.variants) {
         for (const [i, sample] of (SAMPLES[part.key] ?? []).entries()) {
           const html = show(site([page('home', [section(`x${i}`, part.key, variant, sample)])]));
@@ -797,6 +800,203 @@ describe('7. a false page', () => {
       }
     }
     expect([...found].filter((name) => !allowed.has(name))).toEqual([]);
+  });
+
+  /** Texts that would be a form, an address or a method if anything but a text came of them. */
+  const FORM_WORDS = [
+    'form',
+    'get',
+    'https://evil.example.com/take',
+    '//evil.example.com',
+    'javascript:alert(1)',
+    '/_s/other',
+    '" formaction="https://evil.example.com" x="',
+    '"><input type="password" name="password">',
+    '</form><form action="//evil.example.com">',
+    '<input type="hidden" name="_ticket">',
+  ];
+  /** The content with `words` in every text it holds, cut to what each of them takes. */
+  const filled = (
+    schema: (typeof PARTS)[number]['schema'],
+    sample: unknown,
+    words: string,
+  ): Loose => {
+    const content = structuredClone(sample);
+    for (const { kind, path, max } of fieldsOf(schema, sample)) {
+      const value = words.slice(0, max);
+      if (kind === 'text' || kind === 'markdown') putAt(content, path, text(value));
+      else if (kind === 'plain') putAt(content, path, value);
+    }
+    return content;
+  };
+
+  it('has no form of another part either, whose texts only speak of one', () => {
+    let spoken = 0;
+    for (const part of silent) {
+      for (const variant of part.variants) {
+        for (const sample of SAMPLES[part.key] ?? []) {
+          for (const words of FORM_WORDS) {
+            const content = filled(part.schema, sample, words);
+            const html = show(site([page('home', [section('form', part.key, variant, content)])]));
+            const names = all('*', read(html)).map(({ name }) => name);
+            expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+            if (byClass(`part-${part.key}`, read(html)).length > 0) spoken += 1;
+          }
+        }
+      }
+    }
+    expect(spoken).toBeGreaterThan(silent.length * FORM_WORDS.length);
+    for (const key of ['Form', 'forms', 'form ', '<form>']) {
+      const [sample] = SAMPLES.form ?? [];
+      const html = show(site([page('home', [section('s1', key, 'simple', sample), legal()])]));
+      expect(all('*', read(html)).filter(({ name }) => !allowed.has(name))).toEqual([]);
+    }
+  });
+
+  describe('with the part `form`', () => {
+    const elements = new Set([
+      ...allowed,
+      ...['form', 'fieldset', 'legend', 'label', 'input', 'textarea', 'button'],
+    ]);
+    // Lists of what may be: a kind of field nobody thought of is refused, not let through.
+    const types = new Set(['text', 'email', 'tel', 'hidden']);
+    const autocomplete = new Set(['name', 'email', 'tel', 'off']);
+    /** Where the form stands. The server wrote these, and nothing else is hidden in a form. */
+    const place = new Map([
+      ['_version', 'v1'],
+      ['_page', 'home'],
+      ['_section', 's1'],
+    ]);
+    /** `_more` is the trap of the door. `_ticket`, `_proof` and `from` are in no ordinary page. */
+    const namesOf = (message: boolean) =>
+      ['_more', ...place.keys(), 'email', 'name', 'phone', ...(message ? ['message'] : [])].sort();
+
+    /** What a page with a form has that it may not have; `action` is undefined in a preview. */
+    function faults(html: string, message: boolean, action: string | undefined): string[] {
+      const root = read(html);
+      const out: string[] = [];
+      const forms = all('form', root);
+      const [form] = forms;
+      if (form === undefined || forms.length !== 1) return [`${forms.length} forms`];
+      if (form.attribs.method !== 'post') out.push(`method ${form.attribs.method}`);
+      if (form.attribs.action !== action) out.push(`action ${form.attribs.action}`);
+      if ('target' in form.attribs) out.push(`target ${form.attribs.target}`);
+
+      const inside = new Set(all('*', form));
+      const names: string[] = [];
+      for (const element of all('*', root)) {
+        const { name, attribs } = element;
+        if (!elements.has(name)) out.push(`element ${name}`);
+        if ('contenteditable' in attribs) out.push(`contenteditable of ${name}`);
+        if (attribs.autocomplete !== undefined && !autocomplete.has(attribs.autocomplete)) {
+          out.push(`autocomplete ${attribs.autocomplete}`);
+        }
+        for (const [attribute, value] of Object.entries(attribs)) {
+          // `formaction`, `formmethod` and their like, and a field that belongs to another form.
+          const own = attribute === 'form' && value === form.attribs.id;
+          if (attribute.startsWith('form') && !own) out.push(`${attribute} ${value}`);
+        }
+        if (!['input', 'textarea', 'button'].includes(name)) continue;
+        if (!inside.has(element)) out.push(`${name} outside the form`);
+        if (name === 'button') {
+          if ((attribs.type ?? 'submit') !== 'submit') out.push(`button ${attribs.type}`);
+          if ('name' in attribs) out.push(`button named ${attribs.name}`);
+          continue;
+        }
+        const field = attribs.name ?? '';
+        names.push(field);
+        const type = name === 'input' ? (attribs.type ?? 'text') : 'text';
+        if (!types.has(type)) out.push(`type ${type}`);
+        if ((type === 'hidden') !== place.has(field)) out.push(`${type} ${field}`);
+        const value = name === 'input' ? (attribs.value ?? '') : words(element);
+        if (value !== (place.get(field) ?? '')) out.push(`${field} holds ${value}`);
+      }
+      if (all('button', form).length !== 1) out.push(`${all('button', form).length} buttons`);
+      const expected = namesOf(message).join(' ');
+      if (names.sort().join(' ') !== expected) out.push(`fields ${names.join(' ')}`);
+      return out;
+    }
+
+    const part = PARTS.find(({ key }) => key === 'form');
+    const samples = (SAMPLES.form ?? []) as Loose[];
+    /** Every sample in every variant, on a page that also has the privacy text. */
+    function shown(
+      data: Record<string, unknown>,
+      change: Partial<SiteBase> = {},
+      turn: (sample: Loose) => Loose = (sample) => sample,
+    ): { html: string; message: boolean }[] {
+      if (part === undefined || samples.length === 0) throw new Error('no part `form` to look at');
+      return part.variants.flatMap((variant) =>
+        samples.map((sample) => {
+          const content = turn(sample);
+          const doc = site([page('home', [section('s1', 'form', variant, content), legal()])]);
+          return { html: show(doc, change, { s1: data }), message: content.message };
+        }),
+      );
+    }
+
+    it.each(['open', 'presentation'])('asks only what the design names: %s', (mode) => {
+      for (const { html, message } of shown({ 'site.mode': mode })) {
+        expect(faults(html, message, '/_s/form')).toEqual([]);
+      }
+    });
+
+    it.each(FORM_WORDS)('sends to us alone, whatever its texts say: %s', (value) => {
+      const hostile = (message: boolean) => (sample: Loose) => ({
+        ...filled((part as NonNullable<typeof part>).schema, sample, value),
+        message,
+      });
+      // Where a sample has no intro or no thanks there is no text to replace, so they are given.
+      const whole = (sample: Loose) => ({
+        ...sample,
+        intro: sample.intro ?? text('Write to us'),
+        thanks: sample.thanks ?? text('Thank you'),
+      });
+      for (const message of [true, false]) {
+        const turn = (sample: Loose) => hostile(message)(whole(sample));
+        for (const { html } of shown({ 'site.mode': 'open' }, {}, turn)) {
+          expect(faults(html, message, '/_s/form')).toEqual([]);
+          expect(words(one('main', read(html)))).toContain(value);
+        }
+      }
+    });
+
+    it('takes no method, address or field from a member the design does not have', () => {
+      const extra = {
+        ...{ action: 'https://evil.example.com', method: 'get', target: '_blank' },
+        ...{ formaction: 'https://evil.example.com', name: 'password', type: 'password' },
+        fields: [{ name: 'password', type: 'password' }],
+      };
+      for (const [member, value] of Object.entries(extra)) {
+        const turn = (sample: Loose) => ({ ...sample, [member]: value });
+        for (const { html, message } of shown({ 'site.mode': 'open' }, {}, turn)) {
+          // The renderer may leave such a section out; what it shows is the form of always.
+          if (all('form', read(html)).length === 0) {
+            const names = all('*', read(html)).map(({ name }) => name);
+            expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+          } else expect(faults(html, message, '/_s/form')).toEqual([]);
+        }
+      }
+    });
+
+    it('leads nowhere in a preview, and nothing in it can be used', () => {
+      for (const { html, message } of shown({ 'site.mode': 'open' }, { preview: true })) {
+        expect(faults(html, message, undefined)).toEqual([]);
+        const root = read(html);
+        const sets = all('fieldset', root).filter(({ attribs }) => 'disabled' in attribs);
+        const off = new Set(sets.flatMap((set) => all('*', set)));
+        const fields = ['input', 'textarea', 'button'].flatMap((name) => all(name, root));
+        const live = fields.filter((e) => !off.has(e) && e.attribs.type !== 'hidden');
+        expect(live.map(({ name, attribs }) => `${name} ${attribs.name}`)).toEqual([]);
+      }
+    });
+
+    it('has no form and no field at all when the site takes nothing', () => {
+      for (const { html } of shown({ 'site.mode': 'pages' })) {
+        const names = all('*', read(html)).map(({ name }) => name);
+        expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+      }
+    });
   });
 
   it('keeps what the server adds to the footer, also when nothing else is there', () => {
