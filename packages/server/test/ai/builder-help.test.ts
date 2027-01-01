@@ -446,6 +446,8 @@ describe('proposeDraftOps', () => {
     };
     for (const o of objects) if (o.id === FIELD) o.body = body;
     const { tags: _tags, ...untagged } = body;
+    // The tags are judged here, not the key that lets a tenant change them.
+    const features = [...FEATURES, 'access.tags'];
     const update = (more: object) => ({
       op: 'update',
       id: FIELD,
@@ -466,13 +468,13 @@ describe('proposeDraftOps', () => {
       },
     ]);
     // Every tag kept, in another order: no issue, no round spent.
-    const kept = await proposeDraftOps(input('tags-kept', { layers: [tagged] }));
+    const kept = await proposeDraftOps(input('tags-kept', { layers: [tagged], features }));
     expect(kept.issues).toEqual([]);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.prompt.system).toContain('keeps every tag the field has');
 
     seen = [];
-    const repaired = await proposeDraftOps(input('tags-repair', { layers: [tagged] }));
+    const repaired = await proposeDraftOps(input('tags-repair', { layers: [tagged], features }));
     const answer = toolResults(seen[1]?.prompt as StepPrompt).find((r) => r.name === 'propose_ops');
     expect(answerOf(answer)).toMatchObject({
       accepted: false,
@@ -481,7 +483,7 @@ describe('proposeDraftOps', () => {
     expect(repaired.issues).toEqual([]);
     expect(repaired.ops).toEqual([update({ tags: body.tags })]);
 
-    const dropped = await proposeDraftOps(input('tags-dropped', { layers: [tagged] }));
+    const dropped = await proposeDraftOps(input('tags-dropped', { layers: [tagged], features }));
     expect(dropped.issues).toEqual([
       { path: 'ops.1', code: 'tags_removed', message: expect.stringContaining('financial') },
     ]);
@@ -536,6 +538,51 @@ describe('proposeDraftOps', () => {
     const features = [...FEATURES, 'access.rules'];
     const free = await proposeDraftOps(
       input('published-unit-free', { layers, base, doc: removed, features }),
+    );
+    expect(free.issues).not.toContainEqual(off(0));
+  });
+
+  it('TUI02-F1: a field removed in the draft keeps the tags of its published body, as in builder.draftApply', async () => {
+    const body = { typeId: TYPE, type: 'text', name: { en: 'Wombatcolour' }, order: 1 };
+    const entry = (more: object) =>
+      ({
+        id: FIELD,
+        kind: 'field',
+        key: 'zq_hidden_field',
+        rev: 2,
+        base: { layer: LAYER_ID, rev: 1 },
+        ...more,
+      }) as unknown as ConfigDoc['objects'][number];
+    // Published with a tag of the tenant.
+    const base: ConfigDoc = { ...EMPTY, objects: [entry({ body: { ...body, tags: ['secret'] } })] };
+    const off = (at: number) => ({ path: `ops.${at}`, code: 'feature_off' });
+    const update = (more: object) => ({
+      op: 'update',
+      id: FIELD,
+      body: { ...body, name: { en: 'Colour' }, ...more },
+    });
+    // The draft has removed the field: a restore would show it without the tag.
+    const removed: ConfigDoc = { ...EMPTY, objects: [entry({ removed: true })] };
+    const back = [{ op: 'restore', id: FIELD }, update({ tags: ['secret'] })];
+    setMockFixtures([{ match: 'published-tags-restored', steps: [propose(back), propose(back)] }]);
+    const restored = await proposeDraftOps(
+      input('published-tags-restored', { base, doc: removed }),
+    );
+    expect(restored.issues).toContainEqual(off(0));
+    // The draft shows the template's field again: an update keeps the published tag.
+    setMockFixtures([
+      { match: 'published-tags-dropped', steps: [propose([update({})]), propose([update({})])] },
+      { match: 'published-tags-kept', steps: [propose([update({ tags: ['secret'] })])] },
+    ]);
+    const dropped = await proposeDraftOps(input('published-tags-dropped', { base, doc: EMPTY }));
+    expect(dropped.issues).toContainEqual(off(0));
+    const kept = await proposeDraftOps(input('published-tags-kept', { base, doc: EMPTY }));
+    expect(kept.issues).toEqual([]);
+    // With the key the tag may go.
+    setMockFixtures([{ match: 'published-tags-free', steps: [propose(back.slice(0, 1))] }]);
+    const features = [...FEATURES, 'access.tags'];
+    const free = await proposeDraftOps(
+      input('published-tags-free', { base, doc: removed, features }),
     );
     expect(free.issues).not.toContainEqual(off(0));
   });

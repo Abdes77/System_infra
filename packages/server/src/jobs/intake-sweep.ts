@@ -809,6 +809,8 @@ const sweepRemoved: Part = (s) => {
             const runs = await deleteRows(tx, 'intake_runs', mine, [id], SWEEP_ROWS - links);
             // As many as fit: the rest, and the project itself, come with the next commit.
             if (links + runs >= SWEEP_ROWS) return { ...none, links, runs };
+            // The set-up goes with its project, never in an earlier commit; its entry is the project's.
+            await deleteRows(tx, 'intake_setup', mine, [id], 1);
             const projects = await deleteRows(tx, 'intake_projects', 't.id = $3::uuid', [id], 1);
             return { links, runs, projects };
           },

@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>?tab=&days=&run=`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`,
+// `/personal-switch`, `/operations`, `/billing-policies`, `/trials`, `/limits`, `/setting-presets`, `/credits`, `/credits/<month>`, `/automations`, `/automations/<key>/<number>`, `/money`, `/money/<tenant id>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review`, `/email` and `/passkeys`,
 // and the pages of `views/care/routes.tsx` (`/alerts`).
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
@@ -178,6 +178,12 @@ const upgradesRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/upgrades',
   component: UpgradesPage,
+});
+
+const passkeysRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/passkeys',
+  component: lazyRouteComponent(() => import('./views/passkeys'), 'PasskeysPage'),
 });
 
 const emailRoute = createRoute({
@@ -386,6 +392,7 @@ export const router = createRouter({
       templateEditRoute,
       upgradesRoute,
       emailRoute,
+      passkeysRoute,
       upgradeReviewRoute,
       connectorsRoute,
       plansRoute,

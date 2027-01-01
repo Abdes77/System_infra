@@ -1,5 +1,5 @@
 // TUI02-F2 (design part 12, 2.12, 4.1): `builder.rollback` is held to the rule of TUI02-F1. With
-// `access.rules` off, a rollback takes away or changes no part the key governs,
+// `access.tags` or `access.rules` off, a rollback takes away or changes no part the key governs,
 // compared with the last body known under each id: the one live in the published version; for an id
 // that version does not have, the one the newest version that had it had. Such a rollback is
 // VALIDATION `feature_off` at `objects.<id>`, the key as its `message`, and writes nothing. Parts that
@@ -23,6 +23,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { storageOf, toDocuments, toRows } from '../../../config/src/server/convert.ts';
 import {
   ACCESS_RULES_FEATURE,
+  ACCESS_TAGS_FEATURE,
   PORTAL_FEATURE,
   ROLE_APPS_FEATURE,
   rollbackFeatureIssues,
@@ -46,7 +47,7 @@ import {
 } from './builder-last-known.cases.ts';
 import { crmWorkspace, DEAL, type Member, type Workspace } from './support.ts';
 
-const ACCESS_KEYS = [ACCESS_RULES_FEATURE];
+const ACCESS_KEYS = [ACCESS_TAGS_FEATURE, ACCESS_RULES_FEATURE];
 const actor = { userId: null, staffId: null, requestId: 'builder-rollback-features' };
 const specOf = (feature: string): GovernedKey => {
   const spec = KEYS[feature];
@@ -71,10 +72,8 @@ const versionedOf = (feature: string): Governed[] =>
   });
 const fresh = (objects: readonly Governed[]) => objects.map((o) => ({ ...o, id: newId() }));
 type Own = ReturnType<typeof fresh>[number];
-const issuesAt = (ids: string[]) =>
-  [...ids]
-    .sort()
-    .map((id) => ({ path: `objects.${id}`, code: 'feature_off', message: ACCESS_RULES_FEATURE }));
+const issuesAt = (feature: string, ids: string[]) =>
+  [...ids].sort().map((id) => ({ path: `objects.${id}`, code: 'feature_off', message: feature }));
 
 describe.each(ACCESS_KEYS)('rollbackFeatureIssues without %s', (feature) => {
   const spec = specOf(feature);
@@ -95,7 +94,9 @@ describe.each(ACCESS_KEYS)('rollbackFeatureIssues without %s', (feature) => {
     const before = live([stays, o.kind, o.held], [gone, o.kind, o.held]);
     const after = live([stays, o.kind, o.held], [back, o.kind, o.bare]);
     const lastHeld = asked([[back, o.kind, o.held]]);
-    expect(await rollbackFeatureIssues(before, after, off, lastHeld)).toEqual(issuesAt([back]));
+    expect(await rollbackFeatureIssues(before, after, off, lastHeld)).toEqual(
+      issuesAt(feature, [back]),
+    );
     expect(lastHeld.mock.calls).toEqual([[[back]]]);
 
     const unasked = asked([[back, o.kind, o.held]]);
@@ -103,7 +104,9 @@ describe.each(ACCESS_KEYS)('rollbackFeatureIssues without %s', (feature) => {
     const same = live([stays, o.kind, o.held]);
     expect(await rollbackFeatureIssues(before, same, off, unasked)).toEqual([]);
     const bare = live([stays, o.kind, o.bare]);
-    expect(await rollbackFeatureIssues(before, bare, off, unasked)).toEqual(issuesAt([stays]));
+    expect(await rollbackFeatureIssues(before, bare, off, unasked)).toEqual(
+      issuesAt(feature, [stays]),
+    );
     expect(await rollbackFeatureIssues(before, bare, GOVERNING_KEYS, unasked)).toEqual([]);
     expect(unasked).not.toHaveBeenCalled();
   });
@@ -115,10 +118,10 @@ describe.each(ACCESS_KEYS)('rollbackFeatureIssues without %s', (feature) => {
       const history = asked([[id, o.kind, o.other]]);
       const judged = (after: EffectiveConfig) => rollbackFeatureIssues(was, after, off, history);
       expect(await judged(live([id, o.kind, renamed(o.kind, o.held)]))).toEqual([]);
-      expect(await judged(live([id, o.kind, o.other]))).toEqual(issuesAt([id]));
+      expect(await judged(live([id, o.kind, o.other]))).toEqual(issuesAt(feature, [id]));
       const kind = o.kind === 'role' ? 'field' : 'role';
       const other = spec.objects.find((x) => x.kind === kind) as Governed;
-      expect(await judged(live([id, kind, other.bare]))).toEqual(issuesAt([id]));
+      expect(await judged(live([id, kind, other.bare]))).toEqual(issuesAt(feature, [id]));
       expect(await judged(live())).toEqual([]);
       expect(history).not.toHaveBeenCalled();
     }
@@ -135,28 +138,53 @@ describe('rollbackFeatureIssues and portal roles', () => {
   const judge = (was: Body, to: Body, features: string[]) =>
     rollbackFeatureIssues(one(was), one(to), features, async () => new Map());
 
-  it('portal stands in for access.rules on a portal role, and never for a member role', async () => {
-    const withPortal = [PORTAL_FEATURE];
+  it('portal stands in for access.rules on a portal role, and never for a member role or for tags', async () => {
+    const withPortal = [ACCESS_TAGS_FEATURE, PORTAL_FEATURE];
     const toBare = [portalOf(linked.held), portalOf(linked.bare)] as const;
     expect(await judge(...toBare, withPortal)).toEqual([]);
-    expect(await judge(...toBare, [])).toEqual(issuesAt([id]));
-    expect(await judge(linked.held, linked.bare, withPortal)).toEqual(issuesAt([id]));
-    expect(await judge(linked.held, portalOf(linked.bare), withPortal)).toEqual(issuesAt([id]));
+    expect(await judge(...toBare, [ACCESS_TAGS_FEATURE])).toEqual(
+      issuesAt(ACCESS_RULES_FEATURE, [id]),
+    );
+    expect(await judge(linked.held, linked.bare, withPortal)).toEqual(
+      issuesAt(ACCESS_RULES_FEATURE, [id]),
+    );
+    expect(await judge(linked.held, portalOf(linked.bare), withPortal)).toEqual(
+      issuesAt(ACCESS_RULES_FEATURE, [id]),
+    );
     // Of another audience: a portal role is free with `portal` only, a member role never.
     const [portalHeld, memberBare] = [portalOf(linked.held), linked.bare];
     expect(await judge(portalHeld, memberBare, withPortal)).toEqual([]);
-    expect(await judge(portalHeld, memberBare, [])).toEqual(issuesAt([id]));
-    expect(await judge(linked.held, portalOf(linked.bare), [])).toEqual(issuesAt([id]));
+    expect(await judge(portalHeld, memberBare, [ACCESS_TAGS_FEATURE])).toEqual(
+      issuesAt(ACCESS_RULES_FEATURE, [id]),
+    );
+    expect(await judge(linked.held, portalOf(linked.bare), [ACCESS_TAGS_FEATURE])).toEqual(
+      issuesAt(ACCESS_RULES_FEATURE, [id]),
+    );
     // The parts of a member role stay with its id: no portal role comes in its place, whatever
     // parts that one has. Those of a portal role may come back under a member role.
-    for (const features of [withPortal, []]) {
-      expect(await judge(linked.held, portalHeld, features)).toEqual(issuesAt([id]));
+    for (const features of [withPortal, [ACCESS_TAGS_FEATURE]]) {
+      expect(await judge(linked.held, portalHeld, features)).toEqual(
+        issuesAt(ACCESS_RULES_FEATURE, [id]),
+      );
       expect(await judge(portalHeld, linked.held, features)).toEqual([]);
       expect(await judge(linked.held, portalHeld, [...features, ACCESS_RULES_FEATURE])).toEqual([]);
     }
     // A member role without them may give way to a portal role.
-    expect(await judge(linked.bare, portalOf(linked.bare), [])).toEqual([]);
+    expect(await judge(linked.bare, portalOf(linked.bare), [ACCESS_TAGS_FEATURE])).toEqual([]);
     expect(await judge(linked.bare, portalHeld, withPortal)).toEqual([]);
+    const tagged = specOf(ACCESS_TAGS_FEATURE).objects[1];
+    const tags = issuesAt(ACCESS_TAGS_FEATURE, [id]);
+    // The audience changes nothing for tags: the same parts are taken from nobody.
+    for (const features of [[ACCESS_RULES_FEATURE], [ACCESS_RULES_FEATURE, PORTAL_FEATURE]]) {
+      expect(await judge(tagged.held, portalOf(tagged.held), features)).toEqual([]);
+      expect(await judge(portalOf(tagged.held), tagged.held, features)).toEqual([]);
+      expect(await judge(tagged.held, portalOf(tagged.bare), features)).toEqual(tags);
+      expect(await judge(portalOf(tagged.held), portalOf(tagged.bare), features)).toEqual(tags);
+    }
+    // Both keys off and parts of both gone: one issue, which names the first key.
+    const both = { ...linked.held, tagRules: tagged.held.tagRules };
+    expect(await judge(both, linked.bare, [])).toEqual(issuesAt(ACCESS_RULES_FEATURE, [id]));
+    expect(await judge(both, linked.held, [])).toEqual(tags);
   });
 });
 
@@ -234,7 +262,7 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
     // Where, that and which key, and nothing of the bodies.
     expect(Object.keys(data), label).toEqual(['issues']);
     const found = [...data.issues].sort((a, b) => (a.path < b.path ? -1 : 1));
-    expect(found, label).toEqual(issuesAt(ids));
+    expect(found, label).toEqual(issuesAt(feature, ids));
     expect(await trace(), `${label}: nothing written`).toEqual(before);
   };
   /** Rolled back; the live bodies are those of the target version. */
@@ -469,16 +497,24 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
     await refused(member.to, [member.id], 'a member role had them');
     const portal = await history(o.bare, portalOf(o.held));
     await refused(portal.to, [portal.id], 'a portal role had them');
-    // The parts of a member role stay with its id, also where the portal role has the same.
-    const same = await history(portalOf(o.held), o.held);
-    await refused(same.to, [same.id], 'a member role had them, the portal role has the same');
+    // The parts of a member role that `access.rules` governs stay with its id, also where the
+    // portal role has the same.
+    const rules = feature === ACCESS_RULES_FEATURE;
+    const same = rules ? await history(portalOf(o.held), o.held) : undefined;
+    if (same) {
+      await refused(same.to, [same.id], 'a member role had them, the portal role has the same');
+    }
     await withFeatures({ [PORTAL_FEATURE]: true });
-    await refused(same.to, [same.id], 'the same, with portal');
-    // `portal` stands in for `access.rules` on a portal role, and on no member role.
-    await passes(portal.to, { [portal.id]: o.bare }, 'a portal role, with portal');
+    if (same) await refused(same.to, [same.id], 'the same, with portal');
+    if (rules) {
+      // `portal` stands in for `access.rules` on a portal role, and on no member role.
+      await passes(portal.to, { [portal.id]: o.bare }, 'a portal role, with portal');
+    } else {
+      await refused(portal.to, [portal.id], 'tags of a portal role, with portal');
+    }
     const again = await history(portalOf(o.bare), o.held);
     await refused(again.to, [again.id], 'a member role had them, with portal');
-    await refused(same.to, [same.id], 'the same, removed since, with portal');
+    if (same) await refused(same.to, [same.id], 'the same, removed since, with portal');
     await withFeatures({ [PORTAL_FEATURE]: false });
   }, 60_000);
 
@@ -505,15 +541,15 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
       return [...issues].sort((a, b) => (a.path < b.path ? -1 : 1));
     };
     const { userId } = ws.members.admin;
-    expect(await judged({ userId, staffId: null })).toEqual(issuesAt(ids(own)));
-    expect(await judged({ userId, staffId: newId() })).toEqual(issuesAt(ids(own)));
+    expect(await judged({ userId, staffId: null })).toEqual(issuesAt(feature, ids(own)));
+    expect(await judged({ userId, staffId: newId() })).toEqual(issuesAt(feature, ids(own)));
     expect(await judged({ userId: null, staffId: null })).toEqual(
-      expect.arrayContaining(issuesAt(ids(own))),
+      expect.arrayContaining(issuesAt(feature, ids(own))),
     );
     // Staff without a user: the key is asked, the delegation rule (`exceeds_own_rights`) is not,
     // which refuses the same rollback to a caller with neither user nor staff.
     const staff = { userId: null, staffId: newId() };
-    expect(await judged(staff)).toEqual(issuesAt(ids(own)));
+    expect(await judged(staff)).toEqual(issuesAt(feature, ids(own)));
     expect(await judged(staff, GOVERNING_KEYS)).toEqual([]);
     const nobody = await judged({ userId: null, staffId: null }, GOVERNING_KEYS);
     expect(nobody.map((i) => i.code)).toContain('exceeds_own_rights');

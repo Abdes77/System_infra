@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./expr": "./src/expr/index.ts",
     "./model": "./src/model/index.ts",
+    "./query": "./src/query.ts",
     "./system": "./src/system.ts",
     "./entities": "./src/entities.ts",
     "./testing": "./src/testing.ts",

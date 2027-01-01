@@ -1,0 +1,203 @@
+// The workspace of `fixtures.ts` in a draft kept in memory that applies the operations with the real `applyOps`, and the ways a person acts on the
+// section "Workflows".
+import { createRegistry, registerStandardBlocks } from '@erp/blocks';
+import {
+  applyOps,
+  type ConfigDoc,
+  type DraftOp,
+  effectiveConfig,
+  type Grants,
+  type LiveObject,
+} from '@erp/config';
+import { act } from 'react';
+import { expect, vi } from 'vitest';
+import {
+  allGrants,
+  Builder,
+  type BuilderApi,
+  type DraftSource,
+  type DraftState,
+} from '../../src/index.tsx';
+import type { DraftIssue } from '../../src/source.ts';
+import { type Mounted, mount } from '../forms/helpers.tsx';
+import { ALL_FEATURES, FOUR, layerOf } from './fixtures.ts';
+import { appears, sectionTab } from './wait.ts';
+// The section loads the rest lazily; loaded here, the first test does not wait for its transform.
+import '../../src/workflow-editor/Workflows.tsx';
+
+export * from './fixtures.ts';
+
+export interface SourceOptions {
+  workflows?: typeof FOUR;
+  issues?: DraftIssue[];
+  grants?: Grants;
+  /** Ids of `fixtures.ts` the workspace does not have. */
+  without?: readonly string[];
+}
+
+export function memorySource({
+  workflows = FOUR,
+  issues = [],
+  grants = allGrants(),
+  without = [],
+}: SourceOptions = {}) {
+  const all = layerOf(workflows);
+  const doc = all.doc as ConfigDoc;
+  const objects = doc.objects.filter((o) => !without.includes(o.id));
+  const layer = { ...all, doc: { ...doc, objects } };
+  let state: DraftState = {
+    open: false,
+    baseVersion: 1,
+    rev: 0,
+    doc: { schemaVersion: 1, objects: [] },
+    layers: [layer],
+    issues,
+    grants,
+  };
+  const calls: DraftOp[][] = [];
+  /** `refuse`: what the next changes and publishes throw. */
+  const source: DraftSource & {
+    calls: DraftOp[][];
+    refuse: unknown;
+    live(): LiveObject<'workflow'>[];
+  } = {
+    calls,
+    refuse: null,
+    live: () =>
+      effectiveConfig({ layers: [layer], doc: state.doc }).objects.filter(
+        (o): o is LiveObject<'workflow'> => o.kind === 'workflow',
+      ),
+    load: vi.fn(async () => structuredClone(state)),
+    async apply(now, ops) {
+      if (source.refuse !== null) throw source.refuse;
+      expect(now.rev).toBe(state.rev);
+      calls.push(ops);
+      const doc = applyOps(
+        {
+          owner: 'tenant',
+          layers: [layer],
+          base: { schemaVersion: 1, objects: [] },
+          doc: state.doc,
+        },
+        ops,
+      );
+      state = { ...state, open: true, rev: state.rev + 1, doc };
+      return structuredClone(state);
+    },
+    discard: vi.fn(async () => structuredClone(state)),
+    publish: vi.fn(async () => {
+      if (source.refuse !== null) throw source.refuse;
+    }),
+  };
+  return source;
+}
+export type Source = ReturnType<typeof memorySource>;
+
+const registry = createRegistry();
+registerStandardBlocks(registry);
+
+export const settle = (ms = 20) =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
+
+export function setWidth(width: number): void {
+  (
+    window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }
+  ).happyDOM.setViewport({ width });
+  window.dispatchEvent(new Event('resize'));
+}
+
+export interface OpenOptions {
+  source?: Source;
+  features?: string[];
+  stage?: 'ok' | 'restricted';
+  /** The server's `workflows.check`, a member's; without it (staff) the browser checks. */
+  check?: (input: { id: string; body: unknown }) => Promise<unknown>;
+  /** The server's `formulas.*`; without it there is none. */
+  formulas?: Record<string, unknown>;
+  /** The server's `config.resolved` for a member; without it (staff) nothing is hidden. */
+  resolved?: () => Promise<unknown>;
+  /** The server's `connections.list` and `types`; without them there is no client, as for staff. */
+  connections?: unknown;
+}
+
+/** The builder with the section "Workflows" open. */
+export async function openWorkflows({
+  source = memorySource(),
+  features = ALL_FEATURES,
+  stage = 'ok',
+  check,
+  formulas,
+  resolved,
+  connections,
+}: OpenOptions = {}) {
+  const view: Mounted = mount();
+  const api = {
+    me: { get: vi.fn(async () => ({ features, stage })) },
+    builder: {},
+    ...(check ? { workflows: { check } } : {}),
+    ...(formulas ? { formulas } : {}),
+    ...(resolved ? { config: { resolved } } : {}),
+    ...(connections ? { connections } : {}),
+  };
+  await view.render(
+    <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
+  );
+  const tab = await sectionTab(view.host, 'Workflows');
+  await act(async () => tab.click());
+  // The section loads when it is first opened.
+  await appears(() => view.host.querySelector('[data-slot="workflows"]'), 'no list of workflows');
+  await settle();
+  return { view, host: view.host, source };
+}
+
+export const rowsOf = (host: ParentNode) => [
+  ...host.querySelectorAll<HTMLElement>('[data-slot="workflow-row"]'),
+];
+export const rowOf = (host: ParentNode, key: string) => {
+  const row = host.querySelector<HTMLElement>(`[data-workflow-key="${key}"]`);
+  if (!row) throw new Error(`no row ${key}`);
+  return row;
+};
+
+export const focused = () => document.activeElement as HTMLElement;
+
+/**
+ * A key on an element, with what a browser then does by itself: Enter or Space presses a button,
+ * Space checks a radio button.
+ */
+export async function press(el: HTMLElement | null | undefined, key: string): Promise<void> {
+  if (!el) throw new Error('press: no element');
+  await act(async () => {
+    el.focus();
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    const native =
+      (el instanceof HTMLButtonElement && (key === 'Enter' || key === ' ')) ||
+      (el instanceof HTMLInputElement && el.type === 'radio' && key === ' ');
+    if (native && !event.defaultPrevented) el.click();
+  });
+  await settle();
+}
+
+export const button = (name: string, root: ParentNode = document.body) => {
+  const found = [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+    (b) => b.textContent === name,
+  );
+  if (!found) throw new Error(`no button "${name}"`);
+  return found;
+};
+
+/** Opens a row's menu with the keyboard and answers its items by their text. */
+export async function openMenu(host: ParentNode, key: string) {
+  await press(rowOf(host, key).querySelector<HTMLElement>('[data-slot="workflow-menu"]'), 'Enter');
+  const items = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  return (name: string) => {
+    const item = items.find((i) => i.textContent === name);
+    if (!item) throw new Error(`no menu item "${name}"`);
+    return item;
+  };
+}
+
+export const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');

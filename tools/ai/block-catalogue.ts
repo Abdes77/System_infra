@@ -7,6 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRegistry, settingsJsonSchema } from '../../packages/blocks/src/registry.ts';
 import { registerStandardBlocks } from '../../packages/blocks/src/standard.ts';
+import { registerTemplateParts } from '../../packages/blocks/src/template-parts/index.ts';
 import en from '../../packages/i18n/locales/en.json' with { type: 'json' };
 
 export const CATALOGUE_FILE = 'packages/server/src/ai/block-catalogue.json';
@@ -23,17 +24,24 @@ export interface CatalogueEntry {
   slots?: 'children' | string[];
 }
 
+/** A dotted type names a flat text (`datasource.table`) or a nested one (`print.button`). */
 function blockTitle(type: string): string {
   const names = (en as { builder?: { pages?: { block?: Record<string, unknown> } } }).builder?.pages
     ?.block;
-  const name = names?.[type];
+  let name = names?.[type];
+  if (name === undefined) {
+    name = names;
+    for (const part of type.split('.'))
+      name = (name as Record<string, unknown> | undefined)?.[part];
+  }
   return typeof name === 'string' && name !== '' ? name : type;
 }
 
-/** One entry per standard block type, sorted by type. */
+/** One entry per standard block type and inner print block, sorted by type. */
 export function buildCatalogue(): CatalogueEntry[] {
   const registry = createRegistry();
   registerStandardBlocks(registry);
+  registerTemplateParts(registry);
   return registry.list().map((def) => {
     const entry: CatalogueEntry = {
       type: def.type,

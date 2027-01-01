@@ -3,6 +3,8 @@
 // The request names the staff member who opened the form and typed the reason. Should another one
 // have signed in in another tab since, the API refuses it; `me` is then read again, which draws the
 // pages anew without anything typed (`staff-session.ts`).
+// "Remove authenticator" (right `tenants.write`) helps a person who lost their phone and backup
+// codes. The list does not say who has one, so the button does not either; the answer does.
 import type { TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -26,6 +28,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { api, errorCode, meQuery } from '../../api';
 import { sameSession } from '../../staff-session';
+import { ConfirmDialog, issueText, REFUSALS, useMay } from '../page-parts';
+import { useSameStaff } from '../same-staff';
 import { EmptyState } from '../shell';
 
 type Member = TenantDetail['members'][number];
@@ -70,6 +74,38 @@ export function MembersTab({
     },
   });
 
+  const mayRemove = useMay('tenants.write');
+  /** The member of the open question about their authenticator. */
+  const [removing, setRemoving] = useState<Member | null>(null);
+  const [problem, setProblem] = useState<string>();
+  /** What the last removal answered. */
+  const [said, setSaid] = useState('');
+  const sameStaff = useSameStaff(removing !== null);
+  const nameOf = (member: Member) => member.name || member.email;
+
+  async function removeAuthenticator(member: Member): Promise<void> {
+    setProblem(undefined);
+    const isMine = sameSession();
+    try {
+      await sameStaff();
+      const { removed } = await api.signin.authenticatorRemove({
+        tenantId: tenant.id,
+        userId: member.userId,
+      });
+      if (!isMine()) return;
+      setRemoving(null);
+      setSaid(
+        t(removed ? 'members.removeAuthDone' : 'members.removeAuthNone', { name: nameOf(member) }),
+      );
+    } catch (error) {
+      // Without a refusal the answer was lost, and it may have been removed all the same.
+      const words = REFUSALS.has(errorCode(error) ?? '')
+        ? issueText('members', error).problem
+        : null;
+      setProblem(t(words ?? 'members.removeAuthUnsure'));
+    }
+  }
+
   /** Opens the form of a member, or closes it; what was typed before is gone either way. */
   function show(next: typeof target) {
     setTarget(next);
@@ -84,13 +120,16 @@ export function MembersTab({
   if (tenant.members.length === 0) return <EmptyState title={t('members.none')} />;
   return (
     <>
+      <p role="status" className={said ? 'm-0 text-sm' : 'sr-only'}>
+        {said}
+      </p>
       <Table>
         <TableHeader>
           <TableRow>
             <TableHead>{t('members.name')}</TableHead>
             <TableHead>{t('members.email')}</TableHead>
             <TableHead>{t('members.joined')}</TableHead>
-            {canSignInAs ? <TableHead /> : null}
+            {canSignInAs || mayRemove ? <TableHead /> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -99,19 +138,39 @@ export function MembersTab({
               <TableCell>{member.name}</TableCell>
               <TableCell>{member.email}</TableCell>
               <TableCell>{new Date(member.joinedAt).toLocaleDateString(i18n.language)}</TableCell>
-              {canSignInAs ? (
+              {canSignInAs || mayRemove ? (
                 <TableCell className="text-end">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={staffId === null}
-                    onClick={() => {
-                      start.reset();
-                      if (staffId !== null) show({ member, staffId });
-                    }}
-                  >
-                    {t('members.signInAs')}
-                  </Button>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {canSignInAs ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-md:min-h-11"
+                        disabled={staffId === null}
+                        onClick={() => {
+                          start.reset();
+                          if (staffId !== null) show({ member, staffId });
+                        }}
+                      >
+                        {t('members.signInAs')}
+                      </Button>
+                    ) : null}
+                    {mayRemove ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-md:min-h-11"
+                        aria-label={t('members.removeAuthFor', { name: nameOf(member) })}
+                        onClick={() => {
+                          setProblem(undefined);
+                          setSaid('');
+                          setRemoving(member);
+                        }}
+                      >
+                        {t('members.removeAuth')}
+                      </Button>
+                    ) : null}
+                  </div>
                 </TableCell>
               ) : null}
             </TableRow>
@@ -147,6 +206,20 @@ export function MembersTab({
           </form>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={removing !== null}
+        title={t('members.removeAuthTitle', { name: removing ? nameOf(removing) : '' })}
+        text={t('members.removeAuthText', {
+          name: removing ? nameOf(removing) : '',
+          email: removing?.email ?? '',
+          workspace: tenant.name,
+        })}
+        confirm={t('members.removeAuth')}
+        destructive
+        problem={problem}
+        onConfirm={() => (removing ? removeAuthenticator(removing) : undefined)}
+        onClose={() => setRemoving(null)}
+      />
     </>
   );
 }

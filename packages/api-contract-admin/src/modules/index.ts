@@ -2,5 +2,10 @@
 // here. They stand in this staff package, so that no staff name reaches the client's bundle
 // (design part 60, D4).
 import { defineModuleList, type ModuleParts } from '@erp/module-registry';
+import { plans } from './plans.ts';
+import { tenants } from './tenants.ts';
 
-export const STAFF_MODULE_PARTS: readonly ModuleParts[] = defineModuleList([]);
+export { plansAll } from './plans.ts';
+export { tenantsAll } from './tenants.ts';
+
+export const STAFF_MODULE_PARTS: readonly ModuleParts[] = defineModuleList([plans, tenants]);

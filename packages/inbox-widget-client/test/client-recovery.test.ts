@@ -425,6 +425,61 @@ describe('a dead session', () => {
     expect(w.server.messages()).toMatchObject([{ body: 'one' }]);
   });
 
+  // The API's answer is readable on every site, so no page stands between: unlike a refusal.
+  it('closed: a start of a closed chat says so, and a later one works', async () => {
+    const w = createWorld();
+    await w.server.setOpen(false);
+    const p = w.page();
+    expect(await rejection(p.client.start())).toMatchObject({ code: 'closed', message: 'closed' });
+    expect(p.status()).toBe('closed');
+    await w.advance(HOUR);
+    expect(p.calls).toHaveLength(1);
+    expect(w.timers.size).toBe(0);
+    await w.server.setOpen(true);
+    await p.open();
+    expect(p.status()).toBe('live');
+  });
+
+  it('closed: the list of a conversation ends it without another call, and it goes on once open', async () => {
+    const w = createWorld();
+    const p = w.page();
+    await p.open();
+    await p.client.send('one');
+    await w.server.setOpen(false);
+    await w.advance(5 * SECOND);
+    expect(p.status()).toBe('closed');
+    expect(p.texts()).toEqual(['one']);
+    const calls = p.calls.length;
+    await w.advance(HOUR);
+    expect(p.calls).toHaveLength(calls);
+    expect(w.timers.size).toBe(0);
+    await w.server.setOpen(true);
+    expect((await p.open()).resumed).toBe(true);
+    expect(p.status()).toBe('live');
+  });
+
+  it('closed: no waiting message goes out, none is lost, and each can be sent again', async () => {
+    const w = createWorld();
+    const p = w.page();
+    await p.open();
+    await w.server.setOpen(false);
+    const waiting = [p.client.send('one'), p.client.send('two')].map(rejection);
+    expect(await Promise.all(waiting)).toMatchObject([
+      { code: 'closed', localId: 'local:1' },
+      { code: 'closed', localId: 'local:2' },
+    ]);
+    await w.settle();
+    expect(p.status()).toBe('closed');
+    expect(p.of('post')).toHaveLength(1);
+    expect(p.texts()).toEqual(['one (failed)', 'two (failed)']);
+    expect(w.server.messages()).toEqual([]);
+    await w.server.setOpen(true);
+    await p.open();
+    await p.client.retry('local:1');
+    await p.client.retry('local:2');
+    expect(w.server.messages()).toMatchObject([{ body: 'one' }, { body: 'two' }]);
+  });
+
   it('refused-stops: a list refused right after a good check stops too', async () => {
     const w = createWorld();
     let paused = false;

@@ -138,8 +138,9 @@ export type ManagerChange =
   | { kind: 'disable'; staffId: string };
 
 /**
- * True when, after `change`, no active staff user (`banned` not true) would hold `staff.manage`:
- * the change must then be refused (`last_manager`). A user holds it when their role is `owner`
+ * True when, after `change`, no active staff user (`banned` not true) who can still sign in would
+ * hold `staff.manage`: the change must then be refused (`last_manager`). Somebody without an
+ * authenticator or a passkey whose time to enrol is over cannot (./enrolment.ts). A user holds it when their role is `owner`
  * (always, design 2.2) or their role's row lists it. Runs on the caller's transaction, after
  * `lockStaffChanges`, which is what serialises two such checks.
  */
@@ -157,6 +158,11 @@ export async function lastManagerLeft(tx: SqlRunner, change: ManagerChange): Pro
          from staff."user" u
         where u.banned is not true
           and u.id is distinct from $3::uuid
+          and ((u.two_factor_enabled is true and exists (
+                  select 1 from staff.two_factor f
+                   where f.user_id = u.id and f.verified is not false))
+               or u.enrol_until > now()
+               or exists (select 1 from staff.passkey p where p.user_id = u.id))
      )
      select exists (
        select 1

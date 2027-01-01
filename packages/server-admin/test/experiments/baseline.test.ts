@@ -26,13 +26,13 @@ import {
   type TestRow,
 } from '@erp/server/experiments';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { passGatesForTests } from '../../../server/src/experiments/gates.ts';
 import { removeTestKindForTests } from '../../../server/src/experiments/kinds.ts';
 import { platformRow } from '../../../server/test/experiments/platform-tests.ts';
 import { standIns } from '../../../server/test/experiments/stand-in-kinds.ts';
 import {
   baselineOf,
   createPlatformTest,
+  forecastAhead,
   readPlatformTest,
   startPlatformTest,
 } from '../../src/experiments/index.ts';
@@ -102,12 +102,10 @@ async function emptyYears(): Promise<void> {
 }
 
 const made: string[] = [];
-const undo: (() => void)[] = [];
 const reports: string[] = [];
 let release: (() => Promise<void>) | undefined;
 beforeAll(async () => {
   defineTestKind(KIND);
-  undo.push(passGatesForTests(KIND.key));
   release = await holdOldRows();
 }, 120_000);
 beforeEach(() => {
@@ -126,7 +124,6 @@ afterEach(() => {
 });
 afterAll(async () => {
   try {
-    for (const close of undo) close();
     removeTestKindForTests(KIND.key);
     await emptyYears();
   } finally {
@@ -556,8 +553,12 @@ async function draft(over: Partial<TestInput>): Promise<string> {
   made.push(testId);
   return testId;
 }
-const start = (id: string, now?: Date) =>
-  db.transaction((tx) => startPlatformTest(tx, id, STAFF, { codes: [], rev: 1 }, now));
+/** As the procedure of the staff API starts one. */
+async function start(id: string, now = new Date()): Promise<void> {
+  const confirm = { codes: [], rev: 1 };
+  const forecast = await forecastAhead(id, confirm, now);
+  await db.transaction((tx) => startPlatformTest(tx, id, STAFF, confirm, now, forecast));
+}
 const THREE = {
   versions: [version('first'), version('second'), version('third')],
   shares: { a: 5000, b: 3000, c: 2000 },

@@ -3,18 +3,23 @@
 // procedure's `meta` (else FORBIDDEN), read from the user's published grants (`ctx.grants`).
 // `draftApply` then checks every operation against the grant of the kind of object it touches
 // (design part 4, 4.5, and part 8, 2.29) and, after that, against the tenant's features
-// (`featureIssue`, with `access.rules` of design part 12, 4.1); the
+// (`featureIssue`, with `access.rules` and `access.tags` of design part 12, 4.1); the
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
 // codes of `@erp/api-contract`. `publish` and `rollback` stand in `publishing.ts`. `draftApply` also
 // refuses an operation that would break a role's audience (`portalRoleIssue`, design part 20,
 // 4.4). `themeUpload` checks a file of the theme by its bytes and stores it through the file
 // adapter.
 import {
+  CONFIG_SCHEMA_VERSION,
   ConfigConflictError,
   type ConfigDoc,
   ConfigFormatError,
   configLimitsOf,
+  type DraftOp,
+  effectiveConfig,
+  hasNewSteps,
   parseConfigDoc,
+  withNewSteps,
 } from '@erp/config';
 import {
   applyDraftOps,
@@ -39,6 +44,7 @@ import { impl } from './base.ts';
 // The rules of an edit live in `config-edit-rules.ts`, shared with the builder help (T13ES02).
 export {
   ACCESS_RULES_FEATURE,
+  ACCESS_TAGS_FEATURE,
   addsFormula,
   DATA_SOURCES_FEATURE,
   FORMULAS_FEATURE,
@@ -214,6 +220,24 @@ export async function draftStackOf(
   }
 }
 
+/**
+ * The operations with the settings of new workflow steps (`withNewSteps`), judged by the draft as it
+ * is now: the store refuses them when it is another one than the caller's (`expectedRev`).
+ */
+async function opsWithNewSteps(db: TenantDb, ops: DraftOp[]): Promise<DraftOp[]> {
+  if (!hasNewSteps(ops)) return ops;
+  const stack = await draftStackOf(db);
+  if (!stack) return withNewSteps(ops, []);
+  const { layers, draft } = stack;
+  const below = effectiveConfig({
+    layers,
+    doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+  }).objects;
+  const published = (await publishedConfig(db.tenantId))?.effective.objects ?? [];
+  const { objects } = effectiveConfig({ layers, doc: draft.doc });
+  return withNewSteps(ops, objects, [...below, ...published]);
+}
+
 export const builder = {
   draftGet: impl.builder.draftGet.handler(({ context, errors }) =>
     mapped(errors, async () => {
@@ -239,7 +263,7 @@ export const builder = {
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const { ops } = input;
+      const ops = await opsWithNewSteps(t.db, input.ops as DraftOp[]);
       const limits = configLimitsOf(t.limits);
       const published = (await publishedConfig(t.db.tenantId))?.effective ?? null;
       return applyDraftOps(

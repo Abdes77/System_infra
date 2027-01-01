@@ -4,14 +4,21 @@
 // replaced by a probe whose first line is `personalCaller`, so that the caller itself is asked over
 // HTTP with real sessions and headers, and tests of the makers get a context the request path made.
 import { ERRORS } from '@erp/api-contract';
-import type { FeatureKey } from '@erp/config';
+import {
+  type FeatureKey,
+  PERSONAL_LISTS,
+  type PersonalLayout,
+  type ResolvedConfig,
+} from '@erp/config';
 import {
   commitChange,
   markPersonal,
   ownRows,
   type PersonalPart,
+  type PersonalUser,
   personalUser,
   type TenantDb,
+  type TenantWriteTx,
 } from '@erp/db';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { os } from '@orpc/server';
@@ -23,6 +30,7 @@ import {
 } from '../../src/context.ts';
 import type { RequestContext, TenantContext } from '../../src/middleware/context.ts';
 import type { PersonalCallKind, PersonalCallPart } from '../../src/personal/caller.ts';
+import { dropLayouts, writeLayout } from '../../src/personal/layouts.ts';
 import { personalCaller } from '../../src/personal/makers.ts';
 import { PERSONAL_MODULE, PERSONAL_SHARE } from '../../src/personal/settings.ts';
 import type { PersonalSwitch } from '../../src/personal/switch.ts';
@@ -111,27 +119,87 @@ export async function marksOf(db: TenantDb, userId: string): Promise<Marks | nul
   return row ? { layout: row.layout, pages: row.pages } : null;
 }
 
-/** Marks parts of a user as there or not, as a change of the part would. */
-export async function mark(
+/** A change of what a user made for themselves, with the row and the event the product writes. */
+export function ownChange<T>(
   db: TenantDb,
   userId: string,
-  marks: Partial<Record<PersonalPart, boolean>>,
-): Promise<void> {
+  apply: (tx: TenantWriteTx, who: PersonalUser) => Promise<T>,
+): Promise<T> {
   const who = personalUser(db.tenantId, userId);
-  await commitChange(db, {
+  return commitChange(db, {
     actor,
     action: 'personal.changed',
     object: { kind: 'personal', id: who.userId },
     authorize: async () => {},
     validate: async () => {},
-    apply: async (tx) => {
-      for (const part of ['layout', 'fields', 'pages'] as const) {
-        const on = marks[part];
-        if (on !== undefined) await markPersonal(tx, who, part, on);
-      }
-    },
+    apply: (tx) => apply(tx, who),
     audit: () => ({}),
     events: () => [{ topic: 'personal.changed', payload: { userId: who.userId } }],
+  });
+}
+
+/** Marks parts of a user as there or not, as a change of the part would. */
+export const mark = (
+  db: TenantDb,
+  userId: string,
+  marks: Partial<Record<PersonalPart, boolean>>,
+): Promise<void> =>
+  ownChange(db, userId, async (tx, who) => {
+    for (const part of ['layout', 'fields', 'pages'] as const) {
+      const on = marks[part];
+      if (on !== undefined) await markPersonal(tx, who, part, on);
+    }
+  });
+
+/** Stores a layout of a user as it is, whatever it says, or with null removes that of the target. */
+export const setLayout = (
+  db: TenantDb,
+  userId: string,
+  target: string | null,
+  layout: PersonalLayout | null,
+): Promise<void> =>
+  ownChange(db, userId, async (tx, who) => {
+    if (layout === null || target === null) await dropLayouts(tx, who, target);
+    else await writeLayout(tx, who, target, layout);
+  });
+
+/** What a user's row of `tenant.personal_layouts` holds. */
+export interface LayoutRow {
+  layout: PersonalLayout;
+  previous: PersonalLayout | null;
+  version: number;
+}
+/** A user's rows of `tenant.personal_layouts` by target. */
+export async function layoutRows(
+  db: TenantDb,
+  userId: string,
+): Promise<Readonly<Record<string, LayoutRow>>> {
+  const own = ownRows('personal_layouts', personalUser(db.tenantId, userId));
+  const rows = await db.read((tx) =>
+    tx.query<LayoutRow & { target: string }>(
+      `select target, layout, previous, version from tenant.personal_layouts where ${own.text}`,
+      [...own.params],
+    ),
+  );
+  return Object.fromEntries(rows.map(({ target, ...row }) => [target, row]));
+}
+
+/** A list of columns of a page: its key in a layout and the ids in it. */
+export interface PageList {
+  page: string;
+  key: string;
+  ids: string[];
+}
+/** Of each page of an app that has one, the first list with three or more columns. */
+export function columnListsOf({ pages }: ResolvedConfig): PageList[] {
+  return pages.flatMap(({ id, root }) => {
+    const nodes = [root];
+    for (const node of nodes) {
+      const ids = node.type === 'list' ? PERSONAL_LISTS.list?.read(node.settings)?.[0] : undefined;
+      if (ids && ids.length >= 3) return [{ page: id, key: `${node.id}#columns`, ids }];
+      nodes.push(...(node.children ?? []), ...Object.values(node.slots ?? {}).flat());
+    }
+    return [];
   });
 }
 

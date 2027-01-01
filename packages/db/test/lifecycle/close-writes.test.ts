@@ -6,6 +6,7 @@ import {
   CLOSE_STATEMENT_MS,
   closeTenantToChanges,
   closeTenantUnless,
+  TenantNotBeingDeletedError,
   TenantNotClosedError,
   tenantIsOpen,
 } from '../../src/purge.ts';
@@ -59,7 +60,7 @@ describe('closeTenantToChanges', () => {
     expect(await getTenantDb(a, 'admin').read((tx) => tx.query('select 1 as one'))).toHaveLength(1);
   });
 
-  it('leaves every other state as it is', async () => {
+  it('leaves every other state as it is, and says that it did not close the tenant', async () => {
     for (const [state, movedTo] of [
       ['moved', 'elsewhere'],
       ['incoming', null],
@@ -67,7 +68,9 @@ describe('closeTenantToChanges', () => {
     ] as const) {
       await setState(a, state, movedTo);
       const before = await row(a);
-      expect(await closeTenantToChanges(a)).toBe(false);
+      await expect(closeTenantToChanges(a)).rejects.toMatchObject({
+        code: 'not_closed_for_deletion',
+      });
       expect(await row(a)).toEqual(before);
     }
   });
@@ -282,7 +285,9 @@ describe('closeTenantUnless', () => {
 
   it('throws for a tenant whose data moved to another database', async () => {
     await setState(a, 'moved', 'elsewhere');
-    await expect(closeTenantUnless(a, async () => false)).rejects.toThrow('TENANT_MOVED');
+    await expect(closeTenantUnless(a, async () => false)).rejects.toThrow(
+      TenantNotBeingDeletedError,
+    );
     await setState(a, 'active');
     await expect(closeTenantUnless('x', async () => false)).rejects.toThrow(TypeError);
   });

@@ -18,8 +18,17 @@ const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
   'utf8',
 );
-/** The limits of the public links (T20D) are newer than the migration: their 0 always allowed none. */
-const NEWER = ['rate.links', 'rate.linksTenant', 'rate.perLink'];
+/**
+ * Keys newer than the migration: their 0 always meant "none", so it stays. The limits of the public
+ * links (T20D) and of the assistant's day (TAS1).
+ */
+const NEWER: readonly string[] = [
+  'rate.links',
+  'rate.linksTenant',
+  'rate.perLink',
+  FAIR_USE.assistantUserDay.key,
+  FAIR_USE.assistantTenantDay.key,
+];
 /** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
 const KEYS = [
   ...Object.values(FAIR_USE)
@@ -36,6 +45,7 @@ const KEYS = [
   'voice.seconds_month',
 ];
 const STAYS = {
+  ...Object.fromEntries(NEWER.map((key) => [key, 0])),
   seats: 0,
   aiRequests: 0,
   'money.entities': 0,

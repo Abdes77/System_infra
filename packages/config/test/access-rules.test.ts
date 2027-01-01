@@ -4,7 +4,8 @@
 // live target, and `orgUnit` fields with `orgUnitDefault: 'creator'`; a broken one is refused as a
 // broken condition is. `resolveConfig` never tells the browser a user's attributes nor a link
 // rule's condition: such an action is opaque. Templates and upgrades carry the new members
-// unchanged, the roles of `accessRuleUnits` are what `access.rules` governs, and every fixture and
+// unchanged, the roles of `accessRuleUnits` are what `access.rules` governs, `accessTagUnits` is what
+// `access.tags` governs (TUI02S05), and every fixture and
 // the CRM template resolve exactly as before.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -16,6 +17,7 @@ import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { conditionFields } from '../src/format/refs.ts';
 import {
   accessRuleUnits,
+  accessTagUnits,
   applyPatch,
   type ConfigDoc,
   ConfigFormatError,
@@ -480,6 +482,69 @@ describe('what access.rules governs (accessRuleUnits, design 4.1)', () => {
   });
 });
 
+// TUI02S05 (design part 12, 2.12, 4.1)
+describe('what access.tags governs (accessTagUnits, design 4.1)', () => {
+  const read = { allow: true };
+  const roleBody = (more: Obj) => ({ name: { en: 'r' }, grants: {}, rules: {}, ...more });
+
+  it('gives the tags of a field, their order without meaning', () => {
+    const text = { typeId: DEAL, type: 'text', name: { en: 'f' }, order: 1 };
+    expect(accessTagUnits('field', text)).toEqual({});
+    const tags = ['secret', 'financial'];
+    expect(accessTagUnits('field', { ...text, tags })).toEqual({ tags: ['financial', 'secret'] });
+    expect(accessTagUnits('field', { ...text, tags: ['financial', 'secret'] })).toEqual(
+      accessTagUnits('field', { ...text, tags }),
+    );
+    // The body itself is left as it is.
+    expect(tags).toEqual(['secret', 'financial']);
+  });
+
+  it('gives the tag rules of a role and of its type rules, the types sorted, and nothing else', () => {
+    const body = roleBody({
+      rules: {
+        [ACCOUNT]: { read, tags: { secret: 'readonly' } },
+        [GONE]: { read, fields: { [NAME]: 'hidden' } },
+        [DEAL]: { read, tags: { financial: 'hidden' } },
+      },
+      tagRules: { personal: 'hidden' },
+    });
+    expect(accessTagUnits('role', body)).toEqual({
+      tagRules: { personal: 'hidden' },
+      types: [
+        [DEAL, { financial: 'hidden' }],
+        [ACCOUNT, { secret: 'readonly' }],
+      ],
+    });
+    expect(accessTagUnits('role', roleBody({ rules: { [DEAL]: { read } } }))).toEqual({
+      types: [],
+    });
+  });
+
+  it('takes an empty list or map as none, and gives a value of another shape as it is', () => {
+    expect(accessTagUnits('field', { tags: [] })).toEqual({});
+    expect(
+      accessTagUnits('role', roleBody({ tagRules: {}, rules: { [DEAL]: { read, tags: {} } } })),
+    ).toEqual({ types: [] });
+    expect(accessTagUnits('field', { tags: 'secret' })).toEqual({ tags: 'secret' });
+    expect(accessTagUnits('role', roleBody({ tagRules: ['secret'] }))).toEqual({
+      tagRules: ['secret'],
+      types: [],
+    });
+  });
+
+  it('is empty for no body and for every other kind', () => {
+    expect(accessTagUnits('field', undefined)).toEqual({});
+    expect(accessTagUnits('role', undefined)).toEqual({ types: [] });
+    expect(accessTagUnits('role', { rules: [], tagRules: null })).toEqual({
+      tagRules: null,
+      types: [],
+    });
+    expect(accessTagUnits('page', { tags: ['secret'], tagRules: { secret: 'hidden' } })).toEqual(
+      {},
+    );
+  });
+});
+
 // ---------- every fixture and the CRM template resolve exactly as before ----------
 
 const FIXTURES = join(import.meta.dirname, '..', 'fixtures');
@@ -536,37 +601,40 @@ function roleSets(stack: ConfigStack): string[][] {
  * is proven by `packages/permissions/test/matrix/part-ts10a-pages.test.ts`, by
  * `resolve-preview.test.ts` and, through the API, by
  * `packages/server/test/isolation/config-resolved-pages.test.ts`.
+ * TUI10S06a (configuration.md §5.9) computed 21 of the 23 again with its own code: the results for
+ * role sets that may read no column of a list lost that list, which stood there with
+ * `columns: []`, and nothing else, compared case by case with the code before it (step report).
  */
 const BEFORE: Record<string, string> = {
-  'v1/crm-template-v1.json': 'a6e0665ea6a737f14fe3e6c8a0a24825cb07ee4849a4753940afd84913aaeb1a',
-  'v1/crm-template-v2.json': '8e79b5d3e26c4f8a6c63eb31b4a49403f80ca1b744bb1ca468d0966789021786',
+  'v1/crm-template-v1.json': 'ef649d0e013ecd59d18478965c94225c9c903bbd9274be20ad289d691c4c00c4',
+  'v1/crm-template-v2.json': '55055ea71a75bec344c8149fd292a1df6113d38edc704fae62b67fc35324a875',
   'v1/nested-nav-template.json': '6371911dd2cc7ecec98cea1cd84cd8e649729c845ac2415b03ddff60c105b6f6',
   'v1/tabs-page-template.json': '0d84596492de054e7f3fee2a597397eef32226db4e7eec8c2aefe8b0c65c896b',
-  'v1/tenant-added-field.json': '826b423742f865528b2ee70e3ca40e645749e77b4a371ae55033259d044a4f55',
+  'v1/tenant-added-field.json': 'bdf5bcbfb5dc87cf285d5493f1332a0e02ef61fba4cc529e04fb2e334fe0c554',
   'v1/tenant-customized-on-v2.json':
-    '27e10490a82c35b818d5087339faf44db7501692aecb1e9983b92bb70095fef4',
-  'v1/tenant-customized.json': 'acbfdb9416181b973070e88dad634d92ab2cd497bd3552fa00f5a6e63ef3829a',
-  'v1/tenant-drawer.json': 'ca703b24de777e1addcfe8c4710e8d8e46d7929b6c829ab375b1f4b1dfa21e59',
-  'v1/tenant-empty.json': 'a6e0665ea6a737f14fe3e6c8a0a24825cb07ee4849a4753940afd84913aaeb1a',
+    '4e989b526647357b43ddce07c0e3c92280fe4ba0e1c7d83f81edada91f09ce87',
+  'v1/tenant-customized.json': '76dc2d04dfcb627b7161fd95486213aa0318e77990afe86a5512ac3bba273b23',
+  'v1/tenant-drawer.json': '6ce7dca60afcbd8b5ff192ed52c402c1db5e6e639f6eff7c69bd5beb2b034830',
+  'v1/tenant-empty.json': 'ef649d0e013ecd59d18478965c94225c9c903bbd9274be20ad289d691c4c00c4',
   'v1/tenant-overridden-page.json':
-    '971155079fdb0712e38d039cafe33a3b782469465692b2d50770479549f5878f',
-  'v1/tenant-removed-nav.json': '4ddff53654917a123759ea2f7192739a13b7eb5a5b1f01a89d6a2c40ddbfc371',
-  'v2/apps-template-v1.json': '6fcaae7c5f11e2a159f341a509cc6192dea2349cc8d0ecad719e459ab59d92e7',
-  'v2/apps-template-v2.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
-  'v2/tenant-block-roles.json': '20efea3da0d208a15d2fdee714b02f265710a90ad1bf7abc5ddfddf98b5f6003',
-  'v2/tenant-empty.json': '6fcaae7c5f11e2a159f341a509cc6192dea2349cc8d0ecad719e459ab59d92e7',
+    '3fab4f91ccae8e13ecefd0e567efc309e5c5fbac60f37c4bf531a29038b1ac8a',
+  'v1/tenant-removed-nav.json': '6d730aeeed4947b139854493cce276be6e5613494ebbfe3bc8c8fc02a75e5b5b',
+  'v2/apps-template-v1.json': '2c1301b0600e87a2944d6dd03550d19767f9fc22782fbd42af632ef0fa7e6053',
+  'v2/apps-template-v2.json': '4356521f809451641116c4bed339f0cd63d5330c078d57af7d2c16642202e9ef',
+  'v2/tenant-block-roles.json': '003184cf7715050ef89cd4aa6d3b5d9dcd8d81361e5c0e630ef12d25d132b778',
+  'v2/tenant-empty.json': '2c1301b0600e87a2944d6dd03550d19767f9fc22782fbd42af632ef0fa7e6053',
   'v2/tenant-legacy-override.json':
-    '10636897d33d507b51525490d19dcecf50fa70854000042d8f70ffbc2c15b1d2',
-  'v2/tenant-many-roles.json': '42404779576e5f0d5d2597ac185ea64631afa97d5627516eef4a7dac06e05f66',
-  'v2/tenant-page-patch.json': '6787839656c5844985be550068ed95a398756a641f4ef22ef66746fe26eca377',
+    'c9f1b8b8ce7613a7af5d64e86062bc3b67a0fed994268a1a5d454f4a347e654d',
+  'v2/tenant-many-roles.json': 'bdf20990bed33741ac97268324da719bb772a44ee853038a2add316148f88e7d',
+  'v2/tenant-page-patch.json': '7de5e263660fb560df329bdac20221406da2660e922012178dc830a0bd9981bc',
   'v2/tenant-patches-all-kinds.json':
-    '8d9e71adf1944fba111b6ab0cc4789e4c368f2a0950a87e2e0243bcbda56675b',
-  'v2/tenant-theme-modal.json': '6f042d00e1e158dea54922ea32bbc282a36fe0479e52830ed5f8c75fe4ae45a7',
-  'v2/tenant-workflows.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
+    '8894b60a880e7537c84ab792193e3dfd84f2ee3294f0d26b755072dd91c74664',
+  'v2/tenant-theme-modal.json': '09b72375f8cb10b3be00433f0bf60dc17fa5bab6d903c4b72a72e1df0ddce316',
+  'v2/tenant-workflows.json': '4356521f809451641116c4bed339f0cd63d5330c078d57af7d2c16642202e9ef',
   // Part 9: views only, and no feature is on, so it resolves as its template.
-  'v2/tenant-views.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
+  'v2/tenant-views.json': '4356521f809451641116c4bed339f0cd63d5330c078d57af7d2c16642202e9ef',
   // The same for data sources (T09FS01).
-  'v2/tenant-data-sources.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
+  'v2/tenant-data-sources.json': '4356521f809451641116c4bed339f0cd63d5330c078d57af7d2c16642202e9ef',
 };
 const BEFORE_USER = '0190f12c-0000-7000-8000-0000000000aa';
 /** The role `sales` and the record type `quote_line` of the CRM template. */

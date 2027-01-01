@@ -35,6 +35,7 @@ export const MEMBER_ORG_PROBLEMS = {
   'VALIDATION:archived_org_unit': 'archived_org_unit',
   'VALIDATION:archived_group': 'archived_group',
   'VALIDATION:out_of_range': 'out_of_range',
+  'VALIDATION:exceeds_own_rights': 'exceeds_own_rights',
 } as const;
 
 const byName = (lang: string) => (a: { name: unknown }, b: { name: unknown }) =>

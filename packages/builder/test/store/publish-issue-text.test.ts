@@ -6,10 +6,9 @@ import { describeError, publishIssueText } from '../../src/store.ts';
 
 const texts = en.builder.publishIssue;
 const t = (key: string, values: Record<string, string> = {}) =>
-  texts[key.replace('publishIssue.', '') as keyof typeof texts].replace(
-    '{{field}}',
-    values.field ?? '',
-  );
+  texts[key.replace('publishIssue.', '') as keyof typeof texts]
+    .replace('{{field}}', values.field ?? '')
+    .replace('{{role}}', values.role ?? '');
 const said = (codes: string[]) =>
   describeError(
     {
@@ -28,6 +27,14 @@ describe('the text of a refused publish', () => {
       `${texts.invalid_formula} ${texts.exceeds_own_rights} (`,
     );
   });
+  it('says who may hold a role and what to do (QU23.38)', () => {
+    expect(said(['portal_role_grant'])).toBe(
+      'A role for customers cannot hold permissions of members. (objects.1: portal_role_grant)',
+    );
+    expect(said(['audience_changed'])).toBe(
+      'Who holds a role cannot be changed once it was published. Make a new role. (objects.1: audience_changed)',
+    );
+  });
   it("is the error's own message for any other code", () => {
     expect(said(['last_admin'])).toBe('Invalid input (objects.1: last_admin)');
   });
@@ -42,5 +49,7 @@ describe('the text of a refused publish', () => {
     expect(at('objects.7', 'field_hidden')).toContain('The field “Total” is hidden from you');
     expect(at('objects.7', 'field_returning')).toContain('The field “Total” was removed earlier');
     expect(at('objects.8')).toContain('in the field “8”');
+    expect(at('objects.7', 'field_cascades')).toContain('through the field “Total”');
+    expect(at('objects.7', 'role_still_held')).toContain('The role “Total” was removed earlier');
   });
 });

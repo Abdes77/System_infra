@@ -71,6 +71,7 @@ const mayOpen = (me: ReturnType<typeof cachedMe>) =>
 
 export function NavigationSettingsPage() {
   const { t } = useTranslation('shell');
+  const { t: tr } = useTranslation('records');
   const me = useQuery(meQuery());
   const allowed = mayOpen(me.data);
   const listsMembers = allowed && me.data?.grants.manageMembers === true;
@@ -116,8 +117,17 @@ export function NavigationSettingsPage() {
 
   const saveChoices = (next: MemberChoice[]) => save(MEMBERS_KEY, next);
   const nameOf = (userId: string) => {
-    const person = people.data?.members.find((m) => m.userId === userId);
-    return person ? person.name || person.email : userId;
+    if (!people.data)
+      return tr(listsMembers && !people.isError ? 'user.loading' : 'user.unavailable');
+    const person = people.data.members.find((m) => m.userId === userId);
+    return person ? person.name || person.email : t('personal.former');
+  };
+  // Rows with the same words (two former members, names that are not here) are told apart by number.
+  const rowNames = choices.map((c) => nameOf(c.user));
+  const rowName = (index: number): string => {
+    const name = rowNames[index] ?? '';
+    const alone = rowNames.filter((other) => other === name).length === 1;
+    return alone ? name : tr('user.numbered', { name, n: index + 1 });
   };
   const free = (people.data?.members ?? []).filter(
     (m) => !choices.some((c) => c.user === m.userId),
@@ -235,14 +245,14 @@ export function NavigationSettingsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {choices.map((choice) => (
+                {choices.map((choice, index) => (
                   <TableRow key={choice.user} data-navigation-member={choice.user}>
-                    <TableCell>{nameOf(choice.user)}</TableCell>
+                    <TableCell>{rowName(index)}</TableCell>
                     {DEVICES.map((device) => (
                       <TableCell key={device}>
                         <select
                           className={SELECT}
-                          aria-label={`${nameOf(choice.user)}: ${t(`navigation.${device}`)}`}
+                          aria-label={`${rowName(index)}: ${t(`navigation.${device}`)}`}
                           disabled={busy}
                           value={choice[device] ?? ''}
                           onChange={(e) => {
@@ -271,7 +281,7 @@ export function NavigationSettingsPage() {
                         variant="outline"
                         size="sm"
                         disabled={busy}
-                        aria-label={`${t('navigation.remove')}: ${nameOf(choice.user)}`}
+                        aria-label={`${t('navigation.remove')}: ${rowName(index)}`}
                         onClick={() =>
                           void saveChoices(choices.filter((c) => c.user !== choice.user))
                         }

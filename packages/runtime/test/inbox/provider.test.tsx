@@ -9,6 +9,11 @@ import type { RuntimeApi } from '../../src/index.ts';
 import { fakeApi, flush, type Mounted, meOf, mountRuntime } from '../data/helpers.tsx';
 import { type Access, i18n, type MountedBlock, mountBlock } from '../mount-block.tsx';
 
+// The data layers are loaded when a block first uses one (`data/inbox.ts`, `data/meetings.ts`), which
+// takes the machine's time and not the test's clock: they are here before the first test begins.
+await import('../../src/data/inbox/access.ts');
+await import('../../src/data/meetings/access.ts');
+
 const CLIENT = { inbox: {}, schedule: {}, files: {} };
 const ALL = ['core', 'inbox.core', 'inbox.ai.reply', 'files.attachments', 'schedule.core'];
 // Taken before a test fakes the timers, which puts another `Intl` in place over this one.

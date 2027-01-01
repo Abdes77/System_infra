@@ -105,9 +105,9 @@ afterAll(async () => {
 });
 
 describe('the staff contract and the matrix', () => {
-  it('has the seven staffRoles and staffUsers procedures', () => {
+  it('has the eight staffRoles and staffUsers procedures', () => {
     const paths = procedures.map((p) => p.path).filter((p) => /^staff(Roles|Users)\./.test(p));
-    expect(paths.length, paths.join(', ')).toBe(7);
+    expect(paths.length, paths.join(', ')).toBe(8);
     expect(paths.filter((p) => p.startsWith('staffRoles.')).length).toBeGreaterThan(0);
     expect(paths.filter((p) => p.startsWith('staffUsers.')).length).toBeGreaterThan(0);
   });

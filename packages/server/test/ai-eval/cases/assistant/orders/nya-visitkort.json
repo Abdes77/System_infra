@@ -1,0 +1,18 @@
+{
+  "id": "assistant.o-nya-visitkort",
+  "task": "assistant",
+  "lang": "sv",
+  "as": "owner",
+  "message": "Lägg till en ny task som heter \"Beställ nya visitkort\"",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "create",
+        "typeId": "{{type.task}}",
+        "values": {
+          "{{field.task.title}}": "Beställ nya visitkort"
+        }
+      }
+    ]
+  }
+}

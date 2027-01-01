@@ -103,6 +103,24 @@ describe('the signup code store', () => {
     expect(await checkSignupCode(signupId, code)).toBe('ended');
   });
 
+  it('a new code keeps the count of wrong tries: five in all, whatever code they were for', async () => {
+    const { signupId, code } = await sent();
+    for (let i = 0; i < 2; i += 1) {
+      expect(await checkSignupCode(signupId, wrongOf(code))).toBe('wrong');
+    }
+    let next = '';
+    const again = await sendSignupCode(signupId, `${unique('code')}@example.test`, {
+      sendCode: async (_email, c) => {
+        next = c;
+      },
+    });
+    expect(again).toBe('sent');
+    expect((await rowsOf(signupId))[0]?.value).toMatch(/:2$/);
+    for (let i = 0; i < SIGNUP_CODE_ATTEMPTS - 2; i += 1)
+      await checkSignupCode(signupId, wrongOf(next));
+    expect(await checkSignupCode(signupId, next)).toBe('ended');
+  });
+
   it('refuses a malformed signup id and a code of another form without accepting it', async () => {
     expect(await checkSignupCode('not-a-signup', '123456')).toBe('ended');
     const { signupId, code } = await sent();

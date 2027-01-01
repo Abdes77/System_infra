@@ -11,23 +11,36 @@ import {
   leaveTo,
   onOtherUser,
   ownerOf,
+  readsByItself,
+  restedSince,
+  restMark,
+  restReads,
   wipeOnSignOut,
   wipeOnUnauthenticated,
 } from '@erp/runtime';
 import { errorCode } from '@erp/ui/problem';
+import { askSignOut, loadAnew, signOutOf, stillSignedIn, untilSignedOut } from '@erp/ui/sign-out';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
 import { MutationCache, QueryClient, type QueryKey, queryOptions } from '@tanstack/react-query';
+import { isAppHost } from './host';
 import { type ModuleCall, withCall } from './module-call';
-import { offlineView } from './offline-view';
+import { type KeptPage, sharedNext } from './next-path';
+import { offlineView, profileOf } from './offline-view';
 
 export type AppEventName =
   | 'refresh-required'
   | 'unauthenticated'
   /** `device.open` refused the user while the app is open (device.ts). */
   | 'user-refused'
+  /** A request was answered while the person is between the two factors of a sign-in. */
+  | 'between-factors'
+  /** The server wants another sign-in for what was asked; the detail is the refusal's data. */
+  | 'signin-again'
   | 'signed-out'
+  /** The platform address learned that somebody else is signed in; the client is emptied. */
+  | 'other-person'
   | 'read-only-refused'
   | 'service-unavailable'
   | 'limits-refused'
@@ -134,6 +147,37 @@ function retryAfter(_failureCount: number, error: unknown): number {
  */
 const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSchedules.preview'];
 
+/** Whether the server knew this document's session once, or the person signed out here. */
+let hadSession = false;
+/** The id of the last person `me` named here; undefined once they signed out. */
+let lastPerson: string | undefined;
+/** Grows with each sign-out of this address: an answer of `me` asked for before it names nobody. */
+let signOuts = 0;
+
+/**
+ * Somebody signed out of this address, here or in another tab that said so: no page is kept for
+ * them (`keepWanted`), also when an answer of `me` from before the sign-out arrives after it. It
+ * only ever takes a kept page away: who is signed in is what the server says next.
+ */
+export function personLeft(): void {
+  lastPerson = undefined;
+  signOuts += 1;
+}
+
+/**
+ * The state of the `/login` entry that a page asked for without a session leads to: it keeps that
+ * page. Once this document has had a session the next person need not be the same: then only a
+ * shared screen is kept, and for the person of that session alone. A shared screen is kept by its
+ * path, without what stands behind it. The platform address has no page to keep here.
+ */
+export function keepWanted(to: { pathname: string; publicHref: string }): KeptPage {
+  const shared = sharedNext(to.pathname);
+  if (hadSession) {
+    return shared && lastPerson ? { signinNext: shared, signinFor: lastPerson } : {};
+  }
+  return isAppHost() || to.publicHref === '/' ? {} : { signinNext: shared ?? to.publicHref };
+}
+
 /** One call as the link hands it to an interceptor; `path` is the procedure's (`me.get`: two). */
 interface InterceptedCall {
   next: () => Promise<unknown>;
@@ -141,18 +185,38 @@ interface InterceptedCall {
   path?: readonly string[];
 }
 
-const interceptors = [
+/** `window`: a refusal for the sign-in raises `signin-again`; the offline queue asks by itself. */
+const interceptorsFor = (window: boolean) => [
   async ({ next, signal, path }: InterceptedCall) => {
+    // The person wanted to go: nothing is read for them under the cover.
+    if (stillSignedIn() && path?.[0] !== 'branding') throw new Error('signing out');
     const began = Date.now();
+    const mark = restMark();
+    const pressed = !readsByItself();
+    const round = signOuts;
     try {
       const answer = await next();
       watcher?.answered(Date.now() - began);
+      // Every procedure but this one asks for a session. (A start from the device copy asks none.)
+      if (path?.[0] !== 'branding') hadSession = true;
+      if (path?.join('.') === 'me.get' && round === signOuts) {
+        lastPerson = (answer as { user?: { id?: string } }).user?.id;
+      }
       return answer;
     } catch (error) {
       if (!givenUp(signal)) watcher?.failed(error);
       const code = errorCode(error);
       if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
-      if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
+      if (code === 'UNAUTHENTICATED') {
+        if (!restedSince(mark)) emitAppEvent('unauthenticated');
+        else if (pressed) emitAppEvent('between-factors');
+      }
+      // Whoever opens a workspace explains its refusal in the same place (after-sign-in.ts), and so
+      // do the pages of the signup, which have their own sign-in.
+      const explained = path?.[1] === 'handoff' || path?.[0] === 'signup';
+      if (window && code === 'SIGNIN_REQUIRED' && !explained) {
+        emitAppEvent('signin-again', errorData(error));
+      }
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
       // The database refused the connection for a moment (design part 31, 2.10): one toast.
@@ -173,11 +237,14 @@ const interceptors = [
   },
 ];
 
-const link = new RPCLink({
-  url: () => `${window.location.origin}/api/rpc`,
-  headers: () => ({ 'x-build-id': __BUILD_ID__ }),
-  interceptors,
-});
+const linkFor = (interceptors: ReturnType<typeof interceptorsFor>) =>
+  new RPCLink({
+    url: () => `${window.location.origin}/api/rpc`,
+    headers: () => ({ 'x-build-id': __BUILD_ID__ }),
+    interceptors,
+  });
+const interceptors = interceptorsFor(true);
+const link = linkFor(interceptors);
 
 /** The client of the tenant API, with the `call` that takes a name of the module catalogue. */
 export type AppApi = ContractRouterClient<TenantContract> & { call: ModuleCall };
@@ -186,6 +253,13 @@ export const api: AppApi = withCall(
   createORPCClient<ContractRouterClient<TenantContract>>(link),
   link,
 );
+
+/**
+ * The same API for the offline queue: its refusal for the sign-in opens nothing here. The queue
+ * asks once for all the changes that wait (`onSignin` in offline.ts).
+ */
+export const queueApi = (): ContractRouterClient<TenantContract> =>
+  createORPCClient(linkFor(interceptorsFor(false)));
 
 /**
  * `schedule.settings.bind` and `inbox.settings.bind`, each a client of its own, called by its path:
@@ -267,6 +341,9 @@ export const queryClient = new QueryClient({
   },
 });
 
+// Between the two factors of a sign-in nothing is read (session-signal.ts).
+restReads(queryClient);
+
 /** Keeps `me`, and the branding, which is the workspace's. */
 const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
 
@@ -284,13 +361,39 @@ followOwner(queryClient, {
 // before stands beside the records of the next.
 onOtherUser((now) => leaveTo(queryClient, now));
 
+/** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
+export function forgetFetched(): void {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
+}
+
+/** Everything fetched or kept for a user is dropped. */
+export function forgetSession(): void {
+  forgetSignup();
+  forgetFetched();
+}
+
+/**
+ * Whether the visitor signs in on this page itself and goes on there. `/login` leads to the picker,
+ * which knows nothing of a signup until its workspace is made, also when it is paid. What the form
+ * kept stays for the user it names.
+ */
+export const signsInThere = (pathname: string): boolean =>
+  isAppHost() && ['/signup', '/signup/done'].includes(pathname);
+
+/** What tells the tabs of a sign-in and a sign-out, and who is signed in on the platform (K6). */
+export const sessionSignal = () => import('./session-signal');
+
+/** Tells the other tabs of a sign-in (nothing) or a sign-out (`null`). */
+const announce = (user?: null) =>
+  void sessionSignal()
+    .then((m) => m.announceSession(user))
+    .catch(() => {});
+
 // A chunk that fails to load means the build changed under the open page.
 window.addEventListener('vite:preloadError', () => emitAppEvent('refresh-required'));
 
 /** The longest a sign-out waits for one of its parts: the network or IndexedDB may hang. */
 const WIPE_LIMIT_MS = 2000;
-/** How long the server may take to end the session; after it the device is emptied all the same. */
-const SIGN_OUT_LIMIT_MS = 10_000;
 
 /** `work`, never rejecting and never waited for longer than `WIPE_LIMIT_MS` (then undefined). */
 async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
@@ -413,34 +516,95 @@ export const designDefaultQuery = () =>
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 
-async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+async function post(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<Response> {
   return fetch(path, {
     ...(signal ? { signal } : {}),
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
+    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__, ...headers },
     body: JSON.stringify(body),
   });
 }
 
-/** Asks for a sign-in code to be emailed; false when the server refused. */
+/** Longer than any answer to a sign-in takes; a call that hangs is one without an answer. */
+const SIGN_IN_LIMIT_MS = 20_000;
+
+/** The answer of a sign-in call, or null without one. */
+export const ask = (path: string, body: unknown, headers?: Record<string, string>) =>
+  post(path, body, AbortSignal.timeout(SIGN_IN_LIMIT_MS), headers).catch(() => null);
+
+/**
+ * Asks for a sign-in code to be emailed; false when it was not, whatever the reason: before the
+ * code is proven nothing may differ between a known and an unknown address.
+ */
 export async function sendCode(email: string): Promise<boolean> {
-  return (await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })).ok;
+  const body = { email, type: 'sign-in' };
+  return (await ask('/api/auth/email-otp/send-verification-otp', body))?.ok === true;
+}
+
+/**
+ * Why a sign-in did not come about (autobuild/archive/TUI01/steps/TUI01B-DESIGN.md, section 3): the code was not
+ * accepted (`refused`), the workspace's network rule, the method is not accepted any more, company
+ * sign-on is asked for, the rules changed meanwhile (`again`), too many tries, no answer.
+ */
+export type SigninRefusal = 'refused' | 'network' | 'method' | 'sso' | 'again' | 'wait' | 'lost';
+
+/** What an answer that is no sign-in means, read from its status and `code`, never from its text. */
+export async function signinRefusal(res: Response): Promise<SigninRefusal> {
+  if (res.status >= 500) return 'lost';
+  if (res.status === 429) return 'wait';
+  if (res.status === 404) return 'method';
+  // The sign-in routes name the code at the top; what stands before every route, under `json`.
+  const said = await res.json().catch(() => null);
+  switch (`${res.status} ${said?.code ?? said?.json?.code}`) {
+    case '403 NETWORK_NOT_ALLOWED':
+      return 'network';
+    case '403 method_not_allowed':
+    case '401 method_switched_off':
+      return 'method';
+    case '403 sso_required':
+      return 'sso';
+    case '403 policy_changed':
+    case '403 sign_in_again':
+      return 'again';
+    case '409 REFRESH_REQUIRED':
+      // This build is too old: nothing was done, and the app offers the reload.
+      emitAppEvent('refresh-required');
+      return 'lost';
+  }
+  return 'refused';
 }
 
 /**
  * Signs in with the emailed code. `challenge`: the person has an authenticator, there is no session
  * yet (`toChallenge` of next-path.ts). The answer holds the raw session token of a finished
- * sign-in: nothing of it is kept but whether it is a challenge.
+ * sign-in: nothing of it is kept but whether it is a challenge. `remember`: "Stay signed in" is
+ * ticked; the server grants it only where the rules of this address allow it.
  */
 export async function signInWithCode(
   email: string,
   otp: string,
-): Promise<'refused' | 'challenge' | 'session'> {
-  const res = await post('/api/auth/sign-in/email-otp', { email, otp });
-  if (!res.ok) return 'refused';
+  remember = false,
+): Promise<'session' | 'challenge' | SigninRefusal> {
+  const headers = remember ? { 'x-erp-remember': '1' } : undefined;
+  return signedIn(await ask('/api/auth/sign-in/email-otp', { email, otp }, headers));
+}
+
+/** What the answer of a sign-in route means, as `signInWithCode` says it. */
+export async function signedIn(
+  res: Response | null,
+): Promise<'session' | 'challenge' | SigninRefusal> {
+  if (!res) return 'lost';
+  if (!res.ok) return signinRefusal(res);
   try {
     const { twoFactorRedirect } = await res.json();
-    return twoFactorRedirect === true ? 'challenge' : 'session';
+    if (twoFactorRedirect === true) return 'challenge';
+    announce();
+    return 'session';
   } catch {
     return 'refused';
   }
@@ -456,31 +620,73 @@ export function forgetSignup(): void {
 }
 
 /**
- * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
- * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
- * changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is done, when
- * they decline. `before` runs once it is certain; then the device's enrolment is revoked, best
- * effort, while the session lasts.
+ * Everything of the person in this browser goes: the cache, and all this address keeps on the device;
+ * with `profile` only that one's part of it.
  */
-export async function signOut({ before }: { before?: () => Promise<void> } = {}): Promise<boolean> {
+async function dropKept(profile?: string): Promise<void> {
+  queryClient.clear();
+  forgetSignup();
+  emitAppEvent('signed-out');
+  // The binding first: what it is still writing would land after the wipe.
+  await bounded(Promise.resolve(offlineView().ending?.ended).then(() => wipeOnSignOut(profile)));
+}
+
+/** The sign-out under way. */
+let leavingNow: Promise<boolean> | undefined;
+
+/**
+ * Ends the session and forgets everything fetched while it lasted (`dropKept`), whatever the server
+ * answers. True only once the server has said that the session ended: until then `SignOutGuard` (Root)
+ * stands in the place of the page and says that the person is still signed in, and this asks again.
+ * With unsent changes the user is asked first (`setAskSignOut` in offline.ts): false, and nothing is
+ * done, when they decline. `before` runs once it is certain; then the device's enrolment is revoked,
+ * best effort, while the session lasts. A second press meanwhile joins the first: the server is asked
+ * by one of them, and the other tabs are told once. Never resolves when the browser holds another
+ * sign-in: that one is left alone, no tab is told, and the page is loaded anew (`untilSignedOut`).
+ */
+export function signOut(options: { before?: () => Promise<void> } = {}): Promise<boolean> {
+  leavingNow ??= leave(options).finally(() => {
+    leavingNow = undefined;
+  });
+  return leavingNow;
+}
+
+/** The person the platform address read (`ownerQuery`), which asks no `me`; undefined when unknown. */
+const ownerHere = () => queryClient.getQueryData<{ id: string }>(['owner'])?.id || undefined;
+
+async function leave({ before }: { before?: () => Promise<void> }): Promise<boolean> {
+  // Whom this page shows, and so whom the press is about.
+  const who = ownerOf(queryClient);
+  const which = signOutOf(who?.user.id ?? ownerHere());
   const view = offlineView();
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
+  hadSession = true;
+  personLeft();
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
-  const late = new AbortController();
-  const limit = setTimeout(() => late.abort(), SIGN_OUT_LIMIT_MS);
-  try {
-    await post('/api/auth/sign-out', {}, late.signal);
-    // Not without an answer: the user stays on the page then, perhaps still signed in.
-    endOwnWork();
-  } finally {
-    clearTimeout(limit);
-    queryClient.clear();
-    forgetSignup();
-    emitAppEvent('signed-out');
-    // The binding first: what it is still writing would land after the wipe.
-    await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));
+  const ask = async () => {
+    const answer = await askSignOut((signal) => post('/api/auth/sign-out', {}, signal, which()));
+    // Only now: until the server says so the person is still signed in, in every tab.
+    if (answer === 'done') announce(null);
+    return answer;
+  };
+  const drop = (profile?: string) => {
+    // What was asked while the sign-out ran may still name the person.
+    personLeft();
+    return dropKept(profile);
+  };
+  const answer = await ask();
+  endOwnWork();
+  // Another sign-in: what this person left on the device goes, and what is not theirs stays.
+  if (answer === 'other') {
+    await untilSignedOut(ask, answer, drop, async () => {
+      await drop(who ? profileOf(who) : '').finally(loadAnew);
+    });
   }
+  // First the cover, so that no page of the person asks anew for what is dropped.
+  const left = answer === 'done' ? undefined : untilSignedOut(ask, answer, () => drop());
+  await drop();
+  await left;
   return true;
 }
