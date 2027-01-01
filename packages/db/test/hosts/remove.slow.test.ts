@@ -191,6 +191,34 @@ describe('refused, with nothing dropped', { timeout: CASE_MS }, () => {
     }
   });
 
+  // Nothing in the database says so: a tenant that moved away is `moved` there, its rows with it, and a
+  // target that a move has not reached yet is empty.
+  it.each([
+    ['that left its old copy there', 'switched', true],
+    ['whose old copy is being cleaned', 'cleaning', true],
+    ['that goes there', 'copying', false],
+  ])('an open move %s, also with the mark of an earlier run', async (_, state, left) => {
+    const database = localName(kept);
+    const tenantId = left ? await hosted(database, 'moved') : randomUUID();
+    const leave = await customer('main', tenantId);
+    const move = randomUUID();
+    const [from, to] = left ? [kept, 'main'] : ['main', kept];
+    const [row] = await s.sql`select provider_ref from platform.databases where id = ${kept}`;
+    await s.sql`insert into platform.tenant_moves
+                  (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+                values (${move}, ${tenantId}, ${from}, ${to}, ${state}, now(), 'a test')`;
+    try {
+      const sentence = `database ${kept} belongs to the open move ${move} (${state}); nothing was dropped`;
+      await expectKept(kept, database, sentence);
+      await writeRef(kept, { ...row?.provider_ref, removing: 'true' });
+      await expectKept(kept, database, sentence);
+    } finally {
+      await writeRef(kept, row?.provider_ref);
+      await s.sql`delete from platform.tenant_moves where id = ${move}`;
+      await leave();
+    }
+  });
+
   it.each(['incoming', 'read_only', 'restored'])('a tenant that is %s there', async (state) => {
     const database = localName(kept);
     await hosted(database, state);

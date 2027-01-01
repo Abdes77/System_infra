@@ -4,6 +4,7 @@
 // platform update of part 4 is the switch itself. Only the platform's own refusal of it leads back;
 // any other error there may have come after the commit, and only a new connection can tell.
 import type { SqlRunner } from '../contract.ts';
+import { TARGET_NOT_ACTIVE } from '../move-rules.ts';
 import { callHooks } from './hooks.ts';
 import { setHosting } from './hosting.ts';
 import type { Move, MoveRefusal } from './move.ts';
@@ -33,10 +34,13 @@ const laneOf = ({ lanes: [lane] }: CopySide): SqlRunner => {
 
 // ---------- the parts before the switch ----------
 
-const NOT_ACTIVE = 'database_not_active';
-/** What the trigger `tenants_route_guard` answers. */
+/**
+ * What the trigger `tenants_route_guard` answers. It looks at the target's state in the update of the
+ * route itself. A mark of a removal needs no look of its own: a marked row is `retired`
+ * (`databases_state_guard`).
+ */
 const GUARD: Record<string, string> = {
-  DATABASE_NOT_ACTIVE: NOT_ACTIVE,
+  DATABASE_NOT_ACTIVE: TARGET_NOT_ACTIVE,
   DATABASE_IN_USE: 'database_in_use',
 };
 
@@ -152,7 +156,9 @@ export async function switchOver(move: Move): Promise<Turn> {
     move.inWindow = false;
     return later(move, 'route_differs');
   }
-  if (now.state !== 'active') return giveUp(move, new WindowError(NOT_ACTIVE), { targetToo: true });
+  if (now.state !== 'active') {
+    return giveUp(move, new WindowError(TARGET_NOT_ACTIVE), { targetToo: true });
+  }
   await raiseSequences(target, tenantId);
   await move.at('epoch');
   await writeEpoch(source, target, tenantId);

@@ -318,6 +318,31 @@ describe('databases.update', () => {
     await refused('used', { state: 'disabled' }, 'DATABASE_IN_USE');
   });
 
+  it('refuses to disable a database an open move names, on either side (DATABASE_IN_MOVE)', async () => {
+    await addDatabase('left');
+    await addDatabase('reached');
+    const { tenantId } = await createTestTenant();
+    const moveId = newId();
+    // It was switched: the tenant lives elsewhere, and its old copy is not cleaned yet.
+    await sql(
+      `insert into platform.tenant_moves
+         (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+       values ($1::uuid, $2::uuid, $3, $4, 'switched', now(), 'a test')`,
+      [moveId, tenantId, id('left'), id('reached')],
+    );
+    try {
+      for (const name of ['left', 'reached']) {
+        await refused(name, { state: 'disabled', note: 'gone' }, 'DATABASE_IN_MOVE');
+        await accepted(name, { state: 'draining' });
+        await refused(name, { state: 'disabled' }, 'DATABASE_IN_MOVE');
+      }
+      await sql(`update platform.tenant_moves set state = 'done' where id = $1::uuid`, [moveId]);
+      await accepted('left', { state: 'disabled' });
+    } finally {
+      await sql('delete from platform.tenant_moves where id = $1::uuid', [moveId]);
+    }
+  });
+
   it('refuses to open a database that is being prepared (DATABASE_NOT_READY)', async () => {
     await addDatabase('prep', { state: 'preparing' });
     await addVersion('prep', MOST, `${run}-most`);

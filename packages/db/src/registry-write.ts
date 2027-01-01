@@ -544,8 +544,9 @@ const credentialChanged = (id: string): DatabasesError =>
  * Changes the given columns of one row (`updated_at` set). A change that brings the database into
  * service (`comesIntoService`) first passes `requireMigrated` and `requireSafeRoles`; any other one,
  * so every way out of service, asks nothing of the database or its credentials. `ctx` is for the
- * gate. `DATABASE_IN_USE` of the state guard is a plain sentence. With `expected` the row must be in
- * that state.
+ * gate. `DATABASE_IN_USE` of the state guard is a plain sentence, and so is `DATABASE_IN_MOVE`: a
+ * database that an open move names is neither disabled nor retired (migration 3032). With `expected`
+ * the row must be in that state.
  *
  * The gate logs in to another server while a sign-up may wait for the row (`platform.tenants_place`),
  * so it looks first and holds no lock. The update then holds only for what was looked at: the same
@@ -629,7 +630,14 @@ export async function setDatabase(
       }
     });
   } catch (e) {
-    if ((e as { message?: unknown } | null)?.message === 'DATABASE_IN_USE') {
+    const refused = (e as { message?: unknown } | null)?.message;
+    if (refused === 'DATABASE_IN_MOVE') {
+      throw new DatabasesError(
+        `an open move of a tenant names database ${id}, so it cannot be set to ${args.state}; ` +
+          'wait until the move is cleaned, or give it up (pnpm db:move list --open shows it)',
+      );
+    }
+    if (refused === 'DATABASE_IN_USE') {
       throw new DatabasesError(
         args.state === 'preparing'
           ? `database ${id} still serves tenants, so it cannot be set to preparing; ` +

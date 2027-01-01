@@ -1,0 +1,150 @@
+STATUS: BLOCKED
+
+Merge of `origin/main` 20ffb91152 (bundle 22, with track TS6B) into the track at 56ce363388, on 1 January 2027 (UTC).
+Two commits: `TS6D: merge main 20ffb91152` (fa70be6e80) holds only the merge; `TS6D: what main 20ffb91152 needs beside a move` holds the rest and this report.
+
+**Blocked only by the machine.** Everything is written and nothing has run: no test, typecheck, lint, check, migration or KPI of either commit, because another run on this machine counts. Where this report
+says that something holds, it was read, not measured. The status becomes DONE when the commands at the end have passed.
+
+## First commit: conflicts (31 files)
+
+| File | Resolved |
+| --- | --- |
+| `docs/DECISIONS.md`, `docs/KPI_LOG.md` | both sides, main's lines first, this track's last; the merge's own `CONTRACT` line for `docs/contracts/tenancy.md` names parents no earlier line has |
+| `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/THREAT_MODEL.md` | the sections of both |
+| `autobuild/kpi.json` | main's readings, ours for `KDB5` to `KDB7`; K1 is to be measured again |
+| `tools/contract-frozen.json` | the entries of both; each hash was compared with its file |
+| `package.json`, `packages/i18n/src/init.ts`, `packages/i18n/test/i18n.test.ts`, both locale files | the union; `databases.read` has one description for both uses |
+| `packages/api-contract-admin/src/roles.ts` and its contract test, `packages/server-admin/test/coverage.test.ts` | the permissions of both; `databases.read` stood in both lists and is there once |
+| `packages/db/src/migrate.ts`, `generated/apply.ts`, `online.ts`, `logs-switch.ts`, `archive-drop.ts` | both, see below |
+| `tools/db/{feed-reset,logs,storage}.mjs` | both: main's walk over every database, and our tool lock and refusals beside a move for each of them |
+| `packages/server-admin/src/lifecycle/export.ts`, `procedures/delete.ts`, `experiments/walk.ts` | both: main's databases and regions, our refusals and waits |
+| `packages/server/src/print/outputs.ts`, `packages/server/src/reports/export.ts` | both: main's new outputs, and our rule that a refusal of the database is thrown on |
+| `packages/db/test/write-path/exports.test.ts`, `packages/server-admin/test/tenant-access/logged.test.ts`, `packages/server/test/billing-stage/matrix.test.ts` | the lists of both |
+
+Joined without a conflict, and repaired in the same commit because the two sides did not fit: `packages/db/src/create.ts` (main's `onWait` of `withTryLock` is our `onBusy`, which is called at each try: the caller is
+still told once), `tools/seed/platform.test.ts` and `packages/db/test/platform/staff-roles.test.ts` (`databases.read` once).
+
+### What each side guards, and why the joined order is right
+
+- **The migration lock (`migrate.ts`).** Ours: whoever wants it takes the waiting lock first, so no new window opens before it has had its turn. Main: `db:migrate --all` waits for one database only so
+  long and then goes to the next. `withMigrationLock` has that limit now as an optional argument. A run that gives up lets go of the waiting lock too, so it keeps no window out.
+- **The generated tables (`generated/apply.ts`).** Main walks over every database of the registry and compares each one's own id. Ours looks again, under the lock, whether a tenant is being moved. The walk
+  takes the lock of one database, does its work and gives the lock back before it goes to the next.
+- **The drop of an archived month (`archive-drop.ts`).** The order stays deletions, moves, files, moves again, mark, drop; main's databases of the registry and its check of the own id come before all of them.
+
+**No ring of locks.** The orders, from the outside to the inside:
+
+| Who | Takes, in this order |
+| --- | --- |
+| a creation (`db:create`) | `erp:db-create:<id>`, then the lock of the server's roles, then waiting and migration lock of the new database |
+| a removal | `erp:db-create:<id>`, then rows of the platform database in short statements; its last transaction writes the row of a `retired` database, which no open move names |
+| `db:migrate`, the generated phase, `repair-5984` | waiting lock, then migration lock, of one database at a time |
+| a move | `erp:move:<id>`, `erp:online:meta`, the tool lock of the tenant, then the migration lock of both databases (shared, try-locks only), then the hosting lock of the tenant |
+
+A ring needs a holder of a migration lock that waits for `erp:db-create`, or a move that waits for it. Neither exists, and this merge adds none: that is why F45 was not solved with that lock.
+A move never waits for a migration lock while it holds another one, and opens no window while somebody waits for it.
+
+## Second commit
+
+### a. TS6B-F45: a move and the life of its databases
+
+| Where | Guard |
+| --- | --- |
+| planning (`move-schedule.ts`) | the insert joins the target's row: `active`, no mark `removing`, no `removed_ref`; the row is locked `for share`. Otherwise no row is written and the answer is `target_not_active` |
+| the bulk copy's begin, the window, the switch (`copy/rows.ts`, `writeState`) | the update into `copying`, `read_only` and `switching` has the same condition and the same lock; otherwise `database_not_active`, and nothing is written |
+| each resumed run (`copy/preflight.ts`) | the look at the start of a run counts a marked row as `retired`; a copy of more than one run stands still with `database_state` |
+| the route's update (`copy/switch.ts`) | as before: the trigger `tenants_route_guard` looks at the state in that update. A marked row is always `retired` (`databases_state_guard`) |
+| the other direction (migration `3032`) | trigger `databases_state_move_guard`: a database that an open move names, as source or target, is not set to `disabled`, `retired` or `preparing`, whoever asks: `DATABASE_IN_MOVE`. `draining` stays free |
+| the removal (`create.ts`) | asks for an open move itself, for a row that was `retired` before `3032`: `database <id> belongs to the open move <move> (<state>); nothing was dropped` |
+
+Between the look and the write nothing can slip through: a move locks the target's row `for share`, a change of its state locks it as well, so the second one waits and then sees what the first wrote.
+A move that is refused in the statement puts itself off; a window is given up and the source opens again. `pnpm db:databases set` and the staff procedure `databases.update` say the new refusal in words
+and as `CONFLICT` (`contract.ts`, a comment only).
+
+"Drain to the end" has no command of its own in main: it is `draining`, which moves the tenants out, and then `retired`, which now waits for the cleaning of the last move.
+
+### b. TS6B-F34: confirmed, no repair
+
+`movedAway` (`generated/apply.ts`) reads the tenant's open move and its `database_id` again before each item, under the migration lock that keeps a window out. Test: "looks again under the lock whether a
+tenant is being moved: its items wait, those of another tenant run" (`packages/db/test/generated/apply.test.ts`); for the parity tables `packages/db/test/generated/parity.test.ts`.
+
+### c. TS6B-F33: confirmed, no repair
+
+`purgeTenantBatch` is called by `lifecycle/delete.ts` (the deletion of a tenant) and by nothing else outside tests. `copy/purge.ts` is unchanged: one call of `tenant_fn.purge_tenant_batch`.
+
+### d. Main's news beside a move
+
+| Object or work | Rule |
+| --- | --- |
+| `tenant.personal_pages` (4730) | **new policy**: `append` by `id` and `updated_at`. A page put in another place moves its neighbours without a time, and a removed one is deleted: both are found by the check in the window |
+| tenant migration 3011 (`queue_figures`) | a function on the queue of a database, no table |
+| `platform.database_versions`, `database_checks` and the columns of `platform.databases` | platform, no tenant rows |
+| `personal.pages.*` | through `commitChange`: in a window `TENANT_MOVING`, like every other write; `hosting-move.test.ts` calls every procedure |
+| `automations/queue-results.ts` | a tenant that is refused is passed over, the others get their turn; the next pass brings it |
+| `experiments/walk.ts`, `lifecycle/export.ts`, archive and reopen over databases of the registry | joined, with our refusals |
+| `db:create`, `db:databases`, `db:versions`, the host adapters, the role check | open no tenant rows |
+| `db:feed-reset`, `db:logs`, `db:storage` | walk over databases and ask for a move in each, as before in one |
+
+Isolation entries of the new procedures, jobs and the table come from main. No new code needs a text in the staff app: it shows none for `DATABASE_IN_USE` either.
+
+**What an operator has to know** (`docs/RUNBOOK.md`, "Retire and remove a database"): a database that a workspace has left is closed after the move is cleaned, seven days after its switch. Until then it stays `draining`.
+
+### The two small ones
+
+- N6: two cases in `archive-beside-move.test.ts`: a run that starts again lets go of the switched tenant it named, and the drop waits for it itself; a run that goes on counts the tenant anew, and its cleaning waits.
+- N7: the comment in `reply/unsent.ts`: no code ends a window by the clock; five minutes are the target `KDB6`.
+
+### New tests
+
+| Test | Red without |
+| --- | --- |
+| `packages/db/test/copy/target-in-service.test.ts` (new): the schedule, the four changes of state and whole runs against a target that is draining, marked or removed; each also against a change that is not committed yet | the condition in the statement |
+| the same: every open state, both sides, three closing states, two roles; free after `done`, `aborted`, `failed` | migration `3032` |
+| `packages/db/test/hosts/remove.slow.test.ts`, "an open move …, also with the mark of an earlier run" (3) | the look in `removeDatabase` |
+| `packages/server-admin/test/databases.test.ts`, "… an open move names, on either side (DATABASE_IN_MOVE)" | migration `3032` and the answer of the procedure |
+| `archive-beside-move.test.ts`, N6 (2) | none: they hold down what the code does |
+
+"Red without" is by reading; to be tried when the machine is free. No older test was changed in the second commit.
+
+## Commands
+
+None has run yet. To run, in this order:
+
+| Command | Result |
+| --- | --- |
+| `pnpm db:setup`, `pnpm db:migrate` | not run yet |
+| `vitest run packages/db/test/copy/target-in-service.test.ts packages/db/test/copy/archive-beside-move.test.ts packages/server-admin/test/databases.test.ts`; `ERP_SLOW_TESTS=1` `packages/db/test/hosts/remove.slow.test.ts` | not run yet |
+| the same new cases with each guard taken away in turn: the join of the schedule, the condition in `writeState`, migration `3032`, the look in `removeDatabase` | not run yet |
+| `vitest run packages/db` | not run yet |
+| `vitest run packages/server-admin packages/api-contract-admin packages/jobs` | not run yet |
+| `vitest run packages/server/test/{inbox,schedule,hosting,portal,scim,sso,images,online,limits,jobs,assistant,notifications,share,csv,billing-stage}` | not run yet |
+| `vitest run packages/server/test/isolation` | not run yet |
+| `vitest run packages/server/test/{procedures,files,request-path,workflows,workspace,ai,export,advertising}` | not run yet |
+| `vitest run` on every other folder of `packages/server/test` (with `personal`, `print`, `reports`) | not run yet |
+| `vitest run tools apps/admin packages/{i18n,module-registry,permissions,config,scheduling}` | not run yet |
+| `vitest run packages/{records,blocks,ui,runtime} apps/client` | not run yet |
+| `vitest run` on every other package | not run yet |
+| slow, one at a time: `delete-all`, `logs-switch`, `archive-drop`, `stack` | not run yet |
+| slow: `packages/db/test/{dated,lifecycle}`, `dated-parts`, `purge-all`, `tenant-work`, `export-full`, `packages/server-admin/test/lifecycle/archive.slow.test.ts` | not run yet |
+| slow, new from main: `packages/db/test/hosts`, `packages/db/test/migrate`, `packages/db/test/regions`, `packages/db/test/registry`, `packages/db/test/generated/registry.slow.test.ts`, `packages/server-admin/test/fleet/registry-rows.slow.test.ts`, `tools/db/create.slow.test.ts`, `tools/neon-mock`, `tools/standby/test/migrate-all.slow.test.ts` | not run yet |
+| `ERP_CONTRACT=1 vitest run` on the contract folders of `db`, `records`, `permissions`, `server`, `api-contract-admin`, and `isolation/{inbox,hosting-move,tenant-restore}` | not run yet |
+| `playwright test e2e/a11y/{client,scan}.spec.ts`; `e2e/admin/tenants.spec.ts` | not run yet |
+| `pnpm kpi:k1 --gate` | not run yet |
+| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | not run yet |
+| `node tools/checks/frozen.mjs --reviewed`; `node tools/checks/findings.mjs --report --write` | not run yet |
+| `pnpm kpi:move` (`KDB5` to `KDB7`) | not run yet |
+
+Done by reading or a small script, without the project's tools: no conflict marker, `git diff --check` clean, both locale files are the union of the two sides, each frozen hash equals its file, every named import of a changed file exists, the edited files parse.
+
+## Deviations
+
+- The status line is `BLOCKED`, not `DONE`: no command has run.
+- `disabled` and `preparing` are refused beside `retired`, more than F45 asks: in such a database neither the cleaning of a move nor an archive run it waits for would end.
+- The removal is refused and does not wait: a cleaning may be seven days away.
+
+## Unproven
+
+- All of the above until the commands have run.
+- The merge and its repairs were not reviewed independently. Migration `3032`, `writeState` and the schedule's insert should be read first.
+- The part of F45 about a restore is for TS6E.

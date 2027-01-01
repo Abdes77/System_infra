@@ -5,6 +5,7 @@
 // a run that finds it read-only goes on at once, whatever the clock says.
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { migrationLock, migrationWaitingLock, windowName } from '../migrate.ts';
+import { TARGET_NOT_ACTIVE } from '../move-rules.ts';
 import { removalBegun } from '../move-schedule.ts';
 import type { Throttle } from './bulk.ts';
 import type { CleanPoint } from './clean.ts';
@@ -245,8 +246,11 @@ async function openAlone(move: Move, finalRound: FinalRound): Promise<Turn | und
       move.log('db.move_window_changed');
       return go('round');
     }
-    const aborted = error instanceof MoveStateError && error.code === ABORT;
-    if (!aborted && !(error instanceof MoveBusyError)) throw error;
+    const putOff =
+      error instanceof MoveBusyError ||
+      (error instanceof MoveStateError &&
+        (error.code === ABORT || error.code === TARGET_NOT_ACTIVE));
+    if (!putOff) throw error;
     return later(move, error.code, [], { next: 'window' });
   }
   move.log('db.move_read_only');

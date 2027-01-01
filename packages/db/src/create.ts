@@ -47,6 +47,7 @@ import {
   withTryLock,
 } from './migrate.ts';
 import { codeSuffix, registryEnv } from './migrate-targets.ts';
+import { OPEN } from './move-schedule.ts';
 import { environmentUrl, forgetCredential } from './registry.ts';
 import {
   addDatabase,
@@ -775,7 +776,7 @@ class RolledBack extends Error {}
  * `moved`; `restored` in a restored copy; `active` for a deleted customer, whose row the deletion
  * keeps: no row in `platform.tenants` and none left in schema `tenant` there. A tenant with rows in
  * schema `tenant` and none in `hosting.tenants` does not let it go either. What is left there of a
- * tenant that moved away goes with the database.
+ * tenant that moved away goes with the database, once its move has ended (`removeDatabase`).
  *
  * The forced policies of these tables bind their owner too, who would see no row and count none, so
  * they are read in a transaction that lifts the force and is always rolled back.
@@ -1140,7 +1141,8 @@ async function dropAtHost(
 /**
  * Drops the `retired` database `opts.id` at its host and deletes its credentials and its versions
  * row; its registry row stays `retired`, because an id is never used twice. Refused while it can
- * serve anybody. What is dropped was looked at in the same run, whatever an earlier one did:
+ * serve anybody, and while an open move of a tenant names it (finding TS6B-F45). What is dropped was
+ * looked at in the same run, whatever an earlier one did:
  *
  *  * after the looks the mark `removing` is stored, and with it the reference of what the host is to
  *    drop. It lets a later run believe that a host which holds nothing any more dropped it, and no
@@ -1183,6 +1185,19 @@ export async function removeDatabase(
     );
     if (tenant) {
       throw new CreateDatabaseError(`database ${id} still serves tenants; nothing was dropped`);
+    }
+    // A target that is being filled, or the old copy of a tenant that moved away, before its cleaning.
+    // No new move can name a `retired` database, and one that a move names is not retired (migration
+    // 3032): this is for a row that was `retired` before that rule was there.
+    const [moving] = await sql.unsafe(
+      `select id::text as id, state from platform.tenant_moves
+        where $1 in (from_database_id, to_database_id) and ${OPEN} order by id limit 1`,
+      [id],
+    );
+    if (moving) {
+      throw new CreateDatabaseError(
+        `database ${id} belongs to the open move ${moving.id} (${moving.state}); nothing was dropped`,
+      );
     }
     if (row.removedRef !== null) return { id, hostRemoved: false };
 

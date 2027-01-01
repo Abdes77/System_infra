@@ -15,6 +15,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { MoveState, SqlRunner } from '../contract.ts';
 import { maintainDatedPartsOn } from '../dated-parts.ts';
 import { commandEnv, type Env, loadReportingUrls } from '../env.ts';
+import { TARGET_NOT_ACTIVE } from '../move-rules.ts';
 import { databaseUrl } from '../registry.ts';
 import { type CopyProgress, copiedTables, copyTenant, paceOf, type Throttle } from './bulk.ts';
 import { catchUpRound, enough, readHorizon } from './catchup.ts';
@@ -798,14 +799,16 @@ async function run(move: Move): Promise<Outcome> {
       if (deps.signal?.aborted && error === deps.signal.reason) return { ended: 'stopped' };
       // The next turn finds in the row what this one was stopped for.
       if (!aborting && move.givenUp.aborted && error === move.givenUp.reason) continue;
-      if (error instanceof MoveStateError) {
+      const targetAway = error instanceof MoveStateError && error.code === TARGET_NOT_ACTIVE;
+      if (error instanceof MoveStateError && !targetAway) {
         // The state is as expected, so the connection was not the one that has the lock.
         if (error.found === move.row.state) return { ended: 'lock_lost' };
         // Somebody else changed it: the next turn goes by the state it has now.
         if (error.found !== null) continue;
       }
-      if (error instanceof MoveBusyError) {
-        turn = await later(move, error.code);
+      if (error instanceof MoveBusyError || targetAway) {
+        // Nothing was written. The checks of the next turn say more about a target that was closed.
+        turn = await later(move, (error as MoveBusyError | MoveStateError).code);
       } else if (isLost(error) && losses < MAX_LOSSES) {
         losses += 1;
         move.log('db.move_lane_lost', { losses });

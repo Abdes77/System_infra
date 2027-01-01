@@ -5,6 +5,7 @@
 // the owner tools must not write beside are stored under the lock of those tools (`move-guard.ts`).
 import type { MoveState, Row, SqlRunner } from '../contract.ts';
 import { TOOL_LOCK_MS, toolLockKey, tryFor } from '../move-guard.ts';
+import { TARGET_NOT_ACTIVE, takesTenantSql } from '../move-rules.ts';
 
 /** The key staff set in `cursor` to stop a move before its switch. */
 export const ABORT = 'abort_requested';
@@ -51,6 +52,12 @@ const FIELDS: Record<keyof MoveFields, { column: string; type: string }> = {
 /** The tenant's people are kept out, or sent elsewhere, from these states on. */
 const NOT_ONCE_ABORTED: readonly MoveState[] = ['read_only', 'switching'];
 
+/**
+ * From these states on the target is filled, or the tenant is about to be sent there, so the target
+ * has to be in service (finding TS6B-F45).
+ */
+const INTO_TARGET: readonly MoveState[] = ['copying', 'read_only', 'switching'];
+
 /** From these states on an owner tool that is writing the tenant would harm the move. */
 const WITHOUT_TOOLS: readonly MoveState[] = ['copying', 'read_only'];
 
@@ -65,7 +72,11 @@ export interface MoveStill {
 
 /** The row was not as the caller expected, and nothing was written. */
 export class MoveStateError extends Error {
-  readonly code: 'move_state_changed' | 'abort_requested' | 'window_changed';
+  readonly code:
+    | 'move_state_changed'
+    | 'abort_requested'
+    | 'window_changed'
+    | typeof TARGET_NOT_ACTIVE;
   /** The state the row has; null when there is no such move. */
   readonly found: MoveState | null;
   constructor(moveId: string, code: MoveStateError['code'], found: MoveState | null) {
@@ -105,8 +116,10 @@ export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow
  * Takes the move from state `from` to `to` and writes `fields` in the same update; `from` and `to`
  * may be the same. Throws `MoveStateError` when the move is in another state by now, for
  * `read_only` and `switching` when staff asked to stop it, and with `still` when staff gave it a
- * later window meanwhile (`window_changed`). After a lost connection the update may
- * have been written: the caller loads the move again, and never repeats the call unseen.
+ * later window meanwhile (`window_changed`). Into `copying`, `read_only` and `switching` also when the
+ * target is not in service (`database_not_active`): the update looks at its row and locks it, so a
+ * change of it that is not committed yet is waited for. After a lost connection the update may have
+ * been written: the caller loads the move again, and never repeats the call unseen.
  *
  * Into `copying` and `read_only` it waits up to `lockMs` for the owner tools that are writing the
  * tenant, then throws `MoveBusyError`. That change is a transaction of its own on `platform`, which
@@ -174,11 +187,15 @@ async function writeState(
     // A millisecond more: the row keeps microseconds, and the caller's time has none.
     unlessLater = `and window_at < $${params.length}::timestamptz + interval '1 millisecond'`;
   }
+  const whileActive = INTO_TARGET.includes(to)
+    ? `and exists (select 1 from platform.databases d
+                    where d.id = m.to_database_id and ${takesTenantSql('d')} for share)`
+    : '';
   const changed = await platform.query(
-    `update platform.tenant_moves set ${sets.join(', ')}
-      where id = $1::uuid and state = $2 ${unlessAborted} ${unlessLater}
-        and ($4::text is null or now()::text = $4)
-      returning id`,
+    `update platform.tenant_moves m set ${sets.join(', ')}
+      where m.id = $1::uuid and m.state = $2 ${unlessAborted} ${unlessLater}
+        and ($4::text is null or now()::text = $4) ${whileActive}
+      returning m.id`,
     params,
   );
   if (changed.length > 0) return;
@@ -187,6 +204,13 @@ async function writeState(
   if (now?.state === from) {
     if (unlessAborted !== '' && ABORT in now.cursor) code = 'abort_requested';
     else if (still && now.windowAt.getTime() > still.windowAt.getTime()) code = 'window_changed';
+    else if (whileActive !== '') {
+      const active = await platform.query(
+        `select 1 from platform.databases d where d.id = $1 and ${takesTenantSql('d')}`,
+        [now.toDatabaseId],
+      );
+      if (active.length === 0) code = TARGET_NOT_ACTIVE;
+    }
   }
   throw new MoveStateError(id, code, now?.state ?? null);
 }

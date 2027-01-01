@@ -566,7 +566,10 @@ export async function movePreflight(options: MovePreflightOptions): Promise<Refu
   };
 
   const states = await platform.query<{ id: string; state: string }>(
-    'select id, state from platform.databases where id in ($1, $2)',
+    // One whose removal has begun is `retired` by the guard of the registry, and is said to be it here.
+    `select id, case when provider_ref ? 'removing' or removed_ref is not null then 'retired'
+                     else state end as state
+       from platform.databases where id in ($1, $2)`,
     [from, to],
   );
   const stateOf = new Map(states.map((row) => [row.id, row.state]));
