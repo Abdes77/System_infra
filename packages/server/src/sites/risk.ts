@@ -97,8 +97,12 @@ function foldText(shown: string, plain: boolean = PLAIN.test(shown)): string {
   return folded.includes('i') ? folded.replaceAll('i', 'l') : folded;
 }
 
-/** The digits of a word that has letters, as the letters they stand for. */
+/** `53b`, `731a`: where somebody lives or works, and no brand written in digits. */
+const HOUSE_NUMBER = /^\d{2,4}[a-e]$/;
+
+/** The digits of a word that has letters, as the letters they stand for; not of a house number. */
 function unleet(word: string): string {
+  if (HOUSE_NUMBER.test(word)) return word;
   let digits = false;
   let letters = false;
   let other = false;
@@ -766,6 +770,12 @@ function isBrandsOwn(host: string, brand: Brand): boolean {
   });
 }
 
+/** Whether a host is a protected brand's own: a website there may say that it is the brand. */
+export const isOwnOfABrand = (host: string): boolean => {
+  const read = readHost(host);
+  return [...brandsByWord.values()].some((brand) => isBrandsOwn(read, brand));
+};
+
 /** `rn` for `m` and `vv` for `w`, as they are read at a glance. */
 const glance = (word: string): string => word.replaceAll('rn', 'm').replaceAll('vv', 'w');
 
@@ -1029,7 +1039,11 @@ export function riskFindings(doc: SiteDoc, { hosts }: { hosts: readonly string[]
       const words = title.sentences;
       titles.set(l, words);
       note(brandOfTitle(title, home), page.key, null);
-      note(secretsIn([...words, ...sentencesOf(page.description[l] ?? '')], []), page.key, null);
+      // The page does not show its description, but search engines do.
+      const all = [...words, ...sentencesOf(page.description[l] ?? '')];
+      note(secretsIn(all, []), page.key, null);
+      const warns = speaksOf(all, 'criminal');
+      for (const sentence of all) note(brandSaid(sentence, warns), page.key, null);
     }
     for (const [at, section] of page.sections.entries()) {
       const { byLanguage, links } = readSection(section.part, section.content, addresses);

@@ -735,3 +735,11 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
 | TIMPUR | TIMPURS01B (review) | the last part of the required review of a guard of part 44: limits of time and memory, damaged files, deliberate breaks against the tests (the Fable review ended early after the main part; these run on Opus at high). The review of the next step on the same guard, S01C, covers them again | the commit is named when it is in main |
 | TIMPUR | TIMPURS01C (review) | the required review of a guard of part 44, the step after S01B (runs on Opus at high: the Fable review of S01B ended early on this kind of work) | the commit is named when it is in main |
+
+## Track TWS12 (the staff side of websites), 1 January 2027
+
+The account's Fable usage stood at 68 percent when the review was due; the chain session had it done on Opus, high, by an agent that did not see the work (order 1420).
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TWS12 | TWS12S14 (review) | the required independent review of the track: what staff see of companies, who may stop a website and use the switch for all, a stopped website coming back, the main domain given to another company or name, a report as a way in, the look and its limit; every definer function of the migrations 4565 to 4568 (runs on Opus at high) | everything of the track since 213ab6694f; the commit is named when it is in main |

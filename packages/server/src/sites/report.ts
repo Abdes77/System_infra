@@ -10,6 +10,8 @@
 // neither waits for a slow body nor counts anything, and after it, since the door may have waited.
 // The limit on requests is counted here and not by the route, after the first asking: counted before
 // it, the 61st request of a minute would be a 429 at a new or paused site and the 404 where none is.
+// Who has used it up is refused without asking, for each asking reads the whole document; so is who
+// got the plain 404 as often, with that same 404.
 //
 // Nothing of the sender is kept: the address is asked of the door's counters alone. An error that
 // goes to the reports names neither the text nor the e-mail.
@@ -192,23 +194,46 @@ function pageOf(
   });
 }
 
-/** The 429 for an address that asked too often, null while it may. */
-type Limit = (request: Request, site: OpenSite) => Response | null;
+/** How often one address may ask; each answer is null while it may. */
+interface Limit {
+  /** Before the database is asked: what the address gets that had its number of this minute. */
+  before(request: Request, site: OpenSite): Response | null;
+  /** Counts a request where the site answers. */
+  answers(request: Request, site: OpenSite): Response | null;
+  /** Counts a request where it does not, which gets the plain 404. */
+  missed(request: Request, site: OpenSite): Response;
+}
 
 function limitOf(now: () => number): Limit {
-  const limiter = createMemoryRateLimiter({ ...REQUESTS, now });
-  return (request, site) => {
-    const hit = limiter.hit(`${addressKey(clientIp(request) ?? 'none')}|${site.host}`);
-    if (hit.allowed) return null;
-    return plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
+  const [answered, missed] = [
+    createMemoryRateLimiter({ ...REQUESTS, now }),
+    createMemoryRateLimiter({ ...REQUESTS, now }),
+  ];
+  const keyOf = (request: Request, site: OpenSite): string =>
+    `${addressKey(clientIp(request) ?? 'none')}|${site.host}`;
+  const unless = (hit: { allowed: boolean; retryAfterSeconds: number }): Response | null =>
+    hit.allowed ? null : plainAnswer(429, { 'Retry-After': String(hit.retryAfterSeconds) });
+  return {
+    before(request, site) {
+      const key = keyOf(request, site);
+      return unless(answered.peek(key)) ?? (missed.peek(key).allowed ? null : notFound());
+    },
+    answers: (request, site) => unless(answered.hit(keyOf(request, site))),
+    missed(request, site) {
+      missed.hit(keyOf(request, site));
+      return notFound();
+    },
   };
 }
 
 /** The form, for whoever pressed the link. */
 async function showReport(request: Request, site: OpenSite, limit?: Limit): Promise<Response> {
+  const known = limit?.before(request, site);
+  if (known) return known;
   const subject = await subjectOf(site, askedOf(request).linked);
-  if (subject === null) return notFound();
-  return limit?.(request, site) ?? pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
+  if (subject === null) return limit?.missed(request, site) ?? notFound();
+  const over = limit?.answers(request, site);
+  return over ?? pageOf(request, site, subject, { kind: 'form', typed: NOTHING });
 }
 
 /**
@@ -364,6 +389,8 @@ export async function sendReport(
   if (rule === undefined) throw new TypeError('sendReport: the rule "report" has no line');
   const json = wantsJson(request);
   const { linked } = askedOf(request);
+  const known = limit?.before(request, site);
+  if (known) return known;
   // Before the door reads or counts anything. A database that is away now is asked again below,
   // where the answer keeps the words.
   let early: Subject | null | undefined;
@@ -372,8 +399,8 @@ export async function sendReport(
   } catch (error) {
     if (!isAway(error)) throw error;
   }
-  if (early === null) return notFound();
-  const over = limit?.(request, site);
+  if (early === null) return limit?.missed(request, site) ?? notFound();
+  const over = limit?.answers(request, site);
   if (over) return over;
   const opened = await open(request, site, rule, deps);
   const { result, sent } = opened;

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS12S14",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e414c07c9d4f5ec2173384709437eb9632080187",
+    "issued": false,
+    "issued_at": "2027-01-01T13:45:08Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -119,7 +128,7 @@
     },
     "TWS12S14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS12S14b": {
       "status": "todo",
@@ -152,6 +161,5 @@
     "TWS12S16"
   ],
   "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
-  "runner_started_at": "2026-12-31T21:56:13Z",
-  "reason": "S14's review on Opus"
+  "runner_started_at": "2026-12-31T21:56:13Z"
 }

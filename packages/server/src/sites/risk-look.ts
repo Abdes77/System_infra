@@ -7,11 +7,15 @@
 // and 60 apart from them for its saved versions, so that saving never uses up the way online. The
 // places are counted in the table of the door, which all processes share. When it cannot be asked,
 // nothing runs and the error goes on: the store then saves nothing and puts nothing online.
+//
+// A look keeps the process busy while it runs, and the table has two turns at a time for everybody. So
+// a company asks for one look after the other in a process: a hundred saves at once wait for each
+// other and not in front of another company's.
 import { createHash } from 'node:crypto';
 import { getTenantDb, platformApi, ValidationError } from '@erp/db';
 import { canonicalSite, SITE_LIMITS, type SiteDoc } from '@erp/site';
 import { countDoor } from './door/table.ts';
-import { RISK_LISTS_VERSION, siteRisk } from './risk.ts';
+import { isOwnOfABrand, RISK_LISTS_VERSION, siteRisk } from './risk.ts';
 import type { RiskCheck } from './store.ts';
 
 /** How many looks a site has in an hour: for new documents, and apart from them for saved ones. */
@@ -36,11 +40,16 @@ const oneSpelling = (id: string): string =>
     .replace(/[{}-]/g, '')
     .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 
-/** The names of a site, in one order. */
+/**
+ * The names of a site, in one order. A name is asked for by anybody and is the site's once its DNS
+ * shows it: until then the address of a bank is left out, for at its own address a brand may say who
+ * it is, and nothing else would be found in that name.
+ */
 export async function siteHosts(tenantId: string, siteId: string): Promise<string[]> {
   const names = await platformApi().site_domain_list(tenantId);
   return names
     .filter((name) => name.siteId === siteId)
+    .filter(({ status, hostname }) => status === 'active' || !isOwnOfABrand(hostname))
     .map(({ hostname }) => hostname)
     .sort();
 }
@@ -54,6 +63,26 @@ const isSaved = (tenantId: string, siteId: string, sha256: string): Promise<bool
     );
     return rows.length > 0;
   });
+
+/** The last that waits of each company; its entry goes with it. */
+const turns = new Map<string, Promise<void>>();
+
+/** Runs `work` when everything the company asked for before is done, however that ended. */
+async function inTurn<T>(tenantId: string, work: () => Promise<T>): Promise<T> {
+  const before = turns.get(tenantId);
+  let end = (): void => {};
+  const mine = new Promise<void>((done) => {
+    end = done;
+  });
+  turns.set(tenantId, mine);
+  await before;
+  try {
+    return await work();
+  } finally {
+    end();
+    if (turns.get(tenantId) === mine) turns.delete(tenantId);
+  }
+}
 
 /** `look` within the limit, with kept results of its own. `version` is that of the lists. */
 export function lookWithinOf(
@@ -103,7 +132,8 @@ export function lookWithinOf(
     }
     let now = running.get(key);
     if (!now) {
-      now = lookNow(key, doc, { tenantId, siteId, sha256, hosts }).finally(() => {
+      const asked = { tenantId, siteId, sha256, hosts };
+      now = inTurn(tenantId, () => lookNow(key, doc, asked)).finally(() => {
         running.delete(key);
       });
       running.set(key, now);
