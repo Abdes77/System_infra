@@ -95,7 +95,10 @@ describe('T08ES15 paths: record effects', () => {
     const access = read('role-access.ts');
     expect(access).not.toMatch(/tenant\.record(s|_[a-z_]+)\b/);
     expect(access).not.toMatch(/\.store\.(create|update|remove|delete|restore)\(/);
-    expect(access).toContain('const policy = buildServicePolicy(roles);');
+    // The role's rules, narrowed to the kinds of record of the tenant's offer (design part 42, 4.4).
+    expect(access).toContain(
+      'const policy = await withinOffer(db.tenantId, buildServicePolicy(roles), schema);',
+    );
     expect(access.match(/createRecordStore\(/g)).toHaveLength(1);
     expect(access).toContain('createRecordStore({ db, schema, policy, actor })');
     const principal = read('workflows/principal.ts');
