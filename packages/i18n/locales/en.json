@@ -3946,7 +3946,7 @@
       "limitValue": "Value",
       "setLimit": "Set limit",
       "failed": "The plan and its limits could not be loaded.",
-      "delay": "A change reaches the workspace within 30 seconds.",
+      "delay": "A change reaches the workspace within 30 seconds. During a trial or a free offer, the limits and the switched-off features of the offer win over the plan and an override.",
       "plansFailed": "The plans could not be loaded.",
       "saved": "Saved.",
       "readOnly": "Your role may see the plan, the features and the limits, and not change them.",

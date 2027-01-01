@@ -17273,6 +17273,12 @@ only with `changes.feed` and a `personal.*` feature), and when a `personal.*` ca
 next start or refused call. `me.get` and `config.resolved` may be answered by processes whose memories differ for a
 moment, so whoever draws a part shows it only when `me.features` holds its key.
 
+It follows the kinds of record of the workspace's offer the same way (`kindsKey` of `me.get`, TOF1S09ab; absent: all
+kinds): it reads `config.resolved` when they change and once more 35 s later, because the first answer may come from a
+process that still holds the kinds of before (30 s). After a payment, or when staff changed the offer, an open page
+shows it within about 2 minutes, with the change feed within about 6.5 minutes. The server decides by the new kinds
+within 30 s.
+
 A screen shared by link (`assistant.share`) reads the published configuration only, never the personal layer. An own
 page (TUP3) cannot be shared; when it can be (TUP4), the two together must be attacked.
 

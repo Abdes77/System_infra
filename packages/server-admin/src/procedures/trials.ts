@@ -335,16 +335,7 @@ async function contentIssues(
   content: OfferContent,
   family: string | null,
 ): Promise<Issue[]> {
-  const issues: Issue[] = [];
-  if (content.days === undefined) {
-    const [exports] = await tx.query(
-      'select 1 from platform.plan_features where plan_key = $1 and feature_key = $2',
-      [planKey, EXPORT_FEATURE],
-    );
-    if (!exports || content.featuresOff.includes(EXPORT_FEATURE)) {
-      issues.push({ path: 'days', code: 'no_export' });
-    }
-  }
+  const issues = await planIssues(tx, planKey, content);
   if (content.nextFamily != null) {
     const [next] = await tx.query(
       `select 1 from platform.trial_offers where family = $1::uuid and status = 'active' limit 1`,
@@ -353,26 +344,40 @@ async function contentIssues(
     if (content.nextFamily === family) issues.push({ path: 'nextFamily', code: 'not_allowed' });
     else if (!next) issues.push({ path: 'nextFamily', code: 'unknown_offer' });
   }
-  issues.push(...(await cardSeatsIssues(tx, planKey, content)));
   return issues;
 }
 
 /**
- * An offer with a card is sold with the seats it allows, never with more users than the fewest seats its
- * plan sells: whoever buys that many would be refused at the signup (`offer_seats`). One without a card,
- * or without a number of users of its own, is free of this.
+ * What an offer may not give on its plan as that is now, so it is asked each time an offer, or a version
+ * of it, is to be given to new visitors:
+ *
+ * - One without an end always leaves the export (`no_export`): a company may stay on it for good.
+ * - One with a card is sold with the seats it allows, never with more users than the fewest seats its plan
+ *   sells: whoever buys that many would be refused at the signup (`offer_seats`). One without a card, or
+ *   without a number of users of its own, is free of this.
  */
-async function cardSeatsIssues(
+async function planIssues(
   tx: SqlRunner,
   planKey: string,
-  { cardRequired, limits }: Pick<OfferContent, 'cardRequired' | 'limits'>,
+  content: Pick<OfferContent, 'days' | 'featuresOff' | 'cardRequired' | 'limits'>,
 ): Promise<Issue[]> {
-  if (!cardRequired || typeof limits.seats !== 'number') return [];
-  const [plan] = await tx.query<{ seat_min: number }>(
-    'select seat_min from platform.plans where key = $1',
-    [planKey],
+  const issues: Issue[] = [];
+  const [plan] = await tx.query<{ seat_min: number; exports: boolean }>(
+    `select p.seat_min, exists (select 1 from platform.plan_features f
+                                 where f.plan_key = p.key and f.feature_key = $2) as exports
+       from platform.plans p where p.key = $1`,
+    [planKey, EXPORT_FEATURE],
   );
-  return plan && limits.seats > plan.seat_min ? [{ path: 'limits.seats', code: 'card_seats' }] : [];
+  if (content.days === undefined) {
+    if (!plan?.exports || content.featuresOff.includes(EXPORT_FEATURE)) {
+      issues.push({ path: 'days', code: 'no_export' });
+    }
+  }
+  const { seats } = content.limits;
+  if (content.cardRequired && typeof seats === 'number' && plan && seats > plan.seat_min) {
+    issues.push({ path: 'limits.seats', code: 'card_seats' });
+  }
+  return issues;
 }
 
 export const trialsOffersSave = impl.trials.offers.save.handler(
@@ -449,8 +454,13 @@ export const trialsOffersSave = impl.trials.offers.save.handler(
 
       const content = contentOf(input, existing);
       const same = existing !== null && sameValue(offerContent(existing), offerContent(content));
-      // What a published version gives already is not looked at again: it stays what it is.
-      if (!(published && same)) {
+      // What a published version gives already is not looked at again: it stays what it is. One that had
+      // ended and is to be given again is.
+      const givenAgain = published && existing?.status !== 'active' && status === 'active';
+      // Making one version active makes its whole family so, and new visitors get the offered one: it is
+      // that one which is looked at, so no other can be sent for it.
+      if (givenAgain && !existing?.offered) conflict(errors, 'stale');
+      if (!(published && same) || givenAgain) {
         const family = existing?.family ?? null;
         refuse(errors, await contentIssues(tx, input.planKey, content, family));
       }
@@ -506,7 +516,13 @@ export const trialsOffersReoffer = impl.trials.offers.reoffer.handler(
   async ({ input, context, errors }) => {
     if (!UUID.test(input.id)) refuse(errors, [{ path: 'id', code: 'invalid_id' }]);
     return authDb('admin').transaction(async (tx) => {
-      // The plan and the code are those of the version offered now, so their locks are not needed.
+      // The plan and the code are those of the version offered now, so the locks that keep two saves apart
+      // are not needed. The plan's row is held, before the family, for what is asked of it below.
+      await tx.query(
+        `select 1 from platform.plans where key =
+           (select plan_key from platform.trial_offers where id = $1::uuid) for share`,
+        [input.id],
+      );
       const version = await lockOffer(tx, input.id);
       if (!version) throw errors.NOT_FOUND();
       if (version.status !== 'active') refuse(errors, [{ path: 'id', code: 'not_active' }]);
@@ -514,9 +530,10 @@ export const trialsOffersReoffer = impl.trials.offers.reoffer.handler(
         `${OFFER_SELECT} where family = $1::uuid and offered`,
         [version.family],
       );
-      // A version of before this rule may allow more; the rest it gives was looked at when it was made.
+      // Its plan may be another than when the version was made. What follows it is not asked for: the
+      // signup names a next offer only while somebody can go on with it.
       if (before?.id !== version.id) {
-        refuse(errors, await cardSeatsIssues(tx, version.planKey, version));
+        refuse(errors, await planIssues(tx, version.planKey, version));
       }
       await offerOnly(tx, version.family, version.id);
       await context.audit.record(tx, {

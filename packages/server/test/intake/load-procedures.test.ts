@@ -41,7 +41,7 @@ afterAll(async () => {
 afterAll(removeSupportStaff);
 useJobs();
 
-/** A workspace that holds at most 10 records; `imports`: whether it may import any. */
+/** A workspace that holds at most 10,000 records (a small limit is counted, not measured); `imports`: whether it may import any. */
 async function open(imports = true): Promise<Desk> {
   const desk = await openDesk(() => ({ app }));
   await grantTenantFeature(desk.tenantId, 'intake.core');
@@ -49,7 +49,7 @@ async function open(imports = true): Promise<Desk> {
     c.query(
       `update platform.tenant_overrides
           set features = features || $2::jsonb,
-              limits = '{"intake.projects": 1000, "limits.enforce": 1, "records.count": 10}'
+              limits = '{"intake.projects": 1000, "limits.enforce": 1, "records.count": 10000}'
         where tenant_id = $1::uuid`,
       [desk.tenantId, JSON.stringify({ 'records.csv': imports })],
     ),
@@ -142,7 +142,7 @@ describe('intake.load.start', () => {
   it('answers each refusal with its own code and reason, in the order of the contract', async () => {
     const project = await everything();
     const { projectId, previewRunId } = project;
-    recordsUsed(10);
+    recordsUsed(10_000);
     const before = await loads();
 
     // Everything is wrong at once, and is put right one after the other.
@@ -206,12 +206,12 @@ describe('intake.load.start', () => {
     confirm.unusedColumns = [column];
     expect(await start(project, confirm)).toMatchObject({
       status: 402,
-      data: { code: 'QUOTA_EXCEEDED', data: { key: 'records.count', used: 10, limit: 10 } },
+      data: { code: 'QUOTA_EXCEEDED', data: { key: 'records.count', used: 10_000, limit: 10_000 } },
     });
 
     expect(await loads(), 'a refusal started a run').toEqual(before);
     expect(reported, 'a refusal is no failure').toEqual([]);
-    recordsUsed(9);
+    recordsUsed(9_999);
     const { runId } = okOf<{ runId: string }>(await start(project, confirm), 'intake.load.start');
     await d.runJobs();
     expect(await d.run(runId)).toMatchObject({ kind: 'load', state: 'done', error: null });

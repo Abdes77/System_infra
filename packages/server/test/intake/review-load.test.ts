@@ -549,13 +549,16 @@ describe('a batch', () => {
 
 describe('the quota of records', () => {
   /** A workspace that may hold `limit` records; without `enforce` that is only observed. */
-  async function limited(limit: number, enforce = 1): Promise<Desk> {
+  async function limited(limit: number, enforce = 1, more = {}): Promise<Desk> {
     const d = await desk();
     await withConn('migrator', 'platform', (c) =>
       c.query(
         `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
          on conflict (tenant_id) do update set limits = platform.tenant_overrides.limits || $2::jsonb`,
-        [d.tenantId, JSON.stringify({ 'records.count': limit, 'limits.enforce': enforce })],
+        [
+          d.tenantId,
+          JSON.stringify({ 'records.count': limit, 'limits.enforce': enforce, ...more }),
+        ],
       ),
     );
     return d;
@@ -716,6 +719,16 @@ describe('the quota of records', () => {
     expect(await isStill()).toBe(false);
     expect((await roomFor(ctx, 5)).isEnough).toBe(false);
     expect((await roomFor(ctx, 4)).isEnough).toBe(true);
+  }, 120_000);
+
+  it('holds for a batch where only an offer makes amounts hold', async () => {
+    const only = { 'limits.enforce_quotas': 1 };
+    const d = await limited(5, 0, only);
+    const ctx = { db: d.db, tenantId: d.tenantId };
+    expect([(await roomFor(ctx, 5)).isFull, (await roomFor(ctx, 6)).isFull]).toEqual([false, true]);
+    const watched = await limited(5, 0);
+    const seen = { db: watched.db, tenantId: watched.tenantId };
+    expect((await roomFor(seen, 6)).isFull).toBe(false);
   }, 120_000);
 
   // ---------- rows that wait ----------

@@ -223,7 +223,7 @@ The offer's kinds are kept per company for 30 seconds in a cache of their own (`
 | More records than allowed | All stay. Reading, search, changing, export and deleting work; adding does not |
 | Records of kinds outside the offer | They stay: read, export, delete. With a plan that has them they can be changed again |
 | The company's own pages, roles and fields | They stay in the configuration; what needs a missing feature is not shown |
-| Staff change an offer | A new version. Whoever is on the old one keeps it; staff change one company by an override, as today |
+| Staff change an offer | A new version. Whoever is on the old one keeps it. While an offer is in force its limits and the features it switches off win over an override of staff, as in every trial; a company that is to have other amounts gets an offer of its own before it signs up, or a paid plan. An override that wins over the offer is a later step (`autobuild/FINDINGS.md`, TOF1-F3) |
 | Export | Always: an offer without an end is refused when its plan lacks `records.csv` or the offer switches it off |
 
 ## 5. Screens
@@ -285,7 +285,7 @@ No new block. `NOT FROM BLOCKS: signup, /billing, admin: they exist as hand-code
 | Counting exactly near a small limit | At most 5,001 index entries; only where the limit is small | **KOF2**: p95 of the count at most 5 ms; 50 creates at once at 499 of 500: the test states the most that may remain and holds it |
 | Price changes during signups | | **KOF3**: 200 signups while the price changes 20 times: every Checkout has the amount its signup was shown, 200 of 200 |
 | A job killed half-way or run twice | This part adds no job. Making a price can be continued; everything else is one transaction | Q42.204 |
-| Off for one company | Take away `billing.offers`; an override of `limits.enforce_quotas` or of a limit | |
+| Off for one company | Take away `billing.offers`; for a company on no offer also an override of `limits.enforce_quotas` or of a limit (4.5) | |
 | Off for all, without a deployment | The offer ended or its earlier version offered again; the earlier price put back in use | |
 
 ## 8. Acceptance

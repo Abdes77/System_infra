@@ -620,7 +620,9 @@ itself.
    - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
      `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
      the offer allows users. Where the offer allows more users than `seat_max`, only a new version
-     helps: no number of seats is enough for it.
+     helps: no number of seats is enough for it. An offer that is left as it is can still be ended, and
+     its last day and number of uses changed; any change of what it gives, and offering an earlier
+     version like it again, asks for at most `seat_min` users.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)

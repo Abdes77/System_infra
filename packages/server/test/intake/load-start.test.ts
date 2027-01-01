@@ -15,6 +15,7 @@ import { LOAD_MARK } from '../../src/intake/known.ts';
 import { type LoadConfirm, startLoad, UnconfirmedError } from '../../src/intake/load-start.ts';
 import { IntakeConflictError } from '../../src/intake/store.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+import { liveRecordsOf } from '../../src/limits/record-count.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { testApp } from '../../src/testing.ts';
 import {
@@ -191,7 +192,8 @@ const loadsOf = async ({ projectId }: Project) =>
     )
   ).map(({ id }) => id);
 
-const ENFORCED = { 'limits.enforce': 1, 'records.count': 10 };
+/** Above `EXACT_RECORDS_MAX`, so what `recordsUsed` says counts. */
+const ENFORCED = { 'limits.enforce': 1, 'records.count': 10_000 };
 
 // ---------- the run ----------
 
@@ -365,7 +367,7 @@ describe('the refusals', () => {
     const { projectId, previewRunId } = project;
 
     // Everything is wrong at once, and is put right one after the other.
-    recordsUsed(10);
+    recordsUsed(10_000);
     await d.publish('me', { person: { ...ALL, fields: { x_note: 'hidden' } } });
     await set(projectId, `preview_run_id = null, state = 'closed'`);
     await setRun(previewRunId, 'queued');
@@ -496,13 +498,13 @@ describe('the quota of records', () => {
 
   it('lets a full workspace, and one over its limit, change records but add none', async () => {
     const adds = await previewed({ firms: firms(2), people: [] }, 1);
-    for (const used of [10, 12]) {
+    for (const used of [10_000, 10_002]) {
       recordsUsed(used);
-      expect(await refused(adds, { confirm, around }), `${used} of 10`).toBe('QUOTA_EXCEEDED');
+      expect(await refused(adds, { confirm, around }), `${used} of 10000`).toBe('QUOTA_EXCEEDED');
       const unknown = { projectId: newId(), previewRunId: newId() };
       expect(await refused(unknown, { around })).toBe('NOT_FOUND');
       const changes = await previewed({ firms: firms(1), people: [] }, 1);
-      expect(await refused(changes, { confirm, around }), `${used} of 10`).toBe('started');
+      expect(await refused(changes, { confirm, around }), `${used} of 10000`).toBe('started');
     }
     expect(await loadsOf(adds)).toEqual([]);
     // Where the limits are only watched nothing is refused.
@@ -513,13 +515,30 @@ describe('the quota of records', () => {
   it('counts the new records of all tables, and no update', async () => {
     const project = await previewed({ ...TWO, firms: firms(3) }, 2);
     // One firm and one person are new, two firms are not.
-    recordsUsed(9);
+    recordsUsed(9_999);
     const error = await load(project, { confirm, around }).catch((e: unknown) => e);
     expect(error).toMatchObject({
       ...{ code: 'QUOTA_EXCEEDED', status: 402 },
-      data: { key: 'records.count', used: 9, limit: 10 },
+      data: { key: 'records.count', used: 9_999, limit: 10_000 },
     });
-    recordsUsed(8);
+    recordsUsed(9_998);
     expect(await refused(project, { confirm, around })).toBe('started');
+  });
+
+  it('holds a small limit against the records there are, also where only an offer makes amounts hold', async () => {
+    const adds = await previewed({ firms: firms(2), people: [] }, 1);
+    // The measure of last night knows of none.
+    recordsUsed(0);
+    const used = await liveRecordsOf(d.tenantId)(1_000);
+    expect(used).toBeGreaterThan(0);
+    const offer = (room: number) => ({
+      limits: { 'limits.enforce_quotas': 1, 'records.count': used + room },
+    });
+    const error = await load(adds, { confirm, around: offer(0) }).catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      ...{ code: 'QUOTA_EXCEEDED', status: 402 },
+      data: { key: 'records.count', used, limit: used },
+    });
+    expect(await refused(adds, { confirm, around: offer(1) })).toBe('started');
   });
 });
