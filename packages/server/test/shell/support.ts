@@ -107,11 +107,19 @@ export interface TenantState {
   overdueDays?: number | null;
   /** On a free trial that leaves these features out; null: no trial. */
   trialOff?: readonly string[] | null;
+  /** The offer of `trialOff` has no end: the workspace is `active` on it. */
+  noEnd?: boolean;
 }
 
 /** Puts a workspace into a state, as staff and the billing jobs would. */
 export async function putInState(tenantId: string, state: TenantState): Promise<void> {
-  const { planKey, billingUserId = null, overdueDays = null, trialOff = null } = state;
+  const {
+    planKey,
+    billingUserId = null,
+    overdueDays = null,
+    trialOff = null,
+    noEnd = false,
+  } = state;
   await withConn('migrator', 'platform', async (c) => {
     await c.query('update platform.tenants set plan_key = $2 where id = $1::uuid', [
       tenantId,
@@ -122,8 +130,8 @@ export async function putInState(tenantId: string, state: TenantState): Promise<
       await c.query(
         `insert into platform.trial_offers
            (id, scope, code, plan_key, days, card_required, created_by, features_off)
-         values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid, $5::text[])`,
-        [offerId, `trial-${offerId.slice(-12)}`, planKey, newId(), trialOff],
+         values ($1::uuid, 'campaign', $2, $3, $6::int, false, $4::uuid, $5::text[])`,
+        [offerId, `trial-${offerId.slice(-12)}`, planKey, newId(), trialOff, noEnd ? null : 14],
       );
     }
     const past = overdueDays === null ? null : new Date(Date.now() - overdueDays * DAY);
@@ -135,7 +143,13 @@ export async function putInState(tenantId: string, state: TenantState): Promise<
          set billing_user_id = excluded.billing_user_id, past_due_since = excluded.past_due_since,
              trial_ends_at = excluded.trial_ends_at, trial_offer_id = excluded.trial_offer_id,
              updated_at = now()`,
-      [tenantId, billingUserId, past, offerId ? new Date(Date.now() + 7 * DAY) : null, offerId],
+      [
+        tenantId,
+        billingUserId,
+        past,
+        offerId && !noEnd ? new Date(Date.now() + 7 * DAY) : null,
+        offerId,
+      ],
     );
   });
 }

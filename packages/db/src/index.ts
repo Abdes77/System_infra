@@ -141,6 +141,7 @@ export {
   updateOutboxRow,
   uuid7Floor,
 } from './logs.ts';
+export { type OfferValues, offerInForce } from './offer-in-force.ts';
 export { processOutbox } from './outbox.ts';
 export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {

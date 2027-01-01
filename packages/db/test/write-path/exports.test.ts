@@ -161,6 +161,9 @@ const ENTRY_FUNCTIONS = [
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
   'noteHostChange',
+  // TOF1S09a (design part 42, 3.5): a pure reading of a `BillingState` the caller already has
+  // (whether an offer is in force); it reaches no database.
+  'offerInForce',
   // TS6AS03: pure (see credentialAad).
   'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.

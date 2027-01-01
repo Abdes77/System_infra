@@ -683,7 +683,6 @@ describe('tenant_offer_kinds', () => {
   });
 
   it('is the offer whose limits `billing_state` answers, whatever that function says of it', async () => {
-    // An offer without an end: today `billing_state` answers no limits for it, later it will.
     const tenantId = await company(await version({ days: null, kinds: ['task'] }));
     const state = await api().billing_state(tenantId);
     expect(await api().tenant_offer_kinds(tenantId)).toEqual(state.trialLimits ? ['task'] : null);
