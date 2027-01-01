@@ -35,25 +35,33 @@ export interface Lacking {
   left: string[];
 }
 
-/** A record as the write of `version` left it, later writes taken back, and the fields that one set. */
+/**
+ * A record as the write of `version` left it, later writes taken back, and the fields that one set. Of
+ * the write that made the record not those with a default: its entry names the default just the same when
+ * the row's own value was left out.
+ */
 async function asWritten(
   store: Reader['store'],
-  typeId: string,
+  type: RecordTypeDef,
   record: RecordRow,
   version: number,
 ): Promise<{ values: Record<string, unknown>; set: ReadonlySet<string> }> {
   const values: Record<string, unknown> = { ...record.values };
   let cursor: string | undefined;
   do {
-    const page = await store.history(typeId, record.id, {
+    const page = await store.history(type.id, record.id, {
       limit: HISTORY_LIMIT_MAX,
       ...(cursor !== undefined && { cursor }),
     });
     for (const entry of page.entries) {
       if (entry.version <= version) {
         // A write that changed nothing the person may see now has no entry of its own.
-        const set = entry.version === version ? Object.keys(entry.changes) : [];
-        return { values, set: new Set(set) };
+        const set = new Set(entry.version === version ? Object.keys(entry.changes) : []);
+        if (entry.action === 'create') {
+          for (const { id, defaultValue } of type.fields)
+            if (defaultValue !== undefined) set.delete(id);
+        }
+        return { values, set };
       }
       for (const [field, change] of Object.entries(entry.changes)) values[field] = change[0];
     }
@@ -108,7 +116,7 @@ export async function lackingOf(
       continue;
     }
     // Somebody, or what the import set off, may have written the record since.
-    const then = await asWritten(store, type.id, record, write.version);
+    const then = await asWritten(store, type, record, write.version);
     const fields = other.filter(isOther(then.values)).map(([id]) => id);
     const keysOf = (ids: string[]) => ids.map((id) => keyOf.get(id) ?? id);
     lacking.set(commandId, {

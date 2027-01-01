@@ -100,7 +100,7 @@ export interface Batch {
 /**
  * No further row of the run may be written: `no_access`, the owner is no member any more;
  * `plan_refused`, the plan or the batch is more than the owner may do now; `outdated`, a row that was
- * to be new has a record by now; `quota_exceeded`, the workspace has no room for the new records.
+ * to be new has a record by now; `quota_exceeded`, the records that exist leave no room for the new ones.
  */
 export class HandOverRefused extends Error {
   constructor(
@@ -109,6 +109,17 @@ export class HandOverRefused extends Error {
   ) {
     super(`intake hand-over: ${code}`, options);
     this.name = 'HandOverRefused';
+  }
+}
+
+/**
+ * The records that exist leave room for the batch, but rows other imports still have to write may take
+ * it. Nothing is decided: the same batch is prepared again once some of them have their end.
+ */
+export class RoomTaken extends Error {
+  constructor() {
+    super('intake hand-over: rows that wait may take the room');
+    this.name = 'RoomTaken';
   }
 }
 
@@ -344,7 +355,8 @@ function preparedOf(
  * references to it. Only while no batch of the run is at work, and once every row of the tables
  * before has its `result`.
  *
- * Throws `HandOverRefused` when the owner may not do now what the plan or the batch asks for.
+ * Throws `HandOverRefused` when the owner may not do now what the plan or the batch asks for, and
+ * `RoomTaken` when the batch has to wait.
  */
 export async function prepareBatch(
   ctx: Pick<JobContext, 'db' | 'tenantId' | 'idempotencyKey'>,
@@ -434,7 +446,8 @@ export async function prepareBatch(
   let imports: Batch['imports'] = null;
   if (lines.length > 0 && mode === 'create') {
     const room = await roomFor(ctx, lines.length);
-    if (!room.isEnough) throw new HandOverRefused('quota_exceeded');
+    if (room.isFull) throw new HandOverRefused('quota_exceeded');
+    if (!room.isEnough) throw new RoomTaken();
     imports = room.imports;
   }
   return {

@@ -9,7 +9,11 @@ import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing'
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
-import { LOAD_ROWS_PER_SECOND, readPreview } from '../../src/intake/preview-read.ts';
+import {
+  LOAD_ROWS_PER_SECOND,
+  LOAD_SECONDS_FIXED,
+  readPreview,
+} from '../../src/intake/preview-read.ts';
 import { contentHash } from '../../src/intake/rows.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
@@ -286,7 +290,7 @@ describe('intake.preview.get', () => {
         { object: 'people', fieldKey: 'x_salary', currency: 'EUR', source: 1250, written: null },
       ],
       quota: { create: 3, limit: 5000 },
-      estimatedSeconds: Math.ceil(4 / LOAD_ROWS_PER_SECOND),
+      estimatedSeconds: LOAD_SECONDS_FIXED + Math.ceil(4 / LOAD_ROWS_PER_SECOND),
       needs: { types: 0, fields: 0, options: 0 },
       noHome: { objects: [], columns: [], options: [] },
       ...{ unusedColumns: [], unusedTables: [] },

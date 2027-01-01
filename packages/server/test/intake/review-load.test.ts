@@ -7,11 +7,15 @@ import { commitVersion, loadConfigInput, resetLoaderCaches } from '@erp/config/s
 import { newId } from '@erp/db/id';
 import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { ROOM_WAIT_SECONDS, ROOM_WAITS_MAX } from '../../src/intake/load.ts';
 import { isAsSeen, roomFor } from '../../src/intake/room.ts';
-import type { RunView } from '../../src/intake/store.ts';
+import { LOAD_JOB, type RunView } from '../../src/intake/store.ts';
+import { runIntakeLoad } from '../../src/jobs/intake-load.ts';
+import { runIntakeSweep } from '../../src/jobs/intake-sweep.ts';
 import { runImport } from '../../src/jobs/records-import.ts';
 import { IMPORT_MAX_BYTES } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
+import { measureTenantUsage } from '../../src/usage-sweep.ts';
 import { contextOf } from '../files/jobs-support.ts';
 import {
   ALL,
@@ -224,27 +228,25 @@ describe('a link says of a record only what the record holds', () => {
     });
   }, 120_000);
 
-  /** A field of the firms that points at firms, and the plan of a project that fills it. */
-  async function withParents(d: Desk) {
-    const parent = newId();
+  /** One more field of a type, and `lock`, which makes fields of that type read-only. */
+  async function withField(d: Desk, type: 'firm' | 'person', key: string, body: object) {
+    const id = newId();
     const { doc } = await loadConfigInput(d.tenantId);
     const base = structuredClone(doc) as ConfigDoc;
-    const { firm } = d.ids.types;
+    const typeId = d.ids.types[type];
     base.objects.push({
-      ...{ id: parent, kind: 'field', key: 'x_parent', rev: 1 },
-      body: {
-        ...{ typeId: firm, name: { en: 'Parent' }, order: 90, type: 'reference' },
-        targetTypeId: firm,
-      },
+      ...{ id, kind: 'field', key, rev: 1 },
+      body: { ...{ typeId, name: { en: key }, order: 90 }, ...body },
     } as unknown as ConfigDoc['objects'][number]);
-    /** The role of `me`, for whom these fields of a firm are read-only from now on. */
+    /** The role of `me`, for whom these fields of the type are read-only from now on. */
     const lock = async (fields: string[]) => {
       const { version } = await loadConfigInput(d.tenantId);
       const next = structuredClone(base);
       for (const object of next.objects) {
         if (object.kind !== 'role' || object.key !== 'x_me') continue;
         const { rules } = object.body as unknown as { rules: Record<string, unknown> };
-        rules[firm] = { ...ALL, fields: Object.fromEntries(fields.map((id) => [id, 'readonly'])) };
+        const locked = Object.fromEntries(fields.map((field) => [field, 'readonly']));
+        rules[typeId] = { ...ALL, fields: locked };
       }
       const actor = { userId: null, staffId: null, requestId: 'review-load' };
       await commitVersion(d.db, actor, {
@@ -253,6 +255,13 @@ describe('a link says of a record only what the record holds', () => {
       resetLoaderCaches();
     };
     await lock([]);
+    return { id, lock };
+  }
+
+  /** A field of the firms that points at firms, and the plan of a project that fills it. */
+  async function withParents(d: Desk) {
+    const body = { type: 'reference', targetTypeId: d.ids.types.firm };
+    const { id: parent, lock } = await withField(d, 'firm', 'x_parent', body);
     const made = await d.project('me', {
       firms: [
         ['1', 'Firm one', '2'],
@@ -304,6 +313,51 @@ describe('a link says of a record only what the record holds', () => {
     },
     LONG_MS,
   );
+
+  it('a field with a default that is read-only only while a new record is written: told all the same', async () => {
+    const d = await desk();
+    const body = { type: 'number', defaultValue: { formula: '7' } };
+    const { id: level, lock } = await withField(d, 'person', 'x_level', body);
+    const sheets: Tables = {
+      firms: [['1', 'Firm one', '']],
+      people: [
+        ['1', 'Ann', '3', '', '', ''],
+        ['2', 'Bo', '', '', '', ''],
+      ],
+    };
+    const { projectId, planVersion: expectedVersion } = await d.project('me', sheets);
+    const number = { kind: 'number', decimal: '.' };
+    const people = { source: 'people', target: { typeKey: 'x_person' }, sourceId: 'Id' };
+    const fields = [planned('x_name', 'Name'), planned('x_level', 'Note', number)];
+    const plan = { version: 1, objects: [{ ...people, match: { by: 'link' }, fields }] };
+    const saved = await d.call('me', 'intake.plan.save', { projectId, expectedVersion, plan });
+    const { planVersion } = okOf<{ planVersion: number }>(saved, 'intake.plan.save');
+    const previewRunId = await d.previewed('me', { projectId, planVersion });
+    const runId = await d.startLoad('me', { projectId, planVersion }, previewRunId, {
+      ...{ unusedTables: ['firms'] },
+      unusedColumns: ['Pay', 'Firm', 'Payer'].map((column) => ({ object: 'people', column })),
+    });
+    const load = { projectId, planVersion, runId };
+    // Rows with other columns are another batch: the empty cell stays out of it.
+    for (const n of [1, 2]) {
+      const importId = await handedOver(d, n);
+      await lock([level]);
+      await write(d, importId);
+      await lock([]);
+      await goOnOnce(d, load, n);
+    }
+    await goOn(d, load);
+
+    const ofLevel = (await d.records('person')).map(({ values }) => values[level]);
+    expect(ofLevel).toEqual([7, 7]);
+    // The empty cell asked for the default: of that row nothing was left out.
+    expect((await reportOf(d, 'me', load)).counts.objects.people).toMatchObject({
+      ...{ created: 2, issues: { field_not_writable: 1 } },
+    });
+    expect((await nextPreview(d, load, 'people')).map(({ outcome }) => outcome)).toEqual([
+      ...['update', 'unchanged'],
+    ]);
+  }, 120_000);
 
   it('an edit between the two passes of a table that points at itself is no value left out', async () => {
     const d = await desk();
@@ -519,6 +573,25 @@ describe('the quota of records', () => {
       [d.tenantId, runId],
     );
 
+  /** The time is there for which the one load that waits has queued its event. */
+  async function wakeWaiting(d: Desk): Promise<void> {
+    const waits = await withConn('dispatch', 'tenant', (c) =>
+      c.query<{ id: string }>(
+        `delete from jobs.due where tenant_id = $1::uuid and topic = $2 and run_at > now()
+          returning outbox_id::text as id`,
+        [d.tenantId, `job.${LOAD_JOB}`],
+      ),
+    );
+    expect(waits).toHaveLength(1);
+    const [event] = await d.sql<{ payload: { runId: string } }>(
+      'select payload from tenant.outbox where tenant_id = $1::uuid and id = $2::uuid',
+      [d.tenantId, waits[0]?.id],
+    );
+    expect(event?.payload).toEqual({ runId: expect.any(String) });
+    await sendEvent(d.tenantId, `job.${LOAD_JOB}`, event?.payload ?? {});
+    await d.runJobs();
+  }
+
   it('holds for several loads that start at one moment: the last one ends, and says why', async () => {
     const d = await limited(5);
     const people: Who[] = ['me', 'me', 'other'];
@@ -536,6 +609,7 @@ describe('the quota of records', () => {
     );
     await d.runJobs();
     expect(await held(d)).toBe(4);
+    await wakeWaiting(d);
     const reports = [];
     for (const [i, load] of loads.entries())
       reports.push(await reportOf(d, people[i] as Who, load));
@@ -598,6 +672,8 @@ describe('the quota of records', () => {
     );
     await d.runJobs();
     expect(await held(d)).toBe(4);
+    await wakeWaiting(d);
+    expect(await held(d)).toBe(4);
     expect(await reportOf(d, 'me', load)).toMatchObject({ errorCode: 'quota_exceeded' });
   }, 120_000);
 
@@ -621,6 +697,7 @@ describe('the quota of records', () => {
       hooks.afterRoom = null;
     }
     expect(counted).toBe(2);
+    await wakeWaiting(d);
     expect(await held(d)).toBe(4);
     expect(await reportOf(d, 'me', load)).toMatchObject({
       ...{ state: 'failed', errorCode: 'quota_exceeded' },
@@ -641,10 +718,270 @@ describe('the quota of records', () => {
     expect((await roomFor(ctx, 4)).isEnough).toBe(true);
   }, 120_000);
 
+  // ---------- rows that wait ----------
+
+  /** An import of somebody else's that waits: nothing runs it until a test does. */
+  async function waitingImport(d: Desk, rows: string[], mode = 'create'): Promise<string> {
+    const csv = `x_name\r\n${rows.join('\r\n')}\r\n`;
+    const given = { typeId: d.ids.types.firm, mode, csv };
+    const answer = await d.call('other', 'records.importStart', given);
+    await holdJobs(d);
+    return okOf<{ importId: string }>(answer, 'records.importStart').importId;
+  }
+  /** Four rows the store refuses: a name may have 500 characters. */
+  const REFUSED = [1, 2, 3, 4].map((n) => `${'long '.repeat(120)}${n}`);
+  const FOUR = ['A', 'B', 'C', 'D'];
+  /** One turn of the load at the time `now`, as its job takes it. */
+  const turnAt = (d: Desk, { runId }: Load, now = Date.now()) =>
+    runIntakeLoad(contextOf(LOAD_JOB, d.db, { runId }), { clock: () => now });
+  const WAIT_MS = ROOM_WAIT_SECONDS * 1000;
+  const waitedOf = async (d: Desk, { runId }: Load) => {
+    const [run] = await d.sql<{ times: number | null; state: string; asked: boolean }>(
+      `select (cursor->'waited'->>'times')::int as times, state, asked_at is not null as asked
+         from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid`,
+      [d.tenantId, runId],
+    );
+    return run;
+  };
+  /** When the events of loads that are queued are due, in milliseconds. */
+  const dueOf = (d: Desk) =>
+    withConn('dispatch', 'tenant', async (c) => {
+      const rows = await c.query<{ at: Date }>(
+        'select run_at as at from jobs.due where tenant_id = $1::uuid and topic = $2',
+        [d.tenantId, `job.${LOAD_JOB}`],
+      );
+      return rows.map(({ at }) => at.getTime());
+    });
+  const linksOf = async (d: Desk, { projectId }: Load) =>
+    (
+      await d.sql<{ key: string }>(
+        `select source_object || ' ' || source_key as key from tenant.intake_links
+          where tenant_id = $1::uuid and project_id = $2::uuid order by 1`,
+        [d.tenantId, projectId],
+      )
+    ).map(({ key }) => key);
+
+  it('does not end a load for rows that wait and are never written', async () => {
+    const d = await limited(5);
+    const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
+    const importId = await waitingImport(d, REFUSED);
+    await turnAt(d, load);
+    expect(await waitedOf(d, load)).toEqual({ times: 1, state: 'running', asked: false });
+    expect(await importsOf(d)).toHaveLength(1);
+
+    await write(d, importId);
+    await goOn(d, load);
+    expect(await reportOf(d, 'me', load)).toMatchObject({
+      ...{ state: 'done', errorCode: null },
+      counts: { objects: { firms: { created: 2, skipped: 0 } } },
+    });
+    expect(await held(d)).toBe(2);
+  }, 120_000);
+
+  it('ends a load at once when the records that exist fill it, whatever waits', async () => {
+    const d = await limited(5);
+    const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
+    for (const x_name of FOUR) await d.create('boss', 'firm', { x_name });
+    await turnAt(d, load);
+    expect(await reportOf(d, 'me', load)).toMatchObject({
+      ...{ state: 'failed', errorCode: 'quota_exceeded' },
+    });
+  }, 120_000);
+
+  it('ends a load that waited in vain as `stalled`, and the next one goes on from there', async () => {
+    const d = await limited(6);
+    const load = await startLoad(d, 'me', await d.project('me', person('', '1')));
+    await write(d, await handedOver(d, 1));
+    const importId = await waitingImport(d, [...FOUR, 'E']);
+    const from = Date.now();
+    for (let n = 0; n < ROOM_WAITS_MAX; n += 1) {
+      await turnAt(d, load, from + n * WAIT_MS);
+      expect((await waitedOf(d, load))?.times).toBe(n + 1);
+    }
+    // The batch before was settled by the first of them, and nothing was handed over.
+    expect(await linksOf(d, load)).toEqual(['firms i:1']);
+    expect(await importsOf(d)).toHaveLength(2);
+
+    await turnAt(d, load, from + ROOM_WAITS_MAX * WAIT_MS);
+    expect(await reportOf(d, 'me', load)).toMatchObject({
+      ...{ state: 'failed', errorCode: 'stalled' },
+      counts: {
+        objects: {
+          firms: { created: 1, skipped: 0 },
+          people: { created: 0, skipped: 1, reasons: { not_reached: 1 } },
+        },
+      },
+    });
+    expect(await toldOf(d, load)).toEqual([{ kind: 'intake.failed', who: d.users.me }]);
+    expect(await held(d)).toBe(1);
+
+    okOf(await d.call('other', 'records.importCancel', { importId }), 'records.importCancel');
+    const next = await startLoad(d, 'me', load);
+    await d.runJobs();
+    expect((await reportOf(d, 'me', next)).counts.objects).toMatchObject({
+      firms: { unchanged: 1, created: 0 },
+      people: { created: 1 },
+    });
+    expect(await held(d)).toBe(2);
+  }, 120_000);
+
+  it('keeps the count and the one event of a wait in the commit that waits', async () => {
+    const d = await limited(5);
+    const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
+    const importId = await waitingImport(d, REFUSED);
+    const from = Date.now() + 5 * WAIT_MS;
+    await turnAt(d, load, from);
+    expect(await dueOf(d)).toEqual([from + WAIT_MS]);
+    // Another event of the load before that time: no second count, no second event.
+    await turnAt(d, load, from + WAIT_MS / 3);
+    expect(await dueOf(d)).toEqual([from + WAIT_MS]);
+    expect((await waitedOf(d, load))?.times).toBe(1);
+
+    // The worker that took the event is gone: the next one knows what it needs from the rows.
+    await holdJobs(d);
+    await turnAt(d, load, from + WAIT_MS);
+    expect((await waitedOf(d, load))?.times).toBe(2);
+    expect(await dueOf(d)).toEqual([from + 2 * WAIT_MS]);
+
+    // What goes on counts from the start again.
+    await write(d, importId);
+    await turnAt(d, load, from + 2 * WAIT_MS);
+    expect((await waitedOf(d, load))?.times).toBeNull();
+    expect(await importsOf(d)).toHaveLength(2);
+  }, 120_000);
+
+  it('is no load that stands still: the sweep neither asks it nor ends it', async () => {
+    const d = await limited(5);
+    const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
+    await waitingImport(d, REFUSED);
+    // As old as a load can be that the sweep ends: it last moved 9 days ago and was asked since.
+    await d.sql(
+      `update tenant.intake_runs
+          set created_at = now() - interval '9 days', started_at = null,
+              progress_at = now() - interval '9 days', asked_at = now() - interval '1 day'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [d.tenantId, load.runId],
+    );
+    await turnAt(d, load);
+    await turnAt(d, load, Date.now() + WAIT_MS);
+    await holdJobs(d);
+    const sweep = () => runIntakeSweep(contextOf('intake.sweep', d.db, undefined));
+    for (let n = 0; await sweep(); n += 1) expect(n, 'the sweep does not end').toBeLessThan(20);
+    expect(await waitedOf(d, load)).toEqual({ times: 2, state: 'running', asked: false });
+    expect(await dueOf(d)).toEqual([]);
+  }, 120_000);
+
+  it('a load does not wait where the CSV import is switched off: what waits is not written', async () => {
+    const d = await limited(5);
+    const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
+    await waitingImport(d, REFUSED);
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_overrides
+            set features = coalesce(features, '{}'::jsonb) || '{"records.csv": false}'
+          where tenant_id = $1::uuid`,
+        [d.tenantId],
+      ),
+    );
+    await turnAt(d, load);
+    expect(await d.run(load.runId)).toMatchObject({ state: 'failed', error: 'imports_off' });
+  }, 120_000);
+
+  it('counts the rows of an `upsert` that may make records, and not the updates of a load', async () => {
+    const d = await limited(5);
+    const room = (rows: number) => roomFor({ db: d.db, tenantId: d.tenantId }, rows);
+    const project = await d.project('me', firms('Firm one', 'Firm two'));
+    for (const n of [1, 2]) {
+      await d.link(project, 'firms', `${n}`, 'firm', await d.create('me', 'firm', { x_name: 'A' }));
+    }
+    await startLoad(d, 'me', project, ['firms']);
+    await handedOver(d, 1);
+    expect(await importsOf(d)).toMatchObject([{ mode: 'upsert', status: 'queued' }]);
+    expect([await room(3), await room(4)]).toMatchObject([
+      { isFull: false, isEnough: true },
+      { isFull: true, isEnough: false },
+    ]);
+    await waitingImport(d, ['B', 'C'], 'upsert');
+    expect([await room(1), await room(2)]).toMatchObject([
+      { isFull: false, isEnough: true },
+      { isFull: false, isEnough: false },
+    ]);
+  }, 120_000);
+
+  it('is counted as the daily measurement counts it, and writes nothing', async () => {
+    const d = await limited(5);
+    await d.create('me', 'firm', { x_name: 'Firm' });
+    await d.create('me', 'person', { x_name: 'Ann' });
+    await d.remove('me', 'firm', await d.create('me', 'firm', { x_name: 'Gone' }));
+    const measured = () =>
+      withConn('migrator', 'platform', async (c) => {
+        const rows = await c.query<{ metric: string }>(
+          `select metric from platform.usage_daily
+            where tenant_id = $1::uuid and metric in ('seats', 'records', 'storage_bytes')`,
+          [d.tenantId],
+        );
+        return rows.length;
+      });
+    expect(await measured()).toBe(0);
+    const ctx = { db: d.db, tenantId: d.tenantId };
+    expect([(await roomFor(ctx, 3)).isFull, (await roomFor(ctx, 4)).isFull]).toEqual([false, true]);
+    expect(await measured()).toBe(0);
+    expect((await measureTenantUsage(d.tenantId)).records).toBe(2);
+    expect(await measured()).toBe(3);
+  }, 120_000);
+
   it('ends nothing where limits are only observed', async () => {
     const d = await limited(1, 0);
     const load = await startLoad(d, 'me', await d.project('me', firms('Firm one', 'Firm two')));
     await d.runJobs();
     expect(await reportOf(d, 'me', load)).toMatchObject({ state: 'done', errorCode: null });
+  }, 120_000);
+});
+
+describe('a preview whose plan was changed since', () => {
+  it('names a field in `preview.get` no more than in `runs.get`: nobody knows what its keys mean', async () => {
+    const d = await desk();
+    const project = await d.project('me', {
+      firms: [['1', 'Firm one', '']],
+      people: [
+        ['1', 'Ann', 'A note', '12.50', '', ''],
+        ['2', 'Bo', '', '', '', ''],
+      ],
+    });
+    const { projectId, planVersion: expectedVersion } = project;
+    const kept = await d.create('me', 'person', { x_name: 'Bo', x_note: 'Stored' });
+    await d.link(project, 'people', '2', 'person', kept);
+    const runId = await d.previewed('me', project);
+    type Seen = Pick<RunView, 'counts'> & Pick<RunView['counts'], 'totals'> & { outdated: boolean };
+    const get = async () =>
+      okOf<Seen>(await d.call('me', 'intake.preview.get', { projectId }), 'intake.preview.get');
+    const before = await get();
+    expect(before.totals).toHaveLength(1);
+    expect(before.counts.objects.people?.clears).toMatchObject({ x_note: 1 });
+
+    // The same keys, which may be those of another type by now.
+    const objects = [
+      {
+        ...{ source: 'people', target: { typeKey: 'x_person' }, sourceId: 'Id' },
+        match: { by: 'link' },
+        fields: [
+          planned('x_note', 'Note'),
+          planned('x_salary', 'Pay', { kind: 'money', decimal: '.', currency: { fixed: 'EUR' } }),
+        ],
+      },
+    ];
+    const plan = { version: 1, objects };
+    okOf(
+      await d.call('me', 'intake.plan.save', { projectId, expectedVersion, plan }),
+      'intake.plan.save',
+    );
+    const run = okOf<RunView>(
+      await d.call('me', 'intake.runs.get', { projectId, runId }),
+      'intake.runs.get',
+    );
+    expect([run.counts.totals, run.counts.objects.people?.clears]).toEqual([[], {}]);
+    const after = await get();
+    expect(after.outdated).toBe(true);
+    expect([after.totals, after.counts.objects.people?.clears]).toEqual([[], {}]);
   }, 120_000);
 });

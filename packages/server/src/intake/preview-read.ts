@@ -53,6 +53,11 @@ import { unusedOf } from './unused.ts';
  * measured (TIMPSS10: 100,000 records in 991 seconds, the waiting in the queue included).
  */
 export const LOAD_ROWS_PER_SECOND = 100;
+/**
+ * The seconds a load takes however few its rows are, nearly all of them waiting in the queue: 1,000
+ * records took 26 seconds (TIMPSS10, review).
+ */
+export const LOAD_SECONDS_FIXED = 16;
 
 /** The most examples of one answer; the contract allows no more. */
 const EXAMPLES = 20;
@@ -422,8 +427,11 @@ export async function readPreview(
   positionOf(asked.cursor);
   const newest = await t.db.read((tx) => newestPreview(tx, project.id));
   const run = await ownRun(t.db, t.user.id, project.id, newest.id);
-  const shows = showsOf(plan, targetsFor(t));
-  const counts = shownCounts(run.counts, shows);
+  const targets = targetsFor(t);
+  const shows = showsOf(plan, targets);
+  // As `runsShown`: the keys of the counts are those of the plan the run judged.
+  const judged = newest.planVersion === project.planVersion ? plan : null;
+  const counts = shownCounts(run.counts, showsOf(judged, targets));
 
   const none = { examples: [] as PreviewExample[], nextCursor: null as string | null };
   let { isCurrent } = newest;
@@ -459,7 +467,9 @@ export async function readPreview(
       limit: quotaLimit(t.limits, RECORDS_COUNT.key),
     },
     mayStillRefuse: true as const,
-    estimatedSeconds: isCurrent ? Math.ceil((create + sum('update')) / LOAD_ROWS_PER_SECOND) : null,
+    estimatedSeconds: isCurrent
+      ? LOAD_SECONDS_FIXED + Math.ceil((create + sum('update')) / LOAD_ROWS_PER_SECOND)
+      : null,
     needs: needsOf(plan),
     noHome: counts.noHome,
     foreignCurrencies: foreignIn(plan, entity?.baseCurrency ?? FALLBACK_CURRENCY, shows),

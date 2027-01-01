@@ -46,7 +46,8 @@ import { seedTenant } from '../../src/testing.ts';
 import { contextOf } from '../files/jobs-support.ts';
 import { addRun, sql } from './support.ts';
 
-const SEEDS = [1, 2, 3];
+/** The seeds to run: one of your own with `KIMP4_SEED=<n>`. */
+const SEEDS = process.env.KIMP4_SEED ? [Number(process.env.KIMP4_SEED)] : [1, 2, 3];
 /** The stops of a load at each kind of commit, 100 together. */
 const STOPS = { create: 35, update: 30, import: 22, load: 13 };
 const STOPS_IN_ALL = Object.values(STOPS).reduce((a, b) => a + b, 0);

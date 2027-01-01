@@ -3,7 +3,8 @@
 // takes the turns is `../jobs/intake-load.ts`; how a load ends is `load-end.ts`.
 //
 // The cursor of a load holds, beside its mark (`LOAD_MARK`), its end (`ENDING`) and the reading back
-// (`VERIFY`), where it stands (`PLACE`) and the numbers `done` and `total` of `RunView`. Saving
+// (`VERIFY`), where it stands (`PLACE`), how often it has waited for room (`WAITED`) and the numbers
+// `done` and `total` of `RunView`. Saving
 // replaces the whole cursor, so every turn hands on what it read and changes its own members only.
 import type { JsonObject, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -83,7 +84,7 @@ export interface NextBatch {
 /**
  * The next batch, and where the load stands after it. A table is left only once `prepareBatch` finds
  * nothing more there, so every row of the tables before has its `result`. Nothing is written. Looks on
- * until `isOver`, at one table at least. Throws `HandOverRefused`.
+ * until `isOver`, at one table at least. Throws `HandOverRefused` and `RoomTaken`.
  */
 export async function nextBatch(
   ctx: JobContext,
@@ -103,6 +104,41 @@ export async function nextBatch(
   }
   return { place: { step, after }, batch: null };
 }
+
+// ---------- waiting for room ----------
+
+/** How long a load waits for rows of other imports that may take the room of its next batch. */
+export const ROOM_WAIT_SECONDS = 30;
+/**
+ * How often in a row, 20 minutes in all: time for several imports of 5,000 rows, the most one has unless
+ * a plan says otherwise.
+ */
+export const ROOM_WAITS_MAX = 40;
+
+/** How often the next batch has waited, and when it last began to, in milliseconds. */
+export type Waited = { times: number; at: number };
+/** The member that holds it. Every commit but that of a wait leaves it out: the load went on. */
+const WAITED = 'waited';
+const waitedOf = (cursor: JsonObject): Waited | null =>
+  (cursor[WAITED] as Waited | undefined) ?? null;
+
+/**
+ * The next wait of a load whose batch has no room yet; `over` after the last one. `waits`: its last wait
+ * is not over, so another event of the load brought this turn, and the one that ends the wait is queued.
+ * Half the time is enough for that, because two clocks are never quite the same.
+ */
+export function nextWait(cursor: JsonObject, now: number): Waited | 'waits' | 'over' {
+  const last = waitedOf(cursor);
+  if (last === null) return { times: 1, at: now };
+  if (Math.abs(now - last.at) < (ROOM_WAIT_SECONDS * 1000) / 2) return 'waits';
+  return last.times >= ROOM_WAITS_MAX ? 'over' : { times: last.times + 1, at: now };
+}
+
+/** The turn of a load that waits: nothing but that, and when it goes on. */
+export const waiting = (waited: Waited): Turn => ({
+  ...{ phase: 'write', members: { [WAITED]: waited } },
+  goesOnAt: new Date(waited.at + ROOM_WAIT_SECONDS * 1000),
+});
 
 // ---------- the commit of a turn ----------
 
@@ -197,7 +233,13 @@ async function settleSkipped(
 }
 
 /** What a turn leaves: the batch it hands over, or what it changed of the cursor. */
-export type Turn = { phase: 'write' | 'verify'; members: JsonObject; batch?: Batch | null };
+export type Turn = {
+  phase: 'write' | 'verify';
+  members: JsonObject;
+  batch?: Batch | null;
+  /** When a load without lines goes on; at once when it is left out. */
+  goesOnAt?: Date;
+};
 export function atPlace(plan: IntakePlan, { place, batch }: NextBatch): Turn {
   const members = { [PLACE]: place };
   return { phase: isWritten(plan, members) ? 'verify' : 'write', batch, members };
@@ -212,9 +254,10 @@ export function atPlace(plan: IntakePlan, { place, batch }: NextBatch): Turn {
 export async function commitTurn(
   ctx: JobContext,
   at: RunAtWork,
-  { phase, members, batch }: Turn,
+  { phase, members, batch, goesOnAt }: Turn,
 ): Promise<void> {
   const ids = { projectId: at.run.projectId, runId: at.run.id };
+  const { [WAITED]: _, ...before } = at.cursor;
   await ctx.commit({
     ...change(ctx.actor, 'run.batch', 'run', ids.runId),
     authorize: async () => {},
@@ -227,7 +270,7 @@ export async function commitTurn(
       const skipped = batch?.skipped.length ?? 0;
       const numbers = { done: done + (batch?.pass === 1 ? skipped : 0), total };
       // Also answers the sweep that asked whether the load still moves (`asked_at`).
-      await saveCursor(tx, { ...ids, cursor: { ...at.cursor, ...members, ...numbers } });
+      await saveCursor(tx, { ...ids, cursor: { ...before, ...members, ...numbers } });
       await tx.query(
         `update tenant.intake_runs set batch_import_id = $3::uuid, phase = $4
           where tenant_id = $1::uuid and id = $2::uuid`,
@@ -241,7 +284,9 @@ export async function commitTurn(
     }),
     events: ({ importId }) => [
       runChanged(ids.projectId, ids.runId, 'running'),
-      ...(importId === null ? [jobEvent(LOAD_JOB, { runId: ids.runId })] : []),
+      ...(importId === null
+        ? [jobEvent(LOAD_JOB, { runId: ids.runId }, goesOnAt && { runAt: goesOnAt })]
+        : []),
     ],
   });
 }

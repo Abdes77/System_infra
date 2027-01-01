@@ -12,12 +12,15 @@
 //   preview did not know those records.
 // - The plan and the options are those the run keeps since its start; what the person may do is read
 //   anew for every batch and every slice of the reading back.
+// - A batch whose room rows of other imports may still take waits, a bounded number of times. The count
+//   and the event that goes on are one commit, so a worker that stops loses neither, and that commit
+//   moves the run, so the sweep leaves it alone.
 // - Every end goes through `finishLoad`, and is one commit with the report and the notice.
 import { platformApi } from '@erp/db';
 import type { IntakePlan } from '@erp/intake';
 import { defineJob, type JobContext, type JobResult, jobByName, onEvent } from '@erp/jobs';
 import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
-import { type Batch, HandOverRefused } from '../intake/hand-over.ts';
+import { type Batch, HandOverRefused, RoomTaken } from '../intake/hand-over.ts';
 import { knownOf } from '../intake/known.ts';
 import {
   atPlace,
@@ -26,9 +29,11 @@ import {
   isWritten,
   loadWith,
   nextBatch,
+  nextWait,
   Overtaken,
   placeOf,
   rememberEarlier,
+  waiting,
 } from '../intake/load.ts';
 import { endOfImport, finishLoad, LOAD_WAIT_SECONDS } from '../intake/load-end.ts';
 import {
@@ -54,7 +59,7 @@ import { recipientAccess } from '../notifications/recipient.ts';
 import { type Again, moving, noteDropped, takeUp, workOnRun } from './intake-run.ts';
 
 export interface IntakeLoadOptions {
-  /** The clock the slice is measured with, in milliseconds; default `Date.now` (tests). */
+  /** The clock of the slice and of the waits for room, in milliseconds; default `Date.now` (tests). */
   clock?: () => number;
   /** The work of one turn in milliseconds; default `SLICE_MS`. A batch is always whole (tests). */
   sliceMs?: number;
@@ -122,6 +127,20 @@ async function settleBatch(
   return { answer: await endLoad(ctx, at, failed('imports_off')) };
 }
 
+/**
+ * Waits until rows of other imports that may take the room of the next batch have their end. After the
+ * last wait the load ends `stalled`, the code of a run that stood still, which a person starts anew: not
+ * `quota_exceeded`, since the records that exist leave room, and the batch is not written either, since
+ * the workspace could end above its limit. What was written stays, and a new import goes on from there.
+ */
+async function waitForRoom(ctx: JobContext, at: RunAtWork, now: number): Promise<JobResult> {
+  // Those rows are not written then, nor would ours be.
+  if (!(await importsOn(ctx))) return endLoad(ctx, at, failed('imports_off'));
+  const wait = nextWait(at.cursor, now);
+  if (wait === 'waits') return;
+  return wait === 'over' ? endLoad(ctx, at, failed('stalled')) : commitTurn(ctx, at, waiting(wait));
+}
+
 /** Reads back what was written, for one slice, and ends the load once all of it is read. */
 async function verify(
   ctx: JobContext,
@@ -187,6 +206,7 @@ async function turn(
     next = await nextBatch(ctx, at, writeWith, () => clock() - started >= sliceMs);
   } catch (error) {
     if (error instanceof HandOverRefused) return endLoad(ctx, at, failed(error.code));
+    if (error instanceof RoomTaken) return waitForRoom(ctx, at, clock());
     throw error;
   }
   const lines: Batch['lines'] = next.batch?.lines ?? [];
