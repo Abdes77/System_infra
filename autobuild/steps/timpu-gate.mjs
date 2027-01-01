@@ -2,15 +2,19 @@
 // file during the build (autobuild/RULES.md, builder rule 11); every step of the plan protects it.
 // Run as `node autobuild/steps/timpu-gate.mjs <command>`: exits 1 with one line per problem, else 0.
 //
-// The whole `pnpm verify` of a step (TIMPU-common.md, "Your full run", "For the session"):
+// The run of a step (TIMPU-common.md, "Your full run", "For the session"). The step's check in plan.json says
+// which one it is, nobody else: `verify <id>` the whole `pnpm verify`; `verify <id> packages` every test of the
+// packages changed since the step began, of all that depend on them and of packages/server (`runNeeded`), and the
+// test files elsewhere that reach into these (`reaching`).
 //   start <id>       the builder's last act: starts `run <id>` on its own and comes back at once
-//   run <id>         prunes the local test database, runs `pnpm verify` and writes, itself,
-//                    .tmp/timpu-verify-<id>.run.json (exit, seconds, start, tenants, code it ran on) and a
-//                    copy of vitest's report, .tmp/timpu-verify-<id>.json
+//   run <id>         prunes the local test database, makes the run and writes, itself,
+//                    .tmp/timpu-verify-<id>.run.json (exit, seconds, start, tenants, what it took, code it ran on)
+//                    and a copy of vitest's report, .tmp/timpu-verify-<id>.json
 //   wait <id>        the session's one wait: ends when the run ended or is gone; makes the run again when
 //                    the code is not the one it ran on (a reviewer repaired something)
-//   again <id>       after a run that is red only in files this track did not touch: those alone, then one whole run more
-//   verify <id>      the gate's reading of those files: green, whole, of this step, of the code as it is now
+//   again <id>       after a run that is red only in files this track did not touch: those alone, then one run more
+//   verify <id> [packages]   the gate's reading of those files: green, complete, of this step, of the code as it is now
+//   scope <id> [path...]     prints what the step's run takes, now or if only these paths were changed; judges nothing
 //   added <id> [all] what the new test files cost that run: of the step, or of the whole track; each must be in it
 //
 //   prune            tools/db/prune-test-tenants.mjs --all, vacuum analyze, tenants before and after
@@ -29,7 +33,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(new URL('../..', import.meta.url).pathname);
@@ -111,6 +115,107 @@ async function prune() {
   return pruned;
 }
 
+/** `whole` or `packages`, as the step's check in the plan says; undefined when it has no such check. */
+function kindOf(id) {
+  for (const check of json('autobuild/plan.json')?.steps?.find((one) => one.id === id)?.checks ?? []) {
+    const [, of, word] = /timpu-gate\.mjs verify (\S+)(?: (\S+))?$/.exec(check.cmd ?? check) ?? [];
+    if (of === id) return word ?? 'whole';
+  }
+}
+
+const isTest = (file) => /\.test\.tsx?$/.test(file) && !/\.(slow|replica)\.test\./.test(file) && existsSync(at(file));
+const holdsTests = (dir) => lines(git('ls-files', '--cached', '--others', '--exclude-standard', '--', dir)).some(isTest);
+
+/** What was changed since the step began: committed, uncommitted and untracked. */
+function changedIn(id) {
+  const { id: now, base } = current();
+  if (now !== id || !base) bad.push(`${id} is not the step underway, so nothing says since when to look for changes`);
+  else if (run('git', ['merge-base', '--is-ancestor', base, 'HEAD']).status !== 0) bad.push(`${base}, where ${id} began, is not in this branch`);
+  else return [...lines(git('diff', '--name-only', '--no-renames', base)), ...lines(git('ls-files', '--others', '--exclude-standard'))];
+  return null;
+}
+
+// No package's code. The tests that name a changed one of `READ` are in the run (`reaching`); the rest no test
+// reads. Any other path outside of a package makes the run a whole one.
+const ASIDE = /^(docs|autobuild|e2e|\.github|\.claude)\/|^[^/]+\.md$|^playwright\.[\w.-]*config\.ts$/;
+const READ = /^(docs|e2e|\.github|autobuild\/specs)\//;
+// Every test starts through them: the set-up of the databases, and what vitest.config.ts imports.
+const SHARED = /^tools\/(db\/|test\/[^/]+\.mjs$)/;
+
+/**
+ * The test files outside of `dirs` that reach into them, or to one of the documents `read`, by a path or a package's
+ * name, themselves or through a helper: no package.json says it (the matrix of packages/permissions, tools/kpi).
+ */
+function reaching(dirs, read, dirOf) {
+  const files = lines(git('ls-files', '--cached', '--others', '--exclude-standard', '--', 'packages', 'apps', 'tools')).filter(
+    (f) => /\.[cm]?[jt]sx?$/.test(f) && /^tools\/|\/tests?\/|\.test\./.test(f) && !dirs.some((dir) => f.startsWith(`${dir}/`)) && existsSync(at(f)),
+  );
+  const bare = (path) => path.replace(/\.[cm]?[jt]sx?$/, '');
+  const hits = (path) =>
+    /^(packages|apps)$/.test(path) || dirs.some((dir) => path === dir || path.startsWith(`${dir}/`)) || read.some((doc) => path.includes('/') && `${doc}/`.startsWith(`${path}/`));
+  const found = new Set();
+  const users = new Map();
+  for (const file of files) {
+    // join(root, 'docs', 'X.md') is read as 'docs/X.md'.
+    const text = readFileSync(at(file), 'utf8').replace(/['"],\s*['"]/g, '/');
+    const paths = [
+      ...[...text.matchAll(/['"`](\.{1,2}\/[^'"`\n]+)/g)].map((m) => posix.join(posix.dirname(file), m[1])),
+      ...[...text.matchAll(/['"`/]((?:packages|apps|tools|docs|e2e|\.github|autobuild)(?:\/[\w.@-]+)*)(?=['"`/])/g)].map((m) => m[1]),
+      ...[...text.matchAll(/['"`](@[\w-]+\/[\w-]+)/g)].map((m) => dirOf.get(m[1]) ?? ''),
+    ];
+    if (paths.some(hits)) found.add(file);
+    for (const path of paths) users.set(bare(path), [...(users.get(bare(path)) ?? []), file]);
+  }
+  for (const file of found) for (const user of users.get(bare(file)) ?? []) found.add(user);
+  return [...found].filter(isTest).sort();
+}
+
+/**
+ * What the run of a step has to take: `{ kind: 'whole' }`, or `{ kind: 'packages', dirs, files }`: each package with
+ * a change, all that depend on one by their package.json, packages/server, and what else reaches into these
+ * (`reaching`). Null when it cannot be told.
+ */
+function runNeeded(id, kind, changed = kind === 'packages' ? changedIn(id) : []) {
+  if (kind === 'whole') return { kind };
+  if (kind !== 'packages') bad.push(`no such run: "${kind}"`);
+  if (kind !== 'packages' || !changed) return null;
+  const dirs = new Set();
+  for (const file of changed) {
+    if (ASIDE.test(file)) continue;
+    const [dir, top] = /^(packages|apps|tools|templates)\/[^/]+(?=\/)/.exec(file) ?? [];
+    const known = dir && !SHARED.test(file) && (/^(packages|apps)$/.test(top) ? existsSync(at(`${dir}/package.json`)) : holdsTests(dir));
+    if (!known) return { kind: 'whole', because: file };
+    dirs.add(dir);
+  }
+  const all = ['packages', 'apps'].flatMap((top) => readdirSync(at(top)).map((name) => `${top}/${name}`)).filter((dir) => existsSync(at(`${dir}/package.json`)));
+  const made = new Map(all.map((dir) => [dir, JSON.parse(read(`${dir}/package.json`))]));
+  // A Set is walked through to what is added on the way.
+  for (const dir of dirs) {
+    const { name } = made.get(dir) ?? {};
+    for (const [other, { dependencies, devDependencies, peerDependencies, optionalDependencies }] of made)
+      if (name && name in { ...dependencies, ...devDependencies, ...peerDependencies, ...optionalDependencies }) dirs.add(other);
+  }
+  const scope = [...dirs.add('packages/server')].sort();
+  return { kind, dirs: scope, files: reaching(scope, changed.filter((file) => READ.test(file)), new Map([...made].map(([dir, { name }]) => [name, dir]))) };
+}
+const isSame = (one, other) => one?.kind === other?.kind && String(one?.dirs) === String(other?.dirs) && String(one?.files) === String(other?.files);
+const told = ({ kind, dirs, files, because }) =>
+  kind === 'whole' ? `the whole pnpm verify${because ? ` (because of ${because})` : ''}` : `all tests of ${dirs.join(', ')}, and ${files?.length} test files elsewhere that reach into them`;
+/** A name in vitest's arguments is any part of a path: the slash keeps packages/server-admin out of packages/server. */
+const asArgs = ({ dirs, files }) => [...dirs.map((dir) => `${dir}/`), ...files];
+
+/** Every test file vitest itself collects for such a run, so without the slow ones and whatever else is off. */
+function collected({ dirs, files: others }) {
+  mkdirSync(at('.tmp'), { recursive: true });
+  const file = `.tmp/timpu-list-${process.pid}.json`;
+  const r = run('pnpm', ['exec', 'vitest', 'list', '--filesOnly', `--json=${file}`, ...asArgs({ dirs, files: others })]);
+  const files = [...new Set((json(file) ?? []).map((one) => nameOf(one.file)))];
+  rmSync(at(file), { force: true });
+  if (r.status !== 0) bad.push(`vitest list exited ${r.status}: ${`${r.stdout}${r.stderr}`.trim().slice(-600)}`);
+  for (const dir of dirs) if (!files.some((f) => f.startsWith(`${dir}/`)) && holdsTests(dir)) bad.push(`vitest lists no test file of ${dir}, which holds some`);
+  return files;
+}
+
 /** The files the report calls failed. */
 const redIn = (report) => (report?.testResults ?? []).filter((f) => f.status === 'failed').map((f) => nameOf(f.name));
 const isOver = (made) => made?.exit !== undefined;
@@ -121,17 +226,19 @@ async function start(id, first) {
     console.log(`the run of ${id} is already on its way, process ${old.pid}`);
     return;
   }
+  const needed = runNeeded(id, kindOf(id) ?? 'whole');
+  if (!needed) return;
   mkdirSync(at('.tmp'), { recursive: true });
   for (const file of [copyOf(id), runOf(id)]) rmSync(at(file), { force: true });
   const log = openSync(at(logOf(id)), 'w');
   const child = spawn(process.execPath, [SELF, 'run', id], { cwd: root, detached: true, stdio: ['ignore', log, log] });
   note(id, { id, pid: child.pid, ...(first && { first }) });
   child.unref();
-  console.log(`started: the whole pnpm verify for ${id}, process ${child.pid}, log ${logOf(id)}. Change no code and start no test now.`);
+  console.log(`started for ${id}: ${told(needed)}. Process ${child.pid}, log ${logOf(id)}. Change no code and start no test now.`);
 }
 
-/** Whether the finished run is of the code as it is now. */
-const isOfThisCode = (made) => made.code !== undefined && made.code === made.codeAtEnd && made.code === codeNow();
+/** Whether the finished run is of the code as it is now, and took what the step needs now. */
+const isOfThisCode = (made, needed) => made.code !== undefined && made.code === made.codeAtEnd && made.code === codeNow() && isSame(made.took, needed);
 
 if (cmd === 'phases') {
   const one = (phase) =>
@@ -162,16 +269,26 @@ if (cmd === 'phases') {
     throw error;
   }
   made.code = codeNow();
+  made.took = runNeeded(id, kindOf(id) ?? 'whole');
   made.startedAt = Date.now();
+  if (!made.took) {
+    note(id, { ...made, exit: 1, seconds: 0, failure: bad.join('; ') });
+    throw new Error(bad.join('; '));
+  }
   note(id, made);
+  const report = '.tmp/verify/vitest.json';
+  mkdirSync(at('.tmp/verify'), { recursive: true });
+  rmSync(at(report), { force: true });
+  const args =
+    made.took.kind === 'whole' ? ['verify'] : ['exec', 'vitest', 'run', ...asArgs(made.took), '--reporter=default', '--reporter=json', `--outputFile.json=${report}`];
   const status = await new Promise((done) => {
-    const child = spawn('pnpm', ['verify'], { cwd: root, stdio: 'inherit' });
+    const child = spawn('pnpm', args, { cwd: root, stdio: 'inherit' });
     child.on('error', () => done(127));
     child.on('close', (code) => done(code ?? 1));
   });
   made.seconds = Math.round((Date.now() - made.startedAt) / 1000);
-  if (existsSync(at('.tmp/verify/vitest.json'))) {
-    copyFileSync(at('.tmp/verify/vitest.json'), at(copyOf(id)));
+  if (existsSync(at(report))) {
+    copyFileSync(at(report), at(copyOf(id)));
     made.copy = hashOf(copyOf(id));
   }
   made.codeAtEnd = codeNow();
@@ -180,16 +297,16 @@ if (cmd === 'phases') {
 } else if (cmd === 'wait') {
   const [id] = rest;
   const step = json('autobuild/plan.json')?.steps?.find((one) => one.id === id);
-  const needs = step?.checks.some((c) => (c.cmd ?? c).endsWith(`timpu-gate.mjs verify ${id}`));
+  const kind = kindOf(id);
   if (!step) bad.push(`no step ${id} in autobuild/plan.json`);
-  else if (!needs) console.log(`${id} has no whole run to wait for`);
+  else if (!kind) console.log(`${id} has no run to wait for`);
   else {
     // At most one run is made here. A builder that reports BLOCKED gets none.
     let mayStart = current().phase === 'review' || /^STATUS: DONE/.test(read(`autobuild/reports/${id}.md`));
     for (;;) {
       const made = json(runOf(id));
       if (made && !isOver(made) && alive(made.pid)) await pause(Number(process.env.TIMPU_WAIT_MS ?? 20_000));
-      else if (mayStart && !(isOver(made) && isOfThisCode(made))) {
+      else if (mayStart && !(isOver(made) && isOfThisCode(made, runNeeded(id, kind)))) {
         mayStart = false;
         await start(id);
       } else break;
@@ -214,7 +331,7 @@ if (cmd === 'phases') {
     ...lines(git('ls-files', '--others', '--exclude-standard')),
   ]);
   if (!isOver(made) || made.exit === 0 || red.length === 0) bad.push(`${id} has no finished run that is red in a test`);
-  else if (made.first) bad.push(`${id} had its second whole run already: this is for the next attempt`);
+  else if (made.first) bad.push(`${id} had its second run already: this is for the next attempt`);
   else if (red.some((f) => touched.has(f))) bad.push(`red in files of this track: ${red.filter((f) => touched.has(f)).join(', ')}`);
   else {
     const alone = run('pnpm', ['exec', 'vitest', 'run', ...red], { stdio: 'inherit' });
@@ -222,7 +339,7 @@ if (cmd === 'phases') {
     else await start(id, { red, seconds: made.seconds });
   }
 } else if (cmd === 'verify') {
-  const [id] = rest;
+  const [id, kind = 'whole'] = rest;
   const made = json(runOf(id));
   const report = json(copyOf(id));
   if (!made) bad.push(`${runOf(id)} is missing: the builder did not run "timpu-gate.mjs start ${id}"`);
@@ -230,18 +347,33 @@ if (cmd === 'phases') {
   else if (!report) bad.push(`${copyOf(id)} is missing or no JSON`);
   else {
     if (made.id !== id) bad.push(`${runOf(id)} is of ${made.id}`);
-    if (made.exit !== 0) bad.push(`pnpm verify exited ${made.exit}, see ${logOf(id)}`);
+    if (made.exit !== 0) bad.push(`the run exited ${made.exit}, see ${logOf(id)}`);
     if (made.copy !== hashOf(copyOf(id)) || !(report.startTime >= made.startedAt)) bad.push(`${copyOf(id)} is not the report of that run`);
-    if (made.code !== made.codeAtEnd) bad.push('the code changed while pnpm verify ran: run it once more');
-    else if (made.code !== codeNow()) bad.push('the code is not the one pnpm verify ran on: run it once more');
+    if (made.code !== made.codeAtEnd) bad.push('the code changed during the run: run it once more');
+    else if (made.code !== codeNow()) bad.push('the code is not the one of the run: run it once more');
     // Of this step also when it changes no code: a run from before the step does not count.
-    if (current().phase === 'build' && made.startedAt < Number(git('log', '-1', '--format=%ct')) * 1000) bad.push('the run is older than the step');
+    const since = current().phase === 'build' ? 'HEAD' : current().base;
+    if (since && !(made.startedAt >= Number(git('log', '-1', '--format=%ct', since)) * 1000)) bad.push('the run is older than the step');
     if (report.success !== true) bad.push(`${copyOf(id)}: success is not true`);
-    if (!(report.numTotalTests >= 100_000)) bad.push(`${copyOf(id)}: only ${report.numTotalTests} tests, so not a whole run`);
+    const needed = runNeeded(id, kind);
+    if (needed && !isSame(made.took, needed)) bad.push(`the run took ${made.took ? told(made.took) : 'nothing it names'}; the step needs ${told(needed)}`);
+    if (needed?.kind === 'whole' && !(report.numTotalTests >= 100_000)) bad.push(`${copyOf(id)}: only ${report.numTotalTests} tests, so not a whole run`);
+    if (needed?.kind === 'packages') {
+      const files = collected(needed);
+      const ran = new Set((report.testResults ?? []).filter((f) => f.assertionResults?.length > 0).map((f) => nameOf(f.name)));
+      const missing = files.filter((f) => !ran.has(f));
+      if (missing.length) bad.push(`${missing.length} of ${files.length} test files are not in ${copyOf(id)}: ${missing.slice(0, 20).join(', ')}`);
+      console.log(`Took: ${told(needed)}; ${files.length} test files`);
+    }
     for (const f of redIn(report)) bad.push(`failed: ${f}`);
-    if (made.first) console.log(`second whole run; the first was red in ${made.first.red.join(', ')}, green alone`);
+    if (made.first) console.log(`second run; the first was red in ${made.first.red.join(', ')}, green alone`);
     console.log(`Verify: exit ${made.exit} in ${made.seconds} s, ${report.numTotalTests} tests. Tenants: ${made.tenants?.before} before, ${made.tenants?.after} after`);
   }
+} else if (cmd === 'scope') {
+  const [id, ...paths] = rest;
+  const needed = runNeeded(id, kindOf(id) ?? 'whole', paths.length ? paths : undefined);
+  if (needed) console.log(`${id}: ${told(needed)}`);
+  if (needed?.dirs) console.log(`${collected(needed).length} test files`);
 } else if (cmd === 'added') {
   const [id, scope] = rest;
   if (!existsSync(at(copyOf(id)))) bad.push(`${copyOf(id)} is missing`);

@@ -544,7 +544,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS03b",
+          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS03b packages",
           "timeout_s": 120
         },
         {
@@ -655,7 +655,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS04",
+          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS04 packages",
           "timeout_s": 120
         },
         {
@@ -876,7 +876,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS06",
+          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS06 packages",
           "timeout_s": 120
         },
         {
@@ -989,7 +989,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS07",
+          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS07 packages",
           "timeout_s": 120
         },
         {
@@ -1091,7 +1091,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "The independent review that isolation and permission changes need, by an agent that built nothing here: opus at high (no Fable; a line in FABLE_OWED.md).",
+      "why": "The independent review that isolation and permission changes need, by an agent that built nothing here: opus at high; the Fable review it owes (a line in FABLE_OWED.md) is run by the track session after this step.",
       "depends_on": [
         "TIMPUS07"
       ],
@@ -1212,7 +1212,7 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS09",
+          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS09 packages",
           "timeout_s": 120
         },
         {
@@ -1567,7 +1567,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS11",
+          "cmd": "node autobuild/steps/timpu-gate.mjs verify TIMPUS11 packages",
           "timeout_s": 120
         },
         {
