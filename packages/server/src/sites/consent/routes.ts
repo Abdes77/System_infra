@@ -109,7 +109,7 @@ const isScript = (request: Request): boolean =>
   /(?:^|,)\s*application\/json\s*(?:[;,]|$)/i.test(request.headers.get('accept') ?? '');
 
 /** Puts the cookies of an answer on `to`: the visitor's only when it is new, or has to end. */
-function withCookies(to: Response, answer: Answer, token: string | null): Response {
+export function withCookies(to: Response, answer: Answer, token: string | null): Response {
   const no = answer.what === 'none';
   const set = (name: string, value: string, maxAge: number, httpOnly: boolean): void =>
     to.headers.append(

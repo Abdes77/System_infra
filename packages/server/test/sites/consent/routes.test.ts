@@ -835,7 +835,7 @@ describe('GET /_s/c', () => {
 });
 
 describe('the cookies', () => {
-  it('are set by `POST /_s/c` and by no other address of the site app', async () => {
+  it('are set by the two `POST`s of the visits and by no other address of the site app', async () => {
     const app = createSiteApp({ routes: appRoutes });
     const token = await linkTo(site.t, site.versionId);
     const paths = {
@@ -872,6 +872,8 @@ describe('the cookies', () => {
     const posts = appRoutes.filter(({ method }) => method === 'POST');
     expect(posts.map(({ path, goesOn, feature }) => [path, goesOn, feature])).toEqual([
       ['/_s/c', true, null],
+      // Sets one only to end the cookie of a visitor whose row is gone (visits/route.test.ts).
+      ['/_s/v', undefined, 'sites.tracking'],
     ]);
   });
 });

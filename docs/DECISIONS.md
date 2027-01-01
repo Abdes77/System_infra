@@ -19472,3 +19472,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S06: what the script sends by itself under a refusal signal (`unasked`) does not take back a yes given by hand over that signal; a refusal by hand does.
 - TWS3S06: more than 20 changed answers an hour of one visitor are not stored; a person without script reads that the answer could not be saved. What ends advertising or everything is never counted.
 - TWS3S06: a withdrawal the database ended (a deadlock, a wait that was too long) is answered 503 with the page that says so, instead of a bare error page.
+- TWS3S07: a page view that cannot be written (too many, the company's cap, no visitor) is let go and answered as if it were taken: a visitor's page must not wait for a figure or show an error.
+- TWS3S07: `from` is kept "as sent" only when it has the form of path and query (one slash in front, printable ASCII, no `#`); anything else, also from a visitor with advertising, is kept cut, so that no host and no free text with blanks comes into the whole source.
+- TWS3S07: a referring address that is an IP address or no hostname is no referrer (no row holds an address); "the site's own hosts" are the name asked, the main name and every other active name that leads to the same site (`resolveSiteHost`).
+- TWS3S07: the route's answers have no body but `{ "do": "ask" }`; the route exports nothing of its own for the cookies but uses `withCookies` of the consent routes, and the consent test that lists the `POST` routes of the app names `/_s/v` too.

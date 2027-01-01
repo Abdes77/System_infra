@@ -143,3 +143,5 @@ export {
   visitorOf,
 } from './visitor.ts';
 export { type FoldedView, type OnVisitsFolded, onVisitsFolded } from './visits/folded.ts';
+export { type BeaconMessage, readMessage } from './visits/message.ts';
+export { visitRoutes } from './visits/route.ts';

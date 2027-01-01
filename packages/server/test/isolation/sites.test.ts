@@ -84,6 +84,7 @@ import {
 import { SITES_FORGET_JOB } from '../../src/sites/jobs.ts';
 import { siteRoutes } from '../../src/sites/routes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
+import { visitRoutes } from '../../src/sites/visits/route.ts';
 import { isActiveSiteAddress } from '../../src/tenant-payments/seams.ts';
 import { bytesOf, useLocalStore } from '../files/support.ts';
 import {
@@ -1192,5 +1193,66 @@ describe("K1: a withdrawal reaches its own tenant's visitor only (TWS3S06)", () 
     expect(refused.headers.get('x-door')).toBe('confirm');
     expect(await rows(theirs)).toEqual(after);
     expect((after[1] as unknown[]).length).toBe((before[1] as unknown[]).length + 1);
+  });
+});
+
+describe("K1: a page view is written at its own tenant's website only (TWS3S07)", () => {
+  const ids = { siteId: newId(), versionId: newId(), visitorId: newId() };
+  /** Site, version, visitor and cookie are the same in both. */
+  const token = newToken();
+  const open = async (s: Side, label: string) => {
+    await setFeatures(s.t.tenantId, { 'sites.tracking': true });
+    await tenantSql(s.t, 'client', [siteStatement(s.t.tenantId, ids.siteId)]);
+    const version = await putVersion(s.t, ids.siteId, docOf(label), { versionId: ids.versionId });
+    const host = await nameSite(s.t.tenantId, ids.siteId, free(label));
+    return { t: s.t, siteId: ids.siteId, ...version, host };
+  };
+  let mine: Awaited<ReturnType<typeof open>>;
+  let theirs: Awaited<ReturnType<typeof open>>;
+  beforeAll(async () => {
+    mine = await open(a, 'k7a');
+    theirs = await open(b, 'k7b');
+  });
+  beforeEach(() => {
+    vi.stubEnv('VERCEL', '1');
+    vi.stubEnv('CLIENT_COUNTRY_HEADER', '');
+  });
+  const rows = (at: typeof mine) =>
+    rowsOf<{ visitor_id: string }>(
+      at.t,
+      `select visitor_id::text from tenant.site_beacons
+        where tenant_id = $1::uuid and site_id = $2::uuid`,
+      [at.t.tenantId, ids.siteId],
+    );
+  const tell = (at: typeof mine, cookie: string) => {
+    const app = createSiteApp({
+      routes: visitRoutes(),
+      // A gate of its own: what the cases before kept of these companies does not count.
+      now: Date.now,
+      reportError: (error) => {
+        throw error;
+      },
+    });
+    const body = String(new URLSearchParams({ v: ids.versionId, p: 'home', e: 'view' }));
+    const headers = {
+      'content-type': 'application/x-www-form-urlencoded',
+      origin: `https://${at.host}`,
+      cookie: `${VISITOR_COOKIE}=${cookie}`,
+      'x-tenant': a.t.tenantId,
+      'x-forwarded-host': mine.host,
+    };
+    return ask(app, `https://${at.host}/_s/v`, { method: 'POST', headers, body });
+  };
+
+  it("A's cookie writes nothing at B's site of the same id, and B's row is B's alone", async () => {
+    await addVisitor(a.t, ids.siteId, { id: ids.visitorId, token });
+    const stranger = await tell(theirs, token);
+    expect(stranger.status).toBe(204);
+    expect(stranger.headers.getSetCookie().join()).toContain('.none.no');
+    expect([await rows(mine), await rows(theirs)]).toEqual([[], []]);
+    // The same id and cookie in B: each writes into its own company.
+    await addVisitor(b.t, ids.siteId, { id: ids.visitorId, token });
+    expect((await tell(theirs, token)).status).toBe(204);
+    expect([await rows(mine), await rows(theirs)]).toEqual([[], [{ visitor_id: ids.visitorId }]]);
   });
 });
