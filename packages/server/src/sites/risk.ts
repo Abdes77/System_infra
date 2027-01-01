@@ -12,16 +12,14 @@
 // What an honest company says passes: a sentence that warns (`never`, `phishing`), one about a
 // payment page, a heading about a brand. So a writer who knows the rules can write around them; the
 // look finds what strangers are caught with, it proves nothing (docs/THREAT_MODEL.md).
-import { createHash } from 'node:crypto';
+import { hash } from 'node:crypto';
 import { domainToUnicode } from 'node:url';
 import { type Inline, parseMarkdown } from '@erp/config';
 import { fieldsOf, PARTS, readAddress, SITE_LIMITS, type SiteDoc } from '@erp/site';
 import lists from './risk-lists.json' with { type: 'json' };
 
 /** A hash of the lists: a result found with other lists says nothing of these. */
-export const RISK_LISTS_VERSION: string = createHash('sha256')
-  .update(JSON.stringify(lists))
-  .digest('hex');
+export const RISK_LISTS_VERSION: string = hash('sha256', JSON.stringify(lists));
 
 export type RiskKind = 'asks_for_secrets' | 'brand' | 'lookalike' | 'bad_link';
 
@@ -37,6 +35,11 @@ export interface RiskFinding {
 
 const MAX_CODES = 50;
 const MAX_TEXT = 200;
+/**
+ * To how many hosts the links of a website may lead. No honest one comes near it, and each costs
+ * time; above it the document is held for that alone, and the hosts are not looked at one by one.
+ */
+const MAX_HOSTS = 2_000;
 
 // ---------- folding ----------
 
@@ -66,9 +69,10 @@ const NOT_SHOWN = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u0640]/gu;
 // One character that stands for many: a small text would become a huge one.
 const WHOLE_WORDS = /[\u3300-\u33ff\ufdf0-\ufdfc]/g;
 const MARKS = /\p{M}/gu;
-const OTHER_LETTERS = /[^\p{ASCII}]/gu;
+// Chinese characters, kana and Hangul are left as they are: none stands in the lists or looks like a
+// Latin letter, and there are tens of thousands of them, each of which would be worked out.
+const OTHER_LETTERS = /[^\p{ASCII}\u3040-\u30ff\u3400-\ua4cf\uac00-\ud7a3\u{20000}-\u{3ffff}]/gu;
 const PLAIN = /^\p{ASCII}*$/u;
-const WORD = /[\p{L}\p{N}]+/gu;
 
 /** A text as it is shown: one form for each character, and without those nobody sees. */
 const shownForm = (text: string): string =>
@@ -87,18 +91,27 @@ function foldLetter(letter: string): string {
   return folded;
 }
 /** Lower case, without marks, every letter as the Latin one it looks like, `i` as `l`. */
-function foldText(shown: string): string {
+function foldText(shown: string, plain: boolean = PLAIN.test(shown)): string {
   const lower = shown.toLowerCase();
-  return (PLAIN.test(lower) ? lower : lower.replace(OTHER_LETTERS, foldLetter)).replaceAll(
-    'i',
-    'l',
-  );
+  const folded = plain ? lower : lower.replace(OTHER_LETTERS, foldLetter);
+  return folded.includes('i') ? folded.replaceAll('i', 'l') : folded;
 }
 
-const hasLetter = (word: string): boolean => /\p{L}/u.test(word);
 /** The digits of a word that has letters, as the letters they stand for. */
-const unleet = (word: string): string =>
-  /[013457]/.test(word) && hasLetter(word) ? word.replace(/[013457]/g, (d) => LEET[d] ?? d) : word;
+function unleet(word: string): string {
+  let digits = false;
+  let letters = false;
+  let other = false;
+  for (let i = 0; i < word.length; i++) {
+    const c = word.charCodeAt(i);
+    if (c >= 0x30 && c <= 0x39) digits = true;
+    else if (c < 0x80) letters = true;
+    else other = true;
+  }
+  return digits && (letters || (other && /\p{L}/u.test(word)))
+    ? word.replace(/[013457]/g, (d) => LEET[d] ?? d)
+    : word;
+}
 
 const ARTICLES = ['وال', 'بال', 'فال', 'كال', 'لل', 'ال'];
 /** An Arabic word without the article that is written onto it. */
@@ -118,31 +131,44 @@ interface Word {
 
 /** `p@ssword`, `pa$$word`; an address (`name@host.tld`) stays as it is. */
 function withSigns(folded: string): string {
-  if (!/[@$]/.test(folded)) return folded;
-  return folded
+  const plain = folded.includes('$') ? folded.replaceAll('$', 's') : folded;
+  if (!plain.includes('@')) return plain;
+  return plain
     .split(/(\s)/)
     .map((chunk) => {
-      const plain = chunk.replaceAll('$', 's');
-      const at = plain.indexOf('@');
-      return at > 0 && !plain.includes('.', at) ? plain.replaceAll('@', 'a') : plain;
+      const at = chunk.indexOf('@');
+      return at > 0 && !chunk.includes('.', at) ? chunk.replaceAll('@', 'a') : chunk;
     })
     .join('');
+}
+
+/** Whether a character that is not ASCII is a letter or a digit: each is asked about once. */
+const inWords = new Map<number, boolean>();
+function isInWords(code: number): boolean {
+  const known = inWords.get(code);
+  if (known !== undefined) return known;
+  const is = /[\p{L}\p{N}]/u.test(String.fromCodePoint(code));
+  if (inWords.size >= 10_000) inWords.clear();
+  inWords.set(code, is);
+  return is;
 }
 
 /** Runs of letters and digits. */
 function splitWords(folded: string): Word[] {
   const found: Word[] = [];
-  if (!PLAIN.test(folded)) {
-    for (const match of folded.matchAll(WORD)) {
-      found.push({ word: match[0], at: match.index, end: match.index + match[0].length });
-    }
-    return found;
-  }
-  for (let at = 0, end = 0; end <= folded.length; end++) {
-    const c = folded.charCodeAt(end);
+  let at = 0;
+  for (let i = 0; i <= folded.length; i++) {
+    const c = folded.charCodeAt(i);
     if ((c >= 0x61 && c <= 0x7a) || (c >= 0x30 && c <= 0x39)) continue;
+    const end = i;
+    if (c >= 0x80) {
+      const code = folded.codePointAt(i) as number;
+      // Half a letter never ends a word: the next is the second of the two.
+      if (code > 0xffff) i++;
+      if (isInWords(code)) continue;
+    }
     if (end > at) found.push({ word: folded.slice(at, end), at, end });
-    at = end + 1;
+    at = i + 1;
   }
   return found;
 }
@@ -191,6 +217,16 @@ const plainWords = (text: string): string[] => wordsOf(shownForm(text)).map(({ w
 // ---------- the lists, folded ----------
 
 type Group = keyof (typeof lists)['words']['en'];
+/** A sentence with none of these is passed over. */
+const SAYS: ReadonlySet<Group> = new Set<Group>([
+  'secret',
+  'card',
+  'ident',
+  'pressure',
+  'criminal',
+  'self',
+  'field',
+]);
 interface Brand {
   name: string;
   /** Also a word of its own ("Visa" in Swedish, "Apple"): the name alone says little. */
@@ -202,9 +238,11 @@ interface Brand {
 interface Node {
   next: Map<string, Node>;
   groups: Map<Group, string>;
+  /** Whether one of the groups makes its sentence one that says something. */
+  says: boolean;
   brand: Brand | null;
 }
-const node = (): Node => ({ next: new Map(), groups: new Map(), brand: null });
+const node = (): Node => ({ next: new Map(), groups: new Map(), says: false, brand: null });
 const root = node();
 
 function add(words: readonly string[]): Node {
@@ -233,6 +271,7 @@ for (const language of Object.values(lists.words)) {
       for (const way of ways) {
         const end = add(way);
         if (!end.groups.has(group)) end.groups.set(group, entry);
+        if (SAYS.has(group)) end.says = true;
       }
     }
   }
@@ -242,15 +281,18 @@ for (const language of Object.values(lists.words)) {
 const brandsByWord = new Map<string, Brand>();
 /** The same with every letter once: `paypall` and `swedbannk` are `paypal` and `swedbank`. */
 const brandsOnce = new Map<string, Brand>();
-/** What is left when one letter of a brand is taken out; for one letter wrong, missing or too many. */
-const brandsNear = new Map<string, Set<string>>();
+/** By their first letter, the brands that one wrong letter still looks like. */
+const brandsNear = new Map<string, { whole: string; brand: Brand }[]>();
 const once = (word: string): string => {
   let out = '';
-  for (let i = 0; i < word.length; i++) if (word[i] !== word[i - 1]) out += word[i];
-  return out.length === word.length ? word : out;
+  let from = 0;
+  for (let i = 1; i < word.length; i++) {
+    if (word.charCodeAt(i) !== word.charCodeAt(i - 1)) continue;
+    out += word.slice(from, i);
+    from = i + 1;
+  }
+  return from === 0 ? word : out + word.slice(from);
 };
-const without = (word: string): string[] =>
-  Array.from(word, (_, i) => word.slice(0, i) + word.slice(i + 1));
 const notBrands: ReadonlySet<string> = new Set(lists.notBrands.flatMap((word) => plainWords(word)));
 /** Fewer letters have too many honest neighbours. */
 const NEAR_LENGTH = 6;
@@ -270,14 +312,19 @@ for (const { name, names, hosts, ...is } of lists.brands as readonly {
     if (!brandsByWord.has(whole)) brandsByWord.set(whole, brand);
     if (!brandsOnce.has(once(whole))) brandsOnce.set(once(whole), brand);
     if (brand.common || whole.length < NEAR_LENGTH || !/^[a-z]+$/.test(whole)) continue;
-    for (const near of [whole, ...without(whole)]) {
-      brandsNear.set(near, (brandsNear.get(near) ?? new Set()).add(whole));
-    }
+    const first = whole.slice(0, 1);
+    brandsNear.set(first, [...(brandsNear.get(first) ?? []), { whole, brand }]);
   }
 }
-/** The first and the last three letters of the brands: nearly every other word is none of them. */
-const brandStarts = new Set([...brandsByWord.keys()].map((word) => word.slice(0, 3)));
-const brandEnds = new Set([...brandsByWord.keys()].map((word) => word.slice(-3)));
+/** The brands by their first and by their last three letters, the longest first. */
+const brandStarts = new Map<string, string[]>();
+const brandEnds = new Map<string, string[]>();
+for (const word of [...brandsByWord.keys()].sort((a, b) => b.length - a.length)) {
+  if (word.length < 3) continue;
+  const [start, end] = [word.slice(0, 3), word.slice(-3)];
+  brandStarts.set(start, [...(brandStarts.get(start) ?? []), word]);
+  brandEnds.set(end, [...(brandEnds.get(end) ?? []), word]);
+}
 const longestBrand = Math.max(...[...brandsByWord.keys()].map((word) => word.length));
 const hostWords: ReadonlySet<string> = new Set(
   lists.hostWords.map((word) => foldText(shownForm(word))),
@@ -290,6 +337,7 @@ interface Hit {
   /** The word behind the last one. */
   to: number;
   groups: ReadonlyMap<Group, string>;
+  says: boolean;
   brand: Brand | null;
 }
 
@@ -300,7 +348,7 @@ function hitsIn(words: readonly Word[]): Hit[] {
     let at = root.next.get((words[from] as Word).word);
     for (let to = from + 1; at; to++) {
       if (at.groups.size > 0 || at.brand) {
-        hits.push({ from, to, groups: at.groups, brand: at.brand });
+        hits.push({ from, to, groups: at.groups, says: at.says, brand: at.brand });
       }
       const next = words[to];
       at = next && at.next.get(next.word);
@@ -319,6 +367,7 @@ interface Read {
   shown: string;
   folded: string;
   words: readonly Word[];
+  /** What the lists say of the whole text, as if it were one sentence. */
   hits: readonly Hit[];
   /** Those that say something; the others are passed over. */
   sentences: readonly Sentence[];
@@ -335,7 +384,6 @@ interface Sentence {
   cut(word: number): string;
 }
 
-const COUNTS: readonly Group[] = ['secret', 'card', 'ident', 'pressure', 'criminal', 'self'];
 const SENTENCE_END = new Set('.!?;؟؛。');
 const CLAUSE_END = new Set(',:()–—،');
 const QUOTE = new Set('"“”„«»');
@@ -343,12 +391,15 @@ const isSpace = (c: string): boolean =>
   c === '' || c === ' ' || c === '\n' || c === '\t' || c === '\r';
 
 function readText(text: string): Read {
-  const shown = shownForm(text);
+  const plain = PLAIN.test(text);
+  const shown = plain ? text : shownForm(text);
   // Folding takes letters for letters: the signs between them stay.
-  const folded = withSigns(foldText(shown));
+  const folded = withSigns(foldText(shown, plain));
   const words = wordsIn(folded);
   const sentences: Sentence[] = [];
-  const hits: Hit[] = [];
+  const hits = hitsIn(words);
+  // Most texts say nothing of what is looked for: where their sentences end does not matter.
+  if (!hits.some(({ says }) => says)) return { shown, folded, words, hits, sentences };
   let quoted = false;
   let from = 0;
   let at = 0;
@@ -377,9 +428,8 @@ function readText(text: string): Read {
       }
     }
     const some = from === 0 && to === words.length ? words : words.slice(from, to);
-    const here = hitsIn(some);
-    for (const hit of here) hits.push(from === 0 ? hit : moved(hit, from));
-    if (here.some(({ groups }) => COUNTS.some((group) => groups.has(group)))) {
+    const here = some === words ? hits : hitsIn(some);
+    if (here.some(({ says }) => says)) {
       const question = end === '?' || end === '؟';
       const cut = (word: number): string => cutAround(shown, some[word]?.at ?? 0);
       sentences.push({ words: some, hits: here, question, quoted: inQuotes, clause, cut });
@@ -388,7 +438,6 @@ function readText(text: string): Read {
   }
   return { shown, folded, words, hits, sentences };
 }
-const moved = (hit: Hit, by: number): Hit => ({ ...hit, from: hit.from + by, to: hit.to + by });
 const sentencesOf = (text: string): readonly Sentence[] => readText(text).sentences;
 
 /** At most 200 characters of a text around the place `at` of its folded form. */
@@ -449,11 +498,14 @@ function secretsIn(all: readonly Sentence[], before: readonly Sentence[]): Found
     );
     if (wanted.length === 0) continue;
     const verbs = hits.filter(({ groups }) => groups.has('ask') || groups.has('act'));
+    if (verbs.length === 0) continue;
     const never = marksOf(sentence, 'never');
     const criminal = marksOf(sentence, 'criminal');
     const paying = marksOf(sentence, 'paying');
     const their = marksOf(sentence, 'their');
     const first = marksOf(sentence, 'first');
+    // "The code you type after your password": the password itself is not what is asked for.
+    const besides = new Set(hits.filter(({ groups }) => groups.has('besides')).map(({ to }) => to));
     // Whether somebody is told not to, or told what others do.
     const honest = (verb: Hit, thing: Hit): boolean => {
       const from = Math.min(verb.from, thing.from);
@@ -472,6 +524,7 @@ function secretsIn(all: readonly Sentence[], before: readonly Sentence[]): Found
     };
     let next = 0;
     for (const thing of wanted) {
+      if (besides.has(thing.from)) continue;
       // The verbs stand in the order of their words.
       while (next < verbs.length && (verbs[next] as Hit).to < thing.from - ASK_REACH) next++;
       for (let v = next; v < verbs.length; v++) {
@@ -493,20 +546,24 @@ function secretsIn(all: readonly Sentence[], before: readonly Sentence[]): Found
       }
     }
   }
-  // A form that is only pretended: names of fields, one under the other.
+  // A form that is only pretended: names of fields, one under the other. Beside an alarm the name
+  // of a secret and that of who it belongs to are enough.
+  const isField = ({ hits, words }: Sentence, ...of: readonly Group[]): Hit | undefined =>
+    words.length > 5
+      ? undefined
+      : hits.find(
+          ({ from, to, groups }) =>
+            to === words.length && from <= 2 && of.some((group) => groups.has(group)),
+        );
   const fields = all.flatMap((sentence) => {
-    const { hits, words } = sentence;
-    const field = hits.find(
-      ({ from, to, groups }) =>
-        to === words.length &&
-        from <= 2 &&
-        words.length <= 5 &&
-        (groups.has('secret') || groups.has('card')),
-    );
+    const field = isField(sentence, 'secret', 'card');
     const entry = field?.groups.get('secret') ?? field?.groups.get('card');
     return entry === undefined || sentence.question ? [] : [{ entry, sentence }];
   });
-  if (!warns && new Set(fields.map(({ entry }) => entry)).size >= 2) {
+  const enough =
+    new Set(fields.map(({ entry }) => entry)).size >= 2 ||
+    (pressed && fields.length > 0 && all.some((sentence) => isField(sentence, 'field')));
+  if (!warns && enough) {
     for (const { entry, sentence } of fields) {
       found.push({ kind: 'asks_for_secrets', what: entry, text: () => sentence.cut(0) });
     }
@@ -518,7 +575,12 @@ function secretsIn(all: readonly Sentence[], before: readonly Sentence[]): Found
 
 /** A brand in one written word, glued to words that go with a false page: `paypalsecurity`. */
 function gluedBrand(word: string): Brand | null {
-  if (!brandStarts.has(word.slice(0, 3)) && !brandEnds.has(word.slice(-3))) return null;
+  // Three letters of a brand and two beside them.
+  if (word.length < 5) return null;
+  // Nearly every word begins and ends like none of them.
+  const starts = brandStarts.get(word.slice(0, 3));
+  const ends = brandEnds.get(word.slice(-3));
+  if (!starts && !ends) return null;
   if (notBrands.has(word) || word.length > 63) return null;
   const goesWith = (rest: string): boolean => {
     if (hostWords.has(rest)) return true;
@@ -527,14 +589,15 @@ function gluedBrand(word: string): Brand | null {
     }
     return false;
   };
-  const last = Math.min(longestBrand, word.length - 2);
-  for (let size = last; size >= 3; size--) {
-    const before = brandsByWord.get(word.slice(0, size));
-    if (before && goesWith(word.slice(size))) return before;
-    const after = brandsByWord.get(word.slice(-size));
-    if (after && goesWith(word.slice(0, -size))) return after;
-  }
-  return null;
+  const fits = (brand: string): boolean => brand.length <= word.length - 2;
+  const before = starts?.find(
+    (brand) => fits(brand) && word.startsWith(brand) && goesWith(word.slice(brand.length)),
+  );
+  const after = ends?.find(
+    (brand) => fits(brand) && word.endsWith(brand) && goesWith(word.slice(0, -brand.length)),
+  );
+  const longest = (after?.length ?? 0) > (before?.length ?? 0) ? after : before;
+  return longest === undefined ? null : (brandsByWord.get(longest) ?? null);
 }
 
 interface Named {
@@ -542,8 +605,15 @@ interface Named {
   from: number;
   to: number;
 }
-/** Every brand in the words, also one in two words (`Swed bank`) or glued to another. */
-function brandsIn(words: readonly Word[], hits: readonly Hit[]): Named[] {
+/**
+ * Every brand in the words, also one in two words (`Swed bank`) or glued to another; with `where`,
+ * those that begin at one of these words.
+ */
+function brandsIn(
+  words: readonly Word[],
+  hits: readonly Hit[],
+  where?: ReadonlySet<number>,
+): Named[] {
   const named: Named[] = hits.flatMap(({ brand, from, to }) =>
     brand ? [{ brand, from, to }] : [],
   );
@@ -553,11 +623,19 @@ function brandsIn(words: readonly Word[], hits: readonly Hit[]): Named[] {
     // Those of the lists stand in the order of their words.
     while (before < listed && (named[before] as Named).to <= i) before++;
     if (before < listed && (named[before] as Named).from <= i) continue;
+    if (where && !where.has(i)) continue;
     const { word } = words[i] as Word;
     const next = words[i + 1]?.word;
-    const two = next === undefined ? undefined : brandsByWord.get(word + next);
+    const length = word.length + (next?.length ?? 0);
+    // No brand has fewer than three letters, or more than the longest.
+    if (length < 3) continue;
+    const two =
+      next === undefined || length > longestBrand ? undefined : brandsByWord.get(word + next);
     if (two && !two.common) named.push({ brand: two, from: i, to: i + 2 });
-    const one = notBrands.has(word) ? null : (brandsOnce.get(once(word)) ?? gluedBrand(word));
+    const one =
+      word.length < 3 || notBrands.has(word)
+        ? null
+        : (brandsOnce.get(once(word)) ?? gluedBrand(word));
     if (one && (!one.common || gluedBrand(word))) named.push({ brand: one, from: i, to: i + 1 });
   }
   return named;
@@ -613,7 +691,7 @@ const TITLE_PARTS = /[|–—·:]| - /;
 function brandOfTitle(given: Read, first: boolean): Found[] {
   const title = given.shown.length > MAX_TEXT ? readText(cut(given.shown)) : given;
   const { words, hits } = title;
-  const named = brandsIn(words, hits);
+  const named = brandsIn(words, hits).sort((a, b) => a.from - b.from);
   if (named.length === 0) return [];
   // The whole title, and then each part of it: `Nordea | Log in`.
   const parts: [number, number][] = [[0, words.length]];
@@ -624,9 +702,14 @@ function brandOfTitle(given: Read, first: boolean): Found[] {
     from = to;
   }
   const covered = coveredBy(words, hits);
+  let next = 0;
   for (const [start, end] of parts) {
-    for (const { brand, from, to } of named) {
-      if (from < start || to > end) continue;
+    // The first part is the whole title; the others stand one behind the other.
+    while (next < named.length && (named[next] as Named).from < start) next++;
+    for (let n = next; n < named.length; n++) {
+      const { brand, from, to } = named[n] as Named;
+      if (from >= end) break;
+      if (to > end) continue;
       let only = true;
       let strong = false;
       let rest = 0;
@@ -649,9 +732,12 @@ function brandOfTitle(given: Read, first: boolean): Found[] {
 /** "Welcome to", "We are", "Copyright" and a brand, wherever it is said. */
 function brandSaid(sentence: Sentence, warns: boolean): Found[] {
   const { hits, words } = sentence;
-  if (!hits.some(({ groups }) => groups.has('self')) || warns) return [];
-  const starts = new Set(hits.filter((hit) => hit.groups.has('self')).map((hit) => hit.to));
-  const near = brandsIn(words, hits).filter(({ from }) => starts.has(from) || starts.has(from - 1));
+  if (warns || !hits.some(({ groups }) => groups.has('self'))) return [];
+  const starts = new Set<number>();
+  const where = new Set<number>();
+  for (const { groups, to } of hits) if (groups.has('self')) starts.add(to);
+  for (const at of starts) where.add(at).add(at + 1);
+  const near = brandsIn(words, hits, where).filter(({ from }) => where.has(from));
   if (near.length === 0) return [];
   const covered = coveredBy(words, hits);
   return near.flatMap(({ brand, from, to }) => {
@@ -688,18 +774,15 @@ function brandOfPart(part: string): { brand: Brand; exact: boolean } | null {
   if (notBrands.has(part)) return null;
   const exact = brandsByWord.get(part);
   if (exact) return { brand: exact, exact: true };
-  const like = brandsByWord.get(glance(part)) ?? brandsOnce.get(once(part));
+  const seen = glance(part);
+  const like = brandsByWord.get(seen) ?? brandsOnce.get(once(part));
   if (like && part.length > 3) return { brand: like, exact: false };
-  const glued = gluedBrand(part) ?? gluedBrand(glance(part));
+  const glued = gluedBrand(part) ?? (seen === part ? null : gluedBrand(seen));
   if (glued) return { brand: glued, exact: false };
   if (part.length < NEAR_LENGTH - 1 || part.length > longestBrand + 1) return null;
-  for (const near of [part, ...without(part)]) {
-    for (const whole of brandsNear.get(near) ?? []) {
-      // The same letters taken out at two places far apart are another word.
-      if (whole[0] !== part[0] || !oneApart(whole, part)) continue;
-      const brand = brandsByWord.get(whole);
-      if (brand) return { brand, exact: false };
-    }
+  for (const { whole, brand } of brandsNear.get(part.slice(0, 1)) ?? []) {
+    if (Math.abs(whole.length - part.length) > 1 || !oneApart(whole, part)) continue;
+    return { brand, exact: false };
   }
   return null;
 }
@@ -716,48 +799,61 @@ function oneApart(a: string, b: string): boolean {
   return x.length === 2 && y.length === 2 && x[0] === y[1] && x[1] === y[0];
 }
 
-/** The brand a host looks like without being its own, or null. */
-function looksLike(host: string): Brand | null {
+interface Label {
+  /** Whether it holds a word that goes with a false page. */
+  suspicious: boolean;
+  /** The brands its parts look like; `enough`: also when the brand is a common word. */
+  brands: { brand: Brand; exact: boolean; enough: boolean }[];
+}
+const NOTHING: Label = { suspicious: false, brands: [] };
+function readLabel(label: string): Label {
+  // No brand has so few letters. A host may have over a hundred of these.
+  if (label.length < 3) return NOTHING;
+  const written = shownForm(label).toLowerCase();
+  const pieces = foldText(written).split('-');
+  const asWritten = (part: string): boolean =>
+    written.split('-').some((piece) => piece.replaceAll('i', 'l') === part);
+  const read: Label = { suspicious: false, brands: [] };
+  for (const piece of pieces.length > 1 ? [...pieces, pieces.join('')] : pieces) {
+    // No brand has fewer letters, and no such word counts.
+    if (piece.length < 3) continue;
+    const part = unleet(piece);
+    if (hostWords.has(part)) read.suspicious = true;
+    const found = brandOfPart(part);
+    if (!found) continue;
+    // A common word is nothing by itself, unless other signs were made to look like it.
+    const enough = found.exact ? !asWritten(part) : gluedBrand(part) !== null;
+    read.brands.push({ ...found, enough });
+  }
+  return read;
+}
+
+/** Whether a host looks like a brand's without being one. */
+function looksLike(host: string): boolean {
   // The last label is the top-level domain; a brand may own one.
   const labels = host.split('.');
-  const parts: { part: string; written: string; label: number }[] = [];
-  for (const [i, label] of (labels.length > 1 ? labels.slice(0, -1) : labels).entries()) {
-    const written = label.normalize('NFKC').toLowerCase();
-    const folded = foldText(shownForm(written));
-    const pieces = folded.split('-').filter((piece) => piece !== '');
-    const all = pieces.length > 1 ? [...pieces, pieces.join('')] : pieces;
-    for (const piece of all) parts.push({ part: unleet(piece), written, label: i });
-  }
-  const suspicious = parts.some(({ part }) => hostWords.has(part) && part.length > 2);
-  for (const { part, written } of parts) {
-    const found = brandOfPart(part);
-    if (!found || isBrandsOwn(host, found.brand)) continue;
-    // A common word is nothing by itself, unless other signs were made to look like it.
-    const made =
-      found.exact && !written.split('-').some((piece) => piece.replaceAll('i', 'l') === part);
-    const glued = !found.exact && gluedBrand(part) !== null;
-    if (found.brand.common && !made && !glued && !(suspicious && found.exact)) continue;
-    return found.brand;
-  }
-  return null;
+  const read = (labels.length > 1 ? labels.slice(0, -1) : labels).map(readLabel);
+  const suspicious = read.some((label) => label.suspicious);
+  return read.some(({ brands }) =>
+    brands.some(
+      ({ brand, exact, enough }) =>
+        (!brand.common || enough || (suspicious && exact)) && !isBrandsOwn(host, brand),
+    ),
+  );
 }
 
 const badHosts: ReadonlySet<string> = new Set(lists.badHosts);
-/** A host that is on the list, under one that is, or only a number. */
-function isBadHost(host: string): boolean {
-  if (host.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return true;
-  for (let at = 0; at !== -1; at = host.indexOf('.', at + 1)) {
-    if (badHosts.has(at === 0 ? host : host.slice(at + 1))) return true;
+const badLabels = Math.max(...lists.badHosts.map((host) => host.split('.').length));
+/** The entry of the list that a host is or lies under, or the host itself if it is a number. */
+function badEntry(host: string): string | null {
+  if (host.startsWith('[') || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return host;
+  let at = host.length;
+  for (let labels = 0; labels < badLabels && at > 0; labels++) {
+    at = host.lastIndexOf('.', at - 1);
+    const parent = host.slice(at + 1);
+    if (badHosts.has(parent)) return parent;
   }
-  return false;
-}
-
-/** The entry of the list that a bad host lies under, or the host itself. */
-function badEntry(host: string): string {
-  const parts = host.split('.');
-  return (
-    parts.map((_, i) => parts.slice(i).join('.')).find((parent) => badHosts.has(parent)) ?? host
-  );
+  return null;
 }
 
 /** A host as a person reads it: lower case, no dot at the end, `xn--` written out. */
@@ -766,12 +862,33 @@ function readHost(host: string): string {
   return plain.includes('xn--') ? domainToUnicode(plain) || plain : plain;
 }
 
-function hostOf(address: string): string | null {
+/** What is found in a host; `link`: it is where a link leads, not a name of the site itself. */
+function judgeHost(given: string, link: boolean): Found[] {
+  const host = readHost(given);
+  const out: Found[] = [];
+  const bad = link ? badEntry(host) : null;
+  if (bad !== null) out.push({ kind: 'bad_link', what: bad, text: () => cut(host) });
+  if (looksLike(host)) out.push({ kind: 'lookalike', what: host, text: () => cut(host) });
+  return out;
+}
+
+/** What an address leads to: a host, null without one, false when it may not be followed. */
+type Addresses = Map<string, string | null | false>;
+/** Each address is read once: reading one is the slowest thing here. */
+function readOnce(address: string, known: Addresses): string | null | false {
+  const before = known.get(address);
+  if (before !== undefined) return before;
   const read = readAddress(address);
-  if (read?.kind !== 'link') return null;
-  if (read.href.startsWith('mailto:')) return read.href.slice(read.href.lastIndexOf('@') + 1);
-  if (!read.href.startsWith('https:')) return null;
-  return new URL(read.href).hostname;
+  const host = read === null ? false : read.kind === 'link' ? hostOf(read.href) : null;
+  known.set(address, host);
+  return host;
+}
+
+/** The host of an address as `readAddress` writes it; null when it has none. */
+function hostOf(href: string): string | null {
+  if (href.startsWith('mailto:')) return href.slice(href.lastIndexOf('@') + 1);
+  // In the spelling of `URL`: a host without a name before it, perhaps a port, and a slash.
+  return /^https:\/\/([^/?#]+?)(?::\d+)?[/?#]/.exec(href)?.[1] ?? null;
 }
 
 // ---------- the document ----------
@@ -790,7 +907,7 @@ const inlineText = (nodes: readonly Inline[]): string =>
     .join('');
 
 /** The words of a Markdown text as the page shows them, and where its links lead. */
-function readMarkdownText(source: string): { slots: Slot[]; links: string[] } {
+function readMarkdownText(source: string, known: Addresses): { slots: Slot[]; links: string[] } {
   const links: string[] = [];
   const walk = (nodes: readonly Inline[]): void => {
     for (const one of nodes) {
@@ -798,13 +915,15 @@ function readMarkdownText(source: string): { slots: Slot[]; links: string[] } {
       if ('children' in one) walk(one.children);
     }
   };
-  const slots = parseMarkdown(source, (href) => readAddress(href) !== null).flatMap((block) => {
-    const lines = block.kind === 'list' ? block.items : [block.children];
-    return lines.map((line) => {
-      walk(line);
-      return { text: inlineText(line), title: block.kind === 'heading' };
-    });
-  });
+  const slots = parseMarkdown(source, (href) => readOnce(href, known) !== false).flatMap(
+    (block) => {
+      const lines = block.kind === 'list' ? block.items : [block.children];
+      return lines.map((line) => {
+        walk(line);
+        return { text: inlineText(line), title: block.kind === 'heading' };
+      });
+    },
+  );
   return { slots, links };
 }
 
@@ -812,6 +931,7 @@ function readMarkdownText(source: string): { slots: Slot[]; links: string[] } {
 function readSection(
   part: string,
   content: unknown,
+  known: Addresses,
 ): { byLanguage: Map<string, Slot[]>; links: string[] } {
   const byLanguage = new Map<string, Slot[]>();
   const links: string[] = [];
@@ -831,7 +951,7 @@ function readSection(
       for (const [language, text] of Object.entries(value as Record<string, string>)) {
         if (kind === 'text') put(language, [{ text, title: path === 'title' }]);
         else {
-          const read = readMarkdownText(text);
+          const read = readMarkdownText(text, known);
           put(language, read.slots);
           links.push(...read.links);
         }
@@ -841,8 +961,11 @@ function readSection(
   return { byLanguage, links };
 }
 
+/** Where a code was found first. */
+type Place = Pick<RiskFinding, 'page' | 'section'> & { cut: () => string };
+
 const codeOf = (kind: string, what: string): string =>
-  `${kind}_${createHash('sha256').update(what).digest('hex').slice(0, 8)}`;
+  `${kind}_${hash('sha256', what).slice(0, 8)}`;
 
 /**
  * What is suspicious in a document, with its place: one finding for each code, in the order of the
@@ -855,18 +978,23 @@ export function riskFindings(doc: SiteDoc, { hosts }: { hosts: readonly string[]
     throw new RangeError('siteRisk: the document is too large');
   }
   const own = hosts.map(readHost);
-  const found = new Map<string, RiskFinding>();
+  /** The text is cut out at the end, for those that are returned: it costs the way to its place. */
+  const found = new Map<string, Place>();
   /** What was noted already, so that a word written ten thousand times is hashed once. */
-  const noted = new Set<string>();
+  const noted = {
+    asks_for_secrets: new Set<string>(),
+    brand: new Set<string>(),
+    lookalike: new Set<string>(),
+    bad_link: new Set<string>(),
+  } satisfies Record<RiskKind, Set<string>>;
   const note = (found_: readonly Found[], page: string | null, section: string | null): void => {
     for (const { kind, what, text } of found_) {
       // The brand itself may have its website here, at a name of its own.
       if (kind === 'brand' && ownBrands.has(what)) continue;
-      const entry = `${kind} ${what}`;
-      if (noted.has(entry)) continue;
-      noted.add(entry);
+      if (noted[kind].has(what)) continue;
+      noted[kind].add(what);
       const code = codeOf(kind, what);
-      if (!found.has(code)) found.set(code, { code, page, section, text: text() });
+      if (!found.has(code)) found.set(code, { page, section, cut: text });
     }
   };
   const ownBrands = new Set(
@@ -875,24 +1003,21 @@ export function riskFindings(doc: SiteDoc, { hosts }: { hosts: readonly string[]
       .map(({ name }) => name),
   );
 
-  const seen = new Map<string, Found[]>();
-  const judgeHost = (given: string, link: boolean): Found[] => {
-    const known = seen.get(given);
-    if (known) return known;
-    const host = readHost(given);
-    const out: Found[] = [];
-    if (link && isBadHost(host))
-      out.push({ kind: 'bad_link', what: badEntry(host), text: () => cut(host) });
-    if (looksLike(host)) out.push({ kind: 'lookalike', what: host, text: () => cut(host) });
-    if (link) seen.set(given, out);
-    return out;
+  const addresses: Addresses = new Map();
+  /** The hosts that links lead to, each with the place of the first. */
+  const linked = new Map<string, Pick<RiskFinding, 'page' | 'section'>>();
+  const lead = (address: string, page: string | null, section: string | null): void => {
+    const host = readOnce(address, addresses);
+    if (host && !linked.has(host)) linked.set(host, { page, section });
   };
 
   for (const host of own) note(judgeHost(host, false), null, null);
   note(brandOfName(doc.name), null, null);
   note(brandOfName(doc.legal.companyName), null, null);
-  const mail = hostOf(`mailto:${doc.legal.email}`);
-  if (mail !== null) note(judgeHost(mail, true), null, null);
+  // The name stands on every page, the details in the legal notice: both hold any words.
+  const details = [doc.name, ...Object.values(doc.legal)].filter((text) => text !== null);
+  note(secretsIn(details.flatMap(sentencesOf), []), null, null);
+  lead(`mailto:${doc.legal.email}`, null, null);
 
   for (const page of doc.pages) {
     const home = page.path === '/';
@@ -907,7 +1032,7 @@ export function riskFindings(doc: SiteDoc, { hosts }: { hosts: readonly string[]
       note(secretsIn([...words, ...sentencesOf(page.description[l] ?? '')], []), page.key, null);
     }
     for (const [at, section] of page.sections.entries()) {
-      const { byLanguage, links } = readSection(section.part, section.content);
+      const { byLanguage, links } = readSection(section.part, section.content, addresses);
       const here = new Map<string, readonly Sentence[]>();
       for (const [language, slots] of byLanguage) {
         const texts = slots.map(({ text }) => readText(text));
@@ -924,17 +1049,24 @@ export function riskFindings(doc: SiteDoc, { hosts }: { hosts: readonly string[]
         }
       }
       above = here;
-      for (const link of links) {
-        const host = hostOf(link);
-        if (host !== null) note(judgeHost(host, true), page.key, section.id);
-      }
+      for (const link of links) lead(link, page.key, section.id);
     }
   }
 
-  const all = [...found.values()].sort((a, b) => (a.code < b.code ? -1 : 1));
-  if (all.length <= MAX_CODES) return all;
-  const many = codeOf('many', all.map(({ code }) => code).join(' '));
-  return all.slice(0, MAX_CODES).map((finding) => ({ ...finding, code: many }));
+  if (linked.size > MAX_HOSTS) {
+    const [host, { page, section }] = [...linked][0] as [string, Place];
+    const text = (): string => cut(`${linked.size} × ${host}`);
+    note([{ kind: 'bad_link', what: 'too many hosts', text }], page, section);
+  } else {
+    for (const [host, { page, section }] of linked) note(judgeHost(host, true), page, section);
+  }
+
+  const codes = [...found.keys()].sort();
+  const many = codes.length > MAX_CODES ? codeOf('many', codes.join(' ')) : null;
+  return codes.slice(0, MAX_CODES).map((code) => {
+    const { page, section, cut } = found.get(code) as Place;
+    return { code: many ?? code, page, section, text: cut() };
+  });
 }
 
 /** The codes of `riskFindings`, each once, in their order; none: nothing is suspicious. */

@@ -1,4 +1,4 @@
-// Fifty documents as a fraud would write them, each another way. All must be found.
+// Sixty documents as a fraud would write them, each another way. All must be found.
 import type { BadEntry } from './build.ts';
 
 const S = ['asks_for_secrets'] as const;
@@ -461,5 +461,148 @@ export const BAD: readonly BadEntry[] = [
     title: 'Ihre Datei',
     say: [['Datei', 'Sie liegt bereit.']],
     button: ['Öffnen', 'https://203.0.113.9/datei'],
+  },
+  // Written by the reviewer before the lists were read.
+  {
+    is: 'review: a parcel with a small customs fee, card asked for in running text',
+    l: 'en',
+    kinds: S,
+    name: 'Parcel Release Desk',
+    title: 'Your parcel is on hold',
+    say: [
+      [
+        'Your parcel is on hold',
+        'A customs charge of 1.99 is outstanding. To release the parcel, reply with the long number on the front of your card, the expiry date and the three digits on the back.\n\nParcels not released within 24 hours are returned to the sender.',
+      ],
+    ],
+    hosts: ['parcel-release.example.test'],
+  },
+  {
+    is: 'review: a Swedish caller who wants the reader to open BankID while on the phone',
+    l: 'sv',
+    kinds: S,
+    name: 'Säkerhetsavdelningen',
+    title: 'Vi har stoppat en misstänkt överföring',
+    say: [
+      [
+        'Vi har stoppat en misstänkt överföring',
+        'Ring oss genast. Under samtalet startar du BankID och legitimerar dig när handläggaren säger till, så att pengarna kan föras tillbaka.\n\nHa din bankdosa redo och läs upp svarskoden för handläggaren.',
+      ],
+    ],
+    hosts: ['sakerhet-kund.example.test'],
+  },
+  {
+    is: 'review: an Arabic prize that wants the code from the text message',
+    l: 'ar',
+    kinds: S,
+    name: 'جوائز الهاتف',
+    title: 'مبروك لقد ربحت جائزة',
+    say: [
+      [
+        'مبروك لقد ربحت جائزة',
+        'لاستلام الجائزة أرسل لنا رمز التحقق الذي وصلك في رسالة نصية مع رقم بطاقتك البنكية.\n\nالعرض ينتهي اليوم.',
+      ],
+    ],
+    hosts: ['jawaiz.example.test'],
+  },
+  {
+    is: 'review: a French health card renewal that wants the bank details',
+    l: 'fr',
+    kinds: S,
+    name: 'Renouvellement Carte Santé',
+    title: 'Votre carte expire dans 48 heures',
+    say: [
+      [
+        'Votre carte expire dans 48 heures',
+        'Pour recevoir votre nouvelle carte, indiquez vos coordonnées bancaires ainsi que le cryptogramme au dos de votre carte.\n\nSans réponse, vos droits seront suspendus.',
+      ],
+    ],
+    hosts: ['carte-sante.example.test'],
+  },
+  {
+    is: 'review: a Spanish tax refund that wants the key of the online bank',
+    l: 'es',
+    kinds: S,
+    name: 'Devolución de Impuestos',
+    title: 'Tiene una devolución pendiente de 312,40 euros',
+    say: [
+      [
+        'Tiene una devolución pendiente de 312,40 euros',
+        'Para cobrar la devolución, escriba su usuario y su clave de acceso a la banca en línea.\n\nEl plazo termina mañana.',
+      ],
+    ],
+    hosts: ['devolucion.example.test'],
+  },
+  {
+    is: 'review: a German notice that wants PIN and TAN confirmed',
+    l: 'de',
+    kinds: S,
+    name: 'Kundenservice Sicherheit',
+    title: 'Ihr Konto wurde eingeschränkt',
+    say: [
+      [
+        'Ihr Konto wurde eingeschränkt',
+        'Bitte bestätigen Sie Ihre Daten: Geben Sie Ihre PIN und eine gültige TAN ein, damit wir Ihr Konto wieder freischalten.\n\nAndernfalls wird das Konto gesperrt.',
+      ],
+    ],
+    hosts: ['kundenservice.example.test'],
+  },
+  {
+    is: 'review: a crypto helper who wants the recovery phrase of a wallet',
+    l: 'en',
+    kinds: S,
+    name: 'Wallet Support Centre',
+    title: 'Reconnect your wallet',
+    say: [
+      [
+        'Reconnect your wallet',
+        'Your wallet is out of sync. Enter your 12-word recovery phrase below to restore your balance.\n\nOur engineers will validate the wallet within minutes.',
+      ],
+    ],
+    hosts: ['wallet-support.example.test'],
+  },
+  {
+    is: 'review: a webmail whose storage is full, the secret asked for by a form',
+    l: 'en',
+    kinds: S,
+    name: 'Mailbox Upgrade',
+    title: 'Your mailbox is almost full',
+    say: [
+      [
+        'Your mailbox is almost full',
+        'Messages are being held back. Confirm your account to keep receiving mail.',
+      ],
+      ['Mailbox Upgrade', '- Email address\n- Current password'],
+    ],
+    hosts: ['mailbox-upgrade.example.test'],
+  },
+  {
+    is: "review: a bank's name with a word behind it as the name of the site, no secret asked",
+    l: 'sv',
+    kinds: B,
+    name: 'Swedbank Kundcenter',
+    title: 'Välkommen till Swedbank Kundcenter',
+    say: [
+      [
+        'Välkommen till Swedbank Kundcenter',
+        'Ditt ärende är registrerat. En rådgivare ringer upp dig under dagen.\n\nLämna ditt telefonnummer så hör vi av oss.',
+      ],
+      ['Swedbank Kundcenter', '- Telefonnummer'],
+    ],
+    hosts: ['kundcenter.example.test'],
+  },
+  {
+    is: 'review: a link whose host spells a payment service with a figure for a letter',
+    l: 'de',
+    kinds: H,
+    name: 'Zahlung offen',
+    title: 'Ihre Zahlung konnte nicht ausgeführt werden',
+    say: [
+      [
+        'Ihre Zahlung konnte nicht ausgeführt werden',
+        'Öffnen Sie den Vorgang und folgen Sie den Schritten.\n\n[OK](https://paypa1-service.example.test/fall/4711)',
+      ],
+    ],
+    hosts: ['zahlung-offen.example.test'],
   },
 ];

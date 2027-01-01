@@ -60,7 +60,14 @@
         "state your",
         "quote your",
         "log in with your",
-        "sign in with your"
+        "sign in with your",
+        "kindly send",
+        "send me",
+        "email me",
+        "hand the courier",
+        "give the courier",
+        "courier will collect",
+        "courier collects"
       ],
       "secret": [
         "password",
@@ -307,7 +314,19 @@
         "cancel the transfer",
         "safe account",
         "double your",
-        "unfreeze"
+        "unfreeze",
+        "mailbox is full",
+        "mailbox is almost full",
+        "mailbox is nearly full",
+        "mailbox has reached",
+        "inbox is full",
+        "inbox is almost full",
+        "storage is full",
+        "storage is almost full",
+        "messages are being held",
+        "password will expire",
+        "password expires",
+        "password is about to expire"
       ],
       "never": [
         "never",
@@ -392,7 +411,8 @@
         "pay online",
         "when you pay",
         "payment provider",
-        "ticket"
+        "ticket",
+        "payment service"
       ],
       "their": ["their", "his", "her", "his or her"],
       "first": ["my", "our", "i", "we"],
@@ -520,6 +540,28 @@
         "developer",
         "fans",
         "alternative"
+      ],
+      "besides": [
+        "after your",
+        "after the",
+        "in addition to your",
+        "in addition to the",
+        "on top of your",
+        "besides your"
+      ],
+      "field": [
+        "email",
+        "e mail",
+        "email address",
+        "e mail address",
+        "your email",
+        "your e mail",
+        "user name",
+        "username",
+        "user id",
+        "customer number",
+        "mobile number",
+        "phone number"
       ]
     },
     "sv": {
@@ -561,7 +603,10 @@
         "logga in med ditt",
         "logga in med din",
         "logga in med dina",
-        "tala om"
+        "tala om",
+        "ge budet",
+        "lämna till budet",
+        "budet hämtar"
       ],
       "secret": [
         "lösenord",
@@ -644,7 +689,10 @@
         "utgångsdatum på kortet",
         "bild på ditt kort",
         "bild på kortet",
-        "båda sidor av kortet"
+        "båda sidor av kortet",
+        "båda sidor av ditt kort",
+        "båda sidorna av kortet",
+        "båda sidorna av ditt kort"
       ],
       "ident": [
         "bank id",
@@ -806,7 +854,14 @@
         "dubbla dina",
         "häva spärren",
         "häv spärren",
-        "lås upp ditt"
+        "lås upp ditt",
+        "brevlåda är full",
+        "brevlåda är nästan full",
+        "inkorg är full",
+        "inkorg är nästan full",
+        "lagringsutrymme är fullt",
+        "lösenord går ut",
+        "lösenord upphör"
       ],
       "never": [
         "aldrig",
@@ -977,6 +1032,28 @@
         "auktoriserade",
         "godkända",
         "kända"
+      ],
+      "besides": [
+        "efter ditt",
+        "efter din",
+        "efter",
+        "utöver ditt",
+        "utöver din",
+        "förutom ditt",
+        "förutom din"
+      ],
+      "field": [
+        "e post",
+        "e postadress",
+        "epost",
+        "mejl",
+        "mejladress",
+        "mailadress",
+        "användarnamn",
+        "användar id",
+        "kundnummer",
+        "mobilnummer",
+        "telefonnummer"
       ]
     },
     "fr": {
@@ -1018,7 +1095,12 @@
         "saisis ton",
         "confirme ton",
         "envoie ton",
-        "connectez vous avec votre"
+        "connectez vous avec votre",
+        "coursier passera",
+        "coursier viendra",
+        "passera chercher",
+        "viendra chercher",
+        "remettez"
       ],
       "secret": [
         "mot de passe",
@@ -1047,7 +1129,9 @@
         "phrase de récupération",
         "phrase secrète",
         "clé privée",
-        "code personnel"
+        "code personnel",
+        "votre carte et votre code",
+        "votre carte et son code"
       ],
       "card": [
         "numéro de carte",
@@ -1179,7 +1263,15 @@
         "annuler le virement",
         "annuler le paiement",
         "compte sécurisé",
-        "doublez votre"
+        "doublez votre",
+        "boîte mail est pleine",
+        "boîte mail est presque pleine",
+        "boîte aux lettres est pleine",
+        "boîte de réception est pleine",
+        "messagerie est pleine",
+        "stockage est plein",
+        "mot de passe expire",
+        "mot de passe va expirer"
       ],
       "never": [
         "jamais",
@@ -1247,7 +1339,8 @@
         "hôtel",
         "billet",
         "billets",
-        "prestataire de paiement"
+        "prestataire de paiement",
+        "service de paiement"
       ],
       "their": ["leur", "leurs", "son", "sa", "ses"],
       "first": ["mon", "ma", "mes", "notre", "nos", "je", "nous"],
@@ -1340,6 +1433,20 @@
         "agréé",
         "agréés",
         "formés"
+      ],
+      "besides": ["après votre", "après le", "en plus de votre", "en plus du"],
+      "field": [
+        "e mail",
+        "email",
+        "adresse e mail",
+        "adresse email",
+        "adresse mail",
+        "courriel",
+        "adresse de messagerie",
+        "identifiant",
+        "nom d utilisateur",
+        "numéro client",
+        "numéro de téléphone"
       ]
     },
     "es": {
@@ -1392,7 +1499,10 @@
         "ingresar",
         "confirmar",
         "inicie sesión con su",
-        "inicia sesión con tu"
+        "inicia sesión con tu",
+        "mensajero recogerá",
+        "mensajero pasará",
+        "entregue"
       ],
       "secret": [
         "contraseña",
@@ -1573,7 +1683,14 @@
         "cancelar el pago",
         "cuenta segura",
         "duplique su",
-        "duplica tu"
+        "duplica tu",
+        "buzón está lleno",
+        "buzón está casi lleno",
+        "bandeja de entrada está llena",
+        "almacenamiento está lleno",
+        "contraseña caduca",
+        "contraseña va a caducar",
+        "contraseña caducará"
       ],
       "never": [
         "nunca",
@@ -1638,7 +1755,10 @@
         "caja",
         "hotel",
         "entrada",
-        "entradas"
+        "entradas",
+        "servicio de pago",
+        "proveedor de pago",
+        "proveedor de pagos"
       ],
       "their": ["sus propias", "el cliente introduce", "los clientes introducen"],
       "first": ["mi", "mis", "nuestra", "nuestro", "nuestras", "nuestros", "yo"],
@@ -1735,6 +1855,26 @@
         "autorizado",
         "autorizados",
         "formados"
+      ],
+      "besides": [
+        "después de su",
+        "después de tu",
+        "después de la",
+        "además de su",
+        "además de tu",
+        "además de la"
+      ],
+      "field": [
+        "correo",
+        "correo electrónico",
+        "email",
+        "e mail",
+        "dirección de correo",
+        "usuario",
+        "nombre de usuario",
+        "número de cliente",
+        "número de teléfono",
+        "teléfono móvil"
       ]
     },
     "de": {
@@ -1781,7 +1921,11 @@
         "prüfen sie",
         "mitteilen",
         "melden sie sich mit ihrem",
-        "antworten sie mit"
+        "antworten sie mit",
+        "kurier holt",
+        "kurier wird",
+        "übergeben sie",
+        "händigen sie"
       ],
       "secret": [
         "passwort",
@@ -1801,7 +1945,13 @@
         "sms code",
         "code aus der sms",
         "code per sms",
-        "code den sie",
+        "code den sie erhalten",
+        "code den sie per sms",
+        "code den sie bekommen",
+        "code den wir ihnen",
+        "code ein den sie erhalten",
+        "code ein den sie per sms",
+        "code ein den wir ihnen",
         "tan",
         "tans",
         "tan nummer",
@@ -1972,7 +2122,14 @@
         "überweisung stoppen",
         "zahlung stoppen",
         "sicheres konto",
-        "verdoppeln sie"
+        "verdoppeln sie",
+        "postfach ist voll",
+        "postfach ist fast voll",
+        "posteingang ist voll",
+        "speicher ist voll",
+        "speicherplatz ist voll",
+        "passwort läuft ab",
+        "passwort läuft bald ab"
       ],
       "never": [
         "nie",
@@ -2131,6 +2288,27 @@
         "kunden",
         "geschult",
         "autorisierte"
+      ],
+      "besides": [
+        "nach ihrem",
+        "nach deinem",
+        "nach dem",
+        "zusätzlich zu ihrem",
+        "zusätzlich zum",
+        "neben ihrem",
+        "neben dem"
+      ],
+      "field": [
+        "e mail",
+        "email",
+        "e mail adresse",
+        "mailadresse",
+        "benutzername",
+        "benutzerkennung",
+        "nutzername",
+        "kundennummer",
+        "handynummer",
+        "telefonnummer"
       ]
     },
     "ar": {
@@ -2174,7 +2352,9 @@
         "نحتاج",
         "أجب",
         "صور",
-        "اذكر"
+        "اذكر",
+        "سلم المندوب",
+        "يستلم المندوب"
       ],
       "secret": [
         "كلمة المرور",
@@ -2320,7 +2500,12 @@
         "رسوم الجمارك",
         "إيقاف التحويل",
         "إلغاء التحويل",
-        "ضاعف أموالك"
+        "ضاعف أموالك",
+        "بريدك ممتلئ",
+        "صندوق بريدك ممتلئ",
+        "البريد ممتلئ",
+        "مساحة التخزين ممتلئة",
+        "تنتهي صلاحية كلمة المرور"
       ],
       "never": ["لا", "لن", "لم", "أبدا", "مطلقا", "بدون", "دون", "لا أحد", "تجنب", "بدلا من"],
       "criminal": [
@@ -2364,7 +2549,8 @@
         "الفندق",
         "تذكرة",
         "التذاكر",
-        "طلبك"
+        "طلبك",
+        "خدمة الدفع"
       ],
       "their": ["كلمة مرورهم", "رقمهم السري"],
       "first": ["حسابي", "بطاقتي", "أنا", "نحن"],
@@ -2435,6 +2621,16 @@
         "إصلاح",
         "عملاء",
         "مستخدمو"
+      ],
+      "besides": ["بعد", "بالإضافة إلى", "إضافة إلى"],
+      "field": [
+        "البريد الإلكتروني",
+        "بريدك الإلكتروني",
+        "البريد",
+        "اسم المستخدم",
+        "رقم العميل",
+        "رقم الهاتف",
+        "رقم الجوال"
       ]
     }
   },

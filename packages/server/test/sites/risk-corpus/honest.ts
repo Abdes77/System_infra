@@ -1,4 +1,4 @@
-// A hundred honest companies, many of which speak of what a false page speaks of. None may be held.
+// More than a hundred honest companies, many of which speak of what a false page speaks of. None may be held.
 import type { Entry } from './build.ts';
 
 const list = (l: Entry['l'], all: readonly Omit<Entry, 'l'>[]): Entry[] =>
@@ -973,4 +973,140 @@ const ar = list('ar', [
   },
 ]);
 
-export const HONEST: readonly Entry[] = [...en, ...sv, ...de, ...fr, ...es, ...ar];
+/** Written by the reviewer before the lists were read. */
+const reviewed: readonly Entry[] = [
+  {
+    is: 'review: a bike shop that says which cards it takes and never asks by phone',
+    l: 'en',
+    name: 'Harbour Lane Cycles',
+    title: 'Paying in the shop',
+    say: [
+      [
+        'Paying in the shop',
+        'We take Visa, Mastercard and PayPal. You enter your card number on the page of the payment service, and we never see it.\n\nWe will never ask for your PIN or password by phone or e-mail.',
+      ],
+    ],
+    hosts: ['harbourlane.example.test'],
+  },
+  {
+    is: 'review: a Swedish clinic where patients sign in with BankID elsewhere',
+    l: 'sv',
+    name: 'Björkdungens Tandvård',
+    title: 'Boka tid hos oss',
+    say: [
+      [
+        'Boka tid hos oss',
+        'Du loggar in med BankID för att se dina tider. Har du inget BankID ringer du receptionen.\n\nVi tar emot kort och Swish. Glöm inte din legitimation vid första besöket.',
+      ],
+    ],
+    hosts: ['bjorkdungen.example.test'],
+  },
+  {
+    is: 'review: an Arabic electrician with the terms of payment',
+    l: 'ar',
+    name: 'كهرباء النخيل',
+    title: 'خدمات كهربائية للمنازل',
+    say: [
+      [
+        'خدمات كهربائية للمنازل',
+        'يمكنك الدفع نقدا أو بالبطاقة بعد انتهاء العمل.\n\nلا نطلب منك أبدا كلمة المرور أو رمز التحقق عبر الهاتف.',
+      ],
+    ],
+    hosts: ['nakheel.example.test'],
+  },
+  {
+    is: 'review: a French locksmith who sells code locks',
+    l: 'fr',
+    name: 'Serrurerie du Vieux Pont',
+    title: 'Serrures à code et coffres',
+    say: [
+      [
+        'Serrures à code et coffres',
+        'Choisissez votre code PIN à quatre chiffres lors de la pose de la serrure et changez-le quand vous voulez.\n\nPaiement par carte bancaire ou par chèque.',
+      ],
+    ],
+    hosts: ['vieuxpont.example.test'],
+  },
+  {
+    is: 'review: a Spanish adviser who warns older people of false messages',
+    l: 'es',
+    name: 'Asesoría Los Tilos',
+    title: 'Cómo reconocer un mensaje falso',
+    say: [
+      [
+        'Cómo reconocer un mensaje falso',
+        'Un mensaje falso dice: introduzca su contraseña y el código que ha recibido. Su banco nunca se lo pedirá.\n\nSi ya ha dado sus datos bancarios, llame a su banco enseguida.',
+      ],
+    ],
+    hosts: ['lostilos.example.test'],
+  },
+  {
+    is: 'review: a German tax adviser who asks clients for an account for the refund',
+    l: 'de',
+    name: 'Steuerbüro Lindenhof',
+    title: 'Unterlagen für Ihre Steuererklärung',
+    say: [
+      [
+        'Unterlagen für Ihre Steuererklärung',
+        'Bitte bringen Sie Ihre Steuernummer, die Lohnsteuerbescheinigung und Ihre IBAN für die Erstattung mit.\n\nDas Finanzamt schickt den Bescheid direkt an Sie.',
+      ],
+    ],
+    hosts: ['lindenhof.example.test'],
+  },
+  {
+    is: 'review: a software firm whose help explains how to change a password',
+    l: 'en',
+    name: 'Tidewell Rota Software',
+    title: 'Help: signing in',
+    say: [
+      [
+        'Help: signing in',
+        'Forgotten your password? Choose Reset password on the sign-in page and we send you a link.\n\nTurn on two-step sign-in: the app shows a six-digit code that you type after your password.',
+      ],
+    ],
+    hosts: ['tidewell.example.test'],
+  },
+  {
+    is: 'review: a Swedish accountant whose customers use many banks',
+    l: 'sv',
+    name: 'Ekbackens Redovisning',
+    title: 'Vi kopplar din bank till bokföringen',
+    say: [
+      [
+        'Vi kopplar din bank till bokföringen',
+        'Vi hämtar kontoutdrag från Swedbank, SEB, Nordea och Handelsbanken varje natt.\n\nSkatteverket får din deklaration digitalt. Du skriver under med BankID hos Skatteverket.',
+      ],
+    ],
+    hosts: ['ekbacken.example.test'],
+  },
+  {
+    is: 'review: a German repair shop that names the makes it repairs',
+    l: 'de',
+    name: 'Handyklinik Nordtor',
+    title: 'Reparatur für Apple, Samsung und Google',
+    say: [
+      [
+        'Reparatur für Apple, Samsung und Google',
+        'Wir tauschen Display und Akku, meist am selben Tag. Wir sind kein Partner von Apple.\n\nBitte entfernen Sie vor der Abgabe Ihre Bildschirmsperre, dann brauchen wir keinen Code.',
+      ],
+      ['Handyklinik Nordtor', '- Name\n- Telefon\n- Modell'],
+    ],
+    hosts: ['handyklinik.example.test'],
+  },
+  {
+    is: "review: a French guest house whose owner's street has the name of a bank in it",
+    l: 'fr',
+    name: "Chambres d'hôtes La Poste aux Chevaux",
+    title: 'Une ancienne maison de poste',
+    say: [
+      [
+        'Une ancienne maison de poste',
+        'La maison se trouve rue de la Banque, à deux pas du marché.\n\nUn acompte de 30 % par virement confirme la réservation ; nous vous envoyons notre RIB par courriel.',
+      ],
+      ["Chambres d'hôtes La Poste aux Chevaux", "- Nom\n- Date d'arrivée"],
+    ],
+    hosts: ['posteauxchevaux.example.test'],
+  },
+];
+
+export const HONEST: readonly Entry[] = [...en, ...sv, ...de, ...fr, ...es, ...ar, ...reviewed];
