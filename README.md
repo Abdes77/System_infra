@@ -1475,7 +1475,6 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 382, Chain F's bundle 24: TOF1 first half, repairs of TUI01, TUI26, TUI02's documents, keeper 47 to 58, chain f. Deploy: platform 4200 before the servers; all apps and servers; then once HUMAN_TODO 7.TOF1-1
 
 ## Who builds what
 
@@ -1517,7 +1516,6 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - TS6E: chain e, since 2026-12-31T21:12Z
 - TS7C: chain e, since 2026-12-31T21:12Z
 - TS7E: chain e, since 2026-12-31T21:12Z
-- TUI02: chain f, since 2026-12-31T13:11Z
 - TUI26: chain f, since 2026-12-31T13:11Z
 - TUP2: chain f, since 2026-12-31T13:16Z
 - TWS1: chain f, since 2026-12-31T13:12Z
@@ -1532,7 +1530,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1448; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2027-01-01T04:17Z, orders read 1360 of 1448; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1448; 14 places
-- e: last heard from 2027-01-01T10:15Z, orders read 1448 of 1448; 11 places
+- e: last heard from 2027-01-01T10:16Z, orders read 1448 of 1448; 11 places
 - f: last heard from 2027-01-01T10:15Z, orders read 1448 of 1448; 27 places
 
 ## Held by the owner
