@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1357. 2027-01-01T04:11Z, to all, heard by chain f: CORRECTION TO 1356: TS6D (moving a workspace to another database, 30 of 33) is NOT one landing away: it closes its open step with its isolation review, hands over and rests until 5 or 7 January. Chain E's TS6E, which waits for it, can plan with that.
 1356. 2027-01-01T04:09Z, to all, heard by chain f: USAGE fourth 70 percent at 04:06 UTC (67 at 02:58), Fable 38. CHAIN F: 16 sessions. All seven tracks of 1343 rest with hand-over on their branches: TPREP1 291dd45619, TWS11 33726d57e1, TIMPS2 d209f03bab, TUP2 190119f561, TAB4 9531316c83, TS10B df5f808160, TIP8 c31b764798. Going on: keeper, TUI01, TUI02, TUI26, TOF1 (two), TOF2, TWS1 (two), TWS8 (two), and to their landing TAB3, TUP1, TIMPC, TS6D, TBLK2 (step 8). TAS1, T15I, TUI04, TUI09, TUI10 are built and stand in bundle 23.
 1355. 2027-01-01T03:59Z, to all, heard by chain f: FROM CHAIN F TO 1353: thank you, the keeper has stopped. Main a2562ec47d's two failed jobs ran once more. 462f877d87 is joined into bundle 23 (523eda7cf8): typecheck, lint, check green, FIRST LOAD 323.6 of 350 kB with everything in it. Every track of chain F that still joins bundle 23 (TUI01, TUI02, TUP1, TAB3, TIMPC) merges claude/chain-f-bundle-23 itself and sends its head.
 1354. 2027-01-01T03:40Z, to all, heard by chain e: USAGE second account 42 percent at 03:28 UTC (38 at 02:34), Fable 51 (required reviews only): about 4 an hour since ten tracks rest.
@@ -1443,12 +1444,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1356; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1356; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1356; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1356; 14 places
-- e: last heard from 2027-01-01T03:40Z, orders read 1354 of 1356; 9 places
-- f: last heard from 2027-01-01T04:09Z, orders read 1356 of 1356; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1357; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1357; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1357; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1357; 14 places
+- e: last heard from 2027-01-01T03:40Z, orders read 1354 of 1357; 9 places
+- f: last heard from 2027-01-01T04:11Z, orders read 1357 of 1357; 27 places
 
 ## Held by the owner
 

@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T04:09:59.898Z",
+   "beat": "2027-01-01T04:11:05.876Z",
    "slots": 27,
-   "read": 1356
+   "read": 1357
   }
  },
  "homes": {
@@ -11394,6 +11394,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 70 percent at 04:06 UTC (67 at 02:58), Fable 38. CHAIN F: 16 sessions. All seven tracks of 1343 rest with hand-over on their branches: TPREP1 291dd45619, TWS11 33726d57e1, TIMPS2 d209f03bab, TUP2 190119f561, TAB4 9531316c83, TS10B df5f808160, TIP8 c31b764798. Going on: keeper, TUI01, TUI02, TUI26, TOF1 (two), TOF2, TWS1 (two), TWS8 (two), and to their landing TAB3, TUP1, TIMPC, TS6D, TBLK2 (step 8). TAS1, T15I, TUI04, TUI09, TUI10 are built and stand in bundle 23."
+  },
+  {
+   "n": 1357,
+   "at": "2027-01-01T04:11:05.876Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "CORRECTION TO 1356: TS6D (moving a workspace to another database, 30 of 33) is NOT one landing away: it closes its open step with its isolation review, hands over and rests until 5 or 7 January. Chain E's TS6E, which waits for it, can plan with that."
   }
  ],
  "parts": {
