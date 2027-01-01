@@ -45,6 +45,17 @@ function paymentRow(tenantId: string): JsonObject & { id: string } {
   };
 }
 
+/** A legal entity of `tenantId`, not the default one. */
+function legalEntityRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    code: `E${newId().replace(/-/g, '').slice(-7).toUpperCase()}`,
+    base_currency: 'USD',
+    is_default: false,
+  };
+}
+
 /** A new, already expired AI conversation of `tenantId` (an unclosed one of a random user). */
 function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   return {
@@ -503,15 +514,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   user_group_members: (tenantId) => ({
     row: { tenant_id: tenantId, group_id: newId(), user_id: newId() },
   }),
-  legal_entities: (tenantId) => ({
-    row: {
-      tenant_id: tenantId,
-      id: newId(),
-      code: `E${newId().replace(/-/g, '').slice(-7).toUpperCase()}`,
-      base_currency: 'USD',
-      is_default: false,
-    },
-  }),
+  legal_entities: (tenantId) => ({ row: legalEntityRow(tenantId) }),
   currencies: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -593,6 +596,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       sha256: createHash('sha256').update(newId()).digest('hex'),
     },
   }),
+  invoicing_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, legal_entity_id: newId() },
+  }),
+  // The period guard of 1510 asks for the legal entity; no lock is ever made for this new one.
+  invoicing_payments: (tenantId) => {
+    const entity = legalEntityRow(tenantId);
+    return {
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        document_id: newId(),
+        legal_entity_id: entity.id,
+        paid_on: '2026-03-15',
+        amount: 12_500,
+        currency: 'SEK',
+        method: 'bank',
+      },
+      parents: [{ table: 'legal_entities', row: entity }],
+    };
+  },
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),

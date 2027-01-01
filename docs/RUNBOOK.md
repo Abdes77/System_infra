@@ -4820,6 +4820,14 @@ Other failures are not outages and are not retried: `invalid_address` (the custo
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
+## Roll back past the queue data `without` (track T15U)
+
+Since T15US05a the dispatcher leaves `invoicing.recalc` out for a workspace without `invoicing.core` and names it in the field `without` of the event's other queue jobs. A build from before that refuses such a job with code `bad_data`, on its last attempt for good. The way forward needs nothing: while an older build is alive nothing is left out.
+
+**Before a rollback to such an older build:** let the queue drain first. Count what still carries the field, in each tenant database, also those only the registry knows (`pnpm db:databases list` names them): `select count(*) from pgboss.job where data ? 'without' and state in ('created', 'retry', 'active');`. Roll back at a quiet time, when it is at or near 0.
+
+**After it,** when the newer build has been gone for two minutes: run `pnpm jobs:rebuild`, once per region. An event whose job was refused this way is still open, and the older build queues all its jobs again. The refused jobs stay in the list of failed jobs with code `bad_data`; discard them there.
+
 ## Stored totals: switching on, reading, repairing (track TS9B)
 
 Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
@@ -4969,6 +4977,8 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 - `<document id>/<kind>.missing.json` in place of a file: it was lost for good, and staff gave it up. `<kind>.altered.json` beside a file: the file is kept as it was found, but it is not the one that was stored. Both say the size and SHA-256 the file had when it was stored and the reason staff gave; the second also those that were found. `lost` with a bundle in the certificate is how many such files that bundle has; a bundle that was written anew (next line) stands there beside the one it replaces, so do not add them up: `documentFilesLost` of the operation is the number.
 - `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile, or because a later request with another reason or number for lost files (or none) took the deletion over: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
 
+The payments of the invoices, voided ones too, are kept beside them (track T15I): `retained/<tenant>/payments/<YYYY-MM>-deletion-<operation>-rows-<pass>.jsonl.gz`, one file per month in which a payment was recorded, gzip with one JSON object per line. Of a deletion that ended `done` the last pass counts, and it is whole. **A workspace gets posting only when S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server** (see "Invoices (track T15I)").
+
 **To read them without the app.** Staff with `audit.read` list them with `lifecycle.archives { tenantId }` (it works for a deleted tenant too); staff with `tenants.write` get a link of 15 minutes with `lifecycle.archiveLink { archiveId }` (audited). Then, in the folder of the downloads:
 
 ```
@@ -4980,7 +4990,7 @@ tar -xzf documentfiles-<name>.tar.gz '<document id>/'             # the files of
 sha256sum '<document id>/pdf.pdf'                                 # as the document says under "files"
 ```
 
-They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035); for a payment the day it was recorded counts. **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
 
 Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them. For a missing or altered file the deletion first looks through all stored files of the posted documents (`progress.documentFilesLookedAt` meanwhile) and then says how many are missing, how many altered and of how many: `progress.documentFilesMissing`, `documentFilesAltered` and `documentFilesInAll`, also in the answer (`fields`, after the operation) and in the dialog. When the look takes longer than the request (8 seconds) the dialog never shows them: read them in the operation's progress once it is `failed`. Files that an earlier deletion has in its bundles are not counted. When both numbers are 0 the file was there again when it was looked for: ask again.
 
@@ -5441,7 +5451,7 @@ Migrations `1500`, `1501` and `1502` add the three tax tables. They run with the
 
 **A changed rate** comes with a new pack version. It is live from its `validFrom` day, with no apply. A code that the new version no longer has is named in `dropped` of `finance.tax.settings.get`. New codes of a company with a limited list are offered after `money.packs.apply`.
 
-**VIES answers `unavailable`.** Nothing is stored and the call counts against the day's cap. Ask again later. What posting does then is decided in T15I (design D13: a valid check up to 365 days old is accepted, otherwise posting is refused).
+**VIES answers `unavailable`.** Nothing is stored and the call counts against the day's cap. Ask again later. What posting does then: "Invoices (track T15I)" (a valid check up to 365 days old is accepted, otherwise posting is refused).
 
 **`VIES_SOURCE`** is `vies`, `fixture` or `off`. Unset, a hosted environment asks VIES. `off` asks nobody; stored answers still serve. A wrong value fails the VAT check call, never the start of a server.
 
@@ -5973,7 +5983,7 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 
 The staff application asks Stripe with `STRIPE_CONNECT_SECRET_KEY`: set it in the project `admin` too, or every cancel needs the box. A deletion that ends with `refundsUnsettled` in its result had to leave that many refunds unsettled, because an earlier deletion had already closed the database for good: look them up in Stripe by the audit log that was kept.
 
-**`refunds_unreadable`**: the workspace's database gave no answer about its refunds; nothing was removed, the next run asks again. **`kept_rows_changed`**: rows that have to be kept changed three times while the deletion wrote them; nothing was removed. Find out what still writes in the closed workspace, then delete it again.
+**`refunds_unreadable`**: the workspace's database gave no answer about its refunds; nothing was removed, the next run asks again. **`kept_rows_changed`**: rows that have to be kept changed three times while the deletion wrote them; nothing was removed. The rows are those of advertising money and the payments of invoices (`invoicing_payments`). Find out what still writes in the closed workspace, then delete it again.
 
 This ends when the deletion of the workspace begins to remove rows, and stays ended when that deletion fails there. The deletion waits for refunds that are still open (next paragraph), so nothing has to be looked up before it, and an automatic deletion may meet a workspace with payments. What still holds for the automatic deletion is "Kept for its posted documents".
 
@@ -6220,3 +6230,48 @@ Use this when two leads stay apart after a member accepted a suggestion, or a su
    the person whose address they typed, for an email that proved no sender on the lead of a verified person, or for
    a message marked `automated`. An assessment that changes nothing within an hour writes no new record version
    (the time is exact on the row). `inbox.leads.assessNow` asks for one.
+
+## Invoices (track T15I)
+
+**Hard rule: a workspace gets posting only when S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server.** Before that a deleted workspace would lose its posted invoices or their payments. What is built: `docs/ARCHITECTURE.md`, "Invoices (track T15I)". There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
+
+### Switch it on
+
+In this order:
+
+1. Staff run `upgrades.plan` for the tenant and read what it says:
+   - `duplicate_key` with `reserved_key`: a stored document holds a bare key (`product`, `country`, `vat_number`). Nothing can be applied. Rename the key to `x_...` in the stored document by hand (values hang on the field's id, none is lost), then plan again.
+   - A workspace's own fields such as `x_country` or `x_vat_number` do not clash. They stay beside the new, empty ones, and their values are not copied. After the upgrade the admin fills the new fields, by import for many. The template's company forms list their fields one by one and do not show the new ones until TUI12 adds them. The new country field takes a two-letter code (`SE`).
+   - An object the tenant changed as a whole (the company, a role; storage 1) is listed as `kept`: the new rules do not come in. After the upgrade an admin adds the country rule on the company and the rules on the new types on the role. Until then `admin` cannot make a product or an invoice.
+2. With `ok: true` and no issues, staff run `upgrades.apply`. Pages and navigation do not change and every `invoicing.*` procedure is `NOT_FOUND`. The new types and company fields exist, and drafts can be made through `records.*`.
+3. Staff switch on `money.entities` and `money.packs` (`overrides.setFeature`; a client server may take up to 30 seconds). The admin gives the company its country and its VAT number (`money.entities.update`; a further company: `money.entities.create`) and applies its pack (`money.packs.apply`).
+4. Staff switch on `finance.tax`, `finance.periods` and `invoicing.core`. An invoice in another currency takes the company's rate of the day (feature `money.currencies`) or an `exchangeRate` sent with the posting.
+5. An admin assigns the role `finance`. Of the template's roles only `admin` can post before that.
+
+**Rollback.** `upgrades.rollback` is refused (`not_upgraded`) once anything was published after the upgrade: then staff switch `invoicing.core` off, which hides every invoicing procedure and keeps every document. A rollback before that loses nothing: the types and procedures go out of sight, every row stays, and the next upgrade shows the same documents, numbers and payments.
+
+### A posting is refused `vat_check_unavailable`
+
+Nothing was written. A check of the last 30 days was not there, VIES could not be asked now, and there is no `valid` check of the last 365 days for this company (or a newer one said `invalid`). Call `finance.vat.check` with the buyer's `vatNumber` and the company's `legalEntityId`:
+
+| It answers | Cause | What to try |
+| --- | --- | --- |
+| `unavailable`, `source` `null` | `VIES_SOURCE` is `off` | set it (`docs/HUMAN_TODO.md`, item 5.T15V-1) |
+| `unavailable`, and the call without `legalEntityId` answers `valid` or `invalid` with a `checkedAt` of this moment (an older one is a stored answer and says nothing about VIES now) | the company's own VAT number is not accepted by VIES | correct the company's VAT number (`money.entities.update`) |
+| `unavailable` both ways | VIES or the member state gives no answer | wait and post again |
+| the refusal `VALIDATION` with `too_many` | the day's `finance.vatChecksPerDay` calls (default 200) are used up | wait for midnight UTC, or raise the limit |
+
+The posting is accepted once a check of the company's own request answers `valid`, or a `valid` one of the last 365 days counts. A `valid` check asked without `legalEntityId` does not count. When VIES answers `invalid`, the posting goes by that: a line that needs a valid number is then refused `vat_number_invalid`. Never change the buyer's VAT number or country to get a posting through, and never edit stored checks.
+
+### A gap or a counter
+
+A number is taken in the same change as the posting, so a refused posting uses none. To show that a company's series is whole, list its invoices and credit notes with `status` `posted` or `reversed` through `records.list` and sort by `number`: they share one series per company and financial year, and it has no hole up to the counter's next value (`money.numbering.list`, feature `money.numbering`). The series begins where `money.numbering.setNext` set it before the first document. After that `setNext` refuses a raise that would leave a gap (`gap_free`). A posting refused `number_taken` comes from a changed number pattern that prints numbers already used: raise the counter with `setNext` past the printed ones only.
+
+### Totals of a draft do not follow
+
+They are written by the job `invoicing.recalc`. Check that the worker runs and look for failed jobs ("Failed jobs"). `invoicing.documents.calculate` gives the figures at once, or the issues that stop them (a missing pack, a value a formula gives only when shown, more than 1,000 lines). A draft with such an issue has no stored figures. A change of a product starts no job: save the draft again.
+
+### A payment was entered wrongly
+
+A payment is never changed. Void it (`invoicing.payments.void`, with `id` and `reason`) and record it again. A locked period refuses the void and the new payment: reopen it first (`finance.periods.reopen`). `refund_exceeds` on a void means a refund counts against that money: void the refund first. After an answer that never came, look at `invoicing.payments.list` before recording again.
+

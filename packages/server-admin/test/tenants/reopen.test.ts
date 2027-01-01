@@ -253,6 +253,8 @@ describe('tenants.reopen of an ended trial', () => {
       [{}, 'required'],
       [{ until: future(-1) }, 'not_future'],
       [{ until: 'soon' }, 'invalid_date'],
+      [{ until: new Date(Date.now() + 365 * 86_400_000 + 60_000).toISOString() }, 'too_far'],
+      [{ until: '9999-12-31T00:00:00.000Z' }, 'too_far'],
     ] as const) {
       expect(issuesOf(await reopen(t.tenantId, over))).toEqual([{ path: 'until', code }]);
     }

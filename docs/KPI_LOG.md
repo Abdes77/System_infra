@@ -3457,7 +3457,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIP1S14 | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3226 files, 19 exceptions |
 | 2026-12-30 | TIP1-closing | TIP1-KIP1 | broken packs accepted of 200 0; good packs refused 0; refused with another answer than expected 0 | target met; 40 from attempts, 80 from vehicles, 55 from boats, 25 from services; 3 good packs |
 | 2026-12-30 | TIP1-closing | TIP1-KIP2 | places with an industry word that no exception names 0 | target met; 3341 files, 19 exceptions |
-
 | 2026-12-25 | S066 | K5 | signup 7.7 s; provisioning 1.2 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 83.4 ms; shell 319.8 kB gzip | target met; visited p95 83.4 ms, hovered p95 49.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S066 | K5 | signup 6.62 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts |
@@ -3675,3 +3674,27 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TEVL2S08 | verify | exit 0 in 3541 s (2667 files passed, 34 skipped; 115300 tests passed, 0 failed, 63 skipped), alone, on the merge of main 25691b4a5 | target 1,000 s: missed, with every test passing; 2,927 s before that merge (97,821 tests); measured by the builder's own full run, not by the gate; no limit raised; `pnpm verify` |
 | 2027-01-01 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 870 rows, 0301_record_links 1195 rows; latency p50 59 ms, p95 4001 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2027-01-01 | S081 | K6 | navigation p95 79.4 ms; shell 348.87 kB gzip | target met; visited p95 79.4 ms, hovered p95 75.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-24 | T15IS02b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3325 ms, p95 6967 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | T15IS02b | K4 | 0 failed of 5175; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 5075 ms, p95 8346 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
+| 2026-12-24 | T15I merge 3 | K1 | 0 leaks | 3499 cases; tables 133 of 133, procedures 307 of 307, jobs 65 of 65; at most 329 s with the wait for the lock, on a machine other agents use (the acceptance's mark is 240 s) |
+| 2026-12-25 | T15IS07 | KINV1 | p95 135 ms, max 250 ms; 100 postings of 50 lines with two rates, one after another | target met (p95 at most 800 ms); `t15i-checks.mjs kinv`, in process, local database that does not flush to disk (`fsync=off`, as in every test run); two test processes of another checkout ran beside it, load 3 to 4 on 4 cores |
+| 2026-12-25 | T15IS07 | KINV2 | 0 of 30 generated invoices unbalanced | target met; `packages/server/test/invoicing/post.test.ts`, 4 currencies, each also taken by `invoiceEntry` of `@erp/ledger`; every other posting of the folder is checked by the same helper |
+| 2026-12-25 | T15IS07 | KINV3 | 0 gaps, 0 repeats in 180 numbers; 20 of 200 postings at once refused, 6 of them after they took a number (3 faults, 3 connections ended) | target met; `packages/server/test/invoicing/gap-free.test.ts` |
+| 2026-12-30 | T15IMAIN | K6 | navigation p95 82 ms; shell 350.03 kB gzip | target missed; visited p95 78.1 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-30 | T15IMAIN | K6 | navigation p95 86.4 ms; shell 341.16 kB gzip | target met; visited p95 76.2 ms, hovered p95 86.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15IMAIN | K6 | navigation p95 83.9 ms; shell 341.95 kB gzip | target met; visited p95 80.1 ms, hovered p95 83.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15IS18 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 252 ms, p95 3926 ms; queue empty after 11 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | T15IS18 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 560 ms, p95 4623 ms; queue empty after 5 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | T15IS19 | KINV1 | p95 135 ms, max 203 ms; 100 postings of 50 lines with two rates, one after another | target met (p95 at most 800 ms); `t15i-checks.mjs kinv`, the finished track, in process, local database that does not flush to disk (`fsync=off`), load 1.49 on 4 cores |
+| 2026-12-31 | T15IS19 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 2697 ms, p95 7324 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | T15IS19 | K6 | navigation p95 110.5 ms; shell 342.93 kB gzip | target met; visited p95 84.1 ms, hovered p95 110.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15IS19 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 460 ms, p95 4372 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | T15IS19 | K6 | navigation p95 81.8 ms; shell 342.93 kB gzip | target met; visited p95 64.7 ms, hovered p95 81.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15IS19 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 2960 ms, p95 7480 ms; queue empty after 17 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | T15IS19 | K6 | navigation p95 97.3 ms; shell 342.93 kB gzip | target met; visited p95 72.3 ms, hovered p95 97.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15IS19 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 1823 ms, p95 5964 ms; queue empty after 11 s | target met; pnpm rehearse:upgrade |
+| 2026-12-31 | T15IS19 | K6 | navigation p95 102.2 ms; shell 342.94 kB gzip | target met; visited p95 80.4 ms, hovered p95 102.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | T15I merge 16 | K1 | 0 failed of 5040; tables 169/169, procedures 377/377, jobs 86/86 | target met; main 2efc83bb8f with the track |
+| 2026-12-31 | T15I merge 16 | K2 | 27957 of 27957 | target met; main 2efc83bb8f with the track |
+| 2026-12-31 | T15I merge 16 | K6 | navigation p95 89.3 ms; shell 343.56 kB gzip | target met; visited p95 83 ms, hovered p95 89.3 ms; main 2efc83bb8f alone, same machine: 342.58 kB, p95 79.2 ms |
+| 2027-01-01 | S081 | K6 | navigation p95 87.7 ms; shell 349.1 kB gzip | target met; visited p95 87.7 ms, hovered p95 82.4 ms; browser test e2e/perf/navigation.spec.ts |

@@ -41,6 +41,7 @@ import { impl } from './base.ts';
 import { hasOpenRestoreRun } from './delete.ts';
 import { cleanReason, futureTime, reasonIssues } from './overrides.ts';
 import { conflict, type Issue, refuse } from './plans.ts';
+import { EXTEND_MAX_MS } from './trials.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -132,6 +133,9 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
   if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
   const until = input.until === undefined ? null : futureTime(input.until, new Date());
   if (typeof until === 'string') issues.push({ path: 'until', code: until });
+  else if (until && until.getTime() > Date.now() + EXTEND_MAX_MS) {
+    issues.push({ path: 'until', code: 'too_far' });
+  }
   issues.push(...reasonIssues(input.reason));
   refuse(errors, issues);
   const reason = cleanReason(input.reason);
