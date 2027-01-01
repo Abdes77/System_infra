@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-31T21:56:07Z",
   "runner": "01LiNex2pNcEfSkcDNaeKBz9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS12S14b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "9516a503592a03084b4dd56b0c88f4e6dc4e5a06",
+    "issued": true,
+    "issued_at": "2027-01-01T15:16:13Z"
+  },
   "steps": {
     "TWS12S01": {
       "status": "done",
@@ -127,7 +134,7 @@
     },
     "TWS12S14b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS12S15": {
       "status": "todo",
@@ -156,6 +163,5 @@
     "TWS12S16"
   ],
   "watchdog": "trig_01Y4a7EFrt5DPyRH3S16zdhj",
-  "runner_started_at": "2026-12-31T21:56:13Z",
-  "reason": "the merge of main with TWS1 comes next"
+  "runner_started_at": "2026-12-31T21:56:13Z"
 }
