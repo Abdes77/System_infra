@@ -586,8 +586,11 @@ describe('rows', () => {
     };
     // The first one also pays for what is made once.
     await cost(8);
-    const short = await cost(8);
-    const long = await cost(8_000);
+    // The least of three each: a busy machine adds to one, never takes from it.
+    const least = async (chars: number) =>
+      Math.min(await cost(chars), await cost(chars), await cost(chars));
+    const short = await least(8);
+    const long = await least(8_000);
     expect(long - short).toBeLessThan(1_000);
   });
 
