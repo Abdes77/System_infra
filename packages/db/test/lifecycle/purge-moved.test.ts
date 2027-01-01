@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applyGeneratedMigrations } from '../../src/generated/apply.ts';
 import type { TypeTablePlan } from '../../src/generated/plan.ts';
 import { newId } from '../../src/id.ts';
-import { purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
+import { closeTenantToChanges, purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
 import { withConn } from '../../src/testing.ts';
 import {
   asMovedTenant,
@@ -166,6 +166,7 @@ describe('the batch purge of a tenant with a moved record type (target moved)', 
     // As the deletion runner: each table in the order of `purge_order`, until a call answers 0.
     const mine = new Set([tableA, tableB, ...PLACEMENT_TABLES]);
     const order = (await purgeOrder('main', env)).filter((name) => mine.has(name));
+    await closeTenantToChanges(a, env);
     const purged: Record<string, number> = {};
     for (const table of order) {
       purged[table] = 0;

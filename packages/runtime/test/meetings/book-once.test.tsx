@@ -320,6 +320,30 @@ describe('booking', () => {
     expect(s.bookings()).toHaveLength(1);
   });
 
+  it('a late answer is not given to who pressed once the next member is there', async () => {
+    const s = createStandIn();
+    const m = await open(s);
+    const ends: unknown[] = [];
+    const end = (value: unknown) => void ends.push(value);
+    const booked = s.holdNext(BOOK);
+    await act(async () => void m.now().meetings.book(input()).then(end, end));
+    s.signIn('u2');
+    await act(async () => void (await m.client.refetchQueries({ queryKey: ME_KEY })));
+    booked();
+    await tick(2_000);
+    expect(ends).toEqual([{ result: 'unknown' }]);
+    expect(s.count(BOOK)).toBe(1);
+
+    const id = s.bookings()[0]?.id as string;
+    const cancelled = s.holdNext('schedule.cancel');
+    await act(async () => void m.now().meetings.cancel(id).then(end, end));
+    s.signIn('u3');
+    await act(async () => void (await m.client.refetchQueries({ queryKey: ME_KEY })));
+    cancelled();
+    await tick(10);
+    expect(ends[1]).toMatchObject({ code: 'UNAUTHENTICATED', refusal: 'UNAUTHENTICATED' });
+  });
+
   it('is not repeated under the next member after a sign-out', async () => {
     const s = createStandIn();
     const m = await open(s);

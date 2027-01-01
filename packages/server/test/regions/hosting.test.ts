@@ -57,6 +57,8 @@ beforeEach(() => {
   ]) {
     vi.stubEnv(name, undefined);
   }
+  // A request looks up a keyed hash of the name; a hosted environment always has this secret.
+  vi.stubEnv('AUTH_SECRET', 'regions-test-secret-0123456789abcdef');
   setMockDomains({});
 });
 
@@ -277,7 +279,12 @@ describe('the provider', () => {
     const tenantId = await naTenant();
     const actor = { userId: null, staffId: null, requestId: 'ts7bs05' };
     const name = host('shop');
-    const requests = provider(ok);
+    // The project holds the name from the moment it was added, not before.
+    let added = false;
+    const requests = provider((method, path) => {
+      if (method === 'POST' && path.endsWith('/domains')) added = true;
+      return added ? ok() : { status: 404 };
+    });
     // The mock's re-check does not say which project it asked; the URLs do.
     const asked = () => projectsAsked(requests.splice(0));
 

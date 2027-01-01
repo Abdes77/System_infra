@@ -1,0 +1,25 @@
+{
+  "id": "assistant.q-task-to-monday",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["move Check contract wording to next monday"],
+  "expect": {
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["propose_update"],
+    "partsInclude": ["proposal"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.task}}",
+        "recordId": "{{id.task.check-contract-wording}}",
+        "values": {
+          "{{field.task.due}}": "{{day.nextMonday}}"
+        }
+      }
+    ],
+    "maxSteps": 8
+  }
+}

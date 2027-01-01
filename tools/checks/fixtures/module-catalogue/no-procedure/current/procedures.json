@@ -1,0 +1,23 @@
+{
+  "client": [
+    {
+      "path": "views.members.seats",
+      "meta": {
+        "effect": "read",
+        "feature": "core",
+        "grant": "members.manage",
+        "scope": "tenant"
+      }
+    }
+  ],
+  "staff": [
+    {
+      "path": "tenants.suspend",
+      "meta": {
+        "effect": "change",
+        "feature": "admin.core",
+        "permission": "tenants.manage"
+      }
+    }
+  ]
+}

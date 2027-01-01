@@ -1,26 +1,22 @@
 // A record's timeline in the data layer (docs/design/part-07.md 4.5, step T07CS05): the infinite
-// query of `comments.list`, and the writes `post`, `edit` and `remove` with an optimistic change of
-// the cached pages that is taken back when the server refuses. `post` carries one `commandId` per
+// query of `comments.list`, and the writes `post`, `edit` and `remove` (`timeline/writes.ts`) with an
+// optimistic change of the cached pages that is taken back when the server refuses. `post` carries one `commandId` per
 // call and is repeated, with the same `commandId`, only when no HTTP answer came
 // (docs/ARCHITECTURE.md 24.12). The cache key is not under `records`: the device copy never stores
 // it.
-import type {
-  TimelineAccess,
-  TimelineEntry,
-  TimelinePerson,
-  TimelinePost,
-  TimelineState,
-} from '@erp/blocks';
-import { newId } from '@erp/db/id';
+import type { TimelineAccess, TimelineEntry, TimelinePerson, TimelineState } from '@erp/blocks';
 import {
   type InfiniteData,
   infiniteQueryOptions,
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import type { OwnCache } from './cache.ts';
-import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
-import { timelineKey, timelinePrefix, timelineRecordKey } from './keys.ts';
+import { errorCodeOf, toDataError } from './errors.ts';
+import { timelineKey } from './keys.ts';
+import { later } from './live/later.ts';
+import { askFor } from './own.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
 /** The comment procedures the timeline calls. */
@@ -60,9 +56,10 @@ const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
 const isRefusal = (error: unknown) => UNREADABLE.has(errorCodeOf(error) ?? '');
 
 /**
- * Reads a page of a query that keeps its loaded pages. A refusal stands until a read succeeds: a
- * read that fails otherwise afterwards (the server is away for a moment) does not say that the
- * user may read the record again, so it fails with the refusal, and the pages stay hidden.
+ * Reads a page of the comments or the history. The pages leave the cache with a refusal
+ * (`followRefusals`), and the refusal stands until a read succeeds: a read that fails otherwise
+ * afterwards (the server is away for a moment) does not say that the user may read the record
+ * again, so it fails with the refusal, and the block goes on saying that.
  */
 export async function readAfterRefusal<T>(
   { client, queryKey }: { client: QueryClient; queryKey: QueryKey },
@@ -101,9 +98,9 @@ export const timelineOptions = (
   });
 
 /**
- * The state a block sees from the infinite query's result. The query keeps its pages when a later
- * read is refused: once the record is not the user's to read, its comments are not shown either.
- * After any other failure they stay.
+ * The state a block sees from the infinite query's result. A refusal takes the pages out of the
+ * cache (`followRefusals`): once the record is not the user's to read, its comments are not shown
+ * here either. After any other failure they stay.
  */
 export function timelineState(
   q: {
@@ -135,38 +132,25 @@ export function timelineState(
   };
 }
 
-/** A refused write as a block sees it; a `VALIDATION` refusal names its first issue's code. */
-export function toTimelineError(error: unknown): RuntimeDataError {
-  const failure = toDataError(error);
-  if (failure.code !== 'VALIDATION' || failure.reason) return failure;
-  const issues = (error as { data?: { issues?: unknown } } | null)?.data?.issues;
-  const first = Array.isArray(issues) ? (issues[0] as { code?: unknown } | undefined) : undefined;
-  const reason = typeof first?.code === 'string' ? first.code : undefined;
-  if (!reason) return failure;
-  return new RuntimeDataError(failure.code, failure.message, failure.current, {
-    ...(failure.fields ? { fields: failure.fields } : {}),
-    reason,
-  });
-}
-
 /** When and how often a write without an answer is repeated (the record writes' rule). */
 export interface WriteRetry {
   shouldRetry(failureCount: number, error: unknown): boolean;
   delay(failureCount: number): number;
-  /** Asked right before each send: false once somebody else is signed in. */
+  /** Asked before each send and after its answer: false once somebody else is signed in. */
   maySend(): boolean;
 }
 
-/** Repeats `call` by `retry`; one that may not be sent any more ends in its last error. */
+/**
+ * Repeats `call` by `retry`. Once somebody else is signed in it is given up, as `askFor` does
+ * (`own.ts`): not sent, and neither its answer nor its refusal given to who called.
+ */
 export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
-  let last: unknown = new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+  const ask = askFor({ mine: retry.maySend });
   for (let failures = 0; ; failures += 1) {
-    if (!retry.maySend()) throw last;
     try {
-      return await call();
+      return await ask(call);
     } catch (error) {
-      if (!retry.shouldRetry(failures, error)) throw error;
-      last = error;
+      if (!retry.maySend() || !retry.shouldRetry(failures, error)) throw error;
       await new Promise<void>((resolve) => setTimeout(resolve, retry.delay(failures)));
     }
   }
@@ -175,50 +159,6 @@ export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): P
 /** Sends `call` once, unless somebody else is signed in by now. */
 export const sendOnce = <T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> =>
   withRetry({ ...retry, shouldRetry: () => false }, call);
-
-type Saved = [QueryKey, TimelineData | undefined][];
-
-/** The cached timelines under `prefix` that hold an entry `id`, as they are now. */
-function holding(client: OwnCache, prefix: QueryKey, id: string): Saved {
-  return client
-    .getQueriesData<TimelineData>({ queryKey: prefix })
-    .filter(([, data]) => data?.pages.some((p) => p.entries.some((e) => e.id === id)));
-}
-
-/** Puts what was saved back, but nothing that left the cache meanwhile (a refusal, a new role). */
-function restore(client: OwnCache, saved: Saved): void {
-  for (const [key, data] of saved) {
-    if (client.getQueryData(key) !== undefined) client.setQueryData(key, data);
-  }
-}
-
-/** Changes every cached page under `prefix` (or only the timelines `keys`). */
-function mapPages(
-  client: OwnCache,
-  prefix: QueryKey,
-  fn: (entries: TimelineEntry[], index: number, all: TimelineEntry[]) => TimelineEntry[],
-  keys?: readonly QueryKey[],
-): void {
-  const change = (data: TimelineData | undefined): TimelineData | undefined => {
-    if (!data) return data;
-    const all = data.pages.flatMap((p) => p.entries);
-    return { ...data, pages: data.pages.map((p, i) => ({ ...p, entries: fn(p.entries, i, all) })) };
-  };
-  if (keys) for (const key of keys) client.setQueryData<TimelineData>(key, change);
-  else client.setQueriesData<TimelineData>({ queryKey: prefix }, change);
-}
-
-const replaceEntry = (client: OwnCache, prefix: QueryKey, id: string, entry: TimelineEntry): void =>
-  mapPages(client, prefix, (entries) => entries.map((e) => (e.id === id ? entry : e)));
-
-/** Invalidates the timelines `saved` names, or every timeline under `prefix` when none. */
-function settle(client: OwnCache, prefix: QueryKey, saved: Saved): void {
-  if (saved.length === 0) {
-    void client.invalidateQueries({ queryKey: prefix });
-    return;
-  }
-  for (const [key] of saved) void client.invalidateQueries({ queryKey: key, exact: true });
-}
 
 export interface TimelineAccessInput {
   comments: CommentsApi;
@@ -231,112 +171,32 @@ export interface TimelineAccessInput {
   useTimeline: TimelineAccess['useTimeline'];
 }
 
-/** The runtime's `timeline` member over the comment procedures of `comments`. */
-export function createTimelineAccess({
-  comments,
-  client,
-  tenantId,
-  me,
-  retry,
-  useTimeline,
-}: TimelineAccessInput): TimelineAccess {
+const writes = later(() => import('./timeline/writes.ts'));
+
+/**
+ * The runtime's `timeline` member over the comment procedures of `comments`. The writes are loaded
+ * when a record's timeline is read, so they are there at the press; a write that finds them missing
+ * waits for them.
+ */
+export function createTimelineAccess(input: TimelineAccessInput): TimelineAccess {
+  const { useTimeline } = input;
+  // Whose the writes are is asked right before each send (`retry.maySend`), after a load as well:
+  // one that waited while somebody else signed in ends `UNAUTHENTICATED` and sends nothing.
+  const { call } = writes(
+    (module) => module.createTimelineWrites(input),
+    () => true,
+  );
   return {
-    useTimeline,
-
-    post: async (input: TimelinePost) => {
-      const prefix = timelineRecordKey(tenantId, input.typeId, input.recordId);
-      await client.cancelQueries({ queryKey: prefix });
-      const tempId = newId();
-      const commandId = newId();
-      const pending: TimelineEntry = {
-        k: 'comment',
-        id: tempId,
-        at: new Date().toISOString(),
-        author: { id: me.id, name: me.name },
-        body: input.body,
-        mentions: [],
-        parentId: input.parentId ?? null,
-        editedAt: null,
-        deleted: false,
-        mine: true,
-        pending: true,
-      };
-      mapPages(client, prefix, (entries, index) => (index === 0 ? [pending, ...entries] : entries));
-      try {
-        const { entry } = await withRetry(retry, () =>
-          comments.create({
-            typeId: input.typeId,
-            recordId: input.recordId,
-            body: input.body,
-            ...(input.parentId !== undefined ? { parentId: input.parentId } : {}),
-            commandId,
-          }),
-        );
-        replaceEntry(client, prefix, tempId, entry);
-        return entry;
-      } catch (error) {
-        mapPages(client, prefix, (entries) => entries.filter((e) => e.id !== tempId));
-        throw toTimelineError(error);
-      } finally {
-        void client.invalidateQueries({ queryKey: prefix });
-      }
+    useTimeline(typeId, recordId, options) {
+      const reads = recordId !== null;
+      useEffect(() => {
+        // A failure is told by the write that needs the code, which also asks for it again.
+        if (reads) void writes.load().catch(() => {});
+      }, [reads]);
+      return useTimeline(typeId, recordId, options);
     },
-
-    edit: async (id: string, body: string) => {
-      const prefix = timelinePrefix(tenantId);
-      const saved = holding(client, prefix, id);
-      await Promise.all(saved.map(([key]) => client.cancelQueries({ queryKey: key, exact: true })));
-      const before = holding(client, prefix, id);
-      const editedAt = new Date().toISOString();
-      mapPages(
-        client,
-        prefix,
-        (entries) =>
-          entries.map((e) =>
-            e.id === id && e.k === 'comment' ? { ...e, body, editedAt, pending: true } : e,
-          ),
-        before.map(([key]) => key),
-      );
-      try {
-        const { entry } = await sendOnce(retry, () => comments.edit({ id, body }));
-        replaceEntry(client, prefix, id, entry);
-        return entry;
-      } catch (error) {
-        restore(client, before);
-        throw toTimelineError(error);
-      } finally {
-        settle(client, prefix, before);
-      }
-    },
-
-    remove: async (id: string) => {
-      const prefix = timelinePrefix(tenantId);
-      const saved = holding(client, prefix, id);
-      await Promise.all(saved.map(([key]) => client.cancelQueries({ queryKey: key, exact: true })));
-      const before = holding(client, prefix, id);
-      // A comment with a reply keeps its place, without body or mentions, as the server shows it.
-      mapPages(
-        client,
-        prefix,
-        (entries, _index, all) => {
-          const replied = all.some((e) => e.k === 'comment' && e.parentId === id);
-          if (!replied) return entries.filter((e) => e.id !== id);
-          return entries.map((e) =>
-            e.id === id && e.k === 'comment'
-              ? { ...e, body: '', mentions: [], deleted: true, pending: true }
-              : e,
-          );
-        },
-        before.map(([key]) => key),
-      );
-      try {
-        await sendOnce(retry, () => comments.remove({ id }));
-      } catch (error) {
-        restore(client, before);
-        throw toTimelineError(error);
-      } finally {
-        settle(client, prefix, before);
-      }
-    },
+    post: call('post'),
+    edit: call('edit'),
+    remove: call('remove'),
   };
 }

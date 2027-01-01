@@ -4,7 +4,7 @@
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { expect, vi } from 'vitest';
-import { authRouter, createAuth, getSession } from '../../src/auth/index.ts';
+import { type AuthDeps, authRouter, createAuth, getSession } from '../../src/auth/index.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { post, sql, unique } from './support.ts';
 
@@ -49,9 +49,10 @@ export async function totpCodes(secret: Uint8Array): Promise<{ right: string; wr
 
 /**
  * A client instance where `password` and `totp` are built and on, with codes and notices kept.
- * Stubs `SIGNIN_METHODS`: the caller's `afterEach` unstubs it.
+ * Stubs `SIGNIN_METHODS`: the caller's `afterEach` unstubs it. `deps` add to the instance; `host` is
+ * the address the browser is on.
  */
-export function secondFactorSetup() {
+export function secondFactorSetup(deps: AuthDeps = {}, host: string = appHost()) {
   vi.stubEnv('SIGNIN_METHODS', 'password,totp');
   const codes: Code[] = [];
   const notices: Notice[] = [];
@@ -59,6 +60,7 @@ export function secondFactorSetup() {
     builtMethods: ['password', 'totp'],
     sendCode: async (m) => void codes.push(m),
     sendNotice: async (m) => void notices.push(m),
+    ...deps,
   });
   const router = authRouter(auth);
   const lastCode = (email: string, kind = 'sign-in') =>
@@ -70,7 +72,7 @@ export function secondFactorSetup() {
     body: unknown,
     headers: Record<string, string> = {},
   ): Promise<Response> => {
-    const req = post(appHost(), path, body, jar.header());
+    const req = post(host, path, body, jar.header());
     for (const [k, v] of Object.entries(headers)) req.headers.set(k, v);
     return jar.take(await router.fetch(req));
   };

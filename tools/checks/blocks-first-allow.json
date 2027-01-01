@@ -1,0 +1,785 @@
+{
+  "ceiling": {
+    "route": 72,
+    "block": 3,
+    "panel": 0,
+    "table": 17
+  },
+  "alsoCounted": ["meetings"],
+  "lines": [
+    {
+      "kind": "block",
+      "name": "datasource.table",
+      "reason": "General: a table of any outside data source, named after what it reads. Outside rows have no id, so `list` cannot open or act on them.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "email.document",
+      "reason": "General: draws any e-mail document for any record; named for what it does, `email` is only also a feature.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "inboxConversation",
+      "reason": "Named after the inbox: the thread of a lead with one setting; gets settings for what it shows and in which order.",
+      "track": "TBLK10"
+    },
+    {
+      "kind": "block",
+      "name": "inboxLeads",
+      "reason": "Named after the inbox: becomes the shared table over a view, with columns, filters and channels as settings.",
+      "track": "TBLK10"
+    },
+    {
+      "kind": "block",
+      "name": "meetings",
+      "reason": "Coming meetings, the first block of one module only: becomes the shared table over a view, with settings.",
+      "track": "TBLK10"
+    },
+    {
+      "kind": "block",
+      "name": "print.button",
+      "reason": "General: prints or downloads the document of any record; named for what it does, `print` is only also a feature.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "print.document",
+      "reason": "General: draws any document template for any record; named for what it does, `print` is only also a feature.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.chart",
+      "reason": "General: draws the totals of any record type as a chart; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.compare",
+      "reason": "General: compares the totals of any record type between two periods; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.export",
+      "reason": "General: gives the report page it stands on as a file; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.list",
+      "reason": "General: lists the records of any type on a report page; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.params",
+      "reason": "General: sets the variables of any report page; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.pivot",
+      "reason": "General: crosses the totals of any record type by rows and columns; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "block",
+      "name": "report.table",
+      "reason": "General: shows the totals of any record type by group; named for what it does, as docs/design/part-60.md section 11 has it.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "admin /alerts",
+      "reason": "The alerts of the platform and their state; a list with operations replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /automations",
+      "reason": "What the platform does by itself, with the version in use, the switches and what happened last: lists with operations replace it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /automations/$key/$number",
+      "reason": "One version of an automation, its parts and how they differ from the one in use: a summary and lists with operations replace it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /billing-policies",
+      "reason": "The rules for an overdue payment and an ended trial: a list with an operation to add or change one; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /catalogue",
+      "reason": "The catalogue of kinds of business for advertising; lists with operations replace it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /connectors",
+      "reason": "The approved kinds of outside systems, for reading only: a list; a standard page of the staff app replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /credits",
+      "reason": "The credits for poor availability by month, with two forms: lists with operations; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /credits/$month",
+      "reason": "One month of credits and its customers: a list with operations; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /design",
+      "reason": "The default design pack of the platform: a choice among cards; a standard page of the staff app replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /email",
+      "reason": "Every sending domain and the customers whose mail is paused: two lists with an operation; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /limits",
+      "reason": "Which customers ran into which limit and how often, for reading only: a list on a staff view replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /login",
+      "reason": "Signing in of the platform staff: it opens before anybody is known and before any staff view may be read.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "admin /money",
+      "reason": "The advertising fee of each plan, the search for a customer and the comparison with the invoices of the platforms: lists with operations replace it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /money/$tenantId",
+      "reason": "The advertising money of one customer, its charges and what is paid back: a summary and lists with operations replace it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /operations",
+      "reason": "Workers, queues and failed jobs: figures and a list with operations; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /operations/stops",
+      "reason": "The stops the staff can put on outgoing work, planned before blocks came first; a list with operations replaces it.",
+      "track": "TBLK11",
+      "expected": "TBUY6"
+    },
+    {
+      "kind": "route",
+      "name": "admin /passkeys",
+      "reason": "The passkeys of the signed-in member of staff: adding one runs the ceremony of the browser, which no block may start.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "admin /personal-switch",
+      "reason": "The stop of personal layouts for all customers, part by part: an operation on a summary replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /plans",
+      "reason": "The plans are a list with operations; a standard page of the staff app replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /plans/$planKey",
+      "reason": "One plan with a switch for each feature: a list with an operation; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /posts",
+      "reason": "Switches and ceiling of posting for the staff, planned before blocks came first; a list with operations replaces it.",
+      "track": "TBLK11",
+      "expected": "TPO1"
+    },
+    {
+      "kind": "route",
+      "name": "admin /setting-presets",
+      "reason": "What the settings of modules start with for a plan or a named preset: a list with operations replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /staff",
+      "reason": "The frame with the two links above roles and users: it becomes tabs when the page of the users is converted.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /staff/roles",
+      "reason": "The editor of staff roles and their permissions, one of the editors that stay code.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "admin /staff/users",
+      "reason": "The staff members are a list with operations; a standard page of the staff app replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /templates",
+      "reason": "The library of templates is a list with operations; a standard page of the staff app replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /templates/$templateId",
+      "reason": "One template with its versions: a summary and a list with operations; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /templates/$templateId/edit",
+      "reason": "The builder on an industry template: an editor, like the builder of a workspace.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "admin /tenants",
+      "reason": "The customers are a list with a search and a form to create one; a standard page of the staff app replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /tenants/$tenantId",
+      "reason": "One customer: tabs of summaries, lists and operations on staff views; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /text-tests",
+      "reason": "The tests of the wording of the platform mails, planned before blocks came first; a list with operations replaces it.",
+      "track": "TBLK11",
+      "expected": "TAB6"
+    },
+    {
+      "kind": "route",
+      "name": "admin /trials",
+      "reason": "The trial offers for a code, a plan or one person: a list with filters and operations; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /upgrades",
+      "reason": "Choosing customers and upgrading them, with a result for each: a list with an operation on many rows; a standard page replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /upgrades/change-sets",
+      "reason": "The sets of changes for many customers; a list replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /upgrades/change-sets/$changeSetId",
+      "reason": "One set of changes; a summary and a list with operations replace it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /upgrades/review",
+      "reason": "The review of an upgrade puts the differences of two versions side by side and takes a decision for each: an editor.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "admin /upgrades/waves",
+      "reason": "The waves of an upgrade; a list with operations replaces it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "admin /upgrades/waves/$rolloutId",
+      "reason": "One upgrade in waves; a summary and a list with operations replace it.",
+      "track": "TBLK11"
+    },
+    {
+      "kind": "route",
+      "name": "client /",
+      "reason": "The picker of workspaces on the app address, before a workspace and its configuration are known; in a workspace it only leads on to the first page or says there is none.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /accept-invitation",
+      "reason": "The link of an invitation e-mail: the visitor may have no account yet, so no configuration can be read.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /account",
+      "reason": "A person's own account on the platform address, outside every workspace: there is no configuration to draw a page from.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /approvals",
+      "reason": "What waits for a person's approval and what was decided: a block can neither read approvals nor count them; a list with operations replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /approvals/$id",
+      "reason": "One request for approval with approve and reject: a block has no such operation; a summary with two actions replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /billing",
+      "reason": "Must open for a workspace that is locked and gets no configuration, so it cannot be a page of it.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /builder",
+      "reason": "The builder itself, the editor in which the pages of blocks are made.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /chat",
+      "reason": "The assistant and its chat: a conversation that streams its answers, no list and no form.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /inbox",
+      "reason": "The member's own notifications, at the address their emails and push messages carry: the rows are built for the member at reading and are no records, and the page finds the one that was meant and marks it read.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /login",
+      "reason": "Signing in: it opens before anybody is known, so there is no configuration to draw a page from.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /login/password",
+      "reason": "Setting or resetting a password: it opens before anybody is known, so there is no configuration to draw a page from.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /login/second-factor",
+      "reason": "Signing in, the second step: codes, keys and their setup are asked before the workspace opens.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /module/$key",
+      "reason": "What the shell shows in the place of a module the company does not have; the page of a locked module cannot be read.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /my/$pageId",
+      "reason": "A page a person made for themselves: made of blocks, but cut by the server to their rights at each opening, so it is no page of the configuration.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /outputs",
+      "reason": "The files a person had made, planned before blocks came first; a list with operations replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings",
+      "reason": "The menu of the settings, part of the shell: it only leads to the pages under it.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/access-explain",
+      "reason": "\"Why can this person see this\", planned before blocks came first; a question with an answer that a view can give.",
+      "track": "TBLK12",
+      "expected": "TUI02"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/ai-replies",
+      "reason": "One form in tabs for all rules of the replies by the AI: plain values for the block `settings`.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/audit-log",
+      "reason": "The audit log, planned before blocks came first; a list on the view `audit.entries` replaces it.",
+      "track": "TBLK12",
+      "expected": "TUI02"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/channels",
+      "reason": "The channels of the inbox, their state and whether the inbox is ready: a list with operations replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/checklists",
+      "reason": "The templates of checklists, planned before blocks came first; a list and lines with operations replace it.",
+      "track": "TBLK12",
+      "expected": "TPREP1"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/connections",
+      "reason": "Connections and their calls are lists with operations; the form of a connection becomes the general block `connection`.",
+      "track": "TBLK8"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/contacts",
+      "reason": "Purposes and rules for writing to customers, planned before blocks came first; lists and plain values replace it.",
+      "track": "TBLK12",
+      "expected": "TSAL15"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/currencies",
+      "reason": "Currencies and rates typed by hand are two lists with operations; a standard page replaces it.",
+      "track": "TBLK9"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/design",
+      "reason": "Colour pack and light or dark are two values; the block `settings` on the bound module `design` draws them.",
+      "track": "TBLK9"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/device",
+      "reason": "The rules for copies on a device are plain values; the block `settings` on the bound module `device` draws them.",
+      "track": "TBLK9"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/domain",
+      "reason": "The own domain and the state of its certificate are a list with operations; a standard page replaces it.",
+      "track": "TBLK8"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/email",
+      "reason": "Senders, sent mail and stopped addresses are lists in tabs, the values a settings block; a standard page replaces it.",
+      "track": "TBLK8"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/groups",
+      "reason": "User groups are a list with operations; the standard page `groups` replaces it.",
+      "track": "TBLK7"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/imports",
+      "reason": "Imports and their runs are lists with operations; choosing source and columns becomes the general block `import_setup`.",
+      "track": "TBLK8"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/knowledge",
+      "reason": "The website and the facts the AI answers from, by category, and a question to try: lists with operations replace it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/legal-entities",
+      "reason": "The companies of a workspace are a list with operations and a preview of the country pack; a standard page replaces it.",
+      "track": "TBLK9"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/links",
+      "reason": "The links sent to people without an account, planned before blocks came first; a list with *Revoke* replaces it.",
+      "track": "TBLK12",
+      "expected": "TPREP4"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/members",
+      "reason": "Members, seats and invitations are lists with operations; the standard page `members` replaces it.",
+      "track": "TBLK7"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/modules",
+      "reason": "The list of the modules that have settings: a list, each row leading to the settings of one; a standard page replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/modules/$module",
+      "reason": "The form of the settings of one module: moves into the block `settings`, which a standard page then draws.",
+      "track": "TBLK4"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/navigation",
+      "reason": "How the menu opens is a value of the settings registry; the choice per member becomes a list with an operation.",
+      "track": "TBLK9"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/network",
+      "reason": "The allowed networks, planned before blocks came first; a list of addresses with operations replaces it.",
+      "track": "TBLK12",
+      "expected": "TUI02"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/organisation",
+      "reason": "The tree of units is a list with an indent and operations; the standard page `organisation` replaces it.",
+      "track": "TBLK7"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/personal",
+      "reason": "What members may change for themselves: switches for the block `settings`, the menu entries nobody may hide and the members it is off for as lists.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal",
+      "reason": "The people of the portal wait for a view of module data. Its values are a security setting in the table `portal_settings`, which the settings registry cannot hold; they wait for operations or a bound module.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal/domain",
+      "reason": "The portal's own addresses and their state are a list with operations, as those of the workspace; a standard page replaces it.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/portal/links",
+      "reason": "The public links wait for a view of module data and for an operation that answers a secret, the address that is shown once.",
+      "track": "TBLK12",
+      "added": "TUI23"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/post-channels",
+      "reason": "The channels a company posts to, planned before blocks came first; a list with operations replaces it.",
+      "track": "TBLK12",
+      "expected": "TPO1"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/report-schedules",
+      "reason": "When a report is sent and to whom, planned before blocks came first; a list with operations replaces it.",
+      "track": "TBLK12",
+      "expected": "TFIG1"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/scheduling",
+      "reason": "Meeting hours are values for the block `settings`; the connected calendars become a list with operations.",
+      "track": "TBLK9"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/shared",
+      "reason": "The screens a person has shared and whether the mails went out, with *Take back* on each: a list with operations replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/sign-in",
+      "reason": "How everybody signs in: a wrong rule locks people out, so the page checks the rules together and asks before it saves.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/staff-access",
+      "reason": "A list, for reading only, of when support staff opened the workspace; a standard page replaces it.",
+      "track": "TBLK7"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/usage",
+      "reason": "How much of each allowance is used, for reading only: a list on a view replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/voice",
+      "reason": "Whether voice recordings are kept is a value for the block `settings`; the own recordings of a person are a list with operations.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/workflows",
+      "reason": "The published workflows with their use, \"cancel all\" and incoming addresses with a secret shown once: module data and operations; a list replaces it, only the editor stays code.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /settings/workflows/runs",
+      "reason": "The runs of the workflows, one of them in a drawer with cancel and try again: module data and operations; a list on a view replaces it.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "route",
+      "name": "client /shared/$shareId",
+      "reason": "A screen the assistant made and a colleague shared: made of blocks, but cut by the server for each viewer, so it is no page of the configuration.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /signed-in",
+      "reason": "The last words in a tab opened for a sign-in: it belongs to the sign-in pages and reads no configuration.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /signup",
+      "reason": "Signup of a new company: there is no workspace yet that could hold a page.",
+      "stays": true
+    },
+    {
+      "kind": "route",
+      "name": "client /signup/done",
+      "reason": "Follows a signup until the workspace exists; before that there is no configuration to draw a page from.",
+      "stays": true
+    },
+    {
+      "kind": "table",
+      "name": "ads_result_settings",
+      "reason": "Which records count as a result of an advertisement: a binding to the record types of a company, kept in its own table.",
+      "track": "TBLK12",
+      "expected": "TADC"
+    },
+    {
+      "kind": "table",
+      "name": "ads_settings",
+      "reason": "State, ceiling and terms of the advertising, locked while money is counted, so the values stay in their own table.",
+      "track": "TBLK12",
+      "expected": "TADS"
+    },
+    {
+      "kind": "table",
+      "name": "assistant_settings",
+      "reason": "What each member chose for the assistant (ask before saving, speak answers): two values per person, which stay here; a bound module holds values of the company only.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "design_settings",
+      "reason": "Colour pack and light or dark; the values stay here, drawn by the bound module `design`.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "device_settings",
+      "reason": "The rules for copies on a device; the values stay here, drawn by the bound module `device`.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "email_settings",
+      "reason": "Reply address and alert address of the e-mail; the values stay here, drawn by the bound module `email`.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "inbox_settings",
+      "reason": "Binds the inbox to roles and record types, no form of values; it gets operations instead of a settings form.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "invoicing_settings",
+      "reason": "Invoicing values per legal entity, which the settings registry cannot hold; drawn by the bound module `invoicing_entity`.",
+      "track": "TBLK12",
+      "expected": "T15I"
+    },
+    {
+      "kind": "table",
+      "name": "ledger_settings",
+      "reason": "Values of the ledger per legal entity, which the settings registry cannot hold; to be drawn by a bound module.",
+      "track": "TBLK12",
+      "expected": "T18L"
+    },
+    {
+      "kind": "table",
+      "name": "network_policy",
+      "reason": "From which networks people may sign in; drawn by the page `/settings/network` of part 59.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "notification_defaults",
+      "reason": "The company choice per kind of notice and channel: a table, drawn as a list with row actions.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "notification_prefs",
+      "reason": "The own choice of a member per kind of notice and channel: a table, drawn as a list with row actions.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "offline_settings",
+      "reason": "Whether members may work without a connection, how long and which roles; drawn by the offline page of part 59.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "portal_settings",
+      "reason": "The switch of the portal and how long a sign-in lasts; tied to roles and record types, so it gets operations.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "schedule_settings",
+      "reason": "The rules, hours and bindings for meetings; the values stay here, drawn by the bound module `schedule`.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "signin_policy",
+      "reason": "The ways to sign in, the second factor and how long a session lasts; drawn by the sign-in pages of part 59.",
+      "track": "TBLK12"
+    },
+    {
+      "kind": "table",
+      "name": "tax_entity_settings",
+      "reason": "Tax choices per legal entity, which the settings registry cannot hold: it keeps one value per company.",
+      "track": "TBLK12"
+    }
+  ]
+}

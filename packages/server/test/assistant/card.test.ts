@@ -6,6 +6,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { inTenant } from '../../../db/test/contract/support.ts';
 import {
   type ActionCard,
   cardOf,
@@ -37,6 +38,10 @@ type SavingRule = Extract<ActionRule, { class: 'write' | 'always' }>;
 
 const actor = { userId: null, staffId: null, requestId: 'card-seed' };
 const LIMITED = newId();
+/** Reads invoices, but not whom they are for. */
+const BUYERLESS = newId();
+/** Reads invoices, but not what was paid. */
+const UNPAID = newId();
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const PROBABILITY = objectOf('field', 'probability', DEAL).id;
 const COMPANY_OF = objectOf('field', 'company', DEAL).id;
@@ -45,6 +50,9 @@ const OWNER = objectOf('field', 'owner', DEAL).id;
 const NOTE = objectOf('record_type', 'note').id;
 const NOTE_BODY = objectOf('field', 'body', NOTE).id;
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
+const INVOICE = objectOf('record_type', 'invoice').id;
+const PAID_AMOUNT = objectOf('field', 'paid_amount', INVOICE).id;
+const BUYER_NAME = objectOf('field', 'buyer_name', INVOICE).id;
 
 const SAVING = [...allRules()].flatMap(([path, rule]) =>
   rule.class === 'write' || rule.class === 'always' ? [{ path, rule: rule as SavingRule }] : [],
@@ -57,6 +65,7 @@ const PREPARED = ['emailSenders.update', 'schedule.book', 'portalUsers.update'];
 const NULL_WORDS: Record<string, string> = {
   'schedule.settings.set.rules.maxPerDay': 'unlimited',
   'offline.workingSetSet.filter': 'all',
+  'personal.layout.reset.target': 'all',
 };
 
 /** Asked again at every request. */
@@ -124,6 +133,50 @@ beforeAll(async () => {
                 update: rule,
                 delete: rule,
                 fields: { [AMOUNT]: 'hidden', [PROBABILITY]: 'readonly' },
+              },
+            },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: BUYERLESS,
+          kind: 'role',
+          key: 'x_card_buyerless',
+          body: {
+            name: { en: 'Buyerless' },
+            grants: {},
+            rules: {
+              [INVOICE]: {
+                read: rule,
+                create: rule,
+                update: rule,
+                delete: rule,
+                actions: { post: rule },
+                fields: { [BUYER_NAME]: 'hidden' },
+              },
+            },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: UNPAID,
+          kind: 'role',
+          key: 'x_card_unpaid',
+          body: {
+            name: { en: 'Unpaid' },
+            grants: {},
+            rules: {
+              [INVOICE]: {
+                read: rule,
+                create: rule,
+                update: rule,
+                delete: rule,
+                actions: { pay: rule },
+                fields: { [PAID_AMOUNT]: 'hidden' },
               },
             },
           },
@@ -410,7 +463,10 @@ describe('the card of every row that saves', () => {
         wrong.push(`${path}: hidden`);
         continue;
       }
-      const shown = texts(card);
+      // An amount stands on the card with its currency.
+      const shown = texts(card).flatMap((v) =>
+        typeof v === 'object' && v !== null ? [v, v.amount, v.currency] : [v],
+      );
       for (const value of shown) {
         if (typeof value !== 'string' || !UUID.test(value)) continue;
         const [name] = Object.entries(input as Obj).find(([, v]) => v === value) ?? [];
@@ -533,6 +589,107 @@ describe('the card of every row that saves', () => {
   });
 });
 
+describe("the card of an arrangement of one's own", () => {
+  const shown = (card: ActionCard) => rowsOf(card).map(({ value }) => value);
+  const byKey = (kind: string, key: string) => objectOf(kind, key).id;
+
+  it('names the menu, its entries and groups, and a page with its blocks and columns', async () => {
+    const [deals, board] = ['nav_deals', 'nav_deals_board'].map((key) => byKey('nav_item', key));
+    const ops = [
+      { op: 'hide', container: deals, id: board },
+      { op: 'place', container: 'root', id: byKey('nav_item', 'nav_tasks'), after: null },
+    ];
+    const menu = await cardOf(owner, 'personal.layout.change', { target: 'navigation', ops });
+    expect(shown(menu)).toEqual([
+      ...['the menu', 1, 'hide', 'Board', 'Deals'],
+      ...[2, 'place', 'Tasks', 'nothing, as the first', 'top of the menu'],
+    ]);
+    const page = byKey('page', 'dashboard');
+    const columns = { op: 'place', container: 'a list', id: STAGE, after: AMOUNT };
+    const card = await cardOf(owner, 'personal.layout.change', { target: page, ops: [columns] });
+    expect(shown(card)).toEqual(['Dashboard', 'place', 'Stage', 'Amount', 'a list']);
+  });
+
+  it("names an own page by its title, in the menu and behind what; a colleague's hides the card", async () => {
+    const { id } = inputs.get('personal.pages.remove') as { id: string };
+    const title = `${w.a.sentinel} spare own page`;
+    const tasks = byKey('nav_item', 'nav_tasks');
+    const ops = [
+      { op: 'place', container: 'root', id, after: tasks },
+      { op: 'hide', container: 'root', id },
+      { op: 'place', container: 'root', id: tasks, after: id },
+    ];
+    const input = { target: 'navigation', ops };
+    expect(shown(await cardOf(owner, 'personal.layout.change', input))).toEqual([
+      ...['the menu', 1, 'place', title, 'Tasks', 'top of the menu'],
+      ...[2, 'hide', title, 'top of the menu'],
+      ...[3, 'place', 'Tasks', title, 'top of the menu'],
+    ]);
+    expect(await cardOf(limited, 'personal.layout.change', input)).toEqual(HIDDEN);
+    // On a page no own page can stand.
+    const onPage = {
+      target: byKey('page', 'dashboard'),
+      ops: [{ op: 'hide', container: 'x', id }],
+    };
+    expect(await cardOf(owner, 'personal.layout.change', onPage)).toEqual(HIDDEN);
+  });
+
+  it('is hidden when one thing in it has no name for the caller, or is no operation', async () => {
+    const hide = { op: 'hide', container: 'root', id: byKey('nav_item', 'nav_tasks') };
+    for (const [target, ops] of [
+      ['navigation', [hide, { ...hide, id: newId() }]],
+      ['navigation', [{ ...hide, op: 'place', after: newId() }]],
+      ['navigation', [{ ...hide, op: 'remove' }]],
+      ['navigation', [hide, null]],
+      ['navigation', undefined],
+      [newId(), [hide]],
+    ]) {
+      const card = await cardOf(owner, 'personal.layout.change', { target, ops });
+      expect(card, JSON.stringify([target, ops])).toEqual(HIDDEN);
+    }
+  });
+
+  it('is hidden when an entry or its group has a label nobody can read', async () => {
+    const [deals, board] = ['nav_deals', 'nav_deals_board'].map((key) => byKey('nav_item', key));
+    const input = { target: 'navigation', ops: [{ op: 'hide', container: deals, id: board }] };
+    type Items = TenantContext['config']['navigation'];
+    const blank = (items: Items, id: unknown): Items =>
+      items.map((item) => ({
+        ...item,
+        ...(item.id === id && { label: { en: ' ' } }),
+        children: blank(item.children, id),
+      }));
+    const seenBy = (id: unknown) =>
+      cardOf(
+        { ...owner, config: { ...owner.config, navigation: blank(owner.config.navigation, id) } },
+        'personal.layout.change',
+        input,
+      );
+    expect(shown(await seenBy(null))).toEqual(['the menu', 'hide', 'Board', 'Deals']);
+    expect(await seenBy(board)).toEqual(HIDDEN);
+    expect(await seenBy(deals)).toEqual(HIDDEN);
+  });
+
+  it('says what an undo and a reset are of', async () => {
+    const page = byKey('page', 'dashboard');
+    const of = async (path: string, target: unknown) =>
+      shown(await cardOf(owner, path, { target }));
+    expect(await of('personal.layout.undo', 'navigation')).toEqual(['the menu']);
+    expect(await of('personal.layout.reset', page)).toEqual(['Dashboard']);
+    expect(await of('personal.layout.reset', null)).toEqual(['all']);
+    const nowhere = await cardOf(owner, 'personal.layout.reset', { target: newId() });
+    expect(nowhere).toEqual(HIDDEN);
+  });
+
+  it('says whose arrangement an admin puts back, and has no card for an id that is no member', async () => {
+    const reset = (userId: string) => cardOf(owner, 'personal.admin.reset', { userId });
+    const card = await reset(w.a.ids.memberId);
+    expect(rowsOf(card)).toHaveLength(1);
+    expect(shownAt(card, 'member')).toBe(`Anna Berg (${w.a.memberEmail})`);
+    for (const id of [w.b.ids.memberId, newId()]) expect(await reset(id)).toEqual(HIDDEN);
+  });
+});
+
 describe('the card of a screen to share', () => {
   const share = (screen: Obj, more: Obj = {}) => ({
     screen: { format: 1, title: '', ...screen },
@@ -622,6 +779,55 @@ describe('the card of a screen to share', () => {
       'dateTime',
     );
     expect(await cardOf(limited, 'screens.sharedRevoke', { id })).toEqual(HIDDEN);
+  });
+});
+
+describe('the card of an own page', () => {
+  const root = (settings: Obj, type = 'list') => ({ type, settings });
+  const deals = root({ typeId: DEAL, columns: [{ field: AMOUNT }] });
+  const at = (card: ActionCard, label: string) =>
+    rowsOf(card).find((r) => r.label?.en === label)?.value;
+
+  it('shows the title, the place and every setting, each id by its name', async () => {
+    const commandId = newId();
+    const made = await cardOf(owner, 'personal.pages.create', {
+      title: 'My deals',
+      root: deals,
+      commandId,
+    });
+    expect(shownAt(made, 'title')).toBe('My deals');
+    expect(at(made, 'screen')).toBe('list');
+    expect(at(made, 'screen.typeId')).toBe('Deal');
+    expect(at(made, 'screen.columns[1].field')).toBe('Amount');
+    expect(rowsOf(made)).toHaveLength(4);
+    const { id } = inputs.get('personal.pages.remove') as { id: string };
+    const input = { id, root: deals, position: 0, expectedVersion: 1 };
+    const changed = await cardOf(owner, 'personal.pages.update', input);
+    expect(shownAt(changed, 'ownPage')).toBe(`${w.a.sentinel} spare own page`);
+    expect(shownAt(changed, 'position')).toBe(0);
+    expect(at(changed, 'screen.typeId')).toBe('Deal');
+    const gone = await cardOf(owner, 'personal.pages.remove', { id });
+    expect(rowsOf(gone).map((r) => [labelOf(r), r.value])).toEqual([
+      ['assistant:card.ownPage', `${w.a.sentinel} spare own page`],
+    ]);
+  });
+
+  it("is hidden for a colleague's page and for a page that would be refused, and always asks", async () => {
+    const { id } = inputs.get('personal.pages.remove') as { id: string };
+    const change = { id, title: 'Mine now', expectedVersion: 1 };
+    expect((await cardOf(owner, 'personal.pages.update', change)).kind).toBe('card');
+    expect(await cardOf(limited, 'personal.pages.update', change)).toEqual(HIDDEN);
+    expect(await cardOf(limited, 'personal.pages.remove', { id })).toEqual(HIDDEN);
+    const refused = [deals, root({ url: 'https://a.example' }, 'frame'), null];
+    for (const page of refused) {
+      const input = { title: 'My page', root: page, commandId: newId() };
+      expect(await cardOf(limited, 'personal.pages.create', input)).toEqual(HIDDEN);
+    }
+    for (const name of ['create', 'update', 'remove']) {
+      const rule = ruleOf(`personal.pages.${name}`);
+      expect(rule?.class, name).toBe('always');
+      expect(rule, name).not.toHaveProperty('covers');
+    }
   });
 });
 
@@ -783,6 +989,164 @@ describe('what a card never leaves out', () => {
     // A company of another workspace has no name here.
     const theirs = { ...day, legalEntityId: w.b.ids.entityId };
     expect(await cardOf(owner, 'finance.periods.lock', theirs)).toEqual(HIDDEN);
+  });
+
+  it('the invoice that is posted by its buyer, kind and company, with the total the call names', async () => {
+    const { invoiceId, entityId } = w.a.ids;
+    const post = { id: invoiceId, expectedVersion: 1, commandId: newId() };
+    const total = { amount: 125_000, currency: 'SEK' };
+    const card = await cardOf(owner, 'invoicing.documents.post', { ...post, expectedTotal: total });
+    expect(shownAt(card, 'invoice')).toBe(`${w.a.sentinel} buyer`);
+    expect(shownAt(card, 'kind')).toBe('Invoice');
+    expect(shownAt(card, 'expectedTotal')).toEqual(total);
+    const day = { legalEntityId: entityId, area: 'all', through: '2026-01-31' };
+    const lock = await cardOf(owner, 'finance.periods.lock', day);
+    expect(shownAt(card, 'entity')).toBe(shownAt(lock, 'entity'));
+    expect(statementOf(card, 'en')).toContain('1,250.00');
+    // Without the total nobody can confirm what is posted, and half a total is none.
+    expect(await cardOf(owner, 'invoicing.documents.post', post)).toEqual(HIDDEN);
+    const half = { ...post, expectedTotal: { amount: 125_000 } };
+    expect(await cardOf(owner, 'invoicing.documents.post', half)).toEqual(HIDDEN);
+    // An invoice of another workspace, and one the caller may not read.
+    const theirs = { ...post, id: w.b.ids.invoiceId, expectedTotal: total };
+    expect(await cardOf(owner, 'invoicing.documents.post', theirs)).toEqual(HIDDEN);
+    const mine = { ...post, expectedTotal: total };
+    expect(await cardOf(limited, 'invoicing.documents.post', mine)).toEqual(HIDDEN);
+  });
+
+  it('the invoice a credit note is made of, and the credit note when it is posted', async () => {
+    const { postedInvoiceId } = w.a.ids;
+    const input = { id: postedInvoiceId, commandId: newId() };
+    const card = await cardOf(owner, 'invoicing.documents.credit', input);
+    const [{ number } = {}] = await inTenant('admin', 'tenant', w.a.ids.tenantId, (c) =>
+      c.query('select number from tenant.rt_invoice where id = $1::uuid', [postedInvoiceId]),
+    );
+    expect(number).toEqual(expect.any(String));
+    expect(shownAt(card, 'invoice')).toBe(number);
+    expect(shownAt(card, 'kind')).toBe('Invoice');
+    // An invoice of another workspace, and one the caller may not read.
+    const theirs = { ...input, id: w.b.ids.postedInvoiceId };
+    expect(await cardOf(owner, 'invoicing.documents.credit', theirs)).toEqual(HIDDEN);
+    expect(await cardOf(limited, 'invoicing.documents.credit', input)).toEqual(HIDDEN);
+
+    // Its posting asks as that of an invoice does, and says what kind of document it is.
+    const { id } = await call('invoicing.documents.credit', input);
+    const post = { id, expectedVersion: 1, commandId: newId() };
+    const total = { amount: 5_889, currency: 'SEK' };
+    const posting = { ...post, expectedTotal: total };
+    const asked = await cardOf(owner, 'invoicing.documents.post', posting);
+    expect(shownAt(asked, 'invoice')).toBe(`${w.a.sentinel} buyer`);
+    expect(shownAt(asked, 'kind')).toBe('Credit note');
+    expect(shownAt(asked, 'expectedTotal')).toEqual(total);
+    expect(await cardOf(owner, 'invoicing.documents.post', post)).toEqual(HIDDEN);
+  });
+
+  it('an invoice that is posted as the caller may read it: none without what names it to them', async () => {
+    const { db, ids } = w.a;
+    const total = { amount: 125_000, currency: 'SEK' };
+    const post = { expectedVersion: 1, commandId: newId(), expectedTotal: total };
+    const draft = { ...post, id: ids.invoiceId };
+    expect((await cardOf(owner, 'invoicing.documents.post', draft)).kind).toBe('card');
+    await setUserRoles(db, actor, ids.spareId, [BUYERLESS]);
+    try {
+      const buyerless = await contextOf(limitedSession, ids.host, {}, roles);
+      expect(await cardOf(buyerless, 'invoicing.documents.post', draft)).toEqual(HIDDEN);
+      // They do read invoices: one with a number is known by that.
+      const numbered = { ...post, id: ids.postedInvoiceId };
+      const card = await cardOf(buyerless, 'invoicing.documents.post', numbered);
+      expect(shownAt(card, 'kind')).toBe('Invoice');
+      expect(JSON.stringify(card)).not.toContain(`${w.a.sentinel} buyer`);
+    } finally {
+      await setUserRoles(db, actor, ids.spareId, [LIMITED]);
+    }
+  });
+
+  it('a payment that is recorded: its money in one row, its day, and that a refund pays back', async () => {
+    const { postedInvoiceId } = w.a.ids;
+    const path = 'invoicing.payments.record';
+    const amount = { amount: 125_000, currency: 'SEK' };
+    const input = {
+      documentId: postedInvoiceId,
+      paidOn: '2026-01-20',
+      amount,
+      method: 'bank',
+      reference: 'BG 1',
+      commandId: newId(),
+    };
+    const card = await cardOf(owner, path, input);
+    expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.amount', type: 'money', value: amount },
+      { labelKey: 'assistant:card.paidOn', type: 'date', value: '2026-01-20' },
+      { labelKey: 'assistant:card.invoice', value: expect.any(String) },
+      { labelKey: 'assistant:card.kind', value: 'Invoice' },
+      { labelKey: 'assistant:card.entity', value: expect.any(String) },
+      { labelKey: 'assistant:card.day', type: 'date', value: expect.any(String) },
+      { labelKey: 'assistant:card.method', value: 'bank' },
+      { labelKey: 'assistant:card.reference', value: 'BG 1' },
+    ]);
+    const back = { amount: -125_000, currency: 'SEK' };
+    const refund = await cardOf(owner, path, { ...input, amount: back });
+    expect(shownAt(refund, 'amount')).toEqual(back);
+    expect(shownAt(refund, 'paysBack')).toBe(true);
+    expect(statementOf(refund, 'en')).toContain('This is money paid back to the buyer yes');
+    // Half an amount is none, and neither is an invoice the caller cannot read.
+    for (const half of [{ amount: 1 }, { currency: 'SEK' }, undefined]) {
+      expect(await cardOf(owner, path, { ...input, amount: half })).toEqual(HIDDEN);
+    }
+    const theirs = { ...input, documentId: w.b.ids.postedInvoiceId };
+    expect(await cardOf(owner, path, theirs)).toEqual(HIDDEN);
+    expect(await cardOf(limited, path, input)).toEqual(HIDDEN);
+  });
+
+  it('a payment that is voided by its amount, its day and its invoice, to who may list it', async () => {
+    const { db, ids } = w.a;
+    const path = 'invoicing.payments.void';
+    const input = { id: ids.invoicePaymentId, reason: 'Recorded twice' };
+    const credit = { id: ids.postedInvoiceId, commandId: newId() };
+    const invoice = shownAt(await cardOf(owner, 'invoicing.documents.credit', credit), 'invoice');
+    expect(invoice).toEqual(expect.any(String));
+    const amount = { amount: 100, currency: 'USD' };
+    expect(rowsOf(await cardOf(owner, path, input))).toEqual([
+      { labelKey: 'assistant:card.payment', type: 'money', value: amount },
+      { labelKey: 'assistant:card.paidOn', type: 'date', value: '2026-01-15' },
+      { labelKey: 'assistant:card.invoice', value: invoice },
+      { labelKey: 'assistant:card.reason', value: 'Recorded twice' },
+    ]);
+    for (const id of [w.b.ids.invoicePaymentId, ids.postedInvoiceId, newId()]) {
+      expect(await cardOf(owner, path, { ...input, id })).toEqual(HIDDEN);
+    }
+    // Not to who may not read the invoice, and not to who reads it without its paid amount.
+    expect(await cardOf(limited, path, input)).toEqual(HIDDEN);
+    await setUserRoles(db, actor, ids.spareId, [UNPAID]);
+    try {
+      const unpaid = await contextOf(limitedSession, ids.host, {}, roles);
+      expect((await cardOf(unpaid, 'invoicing.documents.credit', credit)).kind).toBe('card');
+      expect(await cardOf(unpaid, path, input)).toEqual(HIDDEN);
+    } finally {
+      await setUserRoles(db, actor, ids.spareId, [LIMITED]);
+    }
+  });
+
+  it('the bank accounts of the invoicing settings, and that no page means the built-in one', async () => {
+    const card = await cardOf(owner, 'invoicing.settings.set', {
+      legalEntityId: w.a.ids.entityId,
+      expectedVersion: 0,
+      patch: {
+        paymentTermsDays: 20,
+        accounts: [{ kind: 'bankgiro', account: '5050-1055' }],
+        printPageId: null,
+        emailPageId: null,
+      },
+    });
+    expect(shownAt(card, 'account')).toBe('5050-1055');
+    expect(shownAt(card, 'kind')).toBe('bankgiro');
+    expect(shownAt(card, 'paymentTermsDays')).toBe(20);
+    expect(shownAt(card, 'printPageId')).toBe('the built-in page');
+    expect(shownAt(card, 'emailPageId')).toBe('the built-in page');
+    const none = { legalEntityId: w.a.ids.entityId, patch: { accounts: [] } };
+    expect(shownAt(await cardOf(owner, 'invoicing.settings.set', none), 'accounts')).toEqual([]);
+    const theirs = { ...none, legalEntityId: w.b.ids.entityId };
+    expect(await cardOf(owner, 'invoicing.settings.set', theirs)).toEqual(HIDDEN);
   });
 
   it('that an empty member of the tax settings means every code, the default of the pack or no end', async () => {
@@ -968,6 +1332,30 @@ describe('what a card never leaves out', () => {
     expect(shownAt(named, 'conversation')).toMatch(/\S/);
     for (const input of [without, { ...without, channel: 'email' }]) {
       expect(await cardOf(owner, 'inbox.messages.send', input)).toEqual(HIDDEN);
+    }
+  });
+
+  // The names of two leads do not say whether they are one person, so a merge has no card at all.
+  it('a dismissed pair of leads names both, and a merge has no card for anybody', async () => {
+    const { inboxLeadId, inboxOtherLeadId, inboxSuggestionId: id } = w.a.ids;
+    const nameOf = async (leadId: string) =>
+      shownAt(await cardOf(owner, 'inbox.leads.markRead', { leadId }), 'lead');
+    const names = [await nameOf(inboxLeadId), await nameOf(inboxOtherLeadId)];
+    for (const name of names) expect(name).toMatch(/\S/);
+    expect(names[0]).not.toBe(names[1]);
+    const dismissed = await cardOf(owner, 'inbox.leads.suggestions.dismiss', { id });
+    expect(String(shownAt(dismissed, 'suggestion')).split(' / ').sort()).toEqual(names.sort());
+    // Who may read neither lead is told no name.
+    expect(await cardOf(limited, 'inbox.leads.suggestions.dismiss', { id })).toEqual(HIDDEN);
+    const pair = { keepId: inboxLeadId, mergeId: inboxOtherLeadId };
+    for (const [path, input] of [
+      ['inbox.leads.merge', pair],
+      ['inbox.leads.merge', { ...pair, strangersConfirmed: true }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId, strangersConfirmed: true }],
+    ] as const) {
+      for (const who of [owner, limited])
+        expect(await cardOf(who, path, input), path).toEqual(HIDDEN);
     }
   });
 

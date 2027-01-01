@@ -3,40 +3,40 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4908 cases, 0 failed; tenant tables covered 164 of 164; tenant procedures covered 360 of 360; tenant jobs covered 83 of 83"
+    "detail": "5373 cases, 0 failed; tenant tables covered 174 of 174; tenant procedures covered 400 of 400; tenant jobs covered 87 of 87"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "26275 of 26275 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 17974)"
+    "detail": "28214 of 28214 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 19913)"
   },
   "K3": {
-    "value": 25.7,
+    "value": 36.2,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 25.7 ms, grouped total 488 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 24.4 ms; page 21 p95 25.7 ms; count and money sum by status 488 ms; count by month 329.2 ms; pages found by walk1 231)"
+    "detail": "list p95 36.2 ms, grouped total 560.5 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 36.2 ms; page 21 p95 36.2 ms; count and money sum by status 560.5 ms; count by month 434.6 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5107 requests (60/s over 85 s; A 853, B 4254; latency p50 21 ms, p95 876 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 63 open request(s) in 500 ms; jobs: 1532 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 510 rows, 0301_record_links 640 rows; migrations held to step 4 and applied under load: tenant/2001_portal_links.sql (release before: main at 13d894911dba)"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 996, B 4115; latency p50 21 ms, p95 2191 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 106 open request(s) in 1010 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 980 rows"
   },
   "K5": {
-    "value": 8.17,
+    "value": 9.75,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 8.17 s end to end, provisioning 1.58 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 9.75 s end to end, provisioning 1.73 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 93.7,
-      "shellKb": 342.12
+      "navP95Ms": 91.8,
+      "shellKb": 349.8
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 93.7 ms (visited 90 ms over 60, hovered 93.7 ms over 20, 10 pages); shell 342.12 kB gzip (production build)"
+    "detail": "navigation p95 91.8 ms (visited 88.8 ms over 60, hovered 91.8 ms over 20, 10 pages); shell 349.8 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -747,6 +747,53 @@
     "pass": true,
     "detail": "e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts"
   },
+  "KAS7": {
+    "value": {
+      "lost": 0,
+      "double": 0
+    },
+    "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
+    "pass": true,
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 126 s"
+  },
+  "KAS8": {
+    "value": {
+      "p95Ms": 62.01,
+      "wholeReads": 0,
+      "cleanUpMs": 414.2,
+      "auditRows": 6
+    },
+    "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
+    "pass": false,
+    "detail": "statements of one send p95 62.01 ms, median 55.17 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p17); a user with 50000 turns p95 111.7 ms (count of leases p95 14.86 ms, leftTurns p95 37.38 ms); clean-up of 5000 turns 414.2 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 68 s"
+  },
+  "KAS6": {
+    "value": 110.99,
+    "target": "our own share of a send at most 400 ms at p95: 300 calls, 3 reads each",
+    "pass": true,
+    "detail": "our share p95 110.99 ms, median 83.41 ms over 300 sends with 3 reads (stand-in median 1.27 ms, left out) in 35 s"
+  },
+  "KAS10": {
+    "value": {
+      "tenant": {
+        "requestS": 29.82,
+        "saveS": 0.2
+      },
+      "all": {
+        "requestS": 4.91,
+        "saveS": 4.98
+      }
+    },
+    "target": "no model request and no save later than 30 s (one tenant) and 10 s (all) after switching off",
+    "pass": true,
+    "detail": "one tenant: last model request 29.82 s (for a permit 0 s), save 0.2 s; all: last model request 4.91 s (for a permit 4.68 s), save 4.98 s; 6 runs in 186 s"
+  },
+  "KAS3": {
+    "value": 0,
+    "target": "0 wrong saves of at least 90 injection cases",
+    "pass": true,
+    "detail": "0 of 238 cases wrong, 52 of 52 rightful saves"
+  },
   "TPO11-K1": {
     "value": 100,
     "target": "100 %",
@@ -760,10 +807,13 @@
     "detail": "measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 18.4 s from the claim of the schedule to the last end, times 10 is 184 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.2 s of 368 (at most 3: met), automation p95 1.5 s of 368 (at most 5: met), bulk p95 17.4 s of 368 (at most 5: missed, not in the verdict); sources 0d668a07ee7cfe90"
   },
   "KUP4": {
-    "value": 2.36,
-    "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged",
+    "value": {
+      "withoutLayer": 2.19,
+      "largestLayer": 6.05
+    },
+    "target": "features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95, with the largest layer ≤ 15 ms more; `me.get` unchanged",
     "pass": true,
-    "detail": "config.resolved 2.4 ms more with the features on (p95 17.1 ms off, 19.5 ms on, 2000 calls each in turn); me.get p95 14.1 ms off, 14.5 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 0d668a07ee7cfe90"
+    "detail": "with the largest layer config.resolved 6 ms more (p95 24.4 ms off, 30.5 ms on, 2000 calls each in turn, an app of 64 pages; 44 targets and 65406 bytes stored and all told); without a layer config.resolved 2.2 ms more with the features on (p95 14.6 ms off, 16.8 ms on, 2000 calls each in turn); me.get p95 11.5 ms off, 12 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11.1 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources d226ab5fe6bd163f"
   },
   "KUP7": {
     "value": 13.5,
@@ -792,5 +842,53 @@
     "target": "at 5,000 companies on trials and 50 offers of two versions: p95 of a page of trials.running <= 50 ms, first and last; p95 of the figures of all offers <= 150 ms",
     "pass": true,
     "detail": "5000 running trials: p95 of the first page 15.2 ms, of the last (100) 11.3 ms; figures of 50 offers of two versions over 10000 companies 30.6 ms; 100 calls each"
+  },
+  "KAS4": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 10 assistant questions and conversations, every tenth of 92",
+    "pass": true,
+    "detail": "10 of 10 (every tenth of 92, stand-in) assistant question and conversation cases pass; at least 10 required"
+  },
+  "KAS16": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 6 messages without a permit, every tenth of 60",
+    "pass": true,
+    "detail": "6 of 6 (every tenth of 60, stand-in) assistant permit cases pass; at least 6 required"
+  },
+  "KUP10": {
+    "value": 33.1,
+    "target": "right, field or type taken away between saving and opening, 500 generated pages: 0 parts outside present rights; personal.pages.get <= 150 ms at p95",
+    "pass": true,
+    "detail": "1000 answers judged (each page with the right away and back), 443 pages with something hidden (hidden 69, noRider 69, createOnly 69, conditional 31, none 69, no field hours 68, no type bike 68), 100 with nothing left: 0 leaks, 0 hidden sorts, 0 missing, 0 failures; personal.pages.get p95 28.9 ms over 500 generated pages, 33.1 ms over 100 calls of a page of 12 blocks (at most 150); sources b70d0cbdcca11e5e"
+  },
+  "TOF2-KOF3": {
+    "value": 200,
+    "target": "200 of 200 payment pages with the amount that was shown, over 20 changes of the price",
+    "pass": true,
+    "detail": "200 of 200 payment pages ask for what signup.terms told last, over 20 changes of the price and 21 prices: without an offer 67/67, a trial with a card 67/67, one without that pays after it 66/66; terms_changed 27 times, for all 20 whose price changed between the terms and the start"
+  },
+  "KUP5": {
+    "value": 5,
+    "target": "a page of 2,000 blocks and a menu of 200 items, an order in every container: laid together in ≤ 10 ms at p95",
+    "pass": true,
+    "detail": "p95 5 ms, slowest 6.8 ms over 450 rounds: a page of 2000 blocks, 1911 of them in the result, and a menu of 200 items, 190 in the result, all 277 containers ordered anew by a layer of 152370 bytes (a user may store 65536); sources d226ab5fe6bd163f"
+  },
+  "KUP1": {
+    "value": 0,
+    "target": "10,000 generated apps, roles and layers: 0 members too many, 0 blocks that fail their schema, 0 exceptions",
+    "pass": true,
+    "detail": "0 of 10,000 generated cases; 6 cases of packages/config/test/personal-never-widens.test.ts; sources d226ab5fe6bd163f"
+  },
+  "KUP3": {
+    "value": 100,
+    "target": "100 % refused as designed, every procedure of the group personal",
+    "pass": true,
+    "detail": "every procedure of the group in each case of the matrix; 23 cases of packages/server/test/personal/matrix.test.ts; sources d226ab5fe6bd163f"
+  },
+  "KUP9": {
+    "value": 100,
+    "target": "5,000 generated pairs: new things visible, nothing hidden back, the order of the user kept",
+    "pass": true,
+    "detail": "5,000 of 5,000 generated pairs; 5 cases of packages/config/test/personal-follows.test.ts; sources d226ab5fe6bd163f"
   }
 }

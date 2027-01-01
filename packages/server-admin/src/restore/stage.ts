@@ -239,6 +239,8 @@ export const stagingPhase: RestorePhase = async (ctx) => {
   );
   let cursor = readCursor(run.phaseCursor);
   if (cursor === null) {
+    // A worker whose run was claimed again must not clear the pages of the later claim.
+    await ctx.keepLease();
     await clearEarlierStages(ctx);
     const first = tables[0];
     if (first === undefined) return { next: 'swapping' };

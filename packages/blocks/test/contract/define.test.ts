@@ -4,6 +4,7 @@ import {
   type BlockDefinition,
   BlockDefinitionError,
   createRegistry,
+  type DataNeed,
   defineBlock,
   settingsJsonSchema,
 } from '../../src';
@@ -46,6 +47,40 @@ describe('defineBlock', () => {
     refused(greetingBlock({ slots: ['a', 'a'] }), /"a" is listed twice/);
     refused({ ...greetingBlock(), settings: { parse() {} } }, /Zod schema/);
     refused({ ...greetingBlock(), component: undefined }, /component must be a function/);
+  });
+});
+
+describe("a data need of a module's view", () => {
+  const scope = { user: { id: 'u1' }, now: '2026-01-01T00:00:00.000Z', page: { state: 'active' } };
+
+  it('names rows of a view, with params, filter, sort and limit or without', () => {
+    const plain: DataNeed = { source: 'module', kind: 'list', view: 'members.all' };
+    const whole: DataNeed = {
+      source: 'module',
+      kind: 'list',
+      view: 'members.all',
+      params: { state: 'active' },
+      filter: { v: 1, root: { op: 'eq', left: { field: 'name' }, right: { value: 'Ada' } } },
+      sort: [{ field: 'name', dir: 'asc' }],
+      limit: 25,
+    };
+    const def = defineBlock(greetingBlock({ data: () => [plain, whole] }));
+    expect(def.data?.({ greeting: 'hi' }, scope)).toEqual([plain, whole]);
+  });
+
+  it('names the one row of a view, beside needs of records', () => {
+    const def = defineBlock(
+      greetingBlock({
+        data: (_settings, { page }) => [
+          { source: 'module', kind: 'one', view: 'members.seats', params: { state: page?.state } },
+          { source: 'records', kind: 'list', typeId: 'task' },
+        ],
+      }),
+    );
+    expect(def.data?.({ greeting: 'hi' }, scope)).toEqual([
+      { source: 'module', kind: 'one', view: 'members.seats', params: { state: 'active' } },
+      { source: 'records', kind: 'list', typeId: 'task' },
+    ]);
   });
 });
 

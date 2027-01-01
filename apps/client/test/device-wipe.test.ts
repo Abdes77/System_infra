@@ -190,15 +190,54 @@ describe('signing out', () => {
   it('wipes every profile when the server does not answer', async () => {
     await seedProfile(PROFILE);
     await seedProfile('t2:u2');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new TypeError('network down');
-      }),
-    );
+    let down = true;
+    const asked = vi.fn(async () => {
+      if (down) throw new TypeError('network down');
+      return new Response('{}', { status: 200 });
+    });
+    vi.stubGlobal('fetch', asked);
     loaded = await loadApp();
-    await expect(loaded.app.signOut()).rejects.toThrow('network down');
+    let left = false;
+    const leaving = loaded.app.signOut().then((done) => {
+      left = done;
+    });
+    // Wiped at once, though nobody is signed out yet: the sign-out goes on asking (`SignOutGuard`).
+    await vi.waitFor(async () => expect(await rawRows()).toEqual({ profiles: [], entries: [] }));
+    expect(asked).toHaveBeenCalled();
+    expect(left).toBe(false);
+    down = false;
+    window.dispatchEvent(new Event('online'));
+    await leaving;
+    expect(left).toBe(true);
     expect(await rawRows()).toEqual({ profiles: [], entries: [] });
+  });
+
+  it('names the person of this page, and for another sign-in wipes only what is theirs', async () => {
+    await seedProfile(PROFILE);
+    await seedProfile('t1:u2');
+    const asked = vi.fn(
+      async (_url: string, _init?: RequestInit) =>
+        new Response('{"code":"ANOTHER_SESSION"}', { status: 409 }),
+    );
+    vi.stubGlobal('fetch', asked);
+    // The page is loaded anew, which this environment only says it cannot do.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    loaded = await loadApp();
+    const { queryClient, signOut } = loaded.app;
+    queryClient.setQueryData(['me'], ME);
+    queryClient.setQueryData(['billing', 'kept'], 'of the person');
+    const ended = vi.fn();
+    void signOut().then(ended, ended);
+    await vi.waitFor(async () => expect(await listDeviceProfiles()).toHaveLength(1));
+    await turns();
+    expect(asked.mock.calls.map(([, init]) => init?.headers)).toMatchObject([
+      { 'x-erp-sign-out-of': ME.user.id },
+    ]);
+    expect(queryClient.getQueryData(['billing', 'kept'])).toBeUndefined();
+    expect((await listDeviceProfiles()).map(({ profile }) => profile)).toEqual(['t1:u2']);
+    const { entries } = await rawRows();
+    expect(entries.map((row) => (row as { profile: string }).profile)).toEqual(['t1:u2', 't1:u2']);
+    expect(ended).not.toHaveBeenCalled();
   });
 
   it('wipes every profile when IndexedDB refuses the transaction of the wipe', async () => {
@@ -456,6 +495,28 @@ describe("the tenant's mode while the app is open", () => {
     expect(fake.api.device.open).toHaveBeenCalledTimes(2);
     expect((await rawRows()).profiles).toHaveLength(1);
     expect(device.currentDeviceBoot()).not.toBeNull();
+  });
+
+  it('between the two factors of a sign-in it is not asked, and a refusal of then wipes nothing', async () => {
+    const { beginRest, endRest } = await import('@erp/runtime');
+    const { device } = await startFromCopy();
+    // Asked just before the first factor went out, which ends the session.
+    fake.api.device.open.mockImplementationOnce(async () => {
+      beginRest();
+      throw refusal('UNAUTHENTICATED', 401);
+    });
+    hideAndShow();
+    await turns(60);
+    hideAndShow();
+    await turns(60);
+    expect(fake.api.device.open).toHaveBeenCalledTimes(2);
+    expect((await rawRows()).profiles).toHaveLength(1);
+    expect(device.currentDeviceBoot()).not.toBeNull();
+    await endRest(async () => true);
+    fake.api.device.open.mockResolvedValueOnce(answer(null));
+    hideAndShow();
+    await turns(60);
+    expect(fake.api.device.open).toHaveBeenCalledTimes(3);
   });
 
   it('keeps the profile on a time-out, and keeps a device answer', async () => {

@@ -441,7 +441,7 @@ describe('the table tenant.jobs_done', () => {
           await conn.query('rollback');
         });
       } finally {
-        await withConn('admin', db.target, (conn) =>
+        await withConn('migrator', db.target, (conn) =>
           conn.query('select tenant_fn.purge_tenant($1::uuid)', [b]),
         );
       }

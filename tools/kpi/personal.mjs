@@ -34,9 +34,11 @@ const FOLDER = 'tools/kpi/personal';
 const SOURCE_FILES = [
   'packages/db/src/logs.ts',
   'packages/db/src/personal.ts',
+  'packages/server/src/assistant/screens.ts',
   'packages/server/src/jobs/personal-sweep.ts',
   'packages/server/src/procedures/config.ts',
   'packages/server/src/procedures/me.ts',
+  'packages/server/src/procedures/personal/pages.ts',
   'tools/kpi/personal.mjs',
 ];
 /** And every file under these. */

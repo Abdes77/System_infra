@@ -128,7 +128,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts",
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/kpi/test/plans-trials.test.ts",
      "timeout_s": 900
     },
     {
@@ -399,7 +399,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/stripe-mock/",
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/kpi/test/plans-trials.test.ts tools/stripe-mock/",
      "timeout_s": 900
     },
     {
@@ -965,7 +965,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/stripe-mock/",
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/plans.test.ts tools/kpi/test/plans-trials.test.ts tools/stripe-mock/",
      "timeout_s": 900
     },
     {

@@ -6,7 +6,7 @@
 // Every file still gets modules, mocks, environment and database connections of its own: the setup
 // file `fresh.ts` of the suite drops what the file before it left. What stays is the process with the
 // packages it loaded (Node's own cache: zod, better-auth, the PostgreSQL client), which a process
-// per file loads and compiles again 55 times. `pnpm test` and `pnpm verify` still run the suite
+// per file loads and compiles again for every file. `pnpm test` and `pnpm verify` still run the suite
 // with a process per file.
 import { availableParallelism } from 'node:os';
 import { basename } from 'node:path';
@@ -23,16 +23,21 @@ const SUITE = 'packages/server/test/isolation';
  * procedures are a few lines each: they started last and K1 waited for them alone.
  */
 export const LONG_FILES = [
-  'jobs',
   'inbox',
-  'procedures',
+  'jobs',
+  'schedule',
+  'intake',
   'procedures-2',
+  'procedures',
+  'hosting',
   'procedures-valid',
   'platform-api',
+  'experiment-figures',
+  'portal',
+  'payments',
   'part-03',
   'tenant-restore',
   'print',
-  'hosting',
 ].map((name) => `${name}.test.ts`);
 
 class LongFilesFirst extends SlowFirstSequencer {
@@ -71,6 +76,8 @@ export default defineConfig({
           include: K1_INCLUDE,
           exclude: (isolated.exclude as string[]).filter((glob) => !alone.includes(glob)),
           isolate: false,
+          // `withConn` hands its connections on (packages/db/src/testing.ts).
+          env: { ...(isolated.env as Record<string, string>), ERP_TEST_KEEP_CONNS: '1' },
           setupFiles: [`${SUITE}/fresh.ts`],
         },
       },

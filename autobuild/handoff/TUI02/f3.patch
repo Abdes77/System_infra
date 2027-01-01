@@ -1,0 +1,1011 @@
+From 97a826842d6142d5c7f63d0e49c1a222951b15f0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 12:21:49 +0000
+Subject: [PATCH] TUI02-F3: platform staff are asked for the feature key at a
+ rollback too
+
+With access.rules off, tenantConfig.rollback refuses what builder.rollback refuses a member, as
+tenantConfig.draftApply does already; staff who may switch the key switch it on first. A
+feature_off of a draft edit or a rollback names its key in the issue's message, and the builder
+shows it. Staff without a user stay free of the delegation rule; upgrades keep their own check.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LiNewz4GwoK11cghn5wqyY
+---
+ autobuild/FABLE_OWED.md                       |   1 +
+ autobuild/reports/TUI02F3.review.md           |  56 ++++++
+ docs/ARCHITECTURE.md                          |   5 +
+ docs/DECISIONS.md                             |   5 +
+ docs/contracts/configuration.md               |   2 +-
+ packages/api-contract-admin/src/contract.ts   |   4 +-
+ packages/api-contract/src/contract/builder.ts |   6 +-
+ packages/builder/src/store.ts                 |   8 +-
+ .../builder/test/versions/versions.test.tsx   |  20 +++
+ .../src/procedures/tenant-config.ts           |   4 +-
+ .../test/overrides/overrides.test.ts          |  13 +-
+ .../test/overrides/publish-check.test.ts      | 163 +++++++++++++++---
+ .../test/views/views-staff.test.ts            |   2 +-
+ packages/server/src/config-edit-rules.ts      | 136 +++++++++------
+ packages/server/src/procedures/builder.ts     |  21 ++-
+ packages/server/test/branding/theme.test.ts   |   2 +-
+ .../procedures/builder-data-sources.test.ts   |   2 +-
+ .../test/procedures/builder-formulas.test.ts  |   2 +-
+ .../procedures/builder-last-known.cases.ts    |  17 +-
+ .../builder-rollback-features.test.ts         |  29 +++-
+ .../server/test/workflows/permissions.test.ts |   2 +-
+ tools/contract-frozen.json                    |   2 +-
+ 22 files changed, 383 insertions(+), 119 deletions(-)
+ create mode 100644 autobuild/reports/TUI02F3.review.md
+
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 3f41c3f158..23ce8d150b 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -633,6 +633,7 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
+ | --- | --- | --- | --- |
+ | TIMPL1 | TIMPL1S06 | independent review of tenant isolation and permissions of the shelf of learned profiles: definer functions, publishing, what staff see (done on Opus at high) | `git log --oneline --grep '^TIMPL1S06'` |
+ | part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
++| TUI02 | F3 | independent review of permissions (staff are asked for the feature key at `tenantConfig.rollback`; the refusal names the key), done on Opus | the commit "TUI02-F3: platform staff are asked for the feature key at a rollback too" (`git log --oneline --grep '^TUI02-F3'`) |
+ - TIMPU1 plan review: completeness and architecture critic of the plan (was fable high, runs on opus high; autobuild/CHAIN_C.md difference 4) — commits: cfdc8ce46; done on Opus, sufficient by the rule of 22 December 2026
+ - TIMPU1S12 the independent look at `@erp/intake-docs` as the sender of a hostile document, by an agent that did not see the work (was fable high, runs on opus high, build and review; autobuild/SPEC.md of TIMPU1, "Independent review") — commits: cd4e3880a, 4bf6a5830; done on Opus, sufficient by the rule of 22 December 2026
+ - Keeper repairs 2: independent review of K1's comparison of tenant B and of the reasons for the tables left out (tenant isolation, required on Fable; ran on opus high) — commits: c00f09778, 0e90a8013, report `autobuild/reports/keeper-repairs-2.review.md`
+diff --git a/autobuild/reports/TUI02F3.review.md b/autobuild/reports/TUI02F3.review.md
+new file mode 100644
+index 0000000000..c79e716497
+--- /dev/null
++++ b/autobuild/reports/TUI02F3.review.md
+@@ -0,0 +1,56 @@
++REVIEWED: PASS
++
++Independent review of the repair TUI02-F3 (one commit on main `f91b68c121`), by a reviewer who did not see the work. No changes needed; this report is all the review adds. The review does not change what is refused.
++
++## The rule
++
++With `access.rules` off, a rollback of a workspace's configuration that would take away or change what the key governs is refused with `VALIDATION` `feature_off` at `objects.<id>`, and nothing is written. Platform staff on `tenantConfig.rollback` are asked now as they are on `tenantConfig.draftApply`; staff who may switch the key switch it on first. A `feature_off` of `builder.rollback` and `builder.draftApply` has the key as the issue's `message`, for members and staff. Staff without a user are still not asked for the delegation rule (`exceeds_own_rights`). A support session is judged as its member.
++
++## The contract clause
++
++Changed frozen file: `docs/contracts/configuration.md` (§7.15). No file under `packages/*/test/contract/` changed.
++
++- True as written: staff without a user are asked at the rollback; the `message` is the feature key at `objects.<id>` and at `ops.<index>`; `upgrades.rollback` gives the check of §10.7.
++- Allowed: the change is the ruling, and it is additive. `issueSchema` had the optional `message` already, so no schema changes. A rollback by staff that passed before can now be refused, which is what the ruling orders.
++- The `CONTRACT` line of `docs/DECISIONS.md` names the clause, the reason and this report. Its hash is the hash of the file, computed again here (`8215148c…c4e852`), and the one in `tools/contract-frozen.json`.
++- The lines of `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` are true, and none tells a way round a permission.
++
++## What was checked
++
++- **What is refused is the same.** The functions of the commit and of its parent ran side by side, outside the repository and without a database. No difference in refused or not, index, path, code, error thrown, or ids asked of the history:
++  - drafts, every combination of 10 bodies of roles and fields (template layer, draft, published version, history), each of `add`, `update`, `remove` and `restore`, and `access.rules`, `builder.role_apps` and `portal` each on and off: 743,424 cases;
++  - drafts, random calls of one to four operations over 32 bodies of nine kinds, malformed ones among them, with random sets of 13 keys: 600,000 cases;
++  - rollbacks: 317,160 cases, 66,477 of them refused, each with `access.rules` as its `message` and no other member added.
++- **Which key is named.** The first missing one in the fixed order of the rules: theme, workflow (`workflows.core` first, then the keys of the body by name), view, data source, formula, `builder.role_apps`, `access.rules`. In the 264,804 refused drafts looked at for this (the random calls and every seventh of the others) the key named was always off and always a declared feature key, and switching on what is named always ended in a pass. In 78 of them, made-up cases, the key named was not needed once the others were on: an `update` of an entry that is removed, with nothing below it. The store refuses such an `update` in any case (`not_found`), and the refusal is as before.
++- **What the message tells.** A constant or a declared key of a step type, never a value of the request or of a body. Readers of `message` were searched: the workflow editor parses it for `run_as_exceeds`, `invalid_formula` and `missing_ref` only and takes `too_many_active` by its code; the other readers belong to other procedures.
++- **The roads to a rollback.** `builder.rollback` and `tenantConfig.rollback`, which calls it, reach the check with the workspace's own features. `upgrades.rollback` and `rollouts.rollback` both go through `rollbackUpgrade`, whose check is `workflowUpgradeIssues` and asks no feature key; it undoes only the newest version, and only when that is an upgrade. A template upgrade writes with `commitVersion`. The restore of a workspace to a point in time (`tenant_restore`) publishes the configuration of that point again on a road of its own, with its own key, permission and confirmation of changed roles; the ruling does not name it, and nothing changed there.
++- **The screen.** The builder, in the client and in the staff app, showed `objects.<id>: feature_off` and now shows the key behind it. It is still a raw code, as known; nothing got worse. The literal-text check passes.
++- **Changed assertions.** Theme, data sources, formulas, views of staff, overrides and the last-known cases only got the key's name, which makes them stricter; `workflows/permissions.test.ts` has a comment changed. The test that held the former staff exemption is replaced by its opposite, in both storages, with versions, draft, audit rows and outbox compared.
++
++## Faults planted
++
++Each planted alone, the tests run, the file restored and compared by hash.
++
++| Area | Tests that turned red |
++| --- | --- |
++| staff not asked at a rollback | 4 of 34 |
++| the delegation exemption gone | 4 of 34 |
++| staff judged as if the key were on | 2 of 7 |
++| a wrong key named at a rollback or a `restore` | 30 of 85 |
++| `access.rules` named for `builder.role_apps` | 19 of 105 |
++| `workflows.core` named for every workflow key | 1 of 22 |
++| the keys of theme, views, data sources and formulas mixed up | 4 of 39 |
++| the key not shown by the builder | 1 of 5 |
++
++## Runs
++
++- The changed test files and their neighbours, before the faults: 12 files, 214 tests passed.
++- `pnpm kpi:k1 --gate`: exit 0, 0 leaks, 3,992 cases, 0 failed; 133 of 133 tables, 316 of 316 procedures, 69 of 69 jobs. `autobuild/kpi.json` is as it was.
++- `pnpm lint`: exit 0. `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed`: ok.
++- `pnpm typecheck` and `pnpm check` were not run again, since no code changed; the builder's runs exited 0.
++
++## Not proven
++
++- No full `pnpm verify` and no browser suite was run, as ordered; the text in the staff app was read in the code and tested in the shared builder.
++- The roads of upgrades, rollouts and the restore were read, not run.
++- Main has moved since (`1a94b9df16`). A trial merge conflicts in `docs/DECISIONS.md` only (lines added at its end); the merged tree was not tested.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index dbf6ffa2cf..0bb3e7809e 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2527,6 +2527,11 @@ short form of this subsection.
+   authoring of these rules, not their effect: without it `builder.draftApply` refuses an operation that
+   adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
+   (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
++  `builder.rollback` is held to it too (`rollbackFeatureIssues`), and so are platform staff on
++  `tenantConfig.draftApply` and `tenantConfig.rollback`: the refusal `feature_off` has the key as the
++  issue's `message`, which the builder shows in the client and in the staff app, and staff switch the
++  key on first (`overrides.setFeature`). Staff without a user stay free of the delegation rule.
++  `upgrades.rollback` and `rollouts.rollback` have the check of a template upgrade instead.
+ - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
+   `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
+   `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 4b89981e1d..618fc67253 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -13050,3 +13050,8 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI02-F2: judged in the check `rollback` runs last, under the lock of the write, and reported after its other issues; the versions are read only with the key off and for ids that come back, and with the key on nothing changes and nothing more is read. Staff without a user (`tenantConfig.rollback`) are not asked, as they are not asked for the delegation rule. No migration.
+ - CONTRACT 2026-12-25 | file: `docs/contracts/configuration.md` | sha256: 3909c1a0e4d26d986af19cdbe49f9a12282421e0f9d3c4f010887b6558754ebc | clause: §7.3 (the check of `publish` and `rollback` is also given `lastHeld`), §7.15 (`builder.rollback` also refuses `feature_off` at `objects.<id>` with `access.rules` off) | reason: TUI02-F2: a rollback is held to the rule the draft is held to; additive, and no contract test changes | review: autobuild/reports/TUI02F2.review.md
+ - TUI02-F2 (review): where the last body known under an id is a member role's with role variables or links, a rollback is refused also when the target version has a portal role under that id, whatever parts that role has, with `portal` on or off, and so is a `restore` that would show such a portal role. This is the rule of TUI02-F1 that those parts stay with the id of a member role, applied to a rollback and a `restore`. It is a change of what `takesAway` answers, the function both are judged by, made in the review, so that part is to be read once more by someone who wrote neither. A portal role's parts may still come back under a member role, and a member role without such parts may give way to a portal role. Held by `builder-rollback-features.test.ts` and `builder-access-rules.test.ts`; the first also holds who is asked: a support session as its member, staff without a user not.
++
++## Repair TUI02-F3 (25 December 2026)
++
++- TUI02-F3 (ruling of 25 December 2026; replaces the sentence "Staff without a user (`tenantConfig.rollback`) are not asked" of the second TUI02-F2 line, and "staff without a user not" of the last one): platform staff are asked for the feature key at `tenantConfig.rollback` too, as `tenantConfig.draftApply` asks them. With `access.rules` off, a staff rollback that would take away or change what the key governs is refused as a member's is (`VALIDATION` `feature_off` at `objects.<id>`, nothing written); staff who may switch the key switch it on first. Which key is meant stands in the issue's own optional `message`, as `too_many_active` names its limit there, at `builder.rollback` and `builder.draftApply` alike, for members and staff; the builder shows it. Staff without a user stay free of the delegation rule; `upgrades.rollback`, `rollouts.rollback` and template upgrades keep their own check. No migration. Held by `publish-check.test.ts` (`@erp/server-admin`) and `builder-rollback-features.test.ts`.
++- CONTRACT 2026-12-25 | file: `docs/contracts/configuration.md` | sha256: 8215148cd3d9e6b1bf21567dd92565170802fc4af260d70387730a7737c4e852 | clause: §7.15 (staff without a user are asked for the feature key at a rollback too; a `feature_off` of `builder.rollback` and `builder.draftApply` has the key as its `message`) | reason: TUI02-F3: one rule on both staff routes, and the refusal says which key it is about; the issue's shape is unchanged and no contract test changes | review: autobuild/reports/TUI02F3.review.md
+diff --git a/docs/contracts/configuration.md b/docs/contracts/configuration.md
+index 42855d01b9..3b20403268 100644
+--- a/docs/contracts/configuration.md
++++ b/docs/contracts/configuration.md
+@@ -261,7 +261,7 @@ The functions; `db` is a `TenantDb`, `actor` an `Actor` of `@erp/db`. Template d
+ - **7.12** `applyDraftOps(db, actor, { expectedRev, ops }): Promise<DraftView>`. In this order: no configuration → `ConfigConflictError` `not_provisioned`; `expectedRev` is not `draft_rev` → `draft_rev`; `applyOps({ owner: 'tenant', layers, base: <published document>, doc }, ops)`, where a draft that is not open is first opened from the published version (§7.4); its `ConfigFormatError` becomes a `ValidationError` with the same issue. Then the draft is stored with `draft_rev` + 1, `draft_updated_by` and `draft_updated_at`, and returned as `getDraft` gives it.
+ - **7.13** `discardDraft(db, actor, { expectedRev }): Promise<DraftView>`: `not_provisioned`; no open draft → `no_draft`; `draft_rev`; then the three columns become null, `draft_rev` rises, and the view of §7.11 is returned.
+ - **7.14** `publish(db, actor, { baseVersion, expectedRev, note? }): Promise<VersionInfo>`. In this order: `not_provisioned`; `no_draft`; `stale_base` (§7.6); `draft_rev`; `note` longer than 500 characters → `ValidationError` `{ path: 'note', code: 'too_long' }`; `DraftView.issues` not empty → `ValidationError` with those issues. Then version `published_version + 1` is inserted with `doc` = the draft, `pins` = `draft_pins`, `source` `publish`; `published_version` moves to it; the draft is closed (columns null, `draft_rev` + 1). An earlier version is never touched. The caller's check (§7.3) is the last of these refusals: it runs after `DraftView.issues`. The builder's check (`builder.publish`, part 8, design 2.25, 2.26) refuses with `ValidationError`: `{ path: 'objects.<id>', code: 'run_as_exceeds' }` for a new or changed enabled workflow, or one whose service role's grants or rules changed, that runs as a role the acting user does not hold all of in the published configuration; `{ path: 'objects.<id>', code: 'invalid_formula' }` for such a workflow with a formula naming a field hidden from that user; `{ path: 'objects', code: 'too_many_active' }` when more workflows are live and enabled than the limit `workflows.active` (default 50). Template objects the tenant did not change, and staff, meet only the last. For such a workflow that runs as the triggering user, `run_as_exceeds` also when a `createRecord` or `updateRecord` step creates or updates a record type the acting user may not create or update, or writes a field hidden from or read-only for that user. For any such workflow, `{ path: 'objects.<id>', code: 'missing_ref' }` when its trigger names a record type that user cannot read or a field hidden from them, or a step's `values` names a field hidden from them. A workflow that runs as the triggering user reads as that user, so it is `run_as_exceeds` also when it reads what the acting user may not read on every record: a field (system fields included) that a formula or template placeholder names, the label field of a record that a template placeholder draws, a trigger field, or the record a notify or approval step hands on, of a record type that user may read only under a condition; a field hidden from them counts the same where no `invalid_formula` or `missing_ref` already names it. An unchanged workflow that runs as the triggering user is judged the same way for the reads that the write's schema change gives it. The builder's check also applies the delegation rule (design part 12, 2.13; T12DS06): `{ path: 'objects.<id>', code: 'exceeds_own_rights' }` for each live role of the new stack that is new or changed (`roleDefChanged`) and is not covered (`covers` of permissions.md §2.14) by the roles the acting user holds, read with `roleIdsOf`, in their published bodies expanded with a schema in which each field has the union of its tags before and after (`roleDelegationIssues`); the same for each role of the published stack that is changed or removed, in its published body against the roles the acting user holds as published, so a lesser publisher neither strips nor removes a greater role; and for each live role of the new stack, changed or not, with an action (the four, `export` and every named one) whose `when` names a field whose value the write changes (`changedFieldValues` of `@erp/records/model`: another formula, numbering or link target, another field under a key the formula names, or any of these for a field the formula reads, at any depth), or whose `via` follows a link to a type of which a live role's `read` condition names such a field, unless one of the acting user's published roles allows that action on the type without `when` and without `via` (`coversChangedConditions` of `@erp/permissions`; holding the role itself does not count); a support session is checked as its member; staff without a user (the staff API) are not checked; a write with neither a user nor staff is refused at every such role. A record type the write itself creates (live in the new stack and not in the published one, `json` storage, `neverHeld`, and no record of it was ever written, deleted ones included, by anyone but the acting user: `typesWrittenByOthers` of `@erp/records`, read in the write's transaction) counts for each held role that grants `config.edit.data` as if that role allowed the four actions on it (so `export`, which follows `read`, and no other named action), the role's own tag rules still applied, so the creator can publish the roles on it, their own included; a type an earlier version held, one that holds or held another person's record (written by a preview before §8.3 gave previews the published record types), or one in a table of its own is judged as any other. Then, for a tenant principal, under the per-tenant lock of role assignments (permissions.md §7.3) taken through `inTransaction`, with the tenant's current members read before the write: when a member held a live role whose grants have `manageMembers` in the published stack and none holds one in the new stack, `{ path: 'objects.<id>', code: 'last_admin' }` at each such role that lost the grant or was removed. The issues of the workflows, of the delegation rule and of `last_admin` are reported together, in that order.
+-- **7.15** `rollback(db, actor, { toVersion, expectedVersion?, note? }): Promise<VersionInfo>` writes a new version that copies an earlier one (R15, R17): `doc` and `pins` of `toVersion`, `source` `rollback`, then §7.7. `toVersion` is any version below `published_version`; anything else → `ValidationError` `{ path: 'toVersion', code: 'unknown_version' }`. Before that, a given `expectedVersion` (the published version the caller decided on) that is not `published_version`, read under the lock → `ConfigConflictError` `stale_base`. Nothing of §4 is checked again. Rolling back a template upgrade is this function with the version before the upgrade. The caller's check (§7.3) is the last of the refusals, after `unknown_version` and a `note` longer than 500 characters (`too_long`); the builder's check (`builder.rollback`) is that of §7.14 (`run_as_exceeds`, `invalid_formula`, `too_many_active`, `exceeds_own_rights`, `last_admin`), with the target version's stack as the one made live, and with `access.rules` off also `{ path: 'objects.<id>', code: 'feature_off' }` for each object the target version has of which the rollback would take away or change what that feature governs, compared with the last body known under the id (the published one, else that of the newest version that had it); parts that only come back pass, and staff without a user are not asked (TUI02-F2). `upgrades.rollback` gives the check of §10.7 (`workflowUpgradeIssues`) instead, with the published stack as `before` and the target version's stack as `after`.
++- **7.15** `rollback(db, actor, { toVersion, expectedVersion?, note? }): Promise<VersionInfo>` writes a new version that copies an earlier one (R15, R17): `doc` and `pins` of `toVersion`, `source` `rollback`, then §7.7. `toVersion` is any version below `published_version`; anything else → `ValidationError` `{ path: 'toVersion', code: 'unknown_version' }`. Before that, a given `expectedVersion` (the published version the caller decided on) that is not `published_version`, read under the lock → `ConfigConflictError` `stale_base`. Nothing of §4 is checked again. Rolling back a template upgrade is this function with the version before the upgrade. The caller's check (§7.3) is the last of the refusals, after `unknown_version` and a `note` longer than 500 characters (`too_long`); the builder's check (`builder.rollback`) is that of §7.14 (`run_as_exceeds`, `invalid_formula`, `too_many_active`, `exceeds_own_rights`, `last_admin`), with the target version's stack as the one made live, and with `access.rules` off also `{ path: 'objects.<id>', code: 'feature_off', message: 'access.rules' }` for each object the target version has of which the rollback would take away or change what that feature governs, compared with the last body known under the id (the published one, else that of the newest version that had it); parts that only come back pass (TUI02-F2). Staff without a user are asked too, as `builder.draftApply` asks them (TUI02-F3); a `feature_off` of either, here or at `ops.<index>` there, has the feature key it needs as its `message`. `upgrades.rollback` gives the check of §10.7 (`workflowUpgradeIssues`) instead, with the published stack as `before` and the target version's stack as `after`.
+ - **7.16** `commitVersion(db, actor, { source, expectedVersion, pins, doc, note? }): Promise<VersionInfo>` writes a version with given pins. `source: 'provision'` with `expectedVersion: null` writes version 1 and the state row of a tenant that has none; `source: 'upgrade'` with the published version the caller planned from writes the next version, then §7.7. Refusals, in this order: `source` and `expectedVersion` do not go together → `ValidationError` `{ path: 'source', code: 'invalid_shape' }`; `expectedVersion` is not `published_version` (null: no configuration) → `ConfigConflictError` `stale_base`; more than one pin → `{ path: 'pins', code: 'out_of_range' }`; a pin that names no published template version → `{ path: 'pins', code: 'unknown_template_version' }`; `note` → `too_long`; `doc` fails §4.1, the new stack has issues of §4.2, or (upgrade) `changeIssues(<published stack>, <new stack>)` is not empty → `ValidationError` with those issues.
+ 
+ ## 8. Preview
+diff --git a/packages/api-contract-admin/src/contract.ts b/packages/api-contract-admin/src/contract.ts
+index aeffc7c40d..021b7c6f35 100644
+--- a/packages/api-contract-admin/src/contract.ts
++++ b/packages/api-contract-admin/src/contract.ts
+@@ -501,7 +501,9 @@ const upgrades = {
+ /**
+  * The tenant `builder` procedures, for one chosen tenant with a staff actor: the inputs of the
+  * tenant contract plus `tenantId` (the `expectedRev` and `baseVersion` of a write are the ones the
+- * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API.
++ * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API, and
++ * so is the refusal `feature_off` of `draftApply` and `rollback`: the feature keys of the tenant are
++ * asked of staff too, and the issue's `message` is the key to switch on (`overrides.setFeature`).
+  */
+ const tenantConfig = {
+   draftGet: adminProcedure('config.edit').input(tenantId).output(opaque),
+diff --git a/packages/api-contract/src/contract/builder.ts b/packages/api-contract/src/contract/builder.ts
+index f0412a80de..4e2dd15c6a 100644
+--- a/packages/api-contract/src/contract/builder.ts
++++ b/packages/api-contract/src/contract/builder.ts
+@@ -33,7 +33,8 @@ export const builder = {
+     z.object({ draft: draftViewSchema, layers: z.array(configLayerSchema) }),
+   ),
+   /**
+-   * Refuses the whole call with `VALIDATION`: `feature_off` at `ops.<index>`; at `objects.<id>`
++   * Refuses the whole call with `VALIDATION`: `feature_off` at `ops.<index>`, its `message` the
++   * feature key the operation needs; at `objects.<id>`
+    * `portal_role_grant` (a portal role with a grant) and `audience_changed` (a role whose
+    * `audience` differs from the published role, or from the template's when it is not published),
+    * the first one found (design part 20, 4.4); and what the format of the document refuses.
+@@ -60,7 +61,8 @@ export const builder = {
+   /**
+    * Publishes an earlier version again. Refuses with `VALIDATION` what `publish` refuses of roles
+    * and workflows, and `feature_off` at `objects.<id>` for each object of which it would take away
+-   * or change parts that a feature the workspace does not have governs.
++   * or change parts that a feature the workspace does not have governs, its `message` the key of
++   * that feature.
+    */
+   rollback: procedure({ ...publisher, effect: 'change' })
+     .input(z.object({ toVersion: z.number().int(), note: z.string().optional() }))
+diff --git a/packages/builder/src/store.ts b/packages/builder/src/store.ts
+index de791e73c0..36beb35f90 100644
+--- a/packages/builder/src/store.ts
++++ b/packages/builder/src/store.ts
+@@ -69,8 +69,12 @@ export function describeError(error: unknown): string {
+   const e = error as { message?: unknown; data?: { issues?: unknown; reason?: unknown } } | null;
+   const message = typeof e?.message === 'string' ? e.message : String(error);
+   const issues = Array.isArray(e?.data?.issues)
+-    ? (e.data.issues as { path?: unknown; code?: unknown }[])
+-        .map((i) => `${String(i.path)}: ${String(i.code)}`)
++    ? (e.data.issues as { path?: unknown; code?: unknown; message?: unknown }[])
++        .map((i) => {
++          // The message of `feature_off` is the feature key the change needs.
++          const key = i.code === 'feature_off' && typeof i.message === 'string' ? i.message : '';
++          return `${String(i.path)}: ${String(i.code)}${key ? ` ${key}` : ''}`;
++        })
+         .join(', ')
+     : '';
+   const reason = typeof e?.data?.reason === 'string' ? e.data.reason : '';
+diff --git a/packages/builder/test/versions/versions.test.tsx b/packages/builder/test/versions/versions.test.tsx
+index 70826f27d8..1e69fe17a8 100644
+--- a/packages/builder/test/versions/versions.test.tsx
++++ b/packages/builder/test/versions/versions.test.tsx
+@@ -93,6 +93,26 @@ describe('version history', () => {
+     );
+   });
+ 
++  it('names the feature key of a refusal, so whoever may switch it knows which', async () => {
++    const source = withVersions(memorySource(), list);
++    const opened = await openSection('Versions', source);
++    view = opened.view;
++    const { host } = opened;
++    const id = '0190f300-0000-7000-8000-0000000000bb';
++    const issues = [{ path: `objects.${id}`, code: 'feature_off', message: 'access.rules' }];
++    source.rollback.mockRejectedValueOnce(
++      Object.assign(new Error('Validation failed'), { code: 'VALIDATION', data: { issues } }),
++    );
++    await click(host.querySelector('[aria-label="Roll back to version 1"]'));
++    await click(
++      [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
++    );
++    await settle();
++    expect(host.querySelector('[data-slot="versions-error"]')?.textContent).toBe(
++      `Validation failed (objects.${id}: feature_off access.rules)`,
++    );
++  });
++
+   it('says so when the document has no versions', async () => {
+     const opened = await openSection('Versions');
+     view = opened.view;
+diff --git a/packages/server-admin/src/procedures/tenant-config.ts b/packages/server-admin/src/procedures/tenant-config.ts
+index 6e4a3fb019..34b1277824 100644
+--- a/packages/server-admin/src/procedures/tenant-config.ts
++++ b/packages/server-admin/src/procedures/tenant-config.ts
+@@ -9,7 +9,9 @@
+ // cannot read a record of the tenant. Every change leaves the tenant's `audit_log` row with the staff
+ // id, and (written by the app) the `platform.staff_audit` row. Its `grants` are every key `true`:
+ // staff are checked by their own permission `config.edit`, so no builder grant or per-operation
+-// check of the tenant handlers refuses them.
++// check of the tenant handlers refuses them. The tenant's feature keys are asked of staff too, in
++// `draftApply` and in `rollback` (TUI02-F3): the refusal `feature_off` names the key, and staff who
++// may switch it switch it on first.
+ import { CONFIG_SCHEMA_VERSION, effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
+ import { type Actor, authDb, platformApi } from '@erp/db';
+ import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';
+diff --git a/packages/server-admin/test/overrides/overrides.test.ts b/packages/server-admin/test/overrides/overrides.test.ts
+index a46d3c68e4..1dbedf721f 100644
+--- a/packages/server-admin/test/overrides/overrides.test.ts
++++ b/packages/server-admin/test/overrides/overrides.test.ts
+@@ -769,18 +769,23 @@ describe('the tenant configuration edited by staff', () => {
+         ops,
+       });
+     };
+-    const featureOffAt = (res: { status: number; data: unknown }, index: number) => {
++    /** Refused at one operation; the issue names the key it needs, which staff may switch on. */
++    const featureOffAt = (res: { status: number; data: unknown }, index: number, key: string) => {
+       expect(res.status, JSON.stringify(res.data)).toBe(422);
+       expect(res.data).toMatchObject({
+-        data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
++        data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: key }] },
+       });
+     };
+     try {
+       // The plan holds no workflow key.
+-      featureOffAt(await apply([field('x_staff_before_wf'), workflow(record)]), 1);
++      featureOffAt(
++        await apply([field('x_staff_before_wf'), workflow(record)]),
++        1,
++        'workflows.core',
++      );
+       expect((await setFeature(ws.tenantId, 'workflows.core', true)).status).toBe(200);
+       // `workflows.core` alone: a schedule trigger still needs its own key.
+-      featureOffAt(await apply([workflow(schedule)]), 0);
++      featureOffAt(await apply([workflow(schedule)]), 0, 'workflows.schedule');
+       const applied = await apply([workflow(record)]);
+       expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+       const discard = await call('tenantConfig.draftDiscard', {
+diff --git a/packages/server-admin/test/overrides/publish-check.test.ts b/packages/server-admin/test/overrides/publish-check.test.ts
+index 3bb37254fa..c7fc991346 100644
+--- a/packages/server-admin/test/overrides/publish-check.test.ts
++++ b/packages/server-admin/test/overrides/publish-check.test.ts
+@@ -1,10 +1,13 @@
+ // Staff publishing and rolling back a tenant's configuration through `tenantConfig.publish` and
+ // `tenantConfig.rollback` (T08CS07, design part 8, 2.25): staff wrote what they publish, so no
+ // cover check and no hidden-field check applies to them, though their context holds no record
+-// right at all; the limit `workflows.active` still does (`too_many_active`, nothing written). Nor
+-// is their rollback judged by the features of the workspace (TUI02-F2), as that of a member is.
++// right at all; the limit `workflows.active` still does (`too_many_active`, nothing written). Their
++// rollback is asked for the feature key `access.rules`, as that of a member is (TUI02-F3).
++import { getDraft, getPublished, listVersions } from '@erp/config/server';
+ import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
+ import { beforeAll, describe, expect, it } from 'vitest';
++import { storageOf, toRows } from '../../../config/src/server/convert.ts';
+ import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+ import {
+   ADMIN_ROLE,
+@@ -188,31 +191,139 @@ describe('the staff path through tenantConfig.publish and tenantConfig.rollback'
+     });
+     expect(await traceOf()).toEqual(beforeRollback);
+   }, 120_000);
++});
+ 
+-  it('a rollback by staff is not judged by the features of the workspace', async () => {
+-    await discard();
+-    await ensureFeatures('access.rules');
++/**
++ * `tenantConfig.rollback` asks the feature keys of the workspace, as `tenantConfig.draftApply` does
++ * (TUI02-F3): with `access.rules` off, a rollback that would take away or change what the key
++ * governs is refused like a member's, and the refusal names the key.
++ */
++describe.each([1, 2] as const)(
++  'tenantConfig.rollback and the feature key, storage %i',
++  (storage) => {
++    const KEY = 'access.rules';
+     const rules = async (enabled: boolean) => {
+-      const res = await staff.call(
+-        'overrides.setFeature',
+-        { tenantId: ws.tenantId, key: 'access.rules', enabled },
+-        owner.cookie,
+-      );
++      const input = { tenantId: ws.tenantId, key: KEY, enabled };
++      const res = await staff.call('overrides.setFeature', input, owner.cookie);
+       expect(res.status, JSON.stringify(res.data)).toBe(200);
+     };
+-    const id = newId();
+-    const body = { typeId: COMPANY, type: 'orgUnit', name: { en: 'Branch' }, order: 90 };
+-    await rules(true);
+-    const object = { id, kind: 'field', key: `x_staff_${id.slice(-8)}`, body };
+-    const first = await publishOps([{ op: 'add', object }]);
+-    expect(first.status, JSON.stringify(first.data)).toBe(200);
+-    const changed = await publishOps([
+-      { op: 'update', id, body: { ...body, orgUnitDefault: 'creator' } },
+-    ]);
+-    expect(changed.status, JSON.stringify(changed.data)).toBe(200);
+-    await rules(false);
+-    const { version } = first.data as { version: number };
+-    const back = await call('tenantConfig.rollback', { toVersion: version });
+-    expect(back.status, JSON.stringify(back.data)).toBe(200);
+-  }, 120_000);
+-});
++    const unit = { typeId: COMPANY, type: 'orgUnit', name: { en: 'Branch' }, order: 90 };
++    const held = { ...unit, orgUnitDefault: 'creator' };
++    const text = { typeId: COMPANY, type: 'text', name: { en: 'Note' }, order: 91 };
++    const add = (kind: string, body: Record<string, unknown>) => {
++      const id = newId();
++      return { op: 'add' as const, object: { id, kind, key: `x_staff_${id.slice(-8)}`, body } };
++    };
++    /** A version with `ops`, published by staff with the key on, which is then off. */
++    async function version(...ops: unknown[]): Promise<number> {
++      await rules(true);
++      const res = await publishOps(ops);
++      expect(res.status, JSON.stringify(res.data)).toBe(200);
++      await rules(false);
++      return (res.data as { version: number }).version;
++    }
++    const back = (toVersion: number) => call('tenantConfig.rollback', { toVersion });
++    const passes = async (toVersion: number, label: string) => {
++      const from = (await getPublished(ws.db))?.version ?? 0;
++      const res = await back(toVersion);
++      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
++      expect((await getPublished(ws.db))?.version, label).toBe(from + 1);
++    };
++    /**
++     * What a refused rollback must leave as it was: versions, draft, audit rows and outbox entries.
++     * The request's own row of the staff access log, written before anything is judged, is left out.
++     */
++    const trace = async () => ({
++      versions: await listVersions(ws.db),
++      published: await getPublished(ws.db),
++      draft: await getDraft(ws.db),
++      audit: await auditRows(ws.tenantId, `action not like 'staff_access.%'`),
++      outbox: await withConn('admin', 'tenant', async (c) => {
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
++        const rows = await c.query(
++          `select id::text as id from tenant.outbox
++          where tenant_id = $1::uuid and topic <> 'staff_access.logged'
++         union all
++         select id::text from tenant.outbox_v2
++          where tenant_id = $1::uuid and topic <> 'staff_access.logged'
++         order by id`,
++          [ws.tenantId],
++        );
++        await c.query('commit');
++        return rows;
++      }),
++    });
++    const refused = async (toVersion: number, ids: string[], label: string) => {
++      const before = await trace();
++      expect(before.audit.length, label).toBeGreaterThan(0);
++      expect(before.outbox.length, label).toBeGreaterThan(0);
++      const res = await back(toVersion);
++      expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
++      const { code, data } = res.data as { code: string; data: { issues: { path: string }[] } };
++      expect(code, label).toBe('VALIDATION');
++      const issues = [...data.issues].sort((a, b) => (a.path < b.path ? -1 : 1));
++      expect(issues, label).toEqual(
++        [...ids].sort().map((id) => ({ path: `objects.${id}`, code: 'feature_off', message: KEY })),
++      );
++      expect(await trace(), `${label}: nothing written`).toEqual(before);
++    };
++
++    beforeAll(async () => {
++      await ensureFeatures(KEY);
++      ws = await crmWorkspace();
++      if (storage === 2) await toRows(ws.db);
++      expect(await storageOf(ws.db)).toBe(storage);
++    }, 120_000);
++
++    it('refused with the key off, naming the key and writing nothing; passes once staff switch it on', async () => {
++      const field = add('field', unit);
++      const { id } = field.object;
++      const without = await version(field);
++      const withIt = await version({ op: 'update', id, body: held });
++      await refused(without, [id], 'the governed part would go');
++      // The draft route says the same of the same change, at its operation.
++      const { rev } = await draftOf();
++      const ops = [{ op: 'update', id, body: unit }];
++      const draft = await call('tenantConfig.draftApply', { expectedRev: rev, ops });
++      expect(draft.status, JSON.stringify(draft.data)).toBe(422);
++      expect((draft.data as { data: unknown }).data).toEqual({
++        issues: [{ path: 'ops.0', code: 'feature_off', message: KEY }],
++      });
++      await rules(true);
++      await passes(without, 'with the key on');
++      await passes(withIt, 'and back');
++      await rules(false);
++      await refused(without, [id], 'the key off again');
++    }, 120_000);
++
++    it('passes with the key off when it takes nothing away', async () => {
++      const [field, plain] = [add('field', held), add('field', text)];
++      const { id } = field.object;
++      const none = (await getPublished(ws.db))?.version ?? 0;
++      const first = await version(field, plain);
++      const renamed = { ...held, name: { en: 'Office' } };
++      await version(
++        { op: 'update', id, body: renamed },
++        { op: 'update', id: plain.object.id, body: { ...text, name: { en: 'Remark' } } },
++      );
++      await passes(first, 'the same governed parts');
++      // An object the target version does not have is removed, and comes back as it last was.
++      await passes(none, 'the object goes');
++      await passes(first, 'the object comes back');
++    }, 120_000);
++
++    it('the delegation rule is still not asked of staff', async () => {
++      // Roles beyond the rights staff's context holds, which is none: nothing of `access.rules`.
++      const wide = (more: Record<string, unknown>) => ({
++        name: { en: 'Wide' },
++        grants: { manageMembers: true, ...more },
++        rules: { [COMPANY]: { read: { allow: true }, delete: { allow: true } } },
++      });
++      const role = add('role', wide({ customize: true }));
++      const first = await version(role);
++      await version({ op: 'update', id: role.object.id, body: wide({}) });
++      await passes(first, 'the wider role comes back');
++    }, 120_000);
++  },
++);
+diff --git a/packages/server-admin/test/views/views-staff.test.ts b/packages/server-admin/test/views/views-staff.test.ts
+index 9b56b571d0..95d980f85b 100644
+--- a/packages/server-admin/test/views/views-staff.test.ts
++++ b/packages/server-admin/test/views/views-staff.test.ts
+@@ -79,7 +79,7 @@ async function featureOffAt(tenantId: string, ops: unknown[], index: number, lab
+   const res = await staffApply(tenantId, ops);
+   expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+   expect(res.data, label).toMatchObject({
+-    data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
++    data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: VIEWS }] },
+   });
+   const after = await ok<{ draft: { rev: number } }>(call('tenantConfig.draftGet', { tenantId }));
+   expect(after.draft.rev, `${label}: nothing applied`).toBe(res.rev);
+diff --git a/packages/server/src/config-edit-rules.ts b/packages/server/src/config-edit-rules.ts
+index 48241c9234..e456afdef7 100644
+--- a/packages/server/src/config-edit-rules.ts
++++ b/packages/server/src/config-edit-rules.ts
+@@ -237,15 +237,15 @@ function accessKeysOf(features: readonly string[]): {
+   /** Whether one of the keys is off; with none off nothing is compared. */
+   off: boolean;
+   /** One per key: whether its units differ, false with the key on. */
+-  differs: readonly Differs[];
++  differs: readonly { feature: string; differs: Differs }[];
+   /**
+-   * Whether `back`, coming in place of `was`, the last body known under the id, takes away or
+-   * changes what a key that is off governs: a unit `was` has and `back` has not as it is
+-   * (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units of
++   * The key that is off of which `back`, coming in place of `was`, the last body known under the
++   * id, takes away or changes what it governs, else null: a unit `was` has and `back` has not as
++   * it is (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units of
+    * a member role stay with its id: a portal role in its place takes them away, whatever units
+    * that one has.
+    */
+-  takesAway: (was: Before | undefined, back: Before) => boolean;
++  takesAway: (was: Before | undefined, back: Before) => string | null;
+ } {
+   const accessRules = features.includes(ACCESS_RULES_FEATURE);
+   const portal = features.includes(PORTAL_FEATURE);
+@@ -265,9 +265,9 @@ function accessKeysOf(features: readonly string[]): {
+   };
+   return {
+     off: !accessRules,
+-    differs: [accessRulesOff],
++    differs: [{ feature: ACCESS_RULES_FEATURE, differs: accessRulesOff }],
+     takesAway(was, back) {
+-      if (was === undefined) return false;
++      if (was === undefined) return null;
+       const { kind, body } = was;
+       // An object of another kind has none of the units of this one.
+       const to = back.kind === kind ? back.body : undefined;
+@@ -276,17 +276,24 @@ function accessKeysOf(features: readonly string[]): {
+         !isPortalBody(body) &&
+         isPortalBody(to) &&
+         hasAccessRuleUnits(kind, body);
+-      return (
+-        accessRulesOff(kind, body, to) &&
++      return accessRulesOff(kind, body, to) &&
+         (leaves || !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, to)))
+-      );
++        ? ACCESS_RULES_FEATURE
++        : null;
+     },
+   };
+ }
+ 
++/** An operation of a draft the tenant's features do not allow, and the key it needs. */
++export interface FeatureRefusal {
++  index: number;
++  /** The first key found that is off; `builder.draftApply` names it in its refusal. */
++  feature: string;
++}
++
+ /**
+- * The index of the first operation the tenant's features do not allow, or null (design part 4,
+- * 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Seven rules, each operation judged by
++ * The first operation the tenant's features do not allow and the key it needs, or null (design
++ * part 4, 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Seven rules, each operation judged by
+  * all of them in turn:
+  *
+  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
+@@ -361,12 +368,12 @@ function accessKeysOf(features: readonly string[]): {
+  *
+  * With both keys on nothing of the published version or of `history` is read.
+  */
+-export function featureIssue(
++function featureRefusal(
+   target: DraftOpsTarget,
+   ops: readonly DraftOp[],
+   features: readonly string[],
+   history?: HeldBodies,
+-): number | null {
++): FeatureRefusal | null {
+   const roleApps = features.includes(ROLE_APPS_FEATURE);
+   const access = accessKeysOf(features);
+   const themes = features.includes(THEME_FEATURE);
+@@ -441,15 +448,16 @@ export function featureIssue(
+     return entryKinds.get(id) === kind || belowKinds.get(id) === kind || added.get(id) === kind;
+   };
+   const isWorkflow = (kind: string | undefined): boolean => kind === 'workflow';
+-  /** Whether the features hold every key the workflow operation needs. */
+-  const workflowAllowed = (op: DraftOp): boolean => {
+-    if (!on(WORKFLOWS_FEATURE)) return false;
+-    if (op.op === 'add') return workflowFeatureUnits(op.object.body).every(on);
+-    if (op.op === 'update') return workflowFeatureUnits(op.body).every(on);
++  /** The first key the workflow operation needs and the features lack, or null. */
++  const workflowOff = (op: DraftOp): string | null => {
++    const lacking = (body: unknown) => workflowFeatureUnits(body).find((key) => !on(key)) ?? null;
++    if (!on(WORKFLOWS_FEATURE)) return WORKFLOWS_FEATURE;
++    if (op.op === 'add') return lacking(op.object.body);
++    if (op.op === 'update') return lacking(op.body);
+     if (op.op === 'restore' && isWorkflow(belowKinds.get(op.id))) {
+-      return workflowFeatureUnits(belowBodies.get(op.id)).every(on);
++      return lacking(belowBodies.get(op.id));
+     }
+-    return true;
++    return null;
+   };
+   /** Whether the units `builder.role_apps`, which is off, governs differ between two bodies. */
+   const layoutDiffers: Differs = (kind, from, to) =>
+@@ -462,21 +470,23 @@ export function featureIssue(
+     was === undefined || was.kind === kind
+       ? differs(kind, was?.body, body)
+       : differs(was.kind, was.body, undefined) || differs(kind, undefined, body);
+-  /** Whether `body`, written as an object of `kind` under `id`, moves what a key off governs. */
+-  const moves = (id: string, kind: string, body: unknown): boolean => {
+-    if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return true;
+-    if (!access.off) return false;
++  /** The key off that governs what `body`, written as an object of `kind` under `id`, moves, or null. */
++  const moves = (id: string, kind: string, body: unknown): string | null => {
++    if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return ROLE_APPS_FEATURE;
++    if (!access.off) return null;
+     const was = kept(id);
+-    return access.differs.some((differs) => differsFrom(differs, was, kind, body));
++    return (
++      access.differs.find(({ differs }) => differsFrom(differs, was, kind, body))?.feature ?? null
++    );
+   };
+   /**
+-   * Whether a `restore` of `id` takes away or changes what a key of `ACCESS_FEATURES` that is off
+-   * governs (`takesAway`): of the last body known under the id, by the body the restore shows
+-   * again, the one live below. `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
++   * The key of `ACCESS_FEATURES` that is off of which a `restore` of `id` takes away or changes
++   * what it governs, or null (`takesAway`): of the last body known under the id, by the body the
++   * restore shows again, the one live below. `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
+    */
+-  const restoreMoves = (id: string): boolean => {
++  const restoreMoves = (id: string): string | null => {
+     const below = access.off ? liveBelowOf(id) : undefined;
+-    return below !== undefined && access.takesAway(kept(id), below);
++    return below === undefined ? null : access.takesAway(kept(id), below);
+   };
+   const formulas = on(FORMULAS_FEATURE);
+   // The formula rule reads the objects as the store lays them, patch entries applied.
+@@ -498,27 +508,44 @@ export function featureIssue(
+     const shown = liveBelow.get(op.id);
+     return shown !== undefined && addsFormula(shown.kind, was?.body, shown.body);
+   };
+-  for (const [index, op] of ops.entries()) {
+-    if (!themes && touches(op, 'theme')) return index;
+-    if (touches(op, 'workflow') && !workflowAllowed(op)) return index;
+-    if (!on(VIEWS_FEATURE) && touches(op, 'view')) return index;
+-    if (!on(DATA_SOURCES_FEATURE) && touches(op, 'data_source')) return index;
+-    if (formulaOff(op)) return index;
++  /** The key an operation needs and the features lack, or null; an `add` that passes is noted. */
++  const offOf = (op: DraftOp): string | null => {
++    if (!themes && touches(op, 'theme')) return THEME_FEATURE;
++    const workflow = touches(op, 'workflow') ? workflowOff(op) : null;
++    if (workflow !== null) return workflow;
++    if (!on(VIEWS_FEATURE) && touches(op, 'view')) return VIEWS_FEATURE;
++    if (!on(DATA_SOURCES_FEATURE) && touches(op, 'data_source')) return DATA_SOURCES_FEATURE;
++    if (formulaOff(op)) return FORMULAS_FEATURE;
+     if (op.op === 'add') {
+-      if (moves(op.object.id, op.object.kind, op.object.body)) return index;
+-      added.set(op.object.id, op.object.kind);
+-    } else if (op.op === 'update') {
++      const moved = moves(op.object.id, op.object.kind, op.object.body);
++      if (moved === null) added.set(op.object.id, op.object.kind);
++      return moved;
++    }
++    if (op.op === 'update') {
+       // The kind the update writes: the one an `add` of the call gave the id, else the one of
+       // its entry in the draft, else the one live below.
+       const kind = added.get(op.id) ?? entryKinds.get(op.id) ?? belowKinds.get(op.id);
+-      if (kind !== undefined && moves(op.id, kind, op.body)) return index;
+-    } else if (op.op === 'restore' && restoreMoves(op.id)) {
+-      return index;
++      return kind === undefined ? null : moves(op.id, kind, op.body);
+     }
++    return op.op === 'restore' ? restoreMoves(op.id) : null;
++  };
++  for (const [index, op] of ops.entries()) {
++    const feature = offOf(op);
++    if (feature !== null) return { index, feature };
+   }
+   return null;
+ }
+ 
++/** The index of the first operation the tenant's features do not allow, or null (`featureRefusal`). */
++export function featureIssue(
++  target: DraftOpsTarget,
++  ops: readonly DraftOp[],
++  features: readonly string[],
++  history?: HeldBodies,
++): number | null {
++  return featureRefusal(target, ops, features, history)?.index ?? null;
++}
++
+ /** Whether a body of `kind` has a unit `access.rules` governs. */
+ const hasAccessRuleUnits = (kind: string, body: unknown): boolean =>
+   !isDeepStrictEqual(accessRuleUnits(kind, body), accessRuleUnits(kind, undefined));
+@@ -610,7 +637,7 @@ export function historyIds(
+ }
+ 
+ /**
+- * `featureIssue` of a write (TUI02-F1): what `historyIds` names is first asked of
++ * `featureRefusal` of a write (TUI02-F1): what `historyIds` names is first asked of
+  * `target.lastHeld`, which the store reads in the transaction of the write, under its lock, so
+  * the last body is of the same state as the draft that is judged. A target without `lastHeld` (no
+  * store made it) has no history. With both keys on, or without such an id, nothing is read.
+@@ -619,17 +646,17 @@ export async function featureIssueWithHistory(
+   target: DraftOpsTarget,
+   ops: readonly DraftOp[],
+   features: readonly string[],
+-): Promise<number | null> {
++): Promise<FeatureRefusal | null> {
+   const ids = historyIds(target, ops, features);
+   const history = ids.length > 0 ? await target.lastHeld?.(ids) : undefined;
+-  return featureIssue(target, ops, features, history);
++  return featureRefusal(target, ops, features, history);
+ }
+ 
+ /**
+  * Why a tenant's features do not allow a rollback (TUI02-F2): one `feature_off` at `objects.<id>`
+- * per object whose governed parts it would take away or change, in the order of `after`; nothing of
+- * a body is told. Judged as a `restore` is, by the keys of `ACCESS_FEATURES` that are off
+- * (`builder.role_apps` governs layout and is not asked): every object live in `after`, the
++ * per object whose governed parts it would take away or change, in the order of `after`, with the
++ * key as its `message`; nothing of a body is told. Judged as a `restore` is, by the keys of
++ * `ACCESS_FEATURES` that are off (`builder.role_apps` governs layout and is not asked): every object live in `after`, the
+  * effective configuration of the target version, is compared with the last body known under its id.
+  * That is the one live in `before`, the published version; where it has none, the one the newest
+  * version that had the object had (`lastHeld`, which the store reads in the transaction of the
+@@ -641,15 +668,18 @@ export async function rollbackFeatureIssues(
+   after: EffectiveConfig,
+   features: readonly string[],
+   lastHeld: (ids: readonly string[]) => Promise<HeldBodies>,
+-): Promise<{ path: string; code: 'feature_off' }[]> {
++): Promise<{ path: string; code: 'feature_off'; message: string }[]> {
+   const access = accessKeysOf(features);
+   if (!access.off) return [];
+   const published = new Map<string, Before>(before.objects.map((o) => [o.id, o]));
+   const back = after.objects.flatMap((o) => (published.has(o.id) ? [] : [o.id]));
+   const held: HeldBodies = back.length > 0 ? await lastHeld(back) : new Map();
+-  return after.objects
+-    .filter((o) => access.takesAway(published.get(o.id) ?? held.get(o.id), o))
+-    .map((o) => ({ path: `objects.${o.id}`, code: 'feature_off' }));
++  return after.objects.flatMap((o) => {
++    const feature = access.takesAway(published.get(o.id) ?? held.get(o.id), o);
++    return feature === null
++      ? []
++      : [{ path: `objects.${o.id}`, code: 'feature_off' as const, message: feature }];
++  });
+ }
+ 
+ /** Why `builder.draftApply` refuses an operation on a role, at `objects.<role id>`. */
+diff --git a/packages/server/src/procedures/builder.ts b/packages/server/src/procedures/builder.ts
+index e1a714243c..1d38f39195 100644
+--- a/packages/server/src/procedures/builder.ts
++++ b/packages/server/src/procedures/builder.ts
+@@ -188,7 +188,8 @@ function managersOf(effective: EffectiveConfig): string[] {
+  *
+  * Features (`rollbackFeatureIssues`, TUI02-F2), given `features`, which only `rollback` gives: with
+  * a key off, a governed part of the last body known under an id may not be taken away or changed
+- * (`feature_off` at `objects.<id>`). Not asked of staff without a user, as the roles are not.
++ * (`feature_off` at `objects.<id>`, the key as its `message`). Asked of everyone, staff without a
++ * user too (TUI02-F3), as `draftApply` asks them: only the roles are not checked for them.
+  *
+  * Every issue is reported together (workflows, then roles, then `last_admin`, then features) and
+  * refuses the write with VALIDATION; nothing is written.
+@@ -219,7 +220,8 @@ export function publishCheck(
+ 
+     const was = effectiveConfig(before);
+     const now = effectiveConfig(after);
+-    // The staff API (staff without a user) is no tenant principal: not checked (design 2.13).
++    // The staff API (staff without a user) is no tenant principal: its rights are not checked
++    // (design 2.13), only the features below.
+     if (userId !== null || !staff) {
+       let exceeding = roleDelegationIssues({ before: was, after: now, heldRoleIds });
+       // A record type this write creates had no role on it and holds no record of anyone else:
+@@ -257,7 +259,7 @@ export function publishCheck(
+           issues.push(...lost.map((id) => ({ path: `objects.${id}`, code: 'last_admin' })));
+       }
+     }
+-    if (features !== undefined && (userId !== null || !staff)) {
++    if (features !== undefined) {
+       issues.push(...(await rollbackFeatureIssues(was, now, features, lastHeld)));
+     }
+     if (issues.length > 0) throw new ValidationError(issues);
+@@ -358,8 +360,8 @@ export const builder = {
+   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
+   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
+   // operation the tenant's features do not allow refuses the whole call with VALIDATION
+-  // `feature_off` at its index; the last body known under an id is read under the same lock
+-  // (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
++  // `feature_off` at its index, the key it needs as `message`; the last body known under an id is
++  // read under the same lock (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
+   // published configuration read before the write (publishing judges it again, so a publish in
+   // between changes nothing): VALIDATION at `objects.<id>`.
+   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
+@@ -377,7 +379,10 @@ export const builder = {
+           if (index !== null) throw new DraftOpForbiddenError(index);
+           const off = await featureIssueWithHistory(target, ops, t.features);
+           if (off !== null) {
+-            throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
++            const { index: at, feature } = off;
++            throw new ValidationError([
++              { path: `ops.${at}`, code: 'feature_off', message: feature },
++            ]);
+           }
+           const audience = portalRoleIssue(target, published, ops);
+           if (audience !== null) throw new ValidationError([{ ...audience }]);
+@@ -417,8 +422,8 @@ export const builder = {
+   ),
+ 
+   // With a key that governs access off, a rollback leaves the governed parts of an object as the last
+-  // body known under its id had them: VALIDATION `feature_off` at `objects.<id>`, judged by the
+-  // check under the store's lock (TUI02-F2).
++  // body known under its id had them: VALIDATION `feature_off` at `objects.<id>`, the key as
++  // `message`, judged by the check under the store's lock (TUI02-F2), for staff too (TUI02-F3).
+   rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
+     mapped(errors, () => {
+       const t = tenantContext(context);
+diff --git a/packages/server/test/branding/theme.test.ts b/packages/server/test/branding/theme.test.ts
+index 1383e27949..39f4c225d0 100644
+--- a/packages/server/test/branding/theme.test.ts
++++ b/packages/server/test/branding/theme.test.ts
+@@ -303,7 +303,7 @@ describe('builder.draftApply and the feature builder.theme', () => {
+     const res = await apply(ops);
+     expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+     expect(res.data, label).toMatchObject({
+-      data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
++      data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: 'builder.theme' }] },
+     });
+     const after = await g.draft();
+     expect(after.rev, `${label}: nothing applied`).toBe(res.before.rev);
+diff --git a/packages/server/test/procedures/builder-data-sources.test.ts b/packages/server/test/procedures/builder-data-sources.test.ts
+index d8c7aeaea5..21847df635 100644
+--- a/packages/server/test/procedures/builder-data-sources.test.ts
++++ b/packages/server/test/procedures/builder-data-sources.test.ts
+@@ -104,7 +104,7 @@ function on(g: GrantWorkspace) {
+     const res = await apply(ops);
+     expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+     expect((res.data as { data?: unknown }).data, label).toEqual({
+-      issues: [{ path: `ops.${index}`, code }],
++      issues: [{ path: `ops.${index}`, code, message: 'datasources.core' }],
+     });
+     await untouched(res, label);
+   };
+diff --git a/packages/server/test/procedures/builder-formulas.test.ts b/packages/server/test/procedures/builder-formulas.test.ts
+index ff35c7c70b..5119670abc 100644
+--- a/packages/server/test/procedures/builder-formulas.test.ts
++++ b/packages/server/test/procedures/builder-formulas.test.ts
+@@ -352,7 +352,7 @@ describe('builder.draftApply without records.formulas', () => {
+     expect(res.status, JSON.stringify(res.data)).toBe(422);
+     expect(res.data).toMatchObject({
+       code: 'VALIDATION',
+-      data: { issues: [{ path: 'ops.1', code: 'feature_off' }] },
++      data: { issues: [{ path: 'ops.1', code: 'feature_off', message: 'records.formulas' }] },
+     });
+     expect((await w.draft()).open).toBe(false);
+   });
+diff --git a/packages/server/test/procedures/builder-last-known.cases.ts b/packages/server/test/procedures/builder-last-known.cases.ts
+index 8717282aa1..513e0895aa 100644
+--- a/packages/server/test/procedures/builder-last-known.cases.ts
++++ b/packages/server/test/procedures/builder-last-known.cases.ts
+@@ -172,6 +172,12 @@ export const restore = (id: string): Op => ({ op: 'restore', id });
+ /** The rule on the function, on targets built by hand: no database. */
+ function onTheFunction(spec: GovernedKey): void {
+   const off = GOVERNING_KEYS.filter((k) => k !== spec.feature);
++  /** The index `featureIssueWithHistory` refuses; what it refuses names the key that is off. */
++  const withHistory = async (stack: never, ops: Op[], features: string[]) => {
++    const found = await featureIssueWithHistory(stack, ops as never, features);
++    if (found !== null) expect(found.feature).toBe(spec.feature);
++    return found?.index ?? null;
++  };
+   /** Whether the key governs access: then what a restore shows again is judged too. */
+   const access = spec.feature !== ROLE_APPS_FEATURE;
+   const TEMPLATE = newId();
+@@ -451,7 +457,7 @@ function onTheFunction(spec: GovernedKey): void {
+         return { stack: stack as never, lastHeld };
+       };
+       const judged = (t: ReturnType<typeof target>, ops: Op[], features: string[] = off) =>
+-        featureIssueWithHistory(t.stack, ops as never, features);
++        withHistory(t.stack, ops, features);
+ 
+       it('nothing with the keys on', async () => {
+         const t = target([entry(unknown, o.kind, o.held)]);
+@@ -470,8 +476,7 @@ function onTheFunction(spec: GovernedKey): void {
+             return doc([entry(known, o.kind, o.held)]);
+           },
+         } as never;
+-        const judgedOn = (ops: Op[], features: string[]) =>
+-          featureIssueWithHistory(stack, ops as never, features);
++        const judgedOn = (ops: Op[], features: string[]) => withHistory(stack, ops, features);
+         const every = [
+           update(known, o.bare),
+           remove(known),
+@@ -520,7 +525,7 @@ function onTheFunction(spec: GovernedKey): void {
+             lastHeld,
+           } as never;
+           const judgedOn = (ops: Op[], features: string[] = off) =>
+-            featureIssueWithHistory(stack, ops as never, features);
++            withHistory(stack, ops, features);
+           expect(await judgedOn([restore(covered), update(known, o.held)])).toBeNull();
+           expect(await judgedOn([restore(removed)], [...off, spec.feature])).toBeNull();
+           expect(lastHeld).not.toHaveBeenCalled();
+@@ -597,13 +602,13 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
+       const res = await apply(ops);
+       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
+     };
+-    /** Refused at one operation, with nothing but its place and the code, and nothing applied. */
++    /** Refused at one operation, with nothing but its place, the code and the key; nothing applied. */
+     const refused = async (ops: Op[], index: number, label: string) => {
+       const before = await draft();
+       const res = await apply(ops);
+       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+       expect((res.data as { data?: unknown }).data, label).toEqual({
+-        issues: [{ path: `ops.${index}`, code: 'feature_off' }],
++        issues: [{ path: `ops.${index}`, code: 'feature_off', message: spec.feature }],
+       });
+       expect(await draft(), `${label}: nothing applied`).toEqual(before);
+     };
+diff --git a/packages/server/test/procedures/builder-rollback-features.test.ts b/packages/server/test/procedures/builder-rollback-features.test.ts
+index ef74202ce8..47be955eb3 100644
+--- a/packages/server/test/procedures/builder-rollback-features.test.ts
++++ b/packages/server/test/procedures/builder-rollback-features.test.ts
+@@ -2,9 +2,9 @@
+ // `access.rules` off, a rollback takes away or changes no part the key governs,
+ // compared with the last body known under each id: the one live in the published version; for an id
+ // that version does not have, the one the newest version that had it had. Such a rollback is
+-// VALIDATION `feature_off` at `objects.<id>` and writes nothing. Parts that only come back pass, and
+-// so does an object the target version does not have. `builder.role_apps`, which governs layout, is
+-// not asked. Through the API in both storages, and on `rollbackFeatureIssues`.
++// VALIDATION `feature_off` at `objects.<id>`, the key as its `message`, and writes nothing. Parts that
++// only come back pass, and so does an object the target version does not have. `builder.role_apps`,
++// which governs layout, is not asked. Everyone is asked, staff without a user too (TUI02-F3). Through the API in both storages, and on `rollbackFeatureIssues`.
+ import type { ConfigDoc, EffectiveConfig } from '@erp/config';
+ import {
+   applyDraftOps,
+@@ -72,7 +72,9 @@ const versionedOf = (feature: string): Governed[] =>
+ const fresh = (objects: readonly Governed[]) => objects.map((o) => ({ ...o, id: newId() }));
+ type Own = ReturnType<typeof fresh>[number];
+ const issuesAt = (ids: string[]) =>
+-  [...ids].sort().map((id) => ({ path: `objects.${id}`, code: 'feature_off' }));
++  [...ids]
++    .sort()
++    .map((id) => ({ path: `objects.${id}`, code: 'feature_off', message: ACCESS_RULES_FEATURE }));
+ 
+ describe.each(ACCESS_KEYS)('rollbackFeatureIssues without %s', (feature) => {
+   const spec = specOf(feature);
+@@ -229,7 +231,7 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
+     expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
+     const { code, data } = res.data as { code: string; data: { issues: { path: string }[] } };
+     expect(code, label).toBe('VALIDATION');
+-    // Where and that, and nothing else of the bodies.
++    // Where, that and which key, and nothing of the bodies.
+     expect(Object.keys(data), label).toEqual(['issues']);
+     const found = [...data.issues].sort((a, b) => (a.path < b.path ? -1 : 1));
+     expect(found, label).toEqual(issuesAt(ids));
+@@ -480,16 +482,19 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
+     await withFeatures({ [PORTAL_FEATURE]: false });
+   }, 60_000);
+ 
+-  it('a support session is judged as its member, and staff without a user are not asked', async () => {
++  it('who is asked: a support session as its member, and staff without a user as well', async () => {
+     const own = fresh(objects);
+     const bare = await version(...adding(own, (o) => o.bare));
+     await version(...updating(own, (o) => o.held));
+     const off = GOVERNING_KEYS.filter((k) => k !== feature);
+     const stop = new Error('stop');
+     /** The check of the procedure for `who`, in the transaction of a rollback, which then stops. */
+-    const judged = async (who: { userId: string | null; staffId: string | null }) => {
++    const judged = async (
++      who: { userId: string | null; staffId: string | null },
++      features: string[] = off,
++    ) => {
+       const by = { ...who, requestId: actor.requestId };
+-      const check = publishCheck(by, {}, ws.db, undefined, off);
++      const check = publishCheck(by, {}, ws.db, undefined, features);
+       const run = rollback(ws.db, by, { toVersion: bare }, async (given) => {
+         await check(given);
+         throw stop;
+@@ -505,7 +510,13 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
+     expect(await judged({ userId: null, staffId: null })).toEqual(
+       expect.arrayContaining(issuesAt(ids(own))),
+     );
+-    expect(await judged({ userId: null, staffId: newId() })).toEqual([]);
++    // Staff without a user: the key is asked, the delegation rule (`exceeds_own_rights`) is not,
++    // which refuses the same rollback to a caller with neither user nor staff.
++    const staff = { userId: null, staffId: newId() };
++    expect(await judged(staff)).toEqual(issuesAt(ids(own)));
++    expect(await judged(staff, GOVERNING_KEYS)).toEqual([]);
++    const nobody = await judged({ userId: null, staffId: null }, GOVERNING_KEYS);
++    expect(nobody.map((i) => i.code)).toContain('exceeds_own_rights');
+     await version(...own.map((o) => remove(o.id)));
+   }, 60_000);
+ 
+diff --git a/packages/server/test/workflows/permissions.test.ts b/packages/server/test/workflows/permissions.test.ts
+index 77dbdeb1af..e421c30b89 100644
+--- a/packages/server/test/workflows/permissions.test.ts
++++ b/packages/server/test/workflows/permissions.test.ts
+@@ -1275,7 +1275,7 @@ describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
+     );
+     expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
+     // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
+-    // (`publishCheck`) meets only the limit (configuration.md §7.14).
++    // (`publishCheck`) judges workflows by the limit only (configuration.md §7.14).
+     const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
+     const staffBack = await rollback(
+       g.ws.db,
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index bf16b2f560..90abe8f1f3 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -2,7 +2,7 @@
+   "version": 1,
+   "hash": "sha256",
+   "files": {
+-    "docs/contracts/configuration.md": "3909c1a0e4d26d986af19cdbe49f9a12282421e0f9d3c4f010887b6558754ebc",
++    "docs/contracts/configuration.md": "8215148cd3d9e6b1bf21567dd92565170802fc4af260d70387730a7737c4e852",
+     "docs/contracts/permissions.md": "a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a",
+     "docs/contracts/records.md": "9bfb15640010b2263ca54646e6a92f768a9af27f57fec105f093d8a1d9c7defa",
+     "docs/contracts/tenancy.md": "164b3f1a6c125fa13f78cd44b2370719a240e3bfa5713224c0cfb67a07f859c2",
+-- 
+2.43.0
+

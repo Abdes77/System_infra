@@ -7,8 +7,10 @@ export type BodyPart =
   | { t: 'mention'; id: string }
   | { t: 'link'; href: string };
 
+// An address ends at a character that turns the direction of the text: none belongs in one, and with
+// it an address reads as another one than it opens.
 const TOKEN =
-  /@\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]|https:\/\/[^\s]+/gi;
+  /@\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]|https:\/\/[^\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gi;
 /** Punctuation that ends the sentence around an address, not the address. */
 const CLOSING = '.,;:!?)';
 const SCHEME = 'https://';

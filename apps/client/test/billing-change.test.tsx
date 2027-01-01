@@ -666,6 +666,24 @@ describe('the confirm step', () => {
     },
   );
 
+  it('sends back the price it was shown, also of figures that were renewed', async () => {
+    const priced = (unitAmount: number) => ({
+      ...PREVIEW,
+      price: { unitAmount, currency: 'eur', interval: 'month', tax: 'exclusive' },
+    });
+    stub['billing.preview'].mockResolvedValueOnce(priced(1200)).mockResolvedValueOnce(priced(1500));
+    stub['billing.change'].mockRejectedValueOnce(invalid('amount_changed'));
+    await open();
+    await toConfirm();
+    await click(confirm());
+    await click(confirm());
+    expect(calls('billing.change')).toMatchObject([
+      { price: priced(1200).price },
+      { price: priced(1500).price },
+    ]);
+    expect(statuses()).toContain(words.done);
+  });
+
   it('invalid_proration_date: new figures, said, and confirmed again with them', async () => {
     const renewed = {
       ...PREVIEW,

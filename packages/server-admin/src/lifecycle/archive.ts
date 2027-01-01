@@ -2,8 +2,8 @@
 // Q11.83; docs/DECISIONS.md "T11F plan"): the copy side, which runs in the lifecycle tick as
 // `erp_admin` and never drops anything. Three parts:
 //
-//   archiveRuns     hourly (LIFECYCLE_HOURLY): for each id of `platform.databases` with a
-//                   configured admin connection, one `platform.archive_runs` row (`queued`) per
+//   archiveRuns     hourly (LIFECYCLE_HOURLY): for each database in use with a configured
+//                   admin connection, one `platform.archive_runs` row (`queued`) per
 //                   month part of the audit log that ended more than ARCHIVE_AFTER_MONTHS ago.
 //   archiveSlice    every tick (LIFECYCLE_PER_TICK): one slice of one open run. It copies the
 //                   part's rows of every tenant of that database (any status, in id order) to
@@ -13,7 +13,8 @@
 //   retainedExpiry  hourly: the retained files whose years are over leave the ops store.
 //
 // The drop is the owner's: `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), run by
-// `pnpm db:parts`, compares the part with `expected` and drops it only when they are equal.
+// `pnpm db:parts`, compares the part with `expected` and drops it only when they are equal and every
+// file was found once more.
 //
 // The lease is the operations' (`tick.ts`): a claim is one statement with a lease of
 // LIFECYCLE_LEASE_MS, and every write of the holder matches only that lease on a `running` row, so
@@ -25,15 +26,36 @@
 // `expected` with the next write of the holder (the next tenant's page or the end of the slice); a
 // stop before it finds the finished file from the saved cursor, registers it again and counts it.
 //
-// A copy made again (`pnpm db:parts --retry-archive`) writes the same keys. The file of the run
-// before is removed when its new copy starts, right after that start was saved under the lease:
-// from then on a finished object under the key is this copy's own, which is how a resumed
-// `writeRetainedFile` recognises a file it had finished. The part is still in the database then.
+// A copy made again (`pnpm db:parts --retry-archive`) writes under names of its own,
+// `<YYYY-MM>-archive-<n>.jsonl.gz`, n being the number the retry gave the run (`cursor.attempt`; the
+// first copy has none and writes the plain name). All workers of one copy share its names, and no
+// two copies do, so whatever a worker that stood still does when it wakes, it never does it to a
+// file of a later copy. Nothing is removed before the new file is registered: then the rows of the
+// earlier copies' files of that tenant and month get `removed_at`, and only a file that no row in
+// force names is removed (`clearEarlier`; safe to repeat, and repeated by a resume until the new
+// file is counted). An earlier file that holds more rows than the new one is not replaced by it
+// and stays, registered. So a tenant's month has one row in force, and what reads
+// `retained_archives` (the staff list and its link, the expiry, the years staff set) sees one file.
+//
+// A run that code from before these names put back to `queued` has no number and finds the earlier
+// file under its own plain name. That file is left where it is until the finish of the new one takes
+// its place in one step (`over`). A run such code had begun (a cursor without a number) may still
+// have a holder about to remove a file under the names it used: it is begun again as the next copy,
+// under names no copy had (`copyNumber`).
+//
+// Workers of one copy share its names. One that wakes late cannot register a file any more
+// (`ArchiveHolder`), so it brings back no row a later copy took away. It may leave the start of a file in
+// disorder: a file that cannot be resumed, or finished, is written again from its first row.
+//
+// Before the run ends `copied` every registered file of it is looked for in the store
+// (`archive-look.ts`), TENANT_BATCH tenants at a time, resumable (`cursor.look`). One that is missing
+// or has another size ends the run `failed`; a store that does not answer stops the slice.
 //
 // The copy is background work beside the saves of the same database (T11FS15ac): it reads a tenant
 // once, writes to the run once per page, and after each tenant and page it rests as long as that
 // took (COPY_REST_SHARE), at most COPY_REST_MAX_MS.
 import {
+  type ArchiveFault,
   AUDIT_TABLES,
   auditPartRows,
   authDb,
@@ -45,6 +67,7 @@ import {
   type Row,
 } from '@erp/db';
 import { fleetErrorCode } from '../fleet/tick.ts';
+import { faultOf, registeredMonths } from './archive-look.ts';
 import {
   LifecycleError,
   type LifecyclePart,
@@ -52,7 +75,13 @@ import {
   type LifecyclePartReport,
   type LifecyclePartRun,
 } from './operations.ts';
-import { isRetainedKeyOf, type OpsStore, opsStore } from './ops-store.ts';
+import {
+  isRetainedKeyOf,
+  type OpsStore,
+  OpsStoreError,
+  opsStore,
+  retainedKey,
+} from './ops-store.ts';
 import { platformDatabaseIds } from './parts-tick.ts';
 import {
   abortRetainedFile,
@@ -63,6 +92,8 @@ import {
   type RetainedFileCursor,
   type RetainedPosition,
   type RetainedRow,
+  removePieces,
+  type WriteRetainedFileInput,
   writeRetainedFile,
 } from './retained.ts';
 
@@ -89,7 +120,7 @@ const AUDIT_PARENT = AUDIT_TABLES[0];
 
 /** Test seams; every one defaults to the real thing. */
 export interface ArchiveSeams {
-  /** The ids of `platform.databases`. */
+  /** The databases in use; default `platformDatabaseIds` (`servedDatabaseIds`). */
   databaseIds?: () => Promise<readonly string[]>;
   /** The tenant database ids with an admin connection; default `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;
@@ -186,6 +217,13 @@ interface ArchiveCursor {
   /** The tenant whose file is open, with `file`; null between two tenants. */
   tenant: string | null;
   file: RetainedFileCursor | null;
+  /**
+   * The number of this copy (`retryArchiveRun`). An ended first copy keeps none; a run that is under
+   * way without one was begun by code that knew none.
+   */
+  attempt: number;
+  /** The last tenant whose file was looked for, once every tenant is copied. */
+  look?: string;
 }
 
 interface ClaimedRun {
@@ -194,6 +232,8 @@ interface ClaimedRun {
   periodFrom: string;
   periodTo: string;
   cursor: ArchiveCursor;
+  /** Begun by code that gave copies no number: `cursor` is that code's. */
+  begunBefore: boolean;
   lease: string;
 }
 
@@ -227,18 +267,46 @@ async function claimRun(databaseIds: readonly string[], now: Date): Promise<Clai
     [now.toISOString(), lease, [...databaseIds]],
   );
   if (!row) return null;
+  const { attempt, look, ...at } = row.cursor ?? {};
+  const known = Number.isSafeInteger(attempt) && Number(attempt) >= 1;
+  const begunBefore = !known && Boolean(at.after || at.tenant);
   return {
+    begunBefore,
     databaseId: row.database_id,
     part: row.part,
     periodFrom: row.period_from,
     periodTo: row.period_to,
     cursor: {
-      after: row.cursor?.after ?? null,
-      tenant: row.cursor?.tenant ?? null,
-      file: row.cursor?.file ?? null,
+      after: at.after ?? null,
+      tenant: at.tenant ?? null,
+      file: at.file ?? null,
+      attempt: known ? Number(attempt) : 1,
+      ...(look ? { look } : {}),
     },
     lease,
   };
+}
+
+/**
+ * A number no copy of the month had: over that of the open file and every one registered for a
+ * tenant of the database (of `tenantIds` alone when the tick is for those), in force or not.
+ */
+async function copyNumber(
+  run: ClaimedRun,
+  homeId: string,
+  tenantIds: readonly string[] | null,
+): Promise<number> {
+  const [row] = await authDb('admin').query<{ last: number }>(
+    `select coalesce(max(coalesce(substring(k.key from '-archive-([0-9]{1,6})[.]jsonl')::int, 1)), 1) as last
+       from (select a.object_key as key from platform.retained_archives a
+               join platform.tenants t on t.id = a.tenant_id and t.database_id = $1
+              where ($5::uuid[] is null or t.id = any($5::uuid[]))
+                and a.kind = 'audit' and a.source = 'archive'
+                and a.period_from = $2::timestamptz and a.period_to = $3::timestamptz
+             union all select $4::text) k`,
+    [homeId, run.periodFrom, run.periodTo, run.cursor.file?.key ?? null, tenantIds],
+  );
+  return Number(row?.last ?? 1) + 1;
 }
 
 /** One write of the holder (`set` from `$4` on); `lease_lost` when the run is no longer its own. */
@@ -361,11 +429,115 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       if (ms > 0) await rest(ms);
       restedAt = ctx.left();
     };
+    /** The key of the tenant's file in copy `attempt`. */
+    const keyOf = (tenantId: string, attempt: number): string =>
+      retainedKey(tenantId, 'audit', nameOf(attempt));
+    const nameOf = (attempt: number): string =>
+      `${monthOf(run.periodFrom).name}-archive${attempt > 1 ? `-${attempt}` : ''}`;
+    /** What the run keeps of its cursor when it ends. */
+    const kept = () => JSON.stringify(c.attempt > 1 ? { attempt: c.attempt } : {});
+
+    /**
+     * Takes away what the earlier copies left of the tenant's month: finished files, and pieces of
+     * one that was stopped. With `key`, the file of this copy, registered: it takes over from their
+     * rows first. A file that a row in force names stays.
+     */
+    const clearEarlier = async (tenantId: string, key: string | null): Promise<void> => {
+      const earlier = Array.from({ length: c.attempt - 1 }, (_, i) => keyOf(tenantId, i + 1));
+      if (earlier.length === 0) return;
+      const db = authDb('admin');
+      if (key) {
+        await db.query(
+          `update platform.retained_archives a set removed_at = $6::timestamptz
+             from platform.retained_archives n
+            where n.object_key = $2 and n.tenant_id = $1::uuid and n.removed_at is null
+              and a.object_key = any($3::text[]) and a.tenant_id = $1::uuid
+              and a.kind = 'audit' and a.source = 'archive' and a.removed_at is null
+              and a.period_from = $4::timestamptz and a.period_to = $5::timestamptz
+              and a.rows <= n.rows`,
+          [tenantId, key, earlier, run.periodFrom, run.periodTo, at().toISOString()],
+        );
+      }
+      const named = await db.query<{ key: string }>(
+        `select object_key as key from platform.retained_archives
+          where object_key = any($1::text[]) and removed_at is null`,
+        [earlier],
+      );
+      const inForce = new Set(named.map((n) => n.key));
+      for (const old of earlier) {
+        if (inForce.has(old)) continue;
+        await removePieces(store, old);
+        await store.remove(old);
+      }
+    };
+
     /** Goes on after tenant `id`. */
     const passed = (id: string) => {
       c.after = id;
       c.tenant = null;
       c.file = null;
+    };
+
+    /**
+     * `writeRetainedFile`. A file that cannot be resumed, or not finished once every row is in, is
+     * written once more from its first row: its pieces are gone or are not those the cursor names. A
+     * holder that woke late did that, or one that finished a file `over` an earlier one and stopped
+     * right after, when which of the two stands there cannot be told.
+     */
+    const writeFile = async (
+      tenantId: string,
+      file: RetainedFileCursor,
+      how: Pick<WriteRetainedFileInput, 'pageSize' | 'readPage' | 'room' | 'save'>,
+    ) => {
+      try {
+        return await writeRetainedFile({ store, tenantId, file, ...how, holder: () => run });
+      } catch (error) {
+        if (
+          error instanceof OpsStoreError &&
+          c.file &&
+          (error.code === 'resume_failed' || c.file.ended)
+        ) {
+          const { ended: _, ...begun } = c.file;
+          c.file = { ...begun, rows: 0, after: null, writer: null };
+          await save();
+        }
+        throw error;
+      }
+    };
+
+    /**
+     * Looks for the files of every tenant counted, from where it stands: `more` when the budget
+     * ended first, else what is wrong, or null. A tenant deleted since is left out: its deletion
+     * kept its rows.
+     */
+    const lookAtFiles = async (): Promise<'more' | ArchiveFault | null> => {
+      for (;;) {
+        // The run and its files as they are at one time.
+        const page = await authDb('admin').transaction(async (tx) => {
+          const counts = await tx.query<{ id: string; rows: string }>(
+            `select e.key as id, e.value as rows
+               from platform.archive_runs r
+              cross join lateral jsonb_each_text(r.expected || $3::text::jsonb) e
+              where r.database_id = $1 and r.part = $2 and ($4::uuid is null or e.key::uuid > $4::uuid)
+                and exists (select 1 from platform.tenants t where t.id = e.key::uuid)
+              order by e.key::uuid limit $5`,
+            [run.databaseId, run.part, JSON.stringify(counted), c.look ?? null, TENANT_BATCH],
+          );
+          return registeredMonths((sql, params) => tx.query(sql, params), {
+            periodFrom: run.periodFrom,
+            periodTo: run.periodTo,
+            expected: Object.fromEntries(counts.map((n) => [n.id, Number(n.rows)])),
+          });
+        });
+        const last = page.at(-1);
+        if (!last) return null;
+        const fault = await faultOf(store, page);
+        if (fault) return fault;
+        c.look = last.tenantId;
+        if (page.length < TENANT_BATCH) return null;
+        if (!room()) return 'more';
+        await save();
+      }
     };
 
     /** The tenant's whole file, from where it stands; false when the budget ended first. */
@@ -376,6 +548,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       const read = (after: RetainedPosition | null) =>
         readPartPage(tenantId, bounds, after, pageSize);
       let first: RetainedRow[] | null = null;
+      const resumed = c.file !== null;
       if (c.file === null) {
         first = await read(null);
         if (first.length === 0) {
@@ -387,7 +560,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         c.file = newRetainedFile({
           tenantId,
           kind: 'audit',
-          name: `${monthOf(run.periodFrom).name}-archive`,
+          name: nameOf(c.attempt),
           source: 'archive',
           periodFrom: run.periodFrom,
           periodTo: run.periodTo,
@@ -396,16 +569,20 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         });
       }
       if (!c.file.writer) {
-        if (await store.stat(c.file.key)) {
-          // Nothing of this copy is written yet: an object under the key is an earlier run's.
-          await save();
-          await store.remove(c.file.key);
-        } else await hold();
+        // Nothing of this copy is written yet: an object under the key is an earlier one's.
+        if (!c.file.over && (await store.stat(c.file.key))) {
+          if (resumed) {
+            // Finished by a holder that woke late; saved before a byte goes under the new name.
+            c.attempt += 1;
+            c.file = { ...c.file, key: keyOf(tenantId, c.attempt) };
+            await save();
+          } else {
+            c.file = { ...c.file, over: true };
+          }
+        }
+        await hold();
       }
-      const answer = await writeRetainedFile({
-        store,
-        tenantId,
-        file: c.file,
+      const answer = await writeFile(tenantId, c.file, {
         pageSize,
         readPage: async (after) => {
           const page = first;
@@ -425,6 +602,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       if ('more' in answer) return false;
       // Years that staff changed while the file was written moved only the files registered then.
       await correctExpiry(tenantId, answer.done);
+      await clearEarlier(tenantId, answer.done.key);
       files += 1;
       rows += answer.done.rows;
       passed(tenantId);
@@ -446,6 +624,12 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       }
       const bounds = { lowerId: part.lowerId, upperId: part.upperId };
       const homeId = (seams.tenantDatabaseId ?? ((id: string) => id))(run.databaseId);
+      if (run.begunBefore) {
+        c.attempt = await copyNumber(run, homeId, ctx.tenantIds ? [...ctx.tenantIds] : null);
+        Object.assign(c, { after: null, tenant: null, file: null });
+        delete c.look;
+        await save();
+      }
       let ids: string[] = c.tenant && c.file ? [c.tenant] : [];
       while (room()) {
         if (ids.length === 0) {
@@ -460,11 +644,23 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         }
         const tenantId = ids[0];
         if (tenantId === undefined) {
+          const fault = await lookAtFiles();
+          if (fault === 'more') break;
+          if (fault) {
+            await fenced(
+              run,
+              `state = 'failed', error_code = $4, finished_at = $5::timestamptz, cursor = $6::text::jsonb,
+               lease_until = null, expected = expected || $7::text::jsonb`,
+              [fault.code, at().toISOString(), kept(), JSON.stringify(counted)],
+            );
+            console.error(`lifecycle: archive ${run.databaseId} ${run.part}: ${fault.detail}`);
+            return { ran: true, units: files, detail: { rows, failed: fault.code } };
+          }
           await fenced(
             run,
-            `state = 'copied', copied_at = $4::timestamptz, cursor = '{}', error_code = null,
-             lease_until = null, expected = expected || $5::text::jsonb`,
-            [at().toISOString(), JSON.stringify(counted)],
+            `state = 'copied', copied_at = $4::timestamptz, cursor = $6::text::jsonb,
+             error_code = null, lease_until = null, expected = expected || $5::text::jsonb`,
+            [at().toISOString(), JSON.stringify(counted), kept()],
           );
           return { ran: true, units: files, detail: { rows, copied: 1 } };
         }
@@ -475,6 +671,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
           if (error instanceof LifecycleError || (await tenantExists(tenantId))) throw error;
           // Deleted meanwhile: its deletion kept its rows, so this copy leaves nothing of it.
           if (c.file) await abortRetainedFile(store, c.file);
+          await clearEarlier(tenantId, null);
           passed(tenantId);
           done = true;
         }

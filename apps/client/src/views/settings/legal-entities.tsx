@@ -25,6 +25,8 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { usePhone, useReturnFocus } from '@erp/ui/page-parts';
+import { issuesOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, meQuery, queryClient } from '../../api';
@@ -38,11 +40,8 @@ import { PackState } from './legal-entities/PackState';
 import { PACK_FEATURE } from './legal-entities/pack';
 import { ENTITIES_KEY, entitiesQuery, type LegalEntity } from './legal-entities/queries';
 import { issueKey } from './legal-entities/texts';
-import { usePhone } from './parts/controls';
 import { countryName, currencyName } from './parts/countries';
 import { PageFrame, type PageState } from './parts/PageFrame';
-import { issuesOf } from './parts/problem';
-import { useReturnFocus } from './parts/return-focus';
 
 /** The route's data loader: the fresh companies, before the page shows, for who may open it. */
 export async function loadData(me: PageMe, client: QueryClient): Promise<void> {

@@ -11,7 +11,7 @@ import { ListEditor } from '../forms/ListEditor.tsx';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { FieldPicker } from '../forms/pickers.tsx';
 import { RolePicker } from '../forms/RolePicker.tsx';
-import { rolesOf } from '../roles-editor/model.ts';
+import { PortalNote, rolePickerRoles, useNamedNote } from '../portal-notes.tsx';
 import { limitsOf } from '../source.ts';
 
 const TOTALABLE = FIELD_TYPE_KEYS.filter((k) => FIELD_TYPES[k].totalable);
@@ -109,10 +109,8 @@ export function ViewRoles({
   const { t } = useTranslation('views');
   const { store } = useBuilder();
   const base = useId();
-  const roles = useMemo(
-    () => rolesOf(store.objects).map((r) => ({ id: r.id, key: r.key, name: r.body.name })),
-    [store.objects],
-  );
+  const roles = useMemo(() => rolePickerRoles(store.objects), [store.objects]);
+  const note = useNamedNote(roles, value ?? []);
   return (
     <div data-part="roles" className="flex min-w-0 flex-col gap-1">
       <RolePicker
@@ -120,9 +118,10 @@ export function ViewRoles({
         roles={roles}
         value={value ?? []}
         max={limitsOf(store.state).rolesPerItem}
-        describedBy={`${base}-hint ${base}-error`}
+        describedBy={`${note ? `${base}-portal ` : ''}${base}-hint ${base}-error`}
         onChange={(next) => onChange(next.length === 0 ? undefined : next)}
       />
+      {note ? <PortalNote id={`${base}-portal`}>{note}</PortalNote> : null}
       <p id={`${base}-hint`} className="m-0 text-xs text-muted-foreground">
         {t('rolesHint')}
       </p>

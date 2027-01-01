@@ -2,6 +2,12 @@
 // member, and the groups (design part 12, 4.3). Feature `org.units`; the lists answer any member,
 // everything else needs `manageMembers`. `kind` is a string, not an enum: adding a kind
 // (`ORG_UNIT_KINDS` of `@erp/permissions`) must not change the contract.
+//
+// A role's rule may name the units, groups and colleagues of who holds it, so the writes that change
+// them (`membershipSet`, `groupMembersSet`, `unitSave` with another parent; `unitSave` and `groupSave`
+// of one that the company's directory gives, for its code or whether it is archived) are `VALIDATION`
+// `exceeds_own_rights` (path `userId`, `userIds`, `parentId`, `archived`) when somebody's roles would then open
+// what the caller may not see or do themselves on every record.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 

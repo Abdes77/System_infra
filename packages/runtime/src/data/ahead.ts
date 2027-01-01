@@ -14,6 +14,9 @@ export interface AheadInput {
   features: readonly string[];
 }
 
+/** An answer this fresh is not asked for again by a prefetch. */
+export const PREFETCH_STALE_MS = 10_000;
+
 /**
  * For the query of such a read: without a connection it fails at once. It would wait for one else,
  * and with it the click, which waits for this read.

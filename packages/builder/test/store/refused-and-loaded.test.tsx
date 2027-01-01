@@ -193,6 +193,74 @@ describe('draft store: a refusal stays said', () => {
     expect(store().error).toBe('stale rev');
   });
 
+  // What is saved while the server judges a publish was asked for before the refusal is said.
+  it.each([
+    [
+      'a page is saved',
+      (store: DraftStore) => {
+        store.editPage(PAGE_ID, titled('Mine'), later);
+        return store.flush();
+      },
+    ],
+    ['a role is changed', (store: DraftStore) => store.applyOps([rename(PAGE_ID, 'Mine')])],
+  ])('when %s while a publish is refused', async (_what, save) => {
+    const { source, store, hold, stored } = await opened();
+    const issue = { path: `objects.${OTHER_ID}`, code: 'exceeds_own_rights' };
+    source.publish = async () => {
+      throw Object.assign(new Error('not yours'), { data: { issues: [issue] } });
+    };
+    const publish = hold('publish');
+    const apply = hold('apply');
+    let saved: Promise<unknown> | undefined;
+    await act(async () => {
+      const published = store().publish();
+      await publish.asked;
+      saved = save(store());
+      await apply.asked;
+      publish.answer();
+      expect(await published).toBe(false);
+    });
+    const said = store().error;
+    expect(said).toContain('not yours');
+    await act(async () => {
+      apply.answer();
+      await saved;
+    });
+    expect(await stored(PAGE_ID)).toBe('Mine');
+    expect(store().error).toBe(said);
+    expect(store().refused).toEqual([issue]);
+    // The next save takes it away, as before.
+    await act(async () => {
+      expect(await store().applyOps([rename(OTHER_ID, 'Again')])).toBe(true);
+    });
+    expect(store().error).toBeNull();
+    expect(store().refused).toEqual([]);
+  });
+
+  it('when a page typed on while the server judged a publish is saved after the refusal', async () => {
+    const { source, store, hold, stored } = await opened();
+    source.publish = async () => {
+      throw new Error('not yours');
+    };
+    const publish = hold('publish');
+    await act(async () => {
+      const published = store().publish();
+      await publish.asked;
+      // Typed before the refusal; the wait of the typing ends after it.
+      store().editPage(PAGE_ID, titled('Mine'), later);
+      publish.answer();
+      expect(await published).toBe(false);
+      await store().flush();
+    });
+    expect(await stored(PAGE_ID)).toBe('Mine');
+    expect(store().error).toBe('not yours');
+    await act(async () => {
+      store().editPage(PAGE_ID, titled('Mine again'), later);
+      await store().flush();
+    });
+    expect(store().error).toBeNull();
+  });
+
   it('when it is the draft that could not be discarded', async () => {
     const { source, store } = await opened();
     source.discard = async () => {

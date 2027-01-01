@@ -1,4 +1,4 @@
-// The child process of KOF4 (tools/kpi/plans.mjs, which makes the database and judges the result):
+// The child process of KOF4 (tools/kpi/plans-trials.mjs, which makes the database and judges the result):
 // stores the companies, offers, uses, signups and subscriptions, then times the two staff procedures
 // through `createAdminApp`, one call after another. Prints `KOF4_RESULT {json}`, and with
 // KOF4_EXPLAIN=1 the indexes the statements read.

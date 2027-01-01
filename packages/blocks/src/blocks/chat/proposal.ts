@@ -31,8 +31,8 @@ export interface CardLine {
 }
 
 export interface ProposalCardContent {
-  /** A key under `records:chat.` and the name it takes; a null name is not available. */
-  title: { key: string; name: string | null };
+  /** A key under `records:chat.` and the name it takes, if any; a null name is not available. */
+  title: { key: string; name?: string | null };
   chip?: { typeId: string; id: string };
   /** The name of the record; null while or when it is not known. */
   label: string | null;
@@ -103,10 +103,23 @@ export function cardOf(
     part.recordId === undefined ? undefined : { typeId: part.typeId ?? '', id: part.recordId };
   const open = isOpen(part);
   const named = words.label !== null;
+  // One of a turn of the assistant is confirmed by the card the server drew, which is not drawn here.
+  const ofTurn = part.card !== undefined;
+
+  // The part of any other action says no more than its state.
+  if (part.action === 'action') {
+    return {
+      title: { key: 'proposal.action' },
+      label: null,
+      lines: [],
+      notes: open ? [incompleteKey(part)] : [],
+      complete: false,
+    };
+  }
 
   if (part.action === 'workflow') {
     const name = part.workflowName || null;
-    const complete = name !== null && (part.recordId === undefined || named);
+    const complete = !ofTurn && name !== null && (part.recordId === undefined || named);
     return {
       title: { key: 'proposal.workflow', name },
       ...(chip ? { chip } : {}),
@@ -135,6 +148,7 @@ export function cardOf(
     });
   }
   const complete =
+    !ofTurn &&
     type !== undefined &&
     values.length > 0 &&
     lines.length === values.length &&

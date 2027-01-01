@@ -124,6 +124,7 @@ describe('the CRM upgrade that brings the inbox types', () => {
       onDelete: 'block',
     });
     for (const role of target.doc.objects.filter((o) => o.kind === 'role')) {
+      if (role.key === 'finance') continue; // Came later (T15IS14), without a rule on these types.
       const rules = (role.body as { rules: Record<string, unknown> }).rules;
       for (const id of INBOX_IDS) expect(Object.keys(rules)).toContain(id);
     }
@@ -182,6 +183,18 @@ describe('the inbox types of the CRM template', () => {
       ['000000036306', 'last_message_preview', 'text'],
       ['000000036307', 'last_channel', 'choice'],
       ['000000036308', 'assignee', 'user'],
+      // TINB4S01: the qualification fields (crm-leads-upgrade.test.ts proves their upgrade).
+      ['000000036309', 'address', 'text'],
+      ['000000036310', 'service', 'text'],
+      ['000000036311', 'urgency', 'choice'],
+      ['000000036312', 'budget', 'money'],
+      ['000000036313', 'score', 'number'],
+      ['000000036314', 'qualified', 'boolean'],
+      ['000000036315', 'status', 'choice'],
+      ['000000036316', 'reasons', 'longText'],
+      ['000000036317', 'missing', 'longText'],
+      ['000000036318', 'assessed_at', 'dateTime'],
+      ['000000036319', 'merged_into', 'reference'],
     ]);
     const byId = (id: string) => full.objects.find((o) => o.id === `${P}${id}`)?.body;
     expect(byId('000000036201')).toMatchObject({
@@ -220,7 +233,11 @@ describe('the inbox types of the CRM template', () => {
       Object.fromEntries(
         ['read', 'create', 'update', 'delete'].filter((a) => a in rule).map((a) => [a, rule[a]]),
       );
-    const roles = full.objects.filter((o) => o.kind === 'role');
+    // `finance` (T15IS14) came later and has no rule on the inbox types.
+    const later = full.objects.filter((o) => o.kind === 'role' && o.key === 'finance');
+    const named = later.map((o) => Object.keys((o.body as { rules: object }).rules));
+    expect(named.map((ids) => ids.filter((id) => INBOX_IDS.has(id)))).toEqual([[]]);
+    const roles = full.objects.filter((o) => o.kind === 'role' && !later.includes(o));
     expect(roles.length).toBe(3);
     for (const role of roles) {
       const rules = (role.body as { rules: Record<string, Record<string, unknown>> }).rules;
