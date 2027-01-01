@@ -478,6 +478,33 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       written_version: 1,
     },
   }),
+  // TIMPC (migration 4010): a proposal nobody settled, for a field the workspace lacks.
+  intake_setup: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      revision: newId(),
+      state: 'proposed',
+      wishes: {
+        language: 'en',
+        types: [{ key: 't', label: `Visit ${tenantId}`, pluralLabel: `Visits ${tenantId}` }],
+        fields: [],
+        options: [],
+      },
+      items: [
+        {
+          key: 't',
+          kind: 'type',
+          label: `Visit ${tenantId}`,
+          detail: '',
+          objectId: newId(),
+          choice: 'create',
+          notes: [],
+        },
+      ],
+      plan_version: 1,
+    },
+  }),
   import_schedules: (tenantId) => ({
     row: {
       tenant_id: tenantId,

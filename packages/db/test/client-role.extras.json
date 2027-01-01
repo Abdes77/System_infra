@@ -105,6 +105,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_keys",
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_links",
   "SELECT, INSERT, UPDATE, DELETE on tenant.intake_writes",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.intake_setup",
   "SELECT, INSERT, UPDATE, DELETE on tenant.import_schedules",
   "SELECT, INSERT, UPDATE, DELETE on tenant.org_units",
   "SELECT, INSERT, UPDATE, DELETE on tenant.org_unit_closure",
@@ -329,5 +330,7 @@
   "EXECUTE on platform_api.automation_totals_put",
   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_users",
   "SELECT, INSERT, UPDATE, DELETE on tenant.personal_pages",
-  "EXECUTE on platform_api.personal_switch"
+  "EXECUTE on platform_api.personal_switch",
+  "EXECUTE on platform_api.hostname_hold",
+  "EXECUTE on platform_api.hostname_held_by_other"
 ]

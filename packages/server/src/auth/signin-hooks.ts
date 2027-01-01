@@ -175,6 +175,7 @@ interface Given extends SessionRowLike {
 interface OldSession extends SessionRowLike {
   tenantId?: string | null;
   host?: string | null;
+  browserId?: string | null;
 }
 
 /** The step-up of design 2.7 for the routes that change the authenticator (15 minutes). */
@@ -377,6 +378,8 @@ export function sessionCreateHooks(
           ...base,
           handoffId: null,
           supportStaffId: null,
+          // Still the same sign-in in this browser: signing out ends all of it.
+          browserId: replacing.browserId ?? undefined,
           methods,
           authenticatedAt: kept.authenticatedAt,
           remember: kept.remember,

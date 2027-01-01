@@ -504,7 +504,12 @@ describe('the return path of Q5.21', () => {
       .call('tenants.handoff', { tenantId: t.tenantId, host: t.host, next: '/' });
     expect([handed.status, (handed.data as { data?: unknown }).data]).toEqual([
       403,
-      { reason: 'policy', methods: ['email-code'], secondFactor: false },
+      {
+        reason: 'policy',
+        methods: ['email-code'],
+        secondFactor: false,
+        from: expect.any(String),
+      },
     ]);
   });
 });

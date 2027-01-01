@@ -814,6 +814,11 @@ export type OwnCache = RecordCache & {
  * `client` for the user it has now. Once it is another user's (or the session ended), this finds
  * nothing in it and puts nothing into it: an answer, a rollback or a server's row that comes late is
  * the earlier user's.
+ *
+ * Call it once it is known whose the client is: its `me` was read, or it was made with an `owner`. Work
+ * begun before that belongs to nobody yet and becomes the first owner's, so a page must begin none for
+ * a person before its `me` is there. The apps draw no page before it (shell-before-me.test.tsx of
+ * the client); the runtime's own provider takes this cache at its start and relies on that.
  */
 export function ownCache(client: QueryClient): OwnCache {
   const tenure = tenureOf(client);

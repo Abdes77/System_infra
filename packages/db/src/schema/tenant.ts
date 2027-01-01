@@ -3310,6 +3310,52 @@ export const intakeWrites = tenantSchema.table(
   ],
 );
 
+/** What the workspace lacks for a project's plan and what the person chose (TIMPC, migration 4010). */
+export const intakeSetup = tenantSchema.table(
+  'intake_setup',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    /** The lock of a save: a new id with every write; no `version`, which a restore would raise. */
+    revision: uuid('revision').notNull(),
+    state: text('state').notNull(),
+    wishes: jsonb('wishes').notNull(),
+    items: jsonb('items').notNull(),
+    /** Keys of the items the person set. */
+    chosen: jsonb('chosen').notNull().default(sql`'[]'`),
+    /** `{ more, passedOver }`. */
+    counts: jsonb('counts').notNull().default(sql`'{}'`),
+    /** The `version` of the project the proposal was made for. */
+    planVersion: integer('plan_version').notNull(),
+    planBefore: jsonb('plan_before'),
+    /** What the last settled round made: `{ item, objectId?, options?, look? }` each. */
+    made: jsonb('made').notNull().default(sql`'[]'`),
+    /** Versions of the configuration: before the last settled round, and found at settling. */
+    baseVersion: integer('base_version'),
+    publishedVersion: integer('published_version'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId] }),
+    check('intake_setup_state_check', sql`${t.state} in ('proposed', 'settled')`),
+    check(
+      'intake_setup_wishes_check',
+      sql`jsonb_typeof(${t.wishes}) = 'object' and octet_length(${t.wishes}::text) <= 1048576`,
+    ),
+    check(
+      'intake_setup_items_check',
+      sql`case when jsonb_typeof(${t.items}) = 'array' then jsonb_array_length(${t.items}) <= 500 and octet_length(${t.items}::text) <= 2097152 else false end`,
+    ),
+    check('intake_setup_chosen_check', sql`jsonb_typeof(${t.chosen}) = 'array'`),
+    check('intake_setup_counts_check', sql`jsonb_typeof(${t.counts}) = 'object'`),
+    check(
+      'intake_setup_made_check',
+      sql`jsonb_typeof(${t.made}) = 'array' and octet_length(${t.made}::text) <= 2097152`,
+    ),
+  ],
+);
+
 // Legal entities, enabled currencies and manual exchange rates (part 14, migrations
 // 1410_money_legal_entities, 1411_money_currencies, 1412_money_exchange_rates).
 export const legalEntities = tenantSchema.table(

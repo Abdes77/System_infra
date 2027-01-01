@@ -2,10 +2,16 @@
 // every block of the CRM template's pages still draws with them, and an inner print block names its
 // field.
 import { readdirSync, readFileSync } from 'node:fs';
-import { BlockBoundary, type BlockNode, createRegistry, registerStandardBlocks } from '@erp/blocks';
+import {
+  BlockBoundary,
+  type BlockNode,
+  createRegistry,
+  loadBlock,
+  registerStandardBlocks,
+} from '@erp/blocks';
 import type { LiveObject, PageBody } from '@erp/config';
 import { act } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { builderRegistry } from '../../src/print/registry.ts';
 import { DesignRuntime, designRecordTypes } from '../../src/puck/env.tsx';
 import { type Mounted, mount } from '../forms/helpers.tsx';
@@ -35,6 +41,10 @@ const features = [
 const base = createRegistry();
 registerStandardBlocks(base);
 const registry = builderRegistry(base, features);
+// Loaded before they are drawn: one still on its way has no placeholder, and would pass for drawn.
+beforeAll(async () => {
+  await Promise.all(registry.list().map(loadBlock));
+}, 60_000);
 
 let view: Mounted | undefined;
 afterEach(() => {

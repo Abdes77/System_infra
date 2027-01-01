@@ -10836,3 +10836,49 @@ open page of a recomputed quote total.
 
 Deploy: nothing beyond the normal release; existing customers get the pages through the template upgrade
 (`docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09").
+
+## Final build, track TIMPC
+
+Built: the set-up of an import project, that is the procedures `intake.setup.get`, `propose`, `save`, `ops`, `settle` and `revert`, the table `tenant.intake_setup` (tenant migration `4010`) and the registration of the CRM template's set-up hints. A person who imports is shown what the workspace lacks for the plan, chooses, and the client makes it with the builder's own procedures; the plan then names the real fields, and the round can be taken back while no load stands. Nothing changes until `intake.core` is on; there is no screen. The way of a client is in `docs/ARCHITECTURE.md`, "The set-up of an import project (track TIMPC)".
+
+Steps: TIMPCS01 (wishes), TIMPCS02 (table), TIMPCS03 (attack cases first), TIMPCS04 and 04a (propose, get, save), TIMPCS05 (operations), TIMPCS06 and 06a (settle, revert), TIMPCS07, 07a and 07b (the whole way, the way back, names that are only ids), TIMPCS08 (independent rights review and repairs), TIMPCS09 (this section).
+
+| Command, as run by TIMPCS09 | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | pass: 350 fixtures of 51 checks; 54 frozen files; 0 recorded exceptions |
+| `pnpm kpi:k1 --gate` | 0 leaks, 5,090 cases |
+| `pnpm kpi:k2 --gate` | 100 %, 26,699 of 26,699 cases |
+| `pnpm test` of `intake/setup.test.ts` and `intake/setup-back.test.ts` | 2 files, 44 tests passed |
+| files deleted against `origin/main`, outside `autobuild/archive` | none |
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| tenant isolation (K1) | 0 leaks | pass |
+| permission matrix (K2) | 100 % | pass |
+| KIMP44 the whole way | 3 types, 10 fields, 13 options, 17 cuts, 0 open, 0 doubled | pass |
+| the other KPIs (K3 to K8) | not run: the track adds no screen and changes no path they measure; their readings are `main`'s | not run |
+
+The whole `pnpm verify` and the browser suite: GitHub's run on the commit of this step, which the gate of its review reads; no result of it is known to this section. The last local whole run ended `exit 0` (`/tmp/TIMPCS08-verify.log`, 1 January 2027, 00:04 to 01:27 UTC, static and the 8 test shards, no browser suite). It ran on the tree of TIMPCS08's review, so before the merge of `main` 07ecfa14fa and this step. The machine restarted during shard 2, which was run again from its start. Shard 5 was red once, with 3 tests of `packages/server-admin/test/restore/swap.test.ts` (another track's: the order in which two invoices are stored, and two that followed from it), and green when it was run again. The run before it, on 31 December after 22:00 UTC, had stopped at shard 5 in `packages/server-admin/test/lifecycle/archive.test.ts`, a test of another track that takes the real date and failed in the last hours of a month; `main` repaired it since (74eb590de0, merged here before this step).
+
+Not verified:
+
+- **The load with `leaveOut`** (Q40.521): the set-up only leaves items new in the plan; TIMPS proves that the load leaves them out.
+- The way with a real connected platform: source info is filled by the tests (TIMPVW writes it).
+- Any screen: there is none.
+- Columns of persons in a platform's data hold ids too and are not held back as unnamed options (TIMPCS07b's review).
+
+Findings of the independent review (`autobuild/archive/TIMPC/reports/TIMPC.fable-review.md`, 3 low) and of TIMPCS08:
+
+| Finding | State |
+| --- | --- |
+| a done undo that does not say what it kept counted as nothing kept | repaired: the load stands (`records_kept`) |
+| records of another project, or made by hand, do not hold a round | kept as designed (P12), a known limit in `docs/ARCHITECTURE.md` |
+| source info was joined to every field before any cut | repaired: bounded; the slowest request measured at the limits was just under 2 s |
+| TIMPCS08: an id `__proto__` of a column that holds ids could never be named | repaired |
+| the way back did not say which version it was worked out on | repaired: the view has `expectedVersion` and the test client sends it to `builder.rollback` since TIMPCS08; a screen must too |
+| TIMPCS08's review: a test that passed only by the state of the database, and a part of the new cap without a test | both repaired |
+| the merge with T15I: an option could be added to the unit or supply of an invoice line, whose table refuses it in every record | repaired (1 January 2027) |
+
+The merge with `main` a2562ec47d (track T15I, 1 January 2027) brought a record type `product`, so 29 tests whose example of a new record type was "Product" failed: the set-up rightly used the template's. The example is now "Boiler" (`x_boilers`) with the same checks, and KIMP44 reads as before: 3 types, 10 fields, 13 options, 17 cuts, 0 open, 0 doubled. `packages/server/test/intake/setup-existing.test.ts` is new: products go into the template's `product`, only what it lacks is added, a second round adds nothing and the way back takes back only that. It also covers the repair in the table above. KIMP40 now also requires that no set-up adds an option to a field in a column of a table; without the repair it fails.
+
+The closing (1 January 2027). The local whole run on the tree of TIMPCS09's review, so with `main` 07ecfa14fa, ended `exit 0` in 4,256 s, static and the 8 test shards, each green at the first try; no browser suite. After it came `main` a2562ec47d (T15I) and chain F's bundle 23 (523eda7cf8). On that tree no whole run and no browser suite was run: bundle 23's run on GitHub is to be it. An agent that had not seen the work reviewed the repair and both merges and ran, each `exit 0`: 7,597 tests of imports, 3,216 tests of the set-up's rules, isolation, restore and the assistant, K1 with 0 leaks in 5,185 cases and K2 with 28,214 of 28,214.

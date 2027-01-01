@@ -274,6 +274,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   intake_sources: { restore: 'restore' },
   intake_links: { restore: 'restore' },
   intake_writes: { restore: 'restore' },
+  // TIMPC: what the workspace lacked for a project and what settling made goes back with both. A row
+  // is at most about 5.5 MiB (`wishes` 1, `items` and `made` 2 each, a plan 512 KiB): a page 16.5.
+  intake_setup: { restore: 'restore', pageRows: 3 },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
