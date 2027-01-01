@@ -83,6 +83,21 @@ export {
   pluginPlans,
 } from './plugin.ts';
 export {
+  type BillingMode,
+  billingMode,
+  chargedPrice,
+  checkLine,
+  compareWithLine,
+  type LineCheck,
+  type PriceChoice,
+  planOfPrice,
+  priceFor,
+  type ShownPrice,
+  salePrice,
+  shownPrice,
+  storedPrice,
+} from './prices.ts';
+export {
   EVENT_STRIPE_MS,
   idOf,
   putChargeRefunds,

@@ -47,13 +47,24 @@ export {
   stageOf,
 } from './billing/grace.ts';
 export {
+  type BillingMode,
+  billingMode,
   type CancelOutcome,
   cancelSubscription,
+  chargedPrice,
+  checkLine,
+  compareWithLine,
   createStripeClient,
   customerOfTenant,
   EVENT_STRIPE_MS,
+  fromStripe,
   idOf as stripeIdOf,
+  type LineCheck,
   PLAN_KEY,
+  type PriceChoice,
+  planOfPrice,
+  priceFor,
+  priceObjectOf,
   putChargeRefunds,
   putDisputeRevenue,
   putInvoiceRevenue,
@@ -62,8 +73,14 @@ export {
   type RevenueDeps,
   type RevenueResult,
   revenueOfEvent,
+  type ShownPrice,
+  StripeCurrencyError,
+  salePrice,
+  shownPrice,
+  storedPrice,
   stripeClient,
   subscriptionOfInvoice,
+  toStripe,
   usesStripeMock,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
@@ -150,6 +167,7 @@ export {
   requirePack,
 } from './packs/index.ts';
 export { forgetPersonal, forgetPersonalIn } from './personal/forget.ts';
+export { priceView } from './procedures/billing.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

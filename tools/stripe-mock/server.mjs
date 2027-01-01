@@ -6,7 +6,8 @@
 // Connected accounts (`/v2/...`, `Stripe-Account`, `/connect/...`, `/mock/connect/...`): connect.mjs.
 //
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
-//   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
+//   GET  /v1/prices?lookup_keys[]=&active=&product=&limit=&starting_after=   newest first
+//   GET  /v1/prices/:id   (products, and prices made or archived through the API: prices.mjs)
 //   POST /v1/checkout/sessions                       GET /v1/checkout/sessions/:id (expand line_items, subscription)
 //        `expires_at` as at Stripe: 30 minutes to 24 hours from now, 24 hours when left out; a
 //        session past it is `expired`, as after the call below.
@@ -153,7 +154,7 @@
 //        (invoice.paid), "failed" `past_due` (invoice.payment_failed), each then
 //        customer.subscription.updated; answers `{ subscription, invoice }`
 //   POST /mock/prices {lookup_key, unit_amount, currency?='eur', interval?='month',
-//                      usage_type?='licensed', meter?}   adds a price (the stand-in starts with
+//                      usage_type?='licensed', meter?, tax_behavior?}   adds a price (it starts with
 //        the `standard` price only), `usage_type: 'metered'` one billed by the use of `meter` (an
 //        active meter's id, default that of `ai_tokens`); answers the price
 //   POST /mock/subscription-items/order {first: 'new' | 'old'}   where POST /v1/subscription_items
@@ -216,6 +217,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createConnect, DEFAULT_CONNECT_SECRET } from './connect.mjs';
 import { createInvoicing } from './invoicing.mjs';
+import { createPrices, taxBehavior } from './prices.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -1134,6 +1136,9 @@ export async function startStripeMock(options = {}) {
         ...(meter ? { meter: meter.id } : {}),
       },
       unit_amount: input.unit_amount,
+      ...(input.tax_behavior === undefined
+        ? {}
+        : { tax_behavior: taxBehavior(input.tax_behavior) }),
     };
     state.prices.set(price.id, price);
     return price;
@@ -2361,14 +2366,19 @@ export async function startStripeMock(options = {}) {
     let m;
     const invoiced = await invoicing.api(req, params, path);
     if (invoiced !== undefined) return json(res, 200, invoiced);
+    const priced = await prices.api(req, res, params, path);
+    if (priced !== undefined) return json(res, 200, priced);
     if (req.method === 'GET' && path === '/v1/prices') {
       const keys = params.lookup_keys ?? [];
       let data = [...state.prices.values()];
       if (keys.length > 0) data = data.filter((p) => keys.includes(p.lookup_key));
       if (params.active !== undefined)
         data = data.filter((p) => String(p.active) === params.active);
-      data = data.slice(0, Number(params.limit ?? 10));
-      return json(res, 200, { object: 'list', data, has_more: false, url: '/v1/prices' });
+      if (params.product !== undefined) {
+        const { id } = prices.productOf(params.product, 'product');
+        data = data.filter((p) => p.product === id);
+      }
+      return json(res, 200, listPage(data, params, '/v1/prices', 'price'));
     }
     m = req.method === 'GET' ? path.match(/^\/v1\/prices\/([^/]+)$/) : null;
     if (m) {
@@ -2694,6 +2704,8 @@ export async function startStripeMock(options = {}) {
     recall,
     fingerprint: fingerprintOf,
   });
+  /** Products, and prices made through the API (prices.mjs). */
+  const prices = createPrices({ state, now, mockId, missing, idempotent });
 
   const kit = {
     parseForm,
@@ -2762,6 +2774,8 @@ export async function startStripeMock(options = {}) {
     endTrial,
     addPrice,
     invoicing,
+    /** Products and prices: what was asked, and the failures and answers a test orders (prices.mjs). */
+    prices,
     /** Connected accounts: their secret, state and controls (connect.mjs). */
     connect,
     close: () =>
