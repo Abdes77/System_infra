@@ -786,5 +786,17 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "TOF1-KOF1": {
+    "value": 0.043,
+    "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
+    "pass": true,
+    "detail": "records.list p95 20.603 ms with kinds, 20.56 ms without (p50 18.108 / 18.041), 1000 interleaved calls each; reading the kinds p95 0.689 ms (p50 0.483) over 1000 of 5000 companies"
+  },
+  "TOF1-KOF2": {
+    "value": 2.966,
+    "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
+    "pass": true,
+    "detail": "the count at 5000 records p95 2.966 ms (p50 2.312), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused"
   }
 }

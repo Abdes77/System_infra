@@ -3463,3 +3463,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TOF1S07b | TOF1-KOF1 | 0.043: records.list p95 20.603 ms with kinds, 20.56 ms without (p50 18.108 / 18.041), 1000 interleaved calls each; reading the kinds p95 0.689 ms (p50 0.483) over 1000 of 5000 companies | target met; node tools/kpi/plans.mjs |
+| 2027-01-01 | TOF1S07b | TOF1-KOF2 | 2.966: the count at 5000 records p95 2.966 ms (p50 2.312), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused | target met; node tools/kpi/plans.mjs |

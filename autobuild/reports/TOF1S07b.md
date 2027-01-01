@@ -1,4 +1,4 @@
-STATUS: IN WORK (the repairs of the review are being tested)
+STATUS: DONE
 
 # TOF1S07b · Amounts that hold for one company, and the exact number of records
 
@@ -26,15 +26,18 @@ An offer can say that its amounts are limits: with `limits.enforce_quotas` 1 thi
 
 Single creates that run together each count before the others have saved. The bound that `exact-count.test.ts` and KOF2 hold: at most one less than run together end above the limit, and the next one is refused. No lock per company was taken; `docs/DECISIONS.md` says why, and that no reading of one was taken.
 
-KOF_LINES
+KOF1: exit 0, records.list p95 20.60 ms with kinds and 20.56 ms without (0.04 ms more, at most 1); reading the kinds p95 0.69 ms at 5,000 companies (at most 2)
+KOF2: exit 0, the count at 5,000 records p95 2.97 ms (at most 5); 50 creates at once at 499 of 500: 50 made, 549 records (at most 549), the next one refused
 
-Readings of KOF2 on the way, each alone on the machine: 4.01 ms, then 5.47 ms after the repairs of the review (**missed**). The count then asked the version of the configuration and the number in two transactions; it does so in one now: 4.83 ms. The machine was slower in the later runs (the list of KOF1, which this does not touch, went from 23 to 32 ms). **The reading is close to its target of 5 ms**; most of it is the count of 5,000 entries itself, and a smaller limit costs less.
+Both with `--gate`, on the final code, alone on the machine. Earlier readings of KOF2, each alone too: 4.01 ms; 5.47 ms after the first repairs of the review (**missed**); then the count, which asked the version of the configuration and the number in two transactions, was made to do so in one: 4.83 ms and now 2.97 ms. The machine's own speed changes between runs (the list of KOF1, which this does not touch, took 21 to 32 ms), so on a slow one the reading comes near its target.
 
 ## Runs
 
 | Run | Result |
 |---|---|
-RUN_ROWS
+| `pnpm test packages/server/test/{limits,offers,workflows,portal,inbox,schedule,import-schedules,ai,assistant,api-keys,procedures}/` | exit 0, 339 files, 6,442 tests, 3 skipped |
+| `pnpm test packages/records/ packages/config/ packages/permissions/ tools/checks/ tools/kpi/test/ apps/admin/ packages/blocks/test/list/` | exit 0, 423 files, 31,804 tests, 4 skipped |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` (with `quota-count`, `frozen` and the self-test) | exit 0 each |
 
 **Not run:** the six parts of `tof1-gate.mjs` (once, with TOF1S07a, after the reviewed TOF1S06aa is joined), and no whole `pnpm verify`.
 
