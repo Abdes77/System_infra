@@ -188,18 +188,6 @@ const ruleBeforeStaffRole = new Set([
   '3814_restore_rule_sites.sql',
   '3815_restore_rule_documents.sql',
   '3816_restore_rule_payments.sql',
-  // The proof of a deletion (chain F): it grants three functions to erp_admin, which state B hands on.
-  // Who may pass its look by is a member of the owner, which erp_ops is not either.
-  '3002_deletion_proof.sql',
-  // tenant.experiment_applies: delete (track TAB3); 4587_experiment_applies_narrowed.sql takes it in state B.
-  // The three verbs it grants state B hands on.
-  '4322_tenant_experiment_applies.sql',
-  // Two guards of the websites (track TWS1) compare the role that writes with erp_admin.
-  // 4586_site_guards_staff_side.sql makes both anew for either role of the staff side.
-  '4502_sites.sql',
-  '4504_site_approvals.sql',
-  // tenant.assistant_turns: everything (track TAS1); 4699_assistant_turns_narrowed.sql takes it in state B.
-  '4610_assistant_turns.sql',
 ]);
 const RULE_ASKS_SINCE = '4581_restore_rule_staff_role.sql';
 const makesRule =

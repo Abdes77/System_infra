@@ -142,4 +142,22 @@ describe('migrations check: the rule of the restore functions', () => {
     expect(failing(r.stderr)).toEqual(['packages/db/migrations/tenant/3816_early.sql:1']);
     expect(r.stderr).toContain('in a file before 4581');
   });
+
+  // The five are listed for naming a staff role, not for making the function: none did before 4581.
+  it('fails one under the name of a file of main that only names a role', () => {
+    const names = [
+      '3002_deletion_proof.sql',
+      '4322_tenant_experiment_applies.sql',
+      '4502_sites.sql',
+      '4504_site_approvals.sql',
+      '4610_assistant_turns.sql',
+    ];
+    for (const name of names) put(`tenant/${name}`, rule(ALWAYS));
+    const r = run();
+    expect(r.status).toBe(1);
+    // A file before 4581 gets two findings; each name counts once.
+    expect([...new Set(failing(r.stderr))]).toEqual(
+      names.map((n) => `packages/db/migrations/tenant/${n}:1`),
+    );
+  });
 });
