@@ -1474,8 +1474,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 380, Chain E's bundle 6: repairs 19 second piece (customers' domains at a deletion), refunds' display, chain e. Deploy: platform 2091 first, then client project, then both staff processes together
-3. Pull request 382, Chain F's bundle 24: TOF1 first half, repairs of TUI01, TUI26, TUI02's documents, keeper 47 to 58, chain f. Deploy: platform 4200 before the servers; all apps and servers; then once HUMAN_TODO 7.TOF1-1
+2. Pull request 382, Chain F's bundle 24: TOF1 first half, repairs of TUI01, TUI26, TUI02's documents, keeper 47 to 58, chain f. Deploy: platform 4200 before the servers; all apps and servers; then once HUMAN_TODO 7.TOF1-1
 
 ## Who builds what
 
