@@ -135,7 +135,7 @@ test('two offers stand side by side, and a changed one keeps its word', async ({
       await expect(terms).not.toContainText('No card is needed.');
       await goOn(second, unique('Offers'), unique('zz'));
       await second.getByRole('button', { name: 'Continue to payment' }).click();
-      // The stand-in's page, with the trial of this offer.
+      // The stand-in's page.
       await expectSeen(second.getByRole('button', { name: 'Pay', exact: true }));
       expect(new URL(second.url()).port).toBe(new URL(MOCK).port);
     });
@@ -166,7 +166,7 @@ test('two offers stand side by side, and a changed one keeps its word', async ({
       await expect(first.locator('[data-slot="trial"]')).toContainText(/\b7 days left/);
     });
   } finally {
-    await Promise.all(contexts.map((page) => page.context().close()));
     endPlan(plan);
+    await Promise.all(contexts.map((page) => page.context().close()));
   }
 });

@@ -15,6 +15,14 @@ STATUS: DONE
 
 RUNS
 
+## After the review
+
+The review (`TOF1S08b.review.md`) asked for changes. Repaired:
+
+- **`offer-names`** finds the plain ways it missed (`plan?.key`, a list before the plan, a `switch`, a plan written as an object, SQL on the tables of plans and offers, `14 ===`, `|| 14`) and no longer reads comments or parts of words. `tools/checks/test/offer-names.test.ts` holds 31 cases that are found and 17 that are let through.
+- **`7.TOF1-2`** names the limit by the words the page shows and warns of the one beside it; the runbook says that a change of an offer is a new version.
+- **The browser test** ends its offers before it closes its pages.
+
 Whole run: GitHub's run on the draft pull request, owed after the review of TOF1S08b
 
 Browser time: 20.5 s
@@ -46,6 +54,7 @@ For S09a, S09ab and S10.
 
 - **S09ab:** after the join `e2e/offers.spec.ts` also reads the title in the visitor's terms (both pages of the first offer), and `node tools/checks/offer-names.mjs` is run over S09a's code.
 - **S09a:** the draft can be published from then on; `docs/HUMAN_TODO.md` 7.TOF1-2 says so in words of staff.
+- **S10, before the third offer:** it starts without a card as well, and the browser suites now use every such start that one address has in a day (`offers`, `plan-and-settings`, `signup-trial`). Give it an address of its own.
 - **S10** adds the third offer to `e2e/offers.spec.ts`; 4.5 s are left of its 25.
 
 ```js

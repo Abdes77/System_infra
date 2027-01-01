@@ -590,7 +590,8 @@ itself.
    Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
    records. It also adds the plan "Limited", which no visitor is shown, and the free version as a
    draft, which nobody gets until you publish it (7.TOF1-2). It adds only what is missing, so running
-   it again changes nothing.
+   it again changes nothing. (If staff give the draft another code, the next run adds the first draft
+   anew; end the one you do not want.)
    - Confirm: it prints `seed:platform start values: trial of plan standard added`, `plan limited
      added` and `offer start-free of plan limited added as a draft`, and the admin app shows both
      offers on `/trials`, the second with the word "Draft"; staff change the values there.
@@ -598,12 +599,16 @@ itself.
    **Publish the free version.** It is an offer without an end: 2 users, 500 records, contacts and
    tasks, no AI and no mail to outside addresses. It can be published once the release with "offers
    without an end" is live; until then the page answers "Offers without an end cannot be saved yet."
+   and "Offers with chosen kinds of record cannot be saved yet."
    1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
       what you like, and press "Publish". Its link can then be copied from its row.
-   2. So that a company can go on with it after the trial: open the trial of the plan Standard, add the
-      limit `limits.enforce_quotas` with the value 1, choose the free version under "What follows", and
-      save. Companies that are in a trial keep what they have; new ones get this.
-   3. Open the plan Standard on `/plans` and switch on `billing.offers`.
+   2. So that a company can go on with it after the trial: open the trial of the plan Standard. Under
+      "Limit to add" choose "Enforce amounts such as records and storage (1 yes)" and give it the value
+      1. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
+      slow down whoever works fast. Choose the free version under "What follows", and save. Companies
+      that are in a trial keep what they have; new ones get this.
+   3. Open the plan Standard on `/plans` and switch on `billing.offers`. If it is not in the list, the
+      release that brings it is not live, or `pnpm seed:platform` has not run after it.
    - Confirm: open the copied link in a private window. The page names the offer, says that it has no
      end and that no card is needed. Sign up: the workspace opens, `/billing` says that nothing
      ends, and a third user is refused with a sentence that says why.
