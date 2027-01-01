@@ -312,6 +312,22 @@ describe('T21C 11: signing out with unsent changes', () => {
     expect(binding?.writes?.active()).toBe(false);
   });
 
+  it('gives up what a screen of the person still does', async () => {
+    app = await loadApp();
+    const { ownCache } = await import('@erp/runtime');
+    const mine = ownCache(app.queryClient);
+    expect(await app.signOut()).toBe(true);
+    mine.setQueryData(['late'], 'of the person');
+    expect(app.queryClient.getQueryData(['late'])).toBeUndefined();
+  });
+
+  it('drops what the signup form kept of the person', async () => {
+    app = await loadApp();
+    window.sessionStorage.setItem('signup.asked', '{"user":"u1"}');
+    expect(await app.signOut()).toBe(true);
+    expect(window.sessionStorage.getItem('signup.asked')).toBeNull();
+  });
+
   it('with an empty queue it asks nothing; without offline use it revokes nothing either', async () => {
     await started(0);
     expect(await app.signOut({ before })).toBe(true);
@@ -343,15 +359,23 @@ describe('T21C 11: signing out with unsent changes', () => {
         init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
       });
     });
-    const done = expect(app.signOut()).rejects.toMatchObject({ name: 'AbortError' });
+    let ended = false;
+    void app.signOut().then(() => {
+      ended = true;
+    });
     await quiet();
     await vi.advanceTimersByTimeAsync(9_999);
     await quiet();
     expect(await filled()).toContain('queue');
     await vi.advanceTimersByTimeAsync(1);
-    await done;
     await quiet();
     expect(Object.values(await rawStores()).flat()).toEqual([]);
+    // Nobody is told that it is done before the server has said so, which it does at the next try.
+    expect(ended).toBe(false);
+    vi.mocked(fetch).mockImplementation(async () => Response.json({}));
+    await vi.advanceTimersByTimeAsync(2_000);
+    await quiet();
+    expect(ended).toBe(true);
   });
 
   it.each([
@@ -486,6 +510,54 @@ describe('the callers of signOut stop when the user declines', () => {
     await click(locked, 'Leave');
     expect(onSignedOut).toHaveBeenCalledTimes(times);
     expect(fake.log.filter((line) => line.startsWith('sign-out'))).toHaveLength(2 * times);
+  });
+
+  it.each([429, 503])('none of them goes on while the server answers %i', async (status) => {
+    const { ErrorView } = await import('../src/views/error.tsx');
+    const { TenantPicker } = await import('../src/views/picker.tsx');
+    const { SupportBanner } = await import('../src/views/support-banner.tsx');
+    const { LockedLayout } = await import('../src/views/billing/billing.tsx');
+    const gone = vi.fn();
+    const support = { staffId: 's', expiresAt: new Date(NOW + DAY).toISOString() };
+    const views: [string, () => ReactNode][] = [
+      ['Sign out', () => createElement(ErrorView)],
+      ['Sign out', () => createElement(TenantPicker)],
+      [
+        i18n.t('shell:support.end'),
+        () => createElement(SupportBanner, { support, userName: 'Ann', onEnded: gone } as never),
+      ],
+      [
+        'Leave',
+        () =>
+          createElement(LockedLayout, {
+            name: 'Acme',
+            signOutLabel: 'Leave',
+            onSignedOut: gone,
+            children: null,
+          }),
+      ],
+    ];
+    const answered = vi.mocked(fetch).getMockImplementation();
+    for (const [label, view] of views) {
+      gone.mockClear();
+      vi.mocked(fetch).mockImplementation(async (url, init) =>
+        url === '/api/auth/sign-out'
+          ? new Response('{}', { status })
+          : (answered?.(url, init) as Promise<Response>),
+      );
+      const shown = await page(view);
+      await click(shown.host, label);
+      expect(shown.path(), label).toBe('/here');
+      expect(gone, label).not.toHaveBeenCalled();
+      vi.mocked(fetch).mockImplementation(async () => Response.json({}));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+        await quiet();
+      });
+      expect(shown.path() === '/login' || gone.mock.calls.length === 1, label).toBe(true);
+      await act(async () => unmount?.());
+      unmount = null;
+    }
   });
 
   it.each([

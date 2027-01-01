@@ -66,6 +66,7 @@ import {
   withClientAddress,
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
+import { endOwnSession, SIGN_OUT_UNCOUNTED } from './sign-out.ts';
 import {
   authenticatorNotice,
   gateSession,
@@ -601,6 +602,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         '/passkey/verify-authentication': { window: 60, max: 20 },
         '/sign-in/social': { window: 60, max: 20 },
         [STRIPE_WEBHOOK_PATH]: false,
+        ...SIGN_OUT_UNCOUNTED,
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -680,6 +682,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        await endOwnSession(ctx);
         guardBodies(ctx);
         guardSocialStart(ctx, offeredProviders());
         passwordRules(ctx);
