@@ -1058,3 +1058,110 @@ describe('a condition over what is hidden from the publisher', () => {
     expect(issuesOf(at(flag('x_note'), r(FLAG), more), at(flag('x_note'), r(FLAG)))).toEqual([]);
   });
 });
+
+// ---------- where the holders of a role are ----------
+
+describe('a role of others whose rules depend on where its holder is (permissions.md 2.15)', () => {
+  const UNIT = id(31);
+  const LINK = id(32);
+  const inMine = {
+    v: 1,
+    root: { op: 'in', left: { field: UNIT }, right: [{ var: 'user.orgUnits' }] },
+  };
+  const placed = { read: { allow: true, when: inMine } };
+  const own = { rules: { [T1]: placed } };
+  const world = (
+    roleRules: Record<string, unknown> | null,
+    held: object = own,
+    note: object = {},
+  ) =>
+    stackOf(
+      docOf([
+        type(T1, 'x_one'),
+        type(T2, 'x_two'),
+        field(NAME, T1, 'x_name', 1),
+        field(NOTE, T1, 'x_note', 2, { tags: ['secret'], ...note }),
+        field(UNIT, T1, 'x_unit', 3, { type: 'orgUnit', orgUnitDefault: 'creator' }),
+        field(LINK, T2, 'x_link', 1, { type: 'reference', targetTypeId: T1 }),
+        role(P, 'x_publisher', held as Record<string, unknown>),
+        ...(roleRules ? [role(R, 'x_r', roleRules)] : []),
+      ]),
+    );
+  const judged = (
+    before: ConfigStack,
+    after: ConfigStack,
+    heldByOthers: string[] | undefined = [R],
+  ): string[] =>
+    roleDelegationIssues({ before, after, heldRoleIds: [P], heldByOthers }).map((i) => i.path);
+  const R_PATH = [`objects.${R}`];
+  const none = { rules: {} };
+
+  it('is covered by the same rule only while nobody else has the role', () => {
+    expect(judged(world(none), world(own))).toEqual(R_PATH);
+    expect(judged(world(own), world(none))).toEqual(R_PATH);
+    expect(judged(world(own), world(null))).toEqual(R_PATH);
+    expect(judged(world(null), world(own))).toEqual(R_PATH);
+    // Not told who has it: somebody does.
+    expect(
+      roleDelegationIssues({ before: world(none), after: world(own), heldRoleIds: [P] }),
+    ).toHaveLength(1);
+    for (const [before, after] of [
+      [none, own],
+      [own, none],
+      [own, null],
+      [null, own],
+    ] as const) {
+      expect(judged(world(before), world(after), [])).toEqual([]);
+    }
+  });
+
+  it('is covered by the rule without a condition', () => {
+    const all = { rules: { [T1]: ALL } };
+    expect(judged(world(none, all), world(own, all))).toEqual([]);
+    expect(judged(world(own, all), world(none, all))).toEqual([]);
+  });
+
+  it('judges what the write changes, not what the role had', () => {
+    const mine = { rules: { [T1]: placed, [T2]: READ } };
+    const more = { rules: { [T1]: placed, [T2]: READ } };
+    expect(judged(world(own, mine), world(more, mine))).toEqual([]);
+    expect(judged(world(more, mine), world(own, mine))).toEqual([]);
+    // Another action over the same records is another rule over them.
+    const both = { rules: { [T1]: { ...placed, update: placed.read } } };
+    expect(judged(world(own, both), world(both, both))).toEqual(R_PATH);
+    // An action that stays gives more once its type is read.
+    const writes = { rules: { [T1]: { update: placed.read } } };
+    const reads = { rules: { [T1]: { ...READ, update: placed.read } } };
+    expect(judged(world(writes, reads), world(reads, reads))).toEqual(R_PATH);
+  });
+
+  it('judges a field that the write opens, and not one it takes away', () => {
+    const tagged = { rules: { [T1]: placed }, tagRules: { secret: 'hidden' } };
+    expect(judged(world(tagged), world(own))).toEqual(R_PATH);
+    expect(judged(world(own), world(tagged))).toEqual([]);
+    // Without its tag the field is one the role sees; gone, it is nobody's.
+    const untagged = world(tagged, own, { tags: undefined });
+    expect(judged(world(tagged), untagged)).toEqual(R_PATH);
+    const gone = stackOf(
+      docOf(
+        ((world(tagged).doc as ConfigDoc).objects as { id: string }[]).filter((o) => o.id !== NOTE),
+      ),
+    );
+    expect(judged(world(tagged), gone)).toEqual([]);
+  });
+
+  it('counts a link, which leads where the other roles of its reader read', () => {
+    const follows = { rules: { [T2]: { read: { allow: true, via: [{ field: LINK }] } } } };
+    const mine = { rules: { [T1]: placed, ...follows.rules } };
+    expect(judged(world(none, mine), world(follows, mine))).toEqual(R_PATH);
+    const all = { rules: { [T1]: placed, [T2]: READ } };
+    expect(judged(world(none, all), world(follows, all))).toEqual([]);
+    // No role depends on a place: the same link is the same link for all.
+    const plain = { rules: { [T1]: READ, ...follows.rules } };
+    expect(judged(world(none, plain), world(follows, plain))).toEqual([]);
+  });
+
+  it('asks nothing of a role that stays, whoever has it', () => {
+    expect(judged(world(own), world(own))).toEqual([]);
+  });
+});

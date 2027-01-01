@@ -7,9 +7,11 @@ import {
   conditionNames,
   covers,
   coversChangedConditions,
+  coversPlacedChange,
   grantsOf,
   type RoleDef,
   type TypeRule,
+  usesRoleVars,
 } from '@erp/permissions';
 import {
   type AccessPolicy,
@@ -20,7 +22,7 @@ import {
 import { canonicalJson } from '@erp/workflow/canonical';
 import type { EffectiveConfig } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/stack.ts';
-import { isPortalRole } from './portal.ts';
+import { isMemberRole, isPortalRole } from './portal.ts';
 import {
   expandedRoleDef,
   type RoleSource,
@@ -57,6 +59,11 @@ export interface RoleDelegationInput {
    * allows widens no other role. Absent: none, and every arriving role counts as held.
    */
   unheldRoleIds?: readonly string[] | undefined;
+  /**
+   * The roles that somebody other than the publisher has, as the caller read it: a changed one is
+   * judged by where its holders may be as well (permissions.md §2.15). Absent: every role is.
+   */
+  heldByOthers?: readonly string[] | undefined;
 }
 
 const effectiveOf = (source: RoleSource): EffectiveConfig =>
@@ -123,6 +130,19 @@ function withNewTypes(
       return { ...o, body: { ...o.body, rules: { ...added, ...rules } } };
     }),
   };
+}
+
+/**
+ * `role` without the entries of fields that are gone in `after`: nothing of theirs is opened by it.
+ */
+function withoutGone(role: RoleDef, after: SchemaView): RoleDef {
+  const live = new Map(after.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
+  const rules = Object.entries(role.rules).map(([typeId, rule]) => {
+    if (!rule.fields) return [typeId, rule] as const;
+    const fields = Object.entries(rule.fields).filter(([id]) => live.get(typeId)?.has(id));
+    return [typeId, { ...rule, fields: Object.fromEntries(fields) }] as const;
+  });
+  return { ...role, rules: Object.fromEntries(rules) };
 }
 
 /** A rule of a live role that a change of another object can alter: one with a condition or links. */
@@ -258,6 +278,11 @@ function changedConditions(
  *   that action on the type without a condition (`coversChangedConditions`): the body reads the
  *   same and allows other records. Holding the role itself does not count here.
  *
+ * A changed role of members that others hold (`heldByOthers`) is refused as well when the write gives
+ * them, or takes from them, a rule over their own units, groups or colleagues that the publisher does
+ * not hold without a condition (`coversPlacedChange`): as written it is the same rule, and for each of
+ * them another one.
+ *
  * A body that is a portal role's is covered with `linked` (permissions.md §2.14): a link rule of it
  * is held only by an unconditional rule of the publisher.
  *
@@ -320,7 +345,25 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       );
     const portalBefore = portalIn(before);
     const portalAfter = portalIn(after);
+    const others = input.heldByOthers === undefined ? null : new Set(input.heldByOthers);
+    const memberRole = (side: EffectiveConfig, schemaOf: () => SchemaView, id: string) =>
+      side.objects.some((o) => o.id === id && o.kind === 'role' && isMemberRole(o.body))
+        ? expandedRoleDef(side, id, schemaOf)
+        : undefined;
+    const placed = [before, after].some((side) =>
+      side.objects.some(
+        (o) => o.kind === 'role' && isMemberRole(o.body) && usesRoleVars(o.body.rules),
+      ),
+    );
+    /** Whether its other holders get or lose records by where they are that the publisher has not. */
+    const reachesFurther = (id: string): boolean => {
+      if (!placed || (others !== null && !others.has(id))) return false;
+      const was = memberRole(before, schemaBefore, id);
+      const now = memberRole(after, schemaAfter, id);
+      return !coversPlacedChange(held, was && withoutGone(was, schemaAfter()), now, true);
+    };
     exceeds = (id) => {
+      if (reachesFurther(id)) return true;
       const prior = expandedRoleDef(before, id, schemaBefore);
       const linkedBefore = { linked: portalBefore.has(id), applied: onBefore };
       if (prior !== undefined && !covers(heldBefore, prior, linkedBefore).ok) return true;

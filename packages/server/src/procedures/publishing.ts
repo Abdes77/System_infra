@@ -25,7 +25,7 @@ import {
   rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import { buildAccessPolicy, grantsOf, type RoleDef } from '@erp/permissions';
+import { buildAccessPolicy, grantsOf, type RoleDef, usesRoleVars } from '@erp/permissions';
 import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
 import { typesWrittenByOthers } from '@erp/records';
 import type { SchemaView } from '@erp/records/model';
@@ -81,16 +81,19 @@ const memberRolesOf = (side: EffectiveConfig): string[] =>
  * Those of `roleIds` that somebody has already: assignments, and whatever else names a role, stay
  * when the role goes, so a role published under such an id reaches them at once. A member, a portal
  * user, an API key, a webhook endpoint, the default roles of a sign-on connection and the map of
- * the directory's groups; who hands a role to any of these needs `manageMembers`.
+ * the directory's groups; who hands a role to any of these needs `manageMembers`. What only the
+ * member `except` holds is left out.
  */
 export async function rolesStillHeld(
   tx: PublishCheckTx,
   roleIds: readonly string[],
+  except: string | null = null,
 ): Promise<Set<string>> {
   const rows = await tx.query<{ id: string }>(
     `select r.id::text as id from unnest($2::text[]::uuid[]) as r(id)
       where exists (select 1 from tenant.user_roles u
-                     where u.tenant_id = $1::uuid and u.role_id = r.id)
+                     where u.tenant_id = $1::uuid and u.role_id = r.id
+                       and ($3::uuid is null or u.user_id <> $3::uuid))
          or exists (select 1 from tenant.portal_users p
                      where p.tenant_id = $1::uuid and r.id = any(p.role_ids))
          or exists (select 1 from tenant.api_keys k
@@ -102,7 +105,7 @@ export async function rolesStillHeld(
          or exists (select 1 from tenant.directory_group_map m
                      where m.tenant_id = $1::uuid and m.target_kind = 'role'
                        and m.target_id = r.id)`,
-    [tx.tenantId, roleIds],
+    [tx.tenantId, roleIds, except],
   );
   return new Set(rows.map((r) => r.id));
 }
@@ -329,6 +332,20 @@ export function publishCheck(
           ? new Set<string>()
           : await inTransaction((tx) => rolesStillHeld(tx, arriving));
       const unheldRoleIds = arriving.filter((id) => !stillHeld.has(id));
+      // Who holds a role is asked only where a rule of some role depends on where its holder is.
+      const live = [...new Set([...memberRolesOf(was), ...memberRolesOf(now)])];
+      const placed = [was, now].some((side) =>
+        side.objects.some((o) => o.kind === 'role' && usesRoleVars(o.body.rules)),
+      );
+      const heldByOthers = placed
+        ? [
+            ...(await inTransaction(async (tx) => {
+              // A hand-out under way is waited for, and the next one is judged by this version.
+              await lockRoleAssignments(tx);
+              return rolesStillHeld(tx, live, userId);
+            })),
+          ]
+        : [];
       const judged = (newTypeIds?: readonly string[]): ValidationIssue[] => [
         ...formulaPublishIssues({
           holder,
@@ -344,6 +361,7 @@ export function publishCheck(
           heldRoleIds,
           newTypeIds,
           unheldRoleIds,
+          heldByOthers,
         }),
       ];
       let exceeding = judged();
