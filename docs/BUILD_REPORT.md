@@ -11116,12 +11116,17 @@ calculated fields that read it.
 **Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
 procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
 and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
-`TUI02mergea2562ec47.review.md` in the same folder).
+`TUI02mergea2562ec47.review.md` in the same folder), and the join with bundle 23 as well
+(`TUI02merge523eda7cf8.review.md`).
 
 **Joined with bundle 23** (523eda7cf8) after these readings: every figure of this section was read on c4d9233538, before
 that join. Read on the joined tree: first load 323.93 kB (the bundle alone 323.6 kB); `pnpm test:pwa` 19 passed; 24
 browser tests of the roles, the audit log, the network page and their accessibility passed. The whole run of the joined
-tree is the bundle's own run on GitHub.
+tree is the bundle's own run on GitHub: 53103477868, green in every job; it landed in `main` as a41261b5da, whose first
+load is 327.82 kB (three builds).
+
+**One whole local `pnpm test:e2e`** on the code of c4d9233538 did finish, in the last gate of TUI02S13c: 310 passed in
+37.9 minutes. That gate allows 3,600 s. It is no reading against the 2,400 s of the acceptance run, so that miss stays.
 
 **Joined with main** (`docs/DECISIONS.md`, "TUI02, merge of main ..."): roles for customers write their conditions
 with the condition editor, and an unfinished condition is not saved and holds publishing; a refused publish is said
@@ -11141,3 +11146,111 @@ Deploy: nothing beyond the normal release. Before customers see these screens a 
 (`docs/HUMAN_TODO.md`, 11.T12D-1).
 
 Not in this part: the page "Check access", the list "Who can see this?" and its button on a record. They come with the second pull request.
+
+## Final build, track TOF1
+
+First half of part 42: a signup says what it gives before anybody confirms, and the first trial can be seeded. Requirements Q42.101 to Q42.106 of `autobuild/SPEC.md`; it goes into `main` as a pull request of its own.
+
+| Step | What it built |
+| --- | --- |
+| TOF1S01a | `signup.terms`, `seen` in `signup.start`, `salePriceOf`, `platform_api.offer_get` (migration `4200`), the shared limits of tries |
+| TOF1S02 | The terms on the signup page, before any button that confirms |
+| TOF1S03 | `pnpm seed:platform --start-values`: the first trial offer (start values that staff change) |
+| TOF1S03b | One number of users for inviting and joining (`seatsInForce`); a joining that fails half-way can be repeated |
+| TOF1S04 | `e2e/signup-trial.spec.ts`: a trial without a card in the browser, with no object at the payment service |
+| TOF1S05 | Acceptance and documents |
+
+Reports and reviews: `autobuild/archive/TOF1A/reports/`.
+
+**Measurements** (on this branch with main 4321c84b0e, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` | exit 0 in 5,805 s; 4,109 test files and 184,060 tests passed, 43 files and 90 tests skipped |
+| K4, upgrade under load | 0 failed of 5,107 requests; 1,532 jobs events, 0 lost, 0 run twice |
+| K5, signup to a workspace | signup 9.77 s, provisioning 1.62 s |
+| K6, client size and navigation | navigation p95 94.9 ms; shell 349.92 kB gzip (target at most 350) |
+| `e2e/signup-trial.spec.ts` | 15.3 s, the slowest of three runs (step TOF1S04; target at most 25 s) |
+
+K1 and K2 are read by the step's gate.
+
+**Open:**
+
+- K6's shell size is 0.08 kB under its target; whatever adds to the client's shell next has no room to spare.
+- The whole browser suite is GitHub's run on the pull request. The recorded local run, from which the floor of the browser tests is raised, is owed at the close of the track.
+- Once after the release, by hand: the first trial offer (`docs/HUMAN_TODO.md`, item 7.TOF1-1).
+- A live call at the payment service: only the stand-in was used.
+- `seen` does not carry the card rule, the limits or what an offer leaves out; a change of those under the same offer id is not noticed until the second half gives every change a new id.
+
+**Second half: S06 to S10, not built** (versions of offers, kinds of record and enforced amounts, the staff's offer page and the free version, signup without an end, the next offer). Its plan is under `autobuild/handoff/TOF1/second/`.
+
+## Final build, track TUI02, second part
+
+The second part of track TUI02 adds the answer to two questions of an admin: what may this person see and do, and who can
+see this record. How it works: `docs/ARCHITECTURE.md`, "Who may see and do what, on screen (track TUI02)". No migration, no
+online step, no new variable, no new feature key, no new dependency.
+
+**What people get in addition.** Both need the key `access.explain`, which starts off, and the right to manage members.
+
+- **Check access**: from a person on the members page. For a record type, or one record: what they may do, in words, and
+  which role gives it; the fields they do not see, and why; their rights in the workspace; each role's rules.
+- **"Who can see this?"**: a button at the details of a record. The members one by one, with yes, no, or "Depends on something you
+  cannot see", the roles that give it and those roles' rules.
+
+And, without the key:
+
+- Rolling back the configuration no longer takes away a version that somebody else published meanwhile.
+- Whoever takes a tag off a field is told which calculated fields a role sees again with it.
+- The actions on invoices have names in the role editor; 27 more kinds of entries have words in the audit log.
+
+**KPIs** (`docs/KPI_LOG.md`, rows of TUI02S18; 1 January 2027, code a4c44b41c, but for KU2d; those not named keep the
+reading of the first part):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 leaks, 5407 cases, 0 failed | met |
+| K2 permission matrix | 100 % | 100 %, 28214 of 28214 | met |
+| K6 first load and navigation | at most 350 kB and 3 kB over main; p95 at most 150 ms | 328.07 kB (main 327.83 kB); navigation p95 78.5 ms | met |
+| KU2c nothing given away, the five client screens | 0 | 0: `e2e/access-closed.spec.ts`, 3 tests passed (run in the review of TUI02S17) | met |
+| KU2d browser time | the track's nine spec files at most 220 s; `test:e2e` and `test:a11y` inside their limits | 202 s and 210 s (two runs of TUI02S16, before the last repairs); `test:e2e` not read again, `test:a11y` stopped at 566 s | files met; the two suites: missed |
+| KU2e accessibility | 0 serious or critical findings | 0: 92 of 92 tests passed on this machine, not inside the suite's 566 s | met; the time: missed |
+| KU2g one page of "who can see" (server) | p95 at most 2 s | p95 595.3 ms, p50 551.1 ms | met |
+
+**Independent review:** TUI02S17, reviewed on Fable (`autobuild/archive/TUI02/reports/TUI02S17.review.md`): nothing was
+found by which anybody sees or does more than permitted, and nothing by which an admin learns of what is hidden from them.
+Every step had a review of its own beside it; those of TUI02S11a and S17 found sentences that said something else than
+the engine does. They are repaired, with a test where more than a word changed; what stays open is listed below.
+
+**Not met:** `test:a11y` in its 566 s on one machine: it was stopped with 91 of 92 tests passed and none failed; the last
+file passed by itself. Without this part it took 565.6 s with 91 tests (chain F's reading on main a41261b5da,
+`autobuild/FINDINGS.md`, TUI02-P2-1), so `main` alone fills the limit; this part adds one test. No limit was raised. The
+time of the whole `test:e2e` on one machine is missed since the first part and was not read again. `pnpm kpi:k1` took 283 s,
+over its 240 s, with every case passed. `node tools/accept/run.mjs --floor` is red: the readings main keeps of `test:e2e` and
+`test:a11y` have fewer tests than it asks for.
+
+**What the page does not say, or not yet** (none gives access):
+
+- It does not answer what a role opens by its id: pages, data sources, workflows, approvals. Nor does the list name
+  customers of the portal, people with a public link or staff in a support session. The page says the first, and the
+  list names customers and links.
+- A PDF also follows the export rule of a linked record type; "Export" on the page is answered as a list is.
+- A changed role, unit or group counts after at most 30 s. The list of people may show its last answer for 30 s more.
+- A field that one of several roles hides stands in that role's card; that another role shows it is not said there.
+- An amount that can be read two ways counts as finished after a change of language makes it readable one way.
+
+**Not verified:** the whole run on GitHub of the final code was still to come when this was written. The last one,
+53104742588 on 1de4a5b71f, is of the code before TUI02S17 and was green on its second attempt. No real
+screen reader was used; the times of answers were not compared for what they might tell; nothing was deployed.
+
+**Pictures** (1440 and 390 px) in `autobuild/archive/TUI02/reports/TUI02-screens/`: `check-access`, `check-access-record`,
+`who-can-see`, `record-button`.
+
+**Screens that are code, and why** (rule 17; `tools/checks/blocks-first-allow.json` has the line, TBLK12 converts it):
+
+- NOT FROM BLOCKS: /settings/access-explain: it draws the answer of access.explain, which no block can read before part 60
+- NOT FROM BLOCKS: /settings/access-explain, list of people: its rows are answers of access.viewers, no records; list over a module view comes with part 60
+
+The button is part of the existing block `detail`.
+
+Deploy: nothing beyond the normal release. To show the two to customers a plan needs `access.explain`
+(`docs/HUMAN_TODO.md`, 11.T12D-1).

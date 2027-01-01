@@ -5,9 +5,9 @@
 // `feed.all` (both `all`), a type no longer in the schema, forged and other tenants' cursors, the
 // two versions and `pollSeconds` on every answer, and a tenant without the feature (`NOT_FOUND`).
 //
-// The horizon is shared by the whole database: another file's open transaction holds it back, so
+// The horizon is shared by the whole server: another file's open transaction holds it back, so
 // a case that asserts what a poll returns after a commit first waits until the horizon passed its
-// writes (`waitForHorizonPast`, at most 10 s) and names its own limit of 15 s. Each case reads its
+// writes (`waitForHorizonPast`) and names its limit. Each case reads its
 // own fresh tenant's rows only. Rows are written as the client role on one held connection.
 import {
   bumpFeedEpoch,
@@ -18,7 +18,12 @@ import {
   type TestTenant,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, waitForHorizonPast } from '@erp/db/testing';
+import {
+  HORIZON_CASE_MS as CASE_MS,
+  createTestTenant,
+  purgeTenant,
+  waitForHorizonPast,
+} from '@erp/db/testing';
 import { buildAccessPolicy } from '@erp/permissions';
 import {
   type AccessPolicy,
@@ -52,8 +57,6 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 
-const WAIT_MS = 10_000;
-const CASE_MS = 15_000;
 const SCHEMA: SchemaView = sampleSchema();
 const [JSON_TYPE, TABLE_TYPE] = SCHEMA.types.map((t) => t.id) as [string, string];
 const USER_X = '0190d6a0-0000-7000-8000-00000000a001';
@@ -156,7 +159,7 @@ async function settled(): Promise<void> {
     const [row] = await q.query<{ txid: string }>('select pg_current_xact_id()::text as txid');
     return BigInt(String(row?.txid));
   });
-  await waitForHorizonPast('main', txid, WAIT_MS);
+  await waitForHorizonPast('main', txid);
 }
 
 const since = (caller: SinceCaller, cursor: string | null, options: SinceOptions = {}) =>

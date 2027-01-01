@@ -13,6 +13,7 @@
     "./auth/code-refusal": "./src/auth/code-refusal.ts",
     "./auth/rate-limit": "./src/auth/rate-limit.ts",
     "./auth/sign-out": "./src/auth/sign-out.ts",
+    "./middleware/host-cookie": "./src/middleware/host-cookie.ts",
     "./auth/two-factor": "./src/auth/two-factor.ts",
     "./auth/unavailable": "./src/auth/unavailable.ts",
     "./emails": "./src/emails/index.ts",

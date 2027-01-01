@@ -147,6 +147,9 @@ const SURFACE: Record<string, Surface> = {
   // code and address get; an offer stored on a started signup after it is checked again.
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
+  // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two.
+  offer_get: at('CF-7'),
   // CF-7 too: the plan an offer opens, of step TUI08S14 (migration 5986; pg_temp last): by plan, code
   // and address, and by the signup that stored the offer; a plan's key and seat bounds only.
   plan_by_offer: at('CF-7'),
@@ -421,6 +424,8 @@ const SURFACE: Record<string, Surface> = {
   site_domain_deactivate: at('CF-8'),
   site_domain_due: at('CF-8'),
   site_switch: at('CF-8'),
+  // ... and which names a deletion waits for (migration 2091): by region, for the job alone.
+  hostnames_leaving: at('CF-8'),
   // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
@@ -1351,6 +1356,11 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(
         (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
       ).toBe('P0001');
+      // What a visitor may see of an offer (migration 4200): asked for any id; one that is no offer,
+      // here B's signup, is null.
+      expect(await rowsOf(q, 'offer_get', ['uuid'], [w.b.ids.signupId])).toEqual([
+        { offer_get: null },
+      ]);
       // The plan an offer opens (migration 5986): asked for any plan, address and signup; without an
       // offer bound to them there is no row.
       const none = ['isolation', null, w.b.ids.ownerEmail];

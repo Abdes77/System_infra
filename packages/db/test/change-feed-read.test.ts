@@ -22,6 +22,8 @@ import {
 import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '../src/logs.ts';
 import {
   createTestTenant,
+  HORIZON_CASE_MS,
+  HORIZON_MS,
   pollUntil,
   purgeTenant,
   tenantDatabases,
@@ -144,87 +146,105 @@ describe('readChanges', () => {
     expect(recordIds(read)).toEqual(ids);
   });
 
-  it('leaves out the rows of a transaction still open and returns them once it committed', async () => {
-    const start = (await poll(a.tenantId, 0n)).horizon;
-    await withConn('client', a.target, async (w) => {
-      await w.query('begin');
-      const { txid, ids } = await insertRows(w, a.tenantId, 1);
-      const during = await poll(a.tenantId, start);
-      expect(during.horizon <= txid).toBe(true);
-      expect(recordIds(during)).not.toContain(ids[0]);
-      await w.query('commit');
-      await waitForHorizonPast(a.databaseId, txid);
-      const after = await poll(a.tenantId, during.horizon);
-      const got = after.rows.filter((r) => r.recordId === ids[0]);
-      expect(got).toEqual([
-        {
-          typeId: TYPE,
-          recordId: ids[0],
-          subject: null,
-          userId: null,
-          kind: 'created',
-          version: 1,
-          txid,
-        },
-      ]);
-    });
-  }, 15_000);
+  it(
+    'leaves out the rows of a transaction still open and returns them once it committed',
+    async () => {
+      const start = (await poll(a.tenantId, 0n)).horizon;
+      await withConn('client', a.target, async (w) => {
+        await w.query('begin');
+        const { txid, ids } = await insertRows(w, a.tenantId, 1);
+        const during = await poll(a.tenantId, start);
+        expect(during.horizon <= txid).toBe(true);
+        expect(recordIds(during)).not.toContain(ids[0]);
+        await w.query('commit');
+        await waitForHorizonPast(a.databaseId, txid);
+        const after = await poll(a.tenantId, during.horizon);
+        const got = after.rows.filter((r) => r.recordId === ids[0]);
+        expect(got).toEqual([
+          {
+            typeId: TYPE,
+            recordId: ids[0],
+            subject: null,
+            userId: null,
+            kind: 'created',
+            version: 1,
+            txid,
+          },
+        ]);
+      });
+    },
+    HORIZON_CASE_MS,
+  );
 
-  it('returns each of two writers that commit out of order exactly once over repeated polls', async () => {
-    let cursor = (await poll(a.tenantId, 0n)).horizon;
-    const seen: (string | null)[] = [];
-    const pollOnce = async () => {
-      const read = await poll(a.tenantId, cursor);
-      expect(read.horizon >= cursor).toBe(true);
-      seen.push(...recordIds(read));
-      cursor = read.horizon;
-      return read;
-    };
-    let first: { txid: bigint; ids: string[] } = { txid: 0n, ids: [] };
-    let second: { txid: bigint; ids: string[] } = { txid: 0n, ids: [] };
-    await withConn('client', a.target, async (slow) => {
-      // The slow writer starts first (the lower number) and commits last, held under 3 seconds.
-      await slow.query('begin');
-      first = await insertRows(slow, a.tenantId, 1);
-      second = await commitRows(a, 1);
-      expect(second.txid > first.txid).toBe(true);
-      const read = await pollOnce();
-      expect(read.horizon <= first.txid).toBe(true);
-      await new Promise((r) => setTimeout(r, 300));
+  it(
+    'returns each of two writers that commit out of order exactly once over repeated polls',
+    async () => {
+      let cursor = (await poll(a.tenantId, 0n)).horizon;
+      const seen: (string | null)[] = [];
+      const pollOnce = async () => {
+        const read = await poll(a.tenantId, cursor);
+        expect(read.horizon >= cursor).toBe(true);
+        seen.push(...recordIds(read));
+        cursor = read.horizon;
+        return read;
+      };
+      let first: { txid: bigint; ids: string[] } = { txid: 0n, ids: [] };
+      let second: { txid: bigint; ids: string[] } = { txid: 0n, ids: [] };
+      await withConn('client', a.target, async (slow) => {
+        // The slow writer starts first (the lower number) and commits last, held under 3 seconds.
+        await slow.query('begin');
+        first = await insertRows(slow, a.tenantId, 1);
+        second = await commitRows(a, 1);
+        expect(second.txid > first.txid).toBe(true);
+        const read = await pollOnce();
+        expect(read.horizon <= first.txid).toBe(true);
+        await new Promise((r) => setTimeout(r, 300));
+        await pollOnce();
+        await slow.query('commit');
+      });
+      const wanted = [first.ids[0], second.ids[0]];
+      await pollUntil(async () => {
+        await pollOnce();
+        return wanted.every((id) => seen.includes(id));
+      }, HORIZON_MS);
       await pollOnce();
-      await slow.query('commit');
-    });
-    const wanted = [first.ids[0], second.ids[0]];
-    await pollUntil(async () => {
       await pollOnce();
-      return wanted.every((id) => seen.includes(id));
-    });
-    await pollOnce();
-    await pollOnce();
-    expect(seen.filter((id) => id === wanted[0])).toHaveLength(1);
-    expect(seen.filter((id) => id === wanted[1])).toHaveLength(1);
-  }, 15_000);
+      expect(seen.filter((id) => id === wanted[0])).toHaveLength(1);
+      expect(seen.filter((id) => id === wanted[1])).toHaveLength(1);
+    },
+    HORIZON_CASE_MS,
+  );
 
-  it('returns 2,000 rows and overflow when 2,001 are in the range', async () => {
-    expect(FEED_ROW_LIMIT).toBe(2000);
-    const tenant = await freshTenant();
-    const start = (await poll(tenant.tenantId, 0n)).horizon;
-    const { txid, ids } = await commitRows(tenant, FEED_ROW_LIMIT + 1);
-    await waitForHorizonPast(tenant.databaseId, txid);
-    const read = await poll(tenant.tenantId, start);
-    expect(read.overflow).toBe(true);
-    expect(read.rows).toHaveLength(FEED_ROW_LIMIT);
-    expect(read.rows.every((r) => r.txid === txid && ids.includes(String(r.recordId)))).toBe(true);
-  }, 15_000);
+  it(
+    'returns 2,000 rows and overflow when 2,001 are in the range',
+    async () => {
+      expect(FEED_ROW_LIMIT).toBe(2000);
+      const tenant = await freshTenant();
+      const start = (await poll(tenant.tenantId, 0n)).horizon;
+      const { txid, ids } = await commitRows(tenant, FEED_ROW_LIMIT + 1);
+      await waitForHorizonPast(tenant.databaseId, txid);
+      const read = await poll(tenant.tenantId, start);
+      expect(read.overflow).toBe(true);
+      expect(read.rows).toHaveLength(FEED_ROW_LIMIT);
+      expect(read.rows.every((r) => r.txid === txid && ids.includes(String(r.recordId)))).toBe(
+        true,
+      );
+    },
+    HORIZON_CASE_MS,
+  );
 
-  it("never returns another tenant's rows", async () => {
-    const { txid, ids } = await commitRows(b, 3);
-    await waitForHorizonPast(b.databaseId, txid);
-    const own = await poll(b.tenantId, 0n);
-    expect(recordIds(own)).toEqual(expect.arrayContaining(ids));
-    const other = await poll(a.tenantId, 0n);
-    for (const id of ids) expect(recordIds(other)).not.toContain(id);
-  }, 15_000);
+  it(
+    "never returns another tenant's rows",
+    async () => {
+      const { txid, ids } = await commitRows(b, 3);
+      await waitForHorizonPast(b.databaseId, txid);
+      const own = await poll(b.tenantId, 0n);
+      expect(recordIds(own)).toEqual(expect.arrayContaining(ids));
+      const other = await poll(a.tenantId, 0n);
+      for (const id of ids) expect(recordIds(other)).not.toContain(id);
+    },
+    HORIZON_CASE_MS,
+  );
 
   it('does not depend on the expiry: an old transaction number in a live slot is not returned for a fresh cursor', async () => {
     const tenant = await freshTenant();

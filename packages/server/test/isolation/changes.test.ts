@@ -28,15 +28,22 @@
 // …` from `isolation-inputs/changes.ts` (`procedures.test.ts`).
 //
 // Waiting: a case that asserts what a poll returns after a commit first waits until the
-// database's horizon passed that commit (`waitForHorizonPast`, at most 10 s) and polls with
-// `pollUntil` (at most 10 s); every such case names its own limit of 15 s (`CASE_MS`). The cases
+// database's horizon passed that commit (`waitForHorizonPast`) and polls with
+// `pollUntil`; every such case names its limit (`CASE_MS`). The cases
 // of the memory answer use their own clock, heads and remembered versions (`sinceProcedure`); the
 // totals use this file's own memory with a clock that never moves (`setTotalsMemoryForTests`), so
 // an entry is dropped only by a write through a request store, never by time.
 import './faults.ts';
 import { type Change, commitChange, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, tenantDatabases, waitForHorizonPast, withConn } from '@erp/db/testing';
+import {
+  HORIZON_CASE_MS as CASE_MS,
+  HORIZON_MS,
+  pollUntil,
+  tenantDatabases,
+  waitForHorizonPast,
+  withConn,
+} from '@erp/db/testing';
 import { createRoleCache, type RoleCache, setUserRoles } from '@erp/permissions/server';
 import {
   createTotalsMemory,
@@ -85,7 +92,6 @@ vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
 );
 
 const WAIT_MS = 10_000;
-const CASE_MS = 15_000;
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const seedActor = { userId: null, staffId: null, requestId: 'k1-changes-seed' };
 /** A role of both tenants (the same id): reads and creates deals, reads only the deals it owns. */
@@ -259,7 +265,7 @@ async function storeOf(ws: Workspace, m: Member): Promise<RecordStore> {
   return access.store;
 }
 
-/** The highest tick of the tenant, once the database's horizon passed it (at most 10 s). */
+/** The highest tick of the tenant, once the database's horizon passed it. */
 async function settled(ws: Workspace): Promise<bigint> {
   const [row] = await ws.db.read((tx) =>
     tx.query<{ t: string | null }>(
@@ -268,7 +274,7 @@ async function settled(ws: Workspace): Promise<bigint> {
     ),
   );
   if (!row?.t) throw new Error('the tenant has no tick');
-  await waitForHorizonPast(databaseId, row.t, WAIT_MS);
+  await waitForHorizonPast(databaseId, row.t);
   return BigInt(row.t);
 }
 
@@ -292,7 +298,7 @@ function pollPast(
   return pollUntil(async () => {
     const answer = await poll(on, ws, m, from);
     return !answer.reset && txidOf(answer.cursor) > txid ? answer : null;
-  }, WAIT_MS);
+  }, HORIZON_MS);
 }
 
 /** An app whose `changes.since` has its own clock, heads and remembered versions. */
@@ -323,7 +329,7 @@ function untilMemory(c: Clocked, ws: Workspace, m: Member, cursor: string): Prom
     if (answer.cursor === at && !answer.reset) return answer;
     at = answer.cursor;
     return null;
-  }, WAIT_MS);
+  }, HORIZON_MS);
 }
 
 /** A clocked app whose remembered versions are settled, and its first memory answer. */
@@ -483,7 +489,7 @@ describe('changes.since across tenants and members', () => {
         { subject: 'k1.for_x', userId: x.userId },
         { subject: 'k1.everyone' },
       ]);
-      await waitForHorizonPast(databaseId, txid, WAIT_MS);
+      await waitForHorizonPast(databaseId, txid);
       const ofX = await pollPast(app, A, x, fromX.cursor, txid);
       expect(ofX.subjects).toEqual(['k1.everyone', 'k1.for_x']);
       // Y's answer covers the same transaction (the subject for everyone is there), not X's row.

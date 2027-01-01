@@ -49,3 +49,9 @@ The code and the frozen contract (permissions.md §1.5; `expandList` in `package
 - Not run: the whole `pnpm verify`, the whole `pnpm test:e2e`, the long `pnpm test` line of the brief, `pnpm test:a11y`; the gate and GitHub run them.
 
 Nothing was copied from elsewhere; no dependency was added.
+
+## Protected files changed in this review
+
+Written by the gate: the plan protects these paths, and they differ from the build that was reviewed.
+
+- `autobuild/steps/tui02-checks.mjs`

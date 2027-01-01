@@ -30,13 +30,13 @@ before main a2562ec47d was merged in (04:11). The check after the merge (`verify
 
 Deviations:
 
-- `test:e2e` has no local pass. It was tried once, on f5172ef4ba, and stopped by its 2,400 s (board order 1186: not run
-  again). The proof is GitHub's run 53086794187: `browser (1)` 85 passed, `browser (2)` 128, `browser (3)` 97, 310 in
+- `test:e2e` has no local pass within its 2,400 s. This step tried it once, on f5172ef4ba, and it was stopped there (board
+  order 1186: not run again). The proof is GitHub's run 53086794187: `browser (1)` 85 passed, `browser (2)` 128, `browser (3)` 97, 310 in
   all; `second-factor` 12, `portal` 61, `e2e` green.
 - Earlier readings on f5172ef4ba are replaced. K6 navigation p95 180.4 ms does not count: other checks ran on the machine
   beside it; on the quiet machine on c4d9233538 it read 97 ms (the session's run) and 88.2 ms (this step's).
-- `test:pwa` was red once on f5172ef4ba ("sales never loads the builder chunk", in main since bundle 22). The helper is
-  now `can-open-builder.ts` (`docs/DECISIONS.md`); the test is unchanged.
+- `test:pwa` was red once on f5172ef4ba ("sales never loads the builder chunk", in main since bundle 22). The helper was
+  renamed to `can-open-builder.ts` (`docs/DECISIONS.md`; gone again since bundle 23, see below); the test is unchanged.
 
 Requirements:
 
@@ -60,9 +60,9 @@ GitHub's run 53086794187 on c4d9233538 (its `tests` jobs and browser jobs).
 
 Pictures:
 
-In `autobuild/reports/TUI02-screens/`, each as `<name>-desktop.jpg` and `<name>-phone.jpg`. They were taken
-before main a2562ec47d was merged in: 18 of the 36 files last changed with the commit of TUI02S13c, the others with TUI02S13b or before.
-This step did not take them again.
+In `autobuild/reports/TUI02-screens/`, each as `<name>-desktop.jpg` and `<name>-phone.jpg`. They were last
+taken by the whole browser run of TUI02S13c's last gate, on the code of c4d9233538 (23 of the 36 files changed then). So
+they are older than bundle 23: the refusal in `member-roles-refusal` has one more sentence since. This step took none.
 
 | Files | What is on it |
 | --- | --- |
@@ -94,7 +94,7 @@ First load: 349.49 kB gzip against main a2562ec47d's 349.11 kB (`MEASURED`): +0.
 Viewers page: p95 577.8 ms, p50 519 ms (at most 2,000 ms).
 Room: `test:e2e` stopped at its limit of 2,400 s on this machine, so no reading of its room; `test:a11y` 478.3 s of its
 566 s (`tools/accept/suites.json`). `minPassed` of `test:e2e` is not raised.
-Not met:
+Not met: KU2d (in part) and `test:e2e` inside its 2,400 s on one machine.
 - `test:e2e` on one machine: stopped at 2,400 s (test 302 had passed in the record by then, none seen failing in its
   end); the proof that every test passes is GitHub's run 53086794187 on c4d9233538: browser (1) to (3), second-factor,
   portal and e2e green. Missed on time, never a pass.
@@ -114,34 +114,39 @@ online step, no new environment variable, `.env.example` unchanged, no new start
 `access.tags` (off), two entries of Settings registered at start, and changes the frozen
 `docs/contracts/configuration.md` (§2.3, §2.8, §7.15; record lines in `docs/DECISIONS.md`).
 
-Skipped: no live check that needs an account or a key. Not done: a second local `test:e2e` (order 1186); the pictures
-were not taken again.
+Skipped: no live check that needs an account or a key. Not done by this step: a second local `test:e2e` (order 1186), new
+pictures.
 
 For the chain session:
 
-- Requests of the spec still open. TUI01: (4) `SIGNIN_REQUIRED` has no general answer used by the network page, which
-  says it itself; (5) by reading, the emailed-code step of the sign-in page says the code was refused and nothing of the
-  network (the second-step page and the error page do); (6) only the entry in Settings leads to
-  `/settings/network`, no other page links to it. TUI09:
+- Requests of the spec, read again on main a41261b5da. TUI01 part B answered (5), the sign-in page names the network as
+  the reason, and (6), `/settings/sign-in` links to `/settings/network`. Of (4) the general answer to `SIGNIN_REQUIRED`
+  is there (a window over the page); open is that the network page drops its own sentence and button. Still open: TUI09:
   `<RecordAccessButton>` (second part). TUI10: printed pages and CSV files show a unit's
   id. Whoever sets plans: `org.units`, `access.rules`, `access.tags`, `signin.network`, `audit.log` (and
   `access.explain` for the second part).
 - `pnpm test:pwa` runs in no GitHub job.
-- Small things left for TUI02S16 are listed in `autobuild/handoff/TUI02/left-for-S16.md`. That file lies only in the
-  track session's working folder and is not committed: the session commits it.
-- `autobuild/state.json` of this commit holds TUI02S13c as `todo`, without an applied review: as it stands
-  `tui02-checks fable TUI02S13c` fails. The session writes the state before the gate asks.
+- Small things left for TUI02S16 are listed in `autobuild/handoff/TUI02/left-for-S16.md`.
+- The lines `NOT FROM BLOCKS` below: part 60's list `tools/checks/blocks-first-allow.json` is in main now and names the
+  builder, the members page, Network and the audit log.
 - NOT FROM BLOCKS: role editor, field editor, version history (address `/builder`): editors that part 60 keeps as code
 - NOT FROM BLOCKS: members page (`/settings/members`): coded before the rule, only its refusals change here
 - NOT FROM BLOCKS: `/settings/network`: a list with its own guard, version and warning, which the settings registry cannot hold; part 60 converts it
 - NOT FROM BLOCKS: `/settings/audit-log`: the block list reads records only; part 60 converts it (audit.entries)
 - NOT FROM BLOCKS: staff app, plan tab (the Plan tab of a workspace): coded before the rule, one row added; TBLK11 converts the staff app
 - The review of TUI02S13c was planned and done on Fable (`autobuild/reports/TUI02S13c.review.md`); nothing is owed
-  on Fable for the first part. The joins with bundles 21 and 22 and with main a2562ec47d have reviews of their own.
+  on Fable for the first part. The joins with bundles 21, 22 and 23 and with main a2562ec47d have reviews of their own.
 
 ## After the readings
 
-Bundle 23 of chain F (523eda7cf8) was joined after this step's readings and review. Every number above is of c4d9233538.
-What changed by the join: the first load is 323.93 kB (the bundle alone 323.6 kB); `canOpenBuilder` lives in
-`apps/client/src/page-data.ts` and `can-open-builder.ts` is gone. `docs/acceptance/suites.json` keeps this step's reading of
-`test:e2e` (stopped at 2,400 s), not the pass the bundle brought, which was read on other code.
+Every number above is of c4d9233538. Since then:
+
+- Bundle 23 of chain F (523eda7cf8) was joined; the first part landed in `main` with it (a41261b5da; GitHub's run 53103477868,
+  green in every job). `canOpenBuilder` lives in `apps/client/src/page-data.ts`; `can-open-builder.ts` is gone.
+- The branch is that `main` plus documents and files of `autobuild/`; no code differs. First load 327.82 kB in three builds (`MEASURED`, `docs/DECISIONS.md`).
+- `docs/acceptance/suites.json` has other tracks' readings of `test:e2e` now (290 passed). It is no reading of this step.
+- The last gate of TUI02S13c ran `pnpm test:e2e` whole on the code of c4d9233538: 310 passed in 37.9 minutes, with 3,600 s
+  allowed. It is not a reading against the 2,400 s: the miss above stays.
+- The step's checks were changed by board order 1186 (`docs/DECISIONS.md`, "TUI02S13d, its checks").
+- This step's gate reads K1, K2, K6, `test:pwa` and `test:a11y` once more on this tree. What it writes into
+  `docs/KPI_LOG.md`, `autobuild/kpi.json` and `docs/acceptance/suites.json` is later than every number above.

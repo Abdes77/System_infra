@@ -583,6 +583,14 @@ itself.
    It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
    row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
    `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
+7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner) **Add the first
+   trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
+   without it):
+   `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
+   Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
+   records. It adds only what is missing, so running it again changes nothing.
+   - Confirm: it prints `seed:platform start values: trial of plan standard added`, and the admin
+     app shows the offer on `/trials`; staff change the values there.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
@@ -1112,7 +1120,7 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
-11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; it opens no screen yet (the page "Check access" is not built). **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer "Check access" and "Who can see this?": the key starts off; it opens the page `/settings/access-explain`, its link on the members page and the button on a record, each for whoever may manage members. **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
 
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per

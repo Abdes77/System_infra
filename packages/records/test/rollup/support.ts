@@ -209,12 +209,19 @@ export const watchingJit = (tx: TenantWriteTx, compiled: boolean[]): TenantWrite
 export const passOf = (db: TenantDb): Promise<Pass> => db.read((tx) => readPass(tx));
 
 /**
+ * How long the wait for the other files' open transactions may take (`horizonPast`), and a hook or a
+ * case that waits so. They end when those files are done with them, so a busy machine makes it long.
+ */
+export const HORIZON_MS = 60_000;
+export const HORIZON_HOOK_MS = 90_000;
+
+/**
  * Waits until every transaction older than the tenant's last change-log row has ended, in the whole
  * database: only a pass that begins after that leaves nothing pending. Every test file shares the
  * database, and an open transaction of any of them holds the horizon back. Asked with a read, which
  * has no transaction number and so holds nothing back itself.
  */
-export const horizonPast = (db: TenantDb, timeoutMs?: number): Promise<true> =>
+export const horizonPast = (db: TenantDb, timeoutMs = HORIZON_MS): Promise<true> =>
   pollUntil(async () => {
     const [row] = await db.read((tx) =>
       tx.query<{ past: boolean }>(

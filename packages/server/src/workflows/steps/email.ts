@@ -20,6 +20,9 @@
 //      can fail the step without its commit.
 //   3. With no transaction open, `sendEmail` as tenant mail (`external`, kind `workflow`, ref the
 //      step run) for each address, with the subject and body rendered by `render.ts`.
+//      A step that a person retried keeps the keys of the tries before it for what they may have
+//      sent (`mailKeys`), and counts ahead only what is not known to be out. Once the step's time is
+//      over nothing more is sent (`signal`).
 //   4. The outcome: `invalid` fails `invalid_address`; otherwise done with `output.email` (`sent`,
 //      or the first refusal: `held`, `suppressed`, `limited`, `paused`, else `unconfirmed`) and, in the step's
 //      commit, `email_state = 'sent'` and the reservation settled to the messages sent
@@ -39,6 +42,7 @@ import { type GivenAddress, unconfirmedAddresses } from '../unconfirmed.ts';
 import { dayUsage, lockUsage, reserveUsage, settleUsage } from '../usage.ts';
 import type { StepContext, StepOutcome } from './index.ts';
 import { defineStepRunner } from './registry.ts';
+import { mailKeys } from './tries.ts';
 
 type EmailStep = Extract<Step, { type: 'email' }>;
 
@@ -156,6 +160,8 @@ export function emailKeyOf(stepRunId: string, address: string): string {
 function failedAfter(
   stepRunId: string,
   results: readonly EmailResult[],
+  /** Those of them that an earlier try of the step had sent and counted. */
+  before: number,
   code: 'invalid_address',
   detail?: string,
 ) {
@@ -164,7 +170,7 @@ function failedAfter(
     kind: 'fail',
     code,
     ...(detail === undefined ? {} : { detail }),
-    inCommit: (tx) => settleUsage(tx, stepRunId, 'emails', sent),
+    inCommit: (tx) => settleUsage(tx, stepRunId, 'emails', Math.max(0, sent - before)),
   };
   return outcome;
 }
@@ -205,7 +211,11 @@ defineStepRunner('email', async (ctx) => {
   const text = await renderTemplate(ctx, step.body);
   const html = htmlOf(text);
 
-  const claimed = await claim(ctx, to.length, workflowLimitsOf(ctx.limits).emailsPerDay);
+  const keys = await mailKeys(ctx, to, emailKeyOf);
+  /** What earlier tries of the step sent and counted. */
+  const out = to.filter((address) => keys.get(address)?.sent).length;
+  ctx.job.signal.throwIfAborted();
+  const claimed = await claim(ctx, to.length - out, workflowLimitsOf(ctx.limits).emailsPerDay);
   if (claimed === 'limit') return { kind: 'fail', code: 'limit_emails' };
   // Closed meanwhile (a cancel): nothing is sent, and `advanceRun` records nothing.
   if (claimed === 'closed') return { kind: 'done' };
@@ -213,7 +223,12 @@ defineStepRunner('email', async (ctx) => {
 
   const results: EmailResult[] = [];
   for (const address of to) {
+    const { key, begun } = keys.get(address) ?? {
+      key: emailKeyOf(ctx.stepRun.id, address),
+      begun: false,
+    };
     try {
+      ctx.job.signal.throwIfAborted();
       results.push(
         await sendEmail({
           to: address,
@@ -226,19 +241,23 @@ defineStepRunner('email', async (ctx) => {
             kind: WORKFLOW_EMAIL_KIND,
             ref: { kind: WORKFLOW_EMAIL_REF, id: ctx.stepRun.id },
           },
-          idempotencyKey: emailKeyOf(ctx.stepRun.id, address),
+          idempotencyKey: key,
+          signal: ctx.job.signal,
+          // The provider has this key with another mail id: a try before this one, whose time is
+          // over, got its mail out and died before it could write its row.
+          ...(begun || claimed === 'sending' ? { keyTaken: 'sent' as const } : {}),
         }),
       );
     } catch (error) {
       // The provider refused the message for good: the address is what it refuses.
       if (error instanceof EmailSendError && !error.transient) {
-        return failedAfter(ctx.stepRun.id, results, 'invalid_address', error.code);
+        return failedAfter(ctx.stepRun.id, results, out, 'invalid_address', error.code);
       }
       throw error;
     }
   }
   if (results.some((r) => r.status === 'invalid')) {
-    return failedAfter(ctx.stepRun.id, results, 'invalid_address');
+    return failedAfter(ctx.stepRun.id, results, out, 'invalid_address');
   }
   const sent = results.filter((r) => r.status === 'sent').length;
   const refused = results.find((r) => r.status !== 'sent');
@@ -251,7 +270,7 @@ defineStepRunner('email', async (ctx) => {
           where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, ctx.stepRun.id],
       );
-      await settleUsage(tx, ctx.stepRun.id, 'emails', sent);
+      await settleUsage(tx, ctx.stepRun.id, 'emails', Math.max(0, sent - out));
     },
   };
 });

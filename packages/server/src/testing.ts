@@ -21,11 +21,11 @@ import { type PersonalSwitch, setPersonalSwitchForTests } from './personal/switc
 import {
   createPortalApp,
   dropPortalSettings,
-  PORTAL_COOKIE,
   PORTAL_LINK_HEADER,
   PORTAL_SIGNIN_START_PATH,
   PORTAL_SIGNIN_VERIFY_PATH,
   type PortalAppDeps,
+  portalCookieName,
   readPortalSession,
   resolvePortalHost,
   sessionHostOf,
@@ -465,16 +465,17 @@ export async function portalSignIn(
   if (!code) throw new Error(`portalSignIn: no sign-in code arrived for ${address}`);
   const verify = await client.post(PORTAL_SIGNIN_VERIFY_PATH, { challengeId, code });
   if (verify.status !== 200) throw new Error(`portalSignIn: the verify answered ${verify.status}`);
+  const portalName = portalCookieName(`https://${portalHost}/`);
   const pair = verify.headers
     .getSetCookie()
     .map((c) => c.split(';')[0] as string)
-    .find((c) => c.startsWith(`${PORTAL_COOKIE}=`));
+    .find((c) => c.startsWith(`${portalName}=`));
   if (!pair) throw new Error('portalSignIn: the verify set no session cookie');
   const tenant = await resolvePortalHost(portalHost);
   if (!tenant) throw new Error(`portalSignIn: ${portalHost} is not a portal host`);
   const user = await readPortalSession(
     getTenantDb(tenant.tenantId),
-    pair.slice(PORTAL_COOKIE.length + 1),
+    pair.slice(portalName.length + 1),
     sessionHostOf(`https://${portalHost}/`),
   );
   if (!user) throw new Error('portalSignIn: the session cookie finds no session');

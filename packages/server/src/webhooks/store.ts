@@ -27,6 +27,7 @@ import {
   SecretsUnavailableError,
   sealSecrets,
 } from '../connectors/secret-box.ts';
+import type { RightsCheck } from '../workflows/caller-holder.ts';
 import {
   clockOf,
   type LockedEndpoint,
@@ -75,11 +76,8 @@ function withSecrets<T>(fn: () => T): T {
 
 const noCheck = async (): Promise<void> => {};
 
-/**
- * Throws when the caller may not have an endpoint act as its role, or may not write one. Asked in the transaction that
- * writes, so that neither the role nor the caller's rights change in between.
- */
-export type RoleCheck = (tx: TenantWriteTx) => Promise<void>;
+/** Throws when the caller may not have an endpoint act as its role, or may not write one. */
+export type RoleCheck = RightsCheck;
 
 /** One change of an endpoint or its deliveries: its audit row, and its event `{ endpointId }`. */
 function commitWebhook<T>(
@@ -396,12 +394,13 @@ export async function updateEndpoint(
 export async function rotateEndpointSecret(
   db: TenantDb,
   actor: Actor,
-  id: string,
-  mayWrite: RoleCheck,
+  input: { id: string; roleId: string },
+  mayActAs: RoleCheck,
 ): Promise<{ secret: string }> {
+  const { id, roleId } = input;
   const secret = newWebhookSecret();
-  const rotate = async (tx: TenantWriteTx) => {
-    const { secret_box } = await lockForChange(tx, id);
+  const apply = async (tx: TenantWriteTx) => {
+    const { secret_box } = await lockForChange(tx, id, roleId);
     const box = withSecrets(() => {
       const { current } = openSecrets(tx.tenantId, id, secret_box);
       if (current === undefined) throw new SecretsUnavailableError();
@@ -415,7 +414,7 @@ export async function rotateEndpointSecret(
       [tx.tenantId, id, JSON.stringify(box), WEBHOOK_SECRET_OVERLAP, actor.userId],
     );
   };
-  await commitWebhook(db, actor, 'webhook.rotate', id, rotate, () => ({}), mayWrite);
+  await commitWebhook(db, actor, 'webhook.rotate', id, apply, undefined, mayActAs);
   return { secret };
 }
 

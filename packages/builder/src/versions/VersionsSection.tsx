@@ -23,7 +23,7 @@ import {
   refusedRoles,
 } from '../roles-editor/refusals.ts';
 import type { DraftIssue, VersionEntry } from '../source.ts';
-import { describeError, objectName, refusalIssues } from '../store.ts';
+import { describeError, isStaleBase, objectName, refusalIssues } from '../store.ts';
 import { PublishRefusal } from '../workflow-editor/PublishRefusal.tsx';
 import { partRefusal } from '../workflow-editor/right-words.ts';
 
@@ -45,7 +45,11 @@ export function VersionsSection() {
   const [versions, setVersions] = useState<VersionEntry[] | null>(null);
   /** Why the list could not be read. */
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The version asked about, and the newest one the list showed when it was asked about. */
   const [choice, setChoice] = useState<number | null>(null);
+  const [seen, setSeen] = useState<number | undefined>(undefined);
+  /** Whether a rollback was refused because of a newer version: no reading of the list clears it. */
+  const [changed, setChanged] = useState(false);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<number | null>(null);
@@ -101,6 +105,8 @@ export function VersionsSection() {
    */
   function choose(version: number | null) {
     setChoice(version);
+    setSeen(newest);
+    setChanged(false);
     setNote('');
     setRefused(null);
   }
@@ -121,7 +127,12 @@ export function VersionsSection() {
       for (const r of await publishedRoles(api)) names.set(r.id, text(r.name, lang) || r.key);
     }
     const say = (key: string, values?: Record<string, string>) => t(key, { ...values });
-    const { roles, rest } = refusedRoles(others, say, (id) => names.get(id));
+    const { roles, rest } = refusedRoles(
+      others,
+      say,
+      (id) => names.get(id),
+      (id) => objectName(store.objects, id, lang),
+    );
     const { message } = e as { message?: unknown };
     const first = roles.length > 0 ? t('roles.refused.others') : String(message);
     const line = otherRefusals(first, rest, say, (id) => objectName(store.objects, id, lang));
@@ -129,17 +140,25 @@ export function VersionsSection() {
   }
 
   async function rollback(toVersion: number) {
-    if (!source.rollback || working) return;
+    if (!source.rollback || working || seen === undefined) return;
     setWorking(true);
     try {
       await store.flush();
-      await source.rollback(toVersion, note.trim() === '' ? undefined : note.trim());
+      await source.rollback(toVersion, seen, note.trim() === '' ? undefined : note.trim());
       store.forgetRefusal();
       setDone(toVersion);
       choose(null);
       await store.reload();
       await load();
     } catch (e) {
+      if (isStaleBase(e)) {
+        // Somebody published since the question was opened: theirs stays, and the list is read again.
+        choose(null);
+        setChanged(true);
+        await store.reload();
+        await load();
+        return;
+      }
       await sayRefused(e);
     } finally {
       setWorking(false);
@@ -151,6 +170,11 @@ export function VersionsSection() {
       <h2 className="m-0 text-lg font-semibold">{t('versions.title')}</h2>
       <p className="m-0 text-sm text-muted-foreground">{t('versions.hint')}</p>
       <PublishRefusal refused={refused?.issues ?? store.refused} />
+      {changed ? (
+        <p role="alert" data-slot="versions-changed" className="text-sm text-destructive">
+          {t('versions.changed')}
+        </p>
+      ) : null}
       {said ? (
         <p role="alert" data-slot="versions-error" className="text-sm text-destructive">
           {said}

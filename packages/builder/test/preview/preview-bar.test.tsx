@@ -128,6 +128,70 @@ describe('the page in the preview', () => {
     // The page around it keeps its own.
     expect(button('Publish')?.parentElement?.dataset.slot).toBe('page-actions-main');
   });
+
+  it('shows a record without "Who can see this?", also to a person who may ask it', async () => {
+    const api = client();
+    const TYPE = '0190f200-0000-7000-8000-000000000200';
+    const NAME = '0190f200-0000-7000-8000-000000000201';
+    const RECORD = '0190f200-0000-7000-8000-000000000202';
+    const yes = { allow: true };
+    const drawn = structuredClone(config);
+    Object.assign(drawn, {
+      recordTypes: [
+        {
+          id: TYPE,
+          key: 'deal',
+          name: { en: 'Deal' },
+          pluralName: { en: 'Deals' },
+          access: { read: yes, create: yes, update: yes, delete: yes },
+          fields: [
+            {
+              id: NAME,
+              key: 'name',
+              type: 'text',
+              name: { en: 'Name' },
+              readonly: false,
+              order: 1,
+            },
+          ],
+        },
+      ],
+    });
+    Object.assign(drawn.pages[0]?.root as object, {
+      type: 'detail',
+      settings: {
+        typeId: TYPE,
+        recordId: { value: RECORD },
+        sections: [{ fields: [NAME] }],
+        showPdf: true,
+      },
+    });
+    vi.mocked(api.config.resolved).mockResolvedValue({ version: 1, config: drawn } as never);
+    const me = await api.me.get();
+    Object.assign(me, {
+      features: [...me.features, 'access.explain'],
+      grants: { manageMembers: true },
+    });
+    vi.mocked(api.me.get).mockResolvedValue(me);
+    Object.assign(api.records, {
+      get: async () => ({
+        id: RECORD,
+        typeId: TYPE,
+        ownerId: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        createdBy: 'u',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        updatedBy: 'u',
+        version: 1,
+        values: { [NAME]: 'Big deal' },
+      }),
+      labels: async () => ({}),
+    });
+    const { host } = await draw({}, api);
+    await vi.waitFor(() => expect(host.textContent).toContain('Big deal'));
+    expect(host.querySelector('[data-slot="record-access"]')).toBeNull();
+    expect(host.textContent).not.toMatch(/who can see/i);
+  });
 });
 
 describe('the page of a record in the preview', () => {

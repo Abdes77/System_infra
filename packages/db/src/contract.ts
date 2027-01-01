@@ -463,6 +463,18 @@ export interface TrialOfferMatch {
   /** True: a Stripe subscription with a trial period; false: a card-less trial (T06BS07b). */
   cardRequired: boolean;
 }
+/**
+ * What a visitor may see of an active offer (`platform_api.offer_get`, migration 4200). Both `limits`
+ * hold `seats` and `records.count` only, each only when it is stored.
+ */
+export interface ShownOffer {
+  /** The offer's plan, public or not; `description` is a language map. */
+  plan: { name: string; description: Record<string, string>; limits: Record<string, number> };
+  /** The features of the plan the offer leaves out, sorted. */
+  featuresOff: string[];
+  /** The offer's own limits; they lie over the plan's. */
+  limits: Record<string, number>;
+}
 export interface HandoffTicket {
   id: string;
   /** Shown once; only its SHA-256 is stored. */
@@ -569,6 +581,15 @@ export type FunnelEvent =
   | 'workspace_first_opened'
   | 'trial_started'
   | 'trial_refused';
+
+/** A name a deletion waits for (`hostnames_leaving`). */
+export interface LeavingHostname {
+  tenantId: string;
+  kind: 'workspace' | 'portal';
+  hostname: string;
+  status: 'pending' | 'active';
+  requestedAt: Date;
+}
 
 /** One method per function of schema `platform_api`, under the SQL name. */
 export interface PlatformApi {
@@ -736,6 +757,8 @@ export interface PlatformApi {
     code: string | null,
     email: string,
   ): Promise<TrialOfferMatch | null>;
+  /** What a visitor may see of an active offer (migration 4200); null for any other id. */
+  offer_get(offerId: string): Promise<ShownOffer | null>;
   /**
    * The active plan `planKey` when an active offer for it, in time and with uses left, is bound to
    * `code` or to `email` (migration 5986). Null for anything else, whatever the reason; an offer for
@@ -1173,6 +1196,11 @@ export interface PlatformApi {
   hostname_hold(tenantId: string, nameHash: string, asOf?: Date): Promise<boolean>;
   /** Whether another tenant held that name last, one deleted since included; never says who. */
   hostname_held_by_other(tenantId: string, nameHash: string): Promise<boolean>;
+  /**
+   * At most `limit` names of the workspaces the region serves whose deletion holds until their names
+   * are off the hosting (migration 2091), the one looked at longest ago first. `INVALID_LIMIT`.
+   */
+  hostnames_leaving(region: string, limit: number): Promise<LeavingHostname[]>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
@@ -2434,6 +2462,8 @@ export interface ValidationIssue {
   /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
    * part-07 2.24): the client shows the configuration's message of that rule. */
   ruleId?: string;
+  /** `field_opened` (the `message` of `exceeds_own_rights`): the field that the role opens. */
+  fieldId?: string;
   /** `inbox_leads_strangers`, `inbox_leads_changed`: who is on the two leads now, as a hash. */
   peopleKey?: string;
 }

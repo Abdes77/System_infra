@@ -58,22 +58,14 @@ describe('the billing line of the overview', () => {
     [
       'closed after its subscription ended',
       { locked: true, subscription: { ended: true, at: AT } },
-      `No subscription any more (ended ${time})`,
+      `Ended on ${time}`,
     ],
-    [
-      'ended',
-      { subscription: { ended: true, at: AT } },
-      `No subscription any more (ended ${time})`,
-    ],
-    [
-      'ended, time unknown',
-      { subscription: { ended: true, at: null } },
-      'No subscription any more',
-    ],
+    ['ended', { subscription: { ended: true, at: AT } }, `Ended on ${time}`],
+    ['ended, time unknown', { subscription: { ended: true, at: null } }, 'Ended, day not known'],
     [
       'cancelled and still running',
       { subscription: { ended: false, at: AT } },
-      `The subscription ends on ${time}; nothing is charged after that`,
+      `Cancelled, open until ${time}; no further period is charged after that`,
     ],
     [
       'overdue and cancelled',
@@ -81,9 +73,9 @@ describe('the billing line of the overview', () => {
       `Payment overdue since ${time}`,
     ],
     [
-      'locked and ended',
+      'locked and ended, with a debt from after the end',
       { pastDueSince: AT, locked: true, subscription: { ended: true, at: AT } },
-      'Locked: payment is overdue',
+      `Ended on ${time}Payment overdue since ${time}`,
     ],
   ])('%s', async (_name, billing, text) => {
     expect(await said(billing)).toBe(text);
