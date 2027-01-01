@@ -9,6 +9,7 @@ import {
   loadDictionary,
   type OpenItem,
   type PlanField,
+  type PlanObject,
   type ProposeHints,
   planIssues,
   planSchema,
@@ -103,6 +104,12 @@ const keysOf = (plan: IntakePlan, object = 0) =>
     if ('fieldKey' in to) return to.fieldKey;
     return 'newField' in to ? to.newField.key : to.system;
   });
+
+const goodField = {
+  to: { fieldKey: 'f' },
+  from: { column: 'F' },
+  onError: 'skip_value' as const,
+};
 
 /** `count` different texts. */
 const many = (count: number, text = (n: number) => `value ${n}`) =>
@@ -992,6 +999,28 @@ describe('O10, always valid', () => {
     }
     expect(propose([], []).plan.objects).toEqual([]);
     expect(propose([table('none', {})], twice).open).toHaveLength(1);
+  });
+
+  it('O10: a text no answer can carry gets what it means all the same, or the column stays open', () => {
+    const source = table('things', { Gizmo: ['__proto__', 'proto', 'x', 'x'] });
+    const labelled = (...labels: string[]) => {
+      const options = labels.map((label) => ({ id: `id ${label}`, labels: [label] }));
+      return propose([source], [target('thing', [field('gizmo', 'choice', { options })])]);
+    };
+    const valueFrom = ({ plan }: ReturnType<typeof labelled>) =>
+      applyPlan(plan.objects[0] as PlanObject, source.columns, ['__proto__']).values.gizmo;
+    expect(valueFrom(labelled('x', 'proto'))).toEqual({ option: { optionId: 'id proto' } });
+    // An option of its own, which the plan could only name by the text.
+    const { plan, open } = labelled('x', 'proto', '__proto__');
+    expect([plan.objects[0]?.fields, open]).toEqual([[], [unmatched('Gizmo')]]);
+
+    const { transform } = one('choice', ['__proto__', '__proto__', 'x', 'x']);
+    expect(transform).toEqual({ kind: 'choice', map: { x: { newOption: 'x' } }, other: 'new' });
+    const fields = [{ ...goodField, transform: transform as Transform }];
+    const made = { source: 's', target: { typeKey: 't' }, match: { by: 'link' as const }, fields };
+    expect(applyPlan(made, ['F'], ['__proto__']).values.f).toEqual({
+      option: { newOption: '__proto__' },
+    });
   });
 
   it('O10: invalid hints count as absent and the input is not changed', () => {

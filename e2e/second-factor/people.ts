@@ -267,6 +267,19 @@ export async function inside(page: Page, host: string): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`^http://${host.replaceAll('.', '\\.')}/(p/${TODAY})?$`));
 }
 
+/**
+ * Does `leave`, which sets off for a provider, until the provider has led back to the platform. The
+ * way has three whole pages on it (the platform's sign-in page twice, then the page that was wanted),
+ * so its first half is waited for by itself, and what a test then expects is the second half alone.
+ */
+export async function untilBack(page: Page, leave: () => Promise<unknown>): Promise<void> {
+  const back = page.waitForResponse((res) =>
+    new URL(res.url()).pathname.startsWith('/api/auth/callback/'),
+  );
+  await leave();
+  await back;
+}
+
 /** How many hours the session of acme lasts when nothing is done. */
 export async function hoursLeft(page: Page): Promise<number> {
   const { body } = await browserFetch(page, ACME, '/api/auth/get-session');

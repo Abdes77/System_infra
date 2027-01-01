@@ -302,8 +302,11 @@ describe.each(NAMES)('the locks of a start in the home %s', (name) => {
     const subjects = [newId(), newId()] as const;
     const allowed = ['ok', 'changed_since', 'wrong_state', 'subject_busy'];
     const seen = new Map<string, number>();
+    // Not all of one sort, else the calls did not meet. Who comes first is chance, so it goes on after
+    // the 200 rounds until each answer has come, 2,000 at most.
+    const missing = () => ['ok', 'changed_since', 'wrong_state'].filter((why) => !seen.has(why));
     let open: string[] = [];
-    for (let round = 0; round < 200; round += 1) {
+    for (let round = 0; round < 200 || (missing().length > 0 && round < 2_000); round += 1) {
       const [s, t] = round % 2 ? subjects : [subjects[1], subjects[0]];
       const [one, two] = await Promise.all([
         side.create(input(kind, 2_000, { subject: s })),
@@ -326,13 +329,11 @@ describe.each(NAMES)('the locks of a start in the home %s', (name) => {
       }
       open = [];
       for (const id of [one, two]) if ((await side.read(id)).state === 'running') open.push(id);
-      // The next round stops one of them at the same moment as its starts; the rest ends here.
-      for (const id of open.splice(1)) await side.stop(id);
+      // The next round stops one of them at the same moment as its starts; the rest ends here. A round
+      // after the 200 stops its own draft instead: too early is `wrong_state`, the rarest answer.
+      for (const id of open.splice(round < 199 ? 1 : 0)) await side.stop(id);
     }
-    // Not all of one sort: the calls did meet.
-    for (const why of ['ok', 'changed_since', 'wrong_state']) {
-      expect(seen.get(why) ?? 0, why).toBeGreaterThan(0);
-    }
+    expect(missing(), JSON.stringify([...seen])).toEqual([]);
   });
 });
 

@@ -199,6 +199,7 @@ beforeAll(async () => {
     },
     { action: 'export.test.formula', staff, object: '@SUM(A1)', detail: '=2+2' },
     { action: '=export.test', staff: null, object: '+1', detail: -5 },
+    { action: '\u200b=export.test', staff: null, object: '\uff0b1', detail: '\u200b=2' },
   ].map((r) => ({ ...r, id: newId() }));
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
@@ -397,7 +398,7 @@ describe('GET /api/audit/export: the file', () => {
       [
         { actorUserId: viewer, objectKind: 'test' },
         { actorUserId: viewer, objectKind: 'test' },
-        BULK + 3,
+        BULK + 4,
       ],
       [{ actorUserId: staff }, { actorUserId: staff }, 0],
       [{ objectKind: 'record', action: '' }, { objectKind: 'record' }, 1],
@@ -431,7 +432,7 @@ describe('GET /api/audit/export: the file', () => {
     const text = await (await get({ ...window, objectKind: 'test' })).text();
     const rows = parseCsv(text).filter((row) => row[5] !== 'export.test.bulk');
     const cells = rows.slice(1).map((row) => [row[4], row[5], row[7], row[8]]);
-    expect(cells).toHaveLength(3);
+    expect(cells).toHaveLength(4);
     expect(cells).toContainEqual([
       `'=HYPERLINK("x")`,
       'staff_access.read',
@@ -445,7 +446,8 @@ describe('GET /api/audit/export: the file', () => {
       '"=2+2"',
     ]);
     expect(cells).toContainEqual(['', `'=export.test`, `'+1`, `'-5`]);
-    for (const cell of rows.flat()) expect(cell).not.toMatch(/^[=+\-@]/);
+    expect(cells).toContainEqual(['', `\u200b'=export.test`, `'\uff0b1`, '"\u200b=2"']);
+    for (const cell of rows.flat()) expect(cell).not.toMatch(/^[\s\u200b]*[=+\-@\uff0b]/);
   });
 });
 

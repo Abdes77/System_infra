@@ -9,12 +9,13 @@
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { createTotalsMemory, type RecordTypeDef, type TotalsResult } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rollupsOf } from '../../../records/src/store/rollup/directory.ts';
 import { setRollupState } from '../../../records/src/store/rollup/index.ts';
 import {
   buildAll,
   definition,
+  horizonPast,
   inChange,
   runPass,
   startRollup,
@@ -186,21 +187,17 @@ async function buildRollup(ws: Workspace): Promise<void> {
 }
 
 /**
- * Passes until nothing is pending: a transaction of another test file that is still open holds the
- * horizon, and changes above it are read again by the next pass. A stored total is then at most
- * 120 s old, so it answers.
+ * A pass that leaves nothing pending: it begins once the transactions of the other test files that
+ * were open at the last change have ended, for changes above the horizon are read again by the next
+ * pass. A stored total is then at most 120 s old, so it answers.
  */
 async function synced(ws: Workspace): Promise<void> {
   const rollup = rollups.get(ws.tenantId);
   if (!rollup) throw new Error('no rollup');
-  await vi.waitFor(
-    async () => {
-      await runPass(ws.db, rollup.id, rollup.type);
-      const known = await ws.db.read((tx) => rollupsOf(tx, rollup.type.id));
-      expect(known.rollups[0]?.pending).toBe(false);
-    },
-    { timeout: 20_000, interval: 50 },
-  );
+  await horizonPast(ws.db);
+  await runPass(ws.db, rollup.id, rollup.type);
+  const known = await ws.db.read((tx) => rollupsOf(tx, rollup.type.id));
+  expect(known.rollups[0]?.pending).toBe(false);
 }
 
 /** The mover holds exactly this role. */
@@ -284,7 +281,7 @@ describe('records.totals and stored totals, through sessions', () => {
     const live = await liveAs(w.members.admin, COUNT_SUM);
     expect(got.groups).toEqual(live.groups);
     expect(countIn(got)).toBe(5);
-  });
+  }, 90_000);
 
   it('key-off: a tenant without the key has built rollups and gets the live answer, without computedAt or advice', async () => {
     const admin = plain.members.admin;
@@ -316,7 +313,7 @@ describe('records.totals and stored totals, through sessions', () => {
         expect(stored).not.toHaveProperty('advice');
       }
     }
-  });
+  }, 90_000);
 
   it('preview-as-roles: a stored total in a preview as a role holds only what that role may read', async () => {
     const admin = w.members.admin;
@@ -332,7 +329,7 @@ describe('records.totals and stored totals, through sessions', () => {
     const byOwner = await totalsAs(admin, BY_OWNER, asRole(NARROW));
     expect(byOwner.advice).toEqual({ reason: 'group' });
     expect(byOwner.groups.map((g) => g.values)).toEqual([[2, 30]]);
-  });
+  }, 90_000);
 
   it('no-advice: the preview header of a member without a grant, and a normal request of a grant holder, get none', async () => {
     await synced(w);
@@ -352,7 +349,7 @@ describe('records.totals and stored totals, through sessions', () => {
     const normal = await totalsAs(w.members.admin, BY_OWNER);
     expect(normal).not.toHaveProperty('advice');
     expect(normal).not.toHaveProperty('computedAt');
-  });
+  }, 90_000);
 
   it("role-published: after a publish that narrows a role's read rule, and after another role is assigned, the next answer is the live one under the new rule", async () => {
     const mover = w.mover;
@@ -376,7 +373,7 @@ describe('records.totals and stored totals, through sessions', () => {
     const published = await totalsAs(mover, COUNT_SUM);
     expect(published.groups).toEqual((await liveAs(mover, COUNT_SUM)).groups);
     expect(countIn(published)).toBe(2);
-  }, 60_000);
+  }, 90_000);
 
   it('field-hidden-published: after a publish that hides the measured field the same request is refused, also for a total kept in the totals memory', async () => {
     const mover = w.mover;
@@ -396,7 +393,7 @@ describe('records.totals and stored totals, through sessions', () => {
       expect(refused.status, JSON.stringify(refused.data)).toBe(422);
       expect(JSON.stringify(refused.data)).toContain('unknown_field');
     }
-  }, 60_000);
+  }, 90_000);
 
   it('convert-passes: a converted total keeps computedAt and equals the converted live total, and keeps advice', async () => {
     const admin = w.members.admin;
@@ -438,7 +435,7 @@ describe('records.totals and stored totals, through sessions', () => {
     );
     expect(advised.advice).toEqual({ reason: 'group' });
     expect(advised).not.toHaveProperty('computedAt');
-  }, 60_000);
+  }, 90_000);
 
   it('convert-two-keys: a converted total by two keys is stored and equals the converted live answer', async () => {
     const admin = w.members.admin;
@@ -505,5 +502,5 @@ describe('records.totals and stored totals, through sessions', () => {
     const request = await totalsAs(admin, COUNT_SUM);
     expect(request.computedAt).toBeDefined();
     expect(job?.groups).toEqual(request.groups);
-  });
+  }, 90_000);
 });
