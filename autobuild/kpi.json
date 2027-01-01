@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4981 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85"
+    "detail": "5169 cases, 0 failed; tenant tables covered 174 of 174; tenant procedures covered 387 of 387; tenant jobs covered 87 of 87"
   },
   "K2": {
     "value": 100,
@@ -791,26 +791,26 @@
     "value": {
       "late": 0,
       "lastSeconds": {
-        "feature": 77.9,
+        "feature": 77.4,
         "pause": 67,
-        "stop": 66.7,
-        "shut": 78.4,
-        "all": 66.8
+        "stop": 67,
+        "shut": 76.4,
+        "all": 66.9
       }
     },
     "target": "0 pages, pictures or style sheets seen later than 90 s after one tenant, one site or all websites were switched off, behind a stand-in of the hosting network",
     "pass": true,
-    "detail": "the feature of a tenant: last seen after 77.9 s; a site paused: last seen after 67 s; a site stopped by staff: last seen after 66.7 s; a tenant that is shut: last seen after 78.4 s; shut, its site kept online: 120 of 120 addresses stayed; all websites, the database gone for 30 s after it: last seen after 66.8 s; run 1: 200 sites, answers 200 121022, 404 59955, from the stand-in HIT 179177, MISS 1800; run 2: 200 sites, answers 200 105713, 404 75093, from the stand-in HIT 170400, MISS 1800, STALE 8606; 386 s"
+    "detail": "the feature of a tenant: last seen after 77.4 s; a site paused: last seen after 67 s; a site stopped by staff: last seen after 67 s; a tenant that is shut: last seen after 76.4 s; shut, its site kept online: 120 of 120 addresses stayed; all websites, the database gone for 30 s after it: last seen after 66.9 s; run 1: 200 sites, answers 200 119949, 404 61096, from the stand-in HIT 179245, MISS 1800; run 2: 200 sites, answers 200 108200, 404 72589, from the stand-in HIT 168259, MISS 1800, STALE 10730; 389 s"
   },
   "KWS4": {
     "value": {
       "histories": 10000,
-      "served": 31837,
+      "served": 31833,
       "unagreed": 0
     },
     "target": "10,000 random histories: 0 pages served without a yes for exactly their content, of at least 10,000 pages served",
     "pass": true,
-    "detail": "10000 histories from seed 2035864141, 62615 times asked: 200 31837, 404 30778; 404 on a site that is live: 0; steps done: back 477, clear 2178, feedback 2158, flag 2176, go_live 16650, pause 1400, resume 1853, save 20974, stop 520, test 2593, withdraw 2431; a yes repeated that wrote nothing: 5492; of them changed nothing: pause 91, resume 1548, withdraw 2205; refused: site_changed 883, site_no_previous 1279, site_no_version 2788, site_not_a_person 601, site_other_content 250, site_stopped 829, site_version_live 1367, site_waits_for_staff 3676; 275 s"
+    "detail": "10000 histories from seed 3132253265, 62490 times asked: 200 31833, 404 30657; 404 on a site that is live: 0; steps done: back 540, clear 2161, feedback 2121, flag 2179, go_live 16788, pause 1379, resume 1825, save 20852, stop 541, test 2576, withdraw 2381; a yes repeated that wrote nothing: 5642; of them changed nothing: pause 74, resume 1504, withdraw 2169; refused: site_changed 816, site_no_previous 1276, site_no_version 2761, site_not_a_person 561, site_other_content 232, site_stopped 824, site_version_live 1388, site_waits_for_staff 3673; 303 s"
   },
   "KWS5": {
     "value": {

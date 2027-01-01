@@ -9,13 +9,15 @@ import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mockHostedDomains } from '../../src/adapters/hosting.ts';
+import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import { appDomain, tenantDomain } from '../../src/domain.ts';
 import { resolveSiteHost } from '../../src/sites/index.ts';
 import { testApp } from '../../src/testing.ts';
+import { keyFor, v1 } from '../api-keys/support.ts';
 import { unique } from '../request-path/support.ts';
 import { emptySite, rowsOf } from '../sites/store-support.ts';
-import { nameSite, removeSiteNames, setFeatures } from '../sites/support.ts';
-import { answer, crmWorkspace, type Workspace } from './support.ts';
+import { nameSite, removeSiteNames, setFeatures, setOverdue } from '../sites/support.ts';
+import { answer, crmWorkspace, ROLE_IDS, type Workspace } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -85,14 +87,118 @@ const refusal = (data: unknown) => {
 };
 
 describe('who may use siteDomains.*', () => {
-  it('a workspace without sites.domains: NOT_FOUND', async () => {
+  it('a workspace without sites.domains adds and verifies nothing; an admin lists and removes its names', async () => {
     const plain = await crmWorkspace();
-    await setFeatures(plain.tenantId, { 'sites.core': true });
+    await setFeatures(plain.tenantId, { 'sites.core': true, 'sites.domains': true });
     const siteId = await emptySite(at(plain));
-    for (const path of PATHS) {
-      expect([path, (await call(path, inputOf(path, siteId), plain)).status]).toEqual([path, 404]);
+    const [active, pending] = [name('active'), name('pending')];
+    vi.stubEnv('HOSTING_MOCK_VERIFIED', active);
+    for (const n of [active, pending]) {
+      expect((await request(n, siteId, plain)).status, n).toBe(200);
     }
-  });
+    expect((await verify(active, siteId, plain)).data).toMatchObject({ status: 'active' });
+    const other = name('other');
+    expect((await request(other, theirs, b)).status).toBe(200);
+
+    // Also with no feature of the websites at all. An app keeps the features for 30 s.
+    for (const [features, left] of [
+      [{ 'sites.domains': false }, [active, pending]],
+      [{ 'sites.core': false }, [pending]],
+    ] as const) {
+      await setFeatures(plain.tenantId, features);
+      app = testApp();
+      expect((await list(siteId, plain)).map((d) => d.hostname).sort()).toEqual([...left].sort());
+      expect((await request(name('no'), siteId, plain)).status).toBe(404);
+      for (const n of left) expect((await verify(n, siteId, plain)).status, n).toBe(404);
+
+      // Without the grant neither; nor a name or a site of another company.
+      for (const role of ['viewer', 'sales'] as const) {
+        const as = app.as(plain.members[role].session, plain.host);
+        for (const [path, input] of [
+          ['list', { siteId }],
+          ['remove', { siteId, hostname: left[0] }],
+        ] as const) {
+          const got = await as.call(`siteDomains.${path}`, input);
+          expect([path, role, got.status]).toEqual([path, role, 403]);
+        }
+      }
+      expect((await remove(other, siteId, plain)).status).toBe(404);
+      expect((await remove(other, theirs, plain)).status).toBe(404);
+      expect((await call('list', { siteId: theirs }, plain)).status).toBe(404);
+      expect(await list(theirs, b)).toMatchObject([{ hostname: other, status: 'pending' }]);
+      expect((await remove(left[0], siteId, plain)).data).toEqual({ hostname: left[0] });
+    }
+    expect(await resolveSiteHost(active)).toBeNull();
+    for (const n of [active, pending]) expect(mockHostedDomains('site')).not.toContain(n);
+    expect(await list(siteId, plain)).toEqual([]);
+    // Given back: another company can have it.
+    expect((await request(active, theirs, b)).status).toBe(200);
+    for (const n of [active, other]) expect((await remove(n, theirs, b)).status, n).toBe(200);
+  }, 60_000);
+
+  it('without it the stage of the bill, the preview of a role and an API key are as before', async () => {
+    const plain = await crmWorkspace();
+    await setFeatures(plain.tenantId, { 'sites.core': true, 'sites.domains': true });
+    const siteId = await emptySite(at(plain));
+    const n = name('bill');
+    expect((await request(n, siteId, plain)).status).toBe(200);
+    await setFeatures(plain.tenantId, {
+      'sites.domains': false,
+      'api.keys': true,
+      builder: true,
+      'builder.role_preview': true,
+    });
+    app = testApp();
+
+    // A procedure asks for the caller's own published grant (`withAccess`): to name the admin's role
+    // gives a viewer nothing, and an admin who looks as a viewer still has the admin's.
+    const previewed = async (
+      role: 'admin' | 'viewer',
+      as: string,
+      path: 'list' | 'remove',
+      input: unknown,
+    ) => {
+      const request = new Request(`https://${plain.host}/api/rpc/siteDomains/${path}`, {
+        method: 'POST',
+        headers: {
+          origin: `https://${plain.host}`,
+          cookie: plain.members[role].session.cookie,
+          'content-type': 'application/json',
+          [PREVIEW_HEADER]: PREVIEW_VALUES.live,
+          [PREVIEW_ROLES_HEADER]: as,
+        },
+        body: JSON.stringify({ json: input }),
+      });
+      return (await app.fetch(request)).status;
+    };
+    expect(await previewed('viewer', ROLE_IDS.admin, 'list', { siteId })).toBe(403);
+    expect(await previewed('viewer', ROLE_IDS.admin, 'remove', { siteId, hostname: n })).toBe(403);
+    expect(await previewed('admin', ROLE_IDS.viewer, 'list', { siteId })).toBe(200);
+    const { key } = await keyFor(plain, ROLE_IDS.admin);
+    expect((await v1(app, plain.host, key, 'publicApi/self')).status).toBe(200);
+    for (const [path, input] of [
+      ['list', { siteId }],
+      ['remove', { siteId, hostname: n }],
+    ] as const) {
+      const got = await v1(app, plain.host, key, `siteDomains/${path}`, input);
+      expect([path, got.status]).toEqual([path, 404]);
+    }
+
+    for (const [days, listed, removed] of [
+      [15, undefined, 'TENANT_READ_ONLY'],
+      [31, 'TENANT_LOCKED', 'TENANT_LOCKED'],
+    ] as const) {
+      await setOverdue(plain.tenantId, days);
+      app = testApp();
+      const looked = await call<{ code?: string }>('list', { siteId }, plain);
+      expect([days, looked.data.code]).toEqual([days, listed]);
+      expect([days, refusal((await remove(n, siteId, plain)).data)[0]]).toEqual([days, removed]);
+    }
+    await setOverdue(plain.tenantId, null);
+    app = testApp();
+    expect(await list(siteId, plain)).toMatchObject([{ hostname: n, status: 'pending' }]);
+    expect((await remove(n, siteId, plain)).status).toBe(200);
+  }, 60_000);
 
   it('needs the grant customize, and a session; an id is a UUID in lower case', async () => {
     for (const path of PATHS) {

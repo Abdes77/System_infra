@@ -1,6 +1,7 @@
 // `siteDomains`: the names of the tenant's own for one of its websites (track TWS1, step S09,
-// docs/design/part-45.md). The request path has checked the feature `sites.domains` and the grant
-// `customize` before a handler runs. The same lifecycle as `portalDomains.*` (../custom-domains.ts)
+// docs/design/part-45.md). The request path has checked the grant `customize` before a handler runs,
+// and for `request` and `verify` the feature `sites.domains`: without it a workspace still sees the
+// names it has and gives them back. The same lifecycle as `portalDomains.*` (../custom-domains.ts)
 // with the surface of the one site (`siteDomainsOn`), so a name of another site is not found. Each
 // call first asks whether the site is this tenant's. While the websites' hosting project cannot be
 // used (`siteDomainsAvailable`), `request` and `verify` answer `NOT_FOUND` like a missing feature;

@@ -44,7 +44,11 @@ export const ROLE_RETRY_MS = 1_000;
 
 /** Every secret this process may hold; the last one comes with TWS15. */
 export const SITE_SECRETS: readonly string[] = secrets.allowed;
-/** Every secret that has no business here, without the addresses of databases (`foreignDbUrls`). */
+/**
+ * Every secret that has no business here, without the addresses of our own roles (`foreignDbUrls`).
+ * `DATABASE_URL`, `POSTGRES_...` and `PGPASSWORD` are set by a database's integration at the hosting
+ * company without anybody asking, with the role that owns the database.
+ */
 export const FOREIGN_SECRETS: readonly string[] = Object.values(secrets.refused).flat();
 
 /** The names of the variables that are set and do not belong here, sorted; never a value. */
@@ -93,13 +97,15 @@ interface DatabaseCheck {
 }
 
 function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
-  const roles = ttlCache<boolean>(ROLE_TTL_MS);
+  // A clock nobody sets: with the time of day one set back would stop the retries and keep a finding.
+  const now = (): number => performance.now();
+  const roles = ttlCache<boolean>(ROLE_TTL_MS, now);
   /** What the last check that came to an end found. */
   let safe: boolean | undefined;
   /** The check that runs, and what ends with it or after `ROLE_WAIT_MS`; it never rejects. */
   let checking: { done: Promise<boolean>; waited: Promise<void> } | undefined;
   let asking: Promise<boolean> | undefined;
-  let requestsAskFrom = 0;
+  let requestsAskFrom = Number.NEGATIVE_INFINITY;
 
   const check = async (): Promise<boolean> => {
     try {
@@ -149,8 +155,8 @@ function databaseCheck({ role, ping }: SiteDatabase): DatabaseCheck {
     },
     async refused() {
       if (safe === true) return false;
-      if (Date.now() >= requestsAskFrom) {
-        requestsAskFrom = Date.now() + ROLE_RETRY_MS;
+      if (now() >= requestsAskFrom) {
+        requestsAskFrom = now() + ROLE_RETRY_MS;
         // A database that is away is no reason to refuse: the app says so itself.
         roleIsSafe().catch(() => {});
       }
@@ -178,6 +184,19 @@ function notToBeRead({ incoming }: SentMessage): boolean {
   const [path = ''] = (incoming.url ?? '').split(/[?#]/, 1);
   // `GET http://other/ HTTP/1.1` names a second host in its address.
   return hosts.length > 1 || !path.startsWith('/') || DOT_PART.test(path);
+}
+
+/**
+ * Whether the address of `request` is one. The adapter takes some hosts by their letters that are none
+ * (`xn--` with nothing real behind it): whoever read the address later would throw, and each such
+ * request would be told as an error of ours.
+ */
+function hasAddress(request: Request): boolean {
+  try {
+    return hostnameOf(request) !== '';
+  } catch {
+    return false;
+  }
 }
 
 /** The answer to a request that is not read; kept by nobody, whatever address it named. */
@@ -212,7 +231,7 @@ export function siteEntry(
   }
 
   return async (request, sent = {}) => {
-    if (notToBeRead(sent)) return unreadable();
+    if (notToBeRead(sent) || !hasAddress(request)) return unreadable();
     const path = getPath(request);
     const sealed = (answer: Response, secretAddress: boolean): Response =>
       sealAnswer(answer, { hostname: hostnameOf(request), secretAddress });

@@ -1,12 +1,15 @@
 // `siteDomains`: the names of the tenant's own for one of its websites (track TWS1, step S09,
 // docs/design/part-45.md; autobuild/SPEC.md Q45.105, Q45.111). Inputs, outputs and errors are those of
 // `portalDomains.*`, each with the site; the site's free address is none of them. A site of another
-// tenant is `NOT_FOUND`. Needs the feature `sites.domains` and the grant `customize`.
+// tenant is `NOT_FOUND`. Needs the feature `sites.domains` and the grant `customize`; `list` and
+// `remove` need the grant only, so that a workspace that lost the feature can still see and give back
+// the names it has.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { domainSchema, hostnameInput } from './domains.ts';
 import { siteRowId } from './sites.ts';
 
+const always = { feature: 'core', scope: 'tenant', grant: 'customize' } as const;
 const manage = { feature: 'sites.domains', scope: 'tenant', grant: 'customize' } as const;
 
 const siteInput = z.object({ siteId: siteRowId });
@@ -14,7 +17,7 @@ const nameInput = siteInput.extend(hostnameInput.shape);
 
 export const siteDomains = {
   /** The site's own names; each pending one has the hosting asked for the record to create. */
-  list: procedure({ ...manage, effect: 'read' })
+  list: procedure({ ...always, effect: 'read' })
     .input(siteInput)
     .output(z.object({ domains: z.array(domainSchema) })),
   /**
@@ -31,7 +34,7 @@ export const siteDomains = {
     .input(nameInput)
     .output(domainSchema),
   /** Removes the name, active or not; the website stops answering on it. */
-  remove: procedure({ ...manage, effect: 'change' })
+  remove: procedure({ ...always, effect: 'change' })
     .input(nameInput)
     .output(hostnameInput),
 };

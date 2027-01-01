@@ -35,6 +35,12 @@ export interface PreviewDeps {
   reportError?: ErrorReporter;
 }
 
+/**
+ * The most answers below private links one address gets at one site in a minute: every one asks the
+ * database whether the link still opens, and nobody keeps any. A page with its files is some 40.
+ */
+export const PREVIEW_LIMIT = { windowSeconds: 60, max: 600 } as const;
+
 /** How many parts the path of a private link has: '', `_s`, `preview`, the token. */
 const PARTS_BEFORE = PREVIEW_PATH.split('/').length;
 
@@ -116,6 +122,7 @@ export function previewRoute(deps: PreviewDeps = {}): SiteRoute {
     path: `${PREVIEW_PATH}:token/*` as `/_s/${string}`,
     needs: 'open',
     feature: null,
+    limit: PREVIEW_LIMIT,
     async handle(request, site, params) {
       const token = params.token ?? '';
       const opened = await openPreview(site, token);
