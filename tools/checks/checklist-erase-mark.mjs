@@ -2,7 +2,8 @@
 // checklist go (migrations 5002 and 5004), so only one file sets it:
 // packages/server/src/checklists/erase.ts, which also lets go of the files, and whose callers write the
 // audit row a restore needs. In TypeScript and JavaScript only strings are read (comments are not
-// code), in SQL the text without `--` comments. Tests may set the mark, for they prove what it does.
+// code), in SQL the text without `--` comments. Capital letters do not matter, as PostgreSQL takes
+// the name of a setting in any case. Tests may set the mark, for they prove what it does.
 import {
   codeExtensions,
   finish,
@@ -15,7 +16,7 @@ import {
 } from './lib.mjs';
 
 const root = rootFromArgs();
-const MARK = /\bchecklist_removal\b/g;
+const MARK = /\bchecklist_removal\b/gi;
 const HOME = 'packages/server/src/checklists/erase.ts';
 const ALLOWED = new Set([
   HOME,
@@ -24,10 +25,14 @@ const ALLOWED = new Set([
 ]);
 const allowed = (rel) => ALLOWED.has(rel) || isTestPath(rel) || rel.startsWith('tools/checks/');
 
+/** SQL without its `--` comments; two dashes inside a string begin none. */
+const withoutComments = (sql) =>
+  sql.replace(/'[^']*'|--[^\n]*/g, (m) => (m.startsWith('--') ? ' '.repeat(m.length) : m));
+
 /** The offsets in `text` at which the mark is named. */
 function hits(rel, text) {
   const parts = rel.endsWith('.sql')
-    ? [{ at: 0, text: text.replace(/--[^\n]*/g, (m) => ' '.repeat(m.length)) }]
+    ? [{ at: 0, text: withoutComments(text) }]
     : tokens(text).filter((t) => t.string);
   return parts.flatMap((part) => [...part.text.matchAll(MARK)].map((m) => part.at + m.index));
 }

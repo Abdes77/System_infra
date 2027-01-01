@@ -3,23 +3,26 @@
 // the core alone as the restore of a workspace calls it. Who may do it over the API is
 // packages/permissions/test/matrix/part-50.test.ts.
 import { contract } from '@erp/api-contract';
-import { ForbiddenError, ValidationError } from '@erp/db';
+import { ForbiddenError, type TenantWriteTx, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { NotFoundError } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../i18n/locales/en.json' with { type: 'json' };
 import {
+  attachChecklists,
   canOf,
   ERASE_REASONS,
   type ErasedWhich,
   eraseChecklist,
   eraseChecklists,
   eraseChecklistsCore,
+  lockChecklist,
   openRecord,
   registerChecklistHolder,
   removeDraft,
   type Subject,
+  saveChecklistAnswers,
 } from '../../src/checklists/index.ts';
 import { useLocalStore } from '../files/support.ts';
 import {
@@ -34,8 +37,16 @@ import {
   SECRET,
   subjectsIn,
 } from './gone-support.ts';
-import { issuesOf, type SaveOffice, saveOffice, trailText } from './save-support.ts';
-import { callerOf, hangOn, inChange, newDeal, putInState } from './support.ts';
+import {
+  FEATURES,
+  issuesOf,
+  type SaveOffice,
+  saveAs,
+  saveOffice,
+  says,
+  trailText,
+} from './save-support.ts';
+import { blockedBy, callerOf, hangOn, inChange, newDeal, putInState } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -237,6 +248,87 @@ describe('a person who erases', () => {
       ...[true, false, false],
     ]);
     expect(may(true, null)).toBe(false);
+  });
+});
+
+describe('at the same time as another change', () => {
+  /** Runs `late` while the change of `first` is open and until it waits for it; answers `late`. */
+  async function whileFirst<T>(
+    first: (tx: TenantWriteTx) => Promise<unknown>,
+    late: () => Promise<T>,
+  ): Promise<T> {
+    let waiting: Promise<T> | undefined;
+    await inChange(office.callers.owner, async ({ tx }) => {
+      await first(tx);
+      waiting = late();
+      waiting.catch(() => {});
+      await blockedBy(tx);
+    });
+    return waiting as Promise<T>;
+  }
+  const change = (tx: TenantWriteTx) => ({ tx, actor: office.callers.owner.actor });
+  const eraseIn = (id: string) => (tx: TenantWriteTx) =>
+    eraseChecklists(change(tx), { id, reason });
+
+  it('an erasure that waits for a save takes what it wrote too', async () => {
+    const id = await office.begin();
+    const save = { id, linkId: newId(), photos: [], answers: [says(SECRET)] };
+    await whileFirst(
+      (tx) => saveChecklistAnswers({ ...change(tx), features: FEATURES }, save),
+      () => byPerson(id),
+    );
+    expect(await left(id)).toEqual(NOTHING);
+    expect(await auditAbout(office.tenantId, id, 'checklist.remove')).toMatchObject([
+      { version: 2, answers: 1 },
+    ]);
+  });
+
+  it('an erasure that waits for a lock or an attachment is not stopped by it', async () => {
+    const { owner } = office.callers;
+    const [locked, attached] = [await office.begin(), await office.begin()];
+    await putInState(office.tenantId, locked, 'complete');
+    const by = await newDeal(owner);
+    const lock = (tx: TenantWriteTx) =>
+      tx.query(
+        `update tenant.checklists
+            set locked_at = now(), locked_by_type = $3::uuid, locked_by_id = $4::uuid
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, locked, by.typeId, by.id],
+      );
+    expect(await whileFirst(lock, () => byPerson(locked))).toEqual({ id: locked, records: 1 });
+    expect(await left(locked)).toEqual(NOTHING);
+
+    const [from] = (await subjectsIn(office.tenantId, attached)) as [Subject];
+    const attach = (tx: TenantWriteTx) => attachChecklists(change(tx), { from, to: by });
+    expect(await whileFirst(attach, () => byPerson(attached))).toEqual({
+      ...{ id: attached, records: 2 },
+    });
+    expect(await left(attached)).toEqual(NOTHING);
+  });
+
+  it('a save, a lock, an attachment and an erasure that wait for one find nothing', async () => {
+    const { owner } = office.callers;
+    const to = await newDeal(owner);
+    const late: [string, (id: string, from: Subject) => Promise<unknown>, unknown][] = [
+      ['save', (id) => saveAs(office, 'owner', id, { answers: [says(SECRET)] }), NotFoundError],
+      [
+        'lock',
+        (id) => inChange(owner, (c) => lockChecklist({ ...c, features: FEATURES }, { id, by: to })),
+        NotFoundError,
+      ],
+      ['attach', (_, from) => inChange(owner, (c) => attachChecklists(c, { from, to })), 0],
+      ['erase', (id) => byModule({ id }), 0],
+      ['a person', (id) => byPerson(id), NotFoundError],
+    ];
+    for (const [name, come, outcome] of late) {
+      const id = await office.begin();
+      const [from] = (await subjectsIn(office.tenantId, id)) as [Subject];
+      const coming = whileFirst(eraseIn(id), () => come(id, from));
+      if (outcome === 0) expect(await coming, name).toEqual({ count: 0 });
+      else await expect(coming, name).rejects.toThrow(NotFoundError);
+      expect(await left(id), name).toEqual(NOTHING);
+      expect(await auditAbout(office.tenantId, id, 'checklist.remove'), name).toHaveLength(1);
+    }
   });
 });
 

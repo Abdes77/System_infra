@@ -11,7 +11,7 @@ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing
 import { NotFoundError } from '@erp/records';
 import { testRecordTable } from '@erp/records/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { attachChecklists, type Subject } from '../../src/checklists/index.ts';
+import { attachChecklists, eraseChecklists, type Subject } from '../../src/checklists/index.ts';
 import {
   CHECKLISTS_GONE_JOB,
   type ChecklistsGoneOptions,
@@ -314,6 +314,23 @@ describe('after 30 days', () => {
     expect(await job).toBeUndefined();
     expect(await isThere(id)).toBe(true);
   });
+});
+
+it('a checklist erased while the job looks is removed once, as an erasure', async () => {
+  const { tenantId } = office;
+  const { id, car } = await onCar();
+  await remove(car);
+  await gone(car, '40 days');
+  let job: ReturnType<typeof run> | undefined;
+  await inChange(office.callers.owner, async (change) => {
+    expect(await eraseChecklists(change, { id, reason: 'not_needed' })).toEqual({ count: 1 });
+    job = run(car);
+    job.catch(() => {});
+    await blockedBy(change.tx);
+  });
+  expect(await job).toBeUndefined();
+  expect(await auditAbout(tenantId, id, 'checklist.remove')).toMatchObject([{ why: 'erased' }]);
+  expect(await goneEvents(tenantId, id)).toEqual(['checklist.erased']);
 });
 
 describe('a record with many', () => {
