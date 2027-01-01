@@ -1,0 +1,1044 @@
+diff --git a/autobuild/reports/TOF1S03b.md b/autobuild/reports/TOF1S03b.md
+new file mode 100644
+index 0000000000..bda9365c19
+--- /dev/null
++++ b/autobuild/reports/TOF1S03b.md
+@@ -0,0 +1,106 @@
++STATUS: DONE
++
++Built ahead of its turn: "done" means that all that could be done ahead is done.
++
++Open until the step's turn:
++- `node autobuild/steps/tof1-gate.mjs 1/6` to `6/6`: not run.
++- `pnpm test apps/`: not run.
++- `packages/server/test/isolation/` (all but `cross-cutting.test.ts` and `billing.test.ts`) and
++  `packages/server/test/network/`: no result. I started them once with other files (23:22 UTC); my time
++  limit of 400 s ended that run before it gave any summary. The gate holds them.
++- GitHub's whole run and the independent review.
++
++Every other run named below came after the last change of code and tests. After them only
++`docs/DECISIONS.md` (before `check`) and this report were written.
++
++Whole run: GitHub's run on the draft pull request, owed after the review of TOF1S03b
++Deploy: code only, no migration, no new variable, nothing to run by hand.
++
++## What holds now
++
++- `seatsInForce(tenantId)` in `packages/server/src/billing/index.ts` is the one number of users for
++  inviting and joining: a running trial's own where its offer names one, else plan, overrides and bought
++  seats. `members.invite` and the default of `seatLimit` ask it, read now. `members.list` shows the
++  number of the request path, as before.
++- Joining is whole. When the tenant's side answers with an error after the membership was written, the
++  membership ends and the invitation opens again in one transaction of the sign-in store. The error
++  stays the answer (500); the same invitation can be accepted again.
++
++## Done when
++
++**First, before any change of code** (23:12 UTC): `pnpm test packages/server/test/auth/seats-in-force.test.ts`
++gave 15 failed, 12 passed (27). The named test:
++
++```
++FAIL packages/server/test/auth/seats-in-force.test.ts > the number of users in a running trial > a trial with more users than its plan: the invited person joins
++AssertionError: expected { status: 403, …(1) } to deeply equal { status: 200, code: undefined }
++-   "code": undefined,
++-   "status": 200,
+++   "code": "ORGANIZATION_MEMBERSHIP_LIMIT_REACHED",
+++   "status": 403,
++```
++
++It passes after the change. The file has 28 tests now, all passing.
++
++| Item | Test in `seats-in-force.test.ts` | Before the change |
++| --- | --- | --- |
++| trial with more users than the plan | "a trial with more users than its plan", "more users than the plan" | red |
++| trial with a card, fewer seats bought | "a card and fewer seats bought" | red |
++| trial with fewer users than the plan | "fewer users than the plan" | red |
++| offer that says no number | "an offer that says no number" | green |
++| bought seats below, at, above the plan's number; plan without a number; override; no trial | "the number of users without a running trial" (8 tests) | green |
++| end of the trial, without and with a card; members stay | "the end of a trial" (2 tests, one app, so its 30-second copy is there) | red |
++| several people at one moment | "people who join at one moment" (3 tests) | red in a trial (2), green without (1) |
++| no free place, then a free one; no member row, no audit entry | "no free place" (2 tests) | red in a trial, green without |
++| tenant answers with an error once: at either record, at the roles, at the directory's map | "the tenant does not answer once at ..." (4), "an invitation without roles" | red (5) |
++| the inviter's cover is asked at the second try | "the second try asks again ..." | red |
++| removed meanwhile stays removed | "someone removed meanwhile stays removed" | green |
++
++One test was written after the code: "the tenant does not answer at the record of the end either". It
++covers a branch of the undoing, so it has no red run.
++
++**Decided on purpose, unchanged:** existing tests, green before the change (7 files, 106 tests) and
++after it: `members-delegation.test.ts` ("lost while the invitation is being accepted", "an invitation
++accepted while its member is removed", "roles somebody gave a new member ... stay") and
++`scim/mapping.test.ts` ("someone an administrator removed gets nothing, until they are a member again").
++
++| Command, after the last change of code | Result |
++| --- | --- |
++| `pnpm test` with the six folders of the brief (`auth`, `procedures`, `billing`, `signup`, `sso`, `scim`) | 218 files, 3,662 tests passed |
++| `pnpm test` with `seats-in-force`, `request-path/service-unavailable*`, `contract/auth*`, `security/F-04*` | 6 files, 80 tests passed |
++| `pnpm test` with `billing-stage/`, `background/invitation-email`, `isolation/cross-cutting`, `isolation/billing` | 10 files, 208 tests passed |
++| `node tools/checks/frozen.mjs` | `frozen ok: 54 frozen files match the manifest` |
++| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | each exit 0 |
++
++No existing test was changed.
++
++## For the reviewer
++
++- **Audit log of an undone joining:** `invitation.accept` and `member.add` are recorded before the roles
++  are given, and existing tests rely on that order. So a first try that fails at the roles leaves
++  `invitation.accept`, `member.add`, `member.remove`; the second adds `invitation.accept`, `member.add`.
++  If the tenant does not take the `member.remove` either, that is logged (`[auth] joining undone, the
++  tenant not told`) and the entry is missing; the person is still no member.
++- **Not covered:** a process that ends between the membership and the roles, and a sign-in store that
++  does not answer while the joining is undone (logged as `[auth] joining not undone`). Then a member
++  without the roles can remain, as before this step.
++- An error that lasts in the tenant keeps the person out until it is gone.
++
++Deviations: none from the brief. The run at 23:22 UTC found the shared test databases grown, and the
++test setup rebuilt them by itself; the runs after it passed on them.
++
++Use of existing code (rule 14): nothing generic was written, so nothing was searched.
++
++NOT FROM BLOCKS: none, no screen.
++
++Skipped: no live check belongs to this step.
++
++## Closing block
++
++- `seatsInForce(tenantId: string): Promise<number | null>` (`packages/server/src/billing/index.ts`): null
++  for no number and for no such tenant. It calls `applyTrial` through `allowanceIn`, so a change there
++  (an offer without an end) reaches inviting and joining alike.
++- `packages/server/src/auth/instance.ts`: `giveInvited` (what the invitation gives), `undoJoining`,
++  `clearLeft`; `deps.seatLimit` keeps its shape, and an instance made with its own keeps it for joining.
++- `docs/DECISIONS.md`: two lines "change of sign-in", for the review of this step and that of TOF1S05.
++- No migration, no feature key, no setting, no text of the catalog.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 18b11942ac..05f45d6ade 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19259,3 +19259,5 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TOF1S01 (31 December 2026): with `seen`, `signup.start` compares before it says `no_price`: whoever saw a price that is gone hears that the terms changed, and the page asks for them again. `signup.terms` answers a plan without a price with `price` null and does not refuse it.
+ - TOF1S01a (31 December 2026): the gate of the steps of this track that touch what uses `@erp/db` runs, after the build, typecheck, lint, check and all tests of `packages/{server,server-admin,api-contract,db}` in six parts, and after the review what the review's changes can touch; the other users of `@erp/db` are covered by one run of GitHub on the draft pull request over TOF1S01a, TOF1S03 and TOF1S03b (board orders 1263, 1031 and 1214; the chain session's answer of 31 December). The first form, the whole suite in four parts of 1,200 s, could not end: a part takes up to 1,268 s here. No limit was raised and no test left out.
+ - TOF1S03 (31 December 2026): `pnpm seed:platform --start-values` runs the ordinary seed and the start offers in one transaction, so "without a staff owner nothing is written" holds also when the owner goes away during the run; `seedPlatform` is unchanged and gets that transaction as its client. `seedStartOffers` answers a list of `added` and `kept` in the order of the offers, and refuses an offer of another scope than `plan` until the second half says when such an offer counts as there.
++- TOF1S03b (31 December 2026), change of sign-in: `seatsInForce` (`packages/server/src/billing/index.ts`) is the one number of users for inviting and joining. A running trial's own number holds where its offer names one, else the number of the plan, the overrides and the bought seats. `members.invite` and the default of `seatLimit` ask it, read now and not from the request path's 30-second copy; an invitation, a single sign-on and the directory all join by it. It concerns companies in a running trial; for paying companies and companies without a trial the number is the same as in the request path. No frozen clause names where the number comes from. The independent reviews of TOF1S03b and TOF1S05 cover this change.
++- TOF1S03b (31 December 2026), change of sign-in: joining by an invitation is whole. When the tenant's side answers with an error after the membership was written, the membership is ended and the invitation opened again in one transaction of the sign-in store, the error stays the answer, and the person can accept the same invitation once more; whether the inviter covers its roles is asked then as at any acceptance. The audit log then holds `invitation.accept`, `member.add` and `member.remove` of the first try: `member.add` is recorded before the roles are given, which the tests of role assignment rely on. A membership that somebody else ended meanwhile stays ended and its invitation stays used.
+diff --git a/packages/server/src/auth/instance.ts b/packages/server/src/auth/instance.ts
+index aa274cc392..57d215b93a 100644
+--- a/packages/server/src/auth/instance.ts
++++ b/packages/server/src/auth/instance.ts
+@@ -24,7 +24,7 @@ import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plu
+ import { adminAc, ownerAc } from 'better-auth/plugins/organization/access';
+ import { sendEmail } from '../adapters/email.ts';
+ import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
+-import { tenantLimits } from '../billing/index.ts';
++import { seatsInForce } from '../billing/index.ts';
+ import { billingPlugin } from '../billing/plugin.ts';
+ import {
+   receiveWebhook,
+@@ -115,6 +115,18 @@ export const SUPPORT_SESSION_SECONDS = 60 * 60;
+ const CODE_ATTEMPTS = 3;
+ const INVITATION_SECONDS = 7 * DAY;
+ 
++/** What undoing a joining uses of the library's store, in one transaction of it. */
++interface JoiningStore {
++  /** Answers how many rows went. */
++  deleteMany(input: { model: string; where: { field: string; value: string }[] }): Promise<number>;
++  incrementOne(input: {
++    model: string;
++    where: { field: string; value: string }[];
++    increment: Record<string, number>;
++    set: Record<string, unknown>;
++  }): Promise<unknown>;
++}
++
+ /** The actor of a server-side change made for no signed-in person (the tenant's directory). */
+ export const changeActor = new AsyncLocalStorage<RequestActor>();
+ 
+@@ -383,6 +395,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
+             increment: Record<string, number>;
+             set: Record<string, unknown>;
+           }): Promise<unknown>;
++          transaction<R>(work: (tx: JoiningStore) => Promise<R>): Promise<R>;
+         };
+       }>;
+     };
+@@ -436,6 +449,110 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
+     return hasMember({ organizationId, userId: inviterId });
+   }
+ 
++  /**
++   * Takes what an earlier membership of somebody who is no member left in the tenant: roles and
++   * links (./left-roles.ts), units and groups, which role rules read.
++   */
++  async function clearLeft(organizationId: string, actor: RequestActor, userId: string) {
++    const db = getTenantDb(organizationId);
++    const isMemberNow = () => hasMember({ organizationId, userId });
++    await clearLeftRoles(db, actor, userId, isMemberNow);
++    if (!(await isMemberNow())) await removeOrgMember(db, actor, userId);
++  }
++
++  /**
++   * What a new member gets by the invitation they accepted. It named tenant roles: the new member
++   * gets them, and the library's own role of the member goes back to a name it knows. Only while
++   * this membership lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
++   * nothing, also when another invitation made them a member again. Roles somebody gave them since
++   * they became a member stay. Whether the inviter covers the roles is asked again there: when they
++   * lost that since the look before, the member gets none of them. Where the tenant's directory
++   * decides their roles (docs/design/part-12.md 2.22), the invitation gives none: `recomputeMembers`
++   * does.
++   */
++  async function giveInvited(
++    invitation: { organizationId: string; inviterId: string; role?: string | null },
++    member: { id: string; userId: string },
++    actor: RequestActor,
++  ): Promise<void> {
++    const { organizationId } = invitation;
++    const db = getTenantDb(organizationId);
++    const roleIds = roleIdsOf(invitation.role);
++    if (roleIds.length > 0) {
++      const given = await rolesOfJoining(db, member.userId, roleIds);
++      await withDelegation(organizationId, (delegation, stillPublished) =>
++        setUserRoles(db, actor, member.userId, given, {
++          decide: async (change) => {
++            await stillPublished(change);
++            if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
++              throw new NoMember();
++            }
++            const held = await change.roleIdsOf(invitation.inviterId);
++            if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
++            return { keepHeld: [], issues: [] };
++          },
++        }),
++      ).catch((error: unknown) => {
++        if (!(error instanceof NoMember)) throw error;
++      });
++      await (await self.instance?.$context)?.adapter.update({
++        model: 'member',
++        where: [{ field: 'id', value: member.id }],
++        update: { role: 'member' },
++      });
++    }
++    // What the directory gives someone it manages: nothing while they were no member.
++    await recomputeMembers(db, actor, { by: 'user_id', ids: [member.userId] });
++  }
++
++  /**
++   * Undoes a joining whose part in the tenant failed: the membership goes and the invitation is open
++   * again, in one transaction of the sign-in store, so the person can accept it once more. A
++   * membership that somebody else ended meanwhile stays ended, and its invitation stays used. What
++   * the tenant holds of the joining is taken back after that: `recorded`, its audit log names the new
++   * member, so it names the end too. Should the tenant still not answer, that is logged: roles of
++   * somebody who is no member give nothing and go before the next acceptance (`clearLeft`).
++   */
++  async function undoJoining(
++    invitation: { id: string; organizationId: string },
++    member: { id: string; userId: string },
++    actor: RequestActor | null,
++    recorded: boolean,
++  ): Promise<void> {
++    const adapter = (await self.instance?.$context)?.adapter;
++    if (!adapter) throw new Error('the sign-in instance is not built yet');
++    const { organizationId } = invitation;
++    const ended = await adapter.transaction(async (tx) => {
++      const where = [{ field: 'id', value: member.id }];
++      if ((await tx.deleteMany({ model: 'member', where })) === 0) return false;
++      const reopened = await tx.incrementOne({
++        model: 'invitation',
++        where: [
++          { field: 'id', value: invitation.id },
++          { field: 'status', value: 'accepted' },
++        ],
++        increment: {},
++        set: { status: 'pending' },
++      });
++      if (!reopened) throw new Error('the accepted invitation is not there to open again');
++      return true;
++    });
++    if (!ended || !actor) return;
++    const steps = [
++      () => clearLeft(organizationId, actor, member.userId),
++      async () => {
++        if (!recorded) return;
++        const detail = { userId: member.userId };
++        await recordChange(organizationId, actor, 'member.remove', member.id, detail);
++      },
++    ];
++    for (const step of steps) {
++      await step().catch((error: unknown) => {
++        console.error(`[auth] joining undone, the tenant not told: ${scrubError(error)}`);
++      });
++    }
++  }
++
+   /**
+    * The tenant (null on app.<domain>) and host the session of a request was issued for; undefined
+    * when the request carries no session, or one this instance does not show (on the workspace's
+@@ -491,15 +608,11 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
+         ...(tenantId ? { tenantId } : {}),
+       });
+     });
+-  // The member limit is the tenant's seat limit: the subscription's quantity, capped by
+-  // `limits.seats` of its plan and overrides.
++  // The member limit is the number of users in force, which `members.invite` asks too: a running
++  // trial's, else what the plan, the overrides and the bought seats say.
+   const seatLimit =
+     deps.seatLimit ??
+-    (async (tenantId: string) => {
+-      const runtime = await platformApi().tenant_runtime(tenantId);
+-      if (!runtime) return Number.POSITIVE_INFINITY;
+-      return (await tenantLimits(tenantId, runtime)).seats ?? Number.POSITIVE_INFINITY;
+-    });
++    (async (tenantId: string) => (await seatsInForce(tenantId)) ?? Number.POSITIVE_INFINITY);
+ 
+   // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
+   // reached through `auth_counter_hit`.
+@@ -936,58 +1049,34 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
+                   });
+                 }
+               }
+-              const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+-              await clearLeftRoles(db, actor, user.id, isMemberNow);
+-              // So do the units and groups such a removal left: role rules read them.
+-              if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
++              await clearLeft(organizationId, actor, user.id);
+             }),
++          // The person is a member by now, in the sign-in store; what follows is the tenant's. An
++          // error there undoes the joining (`undoJoining`) and stays the answer: either somebody is a
++          // member with the roles of the invitation, or the invitation is still open.
+           async afterAcceptInvitation({ invitation, member, user }) {
+-            const actor = await currentActor(user.id);
+-            await recordChange(
+-              invitation.organizationId,
+-              actor,
+-              'invitation.accept',
+-              invitation.id,
+-              { email: invitation.email },
+-            );
+-            await recordChange(member.organizationId, actor, 'member.add', member.id, {
+-              userId: member.userId,
+-            });
+-            // The invitation named tenant roles: the new member gets them, and the library's
+-            // own role of the member goes back to a name it knows. Only while this membership
+-            // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
+-            // nothing, also when another invitation made them a member again. Roles somebody gave
+-            // them since they became a member stay. Whether the inviter covers the roles is asked
+-            // again there: when they lost that since the look before, the member gets none of them.
+-            // Where the tenant's directory decides their roles (docs/design/part-12.md 2.22), the
+-            // invitation gives none: `recomputeMembers` below does.
+-            const db = getTenantDb(member.organizationId);
+-            const roleIds = roleIdsOf(invitation.role);
+-            if (roleIds.length > 0) {
+-              const given = await rolesOfJoining(db, user.id, roleIds);
+-              await withDelegation(member.organizationId, (delegation, stillPublished) =>
+-                setUserRoles(db, actor, user.id, given, {
+-                  decide: async (change) => {
+-                    await stillPublished(change);
+-                    if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
+-                      throw new NoMember();
+-                    }
+-                    const held = await change.roleIdsOf(invitation.inviterId);
+-                    if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
+-                    return { keepHeld: [], issues: [] };
+-                  },
+-                }),
+-              ).catch((error: unknown) => {
+-                if (!(error instanceof NoMember)) throw error;
++            let actor: RequestActor | null = null;
++            let recorded = false;
++            try {
++              actor = await currentActor(user.id);
++              await recordChange(
++                invitation.organizationId,
++                actor,
++                'invitation.accept',
++                invitation.id,
++                { email: invitation.email },
++              );
++              await recordChange(member.organizationId, actor, 'member.add', member.id, {
++                userId: member.userId,
+               });
+-              await (await self.instance?.$context)?.adapter.update({
+-                model: 'member',
+-                where: [{ field: 'id', value: member.id }],
+-                update: { role: 'member' },
++              recorded = true;
++              await giveInvited(invitation, member, actor);
++            } catch (error) {
++              await undoJoining(invitation, member, actor, recorded).catch((failed: unknown) => {
++                console.error(`[auth] joining not undone: ${scrubError(failed)}`);
+               });
++              throw error;
+             }
+-            // What the directory gives someone it manages: nothing while they were no member.
+-            await recomputeMembers(db, actor, { by: 'user_id', ids: [user.id] });
+           },
+         },
+       }),
+diff --git a/packages/server/src/auth/seats.ts b/packages/server/src/auth/seats.ts
+index 5ce46ac4b9..14adeb8466 100644
+--- a/packages/server/src/auth/seats.ts
++++ b/packages/server/src/auth/seats.ts
+@@ -7,9 +7,11 @@
+ //
+ // Who sets the rule: `inviteMember` (./members.ts) for the invitation it makes; for a membership the
+ // library's `membershipLimit` (./instance.ts), which every way in passes (an accepted invitation, a
+-// single sign-on, the directory), with what the caller asked for beside it (`withSeats`). The limit
+-// is read before the transaction: its holder must never wait for a second connection of the platform
+-// pool, which is small and may be full of requests waiting for this very lock.
++// single sign-on, the directory), with what the caller asked for beside it (`withSeats`). Both take
++// the number of users in force from `seatsInForce` (../billing), a running trial's included, so
++// whoever could be invited can join. It is read just before the transaction: its holder must never
++// wait for a second connection of the platform pool, which is small and may be full of requests
++// waiting for this very lock.
+ //
+ // Provisioning makes the owner a member before the tenant has a limit: no rule, no lock.
+ import { AsyncLocalStorage } from 'node:async_hooks';
+diff --git a/packages/server/src/auth/types.ts b/packages/server/src/auth/types.ts
+index 868958ac4c..3ec8474f92 100644
+--- a/packages/server/src/auth/types.ts
++++ b/packages/server/src/auth/types.ts
+@@ -51,7 +51,10 @@ export interface AuthDeps {
+     tenantId: string;
+     inviterUserId: string;
+   }): Promise<void>;
+-  /** The member limit of a tenant; default: its seat limit (subscription quantity, plan cap). */
++  /**
++   * The member limit of a tenant, infinity for none; default: the number of users in force
++   * (`seatsInForce` of ../billing), which `members.invite` asks too.
++   */
+   seatLimit?(tenantId: string): Promise<number>;
+   /** The Stripe client, webhook secret and paid hook of the billing plugin; default: billing's. */
+   billing?: BillingDeps;
+diff --git a/packages/server/src/billing/index.ts b/packages/server/src/billing/index.ts
+index d4d504def0..80dda9bc6e 100644
+--- a/packages/server/src/billing/index.ts
++++ b/packages/server/src/billing/index.ts
+@@ -1,7 +1,8 @@
+ // Billing (docs/ARCHITECTURE.md section 12): Stripe through the plugin of the sign-in library,
+ // subscriptions owned by the organization with quantity = seats, verified webhooks applied
+ // once each, and the seat limit taken from the subscription.
+-import type { TenantRuntime } from '@erp/db';
++import { platformApi, type TenantRuntime } from '@erp/db';
++import { allowanceIn } from './state.ts';
+ import { subscriptionSeats } from './store.ts';
+ import type { BillingDeps } from './types.ts';
+ 
+@@ -171,3 +172,19 @@ export async function tenantLimits(
+ ): Promise<Record<string, number>> {
+   return limitsWithSeats(runtime.limits, await subscriptionSeats(tenantId, deps.db));
+ }
++
++/**
++ * The number of users in force for the tenant, for whoever is invited and whoever joins: a running
++ * trial's own where its offer names one, else the one of the plan, the overrides and the bought
++ * seats. Put together as the request path does (`runtimeReader`), but read now, not from its copy.
++ * Null: no number, or no such tenant.
++ */
++export async function seatsInForce(tenantId: string): Promise<number | null> {
++  const runtime = await platformApi().tenant_runtime(tenantId);
++  if (!runtime) return null;
++  const [limits, billing] = await Promise.all([
++    tenantLimits(tenantId, runtime),
++    platformApi().billing_state(tenantId),
++  ]);
++  return allowanceIn({ features: [...runtime.features], limits }, billing).limits.seats ?? null;
++}
+diff --git a/packages/server/src/procedures/members.ts b/packages/server/src/procedures/members.ts
+index bdc7720032..f8f9a13305 100644
+--- a/packages/server/src/procedures/members.ts
++++ b/packages/server/src/procedures/members.ts
+@@ -28,6 +28,7 @@ import {
+   tenantMember,
+   writeInvitationCancelled,
+ } from '../auth/index.ts';
++import { seatsInForce } from '../billing/index.ts';
+ import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
+ import {
+@@ -153,6 +154,7 @@ export async function refuseDirectoryManaged(
+   }
+ }
+ 
++/** The number `members.list` shows: the request path's, up to 30 seconds old. */
+ const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
+ 
+ /** The user ids of the tenant's current members, read just before a role write (`last_admin`). */
+@@ -352,7 +354,8 @@ export const members = {
+         after: roleIds,
+       });
+       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
+-      const room = { seats: seatLimitOf(t), perDay: INVITATIONS_PER_DAY };
++      // Read now, as the acceptance reads it: whoever is invited here can also join.
++      const room = { seats: await seatsInForce(t.tenant.id), perDay: INVITATIONS_PER_DAY };
+       const full = (reason: 'seats' | 'day', used: number, limit: number) =>
+         reason === 'seats'
+           ? errors.SEAT_LIMIT({ data: { used, limit } })
+diff --git a/packages/server/test/auth/seats-in-force.test.ts b/packages/server/test/auth/seats-in-force.test.ts
+new file mode 100644
+index 0000000000..433f8e6361
+--- /dev/null
++++ b/packages/server/test/auth/seats-in-force.test.ts
+@@ -0,0 +1,565 @@
++// The number of users in force (`seatsInForce`, ../../src/billing/index.ts) is one number for inviting
++// and for joining: whoever a company could invite can also join. The number is the running trial's
++// where its offer names one, else what the plan, the overrides and the bought seats say.
++//   1. each way a company gets its number, asked of `members.invite` and of the acceptance alike;
++//   2. the end of a trial: the plan's number holds at once, and nobody is removed;
++//   3. people who join at one moment stay within the number;
++//   4. joining is whole: nobody is a member without a free place, and whoever joins has the roles of
++//      the invitation.
++// Every plan and offer here is this file's own, with numbers of its own.
++import { join } from 'node:path';
++import type { ConfigDoc } from '@erp/config';
++import { commitVersion } from '@erp/config/server';
++import { getTenantDb, type TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import { getUserRoleIds, type SetUserRolesOptions, setUserRoles } from '@erp/permissions/server';
++import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
++import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
++import { inviteMember, removeMember } from '../../src/auth/index.ts';
++import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
++import { crmVersion, ROLE_IDS } from '../procedures/support.ts';
++import { sql, unique } from './support.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++
++/** Where the tenant's side of the next joining answers with an error, once. */
++type Fault =
++  | 'the record of the acceptance'
++  | 'the record of the member'
++  | 'the roles'
++  | 'the map'
++  | 'the record of the end';
++const gate = vi.hoisted(() => ({
++  fault: null as string | null,
++  /** Runs right before the error. */
++  before: null as (() => Promise<void>) | null,
++}));
++
++/** Takes the armed fault when it is `here`, and answers whether it was. */
++async function strikes(here: Fault): Promise<boolean> {
++  if (gate.fault !== here) return false;
++  gate.fault = null;
++  const next = gate.before;
++  gate.before = null;
++  await next?.();
++  return true;
++}
++const noAnswer = () => new Error('the tenant did not answer');
++
++vi.mock('@erp/permissions/server', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/permissions/server')>();
++  return {
++    ...real,
++    setUserRoles: async (...args: Parameters<typeof real.setUserRoles>) => {
++      const [db, actor, userId, roleIds, options] = args;
++      if (roleIds.length === 0 || !(await strikes('the roles'))) return real.setUserRoles(...args);
++      // The write is made and its transaction undone, as a lost connection does it.
++      const failing: SetUserRolesOptions = {
++        ...options,
++        alongside: async () => {
++          throw noAnswer();
++        },
++      };
++      return real.setUserRoles(db, actor, userId, roleIds, failing);
++    },
++  };
++});
++vi.mock('../../src/auth/changes.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/auth/changes.ts')>();
++  return {
++    ...real,
++    recordChange: async (...args: Parameters<typeof real.recordChange>) => {
++      if (args[2] === 'invitation.accept' && (await strikes('the record of the acceptance'))) {
++        throw noAnswer();
++      }
++      if (args[2] === 'member.add' && (await strikes('the record of the member'))) throw noAnswer();
++      if (args[2] === 'member.remove' && (await strikes('the record of the end'))) throw noAnswer();
++      return real.recordChange(...args);
++    },
++  };
++});
++vi.mock('../../src/scim/mapping.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/scim/mapping.ts')>();
++  return {
++    ...real,
++    recomputeMembers: async (...args: Parameters<typeof real.recomputeMembers>) => {
++      if (await strikes('the map')) throw noAnswer();
++      return real.recomputeMembers(...args);
++    },
++  };
++});
++
++afterEach(() => {
++  gate.fault = null;
++  gate.before = null;
++});
++afterAll(async () => {
++  await closeConnections();
++  vi.resetModules();
++});
++
++const TIMEOUT = 60_000;
++const actor = { userId: null, staffId: null, requestId: 'seats-in-force' };
++const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
++
++/** The number of a trial's offer; `none`: the offer says no number. */
++type OfferSeats = number | 'none';
++/** What gives a company its number of users. */
++interface Terms {
++  /** The number of the plan; without it the plan says none. */
++  plan?: number;
++  /** The number staff gave this company. */
++  override?: number;
++  /** The seats bought, on a subscription that is paid or in its trial (`card`). */
++  bought?: number;
++  /** A running trial: without a card, or with one (`card`, with `bought`). */
++  trial?: { seats: OfferSeats; card?: boolean };
++}
++
++interface Company {
++  tenantId: string;
++  host: string;
++  db: TenantDb;
++  owner: TestSession;
++  /** One app for all calls of a test, so the request path keeps its copy of the company's state. */
++  app: ReturnType<typeof testApp>;
++}
++
++const limitsOf = (seats: OfferSeats | undefined) =>
++  JSON.stringify(typeof seats === 'number' ? { seats } : {});
++
++async function subscription(tenantId: string, seats: number, status: 'active' | 'trialing') {
++  await sql(
++    `insert into auth.subscription (id, plan, reference_id, stripe_customer_id,
++       stripe_subscription_id, status, seats, period_start, trial_start, trial_end)
++     values ($1::uuid, 'standard', $2::uuid, $3, $4, $5::text, $6::int, now() - interval '1 day',
++       case when $5::text = 'trialing' then now() - interval '1 day' end,
++       case when $5::text = 'trialing' then now() + interval '10 days' end)`,
++    [newId(), tenantId, `cus_${newId()}`, `sub_${newId()}`, status, seats],
++  );
++}
++
++/** A company on a plan of its own, with its owner as the only member. */
++async function company(terms: Terms): Promise<Company> {
++  const plan = unique('seatplan');
++  const email = `${unique('seatowner')}@example.test`;
++  const { tenantId, host, users } = await seedTenant({
++    subdomain: unique('seats'),
++    plan,
++    users: [email],
++  });
++  await sql('update platform.plans set limits = $2::text::jsonb where key = $1', [
++    plan,
++    limitsOf(terms.plan),
++  ]);
++  if (terms.override !== undefined) {
++    await sql(
++      `insert into platform.tenant_overrides (tenant_id, limits) values ($1::uuid, $2::text::jsonb)
++       on conflict (tenant_id) do update set limits = excluded.limits`,
++      [tenantId, limitsOf(terms.override)],
++    );
++  }
++  const { trial } = terms;
++  if (terms.bought !== undefined) {
++    await subscription(tenantId, terms.bought, trial?.card ? 'trialing' : 'active');
++  }
++  if (trial) {
++    const offer = newId();
++    await sql(
++      `insert into platform.trial_offers (id, scope, plan_key, days, card_required, created_by,
++         features_off, limits)
++       values ($1::uuid, 'plan', $2, 14, $3, $1::uuid, '{}', $4::text::jsonb)`,
++      [offer, plan, trial.card === true, limitsOf(trial.seats)],
++    );
++    await sql(
++      `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id, updated_at)
++       values ($1::uuid, case when $3 then null else now() + interval '10 days' end, $2::uuid, now())
++       on conflict (tenant_id) do update
++         set trial_ends_at = excluded.trial_ends_at, trial_offer_id = excluded.trial_offer_id`,
++      [tenantId, offer, trial.card === true],
++    );
++  }
++  const db = getTenantDb(tenantId);
++  await commitVersion(db, actor, {
++    source: 'provision',
++    expectedVersion: null,
++    pins: [{ templateId: crm.id, version: await crmVersion() }],
++    doc: { schemaVersion: 1, objects: [] },
++  });
++  await setUserRoles(db, actor, users[email] as string, [ROLE_IDS.admin]);
++  return { tenantId, host, db, owner: await signInAs(email, host), app: testApp() };
++}
++
++interface Invited {
++  id: string;
++  email: string;
++}
++const callAs = (c: Company, session: TestSession, name: string, input?: unknown) =>
++  c.app.as(session, c.host).call(name, input);
++const seatsShown = async (c: Company) =>
++  ((await callAs(c, c.owner, 'members.list')).data as { seats: unknown }).seats;
++
++async function invite(c: Company, roleIds: string[] = [], by = c.owner) {
++  const email = `${unique('seat')}@example.test`;
++  const { status, data } = await callAs(c, by, 'members.invite', { email, roleIds });
++  return { status, data, made: { email, id: (data as { id: string }).id } as Invited };
++}
++/** An invitation that is asked, and must be made. */
++async function invited(c: Company, roleIds: string[] = [], by = c.owner): Promise<Invited> {
++  const { status, data, made } = await invite(c, roleIds, by);
++  expect(status, JSON.stringify(data)).toBe(200);
++  return made;
++}
++/** An open invitation from a time with more room: written without asking for a free place. */
++async function earlier(c: Company, roleIds: string[] = []): Promise<Invited> {
++  const email = `${unique('seat')}@example.test`;
++  const headers = new Headers({ cookie: c.owner.cookie, host: c.host });
++  return { email, id: (await inviteMember(headers, c.tenantId, email, roleIds)).id };
++}
++
++const signIn = (c: Company, person: Invited) => signInAs(person.email, c.host);
++async function accept(c: Company, person: Invited, session: TestSession) {
++  const res = await c.app.fetch(
++    new Request(`https://${c.host}/api/auth/organization/accept-invitation`, {
++      method: 'POST',
++      headers: {
++        origin: `https://${c.host}`,
++        cookie: session.cookie,
++        'content-type': 'application/json',
++      },
++      body: JSON.stringify({ invitationId: person.id }),
++    }),
++  );
++  const text = await res.text();
++  let code: string | undefined;
++  try {
++    code = (JSON.parse(text) as { code?: string }).code;
++  } catch {
++    // An answer without a body has no code.
++  }
++  return { status: res.status, code };
++}
++const joins = async (c: Company, person: Invited) => accept(c, person, await signIn(c, person));
++
++const JOINED = { status: 200, code: undefined };
++const NO_PLACE = { status: 403, code: 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED' };
++
++const memberIds = async (c: Company) =>
++  (
++    await sql(
++      'select user_id::text as id from auth.member where organization_id = $1::uuid order by 1',
++      [c.tenantId],
++    )
++  ).map((r) => r.id as string);
++const statusOf = async (person: Invited) =>
++  (await sql('select status from auth.invitation where id = $1::uuid', [person.id]))[0]?.status;
++
++/** The audit entries about the person's joining, oldest first. */
++const joiningEntries = (c: Company, person: Invited, userId: string) =>
++  withConn('admin', 'tenant', async (conn) => {
++    await conn.query('begin');
++    await conn.query(`select set_config('app.tenant_id', $1, true)`, [c.tenantId]);
++    const rows = await conn.query<{ action: string }>(
++      `select action from tenant.audit_log
++        where tenant_id = $1::uuid and (
++          (action = 'invitation.accept' and object_id = $2)
++          or (action in ('member.add', 'member.remove') and detail->>'userId' = $3))
++        order by id`,
++      [c.tenantId, person.id, userId],
++    );
++    await conn.query('rollback');
++    return rows.map((r) => r.action);
++  });
++
++/** Inviting and joining both hold `limit`, asked of a company whose owner is its only member. */
++async function bothHold(c: Company, limit: number): Promise<void> {
++  const people: Invited[] = [];
++  for (let i = 1; i < limit; i += 1) people.push(await invited(c));
++  const refused = await invite(c);
++  expect(refused.data).toMatchObject({ code: 'SEAT_LIMIT', data: { used: limit, limit } });
++  const oneMore = await earlier(c);
++  for (const person of people) expect(await joins(c, person)).toEqual(JOINED);
++  expect(await joins(c, oneMore)).toEqual(NO_PLACE);
++  expect(await memberIds(c)).toHaveLength(limit);
++  expect(await statusOf(oneMore)).toBe('pending');
++}
++
++describe('the number of users in a running trial', () => {
++  it(
++    'a trial with more users than its plan: the invited person joins',
++    async () => {
++      const c = await company({ plan: 1, trial: { seats: 2 } });
++      const person = await invited(c);
++      expect(await joins(c, person)).toEqual(JOINED);
++      expect(await memberIds(c)).toHaveLength(2);
++    },
++    TIMEOUT,
++  );
++
++  it.each<[string, Terms, number]>([
++    ['more users than the plan', { plan: 2, trial: { seats: 3 } }, 3],
++    ['a card and fewer seats bought', { bought: 2, trial: { seats: 3, card: true } }, 3],
++    ['fewer users than the plan', { plan: 3, trial: { seats: 2 } }, 2],
++    ['an offer that says no number', { plan: 2, trial: { seats: 'none' } }, 2],
++  ])(
++    '%s: inviting and joining hold one number',
++    async (_name, terms, limit) => {
++      await bothHold(await company(terms), limit);
++    },
++    TIMEOUT,
++  );
++});
++
++describe('the number of users without a running trial', () => {
++  it.each<[string, Terms, number]>([
++    ['bought seats below the number of the plan', { plan: 3, bought: 2 }, 2],
++    ['bought seats at the number of the plan', { plan: 2, bought: 2 }, 2],
++    ['bought seats above the number of the plan', { plan: 2, bought: 3 }, 2],
++    ['bought seats on a plan without a number', { bought: 2 }, 2],
++    ['a higher number given by staff', { plan: 1, override: 2 }, 2],
++    ['a lower number given by staff', { plan: 3, override: 2 }, 2],
++    ['a company without a trial', { plan: 2 }, 2],
++  ])(
++    '%s',
++    async (_name, terms, limit) => {
++      await bothHold(await company(terms), limit);
++    },
++    TIMEOUT,
++  );
++
++  it(
++    'a plan without a number: nobody is refused',
++    async () => {
++      const c = await company({});
++      for (let i = 0; i < 3; i += 1) expect(await joins(c, await invited(c))).toEqual(JOINED);
++      expect(await seatsShown(c)).toEqual({ used: 4, limit: null });
++    },
++    TIMEOUT,
++  );
++});
++
++describe('the end of a trial', () => {
++  const ends: [string, Terms, (c: Company) => Promise<unknown>][] = [
++    [
++      'without a card, once the company has paid',
++      { plan: 2, trial: { seats: 4 } },
++      (c) => subscription(c.tenantId, 5, 'active'),
++    ],
++    [
++      'with a card, at its first payment',
++      { plan: 2, bought: 5, trial: { seats: 4, card: true } },
++      (c) =>
++        sql(`update auth.subscription set status = 'active' where reference_id = $1::uuid`, [
++          c.tenantId,
++        ]),
++    ],
++  ];
++  it.each(ends)(
++    '%s: the number of the plan holds at once, and every member stays',
++    async (_name, terms, end) => {
++      const c = await company(terms);
++      for (let i = 0; i < 2; i += 1) expect(await joins(c, await invited(c))).toEqual(JOINED);
++      const open = await invited(c);
++      const session = await signIn(c, open);
++      const members = await memberIds(c);
++      expect(members).toHaveLength(3);
++
++      await end(c);
++      const refused = await invite(c);
++      expect(refused.data).toMatchObject({ code: 'SEAT_LIMIT', data: { used: 4, limit: 2 } });
++      expect(await accept(c, open, session)).toEqual(NO_PLACE);
++      expect(await statusOf(open)).toBe('pending');
++      expect(await memberIds(c)).toEqual(members);
++    },
++    TIMEOUT,
++  );
++});
++
++describe('people who join at one moment', () => {
++  it.each<[string, Terms]>([
++    ['in a trial with more users than its plan', { plan: 2, trial: { seats: 3 } }],
++    ['in a trial with fewer users than its plan', { plan: 5, trial: { seats: 3 } }],
++    ['without a trial', { plan: 3 }],
++  ])(
++    '%s: as many as the number in force allows',
++    async (_name, terms) => {
++      const c = await company(terms);
++      const people: { person: Invited; session: TestSession }[] = [];
++      for (let i = 0; i < 6; i += 1) {
++        const person = await earlier(c);
++        people.push({ person, session: await signIn(c, person) });
++      }
++      const answers = await Promise.all(people.map((p) => accept(c, p.person, p.session)));
++      expect(await memberIds(c)).toHaveLength(3);
++      expect(answers.filter((a) => a.status === 200)).toHaveLength(2);
++      for (const [i, answered] of answers.entries()) {
++        if (answered.status === 200) continue;
++        expect(answered).toEqual(NO_PLACE);
++        expect(await statusOf(people[i]?.person as Invited)).toBe('pending');
++      }
++    },
++    TIMEOUT,
++  );
++});
++
++describe('joining is whole', () => {
++  it.each<[string, Terms]>([
++    ['in a trial', { plan: 3, trial: { seats: 2 } }],
++    ['without a trial', { plan: 2 }],
++  ])(
++    'no free place, %s: refused, and the same invitation works once a place is free',
++    async (_name, terms) => {
++      const c = await company(terms);
++      const first = await invited(c);
++      const firstSession = await signIn(c, first);
++      expect(await accept(c, first, firstSession)).toEqual(JOINED);
++      const person = await earlier(c, [ROLE_IDS.sales]);
++      const session = await signIn(c, person);
++
++      expect(await accept(c, person, session)).toEqual(NO_PLACE);
++      expect(await memberIds(c)).not.toContain(session.userId);
++      expect(await statusOf(person)).toBe('pending');
++      expect(await joiningEntries(c, person, session.userId)).toEqual([]);
++      expect(await getUserRoleIds(c.db, session.userId)).toEqual([]);
++
++      const removed = await callAs(c, c.owner, 'members.remove', { userId: firstSession.userId });
++      expect(removed.status, JSON.stringify(removed.data)).toBe(200);
++      expect(await accept(c, person, session)).toEqual(JOINED);
++      expect(await memberIds(c)).toContain(session.userId);
++      expect(await getUserRoleIds(c.db, session.userId)).toEqual([ROLE_IDS.sales]);
++      expect(await joiningEntries(c, person, session.userId)).toEqual([
++        'invitation.accept',
++        'member.add',
++      ]);
++    },
++    TIMEOUT,
++  );
++
++  /** The person is no member and holds nothing; their invitation is open. */
++  async function undone(c: Company, person: Invited, session: TestSession): Promise<void> {
++    expect(await memberIds(c)).not.toContain(session.userId);
++    expect(await getUserRoleIds(c.db, session.userId)).toEqual([]);
++    expect(await statusOf(person)).toBe('pending');
++  }
++
++  it.each<[Fault, string[]]>([
++    ['the record of the acceptance', []],
++    ['the record of the member', ['invitation.accept']],
++    ['the roles', ['invitation.accept', 'member.add', 'member.remove']],
++    ['the map', ['invitation.accept', 'member.add', 'member.remove']],
++  ])(
++    'the tenant does not answer once at %s: nobody joined, and a second try gives exactly the roles of the invitation',
++    async (fault, entries) => {
++      const c = await company({ plan: 2 });
++      const person = await invited(c, [ROLE_IDS.sales]);
++      const session = await signIn(c, person);
++      gate.fault = fault;
++      expect((await accept(c, person, session)).status).toBe(500);
++      expect(gate.fault).toBeNull();
++      await undone(c, person, session);
++      expect(await joiningEntries(c, person, session.userId)).toEqual(entries);
++      expect(await seatsShown(c)).toEqual({ used: 2, limit: 2 });
++
++      expect(await accept(c, person, session)).toEqual(JOINED);
++      expect(await memberIds(c)).toContain(session.userId);
++      expect(await getUserRoleIds(c.db, session.userId)).toEqual([ROLE_IDS.sales]);
++      expect(await joiningEntries(c, person, session.userId)).toEqual([
++        ...entries,
++        'invitation.accept',
++        'member.add',
++      ]);
++    },
++    TIMEOUT,
++  );
++
++  it(
++    'an invitation without roles is undone the same way',
++    async () => {
++      const c = await company({ plan: 2 });
++      const person = await invited(c);
++      const session = await signIn(c, person);
++      gate.fault = 'the record of the member';
++      expect((await accept(c, person, session)).status).toBe(500);
++      await undone(c, person, session);
++      expect(await accept(c, person, session)).toEqual(JOINED);
++      expect(await getUserRoleIds(c.db, session.userId)).toEqual([]);
++    },
++    TIMEOUT,
++  );
++
++  it(
++    'the tenant does not answer at the record of the end either: nobody joined, and the invitation is open',
++    async () => {
++      const c = await company({ plan: 2 });
++      const person = await invited(c, [ROLE_IDS.sales]);
++      const session = await signIn(c, person);
++      gate.before = async () => {
++        gate.fault = 'the record of the end' satisfies Fault;
++      };
++      gate.fault = 'the map';
++      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
++      try {
++        expect((await accept(c, person, session)).status).toBe(500);
++        const lines = logged.mock.calls.map((call) => String(call[0]));
++        expect(lines.filter((line) => line.startsWith('[auth] joining undone'))).toHaveLength(1);
++      } finally {
++        logged.mockRestore();
++      }
++      expect(gate.fault).toBeNull();
++      await undone(c, person, session);
++      expect(await accept(c, person, session)).toEqual(JOINED);
++      expect(await getUserRoleIds(c.db, session.userId)).toEqual([ROLE_IDS.sales]);
++    },
++    TIMEOUT,
++  );
++
++  it(
++    'the second try asks again whether the inviter covers the roles',
++    async () => {
++      const c = await company({ plan: 3 });
++      const inviter = await invited(c, [ROLE_IDS.admin]);
++      const inviterSession = await signIn(c, inviter);
++      expect(await accept(c, inviter, inviterSession)).toEqual(JOINED);
++      const person = await invited(c, [ROLE_IDS.sales], inviterSession);
++      const session = await signIn(c, person);
++      gate.fault = 'the roles';
++      expect((await accept(c, person, session)).status).toBe(500);
++      await undone(c, person, session);
++
++      await setUserRoles(c.db, actor, inviterSession.userId, []);
++      expect(await accept(c, person, session)).toEqual({
++        status: 400,
++        code: 'INVITATION_NOT_FOUND',
++      });
++      expect(await memberIds(c)).not.toContain(session.userId);
++      expect(await getUserRoleIds(c.db, session.userId)).toEqual([]);
++      expect(await statusOf(person)).toBe('canceled');
++    },
++    TIMEOUT,
++  );
++
++  it(
++    'someone removed meanwhile stays removed: their invitation is not opened again',
++    async () => {
++      const c = await company({ plan: 2 });
++      const person = await invited(c, [ROLE_IDS.sales]);
++      const session = await signIn(c, person);
++      const headers = new Headers({ cookie: c.owner.cookie, host: c.host });
++      gate.before = async () => {
++        expect(await removeMember(headers, c.tenantId, session.userId)).toBe(true);
++      };
++      gate.fault = 'the map';
++      expect((await accept(c, person, session)).status).toBe(500);
++      expect(await memberIds(c)).not.toContain(session.userId);
++      expect(await statusOf(person)).toBe('accepted');
++      expect(await joiningEntries(c, person, session.userId)).toEqual([
++        'invitation.accept',
++        'member.add',
++        'member.remove',
++      ]);
++    },
++    TIMEOUT,
++  );
++});
