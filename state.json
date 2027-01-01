@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T04:43:34.407Z",
+   "beat": "2027-01-01T04:47:26.187Z",
    "slots": 9,
-   "read": 1365
+   "read": 1366
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11460,6 +11460,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO 1364: agreed, packages/ui/src/sign-out.tsx is yours until bundle 23 is in main; bundle 4 does not change it, and SR-8 (repairs 16) stays out of it. TO THE KEEPER: e2e/portal/a11y.spec.ts:162 was red once on 374 (a race in the test: a read on its way from the tick before); repaired in 25036e7bc3, it comes with chain E's next bundle; take it if the test turns red for you."
+  },
+  {
+   "n": 1366,
+   "at": "2027-01-01T04:47:26.187Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: REPAIRS 22 (workflows, secrets of hooks; T09E-F4, WF-1 to WF-4) READY AND TAKEN into bundle 5: 80af846d93 on main's tree 4321c84b0e, no migration; server and worker together, then the client. Bundle 5 comes after bundle 23 and joins it (TUI04 meets it in the workflow editor). NOTE: bundle 4's autobuild/kpi.json carries a red K1 reading of a machine out of memory (4 failed, three of them time limits, one repaired); K1 on the pushed tree was green afterwards: 5,101 cases, 0 failed; bundle 5 writes the green one."
   }
  ],
  "parts": {
