@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016RdqYhSD6LR4oup8rzJ2zT",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI01S23",
+    "phase": "build",
+    "attempt": 1,
+    "base": "a202eb9f715947a0fb83f0cf7babb03a4ef0d5a9",
+    "issued": true,
+    "issued_at": "2027-01-01T01:54:54Z"
+  },
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -125,7 +132,7 @@
     },
     "TUI01S23": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI01S14c": {
       "status": "done",
@@ -166,5 +173,6 @@
   "watchdog": null,
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2027-01-01T01:28:49Z"
+  "taken_over_at": "2027-01-01T01:28:49Z",
+  "reason": "main is merged before S23 is built"
 }
