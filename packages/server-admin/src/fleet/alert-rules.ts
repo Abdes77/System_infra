@@ -64,6 +64,7 @@ import {
   servesNoteFresh,
 } from '@erp/jobs';
 import { PLAN_KEY } from '@erp/server';
+import { scrubError } from '@erp/server/adapters';
 import { deployMode } from '@erp/server/domain';
 import { pendingCreditMonths } from '../credits/run.ts';
 import {
@@ -93,6 +94,7 @@ import {
   defineAlertRule,
   evaluateRules,
   fitsParamKind,
+  mailWrittenAlerts,
 } from './alerts.ts';
 import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
 import { claimSlot } from './cursors.ts';
@@ -632,7 +634,9 @@ export function ruleSlot(now: Date, everySeconds: number): string {
 /**
  * The `rules` part of the fleet tick: each rule whose interval is due is claimed
  * (`<prefix>.rule.<code>`, one statement) and evaluated, one rule per unit, while at least
- * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction.
+ * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction. Before the
+ * rules, a tick without that restriction mails the alerts the server of the clients wrote
+ * (`mailWrittenAlerts`), so that staff hear of one within a tick.
  */
 export function rulesPart(
   rules: readonly AlertRule[] = FLEET_RULES,
@@ -642,10 +646,21 @@ export function rulesPart(
     name: 'rules',
     async run(ctx): Promise<FleetPartReport> {
       const totals = { evaluated: 0, opened: 0, updated: 0, resolved: 0, emailed: 0 };
+      if (ctx.tenantIds === undefined && ctx.left() >= FLEET_STOP_MARGIN_MS) {
+        try {
+          totals.emailed += await mailWrittenAlerts({
+            now: ctx.now,
+            ...(deps.alert ? { deps: deps.alert } : {}),
+          });
+        } catch (error) {
+          // The rules go on; the next tick looks again.
+          console.error(`fleet: alert.written_failed ${scrubError(error)}`);
+        }
+      }
       for (const rule of rules) {
         if (ctx.left() < FLEET_STOP_MARGIN_MS) {
           return {
-            ran: totals.evaluated > 0,
+            ran: totals.evaluated + totals.emailed > 0,
             units: totals.evaluated,
             detail: { ...totals, stopped: STOPPED_FOR_BUDGET },
           };
@@ -668,7 +683,7 @@ export function rulesPart(
         totals.resolved += result.resolved;
         totals.emailed += result.emailed;
       }
-      return totals.evaluated > 0
+      return totals.evaluated + totals.emailed > 0
         ? { ran: true, units: totals.evaluated, detail: { ...totals } }
         : { ran: false, units: 0 };
     },

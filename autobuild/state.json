@@ -4,7 +4,16 @@
   "started_at": "2026-12-31T21:06:35Z",
   "runner": "016RdqYmGiSjSknDHa4QihG6",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TOF2S04",
+    "phase": "review",
+    "attempt": 1,
+    "base": "92fa40e214c2c5c64d8ee291bb27462c10c1cdba",
+    "issued": false,
+    "issued_at": "2027-01-01T07:53:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TOF2S02": {
       "status": "todo",
@@ -32,7 +41,7 @@
     },
     "TOF2S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TOF2S05": {
       "status": "todo",

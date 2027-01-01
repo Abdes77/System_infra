@@ -127,6 +127,13 @@ import {
 } from './overrides.ts';
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { personalSwitchGet, personalSwitchSet } from './personal-switch.ts';
+import {
+  plansPriceAdopt,
+  plansPriceMake,
+  plansPriceStop,
+  plansPrices,
+  plansPriceUse,
+} from './plan-prices.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -345,6 +352,11 @@ export const implemented: Tree = {
     save: plansSave,
     setFeature: plansSetFeature,
     setLimit: plansSetLimit,
+    prices: plansPrices,
+    priceMake: plansPriceMake,
+    priceAdopt: plansPriceAdopt,
+    priceUse: plansPriceUse,
+    priceStop: plansPriceStop,
   },
   billingPolicies: { list: billingPoliciesList, save: billingPoliciesSave },
   trials: {

@@ -16,16 +16,19 @@
 // within the restriction of the evaluation.
 //
 // Some alerts are written by the server of the clients, not by a rule: four by the payment events (migrations
-// 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe), and
-// `billing_end_refused` (5994), which also ends by itself. `resolveAlertByHand` closes those and no
-// other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
+// 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe),
+// `billing_end_refused` (5994), which also ends by itself, and `billing_price_differs` (4220), written when
+// nothing was sold because the price at Stripe is not what our line says. `resolveAlertByHand` closes those
+// and no other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
 // condition from opening it again (migration 5982); one that ended by itself carries no mark.
+// `billing_price_differs` is the exception: closed too early, it opens again at the next try to buy.
 //
 // Email: a newly opened `critical` or `warning` alert goes once to each address of `ALERT_EMAILS`
 // as platform mail (`sendEmail`, `platform: true`, never a `tenantId`, so no `emails_sent` row),
 // after its row is committed, with the idempotency key `alert:<alert id>:<address index>`.
 // `notified_at` is set when every address was sent; a failed send leaves it null and the next
 // evaluation of the still-open alert tries again (the key keeps the provider from sending twice).
+// Of the alerts no rule evaluates only those of `MAILED_AS_WRITTEN` are mailed (`mailWrittenAlerts`).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { QueueReader } from '@erp/db/queue-figures';
@@ -359,6 +362,8 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_unmatched', { rule: 'billing_unmatched' }],
   // It ends by itself too, once Stripe has the end or nobody wishes it any more (migration 5994).
   ['billing_end_refused', { rule: 'billing_end_refused' }],
+  // Nobody looks at Stripe by itself whether the price is right again (migration 4220).
+  ['billing_price_differs', { rule: 'billing_price_differs' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */
@@ -682,6 +687,15 @@ export function alertEmails(env: Record<string, string | undefined> = process.en
 export const alertLink = (id: string): string =>
   `${staffFallbackBaseUrl()}/alerts?id=${encodeURIComponent(id)}`;
 
+/** Where the email of an alert leads: to the page where it is settled, for most the alert itself. */
+function mailLinkOf(alert: Alert): { link: string; to: 'alert' | 'plan' } {
+  const { planKey } = alert.params;
+  if (alert.code === 'billing_price_differs' && typeof planKey === 'string') {
+    return { link: `${staffFallbackBaseUrl()}/plans/${encodeURIComponent(planKey)}`, to: 'plan' };
+  }
+  return { link: alertLink(alert.id), to: 'alert' };
+}
+
 const notifies = (severity: AlertSeverity): boolean =>
   severity === 'critical' || severity === 'warning';
 
@@ -695,8 +709,8 @@ async function notifyAlert(
   send: typeof sendEmail,
   now: Date,
 ): Promise<number> {
-  const link = alertLink(alert.id);
-  const { linkLabel, reason } = alertEmailText();
+  const { link, to: page } = mailLinkOf(alert);
+  const { linkLabel, reason } = alertEmailText('en', page);
   let sent = 0;
   let failed = false;
   for (const [index, to] of addresses.entries()) {
@@ -728,6 +742,38 @@ async function notifyAlert(
       // Sent but not marked: the next evaluation sends again under the same keys.
       console.error(`fleet: alert.notified_failed alert ${alert.id} ${scrubError(error)}`);
     }
+  }
+  return sent;
+}
+
+/**
+ * The rules whose alerts are written by a function of the database and mailed all the same. The other
+ * payment alerts are looked at every working day instead (docs/RUNBOOK.md); this one cannot wait for
+ * that, because a plan is not sold while it is open.
+ */
+const MAILED_AS_WRITTEN = ['billing_price_differs'] as const;
+/** The most one call mails; the next one goes on. */
+const MAILED_AT_ONCE = 20;
+
+/**
+ * Emails the open alerts of `MAILED_AS_WRITTEN` that nobody was told of yet, as `evaluateRules` does with
+ * its own; once each, and again after a failed send. Nothing is opened or closed. The newest come first,
+ * so that some that fail every time hold up no other. Returns the messages sent.
+ */
+export async function mailWrittenAlerts(opts: { now: Date; deps?: AlertDeps }): Promise<number> {
+  const addresses = alertEmails(opts.deps?.env ?? process.env);
+  if (addresses.length === 0) return 0;
+  const rows = await db().query<AlertRow>(
+    `select ${COLUMNS} from platform.alerts
+      where resolved_at is null and notified_at is null and rule = any($1::text[])
+        and severity in ('critical', 'warning')
+      order by first_seen_at desc, id
+      limit ${MAILED_AT_ONCE}`,
+    [[...MAILED_AS_WRITTEN]],
+  );
+  let sent = 0;
+  for (const row of rows) {
+    sent += await notifyAlert(alertOf(row), addresses, opts.deps?.send ?? sendEmail, opts.now);
   }
   return sent;
 }
