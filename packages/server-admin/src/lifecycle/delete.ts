@@ -1167,7 +1167,7 @@ type LastLook =
  * (`refundsUnsettled`), and so does money (`fundsUnsettled`). `TenantNotClosedError`: it failed, and the tenant is proven to be open.
  * `stillHeld` runs last before the commit and throws when this runner no longer holds the operation: then
  * nothing is closed. It is told whether a deletion closes the database with it (`byUs`): not when the
- * database was closed already and by none (a move). The answer's `wasOpen`: as `closeTenantUnless` tells it.
+ * database was closed already and by none (a move). The answer's `wasOpen`: writes were still let in.
  */
 async function endWritesUnless(
   tenantId: string,
