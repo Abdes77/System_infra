@@ -59,7 +59,9 @@ function openDoors(router: Router, jobs: readonly Door[], undoJob = RUN_JOBS.und
     if (feature === 'intake.core') return fault('the key of every import');
     if (ON_BY_DEFAULT.has(feature)) return fault('which is on by default');
     // Another feature's key is off too, until somebody grants it for what it is about.
-    return /undo/.test(feature) ? [] : fault('the key of something else');
+    return /undo/.test(feature)
+      ? []
+      : fault('whose name does not say `undo`, so it is the key of something else');
   });
 }
 
@@ -91,7 +93,9 @@ describe('undo of an import', () => {
     ]);
     expect(check('intake.core', 'loadUndo')).toHaveLength(1);
     expect(check('records.csv')[0]).toContain('on by default');
-    expect(check('intake.ai')[0]).toContain('the key of something else');
+    expect(check('intake.ai')).toEqual([
+      `intake.undo.start names intake.ai, whose name does not say \`undo\`, so it is the key of something else: ${CONDITION}`,
+    ]);
     expect(check('intake.undo')).toEqual([]);
   });
 
