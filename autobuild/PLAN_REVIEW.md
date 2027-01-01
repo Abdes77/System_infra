@@ -1,6 +1,6 @@
 # T12I: review of the plan (1 January 2027)
 
-**State: two rounds, 52 findings, all accepted and written into the plan. The repairs of the second round were checked by the planner alone; the reader of CONDITIONS.md (after T12H) and the reviews of S04, S05 and S05b read them fresh.**
+**State: three rounds, 65 findings, all accepted and written into the plan. The repairs of the third round are read by the reviews of the steps they touch.**
 
 Two fresh agents (Opus, high) that did not write it read the plan at 1e7f119760 against main and T12H's branch: one for erasure, restore, members and export (E), one for the chain, redaction, retention and the plan's mechanics (C). Nothing was run; the findings follow from the code. 36 findings, all accepted.
 
@@ -51,3 +51,21 @@ The same two agents checked the repairs. Most hold as they are; 16 new points, 1
 | Later looks emptied what the person did after the erasure | Only what was there, plus ten minutes |
 | Two erasures of one person blocked a restore | Only the newest is opened again |
 | Keys replaced or used against another person; removed fields on other records; `merged` against twins; exports | Design 3, 4, 5; S08, S09, S11 |
+
+## Third round, on 41b62c11cb, by a fresh reader
+
+13 points, 6 of them MUST, all accepted. The key of the chain, the walk, the verifier's reasons, the hook's choice and the merge rule were found sound.
+
+| # | Weight | What went wrong | Decided |
+| --- | --- | --- | --- |
+| 1 | MUST | Extending and redacting at once left a salt with the hash of an erased value | Both lock the chain state first |
+| 2 | MUST | The mark does not fit the answer of `records.history`, so it would fail | `[null, null]` and an optional `erased` (S03b) |
+| 3 | MUST | The change log is written by `commitChange` alone: pages, devices and totals would not follow | The function answers its events |
+| 4 | MUST | Calculated fields, and removed fields emptied earlier, were not on the list | Both are in `erased` |
+| 5 | MUST | A formula a job calculates kept the name, after a restore for good | Emptied at once; calculated again as after a save |
+| 6 | MUST | `url` was missing, `address` is no type | Corrected; the test goes over every type |
+| 7 | SHOULD | A later walk wiped the history of a new contact | Not later than `at` plus ten minutes |
+| 8 | SHOULD | A late look skipped the record | The age of the value counts, not of the look |
+| 9, 11 | SHOULD | Interfaces S03 needed and traps in shared code | Written into S03 |
+| 10 | SHOULD | Two writings of the hash | One rule for the bytes |
+| 12, 13 | SHOULD | A proof that proved nothing; a search without a bound | Corrected; S03 split into S03 and S03b |
