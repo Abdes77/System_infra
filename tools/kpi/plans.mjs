@@ -1,0 +1,25 @@
+// `node tools/kpi/plans.mjs [--only <KPI>] [--gate]`: the KPIs of part 42, plans, prices and offers
+// (docs/design/part-42.md). Each KPI is measured by a file of its own, which says what it does and when it
+// exits with 1; this one only chooses. Ids carry the track's (autobuild/COORDINATION.md section 7).
+//   TOF2-KOF3   ./plans-price.mjs: the amount on the payment page is the one that was shown
+import { isMain } from './lib.mjs';
+import { measurePrices, KPI as PRICES } from './plans-price.mjs';
+
+export const MEASURES = { [PRICES]: measurePrices };
+
+/** Which KPIs the arguments name, all without `--only`; `KOF3` is short for the id with the track. */
+export function wanted(argv) {
+  const all = Object.keys(MEASURES);
+  const at = argv.indexOf('--only');
+  if (at < 0) return all;
+  const asked = argv[at + 1];
+  const id = all.find((known) => known === asked || known.split('-')[1] === asked);
+  if (!id) throw new Error(`--only takes one of ${all.join(', ')}, not ${asked}`);
+  return [id];
+}
+
+if (isMain(import.meta.url)) {
+  let exit = 0;
+  for (const id of wanted(process.argv)) exit = (await MEASURES[id](process.argv)) || exit;
+  process.exit(exit);
+}

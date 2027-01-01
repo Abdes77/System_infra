@@ -82,7 +82,10 @@ export const signup = {
           .nullable(),
         /** The number of users the answer is for. */
         seats: z.number().int(),
-        /** `price.amount` for all `seats`, per `interval`; null without a price. */
+        /**
+         * `price.amount` for all `seats`, per `interval`; null without a price, and when that amount is
+         * rounded up, because the total would then not be what the payment page asks for.
+         */
         total: z.number().int().nullable(),
         /**
          * Only ever `true`: the price could not be read at this moment. Never said when the signup

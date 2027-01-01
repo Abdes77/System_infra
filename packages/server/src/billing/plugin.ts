@@ -3,7 +3,9 @@
 // plans are the public, active plans of `platform.plans` (`platform_api.plans_public`, cached five
 // minutes in memory), each matched by the price whose lookup key is the plan key. Its tables are
 // `auth.subscription` and the `stripe_customer_id` columns; of its routes only the webhook is
-// reachable (../auth/allow-list.ts), and the instance answers that one itself (`receiveWebhook`).
+// reachable (../auth/allow-list.ts), and the instance answers that one itself (`receiveWebhook`). So the
+// list is never used to find a plan: a price made as a line of ours has no lookup key and is not in it,
+// and ./events.ts and ./checkout.ts go by ./prices.ts.
 // The library's subscription endpoints refuse every reference, so no session can act on a
 // subscription through them. `@better-auth/stripe` 1.7 takes `subscription.plans` as a list or as
 // a function answering one (sync or async); the function is used.

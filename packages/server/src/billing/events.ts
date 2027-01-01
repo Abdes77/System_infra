@@ -31,8 +31,8 @@
 //                                one. Again: a second audit row or trace. One of each per subscription.
 //   checkout.session.async_payment_succeeded   the same two, once a delayed payment arrived; a
 //                                `completed` whose payment_status is `unpaid` changes nothing.
-//   customer.subscription.updated   status, seats, period, and the plan of the price's lookup key, as
-//                                Stripe has them now; then the clock is looked at (see "The debt").
+//   customer.subscription.updated   status, seats, period, and the plan of the price (our line of it, else
+//                                its lookup key: `planOfPrice`), as Stripe has them now; then the clock is looked at (see "The debt").
 //                                Again, or late: see "The order" below.
 //   customer.subscription.deleted   the same, and the row says `canceled`, which nothing undoes.
 //   invoice.payment_failed       starts the clock of non-payment at the event's time, when the payment is
@@ -69,8 +69,10 @@
 //                what it says, also at the price of before (docs/HUMAN_TODO.md 1.TUI08-6). A trial with
 //                card too, of which nothing is paid yet.
 //   any other    one of an old server around the release, or one paid beside the stored one: its
-//                subscription must name the signup too, and the page must have sold one thing, at the
-//                price of the signup's plan and with its seats. The price of before a new one counts: Stripe moved its lookup key to the new
+//                subscription must name the signup too, and the page must have sold one thing, with the
+//                seats of the signup and at its price (`isPriceOfSignup`): the line it stored, and no other
+//                one; without a stored one a line of its plan. Only a price without a line is judged by its
+//                lookup key. The price of before a new one counts then: Stripe moved its lookup key to the new
 //                one, so it has none, and it is of the same product.
 //   the signup has its workspace   nothing is made any more, so price and seats are not compared:
 //                `attachPaid` keeps the subscription or cancels it as a second one, with its trace, so
@@ -174,6 +176,7 @@ import {
 import { newId } from '@erp/db/id';
 import { reportableError, settleReports, throttledReport } from '@erp/jobs';
 import type Stripe from 'stripe';
+import { scrubError } from '../adapters/scrub.ts';
 import { onFundsEvent } from '../advertising/funds/events.ts';
 import { afterAnswer } from '../auth/after-answer.ts';
 import { reportError } from '../middleware/report.ts';
@@ -183,6 +186,7 @@ import { endWhatIsOver } from './ask-end.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
 import { paidPeriod } from './paid-period.ts';
+import { planOfPrice } from './prices.ts';
 import {
   EVENT_STRIPE_MS,
   idOf,
@@ -350,12 +354,14 @@ interface Bought {
 
 /**
  * Keeps a Stripe subscription as the tenant's, once its organization exists (null while it does not).
- * With a current one the tenant's plan follows: the plan whose key is the lookup key of its price. A
+ * With a current one the tenant's plan follows its price: the plan of our line of it, also when the price
+ * has a lookup key, else the plan whose key is that lookup key (`planOfPrice`; Q42.208). A
  * key no plan has leaves the plan as it is; so does a subscription that ended (a newer one may name
- * another plan). A retired plan is still followed. `token`: `tokenOf` from before `sub` was asked for.
+ * another plan). A retired plan is still followed. That our lines cannot be read is an error: nothing is
+ * saved, and the event comes again. `token`: `tokenOf` from before `sub` was asked for.
  * `bought`: what was sold just now. It names the plan while the subscription has that very price and the
- * price has no lookup key, because Stripe gave the key to a newer price since: the customer paid for that
- * plan, and nobody would notice that he does not get it.
+ * price has neither a line nor a lookup key, because Stripe gave the key to a newer price since: the
+ * customer paid for that plan, and nobody would notice that they do not get it.
  */
 export async function keepSubscription(
   api: PlatformApi,
@@ -370,11 +376,12 @@ export async function keepSubscription(
   const planKey =
     (signup && UUID.test(signup) && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
   const price = seatItem(sub)?.price;
+  const of = price ? await planOfPrice(price, { ...deps, platform: api }) : null;
   const boughtPlan = bought && price && price.id === bought.priceId ? bought.planKey : undefined;
   const saved = await api.billing_subscription_save(
     subscriptionRow(tenantId, planKey, subscriptionFields(sub)),
     {
-      planKey: price?.lookup_key ?? boughtPlan ?? null,
+      planKey: of?.planKey ?? boughtPlan ?? null,
       token,
       // Only `billing_event_applied` says how new the row is, by an event of Stripe, not by our clock.
       asOf: null,
@@ -384,8 +391,27 @@ export async function keepSubscription(
   );
   // The seat limit comes from the subscription: the request path reads it afresh, and the plan's
   // features with it.
-  if (saved === 'saved') noteBillingChange();
+  if (saved === 'saved') {
+    noteBillingChange();
+    if (isCurrent(sub)) await notePrice(api, tenantId, of?.line?.id ?? null);
+  }
   return saved;
+}
+
+/**
+ * Keeps which price line the workspace pays, for the lists of staff; null: a price without a line. It
+ * decides nothing, so a failure is logged and the work goes on.
+ */
+async function notePrice(
+  api: PlatformApi,
+  tenantId: string,
+  priceId: string | null,
+): Promise<void> {
+  try {
+    await api.tenant_price_note(tenantId, priceId);
+  } catch (error) {
+    console.error(`billing: the price of workspace ${tenantId} was not noted`, scrubError(error));
+  }
 }
 
 /** Notes an attach that was not made: the event is processed (once) and changes nothing. */
@@ -501,7 +527,7 @@ export async function attachTenantCheckout(
  * this tenant and can be neither attached nor cancelled is told to staff (`billing_unattached_open`),
  * and so is one bought for a tenant that was deleted meanwhile (`billing_unmatched_open`).
  * Then the subscription is kept (`keepSubscription`),
- * the tenant's plan follows the price's lookup key and the request path reads the change. The
+ * the tenant's plan follows the price and the request path reads the change. The
  * trial's `trial_ends_at` stays as history: with a row in `auth.subscription` `billing_state` no
  * longer applies the card-less trial's rule, so the tenant is `active`; when that subscription ends it
  * is shut from its last paid day, never closed (rule 5, migration 5990). Returns whether the
@@ -683,7 +709,7 @@ async function tellUnprovisioned(
   }
 }
 
-/** Whether `price` is what the plan is sold at, now or before its price of now. */
+/** Whether `price`, which has no line, is what the plan is sold at, now or before its price of now. */
 async function isPriceOf(
   deps: BillingDeps,
   price: Stripe.Price,
@@ -694,6 +720,23 @@ async function isPriceOf(
   const asked = { lookup_keys: [planKey], active: true, limit: 1 };
   const [now] = (await stripe.prices.list(asked, EVENT_READ)).data;
   return now !== undefined && idOf(now.product) === idOf(price.product);
+}
+
+/**
+ * Whether what was paid is the signup's price (Q42.209): the line it stored and no other one, also not
+ * another one of its plan. A signup without a stored one: a line says which plan it is of; only a price
+ * without a line is judged by its lookup key and product, which could take another plan's line for this
+ * one's, or refuse the right one.
+ */
+async function isPriceOfSignup(
+  api: PlatformApi,
+  deps: BillingDeps,
+  price: Stripe.Price,
+  signup: Signup,
+): Promise<boolean> {
+  const { line } = await planOfPrice(price, { ...deps, platform: api });
+  if (signup.priceId) return line?.id === signup.priceId;
+  return line ? line.planKey === signup.planKey : isPriceOf(deps, price, signup.planKey);
 }
 
 /** Why a paid session of the signup is not what the signup bought (see "The purchase"); null: it is. */
@@ -717,7 +760,7 @@ async function strangePurchase(
     line?.price &&
     more.length === 0 &&
     line.quantity === signup.seats &&
-    (await isPriceOf(deps, line.price, signup.planKey));
+    (await isPriceOfSignup(api, deps, line.price, signup));
   return same ? null : 'other_purchase';
 }
 
