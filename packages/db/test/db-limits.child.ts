@@ -600,6 +600,57 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     return { silent: ends(silent), again };
   },
 
+  /**
+   * A server goes silent before it told the types of a statement's parameters, for each connection of
+   * the platform and of a tenant's database; when it answers again every connection has to be back.
+   */
+  async untold() {
+    const platform = await wayTo('platform', 'CLIENT_PLATFORM_DATABASE_URL');
+    const tenant = await wayTo('lc');
+    setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 });
+    const platformOne = () =>
+      outcomeOf(() => authDb('client').query('select $1::int as n, $2::text as t', [1, null]));
+    const tenantOne = () =>
+      outcomeOf(async () =>
+        tenantStatement(
+          await openTenantPool('lc', 'client'),
+          'lc',
+          'client',
+          undefined,
+          'select $1::int as n, $2::text as t',
+          [1, null],
+        ),
+      );
+    const before = [await platformOne(), await tenantOne()];
+    const rounds: Record<string, unknown>[] = [];
+    for (let round = 0; round < 2; round += 1) {
+      await Promise.all([platformOne(), platformOne(), tenantOne(), tenantOne(), tenantOne()]);
+      platform.silence();
+      tenant.silence();
+      const silent = await ended([
+        ...Array.from({ length: 2 }, platformOne),
+        ...Array.from({ length: 3 }, tenantOne),
+      ]);
+      platform.speak();
+      tenant.speak();
+      // One question at a time tests a database that was silent, and each finds one dead connection.
+      const spoke = performance.now();
+      const back = async (all: () => Promise<Outcome>[]): Promise<number> => {
+        while (performance.now() - spoke < 15_000) {
+          if ((await ended(all())).every(({ ok }) => ok)) return performance.now() - spoke;
+          await sleep(20);
+        }
+        return 0;
+      };
+      const [platformBack, tenantBack] = await Promise.all([
+        back(() => Array.from({ length: 2 }, platformOne)),
+        back(() => Array.from({ length: 3 }, tenantOne)),
+      ]);
+      rounds.push({ silent: ends(silent), platformBack, tenantBack });
+    }
+    return { before: ends(before), rounds };
+  },
+
   /** The door counts two strangers whose rows somebody holds, again and again, while pages ask. */
   async door() {
     setDbLimits({ platformConnections: 2, statementMs: 2000 });

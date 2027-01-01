@@ -219,6 +219,24 @@ export type RunStatement = (
   options?: { simple: boolean },
 ) => Promise<postgres.RowList<postgres.Row[]>>;
 
+/** The type `unknown` of PostgreSQL: the server finds the type itself, as for a parameter without one. */
+const UNKNOWN_OID = 705;
+
+/**
+ * The parameters of a statement with a limit, so that the driver has no type to ask the server for. A
+ * statement cancelled while that question is unanswered never settles in the driver (4.2.0), and its
+ * connection would be lost to the pool for good. Texts, numbers and nulls go as the text they are;
+ * an array or an object is still asked for, for only the type tells how it is written: give it as
+ * JSON text. The stand-in of a tenant's pool has no `typed`; it closes such a connection itself
+ * (`sharingPool` of tenant-db.ts).
+ */
+const untold = (conn: Partial<postgres.ReservedSql>, params: readonly unknown[]): never[] =>
+  params.map((value) =>
+    conn.typed && (value === null || typeof value === 'string' || typeof value === 'number')
+      ? conn.typed((value === null ? null : String(value)) as never, UNKNOWN_OID)
+      : value,
+  ) as never[];
+
 /** What `onOneConnection` needs of a pool. */
 export type LeasingPool = Pick<Sql, 'reserve'>;
 
@@ -238,7 +256,8 @@ const noAnswer = (limitMs: number): Error =>
  * error at once, the running statements are cancelled and no later one is sent; the connection goes
  * back only when the server has served the cancel and they have settled, as in `pingDb`, so a late
  * cancel never reaches the next statement on it. One given back inside a transaction is closed by
- * the driver.
+ * the driver. So each statement with a limit has to settle once it is cancelled, whatever the server
+ * does: see `untold`.
  */
 export function onOneConnection<T>(
   pool: LeasingPool,
@@ -285,7 +304,8 @@ export function onOneConnection<T>(
       if (late) throw late;
       const left = (limitMs ?? 0) - (first ? performance.now() - since : 0);
       first = false;
-      const query = conn.unsafe(text, params as never[], options);
+      const sent = limitMs === undefined ? (params as never[]) : untold(conn, params);
+      const query = conn.unsafe(text, sent, options);
       running.add(query);
       const stopStatement = watch(Math.max(0, left), cancelAll);
       try {

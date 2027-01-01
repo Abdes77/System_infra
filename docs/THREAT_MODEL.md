@@ -2278,3 +2278,8 @@ What remains:
 - **A company that cancelled**: that its website ends with its paid time, whatever staff chose, is built by track
   TUI26 (`workspace_end`), which is not here yet.
 - **The look at suspicious websites** is not built here. Until it is, no website goes online.
+- **An "off" while the company's database gives no answer.** Pause, withdrawal and a stop by staff stand in the
+  company's own rows. While these cannot be read, the network goes on showing the page it kept for up to ten minutes
+  more (`stale-if-error=600`), about eleven in all instead of 90 seconds. The feature `sites.core` and the switch for
+  all websites stand in the platform's data and do not depend on that database: staff who must be sure use these
+  (TWS1-F7).

@@ -306,7 +306,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // The app roles may read them, unlike the two tables above.
   totals_rollup_rows: { restore: 'transient' },
   totals_rollup_members: { restore: 'transient' },
-  // TWS1: private links to a version of a website; old ones are gone after a restore.
+  // TWS1: private links to a version of a website: a restore neither stages nor ends them, and the
+  // sites and versions they open are kept, so a link shows what it showed until its seven days end.
   site_previews: { restore: 'transient' },
 };
 

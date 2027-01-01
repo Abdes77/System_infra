@@ -427,6 +427,25 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'a server that goes silent before it told the types of the parameters costs no connection',
+    async () => {
+      const { answer } = await scenario('untold');
+      const told = JSON.stringify(answer);
+      expect(answer.before, told).toEqual({ ok: 2 });
+      for (const { silent, ...back } of answer.rounds as Record<string, unknown>[]) {
+        expect(silent, told).not.toHaveProperty('ok');
+        expect(silent, told).not.toHaveProperty('HANGS');
+        // Two connections to the platform and three to the tenant's database, all of them at once.
+        for (const ms of [back.platformBack, back.tenantBack]) {
+          expect(ms, told).toBeGreaterThan(0);
+          expect(ms, told).toBeLessThan(12_000);
+        }
+      }
+    },
+    CASE_MS,
+  );
+
+  it(
     'the counts of the door leave a platform connection to the others, and still end in their time',
     async () => {
       const { answer, most } = await scenario('door');

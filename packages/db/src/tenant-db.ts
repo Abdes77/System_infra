@@ -363,6 +363,16 @@ function sharingPool(url: string, size: number): Sql {
             () => place.heard(),
             (error) => judge(place, error),
           );
+          const cancel = query.cancel.bind(query);
+          // The driver gives up on a server that does not answer a cancel, but not while it waits for
+          // the types of the parameters: then the statement never ends, and its slot is lost.
+          query.cancel = () => {
+            const stop = watch((statementMs ?? 0) / 4 + ANSWER_MARGIN_MS, () =>
+              place.silent(new NoAnswerError(statementMs ?? 0)),
+            );
+            query.then(stop, stop);
+            return cancel();
+          };
           return query;
         };
         return { unsafe, release } as unknown as postgres.ReservedSql;

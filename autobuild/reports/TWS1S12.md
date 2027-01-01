@@ -42,6 +42,8 @@ TWS1-F2: links outlive a restore and show what they showed; the text becomes tru
 
 Package tests: exit 0
 
+On the final code, after S11b was joined and the last point was repaired (`autobuild/handoff/TWS1/packages-S12.txt`, all packages below in one run): 88645 passed | 88 skipped (88733). The runs named next are the earlier ones on this step's own branch.
+
 On 166b0a16d3, 1 January 2027, 04:39 to 05:51 UTC, run by the orchestrator: `pnpm test <paths> --shard <n>/6`, n = 1 to 6, one after the other, each exit 0, no `--project`, nothing red and nothing repeated: 2,695 files passed and 40 skipped by themselves, 88,572 tests passed and 88 skipped. Paths: every package and app that is or uses `@erp/server`, `@erp/server-admin`, `@erp/db` or `@erp/api-contract`: apps/ admin, client, portal, site, worker, workspace; packages/ api-contract, api-contract-admin, blocks, builder, config, db, jobs, permissions, records, regions, runtime, server, server-admin; and the tools tests that read `.env.example` (tools/backup/cli, tools/build/test/chat-bytes, tools/db/local-env). After it only the two reports changed.
 
 `pnpm kpi:k1 --gate` again on 166b0a16d3: exit 0, 0 leaks in 5,169 cases, 387 of 387 tenant procedures covered.
@@ -58,9 +60,13 @@ For the chain session:
 - TWS1's merge of main brings `requestDomainOn`, `verifyDomainOn` and `removeDomainOn` of the keeper's repairs 19. A page for the websites' names must then show the `record` of the `CONFLICT` with the reason `hostname_proof`.
 - `siteDomains.list` and `.remove` answer without any feature of the websites, but `sites.list` still needs `sites.core`: a page for a workspace that lost that one too has to get the site's id another way.
 
-Deviations: beyond the brief, by board order 1312 (2): `siteDomains.list` and `siteDomains.remove` name the feature `core` and keep the grant `customize`; `request` and `verify` keep `sites.domains`. Changed: packages/api-contract/src/contract/site-domains.ts, the header of packages/server/src/procedures/site-domains.ts, the row in docs/ARCHITECTURE.md. Proof: two cases in `packages/server/test/procedures/site-domains.test.ts`; the one older assertion that expected 404 for list and remove was changed, as that order allows. "A statement that is cancelled before the server told its parameter types": left to the main session. Ways to repeat an open finding are left out on purpose. No migration 4509: no repair needed one.
+Deviations: beyond the brief, by board order 1312 (2): `siteDomains.list` and `siteDomains.remove` name the feature `core` and keep the grant `customize`; `request` and `verify` keep `sites.domains`. Changed: packages/api-contract/src/contract/site-domains.ts, the header of packages/server/src/procedures/site-domains.ts, the row in docs/ARCHITECTURE.md. Proof: two cases in `packages/server/test/procedures/site-domains.test.ts`; the one older assertion that expected 404 for list and remove was changed, as that order allows. "A statement that is cancelled before the server told its parameter types": done by the main session after S11b, see the section "The statement that is cancelled early". Ways to repeat an open finding are left out on purpose. No migration 4509: no repair needed one.
 
 Skipped: none.
+
+## The statement that is cancelled early
+
+Added by the main session after this branch was joined with S11b. The fear of the brief was right: with a server that goes silent before it answers the question for the parameter types, both connections to the platform and all three to a tenant's database were lost for good, also when it answered again. Repaired in `packages/db/src/platform-api.ts` (`untold`) and `packages/db/src/tenant-db.ts` (`sharingPool`, the cancel of a held statement). Case: "a server that goes silent before it told the types of the parameters costs no connection" in `packages/db/test/db-limits.test.ts`; with either repair taken out it fails ("tenantBack": 0, "platformBack": 0), with both every connection answers again after 2.7 s (tenant) and 5.0 s (platform). Also the comment at `site_previews` in `packages/db/src/tenant-tables.ts` (TWS1-F2).
 
 ## Files of the closing isolation review
 
