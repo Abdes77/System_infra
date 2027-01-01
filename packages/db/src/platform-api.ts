@@ -27,6 +27,9 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  EndNext,
+  EndToCheck,
+  EndWish,
   ExperimentRow,
   ExperimentUnitRow,
   FunnelEvent,
@@ -67,6 +70,7 @@ import type {
   TenantScript,
   TrialOfferMatch,
   UsageItem,
+  WorkspaceEnd,
 } from './contract.ts';
 import { PlatformApiError, PlatformTimeout } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
@@ -569,6 +573,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return state;
     },
+    async workspace_end(tenantId) {
+      const r = (await first('select * from platform_api.workspace_end($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      const end: WorkspaceEnd = {
+        endsAt: r.ends_at as Date | null,
+        wouldEndAt: r.would_end_at as Date | null,
+        endedAt: r.ended_at as Date | null,
+        dayUnknown: r.day_unknown as boolean,
+        openUntil: r.open_until as Date | null,
+        held: r.held as boolean,
+        ownUntil: r.own_until as Date | null,
+        payOpensDays: r.pay_opens_days as number | null,
+        goneAt: r.gone_at as Date | null,
+        keepDays: r.keep_days as number,
+        keepUntil: r.keep_until as Date | null,
+        deleteAt: r.delete_at as Date | null,
+        cancelled: r.cancelled as boolean,
+      };
+      return end;
+    },
+    async billing_end_hold(tenantId, end) {
+      const r = await first(
+        'select platform_api.billing_end_hold($1::uuid, $2::timestamptz) as until',
+        [tenantId, end ? iso(end) : null],
+      );
+      return (r as Row).until as Date | null;
+    },
     async tenant_set_plan(tenantId, planKey) {
       await rows('select platform_api.tenant_set_plan($1::uuid, $2::text)', [tenantId, planKey]);
     },
@@ -643,6 +675,105 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
+    },
+    async billing_notice_day(tenantId, key) {
+      const r = await first('select platform_api.billing_notice_day($1::uuid, $2::text) as day', [
+        tenantId,
+        key,
+      ]);
+      return (r as Row).day as Date | null;
+    },
+    async billing_end_told(tenantId, until) {
+      const r = await first(
+        'select platform_api.billing_end_told($1::uuid, $2::timestamptz) as until',
+        [tenantId, iso(until)],
+      );
+      return (r as Row).until as Date | null;
+    },
+    async billing_ends_to_check(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_ends_to_check($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): EndToCheck => ({
+          tenantId: r.tenant_id as string,
+          subscriptionId: r.stripe_subscription_id as string,
+          plannedEnd: r.planned_end as Date | null,
+          report: r.report as boolean,
+        }),
+      );
+    },
+    async billing_end_answered(subscriptionId) {
+      await rows('select platform_api.billing_end_answered($1::text)', [subscriptionId]);
+    },
+    async billing_end_wish(tenantId, subscriptionId, lastDay) {
+      const r = await first(
+        'select platform_api.billing_end_wish($1::uuid, $2::text, $3::timestamptz) as noted',
+        [tenantId, subscriptionId, lastDay],
+      );
+      return (r as Row).noted as boolean;
+    },
+    async billing_end_next(subscriptionId) {
+      const [r] = await rows('select * from platform_api.billing_end_next($1::text)', [
+        subscriptionId,
+      ]);
+      if (!r) return null;
+      return {
+        todo: r.todo as EndNext['todo'],
+        lastDay: r.last_day as Date,
+        ours: r.ours as boolean,
+        setFor: r.set_for as Date | null,
+      };
+    },
+    async billing_end_asking(subscriptionId, end) {
+      const r = await first(
+        'select platform_api.billing_end_asking($1::text, $2::timestamptz) as asking',
+        [subscriptionId, end],
+      );
+      return (r as Row).asking as boolean;
+    },
+    async billing_end_at_once(tenantId, subscriptionId) {
+      const r = await first(
+        'select platform_api.billing_end_at_once($1::uuid, $2::text) as noted',
+        [tenantId, subscriptionId],
+      );
+      return (r as Row).noted as boolean;
+    },
+    async billing_end_pressed(tenantId) {
+      await rows('select platform_api.billing_end_pressed($1::uuid)', [tenantId]);
+    },
+    async billing_end_wish_failed(subscriptionId, reason, code) {
+      const r = await first(
+        'select platform_api.billing_end_wish_failed($1::text, $2::text, $3::text) as told',
+        [subscriptionId, reason, code],
+      );
+      return (r as Row).told as boolean;
+    },
+    async billing_end_wish_settled(subscriptionId, hasEnd) {
+      const r = await first(
+        'select platform_api.billing_end_wish_settled($1::text, $2::boolean) as settled',
+        [subscriptionId, hasEnd],
+      );
+      return (r as Row).settled as boolean;
+    },
+    async billing_end_wishes_dropped(tenantId) {
+      await rows('select platform_api.billing_end_wishes_dropped($1::uuid)', [tenantId]);
+    },
+    async billing_end_wishes_take(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_end_wishes_take($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): EndWish => ({
+          tenantId: r.tenant_id as string,
+          subscriptionId: r.stripe_subscription_id as string,
+          lastDay: r.last_day as Date,
+          todo: r.todo as EndWish['todo'],
+          triedAt: r.tried_at as Date,
+        }),
+      );
     },
     async meter_open() {
       await rows('select platform_api.meter_open()', []);
@@ -887,13 +1018,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select platform_api.billing_clock_at($1::uuid) as at', [tenantId]);
       return (r as Row).at as Date | null;
     },
-    async billing_clock_save(tenantId, since, seen, asOf) {
+    async billing_clock_save(tenantId, since, seen, asOf, paid = null) {
       const r = await first(
         `select platform_api.billing_clock_save(
-           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) as saved`,
-        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf)],
+           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz, $5::text) as saved`,
+        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf), paid],
       );
       return (r as Row).saved as boolean;
+    },
+    async billing_invoice_paid(tenantId, subscriptionId, until) {
+      const r = await first(
+        'select platform_api.billing_invoice_paid($1::uuid, $2::text, $3::timestamptz) as noted',
+        [tenantId, subscriptionId, iso(until)],
+      );
+      return (r as Row).noted as boolean;
     },
     async billing_unprovisioned(signupId, failed) {
       const r = await first(

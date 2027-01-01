@@ -31,6 +31,10 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   billing_notices_claim_region:
     'the due billing notices of every tenant a region serves claimed once (migration 3110): takes a region and no tenant id, answers tenant id, notice key and kind',
+  billing_ends_to_check:
+    'the subscriptions of every tenant a region serves whose end or renewal is late (migration 5991): takes a region and no tenant id, answers tenant id, Stripe id, planned day and one flag',
+  billing_end_wishes_take:
+    'the ends wished for older subscriptions of every tenant a region serves that are due (migration 5994): takes a region and no tenant id, answers tenant id, Stripe id, last paid day, what is to be done and a time',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
@@ -195,6 +199,22 @@ export const functions: PlatformInputs = {
   },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   plans_public: { args: [] },
+  // The end of a workspace (migration 5990): B's own id answers B's days, as `billing_state` does; B's
+  // ids of another kind name no tenant and are refused with TENANT_NOT_FOUND. It changes nothing.
+  workspace_end: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // Keeps a workspace open longer, by the tenant id the server passes (trusted as that of
+  // `billing_clock_save` is); an id of B that names no tenant answers null and writes nothing.
+  billing_end_hold: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
   // B's own id answers the key, the seat bounds and the feature keys of B's plan (migration 5988): the
   // key and more of it `tenant_runtime` answers too. B's ids of another kind name no tenant: no row.
   tenant_own_plan: {
@@ -225,6 +245,136 @@ export const functions: PlatformInputs = {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => 'k1:notice' },
+    ],
+  },
+  // The notices of an end (migration 5991), with the tenant id and key of a claimed notice, as
+  // `billing_notice_sent`: B's ids of another kind name no notice and no tenant; null, nothing written.
+  billing_notice_day: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'ending:2026-01-01:held' },
+    ],
+  },
+  billing_end_told: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  // Takes a region and no tenant id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  billing_ends_to_check: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
+    ],
+  },
+  // Keyed by a Stripe subscription id: an id of B names no question to Stripe, and nothing is written.
+  billing_end_answered: {
+    args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
+  },
+  // The wished end of an older subscription (migration 5994). Noted only for the tenant's own subscription, so
+  // neither B's tenant id with A's subscription nor A's with B's writes anything. The next two are keyed by the
+  // Stripe id the caller got with the wish: B's subscription has no wish, and none is made. The last takes the
+  // tenant id of the signed-in billing user, as `billing_end_hold`; nothing of B stands no more.
+  billing_end_wish: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  // Migration 5995, in the same way: the first two by the Stripe id of a wish, which B's subscription has not;
+  // the third only for the tenant's own subscription, so a mixed pair writes nothing.
+  billing_end_next: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+    ],
+  },
+  billing_end_asking: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  billing_end_at_once: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
+    ],
+  },
+  billing_end_pressed: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  billing_end_wish_failed: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'refused' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  billing_end_wish_settled: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'boolean', value: () => true },
+    ],
+  },
+  billing_end_wishes_dropped: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // Takes a region and no tenant id (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  billing_end_wishes_take: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
     ],
   },
   // The meter (migration 0670). `meter_open` takes no argument: the generic case and a rolled-back
@@ -571,6 +721,32 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'timestamptz', value: () => null },
       { type: 'timestamptz', value: () => null },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
+    ],
+  },
+  // The last day an invoice paid (migration 5993): written only where the subscription is the tenant's, so
+  // neither B's tenant id with A's subscription nor A's with B's writes anything. (Without a tenant id only for
+  // a subscription no tenant has: packages/db/test/platform/ended-paid-invoice.test.ts.)
+  billing_invoice_paid: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId'],
+      },
       { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
     ],
   },

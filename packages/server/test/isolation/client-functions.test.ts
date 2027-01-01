@@ -185,6 +185,14 @@ const SURFACE: Record<string, Surface> = {
   // payment that is not what a signup bought, and the Stripe ids of a tenant's current subscriptions.
   billing_unmatched_open: at('CF-7'),
   billing_current_subscriptions: at('CF-7'),
+  // CF-7 too: the end of a workspace of track TUI26 (migration 5990; pg_temp last), by the tenant id the
+  // server passes: a hold that keeps it open longer, never shorter; CF-8: since when it is gone and until
+  // when its data is kept, dates only.
+  billing_end_hold: at('CF-7'),
+  // CF-7 too: the last day an invoice paid (migration 5993; pg_temp last), by the tenant id the server passes
+  // and only for a subscription of that tenant; without a tenant id only for one that no tenant has.
+  billing_invoice_paid: at('CF-7'),
+  workspace_end: at('CF-8'),
   // CF-7 too: the region of an unprovisioned signup set to an open region (track TS7B, migration
   // 3110; pg_temp last; row CF-TS7B-1).
   signup_set_region: at('CF-7'),
@@ -208,6 +216,28 @@ const SURFACE: Record<string, Surface> = {
   // region serves, claimed as `billing_notices_claim` does (track TS7B, migration 3110).
   regions_open: at('CF-8'),
   billing_notices_claim_region: at('CF-8', 'recommended'),
+  // CF-8 too: the notices of an end of track TUI26 (migration 5991; pg_temp last): the day one names, the
+  // hold dated once its customer was told (never less than 14 days from then), the late ends Stripe is asked
+  // about per region, and that it answered; the row recommends narrowing them as the claims.
+  billing_notice_day: at('CF-8'),
+  billing_end_told: at('CF-8', 'recommended'),
+  billing_ends_to_check: at('CF-8', 'recommended'),
+  billing_end_answered: at('CF-8', 'recommended'),
+  // CF-8 too: the end of an older subscription that Stripe did not set (migration 5994; pg_temp last): noted
+  // for a tenant's own one, told to staff, settled, dropped, and handed out per region. A caller who knows a
+  // Stripe id can settle or drop a wish before Stripe did it: narrowed as the claims, one day.
+  billing_end_wish: at('CF-8', 'recommended'),
+  billing_end_wish_failed: at('CF-8', 'recommended'),
+  billing_end_wish_settled: at('CF-8', 'recommended'),
+  billing_end_wishes_dropped: at('CF-8', 'recommended'),
+  billing_end_wishes_take: at('CF-8', 'recommended'),
+  // CF-8 too: the same end once Stripe has it (migration 5995; pg_temp last): what is to be done about it, by the
+  // Stripe id the caller got with it (a word, two days and a flag); that Stripe is asked for it or for taking it
+  // back; and that a tenant's own one left behind is to end at once: narrowed as the claims, one day.
+  billing_end_next: at('CF-8', 'recommended'),
+  billing_end_asking: at('CF-8', 'recommended'),
+  billing_end_at_once: at('CF-8', 'recommended'),
+  billing_end_pressed: at('CF-8', 'recommended'),
   // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
   // last): the rows of the month kept in line with the limits, and what is due per tenant with its
   // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by

@@ -3499,6 +3499,26 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TUI18S24 | K6 | navigation p95 57.3 ms; shell 344.85 kB gzip | target met; visited p95 57.3 ms, hovered p95 52 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | TUI18 | K6 | navigation p95 73.7 ms; shell 345.44 kB gzip | target met; visited p95 73.7 ms, hovered p95 68.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TPO10S15 | TPO10-K1 | 38 of 38 (100 %) | target met; packages/posts-wire-meta/test/recorded.test.ts; Meta was not called |
+| 2026-12-30 | TUI26S02b | KB1 | 30.84 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 227.1 s) |
+| 2026-12-30 | TUI26S02b | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 227.1 s) |
+| 2026-12-30 | TUI26S02b | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 227.1 s) |
+| 2026-12-30 | TUI26S02b | KB-trial | card-less trial signup 0.2 s (signup.start, code, signup.verify, hand-off), provisioning 0.14 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | TUI26S02b | KB1 | 30.81 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 210.3 s) |
+| 2026-12-30 | TUI26S02b | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 210.3 s) |
+| 2026-12-30 | TUI26S02b | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 210.3 s) |
+| 2026-12-30 | TUI26S02b | KB-trial | card-less trial signup 0.19 s (signup.start, code, signup.verify, hand-off), provisioning 0.13 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | T06BS12 | KB1 | 30.82 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 206.8 s) |
+| 2026-12-30 | T06BS12 | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 206.8 s) |
+| 2026-12-30 | T06BS12 | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 206.8 s) |
+| 2026-12-30 | T06BS12 | KB-trial | card-less trial signup 0.17 s (signup.start, code, signup.verify, hand-off), provisioning 0.12 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | TUI26S02b | KB1 | 30.84 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 217.1 s) |
+| 2026-12-30 | TUI26S02b | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 217.1 s) |
+| 2026-12-30 | TUI26S02b | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 217.1 s) |
+| 2026-12-30 | TUI26S02b | KB-trial | card-less trial signup 0.21 s (signup.start, code, signup.verify, hand-off), provisioning 0.15 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-30 | T06BS12 | KB1 | 30.89 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 215.6 s) |
+| 2026-12-30 | T06BS12 | KB2 | 100 % (685 of 685 cases pass) | target met; pnpm kpi:billing (whole run 215.6 s) |
+| 2026-12-30 | T06BS12 | KB3 | 174 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 215.6 s) |
+| 2026-12-30 | T06BS12 | KB-trial | card-less trial signup 0.22 s (signup.start, code, signup.verify, hand-off), provisioning 0.16 s | information for K5 (inside its targets); pnpm kpi:billing |
 | 2026-12-30 | TUI19S15b | K6 | navigation p95 112 ms; shell 340.58 kB gzip | target met; visited p95 95.2 ms, hovered p95 112 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TUP5S08a | KUP13 | measured on 500 tenants, 50 of them with 40 users: their 500 jobs took one worker 14.7 s from the claim of the schedule to the last end, times 10 is 147 s for 5000 tenants (at most 900); other jobs meanwhile, from commit to start: interactive p95 1.1 s of 294 (at most 3: met), automation p95 1.2 s of 294 (at most 5: met), bulk p95 13.9 s of 294 (at most 5: missed, not in the verdict); sources 6b9f12cf2e9d2338 | target met; 5,000 tenants, one in ten with 40 users of the part: the 5,000 daily jobs of one worker take ≤ 15 min in all, measured on 500 and said so; the queue's other jobs keep the waiting time of `pnpm kpi:jobs` |
 | 2026-12-25 | TUP5S08a | KUP4 | config.resolved 1.6 ms more with the features on (p95 13.2 ms off, 14.8 ms on, 2000 calls each in turn); me.get p95 10.4 ms off, 11 ms on; statements of a warm call, features off: config.resolved 20 (20 at aaffa6cca), me.get 20 (20 at aaffa6cca); on: config.resolved 28, me.get 20 or 21, the stop read 2 times in 11 s; the requests of the browser are not measured here, they are proven by apps/client/test/shell-personal.test.tsx; sources 6b9f12cf2e9d2338 | target met; features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged |
@@ -3665,6 +3685,8 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | TIMPU3S07 | KX1 | 100 % (31 of 31 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2027-01-01 | TIMPU3S07 | KX2 | 100 % (28 of 28 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2027-01-01 | TIMPU3S07 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2027-01-01 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 870 rows, 0301_record_links 1195 rows; latency p50 59 ms, p95 4001 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2027-01-01 | S081 | K6 | navigation p95 79.4 ms; shell 348.87 kB gzip | target met; visited p95 79.4 ms, hovered p95 75.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | T15IS02b | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3325 ms, p95 6967 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
 | 2026-12-24 | T15IS02b | K4 | 0 failed of 5175; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 5075 ms, p95 8346 ms; queue empty after 12 s | target met; pnpm rehearse:upgrade |
 | 2026-12-24 | T15I merge 3 | K1 | 0 leaks | 3499 cases; tables 133 of 133, procedures 307 of 307, jobs 65 of 65; at most 329 s with the wait for the lock, on a machine other agents use (the acceptance's mark is 240 s) |
@@ -3810,3 +3832,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-31 | TUI09S18 | KU9b | `pnpm test:a11y` 500.5 s, 80 passed | missed (limit 475 s), inside the suite's 566 s; 80 tests of main and this track |
 | 2026-12-31 | TUI09S18 | KU9c | three acts to log a call from an open deal (press, type, press), and the call stands in "Latest activity" without a reload | target met; second journey of `e2e/a11y/crm-depth.spec.ts` |
 | 2027-01-01 | S081 | K6 | navigation p95 71.8 ms; shell 348.97 kB gzip | target met; visited p95 71.8 ms, hovered p95 54.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | S081 | K6 | navigation p95 75.7 ms; shell 349.26 kB gzip | target met; visited p95 75.7 ms, hovered p95 72.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 83 ms, p95 4884 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |

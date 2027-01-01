@@ -500,7 +500,7 @@ describe('the deletion operation', () => {
     // Its day is over, so that only the new closing can stop it.
     await withConn('migrator', 'platform', (c) =>
       c.query(
-        `update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`,
+        `update platform.tenants set closed_at = now() - interval '100 days' where id = $1::uuid`,
         [t.tenantId],
       ),
     );
