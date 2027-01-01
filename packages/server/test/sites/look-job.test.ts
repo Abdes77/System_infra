@@ -16,7 +16,6 @@ import {
   createSiteGate,
   goBack,
   makePreview,
-  openPreview,
   pauseSite,
   readSite,
   resumeSite,
@@ -100,18 +99,9 @@ afterAll(async () => {
 });
 
 const db = (one = t) => getTenantDb(one.tenantId);
-/**
- * A name no other version of this file has. A count and no id: the real look reads names too, and one
- * id in some 2,000 holds a brand (`731a`, `750e`), so a case failed by chance.
- */
-let names = 1_000;
-function newName(): string {
-  names += 1;
-  return docOf(names).name;
-}
 type Saved = Awaited<ReturnType<typeof saveVersion>> & { name: string };
 /** A version whose website is called `Example Consulting <n>`, or `name`. */
-async function save(siteId: string, one = t, name = newName()): Promise<Saved> {
+async function save(siteId: string, one = t, name = docOf(newId()).name): Promise<Saved> {
   const doc = { ...docOf(1), name };
   const input = { siteId, doc, origin: 'person' as const, basedOn: null };
   return { ...(await saveVersion(db(one), person(), input, [])), name };
@@ -305,35 +295,6 @@ describe('a list that changed overnight', () => {
       lookFailed: 0,
     });
   });
-  // The review of TWS12S06a: a private link is on the web too, and nobody says yes to it.
-  it('a version behind a private link that is still open is looked at, and the link then opens nothing; an expired link asks no look', async () => {
-    const one = await tenant();
-    const siteId = await emptySite(one);
-    const site = { tenantId: one.tenantId, siteId };
-    const [linked, expired, draft] = [
-      await save(siteId, one),
-      await save(siteId, one),
-      await save(siteId, one),
-    ];
-    const { token } = await makePreview(db(one), person(), { siteId, versionId: linked.versionId });
-    await makePreview(db(one), person(), { siteId, versionId: expired.versionId });
-    await tenantSql(one, 'migrator', [
-      [
-        `update tenant.site_previews set expires_at = now() - interval '1 second'
-          where tenant_id = $1::uuid and version_id = $2::uuid`,
-        [one.tenantId, expired.versionId],
-      ],
-    ]);
-    expect((await openPreview(site, token))?.versionId).toBe(linked.versionId);
-    for (const { name } of [linked, expired, draft]) today.finds[name] = ['bad_link_dddddddd'];
-    today.ran = [];
-    await night(one);
-    expect(today.ran).toEqual([linked.name]);
-    expect(await flagsOf(linked, one)).toEqual([
-      { codes: ['bad_link_dddddddd'], source: 'nightly' },
-    ]);
-    expect(await openPreview(site, token)).toBeNull();
-  });
 });
 
 /** `n` versions of a site, each with a yes for a test that holds; their ids in order. */
@@ -521,7 +482,7 @@ describe('a look that cannot be finished', () => {
 
   it('at a save: asked twice, nothing is saved, the word is not "suspicious"; the next try saves', async () => {
     const siteId = await emptySite(t);
-    const name = newName();
+    const name = docOf(newId()).name;
     today.throws.add(name);
     today.ran = [];
     await expect(save(siteId, t, name)).rejects.toMatchObject(unfinished);

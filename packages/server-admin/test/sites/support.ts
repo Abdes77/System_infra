@@ -86,12 +86,9 @@ export async function removeCompanies(): Promise<void> {
   for (const id of ids) await purgeTenant(id);
 }
 
-/** Counts the documents. No ids: the real look takes one in some 2,000 for the name of a brand. */
-let documents = 1_000;
 /** A person's yes to go live with a new version; the site must not be stopped. */
 export async function goLive(one: TestTenant, siteId: string, who = person()) {
-  documents += 1;
-  const version = await save(one, siteId, documents);
+  const version = await save(one, siteId, newId());
   const db = getTenantDb(one.tenantId);
   const { rev } = await readSite(db, siteId);
   const { approvalId } = await approveVersion(db, who, {

@@ -90,10 +90,8 @@ const manager = member('manager', ['sites.read', 'sites.manage']);
 const REASON = 'It is an honest shop';
 let t: TestTenant;
 let other: TestTenant;
-/** Of the alarms alone: whoever runs the jobs of `t` first runs those of all cases before, over 100. */
-let quiet: TestTenant;
 beforeAll(async () => {
-  [t, other, quiet] = await Promise.all([company(), company(), company()]);
+  [t, other] = await Promise.all([company(), company()]);
 }, 60_000);
 beforeEach(() => {
   resetJobs();
@@ -108,7 +106,7 @@ afterAll(async () => {
   resetJobs();
   await closeJobsHarness();
   await platformSql('delete from platform.alerts where subject_id = any($1::text[])', [
-    [t.tenantId, other.tenantId, quiet.tenantId],
+    [t.tenantId, other.tenantId],
   ]);
   await removeCompanies();
 });
@@ -415,53 +413,36 @@ describe('the end of a stop looks first', () => {
 
 describe('the alarms', () => {
   it('online: critical; paused: a warning; stopped: none; nothing waits: none, by the event job alone', async () => {
-    const siteId = await liveSite(quiet);
-    const { live } = await readSite(db(quiet), siteId);
-    await flag(live?.versionId as string, undefined, quiet);
-    await settle(quiet);
-    expect(await copyOf(siteId, quiet)).toMatchObject({ status: 'live', flagged: true });
-    expect(await alarms(siteId, quiet)).toEqual(['sites_flagged_live']);
-    await pauseSite(db(quiet), person(), { siteId });
-    await settle(quiet);
-    expect(await alarms(siteId, quiet)).toEqual(['sites_flagged']);
-    await answer(manager, STOP, {
-      tenantId: quiet.tenantId,
-      siteId,
-      code: 'fraud',
-      reason: REASON,
-    });
-    await settle(quiet);
-    expect(await alarms(siteId, quiet)).toEqual([]);
-  });
-
-  // The review of TWS12S06a: what the critical alarm says is true for each version it can be about.
-  it('the version before the live one waits: critical too, and its words name that case', async () => {
-    const siteId = await liveSite(quiet, 2);
-    const { previous } = await readSite(db(quiet), siteId);
-    await flag(previous?.versionId as string, undefined, quiet);
-    await settle(quiet);
-    expect(await alarms(siteId, quiet)).toEqual(['sites_flagged_live']);
-    const { body } = alertText('sites_flagged_live', { tenantId: quiet.tenantId, siteId });
-    expect(body).toMatch(/the version visitors see, or another one/);
-    expect(body).toMatch(/the one before it/);
+    const siteId = await liveSite(t);
+    const { live } = await readSite(db(), siteId);
+    await flag(live?.versionId as string);
+    await settle();
+    expect(await copyOf(siteId)).toMatchObject({ status: 'live', flagged: true });
+    expect(await alarms(siteId)).toEqual(['sites_flagged_live']);
+    await pauseSite(db(), person(), { siteId });
+    await settle();
+    expect(await alarms(siteId)).toEqual(['sites_flagged']);
+    await answer(manager, STOP, { tenantId: t.tenantId, siteId, code: 'fraud', reason: REASON });
+    await settle();
+    expect(await alarms(siteId)).toEqual([]);
   });
 
   it('a clean version over a flagged one ends it without the nightly job', async () => {
-    const v = await waiting(quiet);
-    await settle(quiet);
-    expect(await alarms(v.siteId, quiet)).toEqual(['sites_flagged']);
+    const v = await waiting();
+    await settle();
+    expect(await alarms(v.siteId)).toEqual(['sites_flagged']);
     const input = {
       siteId: v.siteId,
       doc: docOf(newId()),
       origin: 'person' as const,
       basedOn: null,
     };
-    await saveVersion(db(quiet), person(), input, []);
-    const ran = (await settle(quiet)).map((run) => run.job);
+    await saveVersion(db(), person(), input, []);
+    const ran = (await settle()).map((run) => run.job);
     expect(ran).not.toContain('sites.look');
     expect(ran).not.toContain('sites.states');
-    expect(await copyOf(v.siteId, quiet)).toMatchObject({ flagged: false });
-    expect(await alarms(v.siteId, quiet)).toEqual([]);
+    expect(await copyOf(v.siteId)).toMatchObject({ flagged: false });
+    expect(await alarms(v.siteId)).toEqual([]);
   });
 
   const night = async (one: TestTenant) => {

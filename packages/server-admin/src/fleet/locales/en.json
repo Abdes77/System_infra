@@ -78,7 +78,7 @@
     },
     "sites_flagged_live": {
       "title": "A website that is online looks suspicious",
-      "body": "Tenant {{tenantId}}, website {{siteId}}: the look at suspicious websites found something in a version of this website, and the website is online. It can be the version visitors see, or another one of this website that they do not see now: the one before it, one in a test, or a newer one. Nothing was taken off: a changed list must not take an honest company off the web. Open Websites in the staff console, read what was found, and stop the website if it deceives people, or clear the version if it does not. This alert ends within minutes after either."
+      "body": "Tenant {{tenantId}}, website {{siteId}}: the look at suspicious websites found something in a version of this website, and the website is online. It can be the version visitors see, or a newer one that nobody sees yet. Nothing was taken off: a changed list must not take an honest company off the web. Open Websites in the staff console, read what was found, and stop the website if it deceives people, or clear the version if it does not. This alert ends within minutes after either."
     },
     "sites_flagged": {
       "title": "A version of a website waits for staff",

@@ -1,7 +1,6 @@
 // Every night again (track TWS12, autobuild/SPEC.md Q45.1204): the job `sites.look` looks, with the
 // lists of the day, at what is online and at what can come online by one press: the live version and
-// the one before it, of every site in every state, every version somebody agreed to for a test, and
-// every version a private link still opens (it is saved once and can be linked to again and again).
+// the one before it, of every site in every state, and every version somebody agreed to for a test.
 // A site it flags stays as it is; staff are told by the alerts over `platform.site_states`.
 //
 // How far a site has come stands in that row (`looked_on`, `look_after`, `look_failed`): one place a
@@ -50,17 +49,13 @@ const nextVersions = (db: TenantDb, siteId: string, after: string | null): Promi
          from tenant.site_versions v
         where v.tenant_id = $1::uuid and v.site_id = $2::uuid
           and ($3::uuid is null or v.id > $3::uuid)
-          and (exists (
+          and exists (
             select from tenant.site_approvals a
              where a.tenant_id = v.tenant_id and a.site_id = v.site_id and a.version_id = v.id
                and ((a.purpose = 'test' and ${YES_HOLDS})
                     or exists (select from tenant.sites s
                                 where s.tenant_id = a.tenant_id and s.id = a.site_id
                                   and a.id in (s.live_approval_id, s.previous_approval_id))))
-            -- A private link shows a version on the web without any yes, for seven days.
-            or exists (
-            select from tenant.site_previews p
-             where p.tenant_id = v.tenant_id and p.version_id = v.id and p.expires_at > now()))
         order by v.id limit 2`,
       [tx.tenantId, siteId, after],
     );

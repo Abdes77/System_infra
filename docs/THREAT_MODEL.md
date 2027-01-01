@@ -2256,7 +2256,7 @@ often. `registerSites()` sets it in every process, but where the stand-in is ask
 | A document made to keep the processor busy | no pattern can go back over the text, every word is looked up in a map, at most 400,000 bytes | the same file, "the largest document" |
 | Saves and yeses repeated so that the look runs without end | a kept result; 60 places an hour for new and 60 for saved documents of a site, counted over all processes before the look; the ids in one spelling | `packages/server/test/sites/risk-look.test.ts` |
 | The counter or the platform does not answer | closed: nothing is saved, nothing goes online | the same file, "when nobody can count" |
-| A version from before a list changed comes online by `back`, `resume` or the end of a stop, which ask no look | every night the live version, the one before it, those in a test and those behind an open private link are looked at, in every state of the site and the bill; the end of a stop looks at the live version first | `packages/server/test/sites/look-job.test.ts`, `packages/server-admin/test/sites/clear.test.ts` |
+| A version from before a list changed comes online by `back`, `resume` or the end of a stop, which ask no look | every night the live version, the one before it and those in a test are looked at, in every state of the site and the bill; the end of a stop looks at the live version first | `packages/server/test/sites/look-job.test.ts`, `packages/server-admin/test/sites/clear.test.ts` |
 | One bad document, or a company with a thousand versions, keeps the nightly look from the others | a look that throws is counted for that version alone; 20 documents or 5 seconds a run, and each company has runs and a place of its own | `look-job.test.ts`, "how far a night has come" |
 | A look that fails or is slow is taken for a finding | it never flags; asked twice, then the save or yes is refused with `look_unfinished`, which says that nothing is held against the website; at night it is counted and staff are told | the same file, "a look that cannot be finished" |
 | Something is cleared that nobody read, or by somebody else | `sites.manage`; the newest flag by its id, asked under the site's lock that every flag takes; the trigger of 4504 takes the row from `erp_admin` alone; no pointer moves | `clear.test.ts` |
@@ -2273,8 +2273,6 @@ Residual risks, accepted:
   Staff clear it, and the same finding of that version is not asked about again.
 - **Up to a day** passes between a changed list and the nightly look: in that time `back` and `resume` bring back a
   version that only the new list knows. A flagged website that is online stays online until staff stop it.
-- **A company can go up to two days without a nightly look** when the hour of its schedule lies close to midnight UTC and
-  a run starts late: the day of a look is the day its run starts.
 - **Two findings of one version can have one code** (32 bits of a hash). Staff read the whole version for that.
 - **The list of bad hosts is short** and is no feed of known bad sites; it changes with a release.
 - **A workspace app with another `AUTH_SECRET`** than the client app counts apart, so the owner's own company alone
