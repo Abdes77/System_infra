@@ -484,6 +484,15 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'the check of the role tells an unsafe role that waited for its turn behind silent databases',
+    async () => {
+      const { answer } = await scenario('roleCheckBehind');
+      expect(answer).toEqual({ ok: false, name: 'UnsafeDbRoleError', inTime: true });
+    },
+    CASE_MS,
+  );
+
+  it(
     'a check of a silent reporting copy that gave up while it waited keeps no connection',
     async () => {
       const { answer } = await scenario('givenUp');

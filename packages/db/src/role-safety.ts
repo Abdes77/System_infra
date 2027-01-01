@@ -60,9 +60,15 @@ function atMost(most: number): InTurn {
 
 /**
  * Looks at every database, side by side; in a process that called `setDbLimits` only at as many at once
- * as it may have connections to tenant databases, for the registry may name any number. An unsafe role is told although another database cannot be
- * reached or hangs, in whatever order; only when none is unsafe is an error told, the first in the
- * order of `looks`, then of `later`. What still runs then is dropped with its connection.
+ * as it may have connections to tenant databases, for the registry may name any number. An unsafe role
+ * is told although another database cannot be reached or hangs, in whatever order; only when none is
+ * unsafe is an error told, the first in the order of `looks`, then of `later`. What still runs then is
+ * dropped with its connection.
+ *
+ * With that limit a database may still wait for its turn when the others' time is over. It is looked
+ * at all the same: each has `REST_MS` from its own start, whoever holds a place longer is dropped, and
+ * an error is told only once every database had its turn. An unsafe role ends the check as before.
+ * The price of the limit: behind databases that do not answer an unsafe role is found that much later.
  *
  * `later`: the databases that are known only once the list was read. The first ones do not wait for
  * it, so a platform that does not answer costs its wait once, not once more for the list.
@@ -74,24 +80,64 @@ async function lookAll(
   const found = new Set<UnsafeDbRoleReason>();
   const errors: { error: unknown }[] = [];
   const stop = new AbortController();
-  const inTurn = atMost(dbLimits()?.tenantConnections ?? Number.POSITIVE_INFINITY);
+  const most = dbLimits()?.tenantConnections;
+  const inTurn = atMost(most ?? Number.POSITIVE_INFINITY);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let hurry = () => {};
+  let hurried = () => {};
+  /** Over once one database was unsafe or failed. */
+  const hurrying = new Promise<void>((resolve) => {
+    hurried = resolve;
+  });
+  let seen = () => {};
+  /** Over once one database was unsafe. */
+  const unsafeSeen = new Promise<void>((resolve) => {
+    seen = resolve;
+  });
   const inAHurry = new Promise<void>((resolve) => {
     hurry = () => {
+      hurried();
       timer ??= setTimeout(resolve, REST_MS);
     };
   });
+  /**
+   * The signal of one look and what ends with the look. Without a limit all start together and it is
+   * `stop` itself; with one, a look is also dropped `REST_MS` after the hurry began or, when it got
+   * its turn later, after its own start: the place goes to the next one.
+   */
+  const signalOf = (): { signal: AbortSignal; over: () => void } => {
+    if (most === undefined) return { signal: stop.signal, over: () => {} };
+    const own = new AbortController();
+    const drop = () => own.abort();
+    stop.signal.addEventListener('abort', drop, { once: true });
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    let ended = false;
+    void hurrying.then(() => {
+      if (!ended) rest = setTimeout(drop, REST_MS);
+    });
+    return {
+      signal: own.signal,
+      over: () => {
+        ended = true;
+        clearTimeout(rest);
+        stop.signal.removeEventListener('abort', drop);
+      },
+    };
+  };
   const run = (look: Look, i: number): Promise<void> => inTurn(() => lookOnce(look, i));
   const lookOnce = async (look: Look, i: number): Promise<void> => {
     // Nothing is opened any more once the answer stands.
     if (stop.signal.aborted) return;
+    const { signal, over } = signalOf();
     try {
-      const reason = await look(stop.signal);
+      const reason = await look(signal);
       if (!reason) return;
       found.add(reason);
+      seen();
     } catch (error) {
       errors[i] = { error };
+    } finally {
+      over();
     }
     hurry();
   };
@@ -109,6 +155,8 @@ async function lookAll(
   const all = Promise.all([...looks.map(run), runLater()]);
   await Promise.race([all, inAHurry]);
   clearTimeout(timer);
+  // With a limit some may not have had their turn yet: an error does not speak for them.
+  if (most !== undefined) await Promise.race([all, unsafeSeen]);
   const failed = errors.find((e) => e !== undefined);
   stop.abort();
   let last: ReturnType<typeof setTimeout> | undefined;

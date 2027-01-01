@@ -14,9 +14,9 @@
 
 | What | State |
 | --- | --- |
-| The one required review of isolation, sign-in and permissions | **done, may merge**: `autobuild/reports/TWS1-isolation.review.md`, on the state before the merge of main. Its second look at what the merge changed (sign-in, role check, names, purge) runs since 08:48 UTC; result: `autobuild/reports/TWS1-merge-14.review.md`. The row in `autobuild/FABLE_OWED.md` can be closed at the closing |
+| The one required review of isolation, sign-in and permissions | **done, may merge**: `autobuild/reports/TWS1-isolation.review.md`, on the state before the merge of main. Its second look at what the merge changed (sign-in, role check, names, purge): **may merge**, `autobuild/reports/TWS1-merge-14.review.md`; one medium finding in `packages/db/src/role-safety.ts` is repaired. That repair was written by the reviewer, so somebody else reads it; the result stands at the end of that file. The row in `autobuild/FABLE_OWED.md` can be closed at the closing |
 | The independent reading of packages/db | done: 592bfc874b (S11b), 056f5e9aba (S12) |
-| The last whole verify | exit 0, 176,641 passed, **before S12 and before the merge of main** (`verify-S11b.txt`). A new one on the final head follows the second look, from about 09:40 to 11:05 UTC; result, pushed by a script: `autobuild/handoff/TWS1/verify-final.txt`. With exit 0 and only documents changed after it, it counts for S13a (order 1214) |
+| The last whole verify | exit 0, 176,641 passed, **before S12 and before the merge of main** (`verify-S11b.txt`). A new one on the final head runs from about 09:33 to 10:55 UTC; result, pushed by a script: `autobuild/handoff/TWS1/verify-final.txt`. With exit 0 and only documents changed after it, it counts for S13a (order 1214) |
 | After the merge, on bc807794b8 | typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed`: exit 0. Tests of packages/db, api-contract, config, module-registry, i18n, server-admin, the apps and tools, and the folders of packages/server the merge touches: 30,059 passed |
 | Browser suites (`test:e2e`, with `e2e/sites.spec.ts`) | **not run on this head.** Last green on GitHub's run 53045344862 (2ac7d99734) |
 | K1, K2 | last on S12's branch: 0 leaks in 5,169 cases; 26,541 of 26,541. Not after the merge |

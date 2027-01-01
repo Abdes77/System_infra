@@ -712,9 +712,42 @@ const scenarios: Record<string, () => Promise<unknown>> = {
   },
 
   /**
-   * A copy that goes silent, and a check of it that gives up while its question to the copy still
-   * waits for a connection: nobody may ask it later, on a connection that then never comes back.
+   * The role check with one database that refuses the connection, two that never answer and, last in
+   * the order, one whose role is unsafe: two at once, so the last waits for its turn.
    */
+  async roleCheckBehind() {
+    setDbLimits({ tenantConnections: 2, platformConnections: 2, statementMs: 2_000 });
+    console.error = () => {};
+    const named = (role: string, id: string) => `${role}_TENANT_DATABASE_URL_${id}`;
+    const url = new URL(process.env[named('CLIENT', 'LA')] as string);
+    const listening = (server: ReturnType<typeof createServer>) =>
+      new Promise<number>((resolve) =>
+        server.listen(0, '127.0.0.1', () => resolve((server.address() as AddressInfo).port)),
+      );
+    const shut = createServer();
+    const nobody = await listening(shut);
+    await new Promise((resolve) => shut.close(resolve));
+    const held: { destroy(): void }[] = [];
+    const silent = createServer((near) => {
+      held.push(near);
+      near.on('error', () => {});
+    });
+    const quiet = await listening(silent);
+    url.host = `127.0.0.1:${nobody}`;
+    process.env[named('CLIENT', 'Z1')] = url.toString();
+    url.host = `127.0.0.1:${quiet}`;
+    for (const id of ['Z2', 'Z3']) {
+      url.searchParams.set('application_name', id);
+      process.env[named('CLIENT', id)] = url.toString();
+    }
+    // The owner of the tenant tables is no role for an app.
+    process.env[named('CLIENT', 'Z4')] = process.env[named('MIGRATOR', 'LA')];
+    const { ok, name, ms } = await outcomeOf(() => assertSafeDbRole('client'));
+    for (const near of held) near.destroy();
+    silent.close();
+    return { ok, name, inTime: ms < 9_000 };
+  },
+
   /** The role check of eight more databases, each behind a way that takes its time. */
   async roleCheck() {
     setDbLimits({ tenantConnections: 2, platformConnections: 2, statementMs: 2_000 });
@@ -749,6 +782,10 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     return { ok, message, asked: seen.asked, atOnce: seen.atOnce };
   },
 
+  /**
+   * A copy that goes silent, and a check of it that gives up while its question to the copy still
+   * waits for a connection: nobody may ask it later, on a connection that then never comes back.
+   */
   async givenUp() {
     const id = 'lb';
     const real = new URL(process.env[`CLIENT_TENANT_DATABASE_URL_${id.toUpperCase()}`] as string);
