@@ -4,17 +4,7 @@
   "started_at": "2026-12-31T13:50:52Z",
   "runner": "016RdqYjt2vHSekhMn2ZYt3L",
   "lean": true,
-  "current": {
-    "id": "TUP2S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "51bcc3e3dc88f502f52ea3914f2fb0fd349cd37a",
-    "issued": true,
-    "issued_at": "2026-12-31T22:00:18Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "ab5ba472668e47cefa6353c07aa96a7c7b29d1e4"
-  },
+  "current": null,
   "steps": {
     "TUP2S01": {
       "status": "done",
@@ -50,12 +40,16 @@
       "review": "applied"
     },
     "TUP2S05": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "merge_settled_protected": [
         "packages/server/src/assistant/locales/en.json",
         "tools/contract-frozen.json"
-      ]
+      ],
+      "done_at": "2027-01-01T00:35:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP2S06": {
       "status": "todo",
