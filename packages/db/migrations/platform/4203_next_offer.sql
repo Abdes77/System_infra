@@ -1,5 +1,5 @@
 -- Going on with the next offer (track TOF1, step TOF1S09b, docs/design/part-42.md 4.3, requirement
--- Q42.109). Additive: two reads, and nothing of before is replaced.
+-- Q42.109). Additive: three reads, and nothing of before is replaced.
 --
 -- `tenant_next_offer` says which offer a company could go on with now, by the rules of
 -- `tenant_take_offer` (4201), one after the other and in its order, so that what a page shows is what the
@@ -12,7 +12,9 @@
 -- `tenant_offer_change` says how the company came to its present offer when it went on with one, for the
 -- row of the audit log that is written after the change stands.
 --
--- Both are security definer with `pg_temp` last in the search_path, name every table with its schema, and
+-- `tenant_present_offer` says what the offer in force is called and which kinds it is limited to.
+--
+-- All are security definer with `pg_temp` last in the search_path, name every table with its schema, and
 -- are executable by name only.
 
 -- Null when there is none, or none that may be taken. Otherwise:
@@ -152,3 +154,28 @@ $fn$;
 
 revoke all on function platform_api.tenant_offer_change(pg_catalog.uuid) from public;
 grant execute on function platform_api.tenant_offer_change(pg_catalog.uuid) to erp_client, erp_admin;
+
+-- What the offer in force is called, for the page of the company: null when none is in force, by the same
+-- reading as `tenant_offer_kinds` (4201). Otherwise:
+--   title, description  language maps, null when staff wrote none
+--   days                null: it has no end
+--   recordTypes         null: all
+create function platform_api.tenant_present_offer(p_tenant_id pg_catalog.uuid)
+returns pg_catalog.jsonb
+language sql
+stable
+security definer
+set search_path = pg_catalog, platform, pg_temp
+as $fn$
+  select jsonb_build_object(
+           'title', o.title,
+           'description', o.description,
+           'days', o.days,
+           'recordTypes', to_jsonb(o.record_types))
+    from platform_api.billing_state(p_tenant_id) s
+    join platform.tenant_billing b on b.tenant_id = p_tenant_id and s.trial_limits is not null
+    join platform.trial_offers o on o.id = b.trial_offer_id
+$fn$;
+
+revoke all on function platform_api.tenant_present_offer(pg_catalog.uuid) from public;
+grant execute on function platform_api.tenant_present_offer(pg_catalog.uuid) to erp_client, erp_admin;

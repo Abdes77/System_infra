@@ -2,11 +2,14 @@
 // with the feature, while it can be taken; the mails before the end and at the read-only date name it by
 // its title, and without one they are as they were, letter for letter.
 import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { billingNoticeMessage } from '../../src/emails/index.ts';
+import { testApp } from '../../src/testing.ts';
+import { supportCookie } from '../billing/support.ts';
 import type { Workspace } from '../procedures/support.ts';
-import { as, companyBefore, grantOffers, offer, planOf, putOnOffer, sql } from './next-support.ts';
+import { as, companyBefore, offer, planOf, putOnOffer, sql, staffSay } from './next-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -80,8 +83,7 @@ describe('`nextOffer` of `billing.status`', () => {
       const shown = {
         id: next,
         title: { en: 'Small and steady' },
-        // `billing.offers` is given to this company by staff, so it stays.
-        features: ['billing.offers', 'core', 'records.search'],
+        features: ['core', 'records.search'],
         featuresOff: ['records.csv'],
         limits: { seats: 5, records: 500 },
         kinds: ['contact'],
@@ -106,9 +108,9 @@ describe('`nextOffer` of `billing.status`', () => {
     async () => {
       await on(present, 10);
       expect(await nextOf('sales')).toBeUndefined();
-      await grantOffers(ws.tenantId, false);
+      await staffSay(ws.tenantId, false);
       expect(await nextOf()).toBeUndefined();
-      await grantOffers(ws.tenantId);
+      await staffSay(ws.tenantId, null);
       await on(await offer({ planKey: await planOf(['core'], {}), days: 14 }), 10);
       expect(await nextOf()).toBeUndefined();
       await on(present, 10);
@@ -138,6 +140,73 @@ describe('`nextOffer` of `billing.status`', () => {
   );
 });
 
+describe('a support session in the name of the billing user', () => {
+  it(
+    'is not told of it, for it can never take it',
+    async () => {
+      await on(present, 10);
+      const support = await supportCookie(ws.members.admin.userId, ws.tenantId);
+      const res = await testApp().as(support, ws.host).call('billing.status');
+      expect(res.status).toBe(200);
+      expect(res.data).toMatchObject({ billingUser: true });
+      expect(res.data).not.toHaveProperty('nextOffer');
+    },
+    TIMEOUT,
+  );
+});
+
+describe('`offer` of `billing.status`, the one in force', () => {
+  const offerOf = async (role: 'admin' | 'sales') =>
+    ((await as(ws, role).call('billing.status')).data as { offer?: unknown }).offer;
+
+  it(
+    'says to everybody what it is called, and what holds',
+    async () => {
+      const plan = await planOf(['core', 'records.csv'], { seats: 30, 'records.count': 500 });
+      const running = await offer({
+        planKey: plan,
+        days: 14,
+        seats: 9,
+        kinds: ['contact'],
+        featuresOff: ['records.csv'],
+        title: { en: 'Two weeks' },
+      });
+      const endless = await offer({ planKey: plan, days: null, title: { en: 'Goes on' } });
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+        ws.tenantId,
+        plan,
+      ]);
+      await on(running, 10);
+      for (const role of ['admin', 'sales'] as const) {
+        expect(await offerOf(role)).toEqual({
+          title: { en: 'Two weeks' },
+          days: 14,
+          featuresOff: ['records.csv'],
+          limits: { seats: 9, records: 500 },
+          kinds: ['contact'],
+        });
+      }
+      await on(endless, null);
+      expect(await offerOf('admin')).toEqual({
+        title: { en: 'Goes on' },
+        featuresOff: [],
+        limits: { seats: 30, records: 500 },
+      });
+      // After its end none is in force.
+      await on(running, -1);
+      expect(await offerOf('admin')).toBeUndefined();
+      const [was] = await sql('select plan_key from platform.trial_offers where id = $1', [
+        present,
+      ]);
+      await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+        ws.tenantId,
+        was?.plan_key,
+      ]);
+    },
+    TIMEOUT,
+  );
+});
+
 describe('the mails', () => {
   const day = (at: Date) => at.toISOString().slice(0, 10);
   async function mailed(kind: 'trial_ending' | 'restricted'): Promise<string> {
@@ -160,12 +229,25 @@ describe('the mails', () => {
       await on(present, ends);
       const named = await mailed(kind);
       expect(named).toContain('Small and steady');
-      await grantOffers(ws.tenantId, false);
+      await staffSay(ws.tenantId, false);
       const without = await mailed(kind);
-      await grantOffers(ws.tenantId);
+      await staffSay(ws.tenantId, null);
       expect(without).not.toContain('Small and steady');
       const words = (text: string) => text.split('\n\n');
       expect(words(named).filter((p) => !p.includes('Small and steady'))).toEqual(words(without));
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'an administrator who gets it in place of a billing user is not told of an offer they cannot take',
+    async () => {
+      await on(present, 10);
+      await sql(
+        'update platform.tenant_billing set billing_user_id = $2::uuid where tenant_id = $1',
+        [ws.tenantId, newId()],
+      );
+      expect(await mailed('trial_ending')).not.toContain('Small and steady');
     },
     TIMEOUT,
   );

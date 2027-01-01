@@ -32,14 +32,15 @@ import {
   EndRefused,
   endFacts,
   endRecorder,
-  FEATURE_OFFERS,
   judgeSale,
+  mayGoOn,
   nextOfferOf,
   openedAsOwn,
   openOwnPlan,
   PlanChangeError,
   type PlanChangeRefusal,
   planOfPrice,
+  presentOfferOf,
   previewPlanChange,
   priceFor,
   type RecordEnd,
@@ -54,6 +55,7 @@ import {
   type TenantCheckoutRefusal,
   takeNextOffer,
   WorkspaceClosedError,
+  wentOnWith,
   workspaceEndOf,
 } from '../billing/index.ts';
 import { planName } from '../billing/plan-names.ts';
@@ -244,19 +246,42 @@ async function endStatus(tenantId: string, billingUser: boolean) {
   };
 }
 
+/** The features of the plan and of staff, before the billing state took any away. */
+const heldBy = (t: TenantContext): readonly string[] => t.runtime.held ?? t.runtime.features;
+
+/** How long a change of the offer without an audit row is looked for, each time the page asks for the status. */
+const OFFER_ROW_MS = 30 * 86_400_000;
+
 /**
- * The offer the billing user can go on with, for `billing.status`. When it cannot be read, the page shows
- * the rest without it.
+ * The offer in force, for everybody, and the one the billing user can go on with, for `billing.status`. When
+ * one cannot be read, the page shows the rest without it.
  */
-async function nextOffer(t: TenantContext, people: number) {
-  if (!t.features.includes(FEATURE_OFFERS)) return {};
-  try {
-    const offer = await nextOfferOf(t.tenant.id, people);
-    return offer ? { nextOffer: offer } : {};
-  } catch (error) {
-    console.error('billing: the next offer could not be read', scrubError(error));
-    return {};
+async function offersOf(t: TenantContext, people: number) {
+  const { billing } = t.runtime;
+  const quietly = async <T>(what: string, read: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await read();
+    } catch (error) {
+      console.error(`billing: ${what}`, scrubError(error));
+      return null;
+    }
+  };
+  const mayTake = isBillingUser(t);
+  const [offer, next] = await Promise.all([
+    quietly('the present offer could not be read', () =>
+      presentOfferOf(t.tenant.id, { held: heldBy(t), limits: t.limits, billing }),
+    ),
+    mayTake && mayGoOn(heldBy(t), billing)
+      ? quietly('the next offer could not be read', () => nextOfferOf(t.tenant.id, people))
+      : null,
+  ]);
+  // The offer was taken and its audit row could not be written: whoever took it looks at this page next.
+  if (mayTake) {
+    await quietly('the audit row of an offer could not be written', () =>
+      recordOffer(t.db, t.actor, null, new Date(Date.now() - OFFER_ROW_MS)),
+    );
   }
+  return { ...(offer ? { offer } : {}), ...(next ? { nextOffer: next } : {}) };
 }
 
 export const billing = {
@@ -291,9 +316,10 @@ export const billing = {
       // A member hears of a subscription only that it is over, so that the page does not call the
       // workspace paid up. Without a payment customer there never was one.
       ...(billingUser
-        ? { portal, subscribed, ...(await nextOffer(t, used)) }
+        ? { portal, subscribed }
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
       ...(offered ? { toPay: offered } : {}),
+      ...(await offersOf(t, used)),
     };
   }),
 
@@ -348,13 +374,21 @@ export const billing = {
 
   takeOffer: impl.billing.takeOffer.handler(async ({ context, input, errors }) => {
     const t = tenantContext(context);
+    // Asked here and not by the door: the plan of an offer that was taken may lack the feature.
+    if (
+      !mayGoOn(heldBy(t), t.runtime.billing) &&
+      !(isBillingUser(t) && (await wentOnWith(t.tenant.id, input.offerId)))
+    ) {
+      throw errors.NOT_FOUND();
+    }
     billingUserOnly(t, () => errors.FORBIDDEN());
     try {
       const taken = await takeNextOffer(t.tenant.id, input.offerId);
-      // What this process keeps of the company is read anew at once; elsewhere it is 30 seconds old at most.
-      forgetOfferKinds(t.tenant.id);
-      await context.runtimeNow?.({ fresh: true });
-      await recordOffer(t.db, t.actor, taken.taken ? taken.beforePlan : null);
+      await recordOffer(t.db, t.actor, taken.taken ? taken.beforePlan : null).finally(async () => {
+        // What this process keeps of the company is read anew at once; elsewhere it is 30 seconds old at most.
+        forgetOfferKinds(t.tenant.id);
+        await context.runtimeNow?.({ fresh: true });
+      });
       return { planKey: taken.planKey, offerId: taken.offerId };
     } catch (error) {
       if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();

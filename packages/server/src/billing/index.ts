@@ -103,7 +103,7 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
-export { FEATURE_OFFERS, nextOfferOf, type ShownNextOffer } from './next-offer.ts';
+export { mayGoOn, nextOfferOf, presentOfferOf, type ShownNextOffer } from './next-offer.ts';
 export {
   type EndedCheckout,
   endStoredCheckout,
@@ -203,7 +203,7 @@ export {
   updateSubscription,
   usesStripeMock,
 } from './stripe.ts';
-export { recordOffer, TakeOfferError, takeNextOffer } from './take-offer.ts';
+export { recordOffer, TakeOfferError, takeNextOffer, wentOnWith } from './take-offer.ts';
 export type { BillingDeps } from './types.ts';
 export {
   receiveWebhook,

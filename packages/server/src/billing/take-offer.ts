@@ -9,7 +9,8 @@
 // Whoever invites or joins meanwhile waits for the lock and then meets the new number.
 //
 // The row of the audit log is written after that, in the database of the company. When it could not be, the
-// offer stands all the same, and the next call, which finds it taken, writes the row (`recordOffer`).
+// offer stands all the same; the row is then written by the next call, which finds the offer taken, or when the
+// billing user's page next asks for the status (`recordOffer`).
 import {
   type Actor,
   AUDIT_LOG_SOURCE,
@@ -93,22 +94,44 @@ export async function takeNextOffer(
   }
 }
 
+/** Whether the company is on the version because it went on with it. */
+export const wentOnWith = async (tenantId: string, offerId: string): Promise<boolean> =>
+  (await platformApi().tenant_offer_change(tenantId))?.offerId === offerId;
+
 /** The row is there already: nothing more is written. */
 class AlreadyWritten extends Error {}
+
+async function isRecorded(
+  tx: { query(text: string, params?: unknown[]): Promise<unknown[]> },
+  tenantId: string,
+  takenAt: string,
+): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 from ${AUDIT_LOG_SOURCE} a
+      where a.tenant_id = $1::uuid and a.action = $2 and a.detail ->> 'takenAt' = $3
+      limit 1`,
+    [tenantId, OFFER_TAKEN, takenAt],
+  );
+  return rows.length > 0;
+}
 
 /**
  * Writes the audit row of the change by which the company came to its present offer, unless it is there: one
  * for each change, however often the button was pressed and whichever press made it. `beforePlan`: the plan the
- * company had, known to the press that made the change; else that of the offer before.
+ * company had, known to the press that made the change; else that of the offer before. Who only looks gives
+ * `since`: a change of before that is not asked about.
  */
 export async function recordOffer(
   db: TenantDb,
   actor: Actor,
   beforePlan: string | null,
+  since?: Date,
 ): Promise<void> {
   const { tenantId } = db;
   const change = await platformApi().tenant_offer_change(tenantId);
-  if (!change) return;
+  // The time of the database is UTC and says so nowhere.
+  if (!change || (since && new Date(`${change.at}Z`) < since)) return;
+  if (await db.read((tx) => isRecorded(tx, tenantId, change.at))) return;
   const after = { planKey: change.planKey, offerId: change.offerId };
   const detail = {
     before: { planKey: beforePlan ?? change.beforePlanKey, offerId: change.beforeOfferId },
@@ -126,13 +149,7 @@ export async function recordOffer(
         await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
           `${OFFER_TAKEN}:${tenantId}`,
         ]);
-        const [row] = await tx.query(
-          `select 1 as there from ${AUDIT_LOG_SOURCE} a
-            where a.tenant_id = $1::uuid and a.action = $2 and a.detail ->> 'takenAt' = $3
-            limit 1`,
-          [tenantId, OFFER_TAKEN, change.at],
-        );
-        if (row) throw new AlreadyWritten();
+        if (await isRecorded(tx, tenantId, change.at)) throw new AlreadyWritten();
       },
       apply: async () => detail,
       audit: (result) => result,

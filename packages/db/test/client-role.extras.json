@@ -211,6 +211,7 @@
   "EXECUTE on platform_api.tenant_take_offer",
   "EXECUTE on platform_api.tenant_next_offer",
   "EXECUTE on platform_api.tenant_offer_change",
+  "EXECUTE on platform_api.tenant_present_offer",
   "EXECUTE on platform_api.plan_by_offer",
   "EXECUTE on platform_api.signup_plan_by_offer",
   "EXECUTE on platform_api.tenant_own_plan",

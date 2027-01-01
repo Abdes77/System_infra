@@ -77,25 +77,26 @@ export async function putOnOffer(
   );
 }
 
-/** Switches `billing.offers` on or off for the company. */
-export async function grantOffers(tenantId: string, on = true): Promise<void> {
-  await sql(`insert into platform.features (key) values ('billing.offers') on conflict do nothing`);
+/** What staff say of `billing.offers` for this company: on, off, or nothing, so that its plan decides. */
+export async function staffSay(tenantId: string, on: boolean | null): Promise<void> {
   await sql(
     `insert into platform.tenant_overrides (tenant_id, features) values ($1::uuid, $2::jsonb)
      on conflict (tenant_id) do update
-       set features = platform.tenant_overrides.features || $2::jsonb`,
-    [tenantId, JSON.stringify({ 'billing.offers': on })],
+       set features = (platform.tenant_overrides.features - 'billing.offers') || $2::jsonb`,
+    [tenantId, JSON.stringify(on === null ? {} : { 'billing.offers': on })],
   );
 }
 
-/** Five people of a workspace with records, on `present`, whose next offer is one of `next`. */
+/**
+ * Five people of a workspace with records, on `present`. The feature comes from that offer's plan alone, as staff
+ * set it up, so it is gone once the next offer is taken unless that one's plan has it too.
+ */
 export async function companyBefore(present: string, ends: number | null): Promise<Workspace> {
   const [row] = await sql('select plan_key from platform.trial_offers where id = $1::uuid', [
     present,
   ]);
   const ws = await crmWorkspace(String(row?.plan_key));
   await putOnOffer(ws.tenantId, ws.members.admin.userId, present, ends);
-  await grantOffers(ws.tenantId);
   return ws;
 }
 

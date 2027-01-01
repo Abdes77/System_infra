@@ -183,12 +183,11 @@ describe('making room', () => {
 });
 
 describe('what a read-only workspace keeps', () => {
-  it('is what it kept before, and the feature of `billing.takeOffer`', () => {
-    const now = lockExemptFeaturesOf(contract);
+  it('is what it kept before', () => {
     const { takeOffer, ...billing } = contract.billing;
     const { remove: _remove, revokeInvitation: _revoke, ...members } = contract.members;
     expect(takeOffer).toBeDefined();
     const before = lockExemptFeaturesOf({ ...contract, billing, members } as typeof contract);
-    expect(now).toEqual([...before, 'billing.offers'].sort());
+    expect(lockExemptFeaturesOf(contract)).toEqual(before);
   });
 });

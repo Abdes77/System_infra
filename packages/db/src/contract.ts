@@ -550,6 +550,8 @@ export interface NextOffer {
   features: string[];
   planLimits: Record<string, number>;
 }
+/** The offer in force, as its company is told of it (`platform_api.tenant_present_offer`, migration 4203). */
+export type PresentOffer = Pick<NextOffer, 'title' | 'description' | 'days' | 'recordTypes'>;
 /** How a company came to an offer it went on with (`platform_api.tenant_offer_change`, migration 4203). */
 export interface OfferChange {
   offerId: string;
@@ -723,6 +725,8 @@ export interface PlatformApi {
   tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
   /** How the tenant came to its offer; null: it never went on with one (migration 4203). */
   tenant_offer_change(tenantId: string): Promise<OfferChange | null>;
+  /** The offer in force; null: none is (migration 4203). `TENANT_NOT_FOUND`. */
+  tenant_present_offer(tenantId: string): Promise<PresentOffer | null>;
   /**
    * The prices of a plan that are in use in this mode (migration 4220), by currency, interval and
    * seller. Whether the plan may be sold at all is not said here.

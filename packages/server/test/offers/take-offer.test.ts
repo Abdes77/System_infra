@@ -21,13 +21,13 @@ import {
   as,
   audited,
   companyBefore,
-  grantOffers,
   issueOf,
   offer,
   planOf,
   putOnOffer,
   rowsOf,
   sql,
+  staffSay,
 } from './next-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -243,7 +243,8 @@ describe('a refusal leaves every row as it was', () => {
         data: { used: 5, limit: 4 },
       });
       await sql(
-        `update platform.tenant_overrides set limits = '{"seats":5}' where tenant_id = $1::uuid`,
+        `insert into platform.tenant_overrides (tenant_id, limits) values ($1::uuid, '{"seats":5}')
+         on conflict (tenant_id) do update set limits = excluded.limits`,
         [ws.tenantId],
       );
       expect((await take(open)).status).toBe(200);
@@ -347,6 +348,72 @@ describe('asked more than once', () => {
       expect((await audited(ws.tenantId, 'billing.offer')).slice(before)).toMatchObject([
         { detail: { before: { offerId: present }, after: { offerId: next } } },
       ]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'nor is it lost when nobody asks again: it is written when the billing user sees the page',
+    async () => {
+      await back();
+      const before = (await audited(ws.tenantId, 'billing.offer')).length;
+      await authDb().transaction((tx) =>
+        tx.query('select platform_api.tenant_take_offer($1::uuid, $2::uuid)', [ws.tenantId, next]),
+      );
+      expect((await as(ws, 'sales').call('billing.status')).status).toBe(200);
+      expect(await audited(ws.tenantId, 'billing.offer')).toHaveLength(before);
+      for (let n = 0; n < 2; n += 1) {
+        expect((await as(ws).call('billing.status')).status).toBe(200);
+      }
+      expect((await audited(ws.tenantId, 'billing.offer')).slice(before)).toMatchObject([
+        {
+          detail: {
+            before: { planKey: presentPlan, offerId: present },
+            after: { planKey: nextPlan, offerId: next },
+          },
+        },
+      ]);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'the plan it went on to lacks the feature: the offer it is on is answered as done, another is not found',
+    async () => {
+      await back();
+      expect((await take()).status).toBe(200);
+      expect((await platformApi().tenant_runtime(ws.tenantId))?.features).not.toContain(
+        'billing.offers',
+      );
+      expect((await take()).data).toEqual({ planKey: nextPlan, offerId: next });
+      expect((await take(present)).status).toBe(404);
+      expect((await take(next, as(ws, 'sales'))).status).toBe(404);
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'a policy that leaves a read-only workspace few features does not stand in the way',
+    async () => {
+      await back(-1);
+      const policy = unique('few');
+      await sql(
+        `insert into platform.billing_policy (key, name, grace_days, shut_days, trial_readonly_days,
+                                              reminder_days, readonly_features)
+         values ($1, 'Few', 5, 10, 30, '{1}', '{records.csv}')`,
+        [policy],
+      );
+      await sql('update platform.plans set billing_policy = $2 where key = $1', [
+        presentPlan,
+        policy,
+      ]);
+      try {
+        const status = await as(ws).call('billing.status');
+        expect(status.data).toMatchObject({ stage: 'restricted', nextOffer: { id: next } });
+        expect((await take()).status).toBe(200);
+      } finally {
+        await sql('update platform.plans set billing_policy = null where key = $1', [presentPlan]);
+      }
     },
     TIMEOUT,
   );
@@ -515,13 +582,15 @@ describe('nobody but the billing user', () => {
   );
   it(
     'without the feature there is no such procedure',
-    () =>
-      unmoved(async () => {
-        await grantOffers(ws.tenantId, false);
+    async () => {
+      await staffSay(ws.tenantId, null);
+      await unmoved(async () => {
+        await staffSay(ws.tenantId, false);
         const answer = await take();
-        await grantOffers(ws.tenantId);
+        await staffSay(ws.tenantId, null);
         return answer;
-      }, 404),
+      }, 404);
+    },
     TIMEOUT,
   );
   it('no API key and no workflow: it is not in the public API', () => {

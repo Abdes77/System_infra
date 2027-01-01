@@ -57,6 +57,7 @@ import type {
   PlanPrice,
   PlatformApi,
   PlatformErrorCode,
+  PresentOffer,
   PublicPlan,
   RecordTypeMoveReport,
   RecordTypeMoveRequests,
@@ -1355,6 +1356,12 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         tenantId,
       ]);
       return ((r as Row).change as OfferChange | null) ?? null;
+    },
+    async tenant_present_offer(tenantId) {
+      const r = await first('select platform_api.tenant_present_offer($1::uuid) as offer', [
+        tenantId,
+      ]);
+      return ((r as Row | null)?.offer as PresentOffer | null) ?? null;
     },
     async billing_set_past_due(tenantId, since) {
       await rows('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [

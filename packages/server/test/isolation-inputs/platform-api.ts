@@ -184,7 +184,7 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
-  // The offer a company could go on with, and how it came to its present one (migration 4203): the tenant
+  // The offer a company could go on with, how it came to its present one and what that is called (migration 4203): the tenant
   // id is the one the server passes. B pays and never went on with an offer, so B's own id answers null,
   // and B's ids of another kind name no tenant. Both only read.
   tenant_next_offer: {
@@ -193,6 +193,11 @@ export const functions: PlatformInputs = {
     ],
   },
   tenant_offer_change: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  tenant_present_offer: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],

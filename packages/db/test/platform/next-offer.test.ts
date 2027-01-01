@@ -300,3 +300,26 @@ describe('tenant_offer_change', () => {
     });
   });
 });
+
+describe('tenant_present_offer', () => {
+  it('says what the offer in force is called, and null while none is', async () => {
+    const title = { en: 'Here' };
+    const running = await version(PLAN, { more: { title, record_types: ['task'] } });
+    const tenantId = await company(running);
+    expect(await api().tenant_present_offer(tenantId)).toEqual({
+      title,
+      description: null,
+      days: 20,
+      recordTypes: ['task'],
+    });
+    const endless = await version(PLAN, { days: null });
+    expect(await api().tenant_present_offer(await company(endless, { ends: null }))).toEqual({
+      title: null,
+      description: null,
+      days: null,
+      recordTypes: null,
+    });
+    expect(await api().tenant_present_offer(await company(running, { ends: -1 }))).toBeNull();
+    expect(await api().tenant_present_offer(await company(null, { ends: null }))).toBeNull();
+  });
+});

@@ -45,11 +45,10 @@ import { scrubError } from '../adapters/scrub.ts';
 import { createAuth, listTenantMembers } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
 import type { ClientAuth } from '../auth/types.ts';
-import { FEATURE_OFFERS } from '../billing/next-offer.ts';
+import { mayGoOn } from '../billing/next-offer.ts';
 import { storedSubscription } from '../billing/store.ts';
 import type { BillingNoticeMailKind } from '../emails/billing-notice.tsx';
 import { billingNoticeMessage } from '../emails/index.ts';
-import { allowanceIn } from '../middleware/allowance.ts';
 import { pickText } from '../notifications/render.ts';
 import { type TenantAdmin, tenantAdmins } from '../tenant-admins.ts';
 import { TenantLinkError, tenantLink } from './tenant-link.ts';
@@ -273,10 +272,7 @@ async function nextOfferTitle(
   platform: PlatformApi,
 ): Promise<string | null> {
   if (kind !== 'trial_ending' && kind !== 'restricted') return null;
-  const { features, limits } = runtime;
-  if (!allowanceIn({ features: [...features], limits }, state).features.includes(FEATURE_OFFERS)) {
-    return null;
-  }
+  if (!mayGoOn(runtime.features, state)) return null;
   try {
     const title = (await platform.tenant_next_offer(tenantId))?.title;
     return (title && pickText(title, MAIL_LANG)) || null;
@@ -382,7 +378,8 @@ export async function sendBillingNotice(
         date,
         keepUntil: keptUntil(end),
         payOpensDays: end.payOpensDays,
-        nextOffer,
+        // Only the billing user can take it; without one these mails go to the administrators.
+        nextOffer: recipient.userId === runtime.billingUserId ? nextOffer : null,
         lang: MAIL_LANG,
       });
       // The owner's billing mail (docs/HOWTO.md "Send email"): platform mail from EMAIL_FROM,
