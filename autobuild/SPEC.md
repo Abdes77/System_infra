@@ -6,7 +6,7 @@ lengthen themselves (`docs/REQUIREMENTS.md` section 14, B4).
 
 **Corrected on 1 January 2027** against `main` (5a021f0f7) and T12H's branch (2cb2f80cb). The design
 is now `docs/design/part-12-t12i.md` ("the design" below); `docs/design/part-12.md` holds where it is
-silent. Steps `T12IS01` to `T12IS14`, with `T12IS03b`, `T12IS05b` and `T12IS08b` (`autobuild/plan.json`). Migrations `platform/1240`,
+silent. Steps `T12IS01` to `T12IS14`, with `T12IS03b` (built with S03 on a second machine, joined in `T12IS03j`), `T12IS05b` and `T12IS08b` (`autobuild/plan.json`). Migrations `platform/1240`,
 `tenant/1240` to `tenant/1243`, and one platform file for the retention functions with
 the number the chain session names (6006 on 1 January 2027); `1203` stays unused; no online step.
 Branch `claude/final-build-t12i-f`.

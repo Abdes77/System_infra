@@ -9,6 +9,7 @@ Written 1 January 2027 on main 5a021f0f7, T12H at 2cb2f80cb (17 of 34 steps clos
 | `staff_reach.staff_role()`, states A and B, which is the state of the local database | MT/0000_staff_reach.sql:51 | S04, S05 |
 | The list of platform functions `erp_ops` may call (six) | DB/ops-reach.ts:38 | S04 |
 | Who may write `record_index`, `search_index` and `file_objects` | MT/0111, 0252, 0305 | S03, S05b |
+| TWS3's outcomes: who writes one, and does it take the record's row first (order 1555)? Its tables `site_visitors`, `site_visits`, `site_steps`, `site_beacons` (`module:sites` / `none`), `site_consents` (`ids` with a `why`), `site_days` (`none`), and TWS8's `site_entries` (`module:sites` / `none`) need their lines in DB/person-tables.ts; T12H's `platform.staff_tenant_tasks` in `PERSON_ELSEWHERE` | their branches | S04, S08, S08b |
 | `getTenantDb` without a role in ticks, `withTickReach` | SA/lifecycle/tick.ts:35-53, DB/reach.ts | S06 |
 | `OperationKind`, `createOperation`, `LifecycleRunner`, `SliceContext`, `runOperationInline` (T12HS09b moves them) | SA/lifecycle/operations.ts | S06 |
 | One operation slice in a tick; the oldest checkpoint first | SA/lifecycle/tick.ts | S06 |

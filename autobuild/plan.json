@@ -83,27 +83,27 @@
     {
       "id": "M1",
       "title": "What needs nothing of T12H: hashes, the list of places, emptying a record",
-      "note": "May start before T12H is in main, when the chain session says so. The whole verify is GitHub's run on a draft pull request after T12IS03b, when the chain session says that the machines are free."
+      "note": "May start before T12H is in main, when the chain session says so. S03 and S03b were built on a second machine. The whole verify is GitHub's run on the joined tree at T12IS03j."
     },
     {
       "id": "M2",
       "title": "The chain, the list of redactions, the restore",
-      "note": "After T12H is in main and CONDITIONS.md has been gone through. Whole verify at T12IS05b."
+      "note": "After T12H is in main and CONDITIONS.md has been gone through. Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
     },
     {
       "id": "M3",
       "title": "A person who is a record",
-      "note": "Whole verify at T12IS08."
+      "note": "Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
     },
     {
       "id": "M4",
       "title": "A member, the export, retention",
-      "note": "Whole verify at T12IS10, or at the joint with the second machine."
+      "note": "Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
     },
     {
       "id": "M5",
       "title": "Attacked, measured, documented",
-      "note": "Whole verify at T12IS13; it holds for T12IS14 as long as no code changes."
+      "note": "Each step owes a whole green GitHub run on its closing commit; the gate of the next step asks for it."
     }
   ],
   "steps": [
@@ -200,6 +200,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -239,8 +240,12 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/device/digest.test.ts",
-          "timeout_s": 900
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/records packages/server/test/device/digest.test.ts",
+          "timeout_s": 1800
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -253,54 +258,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -310,6 +267,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -328,13 +286,13 @@
       ]
     },
     {
-      "id": "T12IS03",
-      "title": "The record store can empty a record",
+      "id": "T12IS03j",
+      "title": "S02, S03, S03b and main in one tree",
       "milestone": "M1",
-      "kind": "build",
+      "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "A way past the store's rules that must leave nothing behind and change nothing for others: opus at high.",
+      "why": "A join of two machines and a moved main, in the record store: opus at high.",
       "depends_on": [
         "T12IS01",
         "T12IS02"
@@ -345,100 +303,24 @@
       ],
       "checks": [
         {
-          "cmd": "head -n 1 autobuild/reports/T12IS03.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS03.md || exit 1; done",
+          "cmd": "head -n 1 autobuild/reports/T12IS03j.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS03j.md || exit 1; done",
           "timeout_s": 60
         },
         {
-          "cmd": "test -d packages/records/test/erase && test -f tools/checks/erase-importers.mjs",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/records/test/erase",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/records/test/history packages/records/test/store tools/checks",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/checks/frozen.mjs --reviewed",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k3",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true,
-      "protect": [
-        "autobuild/handoff/T12I/verify-run.sh",
-        "autobuild/handoff/T12I/verify-check.sh",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/design",
-        "templates",
-        "e2e",
-        "tools/verify.mjs",
-        "tools/accept/run.mjs",
-        "vitest.config.ts",
-        "packages/records/src/store/rollup",
-        "packages/db/migrations",
-        "docs/contracts/tenancy.md",
-        "docs/contracts/permissions.md",
-        "docs/contracts/configuration.md"
-      ]
-    },
-    {
-      "id": "T12IS03b",
-      "title": "Reading and finding around an emptied record",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A change of what the history answers, rights on deleted rows and a search over a million rows: opus at high.",
-      "depends_on": [
-        "T12IS03"
-      ],
-      "covers": [
-        "Q12.121",
-        "Q12.115"
-      ],
-      "checks": [
-        {
-          "cmd": "head -n 1 autobuild/reports/T12IS03b.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS03b.md || exit 1; done",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/records/test/erase/history.test.ts && test -f packages/records/test/erase/rights.test.ts && test -f packages/records/test/erase/pointing.test.ts && pnpm test packages/records/test/erase/history.test.ts packages/records/test/erase/rights.test.ts packages/records/test/erase/pointing.test.ts",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/db/test/person-tables.test.ts && test -f packages/records/test/person-fields.test.ts && pnpm test packages/db/test/person-tables.test.ts packages/records/test/person-fields.test.ts",
           "timeout_s": 1800
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/records/test/history packages/server/test/procedures/records-history.test.ts packages/runtime/test packages/blocks/test/timeline packages/blocks/test/record-history.test.tsx",
-          "timeout_s": 1200
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test/audit-chain packages/records/test/erase packages/records/test/history tools/checks",
+          "timeout_s": 1800
         },
         {
           "cmd": "node tools/checks/frozen.mjs --reviewed",
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k3",
-          "timeout_s": 1200
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh T12IS03j",
+          "timeout_s": 120
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -451,54 +333,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -508,6 +342,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -519,9 +354,7 @@
         "vitest.config.ts",
         "packages/records/src/store/rollup",
         "packages/db/migrations",
-        "docs/contracts/tenancy.md",
-        "docs/contracts/permissions.md",
-        "docs/contracts/configuration.md"
+        "packages/records/src/store/rollup"
       ]
     },
     {
@@ -533,7 +366,7 @@
       "effort": "high",
       "why": "A write path of its own beside commitChange, races and two databases: opus at high.",
       "depends_on": [
-        "T12IS03b"
+        "T12IS03j"
       ],
       "covers": [
         "Q12.103",
@@ -544,6 +377,10 @@
         {
           "cmd": "head -n 1 autobuild/reports/T12IS04.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS04.md || exit 1; done",
           "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS03j",
+          "timeout_s": 120
         },
         {
           "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
@@ -588,54 +425,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -645,6 +434,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -684,6 +474,10 @@
         {
           "cmd": "head -n 1 autobuild/reports/T12IS05.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS05.md || exit 1; done",
           "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS04",
+          "timeout_s": 120
         },
         {
           "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
@@ -728,54 +522,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -785,6 +531,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -823,6 +570,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS05",
+          "timeout_s": 120
+        },
+        {
           "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
           "timeout_s": 60
         },
@@ -855,10 +606,6 @@
           "timeout_s": 2400
         },
         {
-          "cmd": "bash autobuild/handoff/T12I/verify-check.sh T12IS05b",
-          "timeout_s": 120
-        },
-        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
         },
@@ -878,6 +625,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -914,6 +662,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS05b",
+          "timeout_s": 120
+        },
+        {
           "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
           "timeout_s": 60
         },
@@ -940,22 +692,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/api-contract-admin packages/i18n packages/server-admin apps/admin apps/worker tools/ --shard 1/4",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/api-contract-admin packages/i18n packages/server-admin apps/admin apps/worker tools/ --shard 2/4",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/api-contract-admin packages/i18n packages/server-admin apps/admin apps/worker tools/ --shard 3/4",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/api-contract-admin packages/i18n packages/server-admin apps/admin apps/worker tools/ --shard 4/4",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -965,6 +701,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -999,6 +736,10 @@
         {
           "cmd": "head -n 1 autobuild/reports/T12IS07.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS07.md || exit 1; done",
           "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS06",
+          "timeout_s": 120
         },
         {
           "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
@@ -1047,54 +788,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -1104,6 +797,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1139,6 +833,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS07",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/erase-record.test.ts && test -f packages/server/test/privacy/preview.test.ts && pnpm test packages/server/test/privacy/erase-record.test.ts packages/server/test/privacy/preview.test.ts",
           "timeout_s": 1800
         },
@@ -1157,10 +855,6 @@
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
           "timeout_s": 900
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/verify-check.sh T12IS08",
-          "timeout_s": 120
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1182,6 +876,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1219,6 +914,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS08",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/job.test.ts && test -f packages/server/test/privacy/race.test.ts && test -f packages/server-admin/test/privacy/complete.test.ts && pnpm test packages/server/test/privacy/job.test.ts packages/server/test/privacy/race.test.ts packages/server-admin/test/privacy/complete.test.ts",
           "timeout_s": 1800
         },
@@ -1241,46 +940,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 1/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 2/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 3/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 4/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 5/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 6/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 7/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 8/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 9/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 10/10",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -1290,6 +949,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1326,6 +986,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS08b",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/copies.test.ts && test -f packages/server-admin/test/privacy/complete.test.ts && pnpm test packages/server/test/privacy/copies.test.ts packages/server-admin/test/privacy/complete.test.ts",
           "timeout_s": 1800
         },
@@ -1348,46 +1012,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 1/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 2/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 3/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 4/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 5/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 6/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 7/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 8/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 9/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 10/10",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -1397,6 +1021,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1434,6 +1059,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS09",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/erase-member.test.ts && test -f packages/server/test/privacy/display.test.ts && test -f packages/server-admin/test/privacy/member-restore.test.ts && pnpm test packages/server/test/privacy/erase-member.test.ts packages/server/test/privacy/display.test.ts packages/server-admin/test/privacy/member-restore.test.ts",
           "timeout_s": 1800
         },
@@ -1452,10 +1081,6 @@
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
           "timeout_s": 900
-        },
-        {
-          "cmd": "bash autobuild/handoff/T12I/verify-check.sh T12IS10",
-          "timeout_s": 120
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1477,6 +1102,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1512,6 +1138,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS10",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server/test/privacy/export.test.ts && pnpm test packages/server/test/privacy/export.test.ts",
           "timeout_s": 1800
         },
@@ -1542,46 +1172,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 1/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 2/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 3/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 4/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 5/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 6/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 7/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 8/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 9/10",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/config packages/module-registry packages/api-contract packages/api-contract-admin packages/permissions packages/i18n packages/builder packages/runtime packages/blocks packages/ui packages/site packages/server packages/server-admin apps/ tools/ --shard 10/10",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -1591,6 +1181,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1616,7 +1207,7 @@
       "effort": "high",
       "why": "A function of the client role over what staff set, beside a waiting deletion: opus at high.",
       "depends_on": [
-        "T12IS03b"
+        "T12IS03j"
       ],
       "covers": [
         "Q12.112",
@@ -1627,6 +1218,10 @@
         {
           "cmd": "head -n 1 autobuild/reports/T12IS12.md | grep -qx 'STATUS: DONE' && for w in 'Used:' 'Deviations:' 'Refused:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/T12IS12.md || exit 1; done",
           "timeout_s": 60
+        },
+        {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS11",
+          "timeout_s": 120
         },
         {
           "cmd": "test -f packages/db/migrations/tenant/0000_staff_reach.sql && grep -q '^Read after T12H landed: ' autobuild/handoff/T12I/CONDITIONS.md",
@@ -1679,54 +1274,6 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 1/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 2/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 3/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 4/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 5/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 6/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 7/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 8/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 9/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 10/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 11/12",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db packages/records packages/config packages/permissions packages/jobs packages/module-registry packages/api-contract packages/api-contract-admin packages/print packages/regions packages/ai-evals packages/i18n packages/site packages/ui packages/blocks packages/blocks-staff packages/builder packages/runtime packages/server packages/server-admin apps/ tools/ --shard 12/12",
-          "timeout_s": 1200
         }
       ],
       "review": {
@@ -1736,6 +1283,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1782,6 +1330,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS12",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; test -f packages/server-admin/test/privacy/whole.test.ts && test -f packages/server/test/isolation/privacy.test.ts && pnpm test packages/server-admin/test/privacy/whole.test.ts packages/server/test/isolation/privacy.test.ts",
           "timeout_s": 1800
         },
@@ -1806,10 +1358,6 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "bash autobuild/handoff/T12I/verify-check.sh T12IS13",
-          "timeout_s": 120
-        },
-        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
         },
@@ -1829,6 +1377,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -1863,6 +1412,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "bash autobuild/handoff/T12I/github-check.sh --closed T12IS13",
+          "timeout_s": 120
+        },
+        {
           "cmd": "node tools/checks/frozen.mjs --reviewed",
           "timeout_s": 120
         },
@@ -1891,10 +1444,6 @@
           "timeout_s": 120
         },
         {
-          "cmd": "bash autobuild/handoff/T12I/verify-check.sh T12IS13",
-          "timeout_s": 120
-        },
-        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
         },
@@ -1914,6 +1463,7 @@
       "skip_verify": true,
       "protect": [
         "autobuild/handoff/T12I/verify-run.sh",
+        "autobuild/handoff/T12I/github-check.sh",
         "autobuild/handoff/T12I/verify-check.sh",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
