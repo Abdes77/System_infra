@@ -252,3 +252,10 @@ Deploy lines so far:
   (keeper-47). Joining until about 06:15 UTC, each merging the bundle itself: TUI26, TUI01, TUI02, TAB3, TUP1, TIMPC.
 - BUNDLE 24: TOF1's first half, TS6D, TBLK2, whoever misses 23.
 - TWS1: KWS7's timing is recorded as missed on a shared machine; measured again before sites.core is switched on.
+
+## 1 January 2027, 07:35 UTC
+
+- **Bundle 23 is in main** (a41261b5da, pull request 376, every job green on 2ba79ef113): TUI01, TUI02 first part, TUP1, TUI26 first part, TAS1, TAB3, TIMPC, TBLK2 S01 to S08, follow-ups of TUI04, TUI09, TUI10, T15I, the keeper's repairs 35, 40 to 43, 46, 48 to 51. Deploy lines: board order 1396.
+- **Bundle 24** is being joined on `claude/chain-f-bundle-24` (from main): in it so far keeper 47, 52, 55, TUI01's two repairs (276fdda865), TUI26 S06 and S04c (3603d379db). To come: TOF1's first half, TWS1's changes of `packages/db`, TUI26 S04b, TUI02's S13d (files of autobuild only), keeper 54 if green. Closes about 10:30 UTC, behind chain E's pull request 377.
+- **With chain E**: TUI02 second part, TOF1 S07a to S08b, TOF2 S06 to S08, TOF3 whole. They wait for commits of TOF1S06b, TOF1S09a and TUI26 S04b: name each on the board when it is reviewed.
+- Closed and archived: TUI09, TUP1, TBLK2 (S09 to S16 not begun, they wait for the lists).
