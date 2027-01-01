@@ -77,6 +77,8 @@ test('a trial without a card starts with its terms and nothing at the payment se
         body: JSON.stringify({ lookup_key: plan, unit_amount: 1000 }),
       });
       expect(price.status).toBe(200);
+      // Before the first page: a customer made by the sign-in or by reading the terms counts too.
+      counts = await paymentCounts();
       await page.goto(`http://${APP}/signup?plan=${plan}`);
       await page.getByLabel('Email').fill(email);
       await page.getByRole('button', { name: 'Send code' }).click();
@@ -106,7 +108,6 @@ test('a trial without a card starts with its terms and nothing at the payment se
       await expect(terms).toContainText('€10.00 per seat and month');
       await expect(terms).toContainText('Tax is added where it applies.');
       await expect(terms).toContainText('the workspace turns read-only');
-      counts = await paymentCounts();
     });
 
     await part(page, 'the code and the workspace', async () => {

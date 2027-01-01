@@ -33,12 +33,12 @@ describe('GET /mock/counts', () => {
     });
     expect(await counts()).toEqual({ customers: 1, sessions: 1, subscriptions: 0, invoices: 0 });
 
+    // Paying makes the customer of the session, the subscription and its first invoice.
     await mock.pay(session.id);
-    expect(await counts()).toEqual({
-      customers: mock.state.customers.size,
-      sessions: 1,
-      subscriptions: 1,
-      invoices: mock.state.invoices.size,
-    });
+    expect(await counts()).toEqual({ customers: 2, sessions: 1, subscriptions: 1, invoices: 1 });
+
+    // A renewal makes an invoice and nothing else, so no two of the four numbers can be mixed up.
+    await mock.renew([...mock.state.subscriptions.keys()][0] as string);
+    expect(await counts()).toEqual({ customers: 2, sessions: 1, subscriptions: 1, invoices: 2 });
   });
 });

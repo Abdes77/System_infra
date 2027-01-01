@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T18:06:51Z",
   "runner": "016RdqYjw5Dt2n5Zn6rMyhTe",
   "lean": true,
-  "current": {
-    "id": "TOF1S04",
-    "phase": "review",
-    "attempt": 2,
-    "base": "10720c431f58235d476d3196f02a9a06eeb77a98",
-    "issued": false,
-    "issued_at": "2027-01-01T03:45:13Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF1S01": {
       "status": "todo",
@@ -45,8 +36,12 @@
       "review": "applied"
     },
     "TOF1S04": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2027-01-01T04:30:03Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TOF1S05": {
       "status": "todo",
@@ -71,13 +66,5 @@
     "TOF1S05"
   ],
   "watchdog": null,
-  "runner_started_at": "2026-12-31T18:06:55Z",
-  "last_failure": {
-    "id": "TOF1S04",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages/server/test/auth/signin-second-factor.test.ts, packages/server/test/sites/door/door.test.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 738d3abc15f8976f9a182c13104cb17f1ff57151 (git show 738d3abc15f8976f9a182c13104cb17f1ff57151:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2027-01-01T03:45:13Z"
-  }
+  "runner_started_at": "2026-12-31T18:06:55Z"
 }
