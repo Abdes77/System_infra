@@ -204,7 +204,7 @@ class World {
       billing_end_answered: async () => {},
       // No day stands here: the days of an ended workspace are `ended-unpaid.test.ts`.
       workspace_end: async () => ({ endsAt: null, endedAt: null, openUntil: null, goneAt: null }),
-      // (Nobody here is on an offer after a plan: left-behind.test.ts.)
+      // (Nobody here is on an offer after a plan: its cases are a file of their own, migration 6190.)
       subscription_left_behind: async () => false,
       signup_get: async (id: string) =>
         id === SIGNUP ? { tenantId: TENANT, planKey: 'standard' } : null,
