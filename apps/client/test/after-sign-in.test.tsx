@@ -621,14 +621,20 @@ describe('the platform address with `workspace`', () => {
         expect(app.button(en.auth.with.passkey)).toBeDefined();
       });
 
-      it('an answer that does not come leaves the workspace to be tried again', async () => {
-        server.handoff = LATER('b.1+old');
-        const app = await arrive();
-        server.handoff = [500, 'INTERNAL_SERVER_ERROR'];
-        await app.press(sso);
-        expect(left()).toEqual([]);
-        expect(app.alert()).toBe(en.shell.workspaceOpenFailed);
-      });
+      it.each([
+        ['the hand-off', () => (server.handoff = [500, 'INTERNAL_SERVER_ERROR'])],
+        ['the options', () => (server.silent = true)],
+        ['the devices', () => (server.used = null)],
+      ])(
+        'leads there all the same when %s cannot be read, without the old note',
+        async (_, fail) => {
+          server.handoff = LATER('b.1+old');
+          const app = await arrive();
+          fail();
+          await app.press(sso);
+          expect(left()).toEqual([elsewhere('/login?next=%2Fp%2F1')]);
+        },
+      );
     });
 
     describe('a workspace whose own sign-in page the browser is not sent to (`src/outgoing.ts`)', () => {

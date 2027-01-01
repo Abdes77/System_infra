@@ -13737,7 +13737,7 @@
         "would_lock_out": "Your own address {{address}} is in none of these ranges. Nothing was saved.",
         "editing_locked": "Your plan does not include changing this list any more. You can remove it.",
         "conflict": "Somebody else changed the list.",
-        "signIn": "This was not saved, because it needs a recent sign-in. What you entered is still here.",
+        "signIn": "This was not saved, because it needs a recent sign-in. What you entered is still here: sign in, then try again.",
         "signInSupport": "This was not saved, because the sign-in of support is too old.",
         "forbidden": "A support session can only remove the list.",
         "readOnly": "This workspace is read-only until it is paid. You can still remove the list.",

@@ -289,7 +289,8 @@ export async function continueToWorkspace(
  * To the company's own sign-in on the workspace's page, for a person who pressed it. The server is
  * asked anew: what it said before may be minutes or a reload old, and only its answer of now names
  * this sign-in so that it ends with the one made there. The answer may be another one by then: the
- * workspace opens, or refuses for another reason.
+ * workspace opens, or refuses for another reason. Without an answer the way is open all the same: the
+ * page there needs nothing of this sign-in, which then does not end with the one made there.
  */
 export async function openSsoLogin(
   router: RegisteredRouter,
@@ -297,7 +298,8 @@ export async function openSsoLogin(
   next: string | undefined,
 ): Promise<Opened> {
   const opened = await openNamed(router, host, next);
-  if (typeof opened === 'string' || !opened.methods?.includes('sso')) return opened;
+  if (typeof opened === 'string') return opened;
+  if (opened.is !== 'failed' && !opened.methods?.includes('sso')) return opened;
   if (!goTo(workspaceLogin(host, next, opened.from))) {
     router.history.push(loginHref({ workspace: host, next, again: 1 }));
   }
