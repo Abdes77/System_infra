@@ -61,7 +61,9 @@
     "TOF2S03a",
     "TOF2S03b",
     "TOF2S04",
-    "TOF2S05"
+    "TOF2S05",
+    "TOF2S09",
+    "TOF2S10"
   ],
   "watchdog": "trig_01VjPz3LpeyFwWXQAEhQBHR6",
   "runner_started_at": "2026-12-31T21:06:39Z",
