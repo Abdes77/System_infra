@@ -19454,3 +19454,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS8S02: the route `POST /_s/form` has the ticket route's limit (`TICKET_LIMIT`).
 - TWS8S02: the script says its own sentence for too many (`form.wait`), for the one of the page without script tells a person to go back.
 - TWS8S02: the privacy topic of the form needs to know whether the site has a form, so `PartSite` got `forms`, set by the renderer.
+- TWS8S02: (review) `form_question_forbidden` is a code of `checkSite` now (`CODES` in packages/site/src/check/problems.ts, `MESSAGES` in check/shape.ts), by the ruling of the chain session of 1 January 2027, 06:39 UTC: what is refused is the same as before, only its name changed from `bad_value`. No code of the check has a built-in text anywhere yet, so this one has none either; the screen that shows them brings the texts of all.

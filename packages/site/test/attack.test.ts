@@ -1183,12 +1183,9 @@ describe('7. a false page', () => {
       };
       const at = (i: number) => `pages.0.sections.0.content.questions.${i}`;
       const FORBIDDEN_CODE = 'form_question_forbidden';
-      /**
-       * What `checkSite` makes of it: its list of codes does not hold the part's own code yet, and a
-       * message it does not know is `bad_value`. Once the list has it, this is `FORBIDDEN_CODE`.
-       */
-      const FORBIDDEN_IN_CHECK = 'bad_value';
-      /** What the schema of the part itself says, where the exact code is held until then. */
+      /** What `checkSite` makes of it. */
+      const FORBIDDEN_IN_CHECK = 'form_question_forbidden';
+      /** What the schema of the part itself says. */
       const ofSchema = (doc: Loose) => {
         const result = part?.schema.safeParse(doc.pages[0].sections[0].content);
         return (result?.error?.issues ?? []).map(({ path, message }) => ({
