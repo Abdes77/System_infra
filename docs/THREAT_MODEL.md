@@ -1781,8 +1781,8 @@ other's device: `checkDevices` in `tools/checks/deploy-config.mjs` and `EXPECTED
 ## The assistant acts as the user (track TAS8)
 
 From design part 46, 5.3. Actors: a person who plants an order in a record, message or file that the
-assistant later reads; the user themselves; staff. Nothing in the product calls a model through these
-paths yet: TAS1 brings the turns. `ai.actionConfirm` (T13B, above) runs an action that a user confirmed through
+assistant later reads; the user themselves; staff. Since TAS1 the turns call a model through these
+paths. `ai.actionConfirm` (T13B, above) runs an action that a user confirmed through
 `runAction` (TAS1S06b).
 
 | Wall | State | Proof |
@@ -1791,18 +1791,19 @@ paths yet: TAS1 brings the turns. `ai.actionConfirm` (T13B, above) runs an actio
 | `always` and `never` depend on neither a model nor a user's switch | stands | `packages/server/test/assistant/decide.test.ts`, `packages/server/test/assistant/rules.test.ts`, `packages/server/test/assistant/run.test.ts` |
 | The card is the server's: drawn from the input with the caller's rights, never from a model's words | stands | `packages/server/test/assistant/card.test.ts` |
 | Staff can set all tenants to `ask_always`, or stop `runAction`, within 10 seconds, as long as the platform row can be read; else the last value holds for up to 5 minutes, then `off` | stands | `packages/server/test/assistant/mode.test.ts`, `packages/server-admin/test/assistant-switch.test.ts` |
-| Without asking, only a change the message holds literally: one of the closed sentence forms, names and values checked | built; waits for its caller (TAS1) | `packages/server/test/assistant/permit.test.ts`, `packages/server/test/assistant/resolve.test.ts` |
-| Nothing is saved unasked where something reacts to the save | built; waits for its caller (TAS1) | `packages/server/test/assistant/reactions.test.ts`, `packages/server/test/assistant/decide.test.ts` |
-| At most 20 unasked saves a turn and 200 a day | the limits and the counter's key are built; counting waits for its caller (TAS1) | `packages/server/test/assistant/decide.test.ts` |
-| Each unasked save stands in the audit log as "by this user, assistant, without asking" | not built (TAS1); today's rows are the procedure's ordinary ones | |
-| "Yes" read by code confirms one change the server itself stated | not built (TAS1) | |
+| Without asking, only a change the message holds literally: one of the closed sentence forms, names and values checked | stands (called since TAS1) | `packages/server/test/assistant/permit.test.ts`, `packages/server/test/assistant/resolve.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| Nothing is saved unasked where something reacts to the save | stands (called since TAS1) | `packages/server/test/assistant/reactions.test.ts`, `packages/server/test/assistant/decide.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| At most 20 unasked saves a turn and 200 a day | stands (counted since TAS1) | `packages/server/test/assistant/decide.test.ts`, `packages/server/test/assistant/turn-autosave.test.ts` |
+| Each unasked save stands in the audit log as "by this user, assistant, without asking" | stands since TAS1: a row `ai.action_auto` beside the record's own | `packages/server/test/assistant/turn-autosave.test.ts` |
+| "Yes" read by code confirms one change the server itself stated | stands since TAS1 | `packages/server/test/assistant/turn-yes.test.ts` |
 | One record from a file read without tools | not built (TAS2) | |
 | No tool reaches the internet, and answers load nothing | TAS1 adds the tools and the screens; no tool is added here | |
 
 What is left:
 
-- The staff switch stops only what asks it, which is `runAction`; nothing in the product calls that
-  before TAS1, so today the switch stops nothing a user sees (`docs/RUNBOOK.md`).
+- The staff switch stops only what asks it: `runAction`, the turns of the assistant, a press on a proposal of a
+  turn and `assistantFiles.add` (since TAS1). The old chat does not: in every mode it answers, proposes, and its
+  proposals can be confirmed for 60 minutes each, until `ai.chat` is taken away (`docs/RUNBOOK.md`).
 - `runAction` trusts its caller for the word `approval`: `confirmed` means that this user confirmed
   exactly this stored input, `permit` that `decide` said `run`. Code of TAS1 has to keep both true; a
   caller that says `confirmed` by itself passes the wall of `always`.

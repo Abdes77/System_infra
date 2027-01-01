@@ -5105,7 +5105,7 @@ Asked instead (each tried, on the same type):
   `5 000 EUR`, `5000 kr` (`5000 SEK` and `€5000` are saved);
 - a date that is not `2027-03-05`: `5 March 2027`, `05.03.2027`, `tomorrow`.
 
-"please" at the start (German "bitte") is allowed. TAS1S12b measured, on the stand-in, two groups apart: 24 of
+"please" at the start is allowed in English, German ("bitte") and Arabic ("من فضلك"), not in Swedish. TAS1S12b measured, on the stand-in, two groups apart: 24 of
 24 orders were saved, each exactly its change; and 40 of 40 requests in free wording were asked. The second is
 KAS11 (target: at most 10 % asked), which is missed: 15 of them have a second sentence or part beside the order,
 11 more than one value or record, 8 state the new value and give no order, 6 use words that no form of the table

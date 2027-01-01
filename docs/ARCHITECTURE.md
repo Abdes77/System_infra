@@ -17658,8 +17658,9 @@ the words the user typed and asked for once a turn, for up to 10 minutes after t
 can only agree with the reader. Just before the write `mayStillSave` asks all of it once more, the user's
 rights included. At most 20 unasked saves a turn and 200 a day. A "yes" (`assistant/turns/yes.ts`,
 `yes-words.ts`) confirms only the one change whose sentence the user was shown: last answer of the
-conversation, no file, no other turn at work, and, when spoken, the sentence played to its end. Staff's mode
-and the feature stop a running turn before its next request, and a press on its proposals ("The assistant" in
+conversation, no file, no other turn at work, and, when spoken, the sentence played to its end. The
+mode `off` and a feature taken away stop a running turn before its next request; these and `read_only` refuse a
+press on its proposals. The proposals of the old chat ask no mode ("Stop the assistant for everybody" in
 `docs/RUNBOOK.md`).
 
 **What is stored and for how long.** The turn row holds the message, the typed ranges, the place, the calls

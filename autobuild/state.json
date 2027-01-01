@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016RdqYk6u5GDdJeyY1qW4n5",
   "lean": true,
-  "current": {
-    "id": "TAS1S15",
-    "phase": "review",
-    "attempt": 3,
-    "base": "783b1b2fe1eecc55cb6f127b0cb9219ca0ba3203",
-    "issued": false,
-    "issued_at": "2027-01-01T00:54:52Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -252,8 +243,12 @@
       "review": "none"
     },
     "TAS1S15": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2027-01-01T01:09:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S01b": {
       "status": "done",
@@ -299,13 +294,5 @@
   ],
   "watchdog": "trig_01AF8V7UYYXsHQMTP7RxpQo8",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-31T22:40:28Z",
-  "last_failure": {
-    "id": "TAS1S15",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"for w in 'For the track session: docs/plan/COSTS.md'; do grep -q \"^$w\" autobuild/reports/TAS1S15.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nthe report lacks a line that starts with For the track session: docs/plan/COSTS.md",
-    "log": "autobuild/logs/TAS1S15.build.2.log",
-    "at": "2027-01-01T00:54:52Z"
-  }
+  "taken_over_at": "2026-12-31T22:40:28Z"
 }
