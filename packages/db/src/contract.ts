@@ -229,9 +229,12 @@ export interface EndWish {
   /** This try; another one has another time. */
   triedAt: Date;
 }
-/** What is to be done about it now (`billing_end_next`); `keep`: nothing; `drop`: it is followed no more. */
+/**
+ * What is to be done about it now (`billing_end_next`); `keep`: nothing; `drop`: it is followed no more; `wait`:
+ * the tenant is closed, or what a closing set is not settled yet (migration 5997).
+ */
 export interface EndNext {
-  todo: EndTodo | 'keep' | 'drop';
+  todo: EndTodo | 'keep' | 'drop' | 'wait';
   lastDay: Date;
   /** The end it has was asked for here, not by staff at Stripe. */
   ours: boolean;
@@ -649,6 +652,11 @@ export interface PlatformApi {
    * `paused`) any more, or may hold the debt whose clock runs.
    */
   billing_end_at_once(tenantId: string, subscriptionId: string): Promise<boolean>;
+  /**
+   * The customer cancelled, or took that back, and no end of a closing is left on what he acted on (migration
+   * 5997): what his subscriptions have from now on is his, though staff's closing is not settled yet.
+   */
+  billing_end_pressed(tenantId: string): Promise<void>;
   /**
    * Stripe did not set it, or did not take it back: one alert for staff, brought up to date while it is open; `code` is Stripe's own.
    * False: nothing says it, because nobody wishes it any more or staff closed the alert for that reason.

@@ -151,6 +151,7 @@ export async function subscriptionAfterOpening(
     if (ids.length > 0) {
       const goes = await takeEndsBack(tenantId, staffId);
       if (goes.running.length > 0) return 'goes_on';
+      if (await subscriptionsOver(authDb('admin'), tenantId)) return 'ended';
       if (goes.ending.length + goes.takenBack.length > 0) return 'ends';
     }
   } catch (error) {

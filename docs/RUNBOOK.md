@@ -163,7 +163,8 @@ itself; an alert older than two hours needs a person.
 select s.reference_id as tenant_id, s.stripe_customer_id, s.stripe_subscription_id, s.status, s.period_end
   from auth.subscription s join platform.tenants t on t.id = s.reference_id
  where t.status = 'closed' and s.status in ('active', 'trialing', 'past_due', 'unpaid')
-   and not coalesce(s.cancel_at_period_end, false);
+   and not coalesce(s.cancel_at_period_end, false)
+   and not (s.status = 'unpaid' and s.cancel_at is not null);
 ```
 
 An end set by hand in Stripe is not taken back when the workspace is opened again: do that in Stripe too.

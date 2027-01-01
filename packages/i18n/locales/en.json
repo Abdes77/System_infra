@@ -5774,8 +5774,8 @@
       "needsRight": "Nobody has paid for it, so opening it again needs a new end of its trial. Your role may not set one: ask somebody who may change billing.",
       "open": "Open tenant again",
       "title": "Open {{name}} again?",
-      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
-      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
       "payment": {
         "ends": "Its subscription is set to end on {{when}}. Opening takes that back: the subscription goes on, and the customer is charged again from that day. If the customer had cancelled it before the tenant was closed, it still ends then.",
         "ended": "Its subscription is over. Opening does not start it again: a new plan must be bought, so tell the customer."
@@ -5784,6 +5784,7 @@
       "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
       "reason": "Reason",
       "said": "The tenant is open again. This reaches its members within 30 seconds.",
+      "saidShut": "The tenant is open again, but its members cannot use it, because its access ended before. They can once a plan is bought again or staff give it a later day.",
       "after": {
         "goes_on": "Its subscription goes on: the customer is charged again from the next period.",
         "ends": "Its subscription still ends on its day, because that was not set by the closing. After it, a new plan must be bought.",

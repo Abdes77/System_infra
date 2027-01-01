@@ -237,6 +237,8 @@ export const tenantBilling = platformSchema.table('tenant_billing', {
   endHoldFor: at('end_hold_for'),
   endHoldAt: at('end_hold_at'),
   endHoldUntil: at('end_hold_until'),
+  /** When the customer last cancelled, or took that back, while a closing was not settled (migration 5997). */
+  endPressedAt: at('end_pressed_at'),
 });
 
 export const signups = platformSchema.table('signups', {

@@ -358,6 +358,7 @@ async function askPreview(
  * - `no_day`: `cancel_at` empty, for a day of its own (that page, "Set a custom cancel date": such a day is
  *   changed, added or removed by `cancel_at`; docs.stripe.com/api/subscriptions/update; an empty value unsets
  *   a field, as the type of the installed SDK has it).
+ * - `as_it_is`: nothing of it, for a request that changes only the metadata (./closing.ts).
  * - `{ day }`: `cancel_at`, a day of its own (seconds). Setting one makes a proration when it cuts a period
  *   short, unless `proration_behavior` is `none` (docs.stripe.com/api/subscriptions/update).
  * The two fields are never sent together.
@@ -366,6 +367,7 @@ const END_PARAMS = {
   with_period: { cancel_at_period_end: true },
   not_with_period: { cancel_at_period_end: false },
   no_day: { cancel_at: '' },
+  as_it_is: {},
 } as const satisfies Record<string, Stripe.SubscriptionUpdateParams>;
 export type EndWanted = keyof typeof END_PARAMS | { day: number };
 

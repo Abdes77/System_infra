@@ -35,13 +35,19 @@
 // `resumeWorkspace` clears, on each one that runs and on those of 5 whose end is ours, whichever of Stripe's two
 // fields is set. An end of 5 that the sweep set meanwhile is looked for once more afterwards, and nothing is
 // wished any more.
-// Tests: test/billing/cancel.test.ts.
+//
+// Both first make an end theirs that staff's closing set (`takeOver` of ./closing.ts), where its mark still
+// stands on an open workspace: what he asks for now is not taken back with it. Then that is noted
+// (`billing_end_pressed`, migration 5997), for until the closing is settled the mail of the end and the wishes of
+// 5 wait. Without a mark nothing more is asked of Stripe.
+// Tests: test/billing/cancel.test.ts, cancel-closing.test.ts.
 import type { BillingCancelRefusal } from '@erp/api-contract';
 import { type PlatformApi, platformApi, type WorkspaceEnd } from '@erp/db';
 import type Stripe from 'stripe';
 import { scrubError } from '../adapters/scrub.ts';
 import { askAboutSubscription } from './ask-end.ts';
 import { olderEnded } from './cancel-record.ts';
+import { takeOver } from './closing.ts';
 import {
   endAfter,
   endOfSub,
@@ -387,8 +393,24 @@ async function changeEnds(
   const wanted = day ? 'end' : 'go_on';
   const { api, tenantId } = work;
   const set: string[] = [];
+  const add = (id: string) => void (set.includes(id) || set.push(id));
   const ended: string[] = [];
   const made = () => set.length + ended.length > 0;
+  /** The day it was cancelled to by him: an end that only a closing had set is none. */
+  let was = before;
+  /** `subs` without the ends and marks of a closing. */
+  const his = async (of: Stripe.Subscription[]): Promise<Stripe.Subscription[]> => {
+    const left: Stripe.Subscription[] = [];
+    for (const sub of of) {
+      const taken = await takeOver(tenantId, sub, wanted, work.deps);
+      const now = taken ? taken.sub : sub;
+      if (now) left.push(now);
+      if (!taken?.wasOurs || !isCurrent(sub)) continue;
+      add(sub.id);
+      if (day) was = null;
+    }
+    return left;
+  };
   const write = async (): Promise<WorkspaceEnd> => {
     noteBillingChange();
     const end = await api.workspace_end(tenantId);
@@ -397,21 +419,24 @@ async function changeEnds(
     if (!made() && (wanted === 'end' ? !after : !end.wouldEndAt)) return end;
     await record({
       made: made(),
-      before,
+      before: was,
       after,
       subscriptionIds: made() ? set : subs.running.map((sub) => sub.id),
       endedSubscriptionIds: ended,
     });
     return end;
   };
-  if (day) await wish(api, tenantId, subs.owing, day);
   try {
+    subs.owing = await his(subs.owing);
+    subs.running = await his(subs.running);
+    await api.billing_end_pressed(tenantId);
+    if (day) await wish(api, tenantId, subs.owing, day);
     for (const sub of subs.behind) if (await endLeftBehind(work, sub)) ended.push(sub.id);
     const first = day ? [] : subs.owing;
-    for (const sub of first) if (await clearOurs(work, sub)) set.push(sub.id);
-    for (const sub of subs.running) if (await setEnd(work, sub, wanted)) set.push(sub.id);
+    for (const sub of first) if (await clearOurs(work, sub)) add(sub.id);
+    for (const sub of subs.running) if (await setEnd(work, sub, wanted)) add(sub.id);
     for (const { id } of first) {
-      if ((await clearLate(work, id)) && !set.includes(id)) set.push(id);
+      if (await clearLate(work, id)) add(id);
     }
   } catch (error) {
     if (made()) {

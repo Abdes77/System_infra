@@ -310,7 +310,7 @@ comparison of the deletion (Z6) takes it. Nothing here opens or shuts anybody. A
 Two exact points, ruled after it was built: the end of a subscription for whose period nobody paid is no paid day when it comes after the closing (the
 deletion itself cancels such a one first, and would else put itself off by 90 days); what its last invoice paid still counts. And staff who take back a
 date of their own that has passed also take back the days it gave a closed workspace: never fewer than `keep_days` from the closing and the last paid day.
-A closed workspace whose subscription still runs at Stripe is paid for with each period and so never due: S04b ends that subscription.
+A closed workspace whose subscription still runs at Stripe is paid for with each period and so never due. Since chain E's repairs 18, which are joined with this track, the closing itself ends the subscription with its paid period; S04b has only the workspaces that were closed before that.
 
 ## What the spec had wrong
 

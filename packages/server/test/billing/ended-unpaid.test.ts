@@ -5,13 +5,15 @@
 // TUI26S02d: the same 14 days, once per debt and from the moment we first hear of it, where nothing older is
 // there and Stripe ends the subscription; and the mails its customer gets.
 // Since chain E's repairs 18 an event of Stripe that says it starts the debt clock. So these cases are about
-// what the sweep alone heard (`heard`), and about what an event adds afterwards.
+// what our rows alone say (`heard`; through the sweep's own question: `swept`), and about what an event adds afterwards.
 // TUI26S02e: from the end when no mail had named a day for that debt, once; and who pays behind the end has the
 // whole period he paid for, in whatever order the payment and the end are told.
+import { platformApi } from '@erp/db';
 import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { billingAdvanceMemory, runBillingAdvance } from '../../src/billing/advance-job.ts';
+import { askAboutSubscription } from '../../src/billing/ask-end.ts';
 import { subscriptionFields } from '../../src/billing/index.ts';
 import { saveSubscription } from '../../src/billing/store.ts';
 import { registerServerJobs } from '../../src/index.ts';
@@ -110,8 +112,16 @@ async function givenUp({ old = true } = {}) {
       Object.assign(sub, { status: 'canceled', canceled_at: at, ended_at: at, ...mark });
       return event('customer.subscription.deleted');
     },
-    /** What Stripe has is read and saved as the sweep does it: no event told of it, so no debt clock starts. */
+    /**
+     * What Stripe has is saved into our row, and nothing else: what is left when nobody was told and no event
+     * came. It is the save alone, without the 14 days that the sweep gives before it (`swept`).
+     */
     heard: () => saveSubscription(t.tenantId, 'standard', subscriptionFields(sub as never)),
+    /** The billing sweep asks Stripe about it, as about one whose renewal is late. */
+    swept: () =>
+      askAboutSubscription(platformApi(), { stripe: rig.stripe }, t.subscriptionId).then((asked) =>
+        expect(asked).toBe('ended'),
+      ),
     /** The subscription at Stripe, changed there; nothing is told. */
     atStripe: (change: Record<string, unknown>) => void Object.assign(sub, change),
     /** `customer.subscription.updated`, an event of its own each time. */
@@ -519,6 +529,142 @@ describe('an event says first that he owes (chain E, repairs 18, beside D15)', (
     await told(t.updated());
     expect(await clockOf(t.tenantId)).toBeNull();
     expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  });
+
+  it('Stripe is silent after the end was saved, and sends it again: the 14 days, then shut', async () => {
+    const t = await givenUp({ old: false });
+    const end = t.ends();
+    const silent = vi
+      .spyOn(rig.stripe.invoices, 'retrieve')
+      .mockRejectedValueOnce(new Error('no answer'));
+    expect((await rig.post(end)).status).toBeGreaterThanOrEqual(500);
+    silent.mockRestore();
+    expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
+    await told(end);
+    expect(await clockOf(t.tenantId)).toBeNull();
+    await opensFor(t.tenantId, 14);
+    await t.passes(14.1);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  });
+
+  /** The period that nobody paid lasts `days` more: of a yearly plan, say. */
+  const unpaidFor = (t: Given, days: number) =>
+    Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, {
+      current_period_end: nowS() + days * DAY_S,
+    });
+  const silentOnce = () =>
+    vi.spyOn(rig.stripe.invoices, 'retrieve').mockRejectedValueOnce(new Error('no answer'));
+
+  it('a year that nobody paid, and Stripe silent after the end was saved: the clock, when it is told again', async () => {
+    const t = await givenUp({ old: false });
+    unpaidFor(t, 340);
+    t.atStripe({ status: 'past_due' });
+    await t.heard();
+    const end = t.ends();
+    const silent = silentOnce();
+    expect((await rig.post(end)).status).toBeGreaterThanOrEqual(500);
+    silent.mockRestore();
+    expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
+    await told(end);
+    expect(await clockOf(t.tenantId)).not.toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
+    await t.passes(14.5);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'restricted' });
+  });
+
+  it('a year that nobody paid, its end heard by the sweep first: the clock, when an event tells it', async () => {
+    const t = await givenUp({ old: false });
+    unpaidFor(t, 340);
+    const end = t.ends();
+    await t.swept();
+    expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
+    expect((await endOf(t.tenantId)).openUntil).not.toBeNull();
+    await told(end);
+    expect(await clockOf(t.tenantId)).not.toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
+  });
+
+  it('a day that another subscription was paid for stands beside the debt, also while staff keep it closed', async () => {
+    for (const closed of [false, true]) {
+      const t = await givenUp({ old: false });
+      const paid = structuredClone(atStripe(rig, t.id));
+      Object.assign(paid, { id: `sub_${unique('paid')}`, latest_invoice: null });
+      Object.assign(paid, { status: 'active', cancel_at_period_end: true });
+      Object.assign(paid.items.data[0] ?? {}, { current_period_end: nowS() + 200 * DAY_S });
+      const save = () =>
+        saveSubscription(t.tenantId, 'standard', subscriptionFields(paid as never));
+      await save();
+      Object.assign(paid, { status: 'canceled', canceled_at: nowS(), ended_at: nowS() });
+      rig.mock.state.subscriptions.set(paid.id, paid);
+      await save();
+      const end = t.ends();
+      await t.heard();
+      await opensFor(t.tenantId, 200);
+      const status = (to: string) =>
+        platformSql(
+          `update platform.tenants set status = $2, closed_at = case when $2 = 'closed' then now() end
+            where id = $1::uuid`,
+          [t.tenantId, to],
+        );
+      if (closed) await status('closed');
+      await told(end);
+      await told(t.updated());
+      if (closed) await status('active');
+      expect(await clockOf(t.tenantId)).toBeNull();
+      await opensFor(t.tenantId, 200);
+    }
+  });
+
+  it('the sweep heard that it was given up, and an event tells the end: 14 days where a day stands, else the clock', async () => {
+    for (const old of [true, false]) {
+      const t = await givenUp({ old });
+      await t.swept();
+      expect(await rowOf(t.id)).toMatchObject({ status: 'unpaid' });
+      expect(await clockOf(t.tenantId)).toBeNull();
+      await told(t.ends());
+      if (old) {
+        expect(await clockOf(t.tenantId)).toBeNull();
+        await opensFor(t.tenantId, 14);
+      } else {
+        expect(await clockOf(t.tenantId)).not.toBeNull();
+        expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
+      }
+    }
+  });
+
+  it('an older one that was given up, and the newer one he left is over: shut, and not opened by the older', async () => {
+    const t = await givenUp({ old: false });
+    // (What it was paid for is over too: the first month of this stand-in would keep the workspace open.)
+    unpaidFor(t, -1);
+    await t.heard();
+    const newer = structuredClone(atStripe(rig, t.id));
+    Object.assign(newer, { id: `sub_${unique('newer')}`, status: 'active', latest_invoice: null });
+    rig.mock.state.subscriptions.set(newer.id, newer);
+    const save = () => saveSubscription(t.tenantId, 'standard', subscriptionFields(newer as never));
+    await save();
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+    // He cancels first: an end that comes unannounced is given 14 days while Stripe's list was not read once.
+    Object.assign(newer, { cancel_at_period_end: true });
+    await save();
+    const at = nowS() - 60;
+    Object.assign(newer, { status: 'canceled' });
+    Object.assign(newer, { canceled_at: at, ended_at: at });
+    Object.assign(newer.items.data[0] ?? {}, { current_period_end: at });
+    await save();
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+    await told(t.updated());
+    expect(await clockOf(t.tenantId)).toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  });
+
+  it('Stripe charges one again that was given up: it runs, so the debt has its clock', async () => {
+    const t = await givenUp();
+    await t.heard();
+    expect((await endOf(t.tenantId)).openUntil).not.toBeNull();
+    t.atStripe({ status: 'past_due' });
+    await told(t.updated());
+    expect(await clockOf(t.tenantId)).not.toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
   });
 
   it('cancelled to a day, and then he owes: the clock, for that day stops no debt', async () => {

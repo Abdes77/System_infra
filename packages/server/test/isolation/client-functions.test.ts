@@ -237,6 +237,7 @@ const SURFACE: Record<string, Surface> = {
   billing_end_next: at('CF-8', 'recommended'),
   billing_end_asking: at('CF-8', 'recommended'),
   billing_end_at_once: at('CF-8', 'recommended'),
+  billing_end_pressed: at('CF-8', 'recommended'),
   // CF-8 too: the meter of the AI use beyond the allowance of track T06D (migration 0670; pg_temp
   // last): the rows of the month kept in line with the limits, and what is due per tenant with its
   // customer and subscription id (no id taken); an item noted, a total claimed or marked reported by

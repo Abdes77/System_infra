@@ -332,6 +332,16 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  billing_end_pressed: {
+    args: [
+      {
+        type: 'uuid',
+        value: (t) => t.tenantId,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   billing_end_wish_failed: {
     args: [
       {

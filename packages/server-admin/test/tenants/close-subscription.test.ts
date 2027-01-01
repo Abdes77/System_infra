@@ -615,6 +615,18 @@ describe('opening again', () => {
     expect(at(sub).status).toBe('canceled');
   });
 
+  it('over at Stripe, unheard until the opening asks: the answer says that it stays shut', async () => {
+    const id = await workspace();
+    const sub = await buy(id);
+    await close(id);
+    // Ended a day ago, paid until then; our row still says that it runs.
+    const over = Math.floor(Date.now() / 1000) - DAY;
+    Object.assign(at(sub), { status: 'canceled', ended_at: over, cancel_at: over });
+    at(sub).items.data[0].current_period_end = over;
+    const res = await reopen(id);
+    expect(res.data).toMatchObject({ status: 'active', shut: true, subscription: 'ended' });
+  });
+
   it('one that the customer had cancelled before the closing still ends', async () => {
     const id = await workspace();
     const sub = await buy(id);
@@ -681,6 +693,64 @@ describe('opening again', () => {
     });
     expect(reasonOf(res).reason).toBe('stale');
     expect(ends(sub)).toBe(true);
+  });
+});
+
+describe('an older subscription that is `unpaid`', () => {
+  /** Its period ends in three days, that of the one that runs later. `ids`: the older one, the other. */
+  async function owing(id: string) {
+    const [old, sub] = await buyTwo(id);
+    at(old).status = 'unpaid';
+    at(old).items.data[0].current_period_end = Math.floor(Date.now() / 1000) + 3 * DAY;
+    await sql(
+      `update auth.subscription set status = 'unpaid', period_end = to_timestamp($2)
+        where stripe_subscription_id = $1`,
+      [old, at(old).items.data[0].current_period_end],
+    );
+    return { old, sub };
+  }
+
+  it('ends after the one that runs: closed at once, no alert, and both go on after the opening', async () => {
+    const id = await workspace();
+    const { old, sub } = await owing(id);
+    expect((await close(id)).status).toBe(200);
+    expect(ends(sub)).toBe(true);
+    expect(at(old)).toMatchObject({
+      status: 'unpaid',
+      cancel_at: at(sub).items.data[0].current_period_end + 3600,
+    });
+    // One request for each: the closing did not take that day for a change.
+    expect(asked).toHaveLength(2);
+    expect(await charged(id)).toEqual([]);
+    expect((await hourly(id)).detail).toEqual({ waiting: 0, failed: 0 });
+    expect(await opened(id)).toBe('goes_on');
+    for (const one of [old, sub]) {
+      expect(at(one)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
+    }
+  });
+
+  it('paid while it is closed it runs again: named, and the hourly part ends it with its period', async () => {
+    const id = await workspace();
+    const { old } = await owing(id);
+    await close(id);
+    at(old).status = 'active';
+    await sql(`update auth.subscription set status = 'active' where stripe_subscription_id = $1`, [
+      old,
+    ]);
+    expect(await charged(id)).toHaveLength(1);
+    expect((await hourly(id)).units).toBe(1);
+    expect(at(old).items.data[0].current_period_end).toBe(at(old).cancel_at);
+    expect(await charged(id)).toEqual([]);
+    await opened(id);
+    expect(at(old)).toMatchObject({ cancel_at: null, cancel_at_period_end: false });
+  });
+
+  it('left beside one that is over: the answer says that the subscription is over', async () => {
+    const id = await workspace();
+    const { sub } = await owing(id);
+    await close(id);
+    await mock.endPeriod(sub);
+    expect(await opened(id)).toBe('ended');
   });
 });
 

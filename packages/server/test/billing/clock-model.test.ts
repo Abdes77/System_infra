@@ -199,6 +199,8 @@ class World {
           .map(([subscriptionId]) => ({ subscriptionId, customerId: 'cus' })),
       billing_end_hold: async () => null,
       billing_end_answered: async () => {},
+      // No day stands here: the days of an ended workspace are `ended-unpaid.test.ts`.
+      workspace_end: async () => ({ endsAt: null, endedAt: null, openUntil: null, goneAt: null }),
       signup_get: async (id: string) =>
         id === SIGNUP ? { tenantId: TENANT, planKey: 'standard' } : null,
     };

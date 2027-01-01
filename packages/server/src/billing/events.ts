@@ -1213,16 +1213,26 @@ async function unpaidNewest(
  * (`workspace_end`, D15 in autobuild/SPEC.md): the sweep heard of the end first, or the customer left. That day
  * was told to him and stands. A clock that an event of a subscription starts now, at the time of the event,
  * would make the workspace read-only before it, or open one again that was shut. Asked before the row is saved.
+ *   A day to come that is nothing but the end of this subscription's own present period does not stand: a clock
+ * is thought of only when its newest invoice is owed (`unpaidNewest`), so nobody paid for that period. Our row
+ * counts it as paid when it went from `past_due` or `active` to its end: told a second time after Stripe was
+ * silent, or heard by the sweep first.
  */
 async function dayStands(
   api: PlatformApi,
   tenantId: string,
-  { status }: Stripe.Subscription,
+  sub: Stripe.Subscription,
 ): Promise<boolean> {
-  if (!OVERDUE.has(status) && status !== 'canceled') return false;
+  // (`past_due`: Stripe charges it again, so with this event the workspace is not over any more.)
+  if (sub.status !== 'unpaid' && sub.status !== 'canceled') return false;
   const end = await api.workspace_end(tenantId);
   // (`endsAt`: one still runs and is cancelled to a day; its debt counts as any other.)
-  return end.endsAt === null && end.openUntil !== null;
+  if (end.endsAt) return false;
+  // (Closed by staff it has no day it is open until: then the last paid day is the one.)
+  const day = end.openUntil ?? (end.goneAt ? end.endedAt : null);
+  if (!day) return false;
+  const own = seatItem(sub)?.current_period_end;
+  return day.getTime() <= Date.now() || Math.floor(day.getTime() / 1000) !== own;
 }
 
 /** Whether a payment of the invoice was made and has not arrived yet, a bank debit say: no failure so far. */

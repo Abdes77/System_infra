@@ -5,7 +5,8 @@
 // stays on record whose it is, until the subscription is paid or over. What is to be done is read from our rows
 // each time (migration 5995): it is set, set anew when the last paid day moved past it, or taken back when the
 // workspace goes on (another plan was bought, say), since beside a paid subscription the debt of an ended one
-// counts no more. An end that staff set is never touched.
+// counts no more. An end that staff set is never touched. While the workspace is closed by staff, or has ends of a
+// closing that are not settled, everything waits (migration 5997): what its subscriptions have then is the closing's.
 //
 // `askForEndsAgain` is the last part of the billing sweep (./ask-end.ts), after everything that is asked for
 // the other customers, out of the same questions and the same time. Each time Stripe is read first and our row
@@ -51,7 +52,7 @@ import {
 import type { BillingDeps } from './types.ts';
 
 /** So long after the last day one that may hold a debt ends: Stripe has ended the others by then. */
-const AFTER_LAST_DAY_S = 3600;
+export const AFTER_LAST_DAY_S = 3600;
 
 export const hasEnd = (sub: Stripe.Subscription): boolean =>
   sub.cancel_at_period_end || !!sub.cancel_at;
@@ -198,7 +199,8 @@ async function dealWith(
   }
   // By our row as it is now: what Stripe said, or what was written since.
   const next = await api.billing_end_next(id);
-  if (!next) return;
+  // (`wait`: closed by staff meanwhile, or its closing is not settled: it goes on afterwards.)
+  if (!next || next.todo === 'wait') return;
   if (next.todo === 'record') return found(next);
   if (next.todo !== 'ask' && next.todo !== 'back') {
     // An end that was on record is gone: taken back by a request whose answer was lost, or by staff.

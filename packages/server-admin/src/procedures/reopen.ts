@@ -24,7 +24,8 @@
 //
 // Opening gives no access back that had ended: a workspace whose subscription was cancelled and whose last
 // paid day has passed is open again and still shut. The answer then has `shut: true`: it buys again, or staff
-// give it a later day (`overrides.setStage`).
+// give it a later day (`overrides.setStage`). That is read once more after Stripe was asked, since what Stripe says
+// is saved then: a subscription that ended unheard shuts it.
 //
 // The closing set the subscriptions to end with their paid period. That is taken back after the commit
 // (../lifecycle/closing.ts), so that no closed workspace is ever charged; it is asked for in the transaction,
@@ -227,11 +228,6 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     // The database's clock decides: an end it takes for over, under a policy without read-only days,
     // would leave the workspace open in the table and closed for every call.
     if (stored?.state === 'closed') refuse(errors, [{ path: 'until', code: 'not_future' }]);
-    // Open again it is gone only when its subscription ended and access with it.
-    const [left] = await tx.query<{ gone: boolean }>(
-      `select ${GONE_SQL} as gone from platform.tenants t where t.id = $1::uuid`,
-      [input.tenantId],
-    );
     // Last, so that little of this transaction runs between it and the commit; then once more
     // whether one has begun meanwhile: that one is not ended, and nothing of the opening stays.
     const endedDeletion = await endDeletions(tx, input.tenantId);
@@ -247,12 +243,17 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
         ...(endedDeletion ? { endedDeletion } : {}),
       },
     });
-    return { ...tenant, shut: left?.gone === true };
+    return tenant;
   });
   await sendWaitingEvents(input.tenantId);
   const subscription = await subscriptionAfterOpening(
     input.tenantId.toLowerCase(),
     context.staff.staffId,
+  );
+  // Open again it is gone only when its subscription ended and access with it.
+  const [left] = await authDb('admin').query<{ gone: boolean }>(
+    `select ${GONE_SQL} as gone from platform.tenants t where t.id = $1::uuid`,
+    [input.tenantId],
   );
   return {
     id: input.tenantId.toLowerCase(),
@@ -260,7 +261,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     subdomain: opened.subdomain,
     status: 'active' as const,
     planKey: opened.plan_key,
-    ...(opened.shut ? { shut: true as const } : {}),
+    ...(left?.gone === true ? { shut: true as const } : {}),
     ...(subscription ? { subscription } : {}),
   };
 });

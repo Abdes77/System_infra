@@ -248,6 +248,11 @@ export const PLATFORM_COLUMNS_LEFT_OUT = [
       'how long the server keeps an ended workspace open before it was told (infinity: no day yet)',
   },
   {
+    table: 'tenant_billing',
+    column: 'end_pressed_at',
+    reason: 'the server’s own note beside a closing by staff; the press itself is in the audit log',
+  },
+  {
     table: 'tenant_overrides',
     column: 'gone_floor',
     reason: 'the server’s own note, so that a corrected date never brings the deletion forward',

@@ -71,19 +71,24 @@ export async function endOf(tenant: {
 
 /**
  * True of a subscription `s` that goes on being charged, or would once a debt of it is paid: current or
- * `unpaid`, without an end. One with a day of its own (`cancel_at`) counts too: it is charged until that day.
+ * `unpaid`, without an end. A current one with a day of its own (`cancel_at`) counts too: it is charged until that
+ * day. Not an `unpaid` one, which charges nothing by itself: a closing sets such a day on it, after the last one of
+ * those that run, so that its debt does not disappear beside them.
  */
 const CHARGES = `(s.status in ('active', 'trialing', 'past_due', 'unpaid')
   and not coalesce(s.cancel_at_period_end, false)
+  and not (s.status = 'unpaid' and s.cancel_at is not null)
   and coalesce(s.stripe_subscription_id, '') <> '')`;
 
 /**
- * Whether the tenant had a subscription and each of them is over, a debt beside it or not (one whose first
- * payment never came does not count): to be charged again it must buy a plan. Not whether access ended.
+ * Whether the tenant had a subscription and that is over, a debt beside it or not: none runs, and one is over,
+ * beside which others may be left behind `unpaid` (one whose first payment never came does not count). To be
+ * charged again it must buy a plan. Not whether access ended.
  */
 export async function subscriptionsOver(conn: SqlRunner, tenantId: string): Promise<boolean> {
   const [row] = await conn.query<{ over: boolean | null }>(
-    `select bool_and(s.status = 'canceled') as over from auth.subscription s
+    `select bool_or(s.status = 'canceled') and bool_and(s.status in ('canceled', 'unpaid')) as over
+       from auth.subscription s
       where s.reference_id = $1::uuid
         and s.status not in ('incomplete', 'incomplete_expired', 'paused')`,
     [tenantId],

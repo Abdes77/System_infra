@@ -199,6 +199,23 @@ describe('a closed tenant', () => {
     },
   );
 
+  it.each(['ended', undefined])(
+    'that stays shut says that nobody can use it yet, not that it reaches its members (%s)',
+    async (subscription) => {
+      stored = closed({ reopen: { needsUntil: false, deletionStarted: false } });
+      reopened = async () => ({ id: 't1', shut: true, subscription });
+      const host = await draw();
+      await click(button(host, tx('reopen.open')));
+      expect(dialog().textContent).not.toContain('Billing tab does not show');
+      await type(reason(), 'x');
+      await click(confirm());
+      const after = subscription ? ` ${tx(`reopen.after.${subscription}`)}` : '';
+      expect(host.querySelector('[data-slot="overview-said"]')?.textContent).toBe(
+        `${tx('reopen.saidShut')}${after}`,
+      );
+    },
+  );
+
   it('whose deletion has begun says so and has no button, nor has a role that may not close', async () => {
     stored = closed({ reopen: { needsUntil: true, deletionStarted: true } });
     let host = await draw();

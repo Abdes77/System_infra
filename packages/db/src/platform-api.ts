@@ -740,6 +740,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).noted as boolean;
     },
+    async billing_end_pressed(tenantId) {
+      await rows('select platform_api.billing_end_pressed($1::uuid)', [tenantId]);
+    },
     async billing_end_wish_failed(subscriptionId, reason, code) {
       const r = await first(
         'select platform_api.billing_end_wish_failed($1::text, $2::text, $3::text) as told',
