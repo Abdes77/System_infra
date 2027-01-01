@@ -4184,8 +4184,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | `payments_write` | `refunds.cancel` of `payments` |
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
-| `sites_read` | `sites.get` of `staff` |
-| `sites_write` | `sites.stop`, `endStop`, `giveMainDomain` of `staff` |
+| `sites_read` | `sites.get`, `sites.look` of `staff` |
+| `sites_write` | `sites.stop`, `sites.clear`, `endStop`, `giveMainDomain` of `staff` |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
