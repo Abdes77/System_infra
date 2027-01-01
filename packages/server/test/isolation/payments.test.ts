@@ -14,7 +14,8 @@
 //   3  A pays a page of its own that claims its own payment, for less, in another currency, in test
 //      mode: at most `differs`, never `paid`;
 //   4  a changed body, the secret of our own billing, an old signature, an event sent again;
-//   5  the pay address: B's on other hosts, guessed, over, made for something else, uncounted;
+//   5  the pay address: B's on other hosts, guessed, over, made for something else, uncounted; a way
+//      back to a website of B;
 //   6  `payments.refund` and `acceptPayment` by A with B's payment, B's command and C's payment;
 //   7  `connect` and `disconnect` of A that name B's account wherever an input could carry it;
 //   8  a late event of an account A gave up, and of the account of a tenant that was deleted;
@@ -45,6 +46,7 @@ import type { TestSession } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { inChange } from '../inbox/support.ts';
 import type { Workspace } from '../procedures/support.ts';
+import { makeSite, nameSite, removeSiteNames, setFeatures, setOverdue } from '../sites/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { officeOf, signedInAgo } from '../tenant-payments/office.ts';
 import {
@@ -574,6 +576,49 @@ describe('the pay address', () => {
       expect(answers[0]).toEqual({ ...answers[1], status, location: null });
     }
     expect(await storedPayment(p)).toMatchObject({ state: 'started', session_id: null });
+  });
+
+  // Guard: `siteOnline` (seams.ts): the gate of the websites, whose kept answers are one memory for
+  // all tenants, and the tenant of the site it names (TWS1S08d).
+  it("TWS9 attack 5: with the seams as shipped a payer of A is sent back to A's website that is online, never to B's or C's", async () => {
+    const siteOf = async ({ tenantId }: PayingTenant, siteId = newId()) => {
+      await setFeatures(tenantId, { 'sites.core': true });
+      await makeSite({ tenantId, target: 'tenant' }, { siteId });
+      const label = `s${newId().replaceAll('-', '').slice(-12)}`;
+      return nameSite(tenantId, siteId, `${label}.k1p${run}.example.test`);
+    };
+    // Sites of the same id in all three; C has not paid the platform, and its site is off.
+    const id = newId();
+    const [own, ofB, ofC] = [await siteOf(a, id), await siteOf(b, id), await siteOf(c, id)];
+    await setOverdue(c.tenantId, 31);
+    setPaymentSeamsForTests(null);
+    const begin = (t: PayingTenant, host: string, cancel = host) =>
+      inChange(t.db, (tx) =>
+        preparePayment(
+          tx,
+          paymentInput(TEST_PURPOSE, {
+            successUrl: `https://${host}/thanks`,
+            cancelUrl: `https://${cancel}/`,
+          }),
+        ),
+      ).then(
+        ({ ok }) => (ok ? 'started' : 'refused'),
+        (e: unknown) => (e instanceof ValidationError ? e.issues.map(({ code }) => code) : e),
+      );
+    const no = 'not_own_address';
+    try {
+      // At once and again, so that what is kept for one is asked by the other.
+      for (let n = 0; n < 2; n += 1) {
+        expect(
+          await Promise.all([begin(a, own), begin(b, ofB), begin(a, ofB), begin(b, own)]),
+        ).toEqual(['started', 'started', [no, no], [no, no]]);
+      }
+      expect(await begin(a, own, ofB)).toEqual([no]);
+      expect(await begin(a, ofC)).toEqual([no, no]);
+    } finally {
+      await setOverdue(c.tenantId, null);
+      await removeSiteNames();
+    }
   });
 });
 

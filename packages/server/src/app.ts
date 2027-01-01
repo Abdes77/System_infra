@@ -86,6 +86,7 @@ import { mountAuditExport } from './routes/audit-export.ts';
 import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
 import { type RouteModule, routes } from './routes/index.ts';
 import { errorAnswer, SCIM_BODY_BYTES, SCIM_PATH, scimTooLarge } from './scim/errors.ts';
+import { registerSites } from './sites/register.ts';
 import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH } from './sso/saml.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
@@ -217,6 +218,7 @@ function appAuth(
 const LEAVING: readonly string[] = [`POST ${AUTH_BASE_PATH}/sign-out`];
 
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
+  registerSites();
   const app = new Hono<AppEnv>();
   const router = deps.router ?? (procedures as unknown as Router<never, RequestContext>);
   const report = deps.reportError ?? reportError;

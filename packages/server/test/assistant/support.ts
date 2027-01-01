@@ -114,6 +114,7 @@ function formOf(kind: string): unknown {
   if (kind === 'intakeObjectKey') return 'parity';
   if (kind === 'pushEndpoint') return 'https://fcm.googleapis.com/fcm/send/parity';
   if (/^(?:subdomain|sessionToken|verificationIdentifier)$/.test(kind)) return 'parity';
+  if (kind === 'siteVersionSha') return 'a'.repeat(64);
   throw new Error(`no form for the id kind ${kind}`);
 }
 /** The ids the isolation inputs ask for: the `known` ones, and a made one of the right form for the rest. */

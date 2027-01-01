@@ -36,7 +36,9 @@ export const ACROSS_TENANTS: Record<string, string> = {
   billing_end_wishes_take:
     'the ends wished for older subscriptions of every tenant a region serves that are due (migration 5994): takes a region and no tenant id, answers tenant id, Stripe id, last paid day, what is to be done and a time',
   hostnames_leaving:
-    'the names of its own of every workspace a region serves whose deletion waits for them (migration 2091), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
+    'the names of its own of every workspace a region serves whose deletion waits for them (migrations 2091 and 4503), for the scheduled job alone: takes a region and no tenant id, answers tenant id, name and state',
+  hostnames_connected:
+    'the connected names of its own of every workspace a region serves, closed ones included (migration 6001), for the scheduled job alone: takes a region, a place to go on from and no tenant id, answers tenant id and name',
   intake_profiles_by_signature:
     'the published import profiles that share a signature (migration 4030): takes no id, answers what staff published, which names no tenant and says not how many offered it',
   meter_due:
@@ -914,6 +916,13 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 5 },
     ],
   },
+  hostnames_connected: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'uuid', value: () => null },
+      { type: 'int', value: () => 5 },
+    ],
+  },
   hostname_held_by_other: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
@@ -921,6 +930,85 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Website names (TWS1S01, migration 4500, docs/design/part-45.md section 4). A name of a website is
+  // public, as for `resolve_host`: B's own answers B's tenant and site, B's workspace host nothing.
+  // The others take A's own website name. B's name (or B's workspace host) with A's id is refused:
+  // taken for a request, DOMAIN_NOT_FOUND for the rest. B's id with A's name finds no row; it lists
+  // B's names, which `site_domain_list` trusts its caller with, as `domain_list` does, and
+  // `site_domain_due` answers B's own name that is due. The site id belongs to the caller: any id
+  // only marks A's row, and the name asked here is taken, so nothing is stored.
+  site_host: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+    ],
+    trusted: ['siteHost'],
+  },
+  site_domain_list: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  site_domain_request: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'custom' },
+    ],
+  },
+  site_domain_activate: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+    ],
+  },
+  site_domain_check_record: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+      { type: 'boolean', value: () => false },
+    ],
+  },
+  site_domain_deactivate: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.siteHost,
+        id: 'siteHost',
+        swap: ['siteHost', 'host', ...FOREIGN],
+      },
+    ],
+  },
+  site_domain_due: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The switch of every website (migration 4501): takes no argument and names no tenant.
+  site_switch: { args: [] },
   // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read
   // serves the key it is given, by contract ("what remains possible": a user by an email or id
   // the caller knows, a session by its token, a code row by its id or identifier), so B's own key

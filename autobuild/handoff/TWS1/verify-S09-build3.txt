@@ -1,0 +1,8 @@
+Full pnpm verify: S09-build3, on commit d6511336d72a4e0c97e952f44c8d210044cebd73 and the working tree, written by a script, 2026-12-31, 16:39 to 18:02 UTC
+exit code: 0, seconds: 5019
+code unchanged while it ran: yes
+erp_test rebuilt before (new); page-data-settings alone before:       Tests  66 passed (66)
+ Test Files  3833 passed | 42 skipped (3875)
+      Tests  174631 passed | 92 skipped (174723)
+verify: pnpm test ok in 5018.9 s
+verify: ok in 5019.0 s

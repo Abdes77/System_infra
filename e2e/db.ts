@@ -828,6 +828,50 @@ export async function removeRecordsStarting(
 }
 
 /**
+ * Takes the website called `name` out of the workspace again, with its versions, decisions, private
+ * links, pictures and address, and the uploads called `upload`: no procedure deletes a website.
+ * Nothing happens when there is none.
+ */
+export async function removeSite(subdomain: string, name: string, upload: string): Promise<void> {
+  const tenantId = await tenantIdOf(subdomain);
+  const siteIds = await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const sites = await tx<{ id: string }[]>`
+        select id::text as id from tenant.sites
+         where tenant_id = ${tenantId}::uuid and name = ${name} for update`;
+      const ids = sites.map(({ id }) => id);
+      await tx`
+        delete from tenant.file_objects f
+         where f.tenant_id = ${tenantId}::uuid
+           and (f.name = ${upload} or f.id in (
+             select (s ->> 'fileId')::uuid
+               from tenant.site_images i, jsonb_array_elements(i.sizes) s
+              where i.tenant_id = f.tenant_id and i.site_id = any(${ids}::uuid[])))`;
+      await tx`
+        delete from tenant.site_previews p using tenant.site_versions v
+         where p.tenant_id = ${tenantId}::uuid and v.tenant_id = p.tenant_id
+           and v.id = p.version_id and v.site_id = any(${ids}::uuid[])`;
+      // In the order of the foreign keys.
+      for (const table of ['site_images', 'site_flags', 'site_approvals', 'site_versions']) {
+        await tx`
+          delete from ${tx(`tenant.${table}`)}
+           where tenant_id = ${tenantId}::uuid and site_id = any(${ids}::uuid[])`;
+      }
+      await tx`
+        delete from tenant.sites
+         where tenant_id = ${tenantId}::uuid and id = any(${ids}::uuid[])`;
+      return ids;
+    }),
+  );
+  await asMigrator(async (sql) => {
+    await sql`
+      delete from platform.site_domains
+       where tenant_id = ${tenantId}::uuid and site_id = any(${siteIds}::uuid[])`;
+  });
+}
+
+/**
  * Registers `knowledge.extract` as the fleet tick would (the browser stack runs no fleet work):
  * the row, and version 1 with the text of the code in use. Beside it version 2, a text that was in
  * use before (state `kept`), for staff to put back. What is there already stays as it is.

@@ -1,0 +1,1 @@
+apps/site/vercel.json: rewrites must be exactly [{"source":"/(.*)","destination":"/api/index"}]
