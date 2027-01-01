@@ -65,3 +65,30 @@ Every heavy one under `flock /tmp/heavy.lock`, output in `.tmp/`.
 | `plan-by-line`, `purchase-by-line`, `seats-keep-price`, `clock-model`, `change-race`, `change-preview` (final source) | exit 0, 111 tests |
 
 Not verified: nothing was asked of Stripe itself. That a price put in use is told by the second rests on the clocks of this server, the database and Stripe being close; on this machine they are one clock. The suites outside `packages/server/test/billing/` were not run; none of them sends `dueNow`, except a test of the client with a made-up server and the browser journey, which makes its price before its preview. A whole `pnpm verify` was not run: the brief leaves it to the gate. No server was left running.
+
+## Second look (TOF2S08b)
+
+Looked at: `git show afe263c76` (the repair above taken over, and beside it `price` of `billing.preview`, which `billing.change` takes back and compares in `procedures/billing.ts`, `priceOfChange`).
+
+- **The open cases are closed for a page that sends `price`.** The price is compared by what it says (amount per seat, currency, interval, tax), not by a clock and not by the amount due now: the same second, a lookup key that went to an older price, the month that gave way to the year, a trial, and a change without `dueNow` are all refused when the price is another one.
+- **What is compared is what the change is made at.** `priceOfChange` reads the Stripe price of the checked change, the same object whose id `applyPlanChange` sends to Stripe (or, for a change of seats, the price on the subscription, which the check of the basis holds).
+- **Nothing that is sent is used.** `price` and `dueNow` are read in one place each, to be compared; the terms Stripe is asked come from the server's own check.
+- **A right change is made:** at a held price without a lookup key and archived; at a price in parts of our smallest unit (the same rounded amount comes back); at a price that cannot be said (no `price` is answered, none comes back, nothing is compared). A page of before sends none and is held by the net as before.
+- **The tests fail with the comparison out** (tried in `procedures/billing.ts`, put back): "the page sends back the price it was shown" of `plan-by-line.test.ts`, and the first of the two below.
+
+Added, no source changed: `seats-keep-price.test.ts`, "the page sends back the price it was shown (TOF2S08b)": the lookup key of a cheaper plan went to an older price after the preview (refused, then accepted at the price of now); and the three right changes named above.
+
+Noted, not changed (`procedures/**` is not this review's to change):
+- The net still runs for a page that sent its price. There it can only refuse a right change: a line replaced by one that says the same, or a clock of the database ahead of the server's. The page then shows new figures and asks again. The procedure could leave `priceSince` out of the change once the price was compared.
+- While servers of before and after this step answer side by side, a page that got `price` from a new one and sends it to an old one is refused as a whole (the input is strict): nothing is changed, and the next try goes through.
+- A price that cannot be said has no proof, only the net; two prices that differ by less than one of our smallest units say the same. Both only for a plan still sold by its lookup key.
+
+| Command | Result |
+| --- | --- |
+| `pnpm test packages/server/test/billing/seats-keep-price.test.ts` (with the new tests) | exit 0, 27 tests |
+| the same two files with the comparison taken out | exit 1, the two tests named |
+| `seats-keep-price`, `plan-by-line`, `own-plan`, `change-race`, `change-preview`, `self-service` | exit 0, 128 tests |
+| `pnpm test apps/client/test/billing-change.test.tsx` | exit 0, 110 tests |
+| `node tools/verify.mjs --only typecheck`, `--only lint` | exit 0 |
+
+The time-outs of the first look did not come again on the database made anew (`own-plan.test.ts` passes in 5 seconds).

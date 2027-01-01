@@ -39,6 +39,7 @@ interface Preview {
   credit?: { amount: number; currency: string };
   next: { amount: number; currency: string; at: string };
   prorationDate: number;
+  price?: { unitAmount: number; currency: string; interval: string; tax: string };
 }
 type Answer = { status: number; data: unknown };
 type Update = (...args: unknown[]) => Promise<Stripe.Subscription>;
@@ -512,6 +513,68 @@ describe('something else at the same moment', () => {
     expect(await deliverHeld()).toBe(3);
     await expectState(co, now);
     expect(charges(co)).toHaveLength(1);
+  });
+});
+
+describe('the page sends back the price it was shown (TOF2S08b)', () => {
+  /** The change as the page makes it: with the second, the amount due now and the price of `said`. */
+  const shown = (co: Company, planKey: string, seats: number, said: Preview) => {
+    const { prorationDate, dueNow, price } = said;
+    return co.call('billing.change', { planKey, seats, prorationDate, dueNow, price });
+  };
+
+  it('the lookup key of a cheaper plan went to an older price after the preview: nothing is changed', async () => {
+    const plan = await testPlan(rig, 'skshown', { unitAmount: 1000 });
+    const next = await testPlan(rig, 'skolder', { unitAmount: 400 });
+    // Made before the preview: the second it was made in says nothing.
+    const older = keylessPrice(700);
+    const co = await company(plan);
+    const held = priceIdOf(plan);
+    const said = await co.preview(next, 2);
+    expect(said).toMatchObject({ dueNow: eur(0), price: { unitAmount: 400 } });
+    setPrice(priceIdOf(next), { lookup_key: null });
+    setPrice(older, { lookup_key: next });
+    expect(heard(await shown(co, next, 2, said))).toBe('amount_changed');
+    await expectState(co, { plan, seats: 2, priceId: held });
+    const again = await co.preview(next, 2);
+    expect(again.price?.unitAmount).toBe(700);
+    expect(heard(await shown(co, next, 2, again))).toEqual({ planKey: next, seats: 2 });
+    await expectState(co, { plan: next, seats: 2, priceId: older });
+  });
+
+  it('a right change is made: a held price without a lookup key, one in parts of our smallest unit, one that cannot be said', async () => {
+    const plan = await testPlan(rig, 'skright', { unitAmount: 1400 });
+    // Without a lookup key, and archived: the price is said from the subscription alone.
+    const keyless = keylessPrice(1000);
+    setPrice(keyless, { active: false });
+    const a = await company(plan, { priceId: keyless });
+    const first = await a.preview(plan, 3);
+    expect(first.price).toEqual({
+      unitAmount: 1000,
+      currency: 'eur',
+      interval: 'month',
+      tax: expect.any(String),
+    });
+    expect(heard(await shown(a, plan, 3, first))).toEqual({ planKey: plan, seats: 3 });
+    await expectState(a, { plan, seats: 3, priceId: keyless });
+
+    // 2990.50 HUF: told rounded up, and the same rounded amount comes back.
+    const parts = keylessPrice(1000);
+    Object.assign(rig.mock.state.prices.get(parts) as object, {
+      currency: 'huf',
+      unit_amount: 299050,
+    });
+    const b = await company(plan, { priceId: parts });
+    const second = await b.preview(plan, 3);
+    expect(second.price).toMatchObject({ unitAmount: 2991, currency: 'huf' });
+    expect(heard(await shown(b, plan, 3, second))).toEqual({ planKey: plan, seats: 3 });
+
+    // Each three months: no price is said, none comes back, and the change is made.
+    const c = await company(plan, { priceId: keyless });
+    Object.assign(itemOf(c.subscriptionId).price.recurring as object, { interval_count: 3 });
+    const third = await c.preview(plan, 3);
+    expect(third.price).toBeUndefined();
+    expect(heard(await shown(c, plan, 3, third))).toEqual({ planKey: plan, seats: 3 });
   });
 });
 
