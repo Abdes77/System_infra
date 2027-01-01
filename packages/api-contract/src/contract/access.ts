@@ -1,4 +1,5 @@
-// `access`: why a member can or cannot see a record (design part 12, 2.15, 4.3). `access.explain`
+// `access`: why a member can or cannot see a record (design part 12, 2.15, 4.3), and who can see one
+// (`viewers`, built on the same engine). `access.explain`
 // answers per role the member holds, and for all of them together, from the published
 // configuration and with the engine the member's own requests use. Whatever the asking member may
 // not see is never named: a `field` of `null` stands for "a field you cannot see", and what would
@@ -50,6 +51,12 @@ export const actionExplainSchema = z.object({
   action: z.string(),
   /** Whether the action is allowed on the type at all (with or without a condition). */
   allow: z.boolean(),
+  /**
+   * `none`: the action has no condition and no link, or no role is meant to allow it. `lines`:
+   * `conditions` and `branches` say all of it. `other`: the rule holds a condition they do not say
+   * (an empty `and` or `or`, or one nobody can read), so `allow` is never a plain yes.
+   */
+  condition: z.enum(['none', 'lines', 'other']),
   /** The conditions; empty when the action has none, or is not allowed by any role. */
   conditions: z.array(conditionLineSchema),
   /**
@@ -57,8 +64,18 @@ export const actionExplainSchema = z.object({
    * answer depends on something the caller cannot see.
    */
   holds: z.boolean().nullable(),
-  /** The link rules: the reference field followed, and whether the record is allowed through it. */
-  branches: z.array(z.object({ field: z.string().nullable(), holds: z.boolean().nullable() })),
+  /**
+   * The link rules: the reference field followed, and whether the record is allowed through it.
+   * `action` `update`: the link counts only when the member may also change the linked record; it
+   * is left out with a `field` of `null`.
+   */
+  branches: z.array(
+    z.object({
+      field: z.string().nullable(),
+      holds: z.boolean().nullable(),
+      action: z.literal('update').optional(),
+    }),
+  ),
 });
 
 /**
@@ -78,6 +95,11 @@ export const roleExplainSchema = z.object({
   roleId: z.string().nullable(),
   key: z.string().optional(),
   name: z.record(z.string(), z.string()).optional(),
+  /**
+   * The rights in the workspace the role gives (keys of `GRANT_KEYS`), sorted; `customize` counts as
+   * its `config.*` keys too. The same whatever type or record is asked about.
+   */
+  grants: z.array(z.string()),
   actions: z.array(actionExplainSchema),
   /**
    * How many ids each role variable of the conditions shown stands for, never the ids; 10,001 is
@@ -94,6 +116,20 @@ export const roleExplainSchema = z.object({
   refusals: z.array(
     z.object({ action: z.string(), code: z.enum(['too_many_ids', 'condition_broken']) }),
   ),
+});
+
+/** The most members one page of `access.viewers` holds, and the default. */
+export const VIEWERS_LIMIT = 20;
+
+export const viewerSchema = z.object({
+  userId: z.string(),
+  /** As `members.list` answers them. */
+  name: z.string(),
+  email: z.string(),
+  /** `record.visible` of `access.explain`: `null` when it depends on what the caller cannot see. */
+  visible: z.boolean().nullable(),
+  /** The member's roles that give the record on their own, as far as the caller may know. */
+  roleIds: z.array(z.string()),
 });
 
 export const access = {
@@ -136,4 +172,26 @@ export const access = {
           .optional(),
       }),
     ),
+  /**
+   * Who can see a record: the members of the workspace by name, a page at a time, each with
+   * whether they see it and which of their roles give it. `NOT_FOUND` for a type or record the
+   * caller cannot see. `cursor` is the `nextCursor` of the page before, for the same record; one
+   * that is not is `VALIDATION` (path `cursor`, code `invalid_cursor`). A page may hold fewer than
+   * `limit` members, when somebody left meanwhile, and still have a `nextCursor`.
+   */
+  viewers: procedure({
+    feature: 'access.explain',
+    scope: 'tenant',
+    grant: 'manageMembers',
+    effect: 'read',
+  })
+    .input(
+      z.object({
+        typeId: z.string(),
+        recordId: z.string(),
+        cursor: z.string().optional(),
+        limit: z.number().int().min(1).max(VIEWERS_LIMIT).optional(),
+      }),
+    )
+    .output(z.object({ members: z.array(viewerSchema), nextCursor: z.string().nullable() })),
 };

@@ -428,6 +428,7 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
   it('are overflow for what main brought that can hold a record nobody names', () => {
     for (const path of [
       'access.explain',
+      'access.viewers',
       'finance.vat.history',
       'importSchedules.list',
       'inbox.conversations.replyOptions',

@@ -75,6 +75,17 @@ import {
   StaleVersion,
 } from './signin-shared.ts';
 
+registerShellEntries({
+  key: 'network',
+  place: 'settings',
+  labelKey: 'access:network.menu',
+  icon: 'shield',
+  opens: { route: '/settings/network' },
+  feature: 'signin.network',
+  right: 'manageMembers',
+  order: 22,
+});
+
 // The page opens without the feature too, for rules that were set before (`policyGet`): the members
 // page leads there.
 registerShellEntries({

@@ -10,7 +10,8 @@
     "./markdown": "./src/blocks/text/markdown-view.tsx",
     "./standard": "./src/standard.ts",
     "./template-parts": "./src/template-parts/index.ts",
-    "./blocks/text/markdown": "./src/blocks/text/markdown.ts"
+    "./blocks/text/markdown": "./src/blocks/text/markdown.ts",
+    "./fields/units": "./src/fields/units.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

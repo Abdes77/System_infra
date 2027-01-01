@@ -64,8 +64,9 @@ stored": what is stored stays, and publishing waits (`store.setInvalid`). Only `
 
 ## Pure functions (`model.ts`, `words.ts`; no React, no I/O)
 
-- `toLines(expr: unknown, fields: readonly ConditionField[], variables: readonly ConditionVariable[]): Lines | null`. `null`: the lines cannot show it. It answers only when `fromLines` gives the same expression again (deep equal, the order of members free).
-- `fromLines(lines: Lines, fields: readonly ConditionField[], variables: readonly ConditionVariable[]): ConditionChange`. The conversions of values (`literalOf`, `rawOf` of `forms/expr-rules.ts`) are reused, not copied. New beside them: the operator `in` with several values and with variables,
+- **The language** (since the merge of main 5067f0a71): `toLines`, `fromLines` and `sentenceOf` have a last argument `lang = 'en'`, the reader's language. It decides the decimal sign of amounts, and an amount with two readings is said under the lines. The components pass it themselves; a caller of the functions gives it.
+- `toLines(expr: unknown, fields: readonly ConditionField[], variables: readonly ConditionVariable[], lang?: string): Lines | null`. `null`: the lines cannot show it. It answers only when `fromLines` gives the same expression again (deep equal, the order of members free).
+- `fromLines(lines: Lines, fields: readonly ConditionField[], variables: readonly ConditionVariable[], lang?: string): ConditionChange`. The conversions of values (`literalOf`, `rawOf` of `forms/expr-rules.ts`) are reused, not copied. New beside them: the operator `in` with several values and with variables,
   a value variable as the right side of `eq`, `lt`, `lte`, `gt`, `gte`, and the system fields.
 - `roleVariables(t: (key: string) => string): ConditionVariable[]`: `user.id`, `now`, and every entry of `ROLE_VARIABLES` except `user.groups`, which no field type can hold (a stored one is shown in words). `user.orgUnits`, `user.orgUnitsBelow`, `user.primaryOrgUnit` fit fields of type
   `orgUnit`; `user.id` and `user.colleagues` fit `user` fields and `ownerId`, `createdBy`, `updatedBy`; `now` fits `dateTime`.
@@ -75,7 +76,7 @@ stored": what is stored stays, and publishing waits (`store.setInvalid`). Only `
 - `treeOf(expr: unknown): WordsNode`: any stored condition, also one the lines cannot show; what `parseRoleCondition` and `parseExpr` both refuse is `{ kind: 'unknown' }`, never an exception.
 - `treeOfLines(lines: readonly { path: string; field: string | null; op: string; values: WordsValue[] | null }[]): WordsNode`: from the `path` of `access.explain` (`or.1.not.and.0`). It cannot know of parts without a comparison; the server's `condition` (TUI02S10) says when there are such.
 - `idsIn(node: WordsNode, fields: ConditionNames['fields']): ConditionIds`: which unit, person and record ids the literals of a tree hold, by the type of the field they stand beside.
-- `sentenceOf(node: WordsNode, names: ConditionNames, t: (key: string, values?: Record<string, unknown>) => string): string`: one sentence for a summary or an `aria-label` ("Branch is one of my units and the units below").
+- `sentenceOf(node: WordsNode, names: ConditionNames, t: (key: string, values?: Record<string, unknown>) => string, lang?: string): string`: one sentence for a summary or an `aria-label` ("Branch is one of my units and the units below").
   - `field: null` with `values: null`: "a field you cannot see". `{ value: null }`: "a record you cannot see".
   - An id without a name: "a unit that is not here any more", "a person who is not here any more", "a record that cannot be named", "a field that is not here any more", by the field's type. **No sentence ever holds a raw id.**
 
@@ -114,7 +115,7 @@ export interface ConditionWordsProps {
 ## Cases (`packages/builder/test/condition/cases.ts`, written by TUI02S02a, protected afterwards)
 
 - `KEPT_CASES: { name: string; fields: ConditionField[]; when: unknown; shown: 'lines' | 'kept' }[]`, at least 40 conditions.
-- `KEPT_RULES: { name: string; rule: unknown }[]`, at least 12 whole action rules: `{ allow: false }`, `{ allow: false, when }`, `when` with `via`, `via` with 20 fields, every reach, a named action.
+- `KEPT_RULES: { name: string; rule: unknown }[]`, at least 12 whole action rules (links with an `action`, which came later, stand in `KEPT_LINK_RULES` of `test/roles-editor/link-rules.ts`, TUI02S07a): `{ allow: false }`, `{ allow: false, when }`, `when` with `via`, `via` with 20 fields, every reach, a named action.
 - `OPEN_CASES: { name: string; fields: ConditionField[]; lines: Lines }[]`, at least 25 unfinished ones.
 - `REFUSED_CASES: { name: string; when: unknown }[]`, at least 12 that `parseRoleCondition` refuses: a list variable in `hasAny`, `hasAll`, `eq`, on the left; an unknown `user.*` name; too deep.
 

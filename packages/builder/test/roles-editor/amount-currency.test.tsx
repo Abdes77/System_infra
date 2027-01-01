@@ -1,11 +1,12 @@
 // A role condition with an amount that has no currency: nothing is stored, the draft keeps the
-// condition it had, and the editor says so. A dropped line would widen the role.
+// condition it had, the editor says so and publishing waits. A dropped line would widen the role.
 import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it } from 'vitest';
-import { click, i18n, type Mounted, setValue } from '../forms/helpers.tsx';
+import { click, type Mounted, setValue } from '../forms/helpers.tsx';
 import {
   COMPANY,
   live,
+  mayPublish,
   memorySource,
   NAME_FIELD,
   openSection,
@@ -22,7 +23,8 @@ afterEach(() => {
 });
 
 const PRICE = newId();
-const words = () => String(i18n.t('builder:forms.amountWaits'));
+const NOT_STORED = 'Not stored yet: finish the condition.';
+const CURRENCY = 'Write the currency after each amount, for example 100.00 EUR.';
 
 async function open() {
   const source = memorySource();
@@ -42,7 +44,7 @@ async function open() {
   await click(roleButton(opened.host, 'sales'));
   await setValue(select(opened.host, 'Read: Companies'), 'condition');
   await settle();
-  const editor = () => opened.host.querySelector('[data-slot="expr-editor"]') as HTMLElement;
+  const editor = () => opened.host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
   const all = <E extends Element>(selector: string) => [...editor().querySelectorAll<E>(selector)];
   const last = <E extends Element>(selector: string) => all<E>(selector).at(-1) as E;
   return {
@@ -70,7 +72,14 @@ async function open() {
       await click(last('.rule .rule-remove, .rule button[title^="Remove"]'));
       await settle();
     },
-    said: () => editor().querySelector('[role="alert"]')?.textContent ?? '',
+    /** What stands under the editor: how to write an amount always, and what is not stored. */
+    said() {
+      const text = editor().closest('[data-slot="role-action"]')?.textContent ?? '';
+      expect(text).toContain(CURRENCY);
+      const waits = text.includes(NOT_STORED);
+      expect(mayPublish(opened.host)).toBe(!waits);
+      return waits ? NOT_STORED : '';
+    },
   };
 }
 
@@ -87,7 +96,7 @@ describe('an amount without a currency in a role condition', () => {
     const role = await open();
     await role.add(PRICE, '100');
     expect(role.stored()).toBeUndefined();
-    expect(role.said()).toContain(words());
+    expect(role.said()).toBe(NOT_STORED);
     await role.type('100 EUR');
     expect(role.stored()).toEqual(doc(price(10000, 'EUR')));
     expect(role.said()).toBe('');
@@ -95,7 +104,7 @@ describe('an amount without a currency in a role condition', () => {
     for (const value of ['100 EU', '100', '10', '', '200']) {
       await role.type(value);
       expect(role.stored(), value).toEqual(doc(price(10000, 'EUR')));
-      expect(role.said(), value).toContain(words());
+      expect(role.said(), value).toBe(NOT_STORED);
     }
     await role.type('200 sek');
     expect(role.stored()).toEqual(doc(price(20000, 'SEK')));
@@ -108,7 +117,7 @@ describe('an amount without a currency in a role condition', () => {
     expect(role.stored()).toEqual(doc(named));
     await role.add(PRICE, '100');
     expect(role.stored()).toEqual(doc(named));
-    expect(role.said()).toContain(words());
+    expect(role.said()).toBe(NOT_STORED);
     await role.type('Bo', 0);
     expect(role.stored()).toEqual(doc(named));
     await role.remove();
@@ -123,7 +132,7 @@ describe('an amount without a currency in a role condition', () => {
     await settle();
     await role.add(PRICE, '100');
     expect(role.stored()).toEqual(doc(named));
-    expect(role.said()).toContain(words());
+    expect(role.said()).toBe(NOT_STORED);
     await role.type('100 NOK');
     expect(role.said()).toBe('');
     expect(role.stored()).toEqual(doc({ op: 'and', args: [named, price(10000, 'NOK')] }));

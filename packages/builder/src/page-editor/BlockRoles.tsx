@@ -1,6 +1,7 @@
 // "Visible to roles" in the block panel (T04S19): the role picker on the selected node's `roles`.
 // None chosen means everyone, and the member is then absent. Without the feature
 // `builder.role_apps` the roles a template set are shown and cannot be changed.
+import { isPortalRole } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { Badge } from '@erp/ui';
 import { useId } from 'react';
@@ -54,7 +55,7 @@ export function BlockRoles({ value, roles, max, onChange, portalNote }: BlockRol
     return {
       id,
       name: role ? text(role.name, i18n.language) || role.key : id,
-      portal: role?.audience === 'portal',
+      portal: role !== undefined && isPortalRole(role),
     };
   });
   return (

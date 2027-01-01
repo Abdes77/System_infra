@@ -1,8 +1,15 @@
 // One open page: its parameters (read from the address by the caller), its variables (component
 // state seeded from their `initial` values), the scope expressions and operands read, and the
 // actions its blocks run. Provides `PageCtx`, which `usePageScope` and `useAction` read.
-import { type PageScope, useBlockRuntime } from '@erp/blocks';
-import type { ResolvedPage } from '@erp/config';
+import {
+  type BlockNode,
+  type BlockRegistry,
+  type DataNeed,
+  migrateNode,
+  type PageScope,
+  useBlockRuntime,
+} from '@erp/blocks';
+import type { ResolvedPage, ResolvedRecordType } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { useTranslation } from '@erp/i18n';
 import type { Scope, ScopeValue } from '@erp/records/expr';
@@ -15,6 +22,7 @@ import { ownCache } from '../data/cache.ts';
 import { browserTimeZone, RuntimeDataError, toDataError, useRecordChanges } from '../data/index.ts';
 import { ME_KEY, recordKey } from '../data/keys.ts';
 import { askedThrough, askFor } from '../data/own.ts';
+import { isVisible } from './BlockTree.tsx';
 import { type OpenPage, PageCtx, useRuntime } from './context.tsx';
 import { drawerHref, modalHref, pageHref } from './location.ts';
 import { awaitsPeriods, loadPeriods, periodsFor } from './periods.ts';
@@ -52,6 +60,39 @@ export function startErrorKey(error: unknown): string {
     return 'limit_runs';
   }
   return 'generic';
+}
+
+/**
+ * Whether a PDF of the page is refused whatever its records hold: exporting its own record is not
+ * allowed, or nothing it reads may be exported. A condition is for the print to judge.
+ */
+function printRefused(
+  page: ResolvedPage,
+  registry: BlockRegistry,
+  features: readonly string[],
+  scope: Scope,
+  types: readonly ResolvedRecordType[],
+): boolean {
+  const refused = (need: DataNeed) =>
+    types.some((t) => t.id === need.typeId && t.access.export?.allow === false);
+  const needs: DataNeed[] = [];
+  const visit = (node: BlockNode) => {
+    if (!isVisible(node.visibleWhen, scope)) return;
+    const def = registry.get(node.type);
+    if (def?.print && def.data && features.includes(def.feature)) {
+      try {
+        needs.push(...def.data(migrateNode(def, node).settings, scope, types));
+      } catch {
+        // a block whose settings do not open prints nothing
+      }
+    }
+    for (const child of [node.children, ...Object.values(node.slots ?? {})]) child?.forEach(visit);
+  };
+  if (types.some((t) => t.access.export?.allow === false)) visit(page.root);
+  return (
+    needs.some((n) => n.kind === 'record' && refused(n)) ||
+    (needs.length > 0 && needs.every(refused))
+  );
 }
 
 function useMe() {
@@ -177,7 +218,11 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
       },
     };
     const base = createActionRunner(env);
-    if (!features.includes('records.pdf')) return base;
+    if (
+      !features.includes('records.pdf') ||
+      printRefused(page, rt.registry, features, scope, config.recordTypes)
+    )
+      return base;
     // The PDF of the open page, through the block print renderer (feature `records.pdf`).
     const printPage = () => {
       // A page of this user's records is no file of the next one's, and what it still reads is not
@@ -198,7 +243,11 @@ function StartedPage({ page, params, drawer = false, children }: OpenPageProvide
       import('../print/printPage.ts')
         .then(({ savePagePdf }) => savePagePdf(env, mine))
         .catch((error: unknown) => {
-          if (mine()) console.warn('the PDF could not be made', error);
+          if (!mine()) return;
+          // The message is `EXPORT_REFUSED` of printPage.ts, which is loaded with the print only.
+          const refused = (error as Error | null)?.message === 'export_refused';
+          toast.error(t(refused ? 'pdf.refused' : 'pdf.failed'));
+          if (!refused) console.warn('the PDF could not be made', error);
         });
     };
     return { ...base, printPage };

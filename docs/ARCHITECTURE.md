@@ -1395,7 +1395,7 @@ Pinned by `docs/contracts/records.md` §2.1, §2.2, §6.8 and §6.9.
   "Scopes and link rules (track T12C)"); when the option is absent and a field needs it, the store reads
   `tenant.user_org_units` in the write's transaction.
 - Formulas read an `orgUnit` field as the formula type `user` (an id). The input and display widgets
-  for the field are not built yet (`autobuild/UI_DEFERRED.md`).
+  for the field are in "Org units in blocks (track TUI02)".
 
 ### Handing a record to another owner (track TIMPCO)
 
@@ -2591,8 +2591,8 @@ short form of this subsection.
 
 - Role variables (`packages/permissions/src/vars.ts`, pure and browser-safe). `ROLE_VARIABLES` lists
   the six variables and nothing else names them (`user.portalRecord`: see "Portal roles and data (track T20B)"): `user.orgUnits`, `user.orgUnitsBelow`,
-  `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`,
-  `hasAny` or `hasAll`) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
+  `user.groups` and `user.colleagues` (lists, usable only as entries of the right side of `in`;
+  in `hasAny` and `hasAll` they are refused, permissions.md §1.5) and `user.primaryOrgUnit` (a value, usable as any value operand). A variable
   never stands on the left, and an unknown `user.*` name is refused; each misuse is a `RoleVarsError`
   (`unknown_variable`, `misplaced_variable`, `too_many_ids`). `expandRoleVars(when, attrs)` replaces the
   variables by the ids in the raw JSON before `parseExpr`, so the condition format stays at version 1
@@ -2672,6 +2672,8 @@ short form of this subsection.
   authoring of these rules, not their effect: without it `builder.draftApply` refuses an operation that
   adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
   (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
+  `access.tags` (TUI02S05, off unless granted) governs a field's `tags`, a role's `tagRules` and the
+  `tags` of its type rules in the same way (`accessTagUnits` in the same file).
   `builder.rollback` is held to it too (`rollbackFeatureIssues`), and so are platform staff on
   `tenantConfig.draftApply` and `tenantConfig.rollback`: the refusal `feature_off` has the key as the
   issue's `message`, which the builder shows in the client and in the staff app, and staff switch the
@@ -2680,8 +2682,8 @@ short form of this subsection.
 - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
   `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
   `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
-  `packages/server/test/procedures/access-scopes.test.ts`. The role editor's scope picker is not built yet
-  (`autobuild/UI_DEFERRED.md`); until then a scoped role arrives through a template or `builder.draftApply`.
+  `packages/server/test/procedures/access-scopes.test.ts`. The role editor offers these reaches
+  ("Who may see and do what, on screen (track TUI02)" below).
 
 ### Tags, named actions and the delegation rule (track T12D)
 
@@ -2764,12 +2766,26 @@ Since this track there are also named actions, and a fourth file,
   `access.explain`, which starts off. It answers from the member's own `loadAccess` and stores, per
   role and in total. It never names what the asking admin cannot see: such a field is `field: null`,
   an unseen record's id in a condition is `null`, and `holds` and `record.visible` are `null` when
-  something the admin cannot see decides them.
+  something the admin cannot see decides them. Each role and the total also have `grants` (the rights
+  in the workspace, `customize` as its `config.*` keys too), an action has `condition` (`lines` only
+  when the comparisons and links shown are all that limits it, else `other`), and a link that counts
+  only when the member may change the linked record says `action: 'update'`.
+- **`access.viewers`** (TUI02S10; `packages/server/src/access-viewers.ts`): the same feature key and
+  grant; for one record, the members by name, 20 at most a page, each with `visible` (exactly
+  `record.visible` of `access.explain`) and the held roles whose own `read` gives the record as far as
+  the admin may know. `readersOf` of `access-explain.ts` judges, two members at once, so that a call
+  leaves half of the tenant's `db.concurrent`; the paging file reads no role and no rule. A cursor holds
+  a place (name, id) and counts for its workspace, type and record only. Who left while the page was
+  judged is not on it. Measured by `tools/perf/access-viewers.ts` (KU2g).
+- **A record that changes meanwhile.** Both answers count only when the record and the linked records
+  looked at are still as the admin saw them (`settled` of `access-explain.ts`); else all is judged anew,
+  five times at most, then the call fails with an internal error.
 - **Proof.** The three matrices `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts` and
   `delegation.test.ts` (read by K2), `packages/config/test/field-tags.test.ts`, `tag-rules.test.ts` and
   `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
-  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The screens
-  (tag and action editors, "Check access") are not built (`autobuild/UI_DEFERRED.md`).
+  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The tag and
+  action editors are built ("Who may see and do what, on screen (track TUI02)" below). The page "Check access"
+  is not built (`autobuild/UI_DEFERRED.md`).
 
 ## 8. Configuration
 
@@ -3226,7 +3242,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `audit` (feature `audit.log`, grant `manageMembers`) | `list` (the workspace's own audit log, newest first by `(at, id)`, T12GS03b, docs/design/part-12.md 2.28: `id`, `at`, `actorUserId`, `actorStaffId`, `staffName` (from the tenant's own `staff_access.*` rows, else `tenant.staff_access`; never an email), `action`, `objectKind`, `objectId`, `detail`, `requestId`; `cursor?` opaque, `limit?` 1 to 100, default 50, `from?`, `to?`, `actorUserId?`, `action?`, `objectKind?`, `staffOnly?`; read by the shared reader `readAuditPage` of `@erp/db` on the client role; a record row's `detail` passes `auditDetailsFor` of `@erp/records`: hidden fields cut from `changes`, `{}` for a record or type the reader cannot read now; a `schedule.book` row, which repeats values of its booking record, follows the same rule) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
-| `access` (feature `access.explain`, grant `manageMembers`) | `explain` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`) |
+| `access` (feature `access.explain`, grant `manageMembers`) | `explain`, `viewers` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`; `viewers`: who can see one record: the members a page at a time, with the same verdict and the roles that give it; `packages/server/src/access-viewers.ts`) |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
 | `aiBuilder` (feature `ai.builder`; grants: any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`; effect spend) | `propose` |
@@ -13940,12 +13956,49 @@ than 10 s is not asked for again.
 
 ## Org units in blocks (track TUI02)
 
-`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` (`packages/blocks/src/fields/units.ts`, in the first load) and `searchUnits` (`unit-search.ts`, loaded with the field) are the pure functions behind them.
+`BlockRuntime.orgUnits` carries `org.unitsList` (any member, feature `org.units`) to the blocks; it is absent without the feature or when the client has no `org`. `useUnits()` gives the units in tree order with depth and path in the reader's language, `hasUnits()` says whether there is a lookup; `unitOptions` (`packages/blocks/src/fields/units.ts`, loaded beside the first answer of `org.unitsList`) and `searchUnits` (`unit-search.ts`, loaded with the field) are the pure functions behind them.
 
 - One query per tenant, key `['orgUnits', tenantId]`, serves every unit field on screen and is asked only when a component that uses the hook is drawn. It is fresh for 30 s and never polled (`packages/runtime/src/data/org-units.ts`). The device copy does not store it.
 - The lookup can go or come while a page is open. A component that shows both cases asks `hasUnits()` in its parent and draws a component of its own for each.
 - The `orgUnit` widgets (`packages/blocks/src/fields/UnitPicker.tsx`): `FieldInput` draws a combobox of the tree (or a read-only input without the lookup), `FieldValue` the unit's name, and the list's filter chooses its value with the same input. No widget shows a unit's id. The form shows a save's `unknown_org_unit` and `archived_org_unit` at the field.
 - `@erp/blocks` declares `sideEffects: false`, so a bundle keeps only what it uses; a module that registers something by being imported alone does not belong in that package.
+
+### Who may see and do what, on screen (track TUI02)
+
+The screens over the rules of tracks T12C, T12D, T12F and T12G. No screen decides a right: the server
+does, and it checks every call again.
+
+- **Condition editor** (`packages/builder/src/condition/`; entries `@erp/builder/condition` and, for words without the
+  editor, `@erp/builder/condition/words`). Lines, words for a condition the lines cannot show, or text. Its safety
+  rule: a change is `complete`, `empty` or `incomplete`, and only `complete` carries an expression. An unfinished
+  condition is never sent as a wider one (`test/condition/incomplete.test.tsx`, `test/roles-editor/unfinished.test.tsx`).
+  How to use it: docs/HOWTO.md, "Use the condition editor". Roles for customers write their conditions with it too.
+  A workflow's condition is a formula, not a rule of a role, and does not use it.
+- **Reaches** (`roles-editor/ReachPicker.tsx`, `reach.ts`). Per record type and action: not allowed, every record, own
+  records, records of my units, of my units and the units below, records owned by colleagues, records linked through a
+  field, records that match a condition. A rule none of these stands for is said in words and kept until it is
+  replaced. A choice that is not finished holds publishing back (`store.setInvalid`).
+- **Unit lookup.** "Org units in blocks (track TUI02)" above; the role editor names units from the same list.
+- **Tags and named actions.** A field's tags (`schema-editor/TagsEditor.tsx`), a role's tag rules
+  (`roles-editor/TagRules.tsx`) and `export` with the other named actions (`NamedActions.tsx`). The feature key
+  `access.tags` (off unless granted) governs changing tags and tag rules; what is published applies whatever the key.
+- **Export.** A list offers no Export for a type the member may not export
+  (`packages/blocks/src/blocks/list/CsvTools.tsx`), and a page no PDF when its own record, or everything it reads, may
+  not be exported (`packages/runtime/src/render/OpenPageProvider.tsx`).
+- **Refusals** of publishing, rolling back and giving roles are said at the role (`roles-editor/refusals.ts`, the
+  version history, the members page); refused workflows keep their own cards.
+- **Pages.** Each is a file of `apps/client/src/screens/`; its entry in Settings is registered by the server's handler
+  file.
+
+| Address | Entry key | Feature key | Grant | Entry registered in |
+| --- | --- | --- | --- | --- |
+| `/settings/network` | `network` | `signin.network` | `manageMembers` | `packages/server/src/procedures/signin.ts` |
+| `/settings/audit-log` | `audit-log` | `audit.log` | `manageMembers` | `packages/server/src/procedures/audit.ts` |
+
+  The network page's file names the entry `members` (`export const entry`), so that a list kept without the key can
+  still be read and removed at its address. Staff raise `roles.perUser` on the plan tab of the staff app.
+- **Server only.** `access.explain` and `access.viewers` (section 7, "Tags, named actions and the delegation rule
+  (track T12D)") are procedures that no screen calls yet.
 
 ## The public door and safe pictures (track TWS18)
 
@@ -17769,11 +17822,13 @@ not-found page without a call.
 - `roles-editor/portal.tsx` and `portal-model.ts`: for whom a new role is, asked once; a role for customers has no
   permissions and chooses what each action reaches ("Their own record", "Linked through …"). `setReach` writes these rules
   and `reachOf` reads them.
+  The rest is that of every role: the condition editor, tag rules, named actions, what a field is in the end
+  (`effective.ts`), refusals at the role, and the hold on publishing while a choice is not finished (`useHold`).
 - `portal-notes.tsx`: `rolePickerRoles` gives every role picker the audience of a role, which it marks; `useNamedNote` and
   `PortalNote` say whom the choice of roles leaves out (page, menu item, view), which blocks customers do not see and
-  which roles show a field to them. Notes only: nothing is held back by them.
+  which roles show a field to them in the end (`rolesSeeing`, tag rules included). Notes only: nothing is held back by them.
 - The server refuses a permission in a role for customers and a change of its audience, at the draft and at publishing
-  (`ROLE_ISSUES` in `store.ts` are the codes the draft says in catalog words).
+  (`ROLE_ISSUES` in `store.ts` are the codes the draft says in catalog words, at the role: `refusals.ts`).
 
 **Their tests**: units in `apps/client/test/portal-*.test.tsx` and `packages/builder/test`; in the browser
 `e2e/portal/company`: `manage` (from the switch to the customer's screen and back), `links-settings`, `domain` (against the

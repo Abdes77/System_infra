@@ -33,8 +33,8 @@ import {
 import { problemOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { type FormEvent, lazy, Suspense, useState } from 'react';
-import { api, configQuery, meQuery, queryClient } from '../../api';
+import { type FormEvent, lazy, Suspense, useRef, useState } from 'react';
+import { api, configQuery, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
@@ -79,6 +79,8 @@ export const MEMBER_PROBLEMS = {
   'VALIDATION:portal_role': 'portalRole',
   'VALIDATION:self': 'self',
   'VALIDATION:exceeds_own_rights': 'exceeds',
+  'VALIDATION:last_admin': 'lastAdmin',
+  'VALIDATION:out_of_range': 'tooManyRoles',
 } as const;
 
 /** The text of a refused change; the seats read 0 when the answer does not name them. */
@@ -86,6 +88,43 @@ export function memberProblem(error: unknown) {
   const { key, values } = problemOf(error, MEMBER_PROBLEMS);
   return { key, values: { used: values?.used ?? 0, limit: values?.limit ?? 0 } };
 }
+
+type Problem = { key: string; values?: ReturnType<typeof memberProblem>['values'] };
+/** What a refusal says of a choice of roles: under a role, and above all of them. */
+interface RolesRefused {
+  roleIds: readonly string[];
+  above: readonly Problem[];
+}
+const NOT_REFUSED: RolesRefused = { roleIds: [], above: [] };
+
+/**
+ * What the API refused of a choice of roles, null when it refused something else. A role that is not
+ * among the choices (`offered`) is not named: the sentence above the list stands for it.
+ */
+function rolesRefused(error: unknown, offered: readonly Role[]): RolesRefused | null {
+  if (errorCode(error) !== 'VALIDATION') return null;
+  const issues =
+    (error as { data?: { issues?: { path?: string; code?: string }[] } }).data?.issues ?? [];
+  const roleIds = new Set<string>();
+  const above = new Set<string>();
+  for (const { path = '', code } of issues) {
+    if (code === 'last_admin') above.add('lastAdmin');
+    if (code === 'out_of_range' && path === 'roleIds') above.add('tooManyRoles');
+    if (code === 'portal_role') above.add('portalRole');
+    if (code !== 'exceeds_own_rights') continue;
+    const id = path.replace(/^roleIds\./, '');
+    if (offered.some((r) => r.id === id)) roleIds.add(id);
+    else above.add('exceeds');
+  }
+  if (roleIds.size + above.size === 0) return null;
+  return { roleIds: [...roleIds], above: [...above].map((key) => ({ key })) };
+}
+
+/** A choice was changed: what was said of that role, and of the whole choice, holds no longer. */
+const afterChoice = (said: RolesRefused, roleId: string): RolesRefused => ({
+  roleIds: said.roleIds.filter((id) => id !== roleId),
+  above: [],
+});
 
 type Notice =
   | { kind: 'error'; error: unknown }
@@ -128,32 +167,62 @@ function RoleChoices({
   roles,
   value,
   onChange,
+  refused,
+  disabled = false,
   lang,
 }: {
   idPrefix: string;
   roles: Role[];
   value: string[];
-  onChange: (next: string[]) => void;
+  onChange: (next: string[], changed: string) => void;
+  refused: RolesRefused;
+  disabled?: boolean;
   lang: string;
 }) {
+  const { t } = useTranslation('shell');
   return (
-    <div className="flex flex-wrap gap-4">
-      {roles.filter(isMemberRole).map((role) => {
-        const id = `${idPrefix}-${role.id}`;
-        return (
-          <div key={role.id} className="flex items-center gap-2">
-            <Checkbox
-              id={id}
-              checked={value.includes(role.id)}
-              onCheckedChange={(on) =>
-                onChange(on === true ? [...value, role.id] : value.filter((r) => r !== role.id))
-              }
-            />
-            <Label htmlFor={id}>{text(role.name, lang)}</Label>
-          </div>
-        );
-      })}
-    </div>
+    <>
+      {refused.above.map(({ key, values }) => (
+        <p key={key} role="alert" data-slot="roles-refused" className="text-sm text-destructive">
+          {t(`members.errors.${key}`, values ?? {})}
+        </p>
+      ))}
+      <div className="flex flex-wrap gap-4">
+        {roles.filter(isMemberRole).map((role) => {
+          const id = `${idPrefix}-${role.id}`;
+          const says = refused.roleIds.includes(role.id);
+          return (
+            <div key={role.id} className="flex min-w-0 flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={id}
+                  checked={value.includes(role.id)}
+                  disabled={disabled}
+                  aria-describedby={says ? `${id}-refused` : undefined}
+                  onCheckedChange={(on) =>
+                    onChange(
+                      on === true ? [...value, role.id] : value.filter((r) => r !== role.id),
+                      role.id,
+                    )
+                  }
+                />
+                <Label htmlFor={id}>{text(role.name, lang)}</Label>
+              </div>
+              {says ? (
+                <p
+                  id={`${id}-refused`}
+                  role="alert"
+                  data-slot="role-refused"
+                  className="text-sm text-destructive"
+                >
+                  {t('members.errors.exceedsRole')}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </>
   );
 }
 
@@ -182,9 +251,18 @@ export function MembersPage() {
   const [inviteRoles, setInviteRoles] = useState<string[]>([]);
   const [editing, setEditing] = useState<Member | null>(null);
   const [editRoles, setEditRoles] = useState<string[]>([]);
+  /** What was refused, in the invitation form and in the dialog. */
+  const [inviteRefused, setInviteRefused] = useState(NOT_REFUSED);
+  const [editRefused, setEditRefused] = useState(NOT_REFUSED);
+  // The dialog as it is when an answer comes: it may be closed, or open for somebody else.
+  const dialogOf = useRef<Member | null>(null);
+  dialogOf.current = editing;
   const [removing, setRemoving] = useState<Member | null>(null);
   const [signingOut, setSigningOut] = useState<Member | null>(null);
   const [orgFor, setOrgFor] = useState<Member | null>(null);
+
+  const roles: Role[] = config.data?.config.roles ?? [];
+  const offered = roles.filter(isMemberRole);
 
   const invite = useChange(
     (v: { email: string; roleIds: string[] }) => api.members.invite(v),
@@ -203,7 +281,10 @@ export function MembersPage() {
       seats: { ...current.seats, used: current.seats.used + 1 },
     }),
     (result, v) => {
-      setNotice(result ?? { kind: 'done', email: v.email });
+      // About the roles it stands at the roles, everything else at the head of the page.
+      const refused = result?.kind === 'error' ? rolesRefused(result.error, offered) : null;
+      setInviteRefused(refused ?? NOT_REFUSED);
+      setNotice(refused ? null : (result ?? { kind: 'done', email: v.email }));
       if (result === null) {
         setEmail('');
         setInviteRoles([]);
@@ -229,14 +310,22 @@ export function MembersPage() {
     (result) => setNotice(result),
   );
   const setRoles = useChange(
-    (v: { userId: string; roleIds: string[] }) => api.members.setRoles(v),
+    ({ userId, roleIds }: { userId: string; roleIds: string[]; from: Member }) =>
+      api.members.setRoles({ userId, roleIds }),
     (current, v) => ({
       ...current,
       members: current.members.map((m) =>
         m.userId === v.userId ? { ...m, roleIds: v.roleIds } : m,
       ),
     }),
-    (result) => setNotice(result),
+    (result, v) => {
+      if (dialogOf.current !== v.from) return setNotice(result);
+      if (result?.kind !== 'error') return setEditing(null);
+      const { error } = result;
+      setEditRefused(
+        rolesRefused(error, offered) ?? { roleIds: [], above: [memberProblem(error)] },
+      );
+    },
   );
   // It changes nothing in the listing, so nothing is shown before the answer or read after it.
   const signOut = useMutation({
@@ -250,16 +339,36 @@ export function MembersPage() {
   if (!allowed) return <NotFound />;
 
   const lang = i18n.language;
-  const roles: Role[] = config.data?.config.roles ?? [];
   const roleName = (id: string) => {
     const role = roles.find((r) => r.id === id);
     return role ? text(role.name, lang) : id;
   };
   const data = listing.data;
 
+  /**
+   * Opens the dialog that changes roles. While roles of this person are being saved it is the dialog
+   * it was: the listing shows the new roles in advance, and the server may still refuse them.
+   */
+  function openRoles(member: Member) {
+    setNotice(null);
+    setEditRefused(NOT_REFUSED);
+    const saving = setRoles.isPending ? setRoles.variables : undefined;
+    if (saving?.userId === member.userId) {
+      setEditing(saving.from);
+      setEditRoles(saving.roleIds);
+      return;
+    }
+    // An object of its own: it stands for this opening of the dialog.
+    setEditing({ ...member });
+    // An old row may hold a portal role: the next save drops it.
+    setEditRoles(member.roleIds.filter((id) => !roles.some((r) => r.id === id && isPortalRole(r))));
+  }
+
   function submitInvite(event: FormEvent) {
     event.preventDefault();
+    if (invite.isPending) return;
     setNotice(null);
+    setInviteRefused(NOT_REFUSED);
     invite.mutate({ email: email.trim(), roleIds: inviteRoles });
   }
 
@@ -338,6 +447,8 @@ export function MembersPage() {
             type="email"
             autoComplete="off"
             required
+            // While it sends nothing is taken in: the answer empties the form.
+            readOnly={invite.isPending}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -348,12 +459,22 @@ export function MembersPage() {
             idPrefix="invite-role"
             roles={roles}
             value={inviteRoles}
-            onChange={setInviteRoles}
+            refused={inviteRefused}
+            disabled={invite.isPending}
+            onChange={(next, changed) => {
+              setInviteRoles(next);
+              setInviteRefused((said) => afterChoice(said, changed));
+            }}
             lang={lang}
           />
         </fieldset>
         <div>
-          <Button type="submit" disabled={invite.isPending || inviteRoles.length === 0}>
+          {/* Not `disabled` while it sends: the focus stays on it when the server refuses. */}
+          <Button
+            type="submit"
+            disabled={inviteRoles.length === 0}
+            aria-disabled={invite.isPending}
+          >
             {t('members.invite')}
           </Button>
         </div>
@@ -396,16 +517,7 @@ export function MembersPage() {
                           type="button"
                           size="sm"
                           variant="outline"
-                          onClick={() => {
-                            setNotice(null);
-                            setEditing(m);
-                            // An old row may hold a portal role: the next save drops it.
-                            setEditRoles(
-                              m.roleIds.filter(
-                                (id) => !roles.some((r) => r.id === id && isPortalRole(r)),
-                              ),
-                            );
-                          }}
+                          onClick={() => openRoles(m)}
                         >
                           {t('members.changeRoles')}
                         </Button>
@@ -529,9 +641,17 @@ export function MembersPage() {
             idPrefix="edit-role"
             roles={roles}
             value={editRoles}
-            onChange={setEditRoles}
+            refused={editRefused}
+            disabled={setRoles.isPending}
+            onChange={(next, changed) => {
+              setEditRoles(next);
+              setEditRefused((said) => afterChoice(said, changed));
+            }}
             lang={lang}
           />
+          <p role="status" className="text-sm text-muted-foreground empty:hidden">
+            {setRoles.isPending ? t('common:saving') : null}
+          </p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setEditing(null)}>
               {t('members.cancel')}
@@ -539,10 +659,12 @@ export function MembersPage() {
             <Button
               type="button"
               disabled={editing === null || sameSet(editRoles, editing.roleIds)}
+              // Not `disabled` while it saves: the focus stays on it when the server refuses.
+              aria-disabled={setRoles.isPending}
               onClick={() => {
-                if (!editing) return;
-                setRoles.mutate({ userId: editing.userId, roleIds: editRoles });
-                setEditing(null);
+                if (!editing || setRoles.isPending) return;
+                setEditRefused(NOT_REFUSED);
+                setRoles.mutate({ userId: editing.userId, roleIds: editRoles, from: editing });
               }}
             >
               {t('members.saveRoles')}

@@ -73,8 +73,7 @@ order. Several items change frozen contract files: the owner gave standing conse
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
    - (from T12G) Decide which plans hold the feature key `audit.log` (tenants' admins read and
-     export their audit log through the API; the page waits for the owner's mockups,
-     `autobuild/UI_DEFERRED.md` T12G), and how to give it to one customer meanwhile (an override in
+     export their audit log on the page `/settings/audit-log` or through the API), and how to give it to one customer meanwhile (an override in
      the admin app). Confirm with `pnpm check`.
    - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
      `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
@@ -1113,7 +1112,7 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
-11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; the screen comes with the owner's mockups. `access.tags` does not exist yet: it comes with the deferred builder screens (`autobuild/UI_DEFERRED.md`), so there is nothing to add to a plan for it now.
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; it opens no screen yet (the page "Check access" is not built). **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
 
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
@@ -1380,7 +1379,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 
 12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives. The sign-in limits take the same entry (chain F repairs 3): from one client, ask for six codes for six addresses of your own at `app.` and again at `admin.` (there for staff addresses), each request with another made-up `x-forwarded-for`; right after the refusal ask once more from a second network (a phone without the Wi-Fi).
    - Confirm: the made-up value never shows, the sixth code request answers 429 on both hosts, and the one from the second network answers 200 (a 429 there means everybody counts as one client: `TRUSTED_PROXY_HOPS` is wrong); what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
-12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
+12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does. The key lists the page Network in Settings and lets its list be changed.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 
 ## Portals

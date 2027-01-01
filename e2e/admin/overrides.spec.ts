@@ -10,6 +10,7 @@
 //   4. `support` may extend a grace period and may not change a plan or a feature.
 import { expect, type Page, test } from '@playwright/test';
 import postgres from 'postgres';
+import { picture } from '../flow-picture';
 import { apiSignIn, call, signIn, tenantHost, unique } from '../helpers';
 import { ADMIN, signInStaff } from './helpers';
 
@@ -132,6 +133,24 @@ test('switching builder off from the plan tab removes Customize; the plan puts i
       .toBe(true);
     expect((await owner.call('builder.draftGet')).status).toBe(200);
     expect(await hasCustomize(user, tenant.host)).toBe(true);
+
+    // --- Roles per user: 200 without a value, raised to 250, and 200 again without the override.
+    const roles = page.locator('tr[data-limit="roles.perUser"]');
+    await expect(roles.getByRole('rowheader')).toContainText('Roles per user');
+    await expect(roles.locator('[data-slot="limit-effective"]')).toHaveText('Default: 200');
+    await page.getByLabel('Limit name').fill('roles.perUser');
+    await page.getByLabel('Value', { exact: true }).fill('250');
+    await page.getByRole('button', { name: 'Set limit' }).click();
+    await expect(roles.locator('[data-slot="limit-override"]')).toHaveText('250');
+    await expect(roles.locator('[data-slot="limit-effective"]')).toHaveText('250');
+    // At each size of the picture the row is brought into sight: the tab is long on a phone.
+    await roles.evaluate((row) =>
+      window.addEventListener('resize', () => row.scrollIntoView({ block: 'center' })),
+    );
+    await picture(page, 'plan-roles-per-user');
+    await roles.getByRole('button', { name: 'Remove override' }).click();
+    await expect(roles.locator('[data-slot="limit-override"]')).toHaveText('–');
+    await expect(roles.locator('[data-slot="limit-effective"]')).toHaveText('Default: 200');
   } finally {
     await userContext.close();
   }

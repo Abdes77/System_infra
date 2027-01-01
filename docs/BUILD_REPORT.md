@@ -11062,3 +11062,81 @@ Known and open:
 
 Deploy: nothing to set. The methods beyond the emailed code stay off until the owner switches them on
 (`docs/HUMAN_TODO.md`, 12.T05-1).
+
+## Final build, track TUI02, first part
+
+Track TUI02 builds the screens on which a company decides who may see and do what. This is its first part. How it
+works: `docs/ARCHITECTURE.md`, "Who may see and do what, on screen (track TUI02)". No migration, no online step, no
+new variable.
+
+**What people get.** A feature key in brackets starts off; a line without one needs no new key.
+
+- A unit is chosen from the tree of units and shown by its name in forms, lists, details and the list's filter
+  (`org.units`).
+- In the role editor, what a role reaches is chosen in words: every record, own records or a condition, and with
+  `access.rules` also the records of one's units, with or without the units below, of colleagues, and linked records.
+  A rule the choices cannot show is said in words and kept.
+- Fields get tags, and a role hides or locks the fields with a tag (`access.tags`). Exporting is a right of its own.
+- A refusal of publishing, rolling back or giving roles is said at the role it is about.
+- Settings, Network (`signin.network`): the networks people may work from, with a warning before a list applies.
+- Settings, Audit log (`audit.log`): who did what, with filters and an export.
+- Staff see and raise "Roles per user" on a workspace's plan tab.
+
+**KPIs** (`docs/KPI_LOG.md`; 1 January 2027, code c4d9233538):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, `access.viewers` covered | 0 leaks, 5087 cases, 0 failed (`pnpm kpi:k1 --gate`) | met |
+| K2 permission matrix | 100 % | 100 %, 28115 of 28115 (`pnpm kpi:k2 --gate`) | met |
+| K6 first load and navigation | at most 350 kB and 3 kB over main; p95 at most 150 ms | 349.49 kB (main 349.11 kB); navigation p95 88.2 ms (`pnpm kpi:k6 --gate`) | met |
+| KU2a stored rules kept | 100 % of at least 40 conditions and 12 rules | 135 of 135 conditions and 18 of 18 rules unchanged (cases counted; tests green on GitHub, run 53086794187) | met |
+| KU2b nothing widens while typing | 0 of at least 25 unfinished edits | 0 of 56 unfinished edits reach the draft (same run) | met |
+| KU2c nothing given away (the pages of the first part) | 0 | 0: the 4 cases of `e2e/access-closed.spec.ts` passed (same run) | met |
+| KU2d browser time of the track's specs | at most 220 s | 195.1 s for the 8 files of the first part (durations of GitHub's browser jobs, same run); `test:e2e` stopped at 2,400 s on this machine | files met; `test:e2e` inside its limit: missed |
+| KU2e accessibility | 0 serious or critical findings | 0: `test:a11y` 85 of 85 passed on this machine | met |
+| KU2f a branch rule in few acts | at most 3 | 1 act (counted in TUI02S09); `e2e/access-scopes.spec.ts` asserts at most 3 and passed (same run) | met |
+| KU2g one page of "who can see" (server) | p95 at most 2 s | p95 577.8 ms, p50 519 ms (`tools/perf/access-viewers.ts`) | met |
+
+**Not met:**
+
+- `test:e2e` on one machine: stopped at 2,400 s (test 302 had passed in the record by then, none seen failing in its
+  end; code f5172ef4ba); the proof that every test passes is GitHub's run 53086794187 on c4d9233538: browser (1) to
+  (3), second-factor, portal and e2e green. Missed on time, never a pass; no limit was raised.
+
+A first reading of K6 navigation (p95 180.4 ms, f5172ef4ba) does not count: other checks ran on the machine beside it.
+On the quiet machine, on c4d9233538: p95 97 ms, and 88.2 ms in this step's own run.
+
+**Open, low** (`autobuild/reports/TUI02S13c.md`, for TUI02S16): an amount that can be read two ways counts as finished
+after a change of language makes it readable one way; the question before a tag is taken off a field does not name
+calculated fields that read it.
+
+**Not verified:** no real screen reader was used; nothing was deployed.
+
+**Independent review:** TUI02S13c, reviewed on Fable (`autobuild/reports/TUI02S13c.review.md`): no screen and no
+procedure was found that gives access away. It read the code before bundles 21 and 22 came in; the joins with those two
+and with main a2562ec47d were reviewed after it (`TUI02merge76bcacd23.review.md`, `TUI02merge07ecfa14f.review.md` and
+`TUI02mergea2562ec47.review.md` in the same folder).
+
+**Joined with bundle 23** (523eda7cf8) after these readings: every figure of this section was read on c4d9233538, before
+that join. Read on the joined tree: first load 323.93 kB (the bundle alone 323.6 kB); `pnpm test:pwa` 19 passed; 24
+browser tests of the roles, the audit log, the network page and their accessibility passed. The whole run of the joined
+tree is the bundle's own run on GitHub.
+
+**Joined with main** (`docs/DECISIONS.md`, "TUI02, merge of main ..."): roles for customers write their conditions
+with the condition editor, and an unfinished condition is not saved and holds publishing; a refused publish is said
+at the role. The workflow editor keeps its formula field.
+
+**Pictures** (each state at 1440 and 390 px): `autobuild/reports/TUI02-screens/`.
+
+**Screens that are code, and why** (rule 17):
+
+- NOT FROM BLOCKS: role editor, field editor, version history: editors that part 60 keeps as code
+- NOT FROM BLOCKS: members page: coded before the rule, only its refusals change here
+- NOT FROM BLOCKS: /settings/network: a list with its own guard, version and warning, which the settings registry cannot hold; part 60 converts it
+- NOT FROM BLOCKS: /settings/audit-log: the block list reads records only; part 60 converts it (audit.entries)
+- NOT FROM BLOCKS: staff app, plan tab: coded before the rule, one row added; TBLK11 converts the staff app
+
+Deploy: nothing beyond the normal release. Before customers see these screens a plan needs their keys
+(`docs/HUMAN_TODO.md`, 11.T12D-1).
+
+Not in this part: the page "Check access", the list "Who can see this?" and its button on a record. They come with the second pull request.

@@ -281,8 +281,11 @@ function ListView({
   // A row or a button whose event leads nowhere is not drawn as one (`BlockProps.leads`).
   const canOpen = leads?.('rowClick') !== false;
   const canCreate = type.access.create.allow && leads?.('create') !== false;
-  const csv = useCsv();
+  const transfer = useCsv();
   const canImport = type.access.create.allow || type.access.update.allow;
+  // Without an answer of its own, exporting is as reading.
+  const canExport = type.access.export?.allow !== false;
+  const csv = canExport || canImport ? transfer : undefined;
   const filterFields = useMemo(() => filterableFields(type, modes), [type, modes]);
   // A wide table scrolls sideways: with nothing in it to stop at, the table itself is the stop.
   const tableStops =
@@ -317,6 +320,7 @@ function ListView({
               name={type.key}
               filter={filter}
               sort={sort}
+              canExport={canExport}
               canImport={canImport}
             />
           ) : null}

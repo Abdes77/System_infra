@@ -3726,6 +3726,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TAB7S06b | KTB6 | 0 histories broken | target met; seed 4307; 0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,830, off 26,267, returning 13,879, not_taking_part 112,304, paused 137,974, dropped 18,886, refused 24,962, drawn 176,509, none_allowed 26,129; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 16.0 s |
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-31 | TUI02S10 | KU2g | p95 735.4 ms | target met; at most 2000 ms; p50 672.7 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2026-12-31 | TUI02S10 | KU2g | p95 722 ms | target met; at most 2000 ms; p50 602.3 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2026-12-31 | TUI02S10 | KU2g | p95 649.7 ms | target met; at most 2000 ms; p50 598.6 ms; one page of 20 members with 5 roles each, 20 calls |
 | 2026-12-31 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 750 rows, 0301_record_links 980 rows; latency p50 330 ms, p95 5434 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
 | 2026-12-31 | TUI23S21 | KU23.1 | portal's first load (sign-in) 194.9 kB gzip (target at most 250 kB; above 215 kB would need an explanation) | target met; pnpm bundle:report --app portal |
 | 2026-12-31 | TUI23S21 | KU23.2 | first load with the page runtime 320.59 kB gzip (target at most 330 kB) | target met; pnpm bundle:report --app portal |
@@ -4012,3 +4015,13 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | S083 | K4 | 0 failed of 5772; old session worked; jobs 1732 events, 0 lost, 0 twice; 0300_record_versions 930 rows, 0301_record_links 1195 rows; latency p50 12640 ms, p95 15444 ms; queue empty after 37 s | target met; pnpm rehearse:upgrade |
 | 2026-12-31 | TUI01S22 | K6 | navigation p95 86.4 ms; shell 343.53 kB gzip | target met; visited p95 76.7 ms, hovered p95 86.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2027-01-01 | TUI01S22 | K6 | navigation p95 94.8 ms; shell 343.54 kB gzip | target met; visited p95 88 ms, hovered p95 94.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | K1 | 0 leaks | target met; 5087 cases, 0 failed; tenant procedures 383 of 383; `access.viewers` covered |
+| 2027-01-01 | TUI02S13d | K2 | 100 % | target met; 28115 of 28115 matrix cases |
+| 2027-01-01 | TUI02S13d | K6 | navigation p95 88.2 ms; shell 349.49 kB gzip | target met; visited p95 88.2 ms, hovered p95 78.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S13d | KU2a | 135 of 135 conditions and 18 of 18 rules unchanged | target met; cases counted in `packages/builder/test/condition/cases.ts`; tests green in GitHub run 53086794187 on c4d9233538 |
+| 2027-01-01 | TUI02S13d | KU2b | 0 of 56 unfinished edits reach the draft | target met; at least 25 cases; same run |
+| 2027-01-01 | TUI02S13d | KU2c | 0, the pages of the first part | target met; `e2e/access-closed.spec.ts` green, same run |
+| 2027-01-01 | TUI02S13d | KU2d | 195.1 s; `test:e2e` stopped at 2,400 s | target missed: the files are within 220 s, but `test:e2e` did not finish inside its 2,400 s on the build machine; durations printed by GitHub's browser jobs of run 53086794187 for the 8 files of the first part |
+| 2027-01-01 | TUI02S13d | KU2e | 0 serious or critical findings | target met; `test:a11y` passed on the build machine |
+| 2027-01-01 | TUI02S13d | KU2f | 1 act | target met; at most 3; asserted by `e2e/access-scopes.spec.ts` (green, same run), counted in TUI02S09 |
+| 2027-01-01 | TUI02S13d | KU2g | p95 577.8 ms | target met; at most 2000 ms; p50 519 ms; one page of 20 members with 5 roles each, 20 calls |

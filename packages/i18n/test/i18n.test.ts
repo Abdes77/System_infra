@@ -62,6 +62,7 @@ describe('catalogs', () => {
       'channels',
       'notifications',
       'signin',
+      'access',
       'portal',
       'portalSettings',
       'audit',

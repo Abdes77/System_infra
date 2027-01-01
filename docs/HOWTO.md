@@ -362,7 +362,7 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
 "Scopes and link rules (track T12C)"). Part 20 adds its variables this way.
 
 1. Add one entry to `ROLE_VARIABLES` in `packages/permissions/src/vars.ts`: `name` (`user.<name>`),
-   `kind` (`list` stands as an entry of the right side of `in`, `hasAny` or `hasAll`; `value` stands as
+   `kind` (`list` stands as an entry of the right side of `in` and nowhere else; `value` stands as
    any value operand) and `attribute`, the member of `UserAttributes`. The configuration check
    (`packages/api-contract/src/schemas/config.ts`), `buildAccessPolicy`, `buildServicePolicy` and the
    attribute flag read this list; none of them names a variable again.
@@ -373,7 +373,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    cap `ORG_ATTRIBUTES_CAP` if it is a list. Keep it a plain list of ids or one id or null; a role
    condition never gets anything else.
 3. A variable may stand where `expandRoleVars` allows it and nowhere else: a list variable only inside
-   the right side of `in`, `hasAny` or `hasAll`, a value variable as a value operand, never on the left
+   the right side of `in` (in `hasAny` and `hasAll` it is refused, `expandList` of `vars.ts`;
+   permissions.md §1.5), a value variable as a value operand, never on the left
    and never as a field name. It is replaced on the server only, from the tenant's own tables; nothing a
    request carries may become its value. A null or empty value decides its node (records.md §4.5);
    `expandRoleVarsChecked` keeps such a node for the type check.
@@ -386,6 +387,11 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
    name changes that clause, and a new variable that is null for members needs the rule of permissions.md §2.14. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
    section 12 of `docs/REQUIREMENTS.md` asks for a change of permissions. Run `pnpm verify`.
+6. For the screens: add the variable to `OFFERED` in `packages/builder/src/condition/model.ts` (its catalog key,
+   `fits`: the one field type it may stand beside, and `mayBeEmpty`) and add its label `builder:condition.var.<key>` to
+   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`. Without the entry the condition editor does not
+   offer it. A variable that a portal user never has also goes into `MEMBER_VARIABLES` of
+   `packages/builder/src/roles-editor/RolesEditor.tsx`.
 
 ## Add a limit key
 
@@ -1179,6 +1185,35 @@ the delegation rule (track T12D)").
    `packages/permissions/test/matrix/actions-oracle.ts`, run by `actions.test.ts`), and in the module a
    test of a refused member and of a condition that admits one record and not another. Run
    `pnpm kpi:k2 --gate` and `pnpm verify`.
+7. For the screens: add the catalog name `builder:roles.action.<key>` (`en.json`, then `pnpm i18n:test-language`);
+   without it the role editor shows the key itself. The editor has a row for a key once a role of the draft names it.
+
+## Use the condition editor
+
+One component for every condition kept as an expression in the builder, such as a role's rule or a saved view's filter:
+`ConditionEditor` of `@erp/builder/condition`. A workflow's condition is a formula and does not use it. A page outside the
+builder that only says a condition takes `ConditionWords` from `@erp/builder/condition/words`. Do not copy either.
+The example that stands is the filter of a saved view, `packages/builder/src/views-editor/ViewFilter.tsx`; roles use it
+in `roles-editor/ReachPicker.tsx`.
+
+| Prop | What the caller gives |
+| --- | --- |
+| `value` | the stored expression, or `undefined` |
+| `onChange` | takes a `ConditionChange` (below) |
+| `fields` | `ConditionField[]`: id, type, name, `options`, `targetTypeId` |
+| `variables` | `ConditionVariable[]`: name, `kind` (`value` or `list`), label, `mayBeEmpty`, `fits(field)`; default none. Roles take `roleVariables(t)` |
+| `lookups` | `ConditionLookups`, each optional: `units`, `people`, `recordLabels`. Without one the id is typed as text |
+| `check` | throws for what the caller's server refuses; default `parseExpr` (roles give `parseRoleCondition`) |
+| `names` | `ConditionNames`: every name the words may say |
+| `label`, `readOnly`, `errors` | the group's name; words only; the caller's errors |
+| `noReachAll` | the caller says itself for whom the condition reaches every record, so the editor does not (`roles-editor/portal.tsx`) |
+
+- **`incomplete`** means a line is not finished, or `check` refused. There is no expression in it. A caller that gives
+  rights keeps what is stored and holds publishing (`store.setInvalid`); `empty` means no line at all, and the caller
+  decides what that is.
+- **The currency of an amount** can only come from the caller, as the `options` of the money field
+  (`options: [{ id: 'EUR' }]`, as `ViewFilter` does with the base currency). Without it an amount typed without a
+  currency is not finished; the role editor gives none.
 
 ## After merging main
 

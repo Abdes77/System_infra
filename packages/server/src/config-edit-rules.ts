@@ -10,6 +10,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   accessRuleUnits,
+  accessTagUnits,
   applyPatch,
   CONFIG_SCHEMA_VERSION,
   type DraftOp,
@@ -133,6 +134,8 @@ export const FORMULAS_FEATURE = 'records.formulas';
  * part 12, 4.1).
  */
 export const ACCESS_RULES_FEATURE = 'access.rules';
+/** The feature a tenant needs to write tags on fields and tag rules in roles (part 12, 2.12, 4.1). */
+export const ACCESS_TAGS_FEATURE = 'access.tags';
 /** The feature of the tenant's portal: its roles may use role variables and links (part 20, 2.11). */
 export const PORTAL_FEATURE = 'portal';
 
@@ -241,13 +244,14 @@ function accessKeysOf(features: readonly string[]): {
   /**
    * The key that is off of which `back`, coming in place of `was`, the last body known under the
    * id, takes away or changes what it governs, else null: a unit `was` has and `back` has not as
-   * it is (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units of
-   * a member role stay with its id: a portal role in its place takes them away, whatever units
-   * that one has.
+   * it is (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units
+   * of a member role that `access.rules` governs stay with its id: a portal role in its place takes
+   * them away, whatever units that one has.
    */
   takesAway: (was: Before | undefined, back: Before) => string | null;
 } {
   const accessRules = features.includes(ACCESS_RULES_FEATURE);
+  const accessTags = features.includes(ACCESS_TAGS_FEATURE);
   const portal = features.includes(PORTAL_FEATURE);
   /** Whether writing `to` over `from` needs the key `access.rules`, which is off. */
   const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
@@ -263,9 +267,15 @@ function accessKeysOf(features: readonly string[]): {
     const was = fromPortal && !toPortal ? undefined : from;
     return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
   };
+  /** Whether the units `access.tags`, when it is off, governs differ between two bodies. */
+  const accessTagsOff: Differs = (kind, from, to) =>
+    !accessTags && !isDeepStrictEqual(accessTagUnits(kind, from), accessTagUnits(kind, to));
   return {
-    off: !accessRules,
-    differs: [{ feature: ACCESS_RULES_FEATURE, differs: accessRulesOff }],
+    off: !accessRules || !accessTags,
+    differs: [
+      { feature: ACCESS_RULES_FEATURE, differs: accessRulesOff },
+      { feature: ACCESS_TAGS_FEATURE, differs: accessTagsOff },
+    ],
     takesAway(was, back) {
       if (was === undefined) return null;
       const { kind, body } = was;
@@ -276,9 +286,15 @@ function accessKeysOf(features: readonly string[]): {
         !isPortalBody(body) &&
         isPortalBody(to) &&
         hasAccessRuleUnits(kind, body);
-      return accessRulesOff(kind, body, to) &&
+      if (
+        accessRulesOff(kind, body, to) &&
         (leaves || !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, to)))
-        ? ACCESS_RULES_FEATURE
+      ) {
+        return ACCESS_RULES_FEATURE;
+      }
+      return accessTagsOff(kind, body, to) &&
+        !covers(accessTagUnits(kind, body), accessTagUnits(kind, to))
+        ? ACCESS_TAGS_FEATURE
         : null;
     },
   };
@@ -293,7 +309,7 @@ export interface FeatureRefusal {
 
 /**
  * The first operation the tenant's features do not allow and the key it needs, or null (design
- * part 4, 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Seven rules, each operation judged by
+ * part 4, 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Eight rules, each operation judged by
  * all of them in turn:
  *
  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
@@ -366,7 +382,13 @@ export interface FeatureRefusal {
  * under its id then. Nor is a portal role shown in the place of such a member role by a
  * `restore`, whatever units the portal role has.
  *
- * With both keys on nothing of the published version or of `history` is read.
+ * Without `access.tags` (design part 12, 2.12, 4.1) an operation may not give its object other
+ * `accessTagUnits` than the last body known under its id had: a field's `tags`, a role's `tagRules`
+ * and the `tags` of its type rules. They are compared as those of `access.rules` are, a `restore`
+ * too, so the copy of a role with tag rules (an `add` of a new id) is refused; `remove` passes.
+ * The audience of a role changes nothing here: `portal` does not stand in for this key.
+ *
+ * With those three keys on nothing of the published version or of `history` is read.
  */
 function featureRefusal(
   target: DraftOpsTarget,
@@ -594,15 +616,15 @@ function removedIn(doc: unknown): Set<string> {
  * these what a `restore` shows again is judged too, and the published body comes before what the
  * draft shows from below; under `builder.role_apps` a restore passes (TUI02-F1).
  */
-const ACCESS_FEATURES = [ACCESS_RULES_FEATURE];
+const ACCESS_FEATURES = [ACCESS_RULES_FEATURE, ACCESS_TAGS_FEATURE];
 const GOVERNING_FEATURES = [ROLE_APPS_FEATURE, ...ACCESS_FEATURES];
 
 /**
  * The ids whose last body `featureIssue` needs from the versions of the tenant: of those the
  * operations write, the ones that have a body neither in the draft, nor in the published version,
- * nor live in the layers below; none when `builder.role_apps` and `access.rules` are both on. And,
- * with a key of `ACCESS_FEATURES` off, those the published version has removed and the draft has no
- * body of. The published version is read only when an id is left to ask about.
+ * nor live in the layers below; none when `builder.role_apps`, `access.rules` and `access.tags` are
+ * all on. And, with a key of `ACCESS_FEATURES` off, those the published version has removed and the
+ * draft has no body of. The published version is read only when an id is left to ask about.
  */
 export function historyIds(
   target: DraftOpsTarget,
@@ -640,7 +662,7 @@ export function historyIds(
  * `featureRefusal` of a write (TUI02-F1): what `historyIds` names is first asked of
  * `target.lastHeld`, which the store reads in the transaction of the write, under its lock, so
  * the last body is of the same state as the draft that is judged. A target without `lastHeld` (no
- * store made it) has no history. With both keys on, or without such an id, nothing is read.
+ * store made it) has no history. With the three keys on, or without such an id, nothing is read.
  */
 export async function featureIssueWithHistory(
   target: DraftOpsTarget,

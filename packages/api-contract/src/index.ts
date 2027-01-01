@@ -9,6 +9,7 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export { VIEWERS_LIMIT } from './contract/access.ts';
 export { advertising, advertisingErrors } from './contract/advertising/core.ts';
 export {
   AI_BUILDER_DESCRIPTION_MAX,
