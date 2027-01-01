@@ -1,8 +1,8 @@
 // How the rows of an outside system become the file of an import, as design part 9, 2.43 asks:
 // `importColumns` makes the header of T06C's import and the columns `connectorRows` reads,
-// `importCells` its body. The import parses the cells again (`readRow` of
-// `../procedures/csv-import.ts`) and reports the ones that fit no value; here nothing is judged and
-// nothing fails, so one bad cell costs at most its own row.
+// `importCells` its body, and `importTexts` the same rows for a person to look at. The import parses
+// the cells again (`readRow` of `../procedures/csv-import.ts`) and reports the ones that fit no value;
+// here nothing is judged and nothing fails, so one bad cell costs at most its own row.
 import type { ImportDefinition } from '@erp/api-contract';
 import type { Json } from '@erp/config';
 import type { FieldDef, RecordTypeDef } from '@erp/records';
@@ -85,11 +85,19 @@ export function cellText(value: Json | undefined, field: FieldDef): string {
   return JSON.stringify(value);
 }
 
+/** The texts of the rows `connectorRows` gave for the columns of these fields, as the import reads them. */
+export const importTexts = (
+  rows: readonly (readonly Json[])[],
+  fields: readonly FieldDef[],
+): string[][] => rows.map((row) => fields.map((field, i) => cellText(row[i], field)));
+
 /**
- * The body of an import from the rows `connectorRows` gave for the columns of these fields, written
- * like the cells of an export: the import takes one quote off a cell that looks like a formula.
+ * The body of an import of these rows, its texts written like the cells of an export: the import takes
+ * one quote off a cell that looks like a formula. A text of blanks alone stays one, so that a row of
+ * them is still no row.
  */
 export const importCells = (
   rows: readonly (readonly Json[])[],
   fields: readonly FieldDef[],
-): string[][] => rows.map((row) => fields.map((field, i) => neutralise(cellText(row[i], field))));
+): string[][] =>
+  importTexts(rows, fields).map((row) => row.map((t) => (t.trim() === '' ? t : neutralise(t))));

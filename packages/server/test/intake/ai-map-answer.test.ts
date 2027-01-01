@@ -1216,6 +1216,21 @@ describe('what is dropped', () => {
       'too_large',
       { cells: { Level: ['proto', '__proto__', 'Hot', 'Hot'] }, hints: {} },
     );
+    // The same where the file has another spelling of it first.
+    dropsAlone(
+      into('Level', 'level', {
+        transform: 'choice',
+        values: [
+          { value: '__PROTO__', option: 'o_low' },
+          { value: 'proto', option: 'o_hot' },
+        ],
+      }),
+      'too_large',
+      {
+        cells: { Level: ['proto', '__PROTO__', '__proto__', 'Hot'] },
+        hints: { allowNewFields: true },
+      },
+    );
   });
 
   it('drop: an unknown option is passed over, the choice stands', () => {

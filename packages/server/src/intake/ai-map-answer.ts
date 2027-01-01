@@ -985,7 +985,7 @@ function optionMap(
     else if (hints.allowNewFields === true) map.set(text, { newOption: text });
   }
   // An issue of its rows may say that `UNSENT` has no option; another option than it means may not.
-  const meant = map.get(UNSENT);
+  const meant = map.get(values.get(UNSENT) ?? '');
   map.delete(UNSENT);
   if (meant !== undefined) {
     const other = hints.allowNewFields === true ? 'new' : 'error';
@@ -996,6 +996,7 @@ function optionMap(
   // different options the form means neither, and `won` needs an entry of its own.
   const found = finderOf(Object.fromEntries(map), 'error');
   for (const text of spellings) {
+    if (text === UNSENT) continue;
     const ref = map.get(values.get(text.toLowerCase()) ?? '');
     if (ref === undefined || isSame(ref, found(text))) continue;
     if (map.size === MAX_MAP) return 'too_large';

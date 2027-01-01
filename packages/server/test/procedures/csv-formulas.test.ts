@@ -8,7 +8,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { cellText, importCells } from '../../src/import-schedules/map.ts';
 import { csvLine, neutralise } from '../../src/procedures/csv.ts';
-import { parseCsv, readRow, restore } from '../../src/procedures/csv-import.ts';
+import { isBlankRow, parseCsv, readRow, restore } from '../../src/procedures/csv-import.ts';
 
 const SEED = 20_270_101;
 const SIGNS = ['=', '+', '-', '@', '\uff1d', '\uff0b', '\uff0d', '\uff20'];
@@ -261,5 +261,14 @@ describe('CSV: the rows of an outside system', () => {
       }),
       { numRuns: 5_000, seed: SEED },
     );
+  });
+
+  it('a row of blanks alone is still no row, and blanks beside a text stay', () => {
+    for (const space of BLANKS) {
+      const row = [space, `${space}\t`];
+      const [cells = []] = importCells([row], [field, field]);
+      expect(isBlankRow(cells), JSON.stringify(space)).toBe(isBlankRow(row));
+      expect(cells.map(restore), JSON.stringify(space)).toEqual(row);
+    }
   });
 });
