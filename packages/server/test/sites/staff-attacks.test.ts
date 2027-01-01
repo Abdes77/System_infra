@@ -291,16 +291,15 @@ describe('3. a stopped website does not come back', () => {
     const { siteId, second } = await liveSite(t);
     await stop(t, siteId);
     const { rev } = await readSite(db(), siteId);
-    for (const who of [system(), staff(), person()]) {
-      await expect(say(t, siteId, second, 'go_live', who)).rejects.toMatchObject({
-        name: 'SiteStoreError',
-      });
-      await expect(goBack(db(), who, { siteId, expectedRev: rev })).rejects.toMatchObject({
-        code: 'site_stopped',
-      });
-      await expect(resumeSite(db(), who, { siteId })).rejects.toMatchObject({
-        code: 'site_stopped',
-      });
+    for (const [who, code] of [
+      [system(), 'site_not_a_person'],
+      [staff(), 'site_not_a_person'],
+      [person(), 'site_stopped'],
+    ] as const) {
+      const refused = { name: 'SiteStoreError', code };
+      await expect(say(t, siteId, second, 'go_live', who)).rejects.toMatchObject(refused);
+      await expect(goBack(db(), who, { siteId, expectedRev: rev })).rejects.toMatchObject(refused);
+      await expect(resumeSite(db(), who, { siteId })).rejects.toMatchObject(refused);
     }
     expect(await online(t, siteId)).toBeNull();
   });

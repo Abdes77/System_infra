@@ -9,9 +9,11 @@
 // `CONFLICT` with the reason: `site_changed` (somebody else was faster), `site_other_content`,
 // `site_stopped`, `site_waits_for_staff`, `site_check_missing` (nobody looks at suspicious websites in
 // this process, so nothing goes online), `site_version_live`, `site_no_previous`, `site_no_version`.
-// `saveVersion` and `approve` also answer `VALIDATION` `rate_limited` (looked at too often this hour) and
-// `look_unfinished` (the look failed twice: nothing was saved, nothing is online and nothing is held
-// against the website; say `common:websites.look_unfinished` and let the person try again).
+// `saveVersion` and `approve` also answer `VALIDATION` `rate_limited` and `look_unfinished` (the look
+// failed twice: nothing was saved, nothing is online and nothing is held against the website; say
+// `common:websites.look_unfinished` and let the person try again). `rate_limited` is one code for two
+// waits: the website was looked at 60 times within the hour, or, for `saveVersion`, saved 30 times within
+// the minute. Nothing says which, so what a person reads has to be true for both.
 //
 // `get`, `pause` and `withdraw` are lock-exempt: they only show or end something. `approve`, `back`
 // and `resume` put something online and `previewLink` makes an address that outlives the session: the
@@ -160,7 +162,7 @@ export const sites = {
    * `VALIDATION` with its problems; their paths, and those of `notes` (which refuse nothing), stand
    * under `doc`. `basedOn` is the version it was made from, null for none; one that is no version of
    * this site is kept as none. `VALIDATION` path `doc`, code `rate_limited`, above 30 in a minute for
-   * one site: nothing was checked or saved.
+   * one site (nothing was checked or saved), and above 60 looks in an hour (nothing was saved).
    */
   saveVersion: procedure({ ...edit, effect: 'change' })
     .input(

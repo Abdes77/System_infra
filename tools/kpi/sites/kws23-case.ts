@@ -4,7 +4,7 @@
 //  1. 100 websites, each of a company of its own, online at a free address, with a picture; a staff
 //     member signed in with both steps. Then it says `ready` and waits for the ports of the two
 //     instances of the site app.
-//  2. The stand-in of the network (./kws23-cache.mjs) before the instances, and the visitors: every
+//  2. The stand-in of the network (./cache.mjs) before the instances, and the visitors: every
 //     address of every website again and again, at most four times a second. An address has its first
 //     visitor at a moment of its own within the first minute, so that the network's memory is of
 //     every age when staff act, as it is on any day. Beside them somebody comes to every website each
@@ -24,7 +24,7 @@ import {
 import { emptySite } from '../../../packages/server/test/sites/store-support.ts';
 import { nameSite, setFeatures } from '../../../packages/server/test/sites/support.ts';
 import { signInStaff, staffApp } from '../../../packages/server-admin/src/testing.ts';
-import { getFrom, startNetwork } from './kws23-cache.mjs';
+import { askOver, startCache } from './cache.mjs';
 import { notebook, WATCH_S } from './kws23-judge.mjs';
 import { running } from './lib.mjs';
 
@@ -84,7 +84,7 @@ async function makeWebsite(n: number): Promise<Website> {
 
 /** The addresses of a website, taken from its own page as a browser does. */
 async function addressesOf(one: Website, port: number, agent: Agent): Promise<Address[]> {
-  const page = await getFrom({ port, agent, host: one.host, path: PAGE });
+  const page = await askOver(agent, port, { host: one.host, path: PAGE });
   const html = page.body.toString('utf8');
   const style = /\/_s\/style\/[^"/]+\.css/.exec(html)?.[0];
   const picture = /\/_s\/i\/[^"\s]+\.webp/.exec(html)?.[0];
@@ -138,7 +138,7 @@ await running(async (defer: (end: () => unknown) => void) => {
   for (const one of websites) {
     addresses.push(...(await addressesOf(one, ports[one.n % ports.length] as number, agent)));
   }
-  const port = await startNetwork(defer, ports);
+  const port = await startCache(defer, { ports });
 
   const notes = notebook();
   const begun = performance.now();
@@ -150,7 +150,7 @@ await running(async (defer: (end: () => unknown) => void) => {
   let over = false;
   const visit = async (address: Address) => {
     const { host, name } = address;
-    const answer = await getFrom({ port, agent, host, path: address.path() }).catch(() => null);
+    const answer = await askOver(agent, port, { host, path: address.path() }).catch(() => null);
     notes.note(address, {
       at: performance.now(),
       status: answer?.status ?? 0,

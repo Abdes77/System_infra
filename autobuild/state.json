@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TWS12S14b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "9516a503592a03084b4dd56b0c88f4e6dc4e5a06",
-    "issued": true,
-    "issued_at": "2027-01-01T15:16:13Z"
+    "issued": false,
+    "issued_at": "2027-01-01T15:16:13Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS12S01": {
@@ -134,7 +136,15 @@
     },
     "TWS12S14b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "files changed while the checks ran, or could not be read",
+          "at": "2027-01-01T16:56:45Z"
+        }
+      }
     },
     "TWS12S15": {
       "status": "todo",

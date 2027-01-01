@@ -12,6 +12,7 @@ import { mockHostedDomains, readFakeInboxSince, setMockDomains } from '@erp/serv
 import { appDomain } from '@erp/server/domain';
 import {
   createSiteGate,
+  dropSiteHost,
   resolveSiteHost,
   setRiskCheck,
   siteDomainsOn,
@@ -24,6 +25,7 @@ import {
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
 import { removeDomainOn, requestDomainOn } from '../../../server/src/custom-domains.ts';
+import { domainReleaseJob } from '../../../server/src/domain-release.ts';
 import { emptySite, person, rowsOf } from '../../../server/test/sites/store-support.ts';
 import { nameSite, setFeatures, setTenantStatus } from '../../../server/test/sites/support.ts';
 import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
@@ -163,6 +165,40 @@ describe('giving and taking', () => {
     // The company needs the feature for names of its own, as for every one.
     await setFeatures(owner.tenantId, { 'sites.domains': false });
     for (const host of BOTH) expect(await gate(host)).toMatchObject({ answer: 'off' });
+  });
+
+  it('when its company is deleted the names stay connected, and the next one gets them at once', async () => {
+    await done();
+    await setTenantStatus(owner.tenantId, 'closed');
+    const operation = newId();
+    await sql(
+      `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor, not_before)
+       values ($1::uuid, $2::uuid, 'delete', 'running', '{"phase":"names"}', now())`,
+      [operation, owner.tenantId],
+    );
+    try {
+      const budget = { remainingMs: () => 10_000, expired: () => false };
+      const atHosting: Record<string, { verified: boolean }> = { ...connected };
+      await domainReleaseJob({
+        memory: { quietUntil: null },
+        tenantIds: [owner.tenantId],
+        hosting: async (hostname) => {
+          delete atHosting[hostname];
+          setMockDomains(atHosting);
+        },
+      }).run('', budget);
+    } finally {
+      await sql('delete from platform.tenant_operations where id = $1::uuid', [operation]);
+    }
+    expect(await holders()).toEqual([]);
+    dropSiteHost(MAIN);
+    const gate = createSiteGate({ resolver: siteHostResolver() });
+    for (const host of BOTH) expect(await gate.live(host)).toEqual({ answer: 'unknown' });
+    await setFeatures(other.tenantId, { staff: true });
+    await done({ tenantId: other.tenantId, siteId: theirs });
+    expect(await holders()).toEqual(
+      BOTH.map((hostname) => ({ hostname, tenant: other.tenantId, site: theirs })),
+    );
   });
 
   it('a website without a yes is not shown there', async () => {

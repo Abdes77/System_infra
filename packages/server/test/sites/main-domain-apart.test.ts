@@ -244,8 +244,10 @@ describe('nobody can ask for the main domain', () => {
 
 describe('(a) no cookie is shared with the main domain', () => {
   it('the hand-over from app. to a workspace, and signing out', async () => {
+    // A sign-in of its own: the signing out below ends the session it was handed over from as well.
+    const from = { ...sides.app, cookie: await codeSignIn('client', APP) };
     const asked = await client.fetch(
-      request(sides.app, 'POST', rpc('tenants.handoff'), `https://${APP}`, {
+      request(from, 'POST', rpc('tenants.handoff'), `https://${APP}`, {
         json: { tenantId: workspace.tenantId },
       }),
     );
@@ -337,12 +339,14 @@ describe('(a) no cookie is shared with the main domain', () => {
     const names = Object.fromEntries(
       [...lines].map(([from, all]) => [
         from,
-        [...new Set(all.map((line) => line.split('=')[0]?.replace(/^__Secure-/, '')))].sort(),
+        [
+          ...new Set(all.map((line) => line.split('=')[0]?.replace(/^__(?:Secure|Host)-/, ''))),
+        ].sort(),
       ]),
     );
     // Each way really set its own.
     expect(names.client).toContain('erp.session_token');
-    expect(names['hand-over']).toEqual(['erp.session_token']);
+    expect(names['hand-over']).toEqual(['erp.browser', 'erp.session_token']);
     expect(names['single sign-on']).toEqual(
       expect.arrayContaining(['erp.session_token', 'erp.sso_saml', 'erp.sso_state']),
     );
@@ -498,9 +502,11 @@ describe('(b) a page of the main domain changes nothing', () => {
         expect([403, 404, 405], `${path} ${res.status}`).toContain(res.status);
       }
     }
-    // The one that would succeed is refused for its method.
+    // The one that would succeed is refused for its method: no address, whoever asks.
     const res = await client.fetch(request(session, 'GET', rpc('tenants.handoff') + data, null));
-    expect(res.status).toBe(405);
+    expect(res.status).toBe(404);
+    const own = request(session, 'POST', rpc('tenants.handoff'), `https://${APP}`, handoff());
+    expect((await client.fetch(own)).status).toBe(200);
     const member = await createStaffUser('owner');
     const first = await signInWithEmailCode(member.email);
     const { cookie } = await verifyAuthenticatorCode(
@@ -510,7 +516,7 @@ describe('(b) a page of the main domain changes nothing', () => {
     for (const { path } of contractToJson(adminContract).procedures) {
       if (!changesSomething(path)) continue;
       const answer = await admin.fetch(request({ host: ADMIN, cookie }, 'GET', rpc(path), null));
-      expect(answer.status, path).toBe(405);
+      expect(answer.status, path).toBe(404);
     }
     for (const [fetch, side] of [
       [client.fetch, session],
