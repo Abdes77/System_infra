@@ -37,6 +37,8 @@ TWS1-F2: links outlive a restore and show what they showed; the text becomes tru
 - `pnpm kpi:k1 --gate`: exit 0, 0 leaks in 5,169 cases.
 - `grep -c '| TWS1 | TWS1S12 |' autobuild/FABLE_OWED.md`: 1; no other row changed.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final code.
+- For `siteDomains.list` and `.remove`, done after the lines above: the tests of site-domains, sites, portal-domains, domains, isolation (sites, portal-domains, procedures), billing-stage, assistant, request-path, api-keys and packages/api-contract: 89 files, 3,954 passed, 1 skipped, 1 failed: `packages/api-contract/test/contract.test.ts` reads docs/ARCHITECTURE.md, which has one row for each feature. The row was split; then packages/api-contract and site-domains: exit 0, 15 files, 421 passed. typecheck, lint, check and `pnpm kpi:k2 --gate` (26541 of 26541): exit 0.
+- packages/api-contract is changed too, so its tests and those of its users belong to the package tests.
 - The tests of the whole packages are run by the main session: all tests of packages/server, packages/server-admin, packages/db and the packages and apps that use them (`git grep -l '"@erp/server"' -- '*/package.json'`, the same for `@erp/db`), never with `--project`.
 
 Used: the limiter of the request path (`createMemoryRateLimiter`, by `route.limit`) for both limits; the rule of `packages/script-sandbox/src/env.ts` for the stand-in; `ttlCache` with its clock; `@hono/node-server` in the test as apps/site uses it. No dependency and no copied file.
@@ -48,7 +50,10 @@ For the chain session:
 - TWS1-F4 to F6: what they are and whose they are went by message.
 - KPI runs wrote `autobuild/kpi.json` and `docs/KPI_LOG.md` where they changed.
 
-Deviations: `siteDomains.list` and `siteDomains.remove` without the feature `sites.domains`: not started, as the main session asked. "A statement that is cancelled before the server told its parameter types": left to the main session. Ways to repeat an open finding are left out on purpose. No migration 4509: no repair needed one.
+- TWS1's merge of main brings `requestDomainOn`, `verifyDomainOn` and `removeDomainOn` of the keeper's repairs 19. A page for the websites' names must then show the `record` of the `CONFLICT` with the reason `hostname_proof`.
+- `siteDomains.list` and `.remove` answer without any feature of the websites, but `sites.list` still needs `sites.core`: a page for a workspace that lost that one too has to get the site's id another way.
+
+Deviations: beyond the brief, by board order 1312 (2): `siteDomains.list` and `siteDomains.remove` name the feature `core` and keep the grant `customize`; `request` and `verify` keep `sites.domains`. Changed: packages/api-contract/src/contract/site-domains.ts, the header of packages/server/src/procedures/site-domains.ts, the row in docs/ARCHITECTURE.md. Proof: two cases in `packages/server/test/procedures/site-domains.test.ts`; the one older assertion that expected 404 for list and remove was changed, as that order allows. "A statement that is cancelled before the server told its parameter types": left to the main session. Ways to repeat an open finding are left out on purpose. No migration 4509: no repair needed one.
 
 Skipped: none.
 
@@ -66,7 +71,7 @@ From `git diff --name-only origin/main...HEAD -- apps packages`, without tests; 
 - apps/site/vercel.json
 - packages/api-contract/src/contract/index.ts
 - packages/api-contract/src/contract/settings.ts
-- packages/api-contract/src/contract/site-domains.ts
+- packages/api-contract/src/contract/site-domains.ts *
 - packages/api-contract/src/contract/sites.ts
 - packages/api-contract/src/quota.ts
 - packages/config/src/feature-keys.ts
@@ -123,7 +128,7 @@ From `git diff --name-only origin/main...HEAD -- apps packages`, without tests; 
 - packages/server/src/middleware/runtime.ts
 - packages/server/src/procedures/index.ts
 - packages/server/src/procedures/settings.ts
-- packages/server/src/procedures/site-domains.ts
+- packages/server/src/procedures/site-domains.ts *
 - packages/server/src/procedures/sites.ts
 - packages/server/src/routes/health.ts
 - packages/server/src/settings-module/modules.ts
