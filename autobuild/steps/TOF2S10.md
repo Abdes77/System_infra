@@ -47,6 +47,8 @@ Documents, by new sections or lines, or by correcting a sentence that has become
 
 - S06 to S08 came from a sister branch: their reports `autobuild/reports/TOF2S0{6,7,8}*.md`, the hand-overs `autobuild/handoff/TOF2/*.md`. The repairs S08a and S08b stand in `TOF2S08.md`, each reviewed.
 - "what is left of the closing" in `autobuild/handoff/TOF2/S05-S09-S10.md` is the chain session's, not yours; "Before it goes live" and "Never tried at Stripe" there belong into `docs/HUMAN_TODO.md` or `docs/RUNBOOK.md`.
+- `e2e/admin/plan-prices.spec.ts` was measured at 10.7 to 14.8 s, over the 10 s its step allowed. Make its one case cheaper, or cut it in two (for instance the four scans apart from the journey), so that each case stays under 10 s with room. Nothing it proves is left out and no limit is raised; write both times into the report. `e2e/plan-prices.spec.ts` took 19 to 23 s alone; both files together stay at most 40 s.
+- Every commit and push of this phase carries `[skip ci]`; GitHub's run comes once, on the final head, by the chain session.
 - The required review of this step reads the whole diff. Nobody of the steps before did.
 
 ## Done when

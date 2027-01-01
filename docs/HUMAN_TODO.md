@@ -386,12 +386,16 @@ explains each one in one line. Make each secret fresh, for example with
    2. Product and price: create the product "ERP workspace" with one recurring monthly price per
       unit (one unit = one seat, quantity is the seat count), and give that price the lookup key
       `standard` (Prices, the price, "Lookup key"). The server finds the price by that key,
-      because the client database role cannot read `platform.plans`. Store the same price id in
-      `platform.plans.stripe_price_id` of plan `standard` (staff database role) for the records.
-      - (from TOF2S01) Until TOF2S02 to S10 are in `main`, each plan has one price per user. Set its
-        tax behaviour before the first sale (below). From the first sale on, do not change that price,
-        do not archive it, do not make a second price per user for the plan, and do not move its lookup
-        key. The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
+      because the client database role cannot read `platform.plans`. (`platform.plans.stripe_price_id` is not used.)
+      - (from TOF2) This first price is the only one made by hand at Stripe. Set its tax behaviour before the
+        first sale (below). Every later change of a plan's price goes through the staff app, page
+        `/plans/<key>`, section "Prices": first "Take over this price" (it stores today's price; its tax
+        behaviour must be set at Stripe before), then "Make a price" and "Put in use"
+        (`docs/RUNBOOK.md`, "Change the price of a plan (track TOF2)"). Do this in test mode first and again
+        in live mode: a price of one mode does not exist in the other. The release with TOF2 (migration
+        `4220` before the code) comes first; until it is out, make no second price of a plan. At Stripe, do
+        not change, archive or move the lookup key of a price a plan was sold at: who holds it keeps it.
+        The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       <!-- billing-events -->`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
@@ -403,7 +407,7 @@ explains each one in one line. Make each secret fresh, for example with
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans and cancelling off (a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (the portal offers no change of price or plan; those go through the app; a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
@@ -526,8 +530,8 @@ itself.
    the plain `PLATFORM_DATABASE_URL` the commands fall back to the local database.
    - Confirm: the first prints `seed:platform ... features, plan standard, 2 staff roles`, the
      second `seed:templates crm: published version 1` (or `unchanged at` on a second run).
-6.3 Store the Stripe price id in `platform.plans.stripe_price_id` of plan `standard` (item 5.3,
-   step 2) in the Neon SQL editor as `erp_admin`.
+6.3 No longer needed (TOF2): `platform.plans.stripe_price_id` is not used. A plan's prices are lines of
+   `platform.plan_prices`, written by the staff app (item 5.3, step 2).
 6.4 **First deploy**: in Vercel, deploy both projects (Deployments, "Redeploy", or push to `main`).
    Each project reads its `vercel.json`: functions in Frankfurt (`fra1`), static build, one
    function for `/api/*`.

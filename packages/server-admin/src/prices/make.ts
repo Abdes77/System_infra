@@ -64,8 +64,20 @@ export class PriceError extends Error {
   }
 }
 
-/** Who sells: the one seller there is, as the default of `platform.plan_prices.seller`. */
-const SELLER = 'us';
+/**
+ * Who sells at a line: a line that is there keeps its seller; a new one gets the one active seller of
+ * `platform.sellers`. With none or several there is no choosing, and nothing is written: the rule for
+ * which of several sells comes with the second one (docs/design/part-42.md section 10).
+ */
+const SELLER_OF = `select coalesce(
+    (select seller from platform.plan_prices where id = $1::uuid),
+    (select min(key) from platform.sellers where active having count(*) = 1)) as seller`;
+
+async function sellerOf(tx: SqlRunner, lineId: string): Promise<string> {
+  const [row] = await tx.query<{ seller: string | null }>(SELLER_OF, [lineId]);
+  if (!row?.seller) throw new Error('prices: there is not exactly one active seller');
+  return row.seller;
+}
 /** The most Stripe gives in one page of a list. */
 const PAGE = 100;
 
@@ -107,7 +119,7 @@ async function lineAfter(
 }
 
 /** The line, written now or before; `createdBy` null: taken over from Stripe. */
-export const addLine = (
+export const addLine = async (
   tx: SqlRunner,
   price: PriceToMake,
   livemode: boolean,
@@ -121,7 +133,7 @@ export const addLine = (
     [
       price.id,
       price.planKey,
-      SELLER,
+      await sellerOf(tx, price.id),
       livemode,
       price.currency,
       price.amountMinor,
