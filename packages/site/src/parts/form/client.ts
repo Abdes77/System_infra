@@ -104,6 +104,8 @@ export function form(section: HTMLElement): void {
     say(response.status >= 500 ? 'no_answer' : 'failed');
   };
 
+  // Firefox keeps a button disabled over a reload and on the way back.
+  button.disabled = false;
   element.addEventListener('focusin', () => door.touch(), { once: true });
   element.addEventListener('submit', (event) => {
     event.preventDefault();

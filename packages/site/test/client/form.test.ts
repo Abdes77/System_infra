@@ -95,6 +95,13 @@ describe('before anything happens', () => {
     expect([asked, sent, shown()]).toEqual([[], [], []]);
   });
 
+  it('frees a button the browser left disabled from the visit before', () => {
+    const section = load();
+    button().disabled = true;
+    form(section);
+    expect(button().disabled).toBe(false);
+  });
+
   it('asks for a ticket at the first focus of a field, once', async () => {
     load();
     control('name').focus();

@@ -561,9 +561,9 @@ export const restaurant: SiteDoc = {
               {
                 kind: 'longText',
                 label: {
-                  ar: 'هل من حساسية أو طعام يجب تجنبه؟',
-                  en: 'Any allergies or food to avoid?',
-                  sv: 'Finns det allergier eller mat att undvika?',
+                  ar: 'ما المناسبة، وكيف تتخيلونها؟',
+                  en: 'What is the occasion, and how do you picture it?',
+                  sv: 'Vad är det för tillfälle, och hur tänker du dig det?',
                 },
                 required: false,
                 options: null,

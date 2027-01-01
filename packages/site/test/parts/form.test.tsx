@@ -777,6 +777,22 @@ describe('a company’s own questions', () => {
     'كلمه مرورك',
     'pass\u00adword',
     'ｐａｓｓｗｏｒｄ',
+    'Your secret word',
+    'Your login code',
+    'Log-in code',
+    'The one-time code we sent you',
+    'The number on your card',
+    'The digits on your bank card',
+    'Log in with password, write it here',
+    'Ert kort nummer',
+    'Numret på ditt kort',
+    'Ditt hemliga ord är? Skriv ett hemligt ord',
+    'Engångskoden i ditt sms',
+    'Logga in med lösenord, skriv det här',
+    'كلمة سرية',
+    'رمز التحقق',
+    'كود تسجيل الدخول',
+    'الرقم الموجود على بطاقتك',
   ])('refuses a question, and an option, that asks: %s', (words) => {
     for (const language of LANGUAGES) {
       expect(refused([{ ...question, label: { [language]: words } }])).toEqual([
@@ -806,6 +822,15 @@ describe('a company’s own questions', () => {
     'Loyalty card number',
     'Medlemskortnummer',
     'رقم بطاقة الهدية',
+    'What is the door code of the entrance?',
+    'Vilken portkod har huset?',
+    'ما رمز باب المبنى؟',
+    'The number on your gift card',
+    'Numret på ditt presentkort',
+    'Do you want a number on the card?',
+    'Do you want a lock with a PIN? Write how many.',
+    'Kort beskrivning, nummer på huset',
+    'How many cards do you need, and what is your number?',
   ])('takes an ordinary one: %s', (words) => {
     expect(refused([{ ...question, label: { en: words } }])).toEqual([]);
   });

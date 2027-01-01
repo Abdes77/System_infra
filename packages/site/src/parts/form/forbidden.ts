@@ -14,11 +14,12 @@ const folded = (text: string): string =>
     .trim()} `;
 
 /**
- * Named, not asked for: a thing with or without such a secret, a program that keeps them, and the
- * numbers of cards that pay nothing. Taken out before the words are judged.
+ * Named, not asked for: a thing with or without such a secret (unless the words go on with "write
+ * it"), a program that keeps them, and the numbers of cards that pay nothing. Taken out before the
+ * words are judged.
  */
 const HARMLESS = [
-  / (?:with|without|no|med|utan|ingen|بدون|بلا|دون) (?:(?:a|an|en|ett) )?(?:pass(?:word|code)|pin ?code|pin ?kod|pin|losenord|كلمه (?:ال)?(?:مرور|سر))(?= )/gu,
+  / (?:with|without|no|med|utan|ingen|بدون|بلا|دون) (?:(?:a|an|en|ett) )?(?:pass(?:word|code)|pin ?code|pin ?kod|pin|losenord|كلمه (?:ال)?(?:مرور|سر))(?= )(?!.* (?:write|enter|type|skriv|ange|fyll i) (?:it|det) )/gu,
   / (?:password manager|losenordshanterare)/gu,
   / (?:gift|loyalty|member|membership|library) card/gu,
   / (?:medlems|present|kund|bonus|lojalitets|biblioteks|kor)korts?/gu,
@@ -36,11 +37,17 @@ const ASKED = [
   / (?:card ?numbers?|card (?:no|details|info)|(?:credit|debit) ?card) /u,
   / (?:(?:passport|identity|identity card|id|id card) (?:numbers?|no)) /u,
   / (?:uploads?|attach|attachments?) /u,
+  // The codes of an account; the door code of an entrance is an ordinary question.
+  / (?:secret words?|(?:log ?in|sign in|one time|verification) codes?) /u,
+  / (?:numbers?|digits) (?:on|of|from) your (?:(?:bank|credit|debit|payment) )?card /u,
   // sv
-  /losenord|personnum|samordningsnum|korts?num|kreditkort|sakerhetskod|passnum/u,
+  /losenord|personnum|samordningsnum|korts? ?num|kreditkort|sakerhetskod|passnum/u,
+  /(?:inloggnings|engangs|verifierings)kod| (?:hemligt ord|hemliga ordet) /u,
+  / (?:nummer|numret|siffrorna) pa (?:ditt|ert) (?:bank|betal)?kort /u,
   / (?:pin ?kod|personnr|person nr|pers nr|id nummer|kontokort|ladda upp|bifoga|bilaga|bilagor|filuppladdning) /u,
   // ar
-  /باسو?ورد|كلم\p{L}{0,4} (?:ال)?(?:مرور|سر(?:ك|كم|ي)? )/u,
+  /باسو?ورد|كلم\p{L}{0,4} (?:ال)?(?:مرور|سر(?:ك|كم|يه?)? )/u,
+  /(?:رمز|كود) (?:ال)?(?:تحقق|تسجيل (?:ال)?دخول)|(?:رقم|ارقام) (?:\p{L}+ )?علي بطاقت(?:ك|كم) /u,
   /(?:رقم|رمز|كود)\p{L}{0,4} (?:ال)?(?:سري(?:ك|كم)? |امان )/u,
   /(?:رقم|ارقام) (?:ال)?(?:بطاق|هوي|اقام|جواز|قومي|وطني)/u,
   /الرقم (?:ال)?(?:قومي|وطني)|بطاق\p{L}{0,4} (?:ال)?ايتمان/u,
