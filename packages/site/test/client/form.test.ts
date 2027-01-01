@@ -286,6 +286,26 @@ describe('no answer', () => {
     expect(sent.map((one) => one.body.get('_ticket'))).toEqual(['ticket-1', 'ticket-1']);
     expect(q('.thanks').hidden).toBe(false);
   });
+
+  it('then the route’s limit, then taken: the same words with the same ticket all three times', async () => {
+    answers = [
+      () => {
+        throw new TypeError('the line is gone');
+      },
+      () => new Response('429', { status: 429 }),
+      json(200, { state: 'sent' }),
+    ];
+    load();
+    fill();
+    for (const sentence of ['form.noAnswer', 'form.wait'] as const) {
+      await press();
+      expect(shown()).toEqual([en[sentence]]);
+      expect(button().disabled).toBe(false);
+    }
+    await press();
+    expect(sent.map((one) => one.body.get('_ticket'))).toEqual(Array(3).fill('ticket-1'));
+    expect(q('.thanks').hidden).toBe(false);
+  });
 });
 
 describe('`plain`', () => {
@@ -317,6 +337,7 @@ describe('where the script does nothing', () => {
     ['a preview', { preview: true }],
     ['the thanks', { answer: { state: 'sent' } as const }],
     ['too many', { answer: { state: 'too_many' } as const }],
+    ['no answer of ours', { answer: { state: 'no_answer' } as const }],
   ])('%s', async (_name, given) => {
     load('en', given);
     const element = document.querySelector('form');

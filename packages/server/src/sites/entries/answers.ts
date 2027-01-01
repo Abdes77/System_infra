@@ -70,7 +70,7 @@ export function textOf(value: unknown, field: string, min: number, max: number):
 }
 
 /** The same on one line and not blank, as a field of a record takes it. */
-function lineOf(value: unknown, field: string, max: number): string {
+function oneLine(value: unknown, field: string, max: number): string {
   const text = textOf(value, field, 1, max);
   must(text.trim() !== '' && !/[\r\n]/.test(text), field);
   return text;
@@ -79,16 +79,20 @@ function lineOf(value: unknown, field: string, max: number): string {
 function personOf(person: EntryPerson): EntryPerson {
   must(typeof person === 'object' && person !== null, 'person');
   const { name, email, phone } = person;
-  const address = email === null ? null : lineOf(email, 'person.email', 254);
+  const address = email === null ? null : oneLine(email, 'person.email', 254);
   must(address === null || normalizeEmailKey(address) !== null, 'person.email');
   return {
-    name: lineOf(name, 'person.name', ENTRY_MAX.name),
+    name: oneLine(name, 'person.name', ENTRY_MAX.name),
     email: address,
-    phone: phone === null ? null : lineOf(phone, 'person.phone', ENTRY_MAX.phone),
+    phone: phone === null ? null : oneLine(phone, 'person.phone', ENTRY_MAX.phone),
   };
 }
 
 const DATE = { id: '', key: 'date', type: 'date' } as const;
+
+/** Whether it is a day written `YYYY-MM-DD`, as a field of a record takes it. */
+export const isDay = (value: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) && normalizeValue(DATE, value).ok;
 
 function answerValue(kind: EntryAnswer['kind'], value: unknown, field: string): string | boolean {
   switch (kind) {
@@ -97,7 +101,7 @@ function answerValue(kind: EntryAnswer['kind'], value: unknown, field: string): 
       return value;
     case 'date': {
       const day = textOf(value, field, 10, 10);
-      must(normalizeValue(DATE, day).ok, field);
+      must(isDay(day), field);
       return day;
     }
     case 'text':

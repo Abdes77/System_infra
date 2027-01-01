@@ -479,23 +479,30 @@ describe('the guard of the table', () => {
     type Trace = 'granted' | 'cut' | 'empty';
     const WHOLE = `'https://www.example.test/offer?utm_source=paper&gclid=Click988'`;
     /** One entry of each state that can hold it, for each trace; `failed` holds none. */
-    const rows: [State, Trace, string][] = [];
+    const held: [State, Trace][] = (['held', 'received', 'done'] as const).flatMap((state) =>
+      (['granted', 'cut', 'empty'] as const).map((trace): [State, Trace] => [state, trace]),
+    );
+    const kept: [State, Trace][] = [...held, ['failed', 'empty']];
+    /** The entry of each of them, by `state, trace`. */
+    const made = new Map<string, string>();
+    const madeId = (state: State, trace: Trace): string => {
+      const id = made.get(`${state}, ${trace}`);
+      if (!id) throw new Error('no such entry');
+      return id;
+    };
     beforeAll(async () => {
-      const made = (state: State, over: Partial<EntryInput>) =>
-        entryIn(state, { reference: 'r1', landingUrl: LANDING, ...over });
-      for (const state of ['held', 'received', 'done'] as const) {
-        for (const trace of ['granted', 'cut', 'empty'] as const) {
-          const visitorId = newId();
-          await visitors.add(site.siteId, visitorId);
-          const id = await made(state, { visitorId, consent: 'granted' });
-          if (trace !== 'granted') {
-            const who = { siteId: site.siteId, visitorId, all: trace === 'empty' };
-            await visitors.takeBack(getTenantDb(t.tenantId), who);
-          }
-          rows.push([state, trace, id]);
+      for (const [state, trace] of held) {
+        const visitorId = newId();
+        await visitors.add(site.siteId, visitorId);
+        const visit = { visitorId, landingUrl: LANDING, consent: 'granted' } as const;
+        const id = await entryIn(state, { reference: 'r1', ...visit });
+        if (trace !== 'granted') {
+          const who = { siteId: site.siteId, visitorId, all: trace === 'empty' };
+          await visitors.takeBack(getTenantDb(t.tenantId), who);
         }
+        made.set(`${state}, ${trace}`, id);
       }
-      rows.push(['failed', 'empty', ids.failed]);
+      made.set('failed, empty', ids.failed);
     });
     /** The same change as an update and as `on conflict do update`, by both unique keys. */
     const ways = (set: string): string[] => [
@@ -506,9 +513,15 @@ describe('the guard of the table', () => {
       ),
     ];
 
-    it.each(['client', 'admin'] as const)(
-      'refuses to erp_%s another visitor, a consent after a withdrawal and a landing that is not cut',
-      async (role) => {
+    // One test for each entry: all of them at once are some 800 statements, each on a transaction.
+    it.each(
+      (['client', 'admin'] as const).flatMap((role) =>
+        kept.map(([state, trace]) => [role, state, trace] as const),
+      ),
+    )(
+      'refuses to erp_%s another visitor, a consent after a withdrawal and a landing that is not cut (%s, %s)',
+      async (role, state, trace) => {
+        const id = madeId(state, trace);
         const UNCUT =
           '23514:new row for relation "site_entries" violates check constraint "site_entries_denied_landing"';
         const visitor = [`visitor_id = ${ANY}`, `visitor_id = ${ANY}, consent = 'denied'`];
@@ -551,24 +564,22 @@ describe('the guard of the table', () => {
           cut: [`landing = ''`],
           empty: [],
         };
-        for (const [state, trace, id] of rows) {
-          for (const [sets, answer] of [
-            [never[trace], FIXED],
-            [uncut[trace], UNCUT],
-          ] as const) {
-            for (const statement of sets.flatMap(ways)) {
-              expect(await tried(role, id, statement), `${state}, ${trace}: ${statement}`).toBe(
-                answer,
-              );
-            }
+        for (const [sets, answer] of [
+          [never[trace], FIXED],
+          [uncut[trace], UNCUT],
+        ] as const) {
+          for (const statement of sets.flatMap(ways)) {
+            expect(await tried(role, id, statement), `${state}, ${trace}: ${statement}`).toBe(
+              answer,
+            );
           }
-          if (trace !== 'granted') continue;
-          // A new row that says denied beside the whole address, in each of these states.
-          const added = `insert into tenant.site_entries
+        }
+        if (trace !== 'granted') return;
+        // A new row that says denied beside the whole address, in each of these states.
+        const added = `insert into tenant.site_entries
           select (jsonb_populate_record(e, jsonb_build_object('id', ${ANY}, 'command_id', ${ANY},
             'consent', 'denied'))).* from tenant.site_entries e where id = :id returning 1`;
-          expect(await tried(role, id, added), state).toBe(UNCUT);
-        }
+        expect(await tried(role, id, added), state).toBe(UNCUT);
       },
     );
 
@@ -583,7 +594,8 @@ describe('the guard of the table', () => {
           'visitor_id = null',
           `told_at = now(), outcome_id = null`,
         ];
-        for (const [state, trace, id] of rows) {
+        for (const [state, trace] of kept) {
+          const id = madeId(state, trace);
           // Cutting an address that was emptied is nothing any function does.
           for (const set of trace === 'empty' ? back.slice(1) : back) {
             for (const statement of ways(set)) {

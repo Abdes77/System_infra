@@ -133,8 +133,9 @@ const quoting = (tx: TenantWriteTx, seen: unknown[]): TenantWriteTx =>
         return typeof value === 'function' ? value.bind(target) : value;
       }
       return async (text: string, params: readonly unknown[]) => {
+        // No hash is a uuid. As a number one in a hundred is refused with another code: too large.
         const wrong = text.includes('e.person_keys && ($4::text[]')
-          ? text.replace('order by e.id', 'and ($4::text[])[1]::int = 1 order by e.id')
+          ? text.replace('order by e.id', 'and ($4::text[])[1]::uuid is null order by e.id')
           : text;
         try {
           return await target.query(wrong, params);

@@ -88,5 +88,6 @@ export const formAnswerSamples: readonly FormAnswer[] = [
     from,
   },
   { state: 'too_many' },
+  { state: 'no_answer' },
   { state: 'sent' },
 ];

@@ -32,6 +32,7 @@ import {
   leadSide,
   leadsOf,
   republish,
+  SHARED_PASSES,
   someone,
   until,
   work,
@@ -150,7 +151,7 @@ it('1,000 that wait, the first 300 refused for good: all others are worked off i
   const walk = async (pages: number) => {
     const done = (await pagesOf(side)).length + pages;
     await resume(side);
-    const here = work(side);
+    const here = work(side, SHARED_PASSES);
     await until('the last page', async () => (await pagesOf(side)).length >= done, 30_000);
     return [...(await helper.run(side)), ...(await here)];
   };

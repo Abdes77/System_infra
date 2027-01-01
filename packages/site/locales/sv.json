@@ -25,6 +25,7 @@
   "form.optional": "{label} (valfritt)",
   "form.preview": "Det här är en förhandsvisning: inget kan skickas härifrån.",
   "form.question": "Fråga",
+  "form.reload": "Inget svar kom, så vi vet inte om det du skrev har kommit fram. Ladda om sidan för att försöka igen och svara ja om webbläsaren frågar om det ska skickas på nytt. Det tas inte emot två gånger.",
   "form.send": "Skicka",
   "form.sent": "Tack. Det du skrev har skickats.",
   "form.tooMany": "Inget skickades: för mycket har kommit in på kort tid. Gå tillbaka i webbläsaren tills du ser formuläret med det du skrev, och försök igen senare.",

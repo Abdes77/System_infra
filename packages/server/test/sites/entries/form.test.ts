@@ -13,8 +13,10 @@ import { systemPolicy } from '@erp/records/system';
 import { FORM_LIMITS, type SiteDoc, type SiteSection } from '@erp/site';
 import { DomUtils, parseDocument } from 'htmlparser2';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import en from '../../../../site/locales/en.json' with { type: 'json' };
 import { createSiteApp } from '../../../src/sites/app.ts';
 import { type DoorDeps, DoorUnavailable, type TicketPlace } from '../../../src/sites/door/index.ts';
+import * as answerPages from '../../../src/sites/entries/answer-page.ts';
 import { formRoutes } from '../../../src/sites/entries/form.ts';
 import { PREVIEW_PATH } from '../../../src/sites/preview.ts';
 import { registerSites } from '../../../src/sites/register.ts';
@@ -22,7 +24,7 @@ import { siteRoutes, TICKET_LIMIT } from '../../../src/sites/routes.ts';
 import { FAKE_VISITOR_HEADER, fakeVisitors } from '../../../src/sites/testing.ts';
 import { inboxTenant } from '../../inbox/support.ts';
 import { countStatements } from '../../support/statements.ts';
-import { env, ticketOf } from '../door/support.ts';
+import { env } from '../door/support.ts';
 import { tracesOf } from '../seams-support.ts';
 import {
   ask,
@@ -43,6 +45,20 @@ import {
   setOverdue,
   tenantSql,
 } from '../support.ts';
+import {
+  BROWSER,
+  CONTACT,
+  siteEntriesOf as entriesOf,
+  formSender,
+  pageOf,
+  placed,
+  placeOf,
+  read,
+  SCRIPT,
+  type Typed,
+  ticket,
+  type Way,
+} from './form-support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -72,7 +88,6 @@ const newApp = () =>
   });
 let app: ReturnType<typeof newApp>;
 
-const CONTACT = { pageKey: 'contact', sectionId: 'contact-form' };
 const tenants = new Set<string>();
 /** An example online in a tenant that has forms; `change` edits its document first. */
 async function site(
@@ -118,122 +133,7 @@ const ALVA = {
   phone: '',
   message: 'Good morning,\n\nthe hall is cold.',
 };
-type Typed = Record<string, string>;
-
-const BROWSER = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
-const SCRIPT = 'application/json';
-interface Way {
-  accept?: string;
-  referer?: string | null;
-  query?: string;
-  headers?: Record<string, string>;
-}
-let addresses = 0;
-/** Sends a form as a browser does: a line of a text ends with CRLF. */
-function post(at: Online, fields: Typed, way: Way = {}): Promise<Response> {
-  const { accept = BROWSER, referer = `https://${at.host}/contact`, query = '', headers } = way;
-  addresses += 1;
-  const body = new URLSearchParams(
-    Object.entries(fields).map(([name, value]) => [name, value.replace(/\r?\n/g, '\r\n')]),
-  );
-  return ask(app, `https://${at.host}/_s/form${query}`, {
-    method: 'POST',
-    headers: {
-      accept,
-      origin: `https://${at.host}`,
-      'content-type': 'application/x-www-form-urlencoded',
-      'x-forwarded-for': `10.1.${addresses >> 8}.${addresses & 255}`,
-      ...(referer === null ? {} : { referer }),
-      ...headers,
-    },
-    body: body.toString(),
-  });
-}
-
-const placeOf = (at: Online, over: Partial<TicketPlace> = {}): TicketPlace => ({
-  versionId: at.versionId,
-  ...CONTACT,
-  ...over,
-});
-/** The hidden fields of a place, as the page has them. */
-const placed = ({ versionId, pageKey, sectionId }: TicketPlace): Typed => ({
-  _version: versionId,
-  _page: pageKey,
-  _section: sectionId,
-  _more: '',
-});
-/** A ticket the page's script fetched a while ago. */
-const ticket = (at: Online, place = placeOf(at)): string =>
-  ticketOf(
-    { tenantId: at.t.tenantId, siteId: at.siteId, host: at.host },
-    { name: 'form' },
-    { env },
-    5_000,
-    place,
-  );
-
-interface Page {
-  html: string;
-  /** What a person reads in `<main>`. */
-  text: string;
-  h1: string[];
-  links: string[];
-  /** Where the form sends to, and its fields as the browser would send them; null without a form. */
-  form: { action: string | undefined; fields: Typed } | null;
-  wrong: Typed;
-}
-/** Reads a page as a browser does. */
-function read(html: string): Page {
-  const root = parseDocument(html);
-  const all = (name: string, from = root.children) => DomUtils.getElementsByTagName(name, from);
-  const main = all('main');
-  const [form] = all('form');
-  const inputs = form ? [...all('input', [form]), ...all('textarea', [form])] : [];
-  const typedIn = (e: (typeof inputs)[number]) =>
-    e.name === 'textarea' ? DomUtils.textContent(e).replace(/^\n/, '') : (e.attribs.value ?? '');
-  const byId = (id = '') => all('p').find((e) => e.attribs.id === id);
-  return {
-    html,
-    text: main.map((e) => DomUtils.textContent(e)).join(' '),
-    h1: all('h1').map((e) => DomUtils.textContent(e)),
-    links: all('a').map((e) => e.attribs.href ?? ''),
-    form: form
-      ? {
-          action: form.attribs.action,
-          fields: Object.fromEntries(inputs.map((e) => [e.attribs.name ?? '', typedIn(e)])),
-        }
-      : null,
-    wrong: Object.fromEntries(
-      inputs
-        .filter((e) => e.attribs['aria-invalid'] === 'true')
-        .map((e) => [
-          e.attribs.name ?? '',
-          DomUtils.textContent(byId(e.attribs['aria-describedby']) ?? []),
-        ]),
-    ),
-  };
-}
-const pageOf = async (answer: Response): Promise<Page> => read(await answer.text());
-/** Presses the button of a page that answered, as its browser does. */
-function press(at: Online, page: Page, over: Typed = {}, way: Way = {}): Promise<Response> {
-  if (!page.form) throw new Error(`no form to press in: ${page.text}`);
-  const { action = '', fields } = page.form;
-  const address = new URL(action, `https://${at.host}`);
-  return post(
-    at,
-    { ...fields, ...over },
-    { referer: `https://${at.host}/_s/form${address.search}`, query: address.search, ...way },
-  );
-}
-
-type Entry = Record<string, unknown> & { id: string; answers: { person: Typed; items: unknown[] } };
-const entriesOf = (at: Online): Promise<Entry[]> =>
-  rowsOf<Entry>(
-    at.t,
-    `select e.* from tenant.site_entries e
-      where e.tenant_id = $1::uuid and e.site_id = $2::uuid order by e.id`,
-    [at.t.tenantId, at.siteId],
-  );
+const { post, press } = formSender(() => app);
 
 /** What every page made here says of itself. */
 const PAGE_HEADERS = {
@@ -415,7 +315,9 @@ describe('the script', () => {
       const fields = { ...placed(placeOf(here)), ...ALVA, _ticket: ticket(here) };
       const answer = await post(here, fields, { accept });
       expect([answer.status, answer.headers.has('x-door')]).toEqual([503, false]);
-      expect(await answer.text()).toBe('503');
+      // The script keeps its ticket; a person reads that nobody knows, and how to try again.
+      if (accept === SCRIPT) expect(await answer.text()).toBe('503');
+      else expect((await pageOf(answer)).text).toContain(en['form.reload']);
     }
     expect(await entriesOf(here)).toHaveLength(before);
   });
@@ -889,13 +791,18 @@ describe('where it was sent from', () => {
       }
       expect(await landing(at, { referer: 'https://evil.example.test/x', headers })).toBeNull();
 
-      // The check `site_entries_denied_landing` of migration 4510.
-      const fits = `^/([^/?#[:space:]][^?#[:space:]]*)?([?][Uu][Tt][Mm]_[A-Za-z0-9_]{1,40}=[^&#[:space:]]*(&[Uu][Tt][Mm]_[A-Za-z0-9_]{1,40}=[^&#[:space:]]*)*)?$`;
+      // By the table's own check, as the database holds it; null where there is no address.
+      const [check] = await rowsOf<{ fits: string }>(
+        at.t,
+        `select pg_get_expr(conbin, conrelid) as fits from pg_constraint
+          where conrelid = 'tenant.site_entries'::regclass and convalidated
+            and conname = 'site_entries_denied_landing'`,
+      );
       const rows = await rowsOf<{ consent: string; fits: boolean | null }>(
         at.t,
-        `select consent, landing ~ $2 as fits from tenant.site_entries
+        `select consent, (${check?.fits}) as fits from tenant.site_entries
           where tenant_id = $1::uuid order by id`,
-        [at.t.tenantId, fits],
+        [at.t.tenantId],
       );
       expect(rows).toEqual([
         ...Array(addresses.length * 2).fill({ consent: 'denied', fits: true }),
@@ -1038,14 +945,14 @@ describe('a company’s own questions', () => {
 });
 
 describe('the limit of the route', () => {
-  it('is that of the ticket route: then 429, no statement and no page', async () => {
+  it('is that of the ticket route: then 429 without a statement, to a person as a page made once', async () => {
     const at = await site();
     const own = newApp();
-    const send = (address: string) =>
+    const send = (address: string, accept = BROWSER) =>
       ask(own, `https://${at.host}/_s/form`, {
         method: 'POST',
         headers: {
-          accept: BROWSER,
+          accept,
           origin: `https://${at.host}`,
           'content-type': 'application/x-www-form-urlencoded',
           'x-forwarded-for': address,
@@ -1055,14 +962,34 @@ describe('the limit of the route', () => {
     for (let sent = 0; sent < TICKET_LIMIT.max; sent += 1) {
       expect((await send('10.9.9.9')).status).toBe(200);
     }
-    let over: Response | undefined;
-    const statements = await countStatements(async () => {
-      over = await send('10.9.9.9');
-    });
-    expect(over?.status).toBe(429);
-    expect(over?.headers.has('retry-after')).toBe(true);
-    expect(await over?.text()).not.toContain('<');
-    expect(statements).toEqual(await countStatements(async () => {}));
+    const over: Response[] = [];
+    const drawn = vi.spyOn(answerPages, 'drawAnswer');
+    try {
+      const statements = await countStatements(async () => {
+        for (const accept of [SCRIPT, BROWSER, BROWSER, BROWSER]) {
+          over.push(await send('10.9.9.9', accept));
+        }
+      });
+      expect(statements).toEqual(await countStatements(async () => {}));
+      // At most one page, however often a program asks as a browser does.
+      expect(drawn.mock.calls.length).toBeLessThanOrEqual(1);
+    } finally {
+      drawn.mockRestore();
+    }
+    for (const answer of over) {
+      expect([answer.status, answer.headers.has('retry-after')]).toEqual([429, true]);
+      expect([answer.headers.has('x-door'), answer.headers.get('cache-control')]).toEqual([
+        false,
+        'no-store',
+      ]);
+    }
+    const [bare, ...pages] = await Promise.all(over.map((answer) => answer.text()));
+    expect(bare).toBe('429');
+    expect(new Set(pages).size).toBe(1);
+    const page = read(pages[0] ?? '');
+    expect(page.text).toContain(en['form.tooMany']);
+    expect(page.form).toBeNull();
+    for (const typed of Object.values(ALVA).filter(Boolean)) expect(pages[0]).not.toContain(typed);
     // Another address is not held, and neither is the person who sends and corrects a few times.
     expect((await send('10.9.9.10')).status).toBe(200);
   });

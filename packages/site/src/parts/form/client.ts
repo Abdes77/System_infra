@@ -94,7 +94,7 @@ export function form(section: HTMLElement): void {
       if (!showErrors(errors)) say('failed');
       return;
     }
-    // The route's own limit: a plain answer, without the door's header.
+    // The route's own limit, without the door's header: the ticket stays for the same words.
     if (response.status === 429) return say('too_many');
     if (response.status === 403) {
       const { code } = await response.json();

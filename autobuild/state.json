@@ -4,7 +4,16 @@
   "started_at": "2026-12-31T21:37:18Z",
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS8S02n",
+    "phase": "review",
+    "attempt": 1,
+    "base": "fa4a86ed73dd1b6ac00580d6e3ebbb07702444f5",
+    "issued": false,
+    "issued_at": "2027-01-01T17:43:51Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS8S01a": {
       "status": "done",
@@ -74,6 +83,33 @@
       "partial_work": "autobuild/failed/TWS8S02m.patch",
       "reason": "its builder reported BLOCKED again after a rescue. The step needs two files that its `protect` list in plan.json forbids: packages/server/src/sites/serve.ts and tenant migration packages/db/migrations/tenant/3817_restore_rule_site_entries.sql.",
       "blocked_at": "2027-01-01T17:42:30Z"
+    },
+    "TWS8S02n": {
+      "status": "todo",
+      "attempts": 1,
+      "gate": {
+        "build": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "at": "2027-01-01T17:57:50Z"
+        }
+      }
+    },
+    "TWS8S04n": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS8S06n": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS8S07n": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS8S08n": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [

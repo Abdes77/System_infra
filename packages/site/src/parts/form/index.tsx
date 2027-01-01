@@ -71,9 +71,10 @@ export const FORM_ANSWER = 'form.answer';
 export interface FormAnswer {
   /**
    * `confirm`: the same once more, to be sent with a press on the button. `errors`: the same with
-   * the errors beside the fields. `too_many`: refused for now. `sent`: the thanks.
+   * the errors beside the fields. `too_many`: refused for now. `no_answer`: nobody knows whether
+   * it arrived, and loading the page again sends the same once more. `sent`: the thanks.
    */
-  state: 'confirm' | 'errors' | 'too_many' | 'sent';
+  state: 'confirm' | 'errors' | 'too_many' | 'no_answer' | 'sent';
   /** What was typed, as it was typed. */
   values?: { readonly [F in FormField]?: string | undefined } | undefined;
   /** Of several for one field the first is shown. */
@@ -86,7 +87,7 @@ export interface FormAnswer {
 }
 
 const answerSchema: z.ZodType<FormAnswer> = z.object({
-  state: z.enum(['confirm', 'errors', 'too_many', 'sent']),
+  state: z.enum(['confirm', 'errors', 'too_many', 'no_answer', 'sent']),
   values: z.partialRecord(z.enum(FORM_FIELDS), z.string()).optional(),
   errors: z
     .array(z.object({ field: z.enum(FORM_FIELDS), code: z.enum(FORM_ERROR_CODES) }))
@@ -500,11 +501,14 @@ export const form = definePart<FormContent>({
         </>
       );
     }
-    if (answer?.state === 'too_many') {
+    if (answer?.state === 'too_many' || answer?.state === 'no_answer') {
       return (
         <>
           <Head input={input} />
-          <Notice input={input} name="form.tooMany" />
+          <Notice
+            input={input}
+            name={answer.state === 'too_many' ? 'form.tooMany' : 'form.reload'}
+          />
           <Ways input={input} />
         </>
       );

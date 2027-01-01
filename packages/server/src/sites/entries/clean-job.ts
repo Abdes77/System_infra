@@ -12,15 +12,13 @@ import {
 } from '@erp/jobs';
 import { registerRecordReaction } from '../../assistant/reactions.ts';
 import { emptyEntries, HELD_COLUMNS, type HeldEntry } from './erase.ts';
-import { ask } from './store.ts';
+import { ask, UUID } from './store.ts';
 
 /** Empties the entries of a deleted record. */
 export const SITES_ENTRIES_FORGET_JOB = 'sites.entries.forget';
 
 // Never a reason to ask before a save: the job takes `record.deleted` only, which no save writes.
 registerRecordReaction(SITES_ENTRIES_FORGET_JOB, async () => false);
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The entries a deleted lead takes with it: those it was made of or that were done with it. One that

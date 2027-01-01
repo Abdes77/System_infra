@@ -25,6 +25,7 @@
   "form.optional": "{label} (optional)",
   "form.preview": "This is a preview: nothing can be sent from here.",
   "form.question": "Question",
+  "form.reload": "No answer came, so we do not know whether what you wrote has arrived. Load this page again to try once more, and say yes if your browser asks whether to send it again. It is not received twice.",
   "form.send": "Send",
   "form.sent": "Thank you. What you wrote has been sent.",
   "form.tooMany": "Nothing was sent: too much has come in within a short time. Go back in your browser until you see the form with what you wrote, and try again later.",

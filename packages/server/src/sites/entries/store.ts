@@ -49,7 +49,8 @@ export interface EntryInput {
   consent: 'granted' | 'denied' | 'unknown';
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** An id, in any case; also for the jobs, which read theirs out of an event. */
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE = /^[a-z][a-z0-9_]{0,39}$/;
 const KINDS: readonly unknown[] = ['form', 'booking', 'order'];
 const CONSENTS: readonly unknown[] = ['granted', 'denied', 'unknown'];

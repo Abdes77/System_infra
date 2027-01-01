@@ -475,10 +475,13 @@ describe('the answer `errors`', () => {
   });
 });
 
-describe('the answer `too_many`', () => {
+describe.each([
+  ['too_many', 'form.tooMany'],
+  ['no_answer', 'form.reload'],
+] as const)('the answer `%s`', (state, sentence) => {
   it.each(LANGUAGES)('says so, leaves the form to the page before, in %s', (language) => {
-    const { section } = page({ language, answer: { ...answer, state: 'too_many' } });
-    expect(words(byClass('notice', section)[0])).toBe(CATALOGS[language]['form.tooMany']);
+    const { section } = page({ language, answer: { ...answer, state } });
+    expect(words(byClass('notice', section)[0])).toBe(CATALOGS[language][sentence]);
     expect(all('form', section)).toEqual([]);
     expect(hrefs(section)).toEqual(['tel:+46313900612', 'mailto:hello@timber.example.com']);
     // A second form, empty, would look as if the words were lost.
@@ -544,7 +547,7 @@ describe('hostile values', () => {
         expect(shape(html)).toEqual(shape(page({ language, answer: spoilt('a', state) }).html));
         expect(one('form', section).attribs.action).toBe('/_s/form');
       }
-      for (const state of ['too_many', 'sent']) {
+      for (const state of ['too_many', 'no_answer', 'sent']) {
         const given = { language, answer: spoilt(value, state) };
         expect(page(given).html).toBe(page({ language, answer: { state } }).html);
       }
@@ -583,7 +586,7 @@ describe('hostile values', () => {
 
   it('no page has a `style`, a handler or a script of its own', () => {
     const answers = [undefined, ...(DATA_SAMPLES[FORM_ANSWER] ?? [])];
-    expect(answers).toHaveLength(5);
+    expect(answers).toHaveLength(6);
     for (const mode of ['open', 'pages']) {
       for (const preview of [false, true]) {
         for (const sample of answers) {

@@ -5,7 +5,7 @@
 // neither asked nor filled. Its referrer policy is the one of every page (`sealAnswer`): with
 // `no-referrer` the browser would send `Origin: null`, and the door would refuse the next sending.
 //
-// This file, place.ts and closed-page.ts are loaded in a circle with serve.ts and pages.ts: nothing
+// This file, place.ts and refusal-page.ts are loaded in a circle with serve.ts and pages.ts: nothing
 // of those two is used while the files load.
 import {
   FORM_ANSWER,

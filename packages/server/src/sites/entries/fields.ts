@@ -20,7 +20,7 @@ import {
 } from '@erp/site';
 import { normalizeEmailKey } from '../../inbox/leads-resolve.ts';
 import type { FormValues } from '../door/index.ts';
-import type { EntryAnswer, EntryPerson } from './answers.ts';
+import { type EntryAnswer, type EntryPerson, isDay } from './answers.ts';
 import { phoneForms } from './keys.ts';
 
 export interface FieldError {
@@ -61,7 +61,6 @@ export interface ShownIn {
 const ENGLISH: ShownIn = { language: 'en', languages: ['en'] };
 
 const EMAIL = { id: '', key: 'email', type: 'email' } as const;
-const DATE = { id: '', key: 'date', type: 'date' } as const;
 
 /** The words of the choice with this key, as the page in `shown` offered it; null for any other. */
 const chosen = (question: FormQuestion, key: string, shown: ShownIn): string | null =>
@@ -82,9 +81,7 @@ function wrongAnswer(
     case 'yesNo':
       return value === 'yes' || value === 'no' ? null : 'bad_choice';
     case 'date':
-      return /^\d{4}-\d{2}-\d{2}$/.test(value) && normalizeValue(DATE, value).ok
-        ? null
-        : 'bad_date';
+      return isDay(value) ? null : 'bad_date';
     default:
       if (!isCleanText(value) || (question.kind === 'text' && value.trim().includes('\n'))) {
         return 'bad_text';

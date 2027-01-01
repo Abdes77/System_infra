@@ -8,6 +8,7 @@ import { runJobsUntilIdle } from '@erp/jobs/testing';
 import { registerServerJobs } from '../../../src/index.ts';
 import { entryHooks, registerSiteEntryJobs } from '../../../src/sites/entries/job.ts';
 import { ENTRIES_ALONE, type RunOrder, type RunReport } from './entry-runner.ts';
+import { SHARED_PASSES } from './lead-support.ts';
 
 if (process.argv.includes(ENTRIES_ALONE)) registerSiteEntryJobs();
 else registerServerJobs();
@@ -24,7 +25,7 @@ process.on('message', async ({ tenantId, killAt }: RunOrder) => {
     await new Promise(() => {}); // not one statement more
   };
   try {
-    const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
+    const ran = await runJobsUntilIdle({ tenantIds: [tenantId], maxPasses: SHARED_PASSES });
     say({ runs: ran.map(({ job, ref, outcome }) => ({ job, ref, outcome })) });
   } catch (error) {
     say({ error: String(error) });

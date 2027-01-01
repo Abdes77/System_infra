@@ -39,7 +39,7 @@ import {
   type WaitingEntry,
 } from './match.ts';
 import { type EntryRecords, entryRecords, isStopped } from './records.ts';
-import { ask, endWithoutLead, SITES_ENTRY_JOB } from './store.ts';
+import { ask, endWithoutLead, SITES_ENTRY_JOB, UUID } from './store.ts';
 
 /** How often one run begins again at a when the entry or its lead changed under it. */
 export const ROUNDS_MAX = 5;
@@ -59,8 +59,6 @@ export class EntryBusyError extends Error {
 export const entryHooks: {
   at?: (seam: 'a' | 'b' | 'c' | 'd', entryId: string) => void | Promise<void>;
 } = {};
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** One change of an entry; its audit row and its one event hold ids and a code alone. */
 function changeOf<T>(

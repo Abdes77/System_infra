@@ -237,9 +237,17 @@ export interface EntryRun {
   ref: string | null;
   outcome: string;
 }
+/**
+ * The passes of a run that shares a workspace with a second process: its queue gives one job at a
+ * time, and each one the other process has just then ends a pass.
+ */
+export const SHARED_PASSES = 5_000;
 /** Runs what is due with the queue's own runner; the runs of `sites.entry`. */
-export async function work(side: Pick<LeadSide, 't'>): Promise<EntryRun[]> {
-  const ran = await runJobsUntilIdle({ tenantIds: [side.t.tenantId] });
+export async function work(side: Pick<LeadSide, 't'>, maxPasses?: number): Promise<EntryRun[]> {
+  const ran = await runJobsUntilIdle({
+    tenantIds: [side.t.tenantId],
+    ...(maxPasses === undefined ? {} : { maxPasses }),
+  });
   return ran
     .filter(({ job }) => job === 'sites.entry')
     .map(({ ref, outcome }) => ({ ref, outcome }));
@@ -319,6 +327,10 @@ export async function plantLeads(
          from jsonb_to_recordset($3::jsonb) as r(id uuid, words text)`,
       given,
     ],
+    // The tables are counted again, as the server does by itself a minute after so many rows: until
+    // then it plans the search as for an empty table.
+    [`analyze ${records}`, []],
+    ['analyze tenant.search_index', []],
   ]);
   return rows.map((row) => row.id);
 }
