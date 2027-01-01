@@ -13,6 +13,7 @@ export {
   StripeCurrencyError,
   toStripe,
 } from '../adapters/stripe-decimals.ts';
+export { runsAtStripe } from './ask-end.ts';
 export { type BeyondInput, billedBeyondOf } from './beyond.ts';
 export {
   type Cancelled,
@@ -95,7 +96,13 @@ export {
   meterReportMemory,
   runMeterReport,
 } from './meter-job.ts';
-export { finishSignupPayment, signupPayment } from './open-checkout.ts';
+export {
+  type EndedCheckout,
+  endStoredCheckout,
+  finishSignupPayment,
+  signupPayment,
+  WorkspaceClosedError,
+} from './open-checkout.ts';
 export {
   billingPlugin,
   PLAN_KEY,

@@ -29,7 +29,9 @@
 // An ended (`failed` or `cancelled`) operation whose `lease_until` is set still owes its cleanup:
 // the tick that ends it keeps its lease until the cleanup ran, and `cancelOperation` keeps (or
 // sets) one on a running operation. When nobody saw the end (a cancel between two slices, a
-// holder that died), step 0 claims it once that lease ended, runs the cleanup and clears it.
+// holder that died), step 0 claims it once that lease ended, runs the cleanup and clears it. So it does
+// with one whose cleanup says that it is still owed (`CleanupOwedError`), or could not even begin because
+// the platform database gave no answer: that lease stays, and the cleanup comes again once it ended.
 import { authDb, type SqlRunner } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
@@ -38,6 +40,7 @@ import { fleetErrorCode } from '../fleet/tick.ts';
 import { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK, LIFECYCLE_RUNNERS } from './index.ts';
 import {
   type ClaimedOperation,
+  CleanupOwedError,
   claimedOf,
   getOperation,
   LifecycleError,
@@ -248,14 +251,21 @@ async function stopReason(
 
 /**
  * The kind's cleanup of an operation that ended without its runner finishing it, then its owed
- * lease cleared (a failed cleanup is reported, not tried again); never throws.
+ * lease cleared; never throws. A failed cleanup is reported and not tried again, but for one that is still
+ * owed: its lease stays, so `claimCleanup` finds it when that ended.
  */
 async function cleanUp(run: Run, runner: LifecycleRunner, claimed: ClaimedOperation) {
   try {
-    const now: Operation = (await getOperation(claimed.id, { db: run.db })) ?? claimed;
-    await runner.cleanup(now);
+    const now: Operation | null = await getOperation(claimed.id, { db: run.db }).catch(
+      (error: unknown) => {
+        throw new CleanupOwedError(error);
+      },
+    );
+    await runner.cleanup(now ?? claimed);
   } catch (error) {
-    countError(run, `cleanup.${claimed.kind}`, error);
+    const owed = error instanceof CleanupOwedError;
+    countError(run, `cleanup.${claimed.kind}`, owed ? error.cause : error);
+    if (owed) return;
   }
   try {
     await run.db.query(

@@ -428,7 +428,13 @@ function closedLater(w: World, v: Verdict): Time {
   const ending = (s: Sub): Time => (s.ended === null ? s.cancelAt : s.ended);
   const late = (s: Sub) =>
     s.status === 'canceled' && s.unpaid && (latest(ending(s), closedAt) as number) > closedAt;
-  if (!w.subs.some(late)) return latest(v.day, v.open === Infinity ? null : v.open);
+  const given = latest(w.grace, w.shut);
+  if (!w.subs.some(late)) {
+    // No day is known that was paid: what a hold gave stands all the same.
+    if (v.day === null) return holdGives(w);
+    if (v.open === null || v.open === Infinity) return v.day;
+    return heldLater(w) ? Math.min(v.open, latest(v.day, given, holdGives(w)) as number) : v.open;
+  }
   let paid: Time = null;
   for (const s of w.subs) {
     paid = latest(paid, paidDay(s));
@@ -438,14 +444,36 @@ function closedLater(w: World, v: Verdict): Time {
       paid = latest(paid, s.periodEnd, s.atPeriodEnd ? null : s.cancelAt);
     }
   }
-  if (paid === null) return null;
-  const given = latest(w.grace, w.shut);
-  let hold: Time = w.hold === null ? null : w.hold.until;
-  if (w.hold !== null && hold === Infinity) {
+  if (paid === null) return holdGives(w);
+  let hold = holdGives(w);
+  if (w.hold !== null && w.hold.until === Infinity) {
     // One without a day: a date staff gave since then takes its place, 14 days from then at the least.
     hold = given !== null && given > w.hold.at ? w.hold.at + FORTNIGHT : null;
   }
   return latest(paid, hold, given);
+}
+
+/** A dated hold that was written after the closing: it gives no day itself. */
+const heldLater = (w: World): boolean =>
+  w.hold !== null && w.closedAt !== null && w.hold.until !== Infinity && w.hold.at > w.closedAt;
+/**
+ * The day a dated hold gives a closed workspace: one that stood at the closing its own. One written since then
+ * took the place of what stood, and only what that can have given at most counts: the day itself where the later
+ * one does not explain it, else 14 days from the closing. Nothing when an automatic deletion was under way as it
+ * was written, and the days that are kept were over: then the day that had been said had come, hold or none.
+ * One of staff is made on any day, and says nothing of that.
+ */
+function holdGives(w: World): Time {
+  const { hold, closedAt, deletion } = w;
+  if (hold === null || closedAt === null || hold.until === Infinity) return null;
+  if (hold.at <= closedAt || hold.until > hold.at + FORTNIGHT) return hold.until;
+  const byDeletion =
+    deletion !== null &&
+    !deletion.byStaff &&
+    deletion.started <= hold.at + 300 &&
+    (deletion.finished === null || deletion.finished >= hold.at) &&
+    hold.at >= closedAt + expected({ ...w, closedAt: null }).keepDays * DAY;
+  return byDeletion ? null : Math.min(hold.until, closedAt + FORTNIGHT);
 }
 
 /** Both dates of staff become these; the day that held before is kept as the floor. */
@@ -701,6 +729,33 @@ function table(): World[] {
                   sub('canceled', { ended: 0, periodEnd: 0 }),
                 );
               }
+            }
+          }
+        }
+      }
+    }
+  }
+  // Closed long ago, one given up since: by its deletion, before it, after it, or with none.
+  const deletions = [
+    null,
+    { started: -2 * DAY, finished: null },
+    { started: -2 * DAY, finished: null, byStaff: true as const },
+    { started: -2 * DAY, finished: 0 },
+    { started: -9 * DAY, finished: -8 * DAY },
+    { started: DAY, finished: null },
+  ];
+  for (const closedAt of [-50 * DAY, -95 * DAY, -120 * DAY]) {
+    for (const deletion of deletions) {
+      for (const at of [-DAY, 0, closedAt, closedAt - 3 * DAY]) {
+        for (const until of [at + 14 * DAY, at + 40 * DAY]) {
+          for (const paidUntil of [null, closedAt - 10 * DAY]) {
+            for (const status of ['unpaid', 'canceled']) {
+              const given = { closedAt, deletion, hold: { for: at, at, until } };
+              const ended = status === 'canceled' ? at : null;
+              const left = () =>
+                sub(status, { ended, periodEnd: -30 * DAY, paidUntil, unpaid: ended !== null });
+              out.push(world([left()], given), world([left()], { ...given, shut: 3 * DAY }));
+              out.push(world([left(), row('canceled', closedAt - 40 * DAY)], given));
             }
           }
         }
@@ -1158,6 +1213,78 @@ async function liveOn(
   );
   return new Map(plan.map(([w, action]) => [w.id, action]));
 }
+
+describe('what is heard of a closed workspace, and the day it is deleted', () => {
+  /** Saves `s` as `to`, and tells the model. */
+  const turnTo = async (c: SqlRunner, list: [World, Sub, Partial<Sub>][]) => {
+    const turns = list.map(([w, s, to]) => {
+      const turn = [w, s, { ...s }, { ...judge(w), near: onlyBack(w) }] as const;
+      Object.assign(s, to);
+      if (s.status === 'canceled' && LEFT_BEHIND.includes(turn[2].status)) s.unpaid = true;
+      return turn;
+    });
+    await save(
+      c,
+      list.map(([w, s]) => [w, s]),
+    );
+    for (const [w, s, was, before] of turns) savedTurn(w, s, was, before, false);
+  };
+  const end: Partial<Sub> = { status: 'canceled', ended: 0 };
+  const ORDERS: [string, string, Partial<Sub>[]][] = [
+    ['it ran: given up, then ended', 'active', [{ status: 'unpaid' }, end]],
+    ['it was a trial: given up, then ended', 'trialing', [{ status: 'paused' }, end]],
+    ['it ran: ended', 'active', [end]],
+    ['it was left behind by then: ended', 'unpaid', [end]],
+  ];
+  it.each(ORDERS)('%s: never before what a hold gave that stood', async (_what, status, steps) => {
+    await rolledBack(async (c) => {
+      await setPass(c, 'done');
+      const list: [World, Sub, number | null][] = [];
+      for (const day of [-3, -50, -92, -98, -120]) {
+        const closedAt = day * DAY;
+        for (const from of [null, -12 * DAY, -2 * DAY, 0]) {
+          for (const paidUntil of [null, closedAt - 20 * DAY]) {
+            for (const beside of [false, true]) {
+              const one = sub(status, { periodEnd: closedAt - 5 * DAY, paidUntil });
+              if (status === 'unpaid') one.heard = closedAt - 2 * DAY;
+              const older = sub('canceled', { ended: -300 * DAY, periodEnd: -300 * DAY });
+              const at = closedAt + (from ?? 0);
+              const until = from === null ? null : at + FORTNIGHT;
+              const hold = until === null ? null : { for: until, at, until };
+              const w = world(beside ? [one, older] : [one], { closedAt, hold });
+              list.push([w, one, until]);
+            }
+          }
+        }
+      }
+      const worlds = list.map(([w]) => w);
+      await seed(c, worlds);
+      const wrong = await compare(c, worlds);
+      let taken = 0;
+      for (const to of steps) {
+        const said = worlds.map((w) => expected(w).deleteAt as number);
+        await turnTo(
+          c,
+          list.map(([w, s]) => [w, s, to]),
+        );
+        wrong.push(...(await compareStored(c, worlds)), ...(await compare(c, worlds)));
+        for (const [n, now] of (await read(c, worlds)).entries()) {
+          const [w, s, until] = list[n] as (typeof list)[number];
+          const closedAt = w.closedAt as number;
+          const day = (now.deleteAt as number) - 90 * DAY;
+          if (until !== null && day < until) wrong.push(`BEFORE ITS HOLD ${show(w)}: ${day / DAY}`);
+          // Nor later than one could have given, than it was said already, or than the end of one that ran.
+          const own = s.status === 'canceled' && !s.unpaid ? (s.ended as number) : -Infinity;
+          const most = Math.max(closedAt + FORTNIGHT, (said[n] as number) - 90 * DAY, own);
+          if (day > most) wrong.push(`LATER THAN A HOLD GIVES ${show(w)}: ${day / DAY}`);
+          if (w.hold !== null && w.hold.at > closedAt) taken += 1;
+        }
+      }
+      expect(wrong.slice(0, 5).join('\n'), `${wrong.length} differences`).toBe('');
+      expect(taken).toBeGreaterThan(30);
+    });
+  });
+});
 
 // ---------- the cases the decisions name ----------
 
@@ -1635,6 +1762,153 @@ describe('workspace_end (D7)', () => {
       expect((await end([over(days(-3))], { keep })).keepDays, String(keep)).toBe(customer);
       expect((await end([], { keep, trialEnds: days(-31), closedAt })).keepDays).toBe(trial);
     }
+  });
+
+  it('the end of an unpaid one after the closing leaves the day as it was: the deletion ends it itself', async () => {
+    await rolledBack(async (c) => {
+      const left = () =>
+        sub('unpaid', { periodEnd: days(-80), paidUntil: days(-110), heard: days(-105) });
+      // Its deletion is under way since yesterday: nothing else ends one on the day itself and waits for none.
+      const deletion = { started: days(-1), finished: null };
+      const given = { closedAt: days(-100), deletion };
+      const beside = sub('canceled', { ended: days(-300), periodEnd: days(-300) });
+      for (const w of [
+        await put(c, [left()], given),
+        await put(c, [left()], { ...given, shut: days(-20) }),
+        await put(c, [left(), beside], given),
+      ]) {
+        const before = await about(c, w);
+        expect(before.deleteAt, show(w)).toBe(w.shut === null ? days(-10) : days(70));
+        await save(c, [[w, { ...(w.subs[0] as Sub), status: 'canceled', ended: 0 }]]);
+        // The 14 days of a debt nobody had heard of are written all the same: opened again, it has them.
+        expect((await stored(c, [w]))[0]?.hold).toMatchObject({ at: 0, until: days(14) });
+        const after = await about(c, w);
+        expect([after.deleteAt, after.keepUntil], show(w)).toEqual([
+          before.deleteAt,
+          before.keepUntil,
+        ]);
+      }
+    });
+  });
+
+  it('a hold of the release stood at the closing; one that ran then is given up and ended after it', async () => {
+    await rolledBack(async (c) => {
+      // Until the twelfth day from its closing, two days after the release; what it paid is known, or not.
+      for (const paidUntil of [days(-5), null]) {
+        const stood = { for: days(9), at: days(-5), until: days(9) };
+        const w = await put(c, [sub('active', { periodEnd: days(-5), paidUntil })], {
+          closedAt: days(-3),
+          hold: stood,
+        });
+        expect((await about(c, w)).deleteAt).toBe(days(99));
+        const s = w.subs[0] as Sub;
+        await save(c, [[w, { ...s, status: 'unpaid' }]]);
+        expect((await about(c, w)).deleteAt, `unpaid, paid until ${paidUntil}`).toBe(days(99));
+        await save(c, [[w, { ...s, status: 'canceled', ended: 0 }]]);
+        expect((await stored(c, [w]))[0]?.hold).toMatchObject({ at: 0, until: days(14) });
+        // That one's day is not known any more: 14 days from the closing, the most it can have given.
+        expect((await about(c, w)).deleteAt, `ended, paid until ${paidUntil}`).toBe(days(101));
+      }
+    });
+  });
+
+  it('one left behind ends between the day without that hold and the day with it, and no deletion did it', async () => {
+    await rolledBack(async (c) => {
+      const left = () =>
+        sub('unpaid', { periodEnd: days(-80), paidUntil: days(-110), heard: days(-95) });
+      const beside = () => sub('canceled', { ended: days(-300), periodEnd: days(-300) });
+      const stood = { for: days(-95), at: days(-95), until: days(-81) };
+      const over = { started: days(-9), finished: days(-8) };
+      for (const subs of [[left(), beside()], [left()]]) {
+        for (const deletion of [null, over]) {
+          const w = await put(
+            c,
+            subs.map((s) => ({ ...s, id: sub('').id })),
+            {
+              closedAt: days(-95),
+              hold: { ...stood },
+              deletion,
+            },
+          );
+          expect((await about(c, w)).deleteAt, show(w)).toBe(days(9));
+          await save(c, [[w, { ...(w.subs[0] as Sub), status: 'canceled', ended: 0 }]]);
+          expect((await stored(c, [w]))[0]?.hold).toMatchObject({ at: 0, until: days(14) });
+          expect((await about(c, w)).deleteAt, show(w)).toBe(days(9));
+        }
+      }
+    });
+  });
+
+  it('staff ask for its deletion before the day that was said, and it ends one and fails: that day stays', async () => {
+    await rolledBack(async (c) => {
+      const left = sub('unpaid', { periodEnd: days(-85), paidUntil: days(-110), heard: days(-91) });
+      const w = await put(c, [left], {
+        closedAt: days(-91),
+        hold: { for: days(-91), at: days(-91), until: days(-77) },
+        deletion: { started: days(-1), finished: null, byStaff: true },
+      });
+      expect((await about(c, w)).deleteAt).toBe(days(13));
+      await save(c, [[w, { ...left, status: 'canceled', ended: 0 }]]);
+      expect((await stored(c, [w]))[0]?.hold).toMatchObject({ at: 0, until: days(14) });
+      await c.query(
+        `update platform.tenant_operations set state = 'failed', finished_at = now() where tenant_id = $1::uuid`,
+        [w.id],
+      );
+      expect((await about(c, w)).deleteAt).toBe(days(13));
+    });
+  });
+
+  it('where nothing stood it is 14 days later at most, once, whoever ends it how often', async () => {
+    await rolledBack(async (c) => {
+      const left = (id: number) => sub('unpaid', { periodEnd: days(-80), heard: days(-97 - id) });
+      const w = await put(c, [left(1), left(2)], { closedAt: days(-95) });
+      expect((await about(c, w)).deleteAt).toBe(days(-5));
+      const [one, two] = w.subs as [Sub, Sub];
+      await save(c, [[w, { ...one, status: 'canceled', ended: 0 }]]);
+      expect((await about(c, w)).deleteAt).toBe(days(9));
+      await pass(c, [[w, days(4)]]);
+      await save(c, [[w, { ...two, status: 'canceled', ended: 0 }]]);
+      expect((await about(c, w)).deleteAt).toBe(days(5));
+    });
+  });
+
+  it('a hold after the closing that took the place of an earlier one brings no day forward', async () => {
+    await rolledBack(async (c) => {
+      const subs = () => [
+        sub('canceled', { ended: days(-40), periodEnd: days(-40) }),
+        sub('unpaid', { periodEnd: days(-15), paidUntil: days(-30), heard: days(-2) }),
+      ];
+      // Heard of two days ago, closed yesterday: kept from the twelfth day on.
+      const stood = { for: 0, at: days(-2), until: days(12) };
+      const w = await put(c, subs(), { closedAt: days(-1), hold: stood });
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-1), deleteAt: days(102) });
+      await save(c, [[w, { ...(w.subs[1] as Sub), status: 'canceled', ended: 0 }]]);
+      // What stood is not kept: 14 days from the closing are the most it can have given.
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-1), deleteAt: days(103) });
+      // One that reached further than a new one gives is known by that.
+      const far = { for: days(-30), at: 0, until: days(40) };
+      const longer = await put(c, subs(), { closedAt: days(-1), hold: far });
+      expect((await about(c, longer)).deleteAt).toBe(days(130));
+    });
+  });
+
+  it('nor one that ran at the closing and ended since, whose cancellation had no day in our row', async () => {
+    await rolledBack(async (c) => {
+      await c.query(
+        `insert into platform.job_cursors (name, cursor) values ('billing.ends_pass', 'from:2020-01-01T00:00:00Z')
+         on conflict (name) do update set cursor = excluded.cursor`,
+      );
+      // As migration 5990 left it three days ago: 14 days, for an end that our row did not hold.
+      const stood = { for: days(11), at: days(-3), until: days(11) };
+      const w = await put(c, [sub('active', { periodEnd: days(1) })], {
+        closedAt: days(-2),
+        hold: stood,
+      });
+      expect((await about(c, w)).deleteAt).toBe(days(101));
+      await save(c, [[w, { ...(w.subs[0] as Sub), status: 'canceled', ended: 0 }]]);
+      expect((await stored(c, [w]))[0]?.hold).toMatchObject({ at: 0, until: days(14) });
+      expect((await about(c, w)).deleteAt).toBe(days(102));
+    });
   });
 
   it('the day that is shown is the day that counts, beside a leftover of a longer period', async () => {
