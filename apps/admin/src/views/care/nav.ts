@@ -18,6 +18,7 @@ export const careNav: readonly CareNavEntry[] = [
   // The switch of part 47 (track TUP5); its page has a route folder of its own.
   { to: '/personal-switch', labelKey: 'personalSwitch.nav', permission: 'jobs.manage' },
   { to: '/catalogue', labelKey: 'catalogue.nav', permission: 'advertising.read' },
+  { to: '/sites', labelKey: 'sites.nav', permission: 'sites.read' },
 ];
 
 /** The number is read again this often, not while the window is hidden. */
