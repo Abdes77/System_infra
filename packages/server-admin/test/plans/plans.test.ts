@@ -242,9 +242,38 @@ describe('plans.setFeature and plans.setLimit', () => {
     expect(refused.data).toMatchObject({ data: { reason: 'offer_needs_export' } });
     const { id } = saved.data as { id: string };
     expect((await call('trials.offers.end', { id })).status).toBe(200);
-    // Nobody gets it any more and no company is on it.
-    expect((await set(false)).status).toBe(200);
-    await removeOffers([id]);
+    // Nobody gets it any more, but a company is on it.
+    const { tenantId } = await seedTenant({
+      subdomain: unique('t6p'),
+      plan: 'standard',
+      users: [`${unique('owner')}@example.test`],
+    });
+    await sql('update platform.tenants set plan_key = $2 where id = $1::uuid', [
+      tenantId,
+      plan.key,
+    ]);
+    await sql(
+      `insert into platform.tenant_billing (tenant_id, trial_offer_id, updated_at)
+       values ($1::uuid, $2::uuid, now())
+       on conflict (tenant_id) do update set trial_offer_id = $2::uuid`,
+      [tenantId, id],
+    );
+    try {
+      expect((await set(false)).data).toMatchObject({ data: { reason: 'offer_needs_export' } });
+      // With its first subscription the offer is over.
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+         values (gen_random_uuid(), $2, $1::uuid, $3, 'active')`,
+        [tenantId, plan.key, unique('sub')],
+      );
+      expect((await set(false)).status).toBe(200);
+    } finally {
+      await sql('delete from auth.subscription where reference_id = $1::uuid', [tenantId]);
+      await sql(`update platform.tenants set plan_key = 'standard' where id = $1::uuid`, [
+        tenantId,
+      ]);
+      await removeOffers([id]);
+    }
   });
 
   it('refuses admin.core, an unknown feature, giving staff and an unknown plan with VALIDATION', async () => {

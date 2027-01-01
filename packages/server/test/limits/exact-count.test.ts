@@ -765,6 +765,30 @@ describe('at one moment, by files', () => {
     }
   });
 
+  it('a limit that was raised a moment ago holds for the whole file', async () => {
+    await fillTo(c, LIMIT - 3);
+    // What the inbox and the jobs read is kept for 30 seconds, here of before.
+    setRecordRoomLimits({
+      get: async () => ({ limits: HOLDS }) as never,
+      forget: () => {},
+    } as never);
+    await setLimits(ws.tenantId, { 'records.count': LIMIT + 400 });
+    try {
+      const api = testApp().as(ws.members.admin.session, ws.host);
+      const res = await api.call('records.importCsv', {
+        typeId: DEAL,
+        mode: 'create',
+        dryRun: false,
+        csv: `name,stage\r\n${'After paying,lead\r\n'.repeat(20)}`,
+      });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      expect(res.data).toMatchObject({ created: 20, failed: 0 });
+    } finally {
+      setRecordRoomLimits(null);
+      await setLimits(ws.tenantId, HOLDS);
+    }
+  });
+
   it('a file that changes records goes on in a full company; only its new rows are refused', async () => {
     await fillTo(c, LIMIT);
     const { data } = await admin().call('records.list', { typeId: DEAL, limit: 1 });

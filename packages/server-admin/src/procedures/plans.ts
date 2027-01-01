@@ -298,7 +298,10 @@ async function needsExport(tx: SqlRunner, planKey: string): Promise<boolean> {
         and (o.status = 'active'
              or exists (select 1 from platform.tenant_billing b
                           join platform.tenants t on t.id = b.tenant_id
-                         where b.trial_offer_id = o.id and t.plan_key = $1 and t.status = 'active'))
+                         cross join lateral platform_api.billing_state(t.id) s
+                         where b.trial_offer_id = o.id and t.plan_key = $1 and t.status = 'active'
+                           -- The offer is in force: over with the first subscription (5998).
+                           and s.trial_limits is not null))
       limit 1`,
     [planKey],
   );

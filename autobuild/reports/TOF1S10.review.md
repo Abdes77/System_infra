@@ -2,9 +2,9 @@
 
 1 January 2027, by a reviewer who did not see the work, on `350806a219` against `31f11c59c1`, which holds `main` and track TOF2.
 
-## Verdict: changes needed
+## Verdict: accepted at the second look
 
-Two MUST, both small. The order of locks, the state of a company, the seats, the kinds of record and the versions hold, as far as they were looked at. "Proved" means run here; "traced" means read through the code.
+No MUST is open. SHOULD 6 should be repaired before the merge. What follows is the first look, which ended with "changes needed": two MUST, both small. The order of locks, the state of a company, the seats, the kinds of record and the versions hold, as far as they were looked at. "Proved" means run here; "traced" means read through the code.
 
 ## What was read, and how large
 
@@ -18,18 +18,18 @@ Two MUST, both small. The order of locks, the state of a company, the seats, the
 
 | | Finding | Proposed repair | What was done |
 |---|---|---|---|
-| MUST 1 | One point on amounts that hold went to the track session by message (proved) | By message | |
-| MUST 2 | **The signup promises a next offer the company cannot take.** `signup.terms` says `next_offer` ("When this offer ends you can go on with …") from `offer_get` (`5998_offer_state.sql`, member `next`; `procedures/signup.ts:361`, `whatFollows`). Neither asks for the feature `billing.offers` in the plan of the shown offer, nor whether that offer leaves it out. `billing.takeOffer` does (`procedures/billing.ts`, `mayGoOn`). Proved: a plan without the feature, an offer that names a next one: `offer_get` names it, `billing.takeOffer` answers 404, `billing.status` names none. `docs/HUMAN_TODO.md` 7.TOF1-2 has staff save what follows (step 2) before the feature is switched on (step 3), so it happens on the intended way too. `signup/no-end.test.ts:319` expects the wrong answer: its plan lacks the feature | Name `next` only when the plan of the shown offer has `billing.offers` and the offer does not leave it out; give the plan of that test the feature, and add the case without it. Turn steps 2 and 3 of 7.TOF1-2 round. Better still: staff are told at the save when the plan lacks the feature | |
-| SHOULD 1 | **The export of an offer without an end can be taken away afterwards.** Design 4.5 says "Export: always". It is asked when an offer is saved, offered again or made active (`trials.ts`, `planIssues`), but `plans.setFeature` (`server-admin/src/procedures/plans.ts:287`) takes `records.csv` from a plan that has such an offer, and companies on it, without a word. Traced | Refuse it, or ask once more, while an active offer without an end stands on the plan or a company is on one; or say in design and runbook that it is staff's responsibility | |
-| SHOULD 2 | **Going on gives up the price held since the signup, and nothing says so.** `tenant_held_price` (4220) holds only for the present plan. After going on to another plan, the first plan is sold at the price of now. The page shows that price, so nothing is charged that was not shown; but the question before it says only "You can buy a paid plan at any time". Design 4.3: "at the price that was shown". Traced | One sentence in the question when a held price differs from the one of now, or a decision that it stays so, in `docs/DECISIONS.md` | |
-| SHOULD 3 | **The start values must come after the release, not before it.** `7.TOF1-1` now makes a draft. The staff list of a server of before answers an error while a draft exists (review of TOF1S06b, "For the release"). `TOF1S10.md` can be read as if 7.TOF1-1 belonged before the release; only 7.TOF1-3 does | Say in `Deploy:` and in 7.TOF1-1: only once every old server is gone | |
-| SHOULD 4 | **A way back is not described.** A server of before applies an offer only in the state `trialing`. After a return to it, companies on an offer without an end have the limits and kinds of their plan, and the staff list fails while a draft exists. Traced | One paragraph in `docs/RUNBOOK.md`, "Releasing offers without an end": what to end or look at first | |
-| SHOULD 5 | `docs/ARCHITECTURE.md:10130` still says that a change of an offer's limits holds for the trials that run on it within 30 seconds. Since versions it does not. The review of TOF1S06b asked this step to put it right | Correct the sentence | |
-| NOTE 1 | `billing_advance` (6004) reads the state in its snapshot and locks the rows after it. An offer taken in the last moments before a trial closes, and committed just between the two, could still be closed. Milliseconds wide; a payment or `trials.extend` has the same gap, so it is older than this work. Traced, not provoked | Ask the state again under the lock, when 6004 is next replaced | |
-| NOTE 2 | `trial_open_workspaces` counts a company for an offer without an end that it has left for another one, or for a paid plan. The second is decided; the first is said nowhere | One line in `docs/DECISIONS.md` | |
-| NOTE 3 | The rules of `tenant_take_offer` (4201) and `tenant_next_offer` (4203) stand twice. They agree line by line today | TOF3 changes both in one migration | |
-| NOTE 4 | `members.remove` now works in a read-only workspace also for the person who pays, when they are neither the owner nor the last administrator. Then nobody there can pay or go on until staff name somebody. As in an open workspace | A word in the question on `/billing`, or leave it | |
-| NOTE 5 to 7 | Three small points on limits went by message | By message | |
+| MUST 1 | One point on amounts that hold went to the track session by message (proved) | By message | Repaired, with two cases in `exact-count.test.ts`; right (second look), see SHOULD 6 |
+| MUST 2 | **The signup promises a next offer the company cannot take.** `signup.terms` says `next_offer` ("When this offer ends you can go on with …") from `offer_get` (`5998_offer_state.sql`, member `next`; `procedures/signup.ts:361`, `whatFollows`). Neither asks for the feature `billing.offers` in the plan of the shown offer, nor whether that offer leaves it out. `billing.takeOffer` does (`procedures/billing.ts`, `mayGoOn`). Proved: a plan without the feature, an offer that names a next one: `offer_get` names it, `billing.takeOffer` answers 404, `billing.status` names none. `docs/HUMAN_TODO.md` 7.TOF1-2 has staff save what follows (step 2) before the feature is switched on (step 3), so it happens on the intended way too. `signup/no-end.test.ts:319` expects the wrong answer: its plan lacks the feature | Name `next` only when the plan of the shown offer has `billing.offers` and the offer does not leave it out; give the plan of that test the feature, and add the case without it. Turn steps 2 and 3 of 7.TOF1-2 round. Better still: staff are told at the save when the plan lacks the feature | Repaired in 5998, with tests; the steps of 7.TOF1-2 are turned round and the staff page says it. Right |
+| SHOULD 1 | **The export of an offer without an end can be taken away afterwards.** Design 4.5 says "Export: always". It is asked when an offer is saved, offered again or made active (`trials.ts`, `planIssues`), but `plans.setFeature` (`server-admin/src/procedures/plans.ts:287`) takes `records.csv` from a plan that has such an offer, and companies on it, without a word. Traced | Refuse it, or ask once more, while an active offer without an end stands on the plan or a company is on one; or say in design and runbook that it is staff's responsibility | `plans.setFeature` refuses (`offer_needs_export`), with text and test. Right, see SHOULD 7 and NOTE 8 |
+| SHOULD 2 | **Going on gives up the price held since the signup, and nothing says so.** `tenant_held_price` (4220) holds only for the present plan. After going on to another plan, the first plan is sold at the price of now. The page shows that price, so nothing is charged that was not shown; but the question before it says only "You can buy a paid plan at any time". Design 4.3: "at the price that was shown". Traced | One sentence in the question when a held price differs from the one of now, or a decision that it stays so, in `docs/DECISIONS.md` | Decided: it stays, without a sentence (`docs/DECISIONS.md`) |
+| SHOULD 3 | **The start values must come after the release, not before it.** `7.TOF1-1` now makes a draft. The staff list of a server of before answers an error while a draft exists (review of TOF1S06b, "For the release"). `TOF1S10.md` can be read as if 7.TOF1-1 belonged before the release; only 7.TOF1-3 does | Say in `Deploy:` and in 7.TOF1-1: only once every old server is gone | Said in 7.TOF1-1 |
+| SHOULD 4 | **A way back is not described.** A server of before applies an offer only in the state `trialing`. After a return to it, companies on an offer without an end have the limits and kinds of their plan, and the staff list fails while a draft exists. Traced | One paragraph in `docs/RUNBOOK.md`, "Releasing offers without an end": what to end or look at first | "Going back to servers of before this release" in `docs/RUNBOOK.md`, see NOTE 9 |
+| SHOULD 5 | `docs/ARCHITECTURE.md:10130` still says that a change of an offer's limits holds for the trials that run on it within 30 seconds. Since versions it does not. The review of TOF1S06b asked this step to put it right | Correct the sentence | Corrected |
+| NOTE 1 | `billing_advance` (6004) reads the state in its snapshot and locks the rows after it. An offer taken in the last moments before a trial closes, and committed just between the two, could still be closed. Milliseconds wide; a payment or `trials.extend` has the same gap, so it is older than this work. Traced, not provoked | Ask the state again under the lock, when 6004 is next replaced | TOF1-F5 in `autobuild/FINDINGS.md` |
+| NOTE 2 | `trial_open_workspaces` counts a company for an offer without an end that it has left for another one, or for a paid plan. The second is decided; the first is said nowhere | One line in `docs/DECISIONS.md` | In `docs/DECISIONS.md` |
+| NOTE 3 | The rules of `tenant_take_offer` (4201) and `tenant_next_offer` (4203) stand twice. They agree line by line today | TOF3 changes both in one migration | Left to TOF3 |
+| NOTE 4 | `members.remove` now works in a read-only workspace also for the person who pays, when they are neither the owner nor the last administrator. Then nobody there can pay or go on until staff name somebody. As in an open workspace | A word in the question on `/billing`, or leave it | Left, in `docs/DECISIONS.md` |
+| NOTE 5 to 7 | Three small points on limits went by message | By message | One repaired, with a test; two are TOF1-F4 |
 
 ## The questions of the brief
 
@@ -96,3 +96,37 @@ All are taken out again, as are the two probes.
 - Deadlocks under load; two servers of different releases side by side; the migrations on a database with data.
 - The staff pages and most client tests beyond a look; the texts in other languages than English.
 - NOTE 1 was not provoked.
+
+## Second look
+
+1 January 2027, at the repairs in `762188f404`.
+
+**Final verdict: accepted. No MUST is open.** SHOULD 6 is new with a repair and should be done before the merge; it is one argument.
+
+| | Finding | Proposed repair | What was done |
+|---|---|---|---|
+| SHOULD 6 | **Right after a payment a direct import can still be refused by the limit of before.** The question at the start goes by the limits of the request; `needImportRoom` reads them through a reader of its own, which keeps them for 30 seconds, and a payment does not clear it. Proved: a limit raised from 500 to 900, `limits.status` says 900, and a file of 20 rows at 497 records makes 3 and reports 17 as `quota_exceeded`. Before the repair of MUST 1 the file was taken whole | Give `needImportRoom` the limits of the request (`ctx.limits`) in `importCsv`; a case that raises the limit between two files | Repaired: both questions of the file go by the limits of the request; a case raises the limit in between |
+| SHOULD 7 | The half of `needsExport` that looks for a company on an ended offer has no test: with it planted away all 15 tests of `plans.test.ts` pass | One case: the offer is ended, a company is on it, the export stays | A case: the offer has ended, a company is on it, the export stays; after its first subscription it can go |
+| NOTE 8 | `needsExport` also counts a company that has bought the same plan since, because its row keeps the offer. Then the export can never be taken from that plan by this way, although nobody is on the offer. It errs to the safe side. Traced | Leave out companies that ever had a subscription, by the rule of `billing_state` | Repaired: it asks `billing_state` whether the offer is in force |
+| NOTE 9 | The query in "Going back to servers of before this release" lists such companies too | The same condition, or a word | The query leaves them out |
+| NOTE 10 | One count for each new row costs time: a file of 900 rows at 4,000 records took 11.3 s with a limit of 5,000 and 6.4 s with 5,001, one reading each. The largest file under the largest small limit may take some 10 to 25 s more | Accept, or stop asking once the answer was "full" and report the rest at once | Once it was full, the new rows after that one are not asked for again |
+
+**The repairs, one by one**
+
+- **The direct import.** No other way writes many records after one question: single creates, the portal, the assistant, workflows, the inbox and the schedule make one record a question, and the job of an import asks at each record, which the loads and the planned imports go through. The rows the system adds to a document stay outside, as decided. With a limit above 5,000 or one that only counts, nothing is asked a second time and the start goes by the last measure, as designed. In an upsert only a new record asks; a dry run asks nothing.
+- **The next offer.** It is named exactly where `billing.takeOffer` would not refuse for the feature. Tried in a transaction that was rolled back: named with the feature; not without it, nor where the offer leaves it out. A feature that staff give one company by an override cannot be known at a signup, because there is no company yet. That does not matter: such a company can do more than it was told, never less, and `/billing` and the mails go by what it has.
+- **The export and the locks.** `needsExport` runs after the plan's row is held `for update`. A save, an offer given again and one made active hold that row `for share`, and a company that takes an offer `for key share`, until they commit; so whoever comes second sees the first. It takes no other lock. One gap without weight: a signup that is confirmed but not yet provisioned on an offer that was ended meanwhile is not seen.
+- **The kept answer** of the kinds ends after five minutes. Right.
+- **The documents** say what the code does, but for NOTE 9.
+
+**Planted faults**
+
+| Fault | Result |
+|---|---|
+| The direct import does not ask for each row | 1 of 22 fails |
+| The feature is not asked for the next offer | Planted in the database in a transaction that was rolled back: all three offers name it, where the tests expect one. The tests themselves were not run with it, because a changed migration stops their start |
+| `plans.setFeature` does not ask | 1 of 15 fails |
+| It does not look at companies | **all 15 pass** (SHOULD 7) |
+| The kept answer has no greatest age | 1 of 8 fails |
+
+Without a fault: `no-end.test.ts` 11 and `offer-versions.test.ts` 52 pass. All faults and the probe are taken out again. Not run: everything else.
