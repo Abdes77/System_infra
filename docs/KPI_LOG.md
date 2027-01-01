@@ -4055,3 +4055,10 @@ fails unless this table has a row for that KPI.
 | 2027-01-01 | TUI02S13d | KU2e | 0 serious or critical findings | target met; `test:a11y` passed on the build machine |
 | 2027-01-01 | TUI02S13d | KU2f | 1 act | target met; at most 3; asserted by `e2e/access-scopes.spec.ts` (green, same run), counted in TUI02S09 |
 | 2027-01-01 | TUI02S13d | KU2g | p95 577.8 ms | target met; at most 2000 ms; p50 519 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2027-01-01 | TUI02S18 | K6 | navigation p95 78.5 ms; shell 328.07 kB gzip | target met; visited p95 75.5 ms, hovered p95 78.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TUI02S18 | KU2g | p95 595.3 ms | target met; at most 2000 ms; p50 551.1 ms; one page of 20 members with 5 roles each, 20 calls |
+| 2027-01-01 | TUI02S18 | K1 | 0 leaks | target met; 283 s, over the suite's 240 s: missed on time, complete run passed; 5407 cases, 0 failed; tenant procedures 408 of 408; `access.viewers` and `access.explain` covered |
+| 2027-01-01 | TUI02S18 | K2 | 100 % | target met; 28214 of 28214 matrix cases |
+| 2027-01-01 | TUI02S18 | KU2c | 0, the five client screens | target met; `e2e/access-closed.spec.ts` (3 tests) green on the build machine in the review of TUI02S17, Check access and "Who can see this?" included |
+| 2027-01-01 | TUI02S18 | KU2d | 202 s and 210 s for the nine files; `test:a11y` stopped at 566 s | target missed: the files are within 220 s (two runs on the build machine in TUI02S16), but `test:a11y` did not finish inside its 566 s, and `test:e2e`, over its 2,400 s in TUI02S13d, was not read again |
+| 2027-01-01 | TUI02S18 | KU2e | 0 serious or critical findings | target met; 92 of 92 tests of `e2e/a11y` passed on the build machine, 91 before the suite's 566 s were over and the last file by itself; the time of `test:a11y` is missed |

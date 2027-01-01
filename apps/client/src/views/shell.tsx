@@ -265,6 +265,11 @@ export function TenantShell() {
       ),
     [router],
   );
+  const showAccess = useCallback(
+    (type: string, record: string) =>
+      router.history.push(`/settings/access-explain?${new URLSearchParams({ type, record })}`),
+    [router],
+  );
   // The runtime's query client, the one the page route's loader reads into (`runtimeClient`).
   const runtimeQueries = me.data && !waiting ? runtimeClient(me.data) : undefined;
   const meData = me.data;
@@ -335,6 +340,9 @@ export function TenantShell() {
       {...(runtimeQueries ? { queryClient: runtimeQueries } : {})}
       {...(device ? { device } : {})}
       {...(offline ? { offline } : {})}
+      {...(me.data.features.includes('access.explain') && me.data.grants.manageMembers
+        ? { onRecordAccess: showAccess }
+        : {})}
     >
       <RuntimeShell
         layout={layout}

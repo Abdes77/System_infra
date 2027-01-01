@@ -2442,10 +2442,10 @@ What is **not** protected or not tested yet:
   sentence itself (`packages/server/src/assistant/permit.ts`).
 - What is left: letters of another alphabet that look the same in two names are not told apart by the reader.
 
-## Screens for who may see and do what (track TUI02, first part)
+## Screens for who may see and do what (track TUI02)
 
 **`access.viewers` (who can see one record).** A new way to ask about many members at once, open to whoever holds
-`manageMembers` while the key `access.explain` is on; no screen calls it yet. It answers at most 20 members a page,
+`manageMembers` while the key `access.explain` is on; the page below calls it. It answers at most 20 members a page,
 each by name and email address, as the members page shows them, with the verdict `access.explain` gives and no more: what the asking admin cannot see is not found, or the verdict
 is `null`, and a role is named only when the admin sees all that decides it. A cursor counts for its workspace, type
 and record only. Proof: `packages/server/test/procedures/access-viewers.test.ts`, `access-viewers-worlds.test.ts`
@@ -2462,3 +2462,19 @@ empty a list. A member without `manageMembers` finds no page and gets no answer.
 is in neither the list nor the file; each export is itself logged. A member without `manageMembers`, or a workspace without `audit.log`, finds no page and gets no answer. Proof:
 `packages/server/test/procedures/audit.test.ts`, `audit-export.test.ts`, `apps/client/test/audit-page.test.tsx`,
 `e2e/access-closed.spec.ts`.
+
+**The page `/settings/access-explain` and the button "Who can see this?" (second part).** The page asks only `access.explain`
+and `access.viewers`, `members.list` for the person to choose, and for the names in a condition `people.list`,
+`org.unitsList` and `records.labels`, each under the rights of who reads. It works out no right: `null` is said as "depends on something you cannot see", a field, record
+or link the reader cannot see is said to be there and never named, and one sentence stands for a person, a type and a
+record that is not there or not theirs to see. Its address holds ids and nothing else; what it read stays in the
+browser's memory and goes with the sign-out, and no device copy holds it. A member without `manageMembers`, or a
+workspace without the key, finds no page, no link and no button, and no call is sent. The button is given by the app's
+own shell alone, so the builder's preview, the portal, an answer of the assistant, a shared screen and a printed page have
+none.
+What it may make an admin believe wrongly: a changed role, unit or group counts after at most 30 s, on the page as for
+the person (R11); the list holds the members of the workspace, not the portal's customers, people with a public link or a
+shared screen, API keys or staff with a support session, and says so for the first two; the pages, data sources, workflows and approvals a role
+opens by its id are not answered (the page says it). Proof: `apps/client/test/access-explain-page.test.tsx`,
+`access-viewers.test.tsx`, `access-pages-open.test.tsx`, `packages/blocks/test/record-access.test.tsx`,
+`packages/runtime/test/record-access.test.tsx`, `e2e/access-closed.spec.ts`, `e2e/access-explain.spec.ts`.

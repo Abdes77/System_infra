@@ -77,8 +77,17 @@ describe('the groups the page must name', () => {
     'payments.accept',
     'payments.refund_cancelled',
     'settings.module.set',
+    'portal.domain.removed',
   ])('%s has a text', (code) => {
     expect(textAt(actionKey(code))).toEqual(expect.any(String));
+  });
+
+  // The address of such a link opens the record for anybody who has it; a screen is shared by email
+  // too, as a copy.
+  it('a public link and a shared screen are called what they are', () => {
+    expect(textAt(actionKey('portal.link.create'))).toBe('Public link made');
+    expect(textAt(kindKey('portal_link'))).toBe('Public link');
+    expect(textAt(actionKey('screen.share'))).toBe('Screen shared');
   });
 
   // The object of `records.exported`.

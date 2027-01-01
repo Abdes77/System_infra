@@ -4112,6 +4112,22 @@ its custom domain behind a CDN or proxy: every visitor then has the proxy's addr
 address" admits everyone. Before saving, compare the shown address with the person's real public one.
 For IPv6, list the office's prefix, not one address (a device changes its address).
 
+## A customer asks who can see a record (track TUI02)
+
+Their admin reads it alone: open the record's details and press "Who can see this?", or open "Check access" at a person in
+Settings, Members. It needs the key `access.explain` and the right to manage members. What the page says:
+
+- **"Can see it"** with the roles that give it. Above the list stands each such role's rule, in words.
+- **"No single role, as far as you may know"**: the person sees it, and no role can be named to this admin: several roles
+  give it together, or what decides it is hidden from the admin.
+- **"Depends on something you cannot see"**: neither yes nor no. An admin whose roles see that field or record gets the answer.
+- **Customers of the portal and people with a public link are not in the list**, nor staff in a support session.
+- A role, unit or group changed a moment ago counts after at most 30 s. Wait that long, then reload the page in the
+  browser: without a reload the list may show its last answer for 30 s more.
+- To change what it says, change the role in the builder and publish, or the person's roles, units or groups.
+
+Do not answer such a question from the database: the conditions, links and units of all the person's roles decide together.
+
 ## Stored AI conversations (track T13D)
 
 **Switch `ai.history` on for a tenant.** It needs `ai.chat`. In the staff app open the tenant, then

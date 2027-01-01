@@ -1,9 +1,10 @@
 // The version history: the list with date, author, source and note, and a rollback that asks first.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { act } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Builder, type BuilderApi } from '../../src/index.tsx';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { Builder, type BuilderApi, defaultSections, useBuilder } from '../../src/index.tsx';
 import { PUBLISHED_WAIT_MS } from '../../src/roles-editor/refusals.ts';
+import { VersionsSection } from '../../src/versions/VersionsSection.tsx';
 import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import {
   ADMIN,
@@ -48,6 +49,13 @@ const list = [
   },
 ];
 
+function theyPublish(source: ReturnType<typeof memorySource>, versions: Mock) {
+  const [newest] = list;
+  if (!newest) throw new Error('no version');
+  versions.mockResolvedValue([{ ...newest, version: 4, note: 'Theirs' }, ...list]);
+  vi.mocked(source.load).mockResolvedValue({ ...source.state(), baseVersion: 4 });
+}
+
 describe('version history', () => {
   it('lists the versions newest first with their facts', async () => {
     const opened = await openSection('Versions', withVersions(memorySource(), list));
@@ -90,7 +98,7 @@ describe('version history', () => {
       [...confirm.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
     );
     await settle();
-    expect(source.rollback).toHaveBeenCalledWith(2, 'Undo the role');
+    expect(source.rollback).toHaveBeenCalledWith(2, 3, 'Undo the role');
     expect(host.querySelector('[data-slot="versions-done"]')).not.toBeNull();
     expect(host.querySelector('[data-slot="rollback-confirm"]')).toBeNull();
   });
@@ -150,7 +158,61 @@ describe('version history', () => {
     await open(2);
     await press('Confirm');
     await settle();
-    expect(source.rollback).toHaveBeenLastCalledWith(2, undefined);
+    expect(source.rollback).toHaveBeenLastCalledWith(2, 3, undefined);
+  });
+
+  it('a version published meanwhile stays: nothing is rolled back, and the list shows it', async () => {
+    const source = withVersions(memorySource(), list);
+    const opened = await openSection('Versions', source);
+    view = opened.view;
+    const { host } = opened;
+    const press = (label: string) =>
+      click([...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label)));
+    source.rollback.mockRejectedValueOnce(
+      Object.assign(new Error('Conflict'), { code: 'CONFLICT', data: { reason: 'stale_base' } }),
+    );
+    theyPublish(source, source.versions);
+    await click(host.querySelector('[aria-label="Roll back to version 2"]'));
+    await press('Confirm');
+    await settle();
+    expect(source.rollback).toHaveBeenLastCalledWith(2, 3, undefined);
+    expect(host.querySelector('[data-slot="versions-changed"]')?.textContent).toBe(
+      'Another version was published meanwhile, so nothing was rolled back. Look at the list before you try again.',
+    );
+    expect(host.querySelector('[data-slot="versions-done"]')).toBeNull();
+    expect(host.querySelector('[data-slot="rollback-confirm"]')).toBeNull();
+    expect(host.querySelector('[data-slot="version-row"]')?.textContent).toContain('Theirs');
+    await click(host.querySelector('[aria-label="Roll back to version 2"]'));
+    await press('Confirm');
+    await settle();
+    expect(source.rollback).toHaveBeenLastCalledWith(2, 4, undefined);
+    expect(host.querySelector('[data-slot="versions-done"]')).not.toBeNull();
+  });
+
+  it('names the version of the moment the question was opened, though the list moved on', async () => {
+    const source = withVersions(memorySource(), list);
+    let reload = async () => {};
+    const Watched = () => {
+      const { store } = useBuilder();
+      reload = () => store.reload();
+      return <VersionsSection />;
+    };
+    const sections = defaultSections.map((s) =>
+      s.key === 'versions' ? { ...s, Component: Watched } : s,
+    );
+    const opened = await openSection('Versions', source, undefined, sections);
+    view = opened.view;
+    const { host } = opened;
+    await click(host.querySelector('[aria-label="Roll back to version 2"]'));
+    theyPublish(source, source.versions);
+    await act(async () => reload());
+    await settle();
+    expect(host.querySelector('[data-slot="version-row"]')?.textContent).toContain('Theirs');
+    await click(
+      [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Confirm')),
+    );
+    await settle();
+    expect(source.rollback).toHaveBeenLastCalledWith(2, 3, undefined);
   });
 
   it('names the feature of a refusal in words, so whoever may switch it knows which', async () => {
