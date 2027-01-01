@@ -826,6 +826,59 @@ describe('a change of an offer', () => {
     expect(lastSaved()).toMatchObject({ days: 60, expectedVersion: 'v2' });
   });
 
+  it('a save that makes a version: it takes the place of the one before, and the next save is on it', async () => {
+    const first = { ...CAMPAIGN, family: 'o1', offered: true };
+    const second = { ...first, id: 'o1b', days: 45, version: 'w1' };
+    stored = [first, PERSON, OLD];
+    fake.save.mockImplementationOnce(async () => {
+      stored = [second, { ...first, offered: false }, PERSON, OLD];
+      return structuredClone(second);
+    });
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    await save();
+    expect(dialogs()).toBe(0);
+    for (const read of ['the answer', 'the list, read again']) {
+      expect(row('o1'), read).toBeNull();
+      expect(row('o1b')?.textContent, read).toContain('45');
+      await act(async () => {
+        await page.client.invalidateQueries({ queryKey: offersQuery({}).queryKey });
+      });
+      await settle();
+    }
+    await openOffer('spring-24');
+    await type(field(dialog(), named('maxUses')), '20');
+    await save();
+    expect(lastSaved()).toMatchObject({ id: 'o1b', expectedVersion: 'w1', maxUses: 20 });
+  });
+
+  it('stale because a colleague made a version: theirs is the newest, and the next save is on it', async () => {
+    const first = { ...CAMPAIGN, family: 'o1', offered: true };
+    stored = [first, PERSON, OLD];
+    await draw();
+    await openOffer('spring-24');
+    await type(field(dialog(), named('days')), '45');
+    stored = [
+      { ...first, id: 'o1b', days: 60, version: 'w1' },
+      { ...first, offered: false, version: 'v2' },
+      PERSON,
+      OLD,
+    ];
+    await save();
+    expect(problem()).toContain(tx('pageParts.issue.stale'));
+    const days = field(dialog(), named('days'));
+    expect(days.value).toBe('45');
+    expect(dialog().querySelector(`#${days.id}-help`)?.textContent).toContain(
+      tx('pageParts.newest', { value: '60' }),
+    );
+    await click(button(dialog(), tx('pageParts.takeNewest')));
+    await type(field(dialog(), named('maxUses')), '20');
+    fake.save.mockImplementationOnce(async () => structuredClone(stored[0] as TrialOffer));
+    await save();
+    expect(lastSaved()).toMatchObject({ id: 'o1b', expectedVersion: 'w1', days: 60, maxUses: 20 });
+  });
+
   it('stale because a colleague ended it: it can then only be read', async () => {
     await draw();
     await openOffer('spring-24');

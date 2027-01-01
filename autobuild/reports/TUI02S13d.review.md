@@ -1,59 +1,62 @@
 Verify: GitHub
 
-Review of TUI02S13d ahead of its gate: `git show 818ed3f5c1` (parent c4d9233538), documents and records only.
-**Sound after the corrections below.** Nothing says that a customer can open "Check access" or "Who can see this?", and
-`test:e2e` on one machine is told as a miss on time everywhere. No frozen contract file changed, no code changed.
+Second review of TUI02S13d, after bundle 23 (main a41261b5da), at 23cb785ca1; documents, records and one check of the plan.
+**The documents are true on that main after the corrections below. The step is not proven yet:** the gate has not run, no
+run of GitHub on this final state was seen, and the local check is red for a reason of this worktree (below).
+
+## Read this time
+
+- `git show 23cb785ca1`, and this track's own sections of ARCHITECTURE, BUILD_REPORT, HOWTO, THREAT_MODEL, RUNBOOK,
+  HUMAN_TODO and KPI_LOG as they stand in the joined tree.
+- What the bundle changed under those sentences: `refusals.ts`, `store.ts`, the condition editor, `OpenPageProvider.tsx`, the
+  list, `signin.ts`, `/settings/sign-in`, the sign-in page's refusals, the window for `SIGNIN_REQUIRED`, `views.audit`,
+  `e2e/access-closed.spec.ts` and `e2e/access-rules.spec.ts`. The new rules on publishing a changed role make more refusals;
+  they are still said at the role or in the line beside it, so the sentences of this track hold.
+- `main` against the branch: no file outside `docs/` and `autobuild/` differs.
 
 ## Found and changed
 
-1. **Medium, `docs/BUILD_REPORT.md`, "Independent review".** It read as if the review on Fable covered c4d9233538. That
-   review read `dcec789218`, before bundles 21 and 22. Now it says so, names the two later reviews of those joins, and
-   says that the join with main a2562ec47d has no review report. The step report says the same.
-2. **Low, `autobuild/reports/TUI02S13d.md`, "Local commands ran on this tree".** Not true for `frozen.mjs --reviewed` and
-   `e2e-gate.mjs --reviewed`: their logs are of 04:04 UTC, the merge of 04:11. Said now.
-3. **Low, the same file:** `left-for-S16.md` is not "on the branch"; it is an uncommitted file of the track session.
-4. **Low, the same file, pictures:** not all are of TUI02S13b or before; 18 of 36 changed last with the commit of TUI02S13c.
-5. **Low, the same file:** "no page links to `/settings/network`" left out the entry in Settings.
-6. **Low, `docs/BUILD_REPORT.md`, "What people get":** it gave every line a feature key (three have none) and put own records
-   and conditions behind `access.rules`; only units, colleagues and links are. Corrected.
-7. **Low, `docs/ARCHITECTURE.md`:** "no screen computes a right" (the role editor works out which fields a tag rule
-   opens) is now "decides"; the rule for offering a PDF is now the one of `OpenPageProvider.tsx`.
-8. **Low, `docs/HOWTO.md`:** the condition editor is not for "every condition a person builds" (a workflow's is a formula);
-   the prop `noReachAll` was missing.
-9. **Low, `docs/THREAT_MODEL.md`:** `access.viewers` also answers names and email addresses; the audit log page also asks
-   `people.list`. Both are said now.
+1. **Low, step report, pictures.** They are newer than it said: TUI02S13c's last gate took them again on the code of
+   c4d9233538 (23 of 36 files changed). One text shown there has one more sentence since bundle 23. Said now.
+2. **Low, step report, requests to other tracks.** TUI01 part B answered two of the three it called open (the sign-in page
+   names the network; `/settings/sign-in` links to `/settings/network`) and the general half of the third.
+3. **Low, step report.** "`test:e2e` has no local pass" stood against the whole run told further down; it is "no local pass
+   within its 2,400 s". The helper `can-open-builder.ts` was told as present. The notes on `state.json` and on
+   `left-for-S16.md` were out of date: both are in the branch now.
+4. **Low, `docs/DECISIONS.md`.** An earlier line says the entry of `test:e2e` in `suites.json` stays `fail`; with the bundle it
+   is main's pass of 290 tests on other code. A new last line says so, and that the miss stays.
+5. **Low, `docs/BUILD_REPORT.md`.** The review of the join with bundle 23 was not named.
 
-No behaviour changed, so no test was added.
+ARCHITECTURE, HOWTO, THREAT_MODEL, RUNBOOK, HUMAN_TODO and KPI_LOG needed no change. Nothing says that a customer can open
+"Check access" or "Who can see this?". No text calls the whole local run of 310 tests a met target; KU2d is "target missed".
+
+## The checks of the plan against board order 1186
+
+- `--floor`: read, and its shell part tried on four made-up outputs. Only `test:e2e` named: passes. Another suite beside it, a
+  suite whose name only begins so, or a crash of the tool: red. It lets `test:e2e` through for any reason, a failed test
+  too, so the proof on GitHub carries that part alone. No limit or minimum count changed.
+- A green run on GitHub is still asked: `report TUI02S13d` in the review's gate goes to `onGithub`, since both reports say
+  `Verify: GitHub`. It wants a whole green run for a pull request of the track's branch on a commit that is the same outside
+  `autobuild/`, and nothing uncommitted. So these edits and the gate's own readings have to be committed and pushed first.
+  What the review's gate writes after that check into `docs/KPI_LOG.md` and `docs/acceptance/suites.json` is not in that run.
 
 ## Left open
 
-- `autobuild/state.json` holds TUI02S13c as `todo` without an applied review; by reading, `tui02-checks fable TUI02S13c`
-  fails until the track session writes it. The plan in the commit of TUI02S13c does name Fable.
-- The join with main a2562ec47d has no review report. `left-for-S16.md` is not committed.
-- Not proven by a log here: the K6 reading 180.4 ms (its log was overwritten), and run 53075833910, which
-  `docs/DECISIONS.md` names and the next line there replaces.
+- `node tools/verify.mjs --only check`, run here after the edits of the documents: **exit 1**. Red: markers, feature-keys,
+  quota-sites, contract, public-api, deploy-build, assistant-actions, module-catalogue. The cause in the log is
+  `Cannot find package '@erp/module-registry'`: the `node_modules` of this worktree are older than the joined lockfile.
+  Nothing was installed. The checks of documents in it are green (`frozen ok: 54`, `findings ok`, `blocks-first ok`).
+  It has to be run again after `pnpm install`. On this main the check also tries to build the apps.
+- Not checked here: GitHub's run 53103477868 (not asked), the three builds of 327.82 kB and the 323.93 kB (no log found).
+- Seen in a log: 310 passed in 37.9 minutes, in the gate of TUI02S13c, whose limit in the plan is 3,600 s.
 
-## Checked
+## From the first review (818ed3f5c1, before bundle 23)
 
-- GitHub's run 53086794187: head c4d9233538, success, 1,689 s, `deploy` and `migrate` skipped; the logs say 85, 128, 97,
-  12 and 61 passed. The seconds of the eight spec files, added up from those logs: 195.1.
-- `.tmp/`: K1, K2, K6, KU2g, `test:pwa`, `test:a11y`, floor and the stopped `test:e2e`, number by number; 97 ms in the
-  session's own log of K6. KU2a and KU2b counted in `cases.ts`: 135, 18 and 56 (4 of the 56 have no line at all).
-- Every file named in the new text exists; the two `registerShellEntries`, keys, grants, `export const entry`, catalog
-  texts, props, variables and the two procedures were read in the code. The 1312 files of `absent` were counted again.
-- `git diff a2562ec47d c4d9233538`: no migration, no variable of the product, `.env.example` unchanged.
-- The pictures: the 18 at desktop width and 4 at phone width were looked at against their sentences.
-- "## Final build, track TUI02, first part" is the last section of `docs/BUILD_REPORT.md`.
-- `node tools/verify.mjs --only check` after the corrections: exit 0. No suite, browser, database or bundle was run.
+Corrected then: which code the review on Fable read; two commands that ran before the merge of a2562ec47d; which lines of
+"What people get" have a feature key; "computes a right" and the rule for a PDF in ARCHITECTURE; the use and the prop
+`noReachAll` of the condition editor in HOWTO; what `access.viewers` and the audit log page ask in THREAT_MODEL. Checked then:
+GitHub's run 53086794187 with its logs (85, 128, 97, 12 and 61 passed; 195.1 s for the eight spec files), the logs of K1, K2,
+K6, KU2g, `test:pwa` and `test:a11y`, and the counts of KU2a and KU2b, all of c4d9233538. Not proven by a log: the K6 reading
+of 180.4 ms, and run 53075833910, which a later line of `docs/DECISIONS.md` replaces.
 
-## What the next merge (bundle 23) makes untrue
-
-- First load 349.49 kB, main 349.11 kB, +0.38 kB: `docs/BUILD_REPORT.md` (K6), `docs/KPI_LOG.md` (K6),
-  `autobuild/kpi.json` (K6), the step report ("Done when", "First load").
-- "The helper is now `can-open-builder.ts`": the step report (Deviations); the line "TUI02S13c, `pnpm test:pwa`" of
-  `docs/DECISIONS.md` then tells a past state.
-- "Code c4d9233538" and run 53086794187 as the proof, with 85, 128, 97, 310, 12, 61 and 1,689 s, and the browser seconds
-  (195.1): `docs/BUILD_REPORT.md`, `docs/KPI_LOG.md` (KU2a to KU2d, KU2f), `docs/DECISIONS.md` (last line), the step report.
-- Readings of this code that need a new run or the words "on c4d9233538": K1 (5087, 383, 170, 86), K2 (28115), navigation
-  p95 (88.2 and 97 ms), KU2g, `test:a11y` (85 passed, 478.3 s), `test:pwa` (19), 1312 files, 54 frozen files.
-- "Deploy: … `git diff a2562ec47d c4d9233538`" and "the join with main a2562ec47d has no review report".
+No behaviour changed in either review, so no test was added. No frozen contract file was changed.

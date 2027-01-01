@@ -60,6 +60,7 @@ import {
 } from './entity-values.ts';
 import {
   get,
+  ofTenant,
   type ReadAccess,
   readAccessOrNull,
   rowColumns,
@@ -283,6 +284,7 @@ async function lockRow(
     'r.type_id = $1::uuid',
     'r.id = $2::uuid',
     'r.deleted_at is null',
+    ofTenant(tx, params),
     ...read.conditions(params),
   ];
   const [raw] = await tx.query<LockedRow & Record<string, unknown>>(
@@ -376,7 +378,10 @@ export async function create(
       if (hasId && (typeof id !== 'string' || !UUID.test(id))) {
         issues.push({ path: 'id', code: 'invalid_id' });
       } else if (hasId) {
-        const taken = await tx.query(`select 1 from ${tableOf(type)} where id = $1::uuid`, [id]);
+        const taken = await tx.query(
+          `select 1 from ${tableOf(type)} where tenant_id = $2::uuid and id = $1::uuid`,
+          [id, tx.tenantId],
+        );
         if (taken.length > 0) issues.push({ path: 'id', code: 'id_taken' });
       }
       // A sent number is dropped, like a locked value; the store gives it in `apply` (design D11).
@@ -580,8 +585,9 @@ export function locked(
           `update ${tableOf(type)} as r set ${sets.join(', ')}
          where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
            and r.deleted_at is null and r.version = $${base + 3}::int
+           and r.tenant_id = $${base + 4}::uuid
          returning ${rowColumns(type)}`,
-          [...params, type.id, id, expected],
+          [...params, type.id, id, expected, tx.tenantId],
         ),
       );
       // The stored row was found through the read rule, so the caller may read it (§4.4).

@@ -44,6 +44,7 @@ import type {
   IntakeProfileOffer,
   Json,
   JsonObject,
+  LeavingHostname,
   ListedDomain,
   MeterClaim,
   MeterDue,
@@ -739,6 +740,15 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
     },
     async offer_price(offerId) {
       const r = await first('select * from platform_api.offer_price($1::uuid)', [offerId]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_offer_price(signupId) {
+      const r = await first(
+        `select g.* from platform_api.signup_get($1::uuid) s
+          cross join lateral platform_api.offer_price(s.trial_offer_id) g
+          where g.id = s.price_id`,
+        [signupId],
+      );
       return r ? planPriceOf(r) : null;
     },
     async signup_set_offer_price(signupId, offerId, priceId) {
@@ -2330,6 +2340,19 @@ function apiOver(send: Send, alone: Alone, joined: Alone): PlatformApi {
         [tenantId, nameHash],
       );
       return (r as Row).held === true;
+    },
+    async hostnames_leaving(region, limit) {
+      const found = await rows(
+        'select * from platform_api.hostnames_leaving($1::text, $2::integer)',
+        [region, limit],
+      );
+      return (found as Row[]).map((r) => ({
+        tenantId: String(r.tenant_id),
+        kind: r.kind as LeavingHostname['kind'],
+        hostname: String(r.hostname),
+        status: r.status as LeavingHostname['status'],
+        requestedAt: new Date(r.requested_at as string | Date),
+      }));
     },
     async portal_domain_due(tenantId) {
       const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [

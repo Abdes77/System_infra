@@ -1676,9 +1676,15 @@ const billingPolicies = {
 
 /** Who a trial offer is for: a code, one address, or everyone who signs up for the plan. */
 export const trialOfferScopeSchema = z.enum(['campaign', 'plan', 'prospect']);
-export const trialOfferStatusSchema = z.enum(['active', 'ended']);
+/** `draft`: made and given to nobody until it is published (saved as `active`). */
+export const trialOfferStatusSchema = z.enum(['draft', 'active', 'ended']);
 
-/** A trial offer as staff manage it (`platform.trial_offers`, docs/design/part-06.md 3.3). */
+/**
+ * One version of an offer as staff manage it (`platform.trial_offers`, docs/design/part-06.md 3.3
+ * and part-42.md 3.4). What a published version gives never changes: a save with other content makes
+ * a new version, and whoever was shown or holds the older one keeps it. The versions of one offer
+ * share `family`, and with it `uses`, `maxUses`, `validUntil` and the end.
+ */
 export const trialOfferSchema = z.object({
   id: z.string(),
   scope: trialOfferScopeSchema,
@@ -1687,7 +1693,8 @@ export const trialOfferSchema = z.object({
   planKey: z.string(),
   /** Scope `prospect` only, lower case. */
   email: z.string().nullable(),
-  days: z.number().int(),
+  /** Absent: the offer has no end. */
+  days: z.number().int().optional(),
   cardRequired: z.boolean(),
   /** Feature keys that are off during the trial. */
   featuresOff: z.array(z.string()),
@@ -1700,6 +1707,20 @@ export const trialOfferSchema = z.object({
   status: trialOfferStatusSchema,
   createdBy: z.string(),
   createdAt: z.string(),
+  /** The offer this is a version of: the id of its first version. */
+  family: z.string().optional(),
+  /** True for the one version of the family that a new visitor gets. */
+  offered: z.boolean().optional(),
+  /** The keys of the record types the company may add to and change; null: all. */
+  recordTypes: z.array(z.string()).nullable().optional(),
+  /** The `family` of the offer a company may go on with after this one; null: none. */
+  nextFamily: z.string().nullable().optional(),
+  /** Of an offer without an end: how many open workspaces one address may have on it. */
+  perPerson: z.number().int().optional(),
+  /** Its name for a visitor, by language; null: none. */
+  title: z.record(z.string(), z.string()).nullable().optional(),
+  /** Its text for a visitor, by language; null: none. */
+  description: z.record(z.string(), z.string()).nullable().optional(),
   /**
    * Changes exactly when a field an edit writes changes (not `uses`); `trials.offers.save` takes
    * it back as `expectedVersion`.
@@ -1709,13 +1730,23 @@ export const trialOfferSchema = z.object({
 export type TrialOffer = z.infer<typeof trialOfferSchema>;
 
 export const trialOfferSaveInputSchema = z.object({
-  /** Absent: a new offer; present: the offer to edit (its scope cannot change). */
+  /**
+   * Absent: a new offer. Of a draft: the draft is changed. Of a published version: with the same
+   * content `status`, `maxUses` and `validUntil` are written for the whole offer; with other content
+   * (`days` to `featuresOff`, `limits`, and `recordTypes` to `description`) a new version is made, is
+   * offered from now on and is the answer. `scope`, `code`, `email` and `planKey` are then fixed
+   * (`VALIDATION`, `immutable`).
+   */
   id: z.string().optional(),
   scope: trialOfferScopeSchema,
   code: z.string().nullable().optional(),
   planKey: z.string(),
   email: z.string().nullable().optional(),
-  days: z.number().int(),
+  /**
+   * Null: no end, only without a card and on a plan whose records can be exported (`no_export`).
+   * Refused (`not_yet`) until TOF1S09a.
+   */
+  days: z.number().int().nullable(),
   cardRequired: z.boolean(),
   /** Omitted: `TRIAL_DEFAULTS` (@erp/config) for a new offer, unchanged for an edit. */
   featuresOff: z.array(z.string()).optional(),
@@ -1727,11 +1758,24 @@ export const trialOfferSaveInputSchema = z.object({
   limits: z.record(z.string(), z.number().int()).optional(),
   maxUses: z.number().int().nullable().optional(),
   validUntil: z.string().nullable().optional(),
-  /** Omitted: `active` for a new offer, unchanged for an edit. */
+  /** Omitted: `active` for a new offer, unchanged for an edit. A published one is no draft again. */
   status: trialOfferStatusSchema.optional(),
   /**
-   * Only with `id`: the `version` the offer was read with; an offer changed since is refused
-   * (`CONFLICT`, reason `stale`). Omitted: the save overwrites whatever is there.
+   * The next five omitted: none, all kinds and one workspace for a new offer, unchanged for an edit.
+   * At most 50 kinds, each once; refused (`not_yet`) until TOF1S07a.
+   */
+  recordTypes: z.array(z.string()).nullable().optional(),
+  /** The `family` of another offer that is published and not ended. */
+  nextFamily: z.string().nullable().optional(),
+  perPerson: z.number().int().optional(),
+  /** At most 80 characters a language; an empty text is none. */
+  title: z.record(z.string(), z.string()).nullable().optional(),
+  /** At most 600 characters a language. */
+  description: z.record(z.string(), z.string()).nullable().optional(),
+  /**
+   * Only with `id`: the `version` the offer was read with; an offer changed since, or a version that
+   * is not the offered one any more, is refused (`CONFLICT`, reason `stale`). Omitted: the save
+   * overwrites whatever is there.
    */
   expectedVersion: z.string().optional(),
 });
@@ -1790,7 +1834,7 @@ const trials = {
     )
     .output(z.object({ trials: z.array(runningTrialSchema), next: z.string().nullable() })),
   offers: {
-    /** Every offer, newest first; each filter is optional. */
+    /** Every version of every offer, newest first; each filter is optional. */
     list: adminProcedure('tenants.read')
       .input(
         z.object({
@@ -1800,9 +1844,20 @@ const trials = {
         }),
       )
       .output(z.object({ offers: z.array(trialOfferSchema) })),
-    /** Creates an offer or edits one; at most one active `plan` offer per plan (`CONFLICT`). */
+    /**
+     * Makes an offer, changes a draft or makes a version (see `id`); at most one active `plan` offer
+     * per plan, and one active offer per code (`CONFLICT`).
+     */
     save: adminProcedure('plans.write').input(trialOfferSaveInputSchema).output(trialOfferSchema),
-    /** Ends the offer; ending an ended offer changes nothing. */
+    /**
+     * Offers this version again, in place of the one of its family that is offered now; it must be
+     * `active` (`VALIDATION`, `id`, `not_active`). Nothing is written anew, and for the offered one
+     * nothing changes.
+     */
+    reoffer: adminProcedure('plans.write')
+      .input(z.object({ id: z.string() }))
+      .output(trialOfferSchema),
+    /** Ends the offer with all its versions; ending an ended offer changes nothing. */
     end: adminProcedure('plans.write')
       .input(z.object({ id: z.string() }))
       .output(trialOfferSchema),
@@ -2165,7 +2220,7 @@ export const operationSchema = z.object({
   requestedBy: z.string().nullable(),
   reason: z.string().nullable(),
   notBefore: z.string(),
-  /** Counts and codes only. */
+  /** Counts and codes, and the domains a deletion waits for while it does (`names`). */
   progress: z.record(z.string(), z.unknown()),
   result: z.record(z.string(), z.unknown()).nullable(),
   errorCode: z.string().nullable(),

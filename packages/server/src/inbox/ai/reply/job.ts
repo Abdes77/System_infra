@@ -84,6 +84,7 @@ import {
 } from '@erp/jobs';
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
+import { roomForRecords } from '../../../limits/record-room.ts';
 import { channelTakenAway } from '../../channel-allowance.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf, optOutWordOf } from '../../handoff/opt-out.ts';
@@ -358,7 +359,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       notice = await unansweredNotice(ctx, records, conversationId, cause, features);
       if (notice?.bookingId && notice.userIds.length > 0) heard.add(notice.bookingId);
       await settle({ heard });
-      const said = await withNotice(ctx.db, conversationId, decision);
+      // No room for the record of what would be said: staff are told, and nothing is said.
+      const said = (await roomForRecords(ctx.tenantId))
+        ? await withNotice(ctx.db, conversationId, decision)
+        : withoutWord(decision);
       try {
         await commitTurn(ctx, records, claim, said, notice, turnId);
       } catch (error) {

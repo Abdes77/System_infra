@@ -75,8 +75,11 @@
 // says is read by a statement of step 2 that runs anyway.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
-// the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
-// conversation) is detached from the operational rows and the message is assigned again.
+// the row `staged` for a later run. A tenant whose offer leaves out one of the three kinds of record
+// keeps its messages `staged` too, without a failed run, and so does one whose limit of records
+// leaves no room for what a message becomes (`limits/record-room.ts`). A record the steps rely on that a member
+// deleted (a lead, a conversation) is detached from the operational rows and the message is
+// assigned again.
 import {
   commitChange,
   type Json,
@@ -95,6 +98,7 @@ import {
   type SchemaView,
   type ValuesPatch,
 } from '@erp/records';
+import { askForRecords, isRecordsFull, roomForRecords } from '../limits/record-room.ts';
 import { INBOX_MESSAGE_RECEIVED } from '../notifications/kinds.ts';
 import { notify } from '../notifications/notify.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
@@ -266,6 +270,8 @@ export async function ingestStaged(
     try {
       return await ingestOnce(ctx, messageId, options);
     } catch (error) {
+      // The last room was taken between two records: the rest follows when there is some again.
+      if (isRecordsFull(error)) return;
       if (!(error instanceof RecordGone) || round >= 2) throw error;
       await detachGone(ctx, messageId, error);
     }
@@ -286,10 +292,17 @@ async function ingestOnce(
   if (!parsed.success) return skip(ctx, messageId, 'inbox_payload_invalid');
   // A stale or missing binding throws here (`inbox_binding_stale`, `inbox_not_bound`): the row
   // stays `staged`.
-  const { store, bindings } = await inboxRecords(ctx.tenantId, {
+  const { store, bindings, offered } = await inboxRecords(ctx.tenantId, {
     requestId: ctx.idempotencyKey,
     ...(options.schemaOf ? { schemaOf: options.schemaOf } : {}),
   });
+  // The offer has no conversations, messages or leads: the row stays `staged`, nothing is written
+  // and nothing is tried again until it has them (`sweep.ts` then starts this job).
+  if (!offered) return;
+  // No room for another record: the same, until there is (`sweep.ts`). A message whose record was
+  // saved before its run was cut off needs none and is finished.
+  const saved = await store.get(bindings.inbox_message.typeId, messageId);
+  if (!saved && !(await roomForRecords(ctx.tenantId))) return;
   // After what fails at once, so that messages which cannot be stored do not wait for each other.
   await waitForTurn(ctx, row, options.turnWaitMs ?? TURN_WAIT_MS);
   // A new identity's name from the provider, before step 2 and with no transaction open.
@@ -345,7 +358,8 @@ interface Storing {
 }
 
 /**
- * Steps 3 to 5 for the lead `to` names. Null when the message is stored (or was already); where a
+ * Steps 3 to 5 for the lead `to` names. Null when the message is stored (or was already), or when
+ * there is no room for the records it becomes and it stays as it arrived; where a
  * merge moved it meanwhile otherwise: step 5 wrote nothing then, and these steps run again.
  */
 async function storeUnder(
@@ -358,13 +372,22 @@ async function storeUnder(
   const { messageId } = row;
   let { leadId } = to;
 
-  // 3. The records, each with its stored id and its own command id.
+  // 3. The records, each with its stored id and its own command id: all that are missing, or none
+  // while there is no room for them all.
   checkCut(ctx);
+  const wanted = [
+    [bindings.lead.typeId, leadId],
+    [bindings.inbox_conversation.typeId, conversationId],
+    [bindings.inbox_message.typeId, messageId],
+  ] as const;
+  const there = await Promise.all(wanted.map(([typeId, id]) => store.get(typeId, id)));
+  const missing = there.filter((record) => record === null).length;
+  if (missing > 0 && !(await roomForRecords(ctx.tenantId, missing))) return null;
   await ensureLead(ctx.db, store, bindings, leadId);
   await ensureConversation(ctx.db, store, bindings, conversationId);
   const b = bindings.inbox_message;
   if (!(await store.get(b.typeId, messageId))) {
-    await createOnce(store, b.typeId, {
+    await createOnce(ctx.tenantId, store, b.typeId, {
       id: messageId,
       commandId: row.commandId,
       values: messageValues(bindings, conversationId, message, at),
@@ -1235,15 +1258,17 @@ async function detachGone(ctx: JobContext, messageId: string, gone: RecordGone):
 /**
  * Creates a record with its stored id and command id. When the create fails and the record exists
  * (a parallel ingest made it), that is success; when its id is taken by a deleted record (or the
- * replay of its command finds the record deleted), the record is gone.
+ * replay of its command finds the record deleted), the record is gone. Asks `records.count` first.
  */
 async function createOnce(
+  tenantId: string,
   store: RecordStore,
   typeId: string,
   input: { id: string; commandId: string; values: Record<string, unknown> },
   gone?: RecordGone,
 ): Promise<void> {
   try {
+    await askForRecords(tenantId, input.commandId);
     await store.create(typeId, { ...input, values: input.values as ValuesPatch });
   } catch (error) {
     if (await store.get(typeId, input.id)) return;
@@ -1307,6 +1332,7 @@ async function ensureLead(
   if (email) values[b.fields.email] = email;
   if (phone) values[b.fields.phone] = phone;
   await createOnce(
+    db.tenantId,
     store,
     b.typeId,
     { id: leadId, commandId: seed.identity.lead_command_id, values },
@@ -1369,6 +1395,7 @@ async function ensureConversation(
   if (email) values[b.fields.customer_email] = email;
   if (phone) values[b.fields.customer_phone] = phone;
   await createOnce(
+    db.tenantId,
     store,
     b.typeId,
     { id: conversationId, commandId: seed.conversation_command_id, values },

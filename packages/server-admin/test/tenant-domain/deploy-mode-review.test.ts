@@ -41,7 +41,11 @@ function honour(extra: Record<string, string | undefined> = {}): void {
 interface StaffOptions {
   baseURL: { allowedHosts: string[]; fallback: string; protocol: string };
   trustedOrigins: (request?: Request) => string[];
-  advanced: { useSecureCookies: boolean; crossSubDomainCookies: { enabled: boolean } };
+  advanced: {
+    cookiePrefix: string;
+    defaultCookieAttributes: { secure: boolean };
+    crossSubDomainCookies: { enabled: boolean };
+  };
 }
 const optionsOf = () =>
   (staffInstanceOf(createStaffAuthInstance()) as unknown as { options: StaffOptions }).options;
@@ -82,7 +86,9 @@ describe('the staff API in test hosting widens nothing', () => {
         `https://${APP}`,
       ]);
       expect(options.trustedOrigins(undefined)).toEqual([]);
-      expect(options.advanced.useSecureCookies).toBe(true);
+      // `__Host-`: only this very host can set them, over https (repairs 16, SR-8).
+      expect(options.advanced.cookiePrefix).toMatch(/^__Host-/);
+      expect(options.advanced.defaultCookieAttributes.secure).toBe(true);
       expect(options.advanced.crossSubDomainCookies.enabled).toBe(false);
     }
   });

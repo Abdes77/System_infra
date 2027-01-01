@@ -74,13 +74,19 @@ export async function trialRow(tenantId: string) {
   return row as NonNullable<typeof row>;
 }
 
-/** Removes trial offers a test made (before the plans they name). */
+/** Removes trial offers a test made, with all their versions (before the plans they name). */
 export async function removeOffers(ids: string[]): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
-    await c.query(
-      'update platform.tenant_billing set trial_offer_id = null where trial_offer_id = any($1::uuid[])',
+    const rows = await c.query<{ id: string }>(
+      `select id::text as id from platform.trial_offers
+        where family in (select family from platform.trial_offers where id = any($1::uuid[]))`,
       [ids],
     );
-    await c.query('delete from platform.trial_offers where id = any($1::uuid[])', [ids]);
+    const all = rows.map((row) => row.id);
+    await c.query(
+      'update platform.tenant_billing set trial_offer_id = null where trial_offer_id = any($1::uuid[])',
+      [all],
+    );
+    await c.query('delete from platform.trial_offers where id = any($1::uuid[])', [all]);
   });
 }

@@ -33,6 +33,7 @@ import {
 } from '../../src/jobs/records-import-sweep.ts';
 import { BULK_BATCH_ROWS, SLICE_MS } from '../../src/limits/bulk.ts';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
+import { setRecordRoomLimits } from '../../src/limits/record-room.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { writeCommandRow } from '../../src/procedures/csv-import.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
@@ -586,6 +587,8 @@ describe('records.import: the quota records.count', () => {
   /** Its requests read the limits as they are now: the state of a workspace is cached 30 s per app. */
   const freshApp = () => {
     app = testApp({ usage: async () => {} });
+    // So does the job.
+    setRecordRoomLimits(null);
   };
   const reasonAt = (row: number) => ({ row, field: null, message: 'quota_exceeded' });
 
@@ -727,9 +730,45 @@ describe('records.import: the quota records.count', () => {
     await expect(runImport(contextOf({ importId: id }), opts)).rejects.toThrow('cut off');
     hooks.afterWrite = null;
     await setLimits(ws.tenantId, { 'records.count': await live() });
+    setRecordRoomLimits(null);
     expect(await runAll()).toEqual(['done']);
     expect(await stateOf(id)).toMatchObject({ status: 'done', next_row: 4, created: 3, failed: 1 });
     expect((await stateOf(id))?.errors[0]?.message).not.toBe('quota_exceeded');
+  }, 30_000);
+
+  it('a run that was cut off: a refused row that would be taken now is left out alone in a full workspace', async () => {
+    await roomFor(4);
+    const csv = 'name,stage\r\nQuota L 0,lead\r\n,lead\r\nQuota L 1,lead\r\nQuota L 2,lead\r\n';
+    const id = await start(ws.members.admin, csv);
+    hooks.afterWrite = (writes) => {
+      if (writes === 3) throw new Error('cut off');
+    };
+    await expect(runImport(contextOf({ importId: id }), opts)).rejects.toThrow('cut off');
+    hooks.afterWrite = null;
+    // What the store refused before it takes now, as after a field stopped being required.
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      await c.query(
+        `update tenant.import_chunks set lines = jsonb_set(lines, '{1,cells,0}', '"Quota L late"')
+          where tenant_id = $1::uuid and import_id = $2::uuid`,
+        [ws.tenantId, id],
+      );
+      await c.query('commit');
+    });
+    const full = await live();
+    await setLimits(ws.tenantId, { 'records.count': full });
+    setRecordRoomLimits(null);
+    expect(await runAll()).toEqual(['done']);
+    expect(await live()).toBe(full);
+    expect(await dealCount('Quota L')).toBe(3);
+    expect(await stateOf(id)).toMatchObject({
+      status: 'done',
+      next_row: 4,
+      created: 3,
+      failed: 1,
+      errors: [reasonAt(3)],
+    });
   }, 30_000);
 
   it('an importer who may not create is told so, not that the workspace is full', async () => {

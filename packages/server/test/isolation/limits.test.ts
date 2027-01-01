@@ -648,10 +648,11 @@ describe('T06C attacks (docs/design/part-06.md 5.2)', () => {
     // 402 QUOTA_EXCEEDED: A's own numbers, never B's.
     const day = today();
     await platformApi().usage_add([
-      { tenantId: a, day, metric: 'records', value: 9, set: true },
+      { tenantId: a, day, metric: 'records', value: 6009, set: true },
       { tenantId: b, day, metric: 'records', value: 424242, set: true },
     ]);
-    await override(w.a, { 'records.count': 7 });
+    // Above 5,000, where the measured number counts.
+    await override(w.a, { 'records.count': 6007 });
     await override(w.b, { 'records.count': 515151 });
     const kept = setQuotaUsage(quotaUsageCache());
     try {
@@ -670,7 +671,7 @@ describe('T06C attacks (docs/design/part-06.md 5.2)', () => {
       for (const quota of answers) {
         expect(quota.status, JSON.stringify(quota.data)).toBe(402);
         expect(quota.data).toMatchObject({ code: 'QUOTA_EXCEEDED' });
-        expect(quota.data.data).toEqual({ key: 'records.count', used: 9, limit: 7 });
+        expect(quota.data.data).toEqual({ key: 'records.count', used: 6009, limit: 6007 });
         namesNothingOfB(quota, [...bNumbers, 424242, 515151]);
       }
     } finally {

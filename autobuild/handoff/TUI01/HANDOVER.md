@@ -191,3 +191,9 @@ builder's filter; the 24 px language switch in the phone header. To repair: a us
 ## S22's first gate (1 January 2027, 01:28 UTC)
 
 It failed without running a check: S22 had been issued before merges B5 and B6 and their reviews, so the gate took their repairs in protected files for the builder's and put the old versions back. The builder had changed none of them (`git diff --stat e29f6c9a1f 4c53387453`: readings and report only). The track session restored the files from HEAD, ran `ab.mjs takeover` and `next`, which guard the files as they are now, and put the same report back: the code is the same to the byte (`full-ok TUI01S22`). For the next track: a step that is issued before a merge needs `takeover` and `next` after it.
+
+## After the closing
+
+Two follow-ups for bundle 24, on top of bundle 23 (e54613e700): the company's sign-in on the picker asks
+the hand-off anew at the press, and the network page offers no sign-out any more. What was read and what
+was left: [FOLLOWUP.review.md](FOLLOWUP.review.md).

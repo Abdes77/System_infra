@@ -147,7 +147,7 @@ describe('the identities never mix', () => {
   it('no cookie, and a forged cookie, on a portal host: 401', async () => {
     const app = portalApp();
     expect((await app.as(null, aPortalHost).call('portal.me')).status).toBe(401);
-    const forged = { cookie: `erp_portal=${'A'.repeat(43)}` };
+    const forged = { cookie: `__Host-erp_portal=${'A'.repeat(43)}` };
     expect((await app.as(forged, aPortalHost).call('portal.me')).status).toBe(401);
   });
 });

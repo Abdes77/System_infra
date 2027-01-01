@@ -38,7 +38,8 @@ begin
      and not (old.status = 'draft' and new.status = 'draft') then
     raise exception 'OFFER_VERSION_FIXED' using errcode = 'check_violation', detail = 'price_id';
   end if;
-  if new.price_id is null then
+  -- Of a version that is not a draft nothing else may change either, which 4202 says by the column.
+  if new.price_id is null or (tg_op = 'UPDATE' and old.status <> 'draft') then
     return new;
   end if;
   select * into v_line from platform.plan_prices l where l.id = new.price_id;

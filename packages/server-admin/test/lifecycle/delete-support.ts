@@ -7,7 +7,7 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { AUDIT_LOG_SOURCE, type JsonObject, type SqlRunner } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type JsonObject, type SqlRunner, uuid7Floor } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
@@ -439,6 +439,21 @@ export interface PlantedAudit {
   id: string;
   at: string;
 }
+
+/** An id as `newId()` makes it at that time: the part of a dated table goes by the time in the id. */
+export const idAt = (at: Date): string => uuid7Floor(at).slice(0, 14) + newId().slice(14);
+
+/**
+ * `count` rows to plant as written at `at`. A file that names its months from one reading of the
+ * clock gives that same time: a row of another month, when one turns during the run, is in no part
+ * the file looks at.
+ */
+export const auditRowsAt = (at: Date, count: number): PlantedAudit[] =>
+  Array.from({ length: count }, () => ({
+    table: 'audit_log_v2' as const,
+    id: idAt(at),
+    at: at.toISOString().replace('Z', '123Z'),
+  }));
 
 /** Audit rows of the tenant in the named tables, each with a detail that names its id. */
 export async function plantAudit(tenantId: string, rows: readonly PlantedAudit[]): Promise<void> {

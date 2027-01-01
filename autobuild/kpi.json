@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5373 cases, 0 failed; tenant tables covered 174 of 174; tenant procedures covered 400 of 400; tenant jobs covered 87 of 87"
+    "detail": "5408 cases, 0 failed; tenant tables covered 174 of 174; tenant procedures covered 408 of 408; tenant jobs covered 87 of 87"
   },
   "K2": {
     "value": 100,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 91.8,
-      "shellKb": 349.8
+      "navP95Ms": 78.5,
+      "shellKb": 328.07
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 91.8 ms (visited 88.8 ms over 60, hovered 91.8 ms over 20, 10 pages); shell 349.8 kB gzip (production build)"
+    "detail": "navigation p95 78.5 ms (visited 75.5 ms over 60, hovered 78.5 ms over 20, 12 pages); shell 328.07 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -842,6 +842,18 @@
     "target": "at 5,000 companies on trials and 50 offers of two versions: p95 of a page of trials.running <= 50 ms, first and last; p95 of the figures of all offers <= 150 ms",
     "pass": true,
     "detail": "5000 running trials: p95 of the first page 15.2 ms, of the last (100) 11.3 ms; figures of 50 offers of two versions over 10000 companies 30.6 ms; 100 calls each"
+  },
+  "TOF1-KOF1": {
+    "value": 0.043,
+    "target": "records.list p95 with the kinds of an offer <= 1 ms more than without, interleaved; reading the kinds at 5,000 companies p95 <= 2 ms",
+    "pass": true,
+    "detail": "records.list p95 20.603 ms with kinds, 20.56 ms without (p50 18.108 / 18.041), 1000 interleaved calls each; reading the kinds p95 0.689 ms (p50 0.483) over 1000 of 5000 companies"
+  },
+  "TOF1-KOF2": {
+    "value": 2.966,
+    "target": "the exact count at 5,000 records p95 <= 5 ms; 50 creates at once at 499 of 500 pass the limit by at most 49, the next one is refused",
+    "pass": true,
+    "detail": "the count at 5000 records p95 2.966 ms (p50 2.312), 1000 times; 50 creates at once at 499 of 500: 50 made, 0 refused, 549 records (at most 549), the next one refused"
   },
   "KAS4": {
     "value": 100,

@@ -66,6 +66,7 @@ import type { SchemaView } from '@erp/records/model';
 import { cancelImport, prepareImport, writeImport } from '../imports/start.ts';
 import { limitsMode, over } from '../limits/mode.ts';
 import { checkQuota } from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import { type StoreDeps, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { stillPreparing, trackingAsOf } from '../reporting-as-of.ts';
 import { impl } from './base.ts';
@@ -652,7 +653,12 @@ async function inlineLimit(ctx: TenantContext): Promise<void> {
 async function recordQuota(ctx: TenantContext, rows: number): Promise<void> {
   if (rows <= 0) return;
   await checkQuota(
-    { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
+    {
+      tenantId: ctx.tenant.id,
+      limits: ctx.limits,
+      usage: ctx.usage,
+      count: liveRecordsOf(ctx.tenant.id),
+    },
     'records.count',
     rows,
   );

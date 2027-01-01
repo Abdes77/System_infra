@@ -37,6 +37,7 @@ import {
   readKnowledge,
   replyReader,
 } from '../../../knowledge/index.ts';
+import { roomForRecords } from '../../../limits/record-room.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
 import { leadIsTheirs, leadScope } from '../../lead-scope.ts';
 import { updateLeadFieldsTool } from '../../leads/fields.ts';
@@ -566,6 +567,11 @@ export interface TurnRun {
  * unanswered and `cannotAnswer` says why (the job adds the safety notice, `cannot-answer.ts`). An
  * emergency never ends without a word to the customer in `auto` mode: without a text of the model it
  * gets the handover's notice too.
+ *
+ * While the tenant has no room for the record of an answer (`limits/record-room.ts`) a person goes on
+ * at once, without a model call and without a word to the customer (`handoff`). Only where the business
+ * stays silent after hours the model is still asked to find an emergency, and that is handed over
+ * without a word too.
  */
 export async function decideTurn(
   tenantId: string,
@@ -581,7 +587,12 @@ export async function decideTurn(
   const situation = context.situation ?? describeSituation(input);
   if (situation.purpose === 'none') return plainDecision('silent');
   const fixed = afterHoursDecision(situation);
+  const room = await roomForRecords(tenantId);
+  if (!room && fixed?.outcome !== 'silent') return plainDecision('handoff', { handOver: true });
   if (fixed && run.asked) return fixed;
+  /** A handover with what it says to the customer, where there is room for the record of that. */
+  const withRoom = (decision: TurnDecision): TurnDecision =>
+    room ? decision : { ...decision, text: null };
 
   const actions: TurnAction[] = [];
   const noted = { value: false };
@@ -664,7 +675,7 @@ export async function decideTurn(
     if (fixed) {
       // The call broke off after the model had named the emergency: a later attempt that cannot
       // reach the model would end in the fixed result, so it is handed over now.
-      if (urgent.value) return handOverWithNotice(mode, { promptVersion });
+      if (urgent.value) return withRoom(handOverWithNotice(mode, { promptVersion }));
       if (run.lastAttempt) return unanswered('unreachable', fixed);
     }
     throw error;
@@ -706,7 +717,8 @@ export async function decideTurn(
       const what = await takeBack();
       if (what !== null) said.push(what);
     }
-    return handOverWithNotice(mode, { ...spent, codes: guardCodesOnly(guard.codes) }, said);
+    const codes = guardCodesOnly(guard.codes);
+    return withRoom(handOverWithNotice(mode, { ...spent, codes }, said));
   }
   if (turn.failures.length > 0) throw turn.failures[0];
   let text: string | null = null;
@@ -718,18 +730,22 @@ export async function decideTurn(
   } else if (guard.reply.kind === 'after_hours_message' && !emergency) {
     text = situation.afterHoursMessage;
   }
-  if ((emergency || toConfirm) && text === null) return handOverWithNotice(mode, spent);
+  if ((emergency || toConfirm) && text === null) {
+    return withRoom(handOverWithNotice(mode, spent));
+  }
   if (handoff) outcome = 'handoff';
   else if (marked) outcome = 'not_a_fit';
   else if (end) outcome = 'ended';
   else if (guard.reply.kind === 'after_hours_message') outcome = 'after_hours';
   else if (text === null) outcome = 'silent';
   else outcome = mode === 'auto' ? 'replied' : 'drafted';
-  return plainDecision(outcome, {
-    ...spent,
-    text,
-    codes: guardCodesOnly(guard.codes),
-    handOver: handoff || marked !== undefined || stop,
-    ...(own ? { namedMeetings: [...meetings.named] } : {}),
-  });
+  return withRoom(
+    plainDecision(outcome, {
+      ...spent,
+      text,
+      codes: guardCodesOnly(guard.codes),
+      handOver: handoff || marked !== undefined || stop,
+      ...(own ? { namedMeetings: [...meetings.named] } : {}),
+    }),
+  );
 }

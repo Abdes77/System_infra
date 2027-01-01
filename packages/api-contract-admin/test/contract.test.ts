@@ -149,6 +149,7 @@ describe('staff contract', () => {
       'trials.offers.figures': 'tenants.read',
       'trials.offers.list': 'tenants.read',
       'trials.offers.save': 'plans.write',
+      'trials.offers.reoffer': 'plans.write',
       'trials.offers.end': 'plans.write',
       'trials.extend': 'billing.override',
     });

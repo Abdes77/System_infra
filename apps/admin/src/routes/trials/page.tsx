@@ -390,7 +390,9 @@ function Offers({
                         data-label={t('trialsPage.days')}
                         className="text-end tabular-nums"
                       >
-                        {number.format(offer.days)}
+                        {offer.days === undefined
+                          ? t('trialsPage.noEnd')
+                          : number.format(offer.days)}
                       </TableCell>
                       <TableCell data-label={t('trialsPage.card')}>
                         {t(offer.cardRequired ? 'trialsPage.cardNeeded' : 'trialsPage.noCard')}

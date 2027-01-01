@@ -1,5 +1,6 @@
 // `records`: each procedure is one method of the record store, which holds all enforcement
 // (permissions.md). The handlers only map the store's errors to the codes of `@erp/api-contract`.
+import { ValidationError } from '@erp/records';
 import { accessContext, tenantContext } from '../middleware/context.ts';
 import { convertedTotals } from '../money/convert-totals.ts';
 import { mapped } from '../store-errors.ts';
@@ -32,6 +33,10 @@ export const records = {
   create: impl.records.create.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const { typeId, ...rest } = input;
+      // Let pass as the repeat of a command: then it is that command and nothing else.
+      if (context.repeats !== undefined && context.repeats !== rest.commandId) {
+        throw new ValidationError([{ path: 'commandId', code: 'invalid_format' }]);
+      }
       return accessContext(context).store.create(typeId, rest);
     }),
   ),

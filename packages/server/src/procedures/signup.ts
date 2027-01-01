@@ -197,17 +197,19 @@ type EndingOffer = TrialOfferMatch & { days: number };
 async function soldTo(
   platform: PlatformApi,
   email: string,
-  asked: { planKey: string | undefined; code: string | null; seats: number },
+  asked: { planKey: string | undefined; code: string | null; seats: number; withoutOffer: boolean },
 ): Promise<Sold | { refused: Issue }> {
-  const { code, seats } = asked;
+  const { code, seats, withoutOffer } = asked;
   const planKey = asked.planKey ?? PLAN_KEY;
   const judged = await judgeSale<OfferedPlan>(platform, {
     planKey,
     seats,
-    opened: () => platform.plan_by_offer(planKey, code, email),
+    // Without an offer none opens a plan either: only a public one is sold.
+    opened: async () => (withoutOffer ? null : platform.plan_by_offer(planKey, code, email)),
   });
   if ('refused' in judged)
     return { refused: saleIssue(judged.refused, asked.planKey !== undefined) };
+  if (withoutOffer) return { planKey, plan: judged.plan, offer: null };
   // Always asked: a plan offer and a prospect offer apply without a code.
   const found = await platform.trial_offer_resolve(planKey, code, email);
   // An offer without an end is given to nobody at signup yet: `start` has no way to say it.
@@ -227,14 +229,15 @@ interface PriceNow extends Sale {
  * The price a signup is told of, compared with and given. While the payment service does not answer, a
  * signup that needs neither a card nor a payment goes on: with the price of our line, which needs no
  * request, or without one when the plan is sold by its lookup key. For any other (`pays`) the error stays.
+ * With an offer that names a price it is that one (Q42.303).
  */
-async function priceNow(planKey: string, pays: boolean): Promise<PriceNow> {
+async function priceNow(planKey: string, pays: boolean, offerId?: string): Promise<PriceNow> {
   try {
-    return { ...(await saleOf(planKey)), away: false };
+    return { ...(await saleOf(planKey, offerId)), away: false };
   } catch (error) {
     if (pays || !isPriceAway(error)) throw error;
     console.error('signup: the price of a plan could not be read', scrubError(error));
-    const sale = await saleUnasked(planKey);
+    const sale = await saleUnasked(planKey, offerId);
     return { ...sale, away: sale.choice?.by === 'lookup' };
   }
 }
@@ -265,7 +268,7 @@ const samePrice = (a: SalePrice, b: SalePrice | null): boolean =>
  * since it was read, and nothing of the signup may go on. A plan sold by its lookup key is asked for
  * once more: staff may have taken that price over as a line since; the same terms are stored, others are
  * a change. Who sent nothing they saw (`shown` false) was shown nothing: they get the price of now, and
- * one more try.
+ * one more try. The own price of an offer is stored because the offer names it; false: it is gone.
  */
 async function keepPrice(
   platform: PlatformApi,
@@ -278,8 +281,13 @@ async function keepPrice(
     return choice?.by === 'line' ? choice.line : null;
   };
   const keeps = (priceId: string) => platform.signup_set_price(signup.id, priceId);
-  const { choice, price } = now;
+  const { choice, price, ofOffer } = now;
   if (!choice) return true;
+  if (ofOffer !== undefined) {
+    return (
+      choice.by === 'line' && platform.signup_set_offer_price(signup.id, ofOffer, choice.line.id)
+    );
+  }
   const line = choice.by === 'line' ? choice.line : await lineNow();
   if (!line) return true;
   if (shown && !samePrice(priceOfLine(line), price)) return false;
@@ -483,7 +491,9 @@ export const signup = {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
     if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
-    const code = input.offer || null;
+    const withoutOffer = input.withoutOffer === true;
+    // Not read then, and so no try with a code.
+    const code = withoutOffer ? null : input.offer || null;
     if (!(await withinTries(context, 'terms', user.id, code))) {
       throw errors.VALIDATION({ data: { issues: [TOO_MANY_TRIES] } });
     }
@@ -491,7 +501,8 @@ export const signup = {
     const wrongSeats = seatsIssue(seats);
     if (wrongSeats) throw errors.VALIDATION({ data: { issues: [wrongSeats] } });
     const platform = platformApi();
-    const sold = await soldTo(platform, user.email, { planKey: input.planKey, code, seats });
+    const asked = { planKey: input.planKey, code, seats, withoutOffer };
+    const sold = await soldTo(platform, user.email, asked);
     if ('refused' in sold) throw errors.VALIDATION({ data: { issues: [sold.refused] } });
     const { planKey, plan } = sold;
     // Null: no offer, or one that ended since it was found; then a plan it had opened is none either.
@@ -503,7 +514,11 @@ export const signup = {
       const issue = saleIssue(gone, input.planKey !== undefined);
       throw errors.VALIDATION({ data: { issues: [issue] } });
     }
-    const { choice, price, away } = await priceNow(planKey, !offer || offer.cardRequired);
+    const { choice, price, away } = await priceNow(
+      planKey,
+      !offer || offer.cardRequired,
+      offer?.id,
+    );
     return {
       plan: { key: planKey, name: said.name, description: said.description },
       offer: offer && shown && offerTerms(offer, shown, seats),
@@ -525,7 +540,8 @@ export const signup = {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
     if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
-    const code = input.offer || null;
+    const withoutOffer = input.withoutOffer === true;
+    const code = withoutOffer ? null : input.offer || null;
     if (!(await withinTries(context, 'start', user.id, code))) {
       throw errors.VALIDATION({ data: { issues: [TOO_MANY_TRIES] } });
     }
@@ -541,18 +557,23 @@ export const signup = {
 
     const named = input.planKey !== undefined;
     // Everything the plan refuses is refused before the first write.
-    const sold = await soldTo(platform, user.email, { planKey: input.planKey, code, seats });
+    const asked = { planKey: input.planKey, code, seats, withoutOffer };
+    const sold = await soldTo(platform, user.email, asked);
     if ('refused' in sold) throw errors.VALIDATION({ data: { issues: [sold.refused] } });
     const { planKey, offer } = sold;
     const pays = !offer || offer.cardRequired;
     // Read once: what is compared with `seen` is what is stored below. A trial without a card that sends
     // nothing it saw needs nothing of the payment service.
-    const now = input.seen || pays ? await priceNow(planKey, pays) : await saleUnasked(planKey);
+    const now =
+      input.seen || pays
+        ? await priceNow(planKey, pays, offer?.id)
+        : await saleUnasked(planKey, offer?.id);
     if (input.seen && !stillHolds(input.seen, offer, { away: false, ...now })) {
       throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
     }
     const priced = input.seen ? now.price !== null : now.choice !== null;
-    if (pays && !priced) {
+    // An offer whose own price cannot be sold starts no trial either: the plan's would be charged after it.
+    if ((pays || now.ofOffer !== undefined) && !priced) {
       throw errors.VALIDATION({ data: { issues: [{ path: 'planKey', code: 'no_price' }] } });
     }
     let created: Awaited<ReturnType<typeof platform.signup_create>>;
@@ -578,8 +599,12 @@ export const signup = {
     if (!(await keepPrice(platform, { id: created.id, planKey }, now, input.seen !== undefined))) {
       throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
     }
-    await platform.funnel_track(created.id, null, 'signup_started');
     const trial = offer && (await storeOffer(platform, created.id, offer));
+    // The offer went after its price was stored: nobody gets the price of an offer without the offer.
+    if (!trial && now.ofOffer !== undefined) {
+      throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
+    }
+    await platform.funnel_track(created.id, null, 'signup_started');
 
     if (trial && !trial.cardRequired) {
       // The card-less trial: the address is proven first, by a code; no Stripe object exists.
@@ -665,6 +690,11 @@ export const signup = {
       if (!asked.ok) return waiting('started');
       let paid = false;
       if (refused) {
+        // The price of an offer is for whoever gets the offer: no page is made at it. The page asks for
+        // the terms that hold `withoutOffer`, and a new signup stores the plan's price.
+        if (await platform.signup_offer_price(found.id)) {
+          throw errors.VALIDATION({ data: { issues: [TERMS_CHANGED] } });
+        }
         // A refused card-less trial goes on as a paid signup: its Checkout, without trial days.
         try {
           return { ...waiting('started'), checkoutUrl: await checkoutOf(context, found) };

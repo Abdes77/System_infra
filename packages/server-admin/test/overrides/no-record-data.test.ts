@@ -273,6 +273,7 @@ describe('no record data in a staff answer', () => {
         days: 14,
         cardRequired: false,
       },
+      'trials.offers.reoffer': { id: 'not an id' },
       'trials.offers.end': { id: 'not an id' },
       'trials.extend': { tenantId, until: '2020-01-01T00:00:00Z', reason: 'sentinel test' },
       'billingPolicies.list': undefined,
@@ -523,6 +524,10 @@ describe('no record data in a staff answer', () => {
     expect(refusal('trials.offers.save')).toMatchObject({
       status: 422,
       data: issue('code', 'required'),
+    });
+    expect(refusal('trials.offers.reoffer')).toMatchObject({
+      status: 422,
+      data: issue('id', 'invalid_id'),
     });
     expect(refusal('trials.offers.end')).toMatchObject({
       status: 422,

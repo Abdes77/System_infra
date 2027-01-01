@@ -177,6 +177,9 @@ const checking = (other: Cell): Row => ({
   incomingOff: KNOWN,
 });
 const NEW_ADDRESS = ok(['address', 'secret']);
+/** Sees the addresses, and may make one and renew a secret, or not (`mayIssue`). */
+const ISSUES = ok(['address'], { some: true, mayIssue: true });
+const LOOKS = ok(['address'], { some: true, mayIssue: false });
 const NONE_ASKED = ok([], 0);
 const PROPOSED = ok(['anyone'], 1);
 /**
@@ -394,27 +397,28 @@ export const TABLE: Record<ActionKey, Row> = {
     incomingOff: ok(),
   },
   hooksList: {
-    admin: ok(['address'], true),
-    editor: ok(['address'], true),
-    publisher: ok(['address'], true),
-    conditional: ok(['address'], true),
+    admin: ISSUES,
+    editor: ISSUES,
+    publisher: ISSUES,
+    conditional: LOOKS,
     ...withoutRight,
-    other: ok([], false),
-    support: ok(['address'], true),
+    other: ok([], { some: false, mayIssue: false }),
+    support: ISSUES,
     ...noStaff('workflowHooks'),
-    previewReadOnly: ok(['address'], true),
-    previewRole: ok(['address'], true),
-    readOnly: ok(['address'], true),
+    previewReadOnly: LOOKS,
+    previewRole: LOOKS,
+    readOnly: ISSUES,
     // The addresses have a feature of their own; the page that shows them has both.
-    coreOff: ok(['address'], true),
-    approvalsOff: ok(['address'], true),
+    coreOff: ISSUES,
+    approvalsOff: ISSUES,
     incomingOff: NOT_FOUND,
   },
   hooksCreate: {
     admin: NEW_ADDRESS,
     editor: NEW_ADDRESS,
     publisher: NEW_ADDRESS,
-    conditional: NEW_ADDRESS,
+    // The workflow runs as a role that sees what he may not.
+    conditional: FORBIDDEN,
     ...withoutRight,
     other: NOT_FOUND,
     support: NEW_ADDRESS,
@@ -429,7 +433,7 @@ export const TABLE: Record<ActionKey, Row> = {
     admin: ok(['secret']),
     editor: ok(['secret']),
     publisher: ok(['secret']),
-    conditional: ok(['secret']),
+    conditional: FORBIDDEN,
     ...withoutRight,
     other: NOT_FOUND,
     support: ok(['secret']),

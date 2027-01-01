@@ -1,25 +1,19 @@
 // What a person without the right learns of the access screens of track TUI02 (KU2c): nothing, by
-// address or by call. A member without rights; an admin whose workspace has none of the keys; an
-// admin whose role hides a field; and the two screens that are not there yet, for whom has every
-// right. The members of `nordic` are kept by the server for 30 s after a request of theirs: the
-// lesser admin is `viewer@`, and what depends on new roles is asked for with `expect.poll`.
+// address or by call. A member without rights; an admin whose workspace has none of the keys; and an
+// admin whose role hides a field. The members of `nordic` are kept by the server for 30 s after a
+// request of theirs: the lesser admin is `viewer@`, and what depends on new roles is asked for with
+// `expect.poll`.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { call, settingsNames, signIn, tenantHost, unique } from './helpers';
-import {
-  adminSession,
-  COMPANY_PHONE,
-  COMPANY_TYPE,
-  NORDIC,
-  ok,
-  putBack,
-  signInAdmin,
-} from './unit-field';
+import { adminSession, COMPANY_PHONE, COMPANY_TYPE, NORDIC, ok, putBack } from './unit-field';
 
 const GLOBEX = tenantHost('globex');
-/** The name of a company, in the template, and the page of one. */
+/** The page that says what a person may do, and who can see a record. */
+const CHECK_ACCESS = '/settings/access-explain';
+/** The list of companies and the name of one, in the template. */
+const COMPANY_LIST = '0190f200-0000-7000-8000-000000003004';
 const COMPANY_NAME = '0190f200-0000-7000-8000-000000011101';
-const COMPANY_PAGE = '0190f200-0000-7000-8000-000000003005';
 const DAY = new Date().toISOString().slice(0, 10);
 const EXPORT = `/api/audit/export?from=${DAY}&to=${DAY}T23:59:59.999Z&format=csv`;
 
@@ -31,6 +25,9 @@ const undo: (() => Promise<unknown>)[] = [];
 test.afterEach(() => putBack(undo));
 
 const main = (page: Page) => page.getByRole('main');
+
+/** What the page says at an address that never was, for each person. */
+const neverWas = new WeakMap<Page, string>();
 
 /**
  * The page at `path` says that there is none, and nothing else. Whoever may open settings has the
@@ -46,7 +43,10 @@ async function expectNotFound(page: Page, host: string, path: string): Promise<v
   expect(said, path).toMatch(
     /^(Settings\s+)?Page not found\s+This page does not exist, or you cannot open it\.$/,
   );
-  expect(said, path).toBe(await textAt('/settings/never-was'));
+  // Read once for each person: it is the same page every time.
+  const never = neverWas.get(page) ?? (await textAt('/settings/never-was'));
+  neverWas.set(page, never);
+  expect(said, path).toBe(never);
 }
 
 /** The texts of the user menu, which is closed again. */
@@ -104,11 +104,28 @@ test('a member without the right finds no page and gets no answer', async ({ pag
     await expectNotFound(page, NORDIC, path);
   }
   await expectNotFound(page, NORDIC, '/builder');
-  const names = /members|network|audit|customize|builder/i;
+  // Check access and "Who can see this record?", with the ids of what is there.
+  const branchId = person('branch@nordic.test').userId;
+  for (const ids of [
+    { member: branchId },
+    { type: COMPANY_TYPE, record: recordId },
+    { member: branchId, type: COMPANY_TYPE, record: recordId },
+  ]) {
+    await expectNotFound(page, NORDIC, `${CHECK_ACCESS}?${new URLSearchParams(ids)}`);
+  }
+  const names = /members|network|audit|customize|builder|access/i;
   expect((await settingsNames(page, NORDIC)).filter((n) => names.test(n))).toEqual([]);
   await page.goto(`http://${NORDIC}/`);
   expect((await userMenu(page)).filter((n) => names.test(n))).toEqual([]);
   expect(asked).toEqual([]);
+  // A record they may read says nothing of who else may.
+  await page.goto(`http://${NORDIC}/p/${COMPANY_LIST}`);
+  await main(page).locator('tbody tr').first().locator('td').first().click();
+  // The record itself, not its loading text: the button would stand beside what is drawn with it.
+  await expect(page.getByRole('dialog').locator('[data-record-id]')).toBeVisible();
+  await expect(page.getByText(/who can see/i)).toHaveCount(0);
+  await expect(page.locator('[href*="access-explain"]')).toHaveCount(0);
+  expect(asked.filter((path) => path.startsWith('/api/rpc/access/'))).toEqual([]);
 
   // --- The calls themselves: the same for what is there and for what never was.
   const userId = person('branch@nordic.test').userId;
@@ -152,6 +169,7 @@ test('an admin of a workspace without the features finds neither page', async ({
   await signIn(page, 'admin@globex.test', GLOBEX);
   await expectNotFound(page, GLOBEX, '/settings/network');
   await expectNotFound(page, GLOBEX, '/settings/audit-log');
+  await expectNotFound(page, GLOBEX, CHECK_ACCESS);
   const names = await settingsNames(page, GLOBEX);
   expect(names).toContain('Members');
   expect(names).not.toContain('Network');
@@ -160,6 +178,11 @@ test('an admin of a workspace without the features finds neither page', async ({
   const { members } = (await call(page, GLOBEX, 'members.list')).data;
   const { rows } = (await call(page, GLOBEX, 'records.list', { typeId: COMPANY_TYPE })).data;
   const about = { typeId: COMPANY_TYPE, recordId: rows[0].id };
+  const ids = new URLSearchParams({ type: COMPANY_TYPE, record: rows[0].id });
+  await expectNotFound(page, GLOBEX, `${CHECK_ACCESS}?${ids}`);
+  await page.goto(`http://${GLOBEX}/settings/members`);
+  await expect(main(page).locator('[data-member="admin@globex.test"]')).toBeVisible();
+  await expect(page.getByText(/check access/i)).toHaveCount(0);
   for (const [procedure, input] of [
     ['access.explain', { ...about, userId: members[0].userId }],
     ['access.viewers', about],
@@ -287,6 +310,26 @@ test('an admin whose role hides a field meets neither its name nor its value', a
     fieldId: COMPANY_PHONE,
   });
 
+  // --- The same on the page, for the person and for the record: it says that there is something the
+  // lesser admin cannot see, and not what.
+  const open = async (ids: Record<string, string>) => {
+    await page.goto(`http://${NORDIC}${CHECK_ACCESS}?${new URLSearchParams(ids)}`);
+  };
+  const onPage = async () => hidden(await main(page).evaluate((e) => e.innerText + e.innerHTML));
+  await open({ type: COMPANY_TYPE, record: made.id });
+  await expect(main(page).locator(`tr[data-viewer="${branch}"]`)).toContainText(
+    'Depends on something you cannot see',
+  );
+  await onPage();
+  await open({ member: branch, type: COMPANY_TYPE, record: made.id });
+  await expect(
+    main(page).locator('[data-slot="access-result"] [data-action="read"]'),
+  ).toContainText('Depends on something you cannot see');
+  await expect(main(page).locator(`[data-role="${caller.object.id}"]`)).toContainText(
+    'a field you cannot see',
+  );
+  await onPage();
+
   // --- The audit log, on the page and in the file: the change is there, the phone is not.
   await page.goto(`http://${NORDIC}/settings/audit-log?action=record.update`);
   const top = main(page).locator('tbody tr[data-audit]').first();
@@ -297,67 +340,4 @@ test('an admin whose role hides a field meets neither its name nor its value', a
   expect(file.status).toBe(200);
   expect(file.text).toContain(made.id);
   hidden(file.text);
-});
-
-test('the screens of the second part are not there', async ({ page }) => {
-  const { person, recordId } = await realIds();
-  await signInAdmin(page);
-  expect((await call(page, NORDIC, 'me.get')).data.features).toContain('access.explain');
-  /** Nothing drawn, and no name or address of a control, speaks of the two screens. */
-  const nothingLeadsThere = async () => {
-    const said = await page.locator('body').evaluate((body) => {
-      const of = (name: string) =>
-        [...body.querySelectorAll(`[${name}]`)].map((e) => e.getAttribute(name));
-      return [body.innerText, ...['aria-label', 'title', 'href', 'placeholder'].flatMap(of)];
-    });
-    expect(said.join('\n')).not.toMatch(/check access|who can see|access-explain/i);
-  };
-
-  const ids = new URLSearchParams({
-    member: person('branch@nordic.test').userId,
-    type: COMPANY_TYPE,
-    record: recordId,
-  });
-  await expectNotFound(page, NORDIC, '/settings/access-explain');
-  await expectNotFound(page, NORDIC, `/settings/access-explain?${ids}`);
-
-  const names = await settingsNames(page, NORDIC);
-  expect(names).toEqual(expect.arrayContaining(['Members', 'Network', 'Audit log']));
-  await nothingLeadsThere();
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  await nothingLeadsThere();
-
-  // --- A member: the row and each of its dialogs.
-  await page.goto(`http://${NORDIC}/settings/members`);
-  const row = page.locator('[data-member="branch@nordic.test"]');
-  await expect(row).toBeVisible();
-  await nothingLeadsThere();
-  const buttons = row.getByRole('button');
-  const more = row.locator('[aria-haspopup="menu"]');
-  // Three buttons that open a dialog each, and the menu of TUI01 with the sign-out alone.
-  await expect(buttons).toHaveCount(4);
-  await expect(more).toHaveCount(1);
-  const dialogs = row.locator('button:not([aria-haspopup="menu"])');
-  await expect(dialogs).toHaveCount(3);
-  for (let i = 0; i < 3; i += 1) {
-    await dialogs.nth(i).click();
-    await expect(page.getByRole('dialog').getByRole('button').first()).toBeVisible();
-    await nothingLeadsThere();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-  }
-  await more.click();
-  await expect(page.getByRole('menuitem')).toHaveCount(1);
-  await nothingLeadsThere();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
-
-  // --- A record: its page has these buttons and no menu.
-  await page.goto(`http://${NORDIC}/p/${COMPANY_PAGE}?item=${recordId}`);
-  const detail = main(page).locator('[data-slot="detail-block"]');
-  await expect(detail.locator('[data-slot="detail-section"]').first()).toBeVisible();
-  await expect(detail.locator('[data-slot="detail-pdf"]')).toBeVisible();
-  await expect(main(page).locator('[aria-haspopup="menu"]')).toHaveCount(0);
-  await nothingLeadsThere();
 });

@@ -232,6 +232,14 @@ describe('seed:platform --start-values', () => {
         valid_until: null,
         status: 'active',
         created_by: second,
+        // The one version of an offer of its own, which gives all kinds and names nothing after it.
+        family: id,
+        offered: true,
+        record_types: null,
+        next_family: null,
+        per_person: 1,
+        title: null,
+        description: null,
       });
 
       const again = await seed('--start-values');
@@ -246,11 +254,20 @@ describe('seed:platform --start-values', () => {
   it(
     'leaves an offer that staff changed, and one they ended',
     async () => {
+      // As `trials.offers.save` changes an offer: a version, which is offered in place of the one before.
+      const [seeded] = await offers();
+      await sql.unsafe('update platform.trial_offers set offered = false');
       await sql.unsafe(
-        `update platform.trial_offers
-            set days = 30, card_required = true, limits = '{"seats":3}'::jsonb`,
+        `insert into platform.trial_offers
+           (id, scope, plan_key, days, card_required, limits, family, created_by)
+         values ($1, 'plan', 'standard', 30, true, '{"seats":3}', $2, $3)`,
+        [newId(), seeded?.id as string, owner],
       );
       const changed = await offers();
+      expect(changed).toMatchObject([
+        { ...seeded, offered: false },
+        { days: 30, card_required: true, limits: { seats: 3 }, offered: true, family: seeded?.id },
+      ]);
       expect(await seedOnce(sql)).toEqual(['kept']);
       expect(await offers()).toEqual(changed);
 

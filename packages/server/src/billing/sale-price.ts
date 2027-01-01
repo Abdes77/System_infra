@@ -4,7 +4,7 @@
 import type { PlanPrice } from '@erp/db';
 import { fromStripe, StripeCurrencyError, toStripe } from '../adapters/stripe-decimals.ts';
 import type { priceObjectOf } from './checkout.ts';
-import { chargedPrice, type PriceChoice, salePrice } from './prices.ts';
+import { chargedPrice, offerPrice, type PriceChoice, salePrice } from './prices.ts';
 import { stripeClient } from './stripe.ts';
 import type { BillingDeps } from './types.ts';
 
@@ -69,6 +69,21 @@ export interface Sale {
   choice: PriceChoice | null;
   /** Null also for a price by lookup key that cannot be said (`priceView`) or was not asked for. */
   price: SalePrice | null;
+  /** The offer whose own price this is; absent: the plan's. */
+  ofOffer?: string;
+}
+
+/** The choice for a plan, and with an offer that names a price: that one, or nothing (`offerPrice`). */
+async function choiceOf(
+  planKey: string,
+  offerId: string | undefined,
+  deps: BillingDeps,
+): Promise<{ choice: PriceChoice | null; of: Pick<Sale, 'ofOffer'> }> {
+  const own = offerId === undefined ? undefined : await offerPrice(planKey, offerId, deps);
+  if (own === undefined || offerId === undefined) {
+    return { choice: await salePrice(planKey, deps), of: {} };
+  }
+  return { choice: own, of: { ofOffer: offerId } };
 }
 
 /** What is said of a line, from the line alone: no request. */
@@ -80,14 +95,18 @@ export const priceOfLine = (line: PlanPrice): SalePrice => ({
 });
 
 /**
- * The price a new customer of the plan gets now, read once and checked at Stripe as before every sale
+ * The price a new customer of the plan gets now, by this offer when one is named, read once and checked at Stripe as before every sale
  * (`chargedPrice`). An error of the payment service is thrown (`isPriceAway`).
  */
-export async function saleOf(planKey: string, deps: BillingDeps = {}): Promise<Sale> {
-  const choice = await salePrice(planKey, deps);
+export async function saleOf(
+  planKey: string,
+  offerId?: string,
+  deps: BillingDeps = {},
+): Promise<Sale> {
+  const { choice, of } = await choiceOf(planKey, offerId, deps);
   const charged = await chargedPrice(choice, deps);
-  if (!choice || !charged) return { choice: null, price: null };
-  if (choice.by === 'line') return { choice, price: priceOfLine(choice.line) };
+  if (!choice || !charged) return { choice: null, price: null, ...of };
+  if (choice.by === 'line') return { choice, price: priceOfLine(choice.line), ...of };
   const view = priceView(planKey, charged);
   if (!view) return { choice, price: null };
   const tax = TAX_SAID.find((said) => said === charged.tax_behavior) ?? 'unspecified';
@@ -99,9 +118,13 @@ export async function saleOf(planKey: string, deps: BillingDeps = {}): Promise<S
  * As `saleOf`, without a request to the payment service: a line is known here. The price of a plan sold
  * by its lookup key is not, and is null.
  */
-export async function saleUnasked(planKey: string, deps: BillingDeps = {}): Promise<Sale> {
-  const choice = await salePrice(planKey, deps);
-  return { choice, price: choice?.by === 'line' ? priceOfLine(choice.line) : null };
+export async function saleUnasked(
+  planKey: string,
+  offerId?: string,
+  deps: BillingDeps = {},
+): Promise<Sale> {
+  const { choice, of } = await choiceOf(planKey, offerId, deps);
+  return { choice, price: choice?.by === 'line' ? priceOfLine(choice.line) : null, ...of };
 }
 
 /** The price of `saleOf` alone: per user, minor units; null when the plan has none that can be said. */

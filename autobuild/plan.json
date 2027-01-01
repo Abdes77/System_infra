@@ -328,7 +328,7 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Money and sign-up, on concurrency: a wrong lock gives one place twice or refuses somebody who paid.",
+   "why": "Money and sign-up, on concurrency: a wrong lock gives one place twice or refuses somebody who paid. Built in two parts, a the database and b the server: migrations 4240 and 4242 are released only together with part b (docs/RUNBOOK.md).",
    "depends_on": [],
    "covers": [
     "Q42.305"

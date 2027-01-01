@@ -24,6 +24,8 @@
 //   deletion_advertising warning, tenant 3600 s  a deletion waits for prepaid advertising money: 14 days
 //                                                 for a refund, 40 days for anything else, longer than
 //                                                 it can take by itself; until it goes on or ends
+//   deletion_names    warning, tenant   3600 s  a deletion has held 6 hours for names of the workspace's own
+//                     that still stand at the hosting
 //   deletion_stuck    warning, tenant   3600 s  a closed tenant with the key that can be told should have
 //                                                 had its deletion made a day ago, or should have been
 //                                                 deleted a day ago, and nothing holds it off: its database
@@ -79,6 +81,8 @@ export const LIFECYCLE_FAILED_DAYS = 7;
 export const DELETION_DUE_DAYS = 7;
 /** `deletion_refunds`: a deletion that has waited this many days for refunds. */
 export const DELETION_REFUNDS_DAYS = 30;
+/** `deletion_names`: a deletion that has held this many hours for names still at the hosting. */
+export const DELETION_NAMES_HOURS = 6;
 /**
  * `deletion_advertising`: a refund that has not arrived for this many days failed or hangs, and staff
  * pay it back again or book it out.
@@ -468,6 +472,34 @@ export const DELETION_ADVERTISING_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** Only of a deletion that holds for the tenant's own names (phase `names` of `delete.ts`). */
+export const DELETION_NAMES_RULE: AlertRule = defineAlertRule({
+  code: 'deletion_names',
+  severity: 'warning',
+  subjectKind: 'tenant',
+  everySeconds: 3600,
+  params: { tenantId: 'uuid', names: 'count' },
+  async evaluate(ctx) {
+    const since = new Date(ctx.now.getTime() - DELETION_NAMES_HOURS * 3_600_000);
+    const rows = await authDb('admin').query<{ tenant_id: string; names: number }>(
+      `select o.tenant_id::text as tenant_id, jsonb_array_length(o.progress->'names') as names
+         from platform.tenant_operations o
+         join platform.tenants t on t.id = o.tenant_id
+        where o.kind = 'delete' and o.state = 'running'
+          and o.progress->>'waitingFor' = 'names'
+          and (o.progress->>'waitingSince')::timestamptz <= $1::timestamptz
+          and ($2::uuid[] is null or o.tenant_id = any($2::uuid[]))
+        order by o.tenant_id`,
+      [since.toISOString(), restriction(ctx.tenantIds)],
+    );
+    return rows.map((r) => ({
+      key: `deletion_names:${r.tenant_id}`,
+      subjectId: r.tenant_id,
+      params: { tenantId: r.tenant_id, names: r.names },
+    }));
+  },
+});
+
 /** `deletion_stuck`: how long what the hourly part or the tick owes may be late. */
 export const DELETION_STUCK_MS = DAY_MS;
 
@@ -585,6 +617,7 @@ export const LIFECYCLE_RULES: readonly AlertRule[] = Object.freeze([
   DELETION_WITHHELD_RULE,
   DELETION_REFUNDS_RULE,
   DELETION_ADVERTISING_RULE,
+  DELETION_NAMES_RULE,
   DELETION_STUCK_RULE,
   DELETION_UNDONE_RULE,
   RESTORE_SOURCE_REFUSED_RULE,

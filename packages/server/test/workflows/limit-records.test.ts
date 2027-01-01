@@ -81,18 +81,21 @@ afterAll(async () => {
   resetJobs();
 }, 30_000);
 
-/** The quota: 1 record allowed, 5 measured; enforced, or only observed. */
+/**
+ * The quota: 6,000 records allowed, 6,001 measured; enforced, or only observed. Above 5,000 the
+ * measure is what counts; the exact number of a small limit is `limits/exact-count.test.ts`.
+ */
 async function fill(enforce: 0 | 1): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
     await c.query(
       `insert into platform.tenant_overrides (tenant_id, limits) values ($1, $2::jsonb)
        on conflict (tenant_id) do update set limits = platform.tenant_overrides.limits || $2::jsonb`,
-      [ws.tenantId, JSON.stringify({ 'records.count': 1, 'limits.enforce': enforce })],
+      [ws.tenantId, JSON.stringify({ 'records.count': 6000, 'limits.enforce': enforce })],
     );
     await c.query(
       `insert into platform.usage_daily (tenant_id, day, metric, value)
-       values ($1::uuid, (now() at time zone 'UTC')::date, 'records', 5)
-       on conflict (tenant_id, day, metric) do update set value = 5`,
+       values ($1::uuid, (now() at time zone 'UTC')::date, 'records', 6001)
+       on conflict (tenant_id, day, metric) do update set value = 6001`,
       [ws.tenantId],
     );
   });

@@ -32,6 +32,11 @@ export const signup = {
         planKey: z.string().optional(),
         offer: z.string().trim().toLowerCase().max(40).optional(),
         seats: z.number().int().optional(),
+        /**
+         * Only ever `true`: no offer is looked up and `offer` is not read, so only a public plan is sold, at
+         * its own price. For a visitor whose trial was refused, whom the same offer would be shown again.
+         */
+        withoutOffer: z.literal(true).optional(),
       }),
     )
     .output(
@@ -120,6 +125,8 @@ export const signup = {
         planKey: z.string().optional(),
         /** A campaign code (`?offer=` of the link); trimmed and lower-cased. */
         offer: z.string().trim().toLowerCase().max(40).optional(),
+        /** As in `terms`. */
+        withoutOffer: z.literal(true).optional(),
         /** Where the workspace's data is stored, one of `signup.regions`; `eu` when absent. */
         region: z.string().trim().toLowerCase().max(8).optional(),
         /**
@@ -155,7 +162,9 @@ export const signup = {
   /**
    * Checks the six-digit code of a card-less trial. A wrong code answers `ok: false` and counts;
    * after five wrong codes none is accepted. The right code answers `ok: true`: the trial starts,
-   * or (refused) the signup goes on as a paid one and `status` gives its `checkoutUrl`.
+   * or (refused) the signup goes on as a paid one and `status` gives its `checkoutUrl`. When the offer
+   * had a price of its own it does not go on: `status` answers `seen`/`terms_changed`, and a new `start`
+   * with `withoutOffer` is sold at the plan's price.
    */
   verify: procedure({ feature: 'core', scope: 'app', effect: 'change' })
     .input(z.object({ signupId: z.string(), code: z.string().max(20) }))
