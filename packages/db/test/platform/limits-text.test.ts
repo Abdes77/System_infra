@@ -15,6 +15,9 @@ const rolledBack = (fn: (c: SqlRunner) => Promise<void>) =>
   withConn('migrator', 'platform', async (c) => {
     await c.query('begin');
     try {
+      // The migrations go over every offer, those of other tests too, and run long before 4202 made
+      // what a published one gives unchangeable. First, so that nothing waits for the lock of it.
+      await c.query('alter table platform.trial_offers disable trigger trial_offers_version_fixed');
       await fn(c);
     } finally {
       await c.query('rollback');

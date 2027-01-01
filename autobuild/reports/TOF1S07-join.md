@@ -1,0 +1,60 @@
+# TOF1S07, joined with main and the rest of TOF1
+
+What is joined into `claude/final-build-tof1-s07-e`, on top of `1d9d4475fa` (TOF1S07a, TOF1S07b):
+
+- `2e3bafa953`: the first half of TOF1, with main `a41261b5da`;
+- `0a5353a019`: TOF1S06b, reviewed.
+
+## What both sides had changed, and what stands now
+
+| Where | Main or the other part | TOF1S07 | Now |
+|---|---|---|---|
+| `docs/contracts/permissions.md` | §2.15 and §2.16: who may hand out a role | §2.15: `limitWrites` | main's numbers stay, `limitWrites` is §2.17; its text is the same |
+| `inbox/records.ts` | `keeping`: a second store for a field whose option is gone | the store is narrowed to the kinds of the offer; `offered` | both stores are narrowed |
+| `inbox/ingest.ts` | the steps in `storeUnder`, for a lead that is merged meanwhile; a wait for earlier messages | the kinds and the room for the records | the kinds and the room are asked before the wait; the room again in `storeUnder` |
+| `inbox/sweep.ts` | merges, lead writes, meetings | none for a company without the kinds or the room | both; see the next part for merges and lead writes |
+| `inbox/ai/reply/{generate,job}.ts` | after hours the model is asked for an emergency only | without room a person goes on | both: see `docs/DECISIONS.md` |
+| `jobs/records-import.ts` | the records are counted for each slice; the end keeps the place and the counts | each record asks under a small limit | both, and one end |
+| `access-explain.ts` | one reading for many members | the kinds of the offer | both |
+| `packages/db/src/platform-api.ts` | the functions also run in a transaction that is open | provisioning in two statements | as in `9b974dbcc4` of TOF3, word for word. Git joined it without a conflict, and it did not compile |
+| `tools/kpi/plans.mjs` | TOF2 has one file for each KPI and a chooser | one file | the chooser of TOF2, with `plans-offer.mjs` |
+
+`autobuild/{plan,state}.json` and `PLAN_REVIEW.md` are those of this half of the track.
+
+## What the join needed beside that
+
+Main brought new work that writes leads as the system, which the offer of a company may now leave out. While it does:
+
+- `leads/job.ts` assesses no lead and asks no model;
+- `leads/jobs.ts` and `leads/merge.ts` start no merge and go on with none. One that was begun, or that a member decided, stays as it is;
+- `sweep.ts` starts neither again. The first sweep after the company has the kinds does.
+
+`invoicing/` is new in main and builds record stores of its own. They are listed with their reasons in `packages/server/test/offers/store-callers.test.ts`: the right to post and to create is asked of the member's own, narrowed policy before anything is written.
+
+## Tests
+
+New: `packages/server/test/offers/inbox-leads.test.ts` (3), and two cases in `packages/server/test/inbox/ai/reply.test.ts` (no room after hours: an emergency, and past the AI limit).
+
+Changed:
+
+- `reply.test.ts`, "leaves a conversation alone that it would not have answered": one model call, not none. Main asks the model after hours for an emergency.
+- `packages/db/test/platform/{limits-zero,limits-text}.test.ts`: the trigger of 4202 is off in their transaction, which is rolled back. They run migration 0646 over every offer that is stored, also those of other tests; on a real database it ran long before the trigger was there. What they assert is unchanged.
+- `limits-zero.test.ts` and `packages/config/test/fair-use.test.ts` name the switch and the two limits of main together.
+- `packages/blocks/test/list/import-dialog.test.tsx`: both sides had added `quota_exceeded`; main's sentence stays.
+- `tools/kpi/test/offer-cost.test.ts`: `--only` as the chooser takes it.
+
+## Runs
+
+On databases made anew, one after another, `1 January 2027`:
+
+| Run | Result |
+|---|---|
+| `packages/server/test/{offers,limits}/`, `inbox/ai/reply.test.ts` | 322 passed, 2 failed: both in the set-up of the new test, repaired |
+| permissions, config, records, `tools/checks`, `tools/kpi/test`, two files of `packages/db`, the list block | 32,877 passed, 1 failed: `limits-zero.test.ts`, repaired as above |
+| `packages/server/test/{inbox,schedule,workflows}/` | exit 0, 3,016 passed |
+| `packages/server/test/{signup,ai,procedures,portal,api-keys,invoicing,import-schedules,assistant}/` | exit 0, 7,040 passed |
+| `packages/server/test/{request-path,isolation,permissions,jobs,csv,record-jobs,usage-sweep,background,print}/` | exit 0, 6,354 passed |
+| `packages/server-admin/test/{trials,plans,gate,overrides}/` and `json-encoding`, `packages/api-contract-admin`, `packages/db/test/{platform,migrate}/`, `tools/seed`, `apps/admin` | 3,575 passed, 1 failed: `billing-meter.test.ts`, past its 5 seconds; alone 81 of 81 pass |
+| after the repairs: the new test, the two of `packages/db`, `leads/merge.test.ts` and the two others on merges | pass |
+
+**Not run:** the six parts of the long gate on the joined state, browser suites, the KPIs again. The whole run is GitHub's.

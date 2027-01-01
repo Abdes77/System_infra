@@ -18,7 +18,11 @@ import { registerInboxJobs } from '../../src/inbox/jobs.ts';
 import { bindLeads, type LeadMap } from '../../src/inbox/leads/binding.ts';
 import { assessAsked } from '../../src/inbox/leads/job.ts';
 import { mergeSuggested } from '../../src/inbox/leads/jobs.ts';
-import { INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from '../../src/inbox/leads/match.ts';
+import {
+  INBOX_LEADS_ASSESS_JOB,
+  INBOX_LEADS_MERGE_JOB,
+  suggestMerge,
+} from '../../src/inbox/leads/match.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
 import { stageInbound } from '../../src/inbox/stage.ts';
 import { INBOX_SWEEP_JOB, sweepInbox } from '../../src/inbox/sweep.ts';
@@ -32,6 +36,7 @@ import {
   jobContext,
   recordsOf,
   rows,
+  shareKey,
   testMessage,
   unique,
 } from '../inbox/support.ts';
@@ -133,22 +138,28 @@ async function sweepLater(): Promise<void> {
 
 describe('while the offer leaves out the kinds of the inbox', () => {
   it('two leads with one proven address are not merged, and nothing is asked again; with the kinds they are', async () => {
-    const email = `${unique('same')}@merge.test`;
-    const first = await write(email);
-    const second = await write(email);
+    const first = await write(`${unique('one')}@merge.test`);
+    const second = await write(`${unique('two')}@merge.test`);
+    // The channel proves one address for both: they are one person.
+    await shareKey(t, first.leadId, second.leadId);
+    const id = await inChange(t.db, (tx) =>
+      suggestMerge(tx, {
+        leadId: first.leadId,
+        otherLeadId: second.leadId,
+        reason: 'shared_channel_key',
+        keyKind: 'email',
+      }),
+    );
+    if (id === null) throw new Error('no suggestion');
     const pair = async () => {
-      const [row] = await rows<{ id: string; state: string }>(
+      const [row] = await rows<{ state: string }>(
         t,
-        `select id, state from tenant.inbox_merge_suggestions
-          where tenant_id = $1::uuid and $2::uuid in (lead_id, other_lead_id)`,
-        [second.leadId],
+        `select state from tenant.inbox_merge_suggestions
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [id],
       );
-      if (!row) throw new Error('no suggestion');
       return row;
     };
-    // The same person may have been found at once; then there is no pair to wait.
-    expect(first.leadId).not.toBe(second.leadId);
-    const { id } = await pair();
     const topic = `job.${INBOX_LEADS_MERGE_JOB}`;
     const merge = () =>
       mergeSuggested(contextOf(INBOX_LEADS_MERGE_JOB, topic, { suggestionId: id }));
@@ -167,16 +178,17 @@ describe('while the offer leaves out the kinds of the inbox', () => {
     await putOn(t.tenantId, null);
     await merge();
     expect(await pair()).toMatchObject({ state: 'merging' });
+    const begun = await asked(topic, 'suggestionId', id);
     await onKinds(t.tenantId, KINDS);
     await merge();
-    expect(['merging', 'open']).toContain((await pair()).state);
+    expect(await pair()).toMatchObject({ state: 'merging' });
+    expect(await recordsOf(t, 'lead')).toEqual(before);
     await sweepLater();
-    expect(await asked(topic, 'suggestionId', id)).toBe(events);
+    expect(await asked(topic, 'suggestionId', id)).toBe(begun);
 
     await putOn(t.tenantId, null);
     await sweepLater();
-    expect(await asked(topic, 'suggestionId', id)).toBe(events + 1);
-    await merge();
+    expect(await asked(topic, 'suggestionId', id)).toBe(begun + 1);
     await merge();
     expect(await pair()).toMatchObject({ state: 'merged' });
   });
@@ -220,7 +232,7 @@ describe('while the offer leaves out the kinds of the inbox', () => {
     await inChange(t.db, (tx) =>
       tx.query(
         `update tenant.inbox_lead_assessments
-            set writing_seq = 1, command_id = $3::uuid, pending_values = '{}'::jsonb,
+            set writing_seq = assessed_seq + 1, command_id = $3::uuid, pending_values = '{}'::jsonb,
                 pending_base_version = 1
           where tenant_id = $1::uuid and lead_id = $2::uuid`,
         [tx.tenantId, one.leadId, newId()],
