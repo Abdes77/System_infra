@@ -3,6 +3,7 @@
 // whose own rules (who is let in, what is hidden, how a rule is judged) are tested in
 // packages/server; the page says what it answers and works out nothing itself.
 import { readFileSync } from 'node:fs';
+import { actionPolicy, buildAccessPolicy, namedRule } from '@erp/permissions';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -941,18 +942,12 @@ describe('the words of a role', () => {
     condition: 'lines',
     branches: [{ field: CUSTOMER, holds: null, action: 'update' }],
   };
-  /** A condition of the role at this place in the total, beside a link of the other role. */
-  const partOf = (place: number) => ({
-    ...LINKED,
-    conditions: [line(STATE, 'eq', [{ value: 'open' }], `or.${place}`)],
-  });
   it.each([
     ['one by links, one by a condition', LINKED, OPEN, true],
     ['two different links', LINKED, CHANGES, true],
     ['the same links', LINKED, LINKED, false],
     ['two conditions', OPEN, { ...OPEN, conditions: [line(STATE, 'eq', [])] }, false],
     ['every record to read', {}, LINKED, false],
-    ['the same parts, each of another role', partOf(0), partOf(1), false],
     ['no export', LINKED, { ...OPEN, allow: false }, false],
   ])(
     'says whether reading and exporting make no PDF: %s',
@@ -961,6 +956,109 @@ describe('the words of a role', () => {
         answerOf(roleOf({ actions: [action('read', read), action('export', exporting)] }));
       await mount();
       expect(said().includes(text.noPdf)).toBe(said_);
+    },
+  );
+
+  // Several roles: the answer as the server gives it for these roles, and what the engine then does
+  // with a PDF (`actionPolicy`, permissions.md 2.13), which the sentence must follow.
+  const THIRD_ROLE = uuid(42);
+  const whenState = (value: string) => ({
+    allow: true,
+    when: { v: 1, root: { op: 'eq', left: { field: STATE }, right: { value } } },
+  });
+  const byLink = { via: [{ field: CUSTOMER }] };
+  const stateIs = (value: string, path = '') => line(STATE, 'eq', [{ value }], path);
+  const ruled = (...conditions: unknown[]) => ({ condition: 'lines', conditions });
+  const NOT_ALLOWED = { allow: false };
+  /** One role of the answer: its id, then its own answers for reading and for exporting. */
+  const held = (roleId: string, read: object, exporting: object) =>
+    roleOf({ roleId, actions: [action('read', read), action('export', exporting)] });
+  const MANY = [
+    {
+      name: 'the same link rule in two roles, one of which does not export',
+      rules: [
+        { read: { ...whenState('open'), ...byLink } },
+        { read: { ...whenState('open'), ...byLink }, actions: { export: NOT_ALLOWED } },
+      ],
+      roles: [
+        held(
+          ROLE,
+          { ...LINKED, ...ruled(stateIs('open')) },
+          { ...LINKED, ...ruled(stateIs('open')) },
+        ),
+        held(OTHER_ROLE, { ...LINKED, ...ruled(stateIs('open')) }, NOT_ALLOWED),
+      ],
+      // The link of both roles is one link for the engine; each role's condition is a line.
+      read: { ...LINKED, ...ruled(stateIs('open', 'or.0'), stateIs('open', 'or.1')) },
+      exporting: { ...LINKED, ...ruled(stateIs('open')) },
+    },
+    {
+      name: 'the same condition in two roles beside a link, one of which does not export',
+      rules: [
+        { read: whenState('open') },
+        { read: whenState('open'), actions: { export: NOT_ALLOWED } },
+        { read: { allow: true, ...byLink } },
+      ],
+      roles: [
+        held(ROLE, ruled(stateIs('open')), ruled(stateIs('open'))),
+        held(OTHER_ROLE, ruled(stateIs('open')), NOT_ALLOWED),
+        held(THIRD_ROLE, LINKED, LINKED),
+      ],
+      read: { ...LINKED, ...ruled(stateIs('open', 'or.0'), stateIs('open', 'or.1')) },
+      exporting: { ...LINKED, ...ruled(stateIs('open', 'or.0')) },
+    },
+    {
+      name: 'the same parts, each of another role',
+      rules: [
+        { read: whenState('open'), actions: { export: { allow: true, ...byLink } } },
+        { read: { allow: true, ...byLink }, actions: { export: whenState('open') } },
+      ],
+      roles: [
+        held(ROLE, ruled(stateIs('open')), LINKED),
+        held(OTHER_ROLE, LINKED, ruled(stateIs('open'))),
+      ],
+      read: { ...LINKED, ...ruled(stateIs('open', 'or.0')) },
+      exporting: { ...LINKED, ...ruled(stateIs('open', 'or.1')) },
+    },
+    {
+      name: 'two conditions that change places between reading and exporting, beside a link',
+      rules: [
+        { read: whenState('open'), actions: { export: whenState('won') } },
+        { read: whenState('won'), actions: { export: whenState('open') } },
+        { read: { allow: true, ...byLink } },
+      ],
+      roles: [
+        held(ROLE, ruled(stateIs('open')), ruled(stateIs('won'))),
+        held(OTHER_ROLE, ruled(stateIs('won')), ruled(stateIs('open'))),
+        held(THIRD_ROLE, LINKED, LINKED),
+      ],
+      read: { ...LINKED, ...ruled(stateIs('open', 'or.0'), stateIs('won', 'or.1')) },
+      exporting: { ...LINKED, ...ruled(stateIs('won', 'or.0'), stateIs('open', 'or.1')) },
+    },
+  ];
+  it.each(MANY)(
+    'says of several roles that no PDF is made exactly where the engine makes none: $name',
+    async ({ rules, roles, read, exporting }) => {
+      const ids = [ROLE, OTHER_ROLE, THIRD_ROLE];
+      const policy = buildAccessPolicy(
+        rules.map((rule, i) => ({ id: ids[i] as string, grants: {}, rules: { [DEAL]: rule } })),
+        { id: BOB },
+      );
+      // Both rules allow and are limited, or the sentence would have nothing to say.
+      const together = policy.types[DEAL];
+      expect(together?.read.when ?? together?.read.via).toBeDefined();
+      expect(together && namedRule(together, 'export').allow).toBe(true);
+      const pdf = actionPolicy(policy, 'export').types[DEAL]?.read.allow === true;
+
+      fake.explain = () => ({
+        roles,
+        total: roleOf({
+          roleId: null,
+          actions: [action('read', read), action('export', exporting)],
+        }),
+      });
+      await mount();
+      expect(said().includes(text.noPdf)).toBe(!pdf);
     },
   );
 

@@ -81,7 +81,7 @@ export function ActionTable({
     <p className="text-sm text-muted-foreground">{t('access:explain.needsRead')}</p>
   ) : null;
   const exporting = total.actions.find((a) => a.action === 'export');
-  const noPdf = closesPdf(read, exporting) ? (
+  const noPdf = closesPdf(read, exporting, roles) ? (
     <p className="text-sm text-muted-foreground">{t('access:explain.noPdf')}</p>
   ) : null;
 

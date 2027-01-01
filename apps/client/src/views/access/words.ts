@@ -93,28 +93,57 @@ export function totalVerdictOf(
 }
 
 /**
+ * The rule the roles make together for one action, as the engine joins them (permissions.md §2.2):
+ * the conditions of the roles without links, in the order of the roles (the answer has them by id,
+ * as the engine does), and each different link once, with the condition of its role. Two roles
+ * with the same link rule add one link; two with the same condition add it twice.
+ */
+function joinedRule(roles: readonly RoleExplain[], action: string): string {
+  const plain: ActionExplain['conditions'][] = [];
+  const links = new Set<string>();
+  for (const role of roles) {
+    const own = role.actions.find((a) => a.action === action);
+    if (own === undefined || own.condition === 'none') continue;
+    if (own.branches.length > 0) {
+      for (const link of own.branches) {
+        links.add(JSON.stringify([link.field, link.action ?? 'read', own.conditions]));
+      }
+      continue;
+    }
+    // A named action asks for `read` too, so a role that has no reading rule at all is answered
+    // "no" for it alone, and its rule for the action still counts beside the other roles.
+    const read = role.actions.find((a) => a.action === 'read');
+    const addsOnly =
+      action !== 'read' && read?.allow !== true && !role.refusals.some((r) => r.action === 'read');
+    if (own.allow || addsOnly) plain.push(own.conditions);
+  }
+  // One condition stands as it is; several stand under one `or`, as in the answer for all roles.
+  const joined =
+    plain.length === 1
+      ? plain
+      : plain.map((lines, i) =>
+          lines.map((l) => ({ ...l, path: ['or', String(i), l.path].filter(Boolean).join('.') })),
+        );
+  return JSON.stringify([joined.flat(), [...links]]);
+}
+
+/**
  * Whether these rules give a list (CSV) and no PDF: reading and exporting are both limited, not by
- * the same rule, and one of them by links (permissions.md §2.13, fail closed).
+ * the same rule, and one of them by links (permissions.md §2.13, fail closed). `read` and
+ * `exporting` are the answers for all roles together; whether the two rules are the same is read
+ * from the roles' own parts, joined as the engine joins them. Worked out from the answer alone: a
+ * difference in what the reader cannot see is not told.
  */
 export function closesPdf(
   read: ActionExplain | undefined,
   exporting: ActionExplain | undefined,
+  roles: readonly RoleExplain[],
 ): boolean {
   const isLimited = (x: ActionExplain | undefined): x is ActionExplain =>
     x?.allow === true && x.condition !== 'none';
   if (!isLimited(read) || !isLimited(exporting)) return false;
   if (read.branches.length + exporting.branches.length === 0) return false;
-  // The parts of several roles count as one rule, whichever role each comes from.
-  const rule = ({ conditions, branches }: ActionExplain) =>
-    [
-      ...conditions.map((line) =>
-        JSON.stringify({ ...line, path: line.path.replace(/^or\.\d+\.?/, '') }),
-      ),
-      ...branches.map(({ field, action }) => JSON.stringify([field, action])),
-    ]
-      .sort()
-      .join();
-  return rule(read) !== rule(exporting);
+  return joinedRule(roles, read.action) !== joinedRule(roles, exporting.action);
 }
 
 /** A call of `t` with a key that is put together. */
