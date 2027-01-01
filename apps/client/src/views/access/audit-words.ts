@@ -174,6 +174,7 @@ export const AUDIT_ACTIONS = [
   'portal.domain.activate',
   'portal.domain.deactivate',
   'portal.domain.expire',
+  'portal.domain.removed',
   'invoicing.settings.set',
   'invoicing.document.post',
   'invoicing.document.credit',

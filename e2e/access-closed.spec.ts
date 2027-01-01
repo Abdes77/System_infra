@@ -121,7 +121,8 @@ test('a member without the right finds no page and gets no answer', async ({ pag
   // A record they may read says nothing of who else may.
   await page.goto(`http://${NORDIC}/p/${COMPANY_LIST}`);
   await main(page).locator('tbody tr').first().locator('td').first().click();
-  await expect(page.getByRole('dialog').locator('[data-slot="detail-block"]')).toBeVisible();
+  // The record itself, not its loading text: the button would stand beside what is drawn with it.
+  await expect(page.getByRole('dialog').locator('[data-record-id]')).toBeVisible();
   await expect(page.getByText(/who can see/i)).toHaveCount(0);
   await expect(page.locator('[href*="access-explain"]')).toHaveCount(0);
   expect(asked.filter((path) => path.startsWith('/api/rpc/access/'))).toEqual([]);

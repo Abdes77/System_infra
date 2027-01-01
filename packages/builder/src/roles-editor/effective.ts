@@ -331,25 +331,22 @@ export interface AlsoSeen {
 }
 
 /**
- * The fields that open together with a field once it has only these `tags`: what is calculated from
- * it, in every record type. Empty where the schema cannot be read.
+ * The fields that open together with a stored field once it is as `field` has it, its tags and its
+ * formula: what is calculated from it, in every record type. Empty where the schema cannot be read.
  */
 export function alsoSeen(
   objects: readonly LiveObject[],
-  fieldId: string,
-  tags: readonly string[],
+  field: { id: string; body: FieldBody },
 ): AlsoSeen[] {
   const before = schemaOf(objects);
   const after = schemaOf(
-    objects.map((o) =>
-      o.id === fieldId && o.kind === 'field' ? { ...o, body: { ...o.body, tags: [...tags] } } : o,
-    ),
+    objects.map((o) => (o.id === field.id ? ({ ...o, body: field.body } as LiveObject) : o)),
   );
   if (!before || !after) return [];
   return objects.flatMap((role) => {
     if (role.kind !== 'role') return [];
     const { seen } = openedBy(before, role.id, role.body, role.body, after);
-    const fields = seen.filter((f) => f.fieldId !== fieldId);
+    const fields = seen.filter((f) => f.fieldId !== field.id);
     return fields.length > 0 ? [{ roleId: role.id, name: role.body.name, fields }] : [];
   });
 }

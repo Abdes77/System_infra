@@ -137,12 +137,6 @@ export function FieldForm({
   }, [refused, store.saving, tooManyTags]);
   const hasOptions = OPTION_TYPES.includes(draft.type);
   const existing = new Set((initial?.options ?? []).map((o) => o.id));
-  /** Only a tag taken off opens anything: what is calculated from this field opens with it. */
-  const takenOff = tagsOn && (initial?.tags ?? []).some((tag) => !draft.tags.includes(tag));
-  const also = useMemo(
-    () => (takenOff && fieldId ? alsoSeen(store.objects, fieldId, draft.tags) : []),
-    [takenOff, fieldId, store.objects, draft.tags],
-  );
   const nameOfField = (at: { typeId: string; fieldId: string }) => {
     const named = (id: string) => {
       const o = store.objects.find((x) => x.id === id);
@@ -182,6 +176,15 @@ export function FieldForm({
   const [newFieldId] = useState(newId);
   const judged = JSON.stringify(
     fieldBody(typeId, { ...draft, name: {} }, 0, fields.find((f) => f.id === fieldId)?.body),
+  );
+  /** After a tag is taken off: what is calculated from this field, as the form has it, opens with it. */
+  const takenOff = tagsOn && (initial?.tags ?? []).some((tag) => !draft.tags.includes(tag));
+  const also = useMemo(
+    () =>
+      takenOff && fieldId
+        ? alsoSeen(store.objects, { id: fieldId, body: JSON.parse(judged) as FieldBody })
+        : [],
+    [takenOff, fieldId, store.objects, judged],
   );
   const seenBy = useMemo(
     () =>
