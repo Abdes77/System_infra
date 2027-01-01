@@ -3,7 +3,9 @@
 // last call and at once when a helper fails, so no test meets what an earlier one left. And the one
 // `withConn` hands on in K1 (ERP_TEST_KEEP_CONNS), which must be as good as a new one.
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { Socket } from 'node:net';
+import { join } from 'node:path';
 import type { SqlRunner } from '@erp/db';
 import {
   closeConnections,
@@ -162,11 +164,39 @@ describe('the connection withConn hands on in K1', () => {
       pid: await pidOf(c),
       tenant: (await stateOf(c))?.tenant,
     });
-    const first = await withTenantConn('client', 'tenant', a, seen);
-    const second = await withTenantConn('client', 'tenant', b, seen);
+    const first = await withTenantConn('migrator', 'tenant', a, seen);
+    const second = await withTenantConn('migrator', 'tenant', b, seen);
     expect([first.tenant, second.tenant]).toEqual([a, b]);
     expect(second.pid).toBe(first.pid);
-    expect((await withConn('client', 'tenant', seen)).pid).not.toBe(first.pid);
+    expect((await withConn('migrator', 'tenant', seen)).pid).not.toBe(first.pid);
+  });
+
+  it('one on which erp.document_write was set goes to nobody, nor one of a tenant of another role', async () => {
+    const tenant = '7c1d0e52-0000-7000-8000-00000000000a';
+    const first = await withTenantConn('migrator', 'tenant', tenant, async (c) => {
+      await c.query(`select set_config('erp.document_write', 'on', true)`);
+      return pidOf(c);
+    });
+    const next = await withTenantConn('migrator', 'tenant', tenant, async (c) => [
+      await pidOf(c),
+      (await stateOf(c))?.document_write,
+    ]);
+    expect(next[0]).not.toBe(first);
+    expect(next[1]).toBeNull();
+    const client = await withTenantConn('client', 'tenant', tenant, pidOf);
+    expect(await withTenantConn('client', 'tenant', tenant, pidOf)).not.toBe(client);
+  });
+
+  it('the settings the migrations name are the two that are asked between two calls', () => {
+    const dir = join(import.meta.dirname, '..', 'migrations');
+    const named = new Set<string>();
+    for (const file of readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+      if (!file.endsWith('.sql')) continue;
+      const text = readFileSync(join(dir, file), 'utf8');
+      for (const [, name] of text.matchAll(/(?:current_setting|set_config)\(\s*'(\w+\.\w+)'/g))
+        named.add(name as string);
+    }
+    expect([...named].sort()).toEqual(['app.tenant_id', 'erp.document_write']);
   });
 
   it('every call has a session of its own when the variable is not set', async () => {

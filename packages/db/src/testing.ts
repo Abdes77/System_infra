@@ -263,7 +263,7 @@ async function keep(key: string, mine: Kept, most: number, ms: number): Promise<
 const handsOn = (url: string): boolean =>
   process.env.ERP_TEST_KEEP_CONNS === '1' && K1_DATABASE.test(new URL(url).pathname.slice(1));
 /** The databases of K1: those of a run, and the copy of its self-test, dropped after the last process. */
-const K1_DATABASE = /^erp_(?:test(?:_platform|_tenant(?:_b)?)?|k1_scratch)$/;
+export const K1_DATABASE = /^erp_(?:test(?:_platform|_tenant(?:_b)?)?|k1_scratch)$/;
 
 /**
  * `withConn` on a connection an earlier call may have used. Between two calls it is made as good as
@@ -271,7 +271,7 @@ const K1_DATABASE = /^erp_(?:test(?:_platform|_tenant(?:_b)?)?|k1_scratch)$/;
  * session's locks, its prepared statements and its temporary tables; the counts of what it read and
  * wrote go to the server's. What cannot be undone is a tenant that was once set (`SEEN`): such a
  * connection goes on only to a caller that `setsTenant`. It is closed instead when the call failed, or
- * ended while a statement of its own still ran.
+ * ended while a statement of its own still ran, or when nobody could take it (`cleaned`).
  */
 async function onKeptConn<T>(
   url: string,
@@ -305,16 +305,24 @@ async function onKeptConn<T>(
   }
 }
 
-/** Takes from a connection what a call left on it; the key of `kept` it belongs under then. */
-async function cleaned({ conn }: Kept, url: string): Promise<string> {
+/** The roles of the callers that set the tenant themselves (`withTenantConn`, `withKeptConn`). */
+const SET_TENANT_ROLES = /^erp_(?:migrator|admin)$/;
+
+/**
+ * Takes from a connection what a call left on it; the key of `kept` it belongs under then, null when
+ * it is to be closed: once `erp.document_write` was set on it, or a tenant for a role no caller of
+ * `SEEN` has. Both settings the migrations know are asked here; a third one belongs here too.
+ */
+async function cleaned({ conn }: Kept, url: string): Promise<string | null> {
   await conn.query('rollback');
-  const [row] = await conn.query<{ untouched: boolean }>(
-    `select pg_stat_force_next_flush(),
-            num_nulls(current_setting('app.tenant_id', true),
-                      current_setting('erp.document_write', true)) = 2 as untouched`,
+  const [row] = await conn.query<{ no_tenant: boolean; no_write: boolean; role: string }>(
+    `select pg_stat_force_next_flush(), session_user as role,
+            current_setting('app.tenant_id', true) is null as no_tenant,
+            current_setting('erp.document_write', true) is null as no_write`,
   );
+  if (!row?.no_write || !(row.no_tenant || SET_TENANT_ROLES.test(row.role))) return null;
   await conn.query('discard all');
-  return row?.untouched === true ? url : SEEN + url;
+  return row.no_tenant ? url : SEEN + url;
 }
 
 /**
