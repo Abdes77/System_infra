@@ -6,13 +6,13 @@ Precondition: `git merge-base --is-ancestor cac16ad20 HEAD` holds, and `decide.t
 
 Before (branch start): K3 86.5 ms list p95 and 912.9 ms total (2026-12-24), K5 7.17 s signup and 1.27 s provisioning (2026-12-24), K6 139.4 ms navigation p95 and 319.4 kB shell (2026-12-24), K7 100 % of 69 fixture cases (2026-12-23)
 
-K3 now (2026-12-31, step TAS1S14): 45.4 ms list p95 and 749.2 ms grouped total, 2,000,000 records, target met. The last three readings before the branch were 60.4, 59.5 and 86.5 ms list p95 (total 856.9, 810.1, 912.9 ms). Now is below that spread on both figures: not worse.
+K3 now (2026-12-31, step TAS1S14, measured before the merges of main `2efc83bb8` and `76bcacd23a`): 45.4 ms list p95 and 749.2 ms grouped total, 2,000,000 records, target met. The last three readings before the branch were 60.4, 59.5 and 86.5 ms list p95 (total 856.9, 810.1, 912.9 ms). Now is below that spread on both figures: not worse.
 "Branch start" is the parent of the track's first commit `8d49ad245b` (2026-12-24T23:16Z); each figure is the last dated row of that file.
 
 Deploy: (1) `pnpm db:migrate` with `4610_assistant_turns`, `4611_ai_proposals_actions`, `4612_ai_proposals_turn_key_idx` (the unique index, built without blocking, outside a transaction, in its own file), `4613_ai_proposals_validate` (validates the checks without blocking reads or writes, in its own file), all tenant migrations, no online step; (2) then the new build. No new variable to set (`.env.example` gained only `AI_EVAL_TENTH`, for `pnpm kpi:ai`'s own test run, left empty). Feature keys stay off. The worker has a new job, `assistant.turns.expire` (daily, and one for a turn that proposed something). An old server works with the new tables: TAS1S01b's K4 reading, 0 failed of 5,105 requests, with 4610 to 4613 applied under load while the build of main (`b069e2035d6d`) was serving.
 
 Deleted files: none
-(`git diff --diff-filter=D --name-only $(git merge-base origin/main HEAD)` is empty; merge base `ebb138158a`.)
+(`git diff --diff-filter=D --name-only $(git merge-base origin/main HEAD)` is empty; merge base `76bcacd23a`, read again on 31 December 2026 after the merges of main `2efc83bb8` and `76bcacd23a`.)
 
 For the closing merge:
 - `docs/plan/COSTS.md`: the text comes from TAS1S15's report (line `For the track session: docs/plan/COSTS.md`), which is not written yet; the session adds it.
@@ -23,7 +23,7 @@ For the closing merge:
 
 ## KAS8: missed
 
-`main` (`ebb138158a`, read through `gh api`) does not have the keeper's change: no `prepare: true` in `packages/db/src/tenant-db.ts`, nor on this branch. So KAS8 was read without `--gate` (`KAS_STEP=TAS1S14 pnpm kpi:assistant --only KAS8`, exit 0) and **is missed**: statements of one `send` p95 89.07 ms of at most 50 (median 65.48 ms, 164 statements, 200 sends). The other parts hold: no large table read whole, clean-up of 5,000 turns 610.58 ms (at most 1,000), 6 audit rows. The miss is in `docs/HUMAN_TODO.md` 46.TAS1-4 and stays recorded as missed (`pass: false`); the gate reads it again.
+`main` (`ebb138158a`, and `76bcacd23a` after the last merge) does not have the keeper's change: no `prepare: true` in `packages/db/src/tenant-db.ts`, nor on this branch. So KAS8 was read without `--gate` (`KAS_STEP=TAS1S14 pnpm kpi:assistant --only KAS8`, exit 0) and **is missed**: statements of one `send` p95 89.07 ms of at most 50 (median 65.48 ms, 164 statements, 200 sends). The other parts hold: no large table read whole, clean-up of 5,000 turns 610.58 ms (at most 1,000), 6 audit rows. The miss is in `docs/HUMAN_TODO.md` 46.TAS1-4 and stays recorded as missed (`pass: false`); the gate reads it again.
 
 ## Done when
 

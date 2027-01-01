@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4981 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85"
+    "detail": "5005 cases, 0 failed; tenant tables covered 168 of 168; tenant procedures covered 373 of 373; tenant jobs covered 86 of 86"
   },
   "K2": {
     "value": 100,
@@ -21,22 +21,22 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 996, B 4115; latency p50 21 ms, p95 2191 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 106 open request(s) in 1010 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 980 rows"
+    "detail": "0 failed of 5116 requests (60/s over 85 s; A 1423, B 3693; latency p50 1800 ms, p95 5687 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1322 ms; jobs: 1535 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 1016 rows; migrations held to step 4 and applied under load: tenant/4610_assistant_turns.sql, tenant/4611_ai_proposals_actions.sql, tenant/4612_ai_proposals_turn_key_idx.sql, tenant/4613_ai_proposals_validate.sql (release before: main at 76bcacd23ad3)"
   },
   "K5": {
-    "value": 8.73,
+    "value": 7.16,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 8.73 s end to end, provisioning 1.84 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 7.16 s end to end, provisioning 1.49 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 67.4,
-      "shellKb": 342.57
+      "navP95Ms": 98.5,
+      "shellKb": 342.28
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 67.4 ms (visited 56.6 ms over 60, hovered 67.4 ms over 20, 10 pages); shell 342.57 kB gzip (production build)"
+    "detail": "navigation p95 98.5 ms (visited 75.9 ms over 60, hovered 98.5 ms over 20, 10 pages); shell 342.28 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -627,10 +627,10 @@
     "detail": "11 of 11 requests of packages/posts-wire-google against recorded answers; Google was not called"
   },
   "KTAS8F": {
-    "value": 1.167,
+    "value": 1.281,
     "target": "findActions at most 5 ms at p95 over all procedures",
     "pass": true,
-    "detail": "findActions p95 1.167 ms over 50 queries"
+    "detail": "findActions p95 1.281 ms over 50 queries"
   },
   "KAS2": {
     "value": 0,
@@ -642,7 +642,7 @@
     "value": 100,
     "target": "100 % of all procedures give the same answer through both doors",
     "pass": true,
-    "detail": "10112 of 10112 answers the same: 350 procedures in 16 cells"
+    "detail": "10384 of 10384 answers the same: 359 procedures in 16 cells"
   },
   "KWS20": {
     "value": {
@@ -754,39 +754,39 @@
     },
     "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
     "pass": true,
-    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 146 s"
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 126 s"
   },
   "KAS8": {
     "value": {
-      "p95Ms": 121.24,
+      "p95Ms": 62.01,
       "wholeReads": 0,
-      "cleanUpMs": 756.13,
+      "cleanUpMs": 414.2,
       "auditRows": 6
     },
     "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
     "pass": false,
-    "detail": "statements of one send p95 121.24 ms, median 95.71 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p22); a user with 50000 turns p95 191.16 ms (count of leases p95 23.82 ms, leftTurns p95 59.57 ms); clean-up of 5000 turns 756.13 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 101 s"
+    "detail": "statements of one send p95 62.01 ms, median 55.17 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p17); a user with 50000 turns p95 111.7 ms (count of leases p95 14.86 ms, leftTurns p95 37.38 ms); clean-up of 5000 turns 414.2 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 68 s"
   },
   "KAS6": {
-    "value": 152.83,
+    "value": 110.99,
     "target": "our own share of a send at most 400 ms at p95: 300 calls, 3 reads each",
     "pass": true,
-    "detail": "our share p95 152.83 ms, median 118.93 ms over 300 sends with 3 reads (stand-in median 1.66 ms, left out) in 47 s"
+    "detail": "our share p95 110.99 ms, median 83.41 ms over 300 sends with 3 reads (stand-in median 1.27 ms, left out) in 35 s"
   },
   "KAS10": {
     "value": {
       "tenant": {
-        "requestS": 29.73,
-        "saveS": 0.25
+        "requestS": 29.82,
+        "saveS": 0.2
       },
       "all": {
-        "requestS": 4.92,
+        "requestS": 4.91,
         "saveS": 4.98
       }
     },
     "target": "no model request and no save later than 30 s (one tenant) and 10 s (all) after switching off",
     "pass": true,
-    "detail": "one tenant: last model request 29.73 s (for a permit 0 s), save 0.25 s; all: last model request 4.92 s (for a permit 4.65 s), save 4.98 s; 6 runs in 190 s"
+    "detail": "one tenant: last model request 29.82 s (for a permit 0 s), save 0.2 s; all: last model request 4.91 s (for a permit 4.68 s), save 4.98 s; 6 runs in 186 s"
   },
   "KAS3": {
     "value": 0,
