@@ -275,3 +275,15 @@ Deploy lines so far:
 - **Landing order**: TWS12 (chain E), then keeper-65 and 67 with two lines of TUI26's documents, then TWS1's repairs.
 - **Numbers**: platform 6008 is kept for the cost of `billing_notices_take` (F-KEEPER66-2); next free platform 6010, tenant 6008. `tenant_fn.rule_of_restore`: orders 1517, 1518, 1524.
 - Private points wait with the chain session and go to the next session by message.
+
+## 1 January 2027, 22:15 UTC
+
+In `main` since the section before: TWS12 (378, chain E, 939ba4dc2c), bundle 26 (391, a5da35b90b: keepers 65, 65b, 67, 68), TOF2 (379, chain E, 468f041ce8), TWS1's repairs 1 with keepers 69 and 70 (392, a87690a442).
+
+- **TWS1 is finished.** Before `sites.core` goes on: the domain and the hosting project (HUMAN_TODO 12.TWS1-1, 12.TWS1-2) and the timing half of KWS7 on the real servers (12.TWS1-3).
+- **Keeper**: keeper-71 looks for the cause of one red of `grounds.test.ts` in main's run 53201390511 (the same content was green before).
+- **TWS8** (claude/final-build-tws8-f): S02n closed (7bc5c77e7e), S04n in its gate, then S06n, S07n, S08n; joins main a87690a442 between two steps. Its tenant migration 3817 and TWS3's 3818 both replace `rule_of_restore`: who lands second takes a new number from the newest body (board 1555). `sites.forms` stays off. Its row in FABLE_OWED stays until S07's required review.
+- **T12I** (claude/final-build-t12i-f, second machine -f-2): S01, S02, S03, S03b built; then one whole run for M1; the rest waits for T12H in `main`. One required review at the end.
+- **T12H, second machine** (claude/final-build-t12h-e-2): T12HS16a reviewed (b5326f1fa5), its last check list runs; its head goes to chain E.
+- **Numbers**: next free platform 6012 (6008 is free too), tenant 6008. 6190 to 6199 are TOF3's. Nobody replaces `workspace_end` after 6009 without asking chain E (board 1561).
+- **Lane**: TOF1's second half (386), then TOF3. 331 is never merged.
