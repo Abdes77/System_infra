@@ -189,14 +189,26 @@ async function toConfirm(
   return { codes, rev, amounts };
 }
 
-/** Whether no other amounts than these were sent. */
-const isAsShown = (sent: Confirm, { amounts }: ToConfirm): boolean =>
+/** Whether no other amounts than these were sent. Whoever needs them to be there asks that first. */
+export const isAsShown = (sent: Confirm, { amounts }: ToConfirm): boolean =>
   sent.amounts === undefined || canonicalJson(sent.amounts) === canonicalJson(amounts);
 
 /** Whether exactly these codes were confirmed, in any order. */
-function areConfirmed(sent: Confirm, { codes }: ToConfirm): boolean {
+export function areConfirmed(sent: Confirm, { codes }: ToConfirm): boolean {
   const set = new Set(sent.codes);
   return set.size === codes.length && codes.every((code) => set.has(code));
+}
+
+/**
+ * What `limits_missing` would show staff of this draft now, also when no code is missing. A kind that
+ * confirms nothing has no codes and no amounts, and is asked nothing: `run` may be left out for it.
+ */
+export async function whatToConfirm(test: GateTest, run?: GateRun): Promise<ToConfirm> {
+  const kind = testKind(test.kind);
+  if (!kind?.confirmsMissing) return { codes: [], rev: test.rev, amounts: {} };
+  if (!run) throw new Error(`what to confirm of the kind ${kind.key} is read with a run`);
+  const { limits } = await run.policy('share');
+  return toConfirm(kind, test, await missingOf(kind, limits, run.read), run.read);
 }
 
 /**
@@ -264,11 +276,7 @@ export async function withConfirmation(
   test: GateTest,
   run: GateRun,
 ): Promise<unknown> {
-  const kind = testKind(test.kind);
   const isOld = error instanceof ExperimentError && error.code === 'changed_since';
-  if (!isOld || !kind?.confirmsMissing) return error;
-  const { limits } = await run.policy('share');
-  const codes = await missingOf(kind, limits, run.read);
-  const detail = await toConfirm(kind, test, codes, run.read);
-  return new ExperimentError('changed_since', { detail });
+  if (!isOld || !testKind(test.kind)?.confirmsMissing) return error;
+  return new ExperimentError('changed_since', { detail: await whatToConfirm(test, run) });
 }

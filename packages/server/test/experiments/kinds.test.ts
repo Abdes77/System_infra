@@ -316,6 +316,7 @@ describe('@erp/server/experiments', () => {
       'applyReason',
       'applyRegistry',
       'applyTenantVersion',
+      'areConfirmed',
       'armFor',
       'askKind',
       'askProposal',
@@ -354,6 +355,7 @@ describe('@erp/server/experiments', () => {
       'goalOrder',
       'hasMovedOn',
       'inSoftwareTest',
+      'isAsShown',
       'isFinished',
       'isInUse',
       'isOpen',
@@ -465,6 +467,7 @@ describe('@erp/server/experiments', () => {
       'watchNote',
       'watchTenantTest',
       'watchedUntil',
+      'whatToConfirm',
       'withConfirmation',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');

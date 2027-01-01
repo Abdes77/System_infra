@@ -39,13 +39,16 @@ export { minorDigits } from './digits.ts';
 export { ExperimentError, hasMovedOn } from './errors.ts';
 export { tenantFiguresStep, tickTenantTest } from './figures.ts';
 export {
+  areConfirmed,
   type Confirm,
   type GateAnswer,
   type GateRun,
   type GateTest,
+  isAsShown,
   isInUse,
   stageGate,
   startGate,
+  whatToConfirm,
   withConfirmation,
 } from './gates.ts';
 export {

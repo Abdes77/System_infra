@@ -42,6 +42,7 @@ import { AUTO_AUDIT } from '../credits/audit.ts';
 import { endOfUse, standingApply } from './applies.ts';
 import { baselineOf } from './baseline.ts';
 import { policyIn, readerOn } from './policy.ts';
+import { proposalForStart, proposalStarted } from './propose/settle.ts';
 
 const SCOPE = 'platform';
 
@@ -78,7 +79,7 @@ const LOCK_WAIT_MS = 2_000;
 /**
  * A transaction of the tick. When somebody holds what it needs for too long it fails with SQLSTATE 55P03 and nothing
  * is written: the step reports that test and goes on with the others, and the connection is free again. For this
- * folder only.
+ * folder and propose/ only.
  */
 export const tickTransaction = <T>(
   work: (tx: SqlRunner) => Promise<T>,
@@ -146,8 +147,11 @@ async function update(tx: SqlRunner, row: TestRow, move: Move): Promise<void> {
   if (!saved) throw new ExperimentError('changed_since');
 }
 
-/** What a gate asks for a test of the platform, all of it over the transaction of the move. */
-const gateRun = (tx: SqlRunner, kind: string, by: By): GateRun => ({
+/**
+ * What a gate asks for a test of the platform, all of it over the transaction of the move. For this
+ * folder and the procedures about proposals only.
+ */
+export const gateRun = (tx: SqlRunner, kind: string, by: By): GateRun => ({
   by,
   read: readerOn(tx),
   off: () => platformApiIn(tx).experiment_off(kind, null),
@@ -317,7 +321,8 @@ export async function forecastAhead(
  * a `changed_since` because something else than version `a` is in use. The subject is locked before the
  * row, so that nothing of it is put into use or taken back while the gate looks at it. After a refusal
  * the caller's transaction can go on. `forecast`: what `forecastAhead` answered before the transaction for
- * the same `confirm`; left out, the test has none.
+ * the same `confirm`; left out, the test has none. A test that came from a proposal of the AI starts
+ * only while that lets it (`proposalForStart`), and the proposal says `started` with it.
  */
 export async function startPlatformTest(
   tx: SqlRunner,
@@ -339,6 +344,7 @@ export async function startPlatformTest(
   const answer = await startGate(question, run);
   const move = startMove(row, question, answer, by, now);
   if ((await openTestIdOf(tx, row)) !== null) throw new ExperimentError('subject_busy');
+  const proposal = await proposalForStart(tx, row, { by, confirm, forecast, run });
   try {
     await update(tx, row, { ...move, set: { ...move.set, forecast: forecast && { ...forecast } } });
   } catch (error) {
@@ -347,6 +353,7 @@ export async function startPlatformTest(
     throw new ExperimentError('subject_busy');
   }
   await record(tx, row.id, move.event);
+  if (proposal) await proposalStarted(tx, proposal, now);
 }
 
 /**

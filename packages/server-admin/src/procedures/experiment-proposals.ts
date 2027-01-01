@@ -10,19 +10,15 @@
 // follows it. Neither holds the content of a version or the AI's reason, and no answer of a move does.
 import { authDb, type TenantDb } from '@erp/db';
 import { ExperimentError, isTestId, unstorableText } from '@erp/server/experiments';
-import {
-  type Change,
-  PROPOSAL_COLUMNS,
-  type Proposal,
-  proposalClock,
-} from '../experiments/propose/home.ts';
+import { PROPOSAL_COLUMNS, type Proposal, proposalClock } from '../experiments/propose/home.ts';
 import { monthUse } from '../experiments/propose/money.ts';
 import { readAiSettings, saveAiSettings } from '../experiments/propose/settings.ts';
+import { declineProposal } from '../experiments/propose/settle.ts';
 import { platformHome } from '../experiments/propose/store.ts';
 import { tenantHome } from '../experiments/propose/tenant-store.ts';
 import { resultsPage } from '../experiments/results.ts';
 import { type AdminContext, impl } from './base.ts';
-import { actorOf, answered, featuresOf, lookInto, opened } from './experiments.ts';
+import { actorOf, answered, byStaff, featuresOf, lookInto, opened } from './experiments.ts';
 import { idIssues } from './fleet.ts';
 import { type Issue, refuse } from './plans.ts';
 import { decodeCursor, encodeCursor } from './rollouts.ts';
@@ -149,20 +145,26 @@ async function movedOr(
   throw new ExperimentError((await get()) ? 'changed_since' : 'not_found');
 }
 
-const declined = ({ staff }: AdminContext): Change => ({
-  state: 'declined',
-  decidedBy: staff.staffId,
-});
-
 async function declinePlatform(context: AdminContext, id: string, rev: number): Promise<Proposal> {
   const home = platformHome();
   const moved = await authDb('admin').transaction(async (tx) => {
-    const row = await home.move(id, rev, declined(context), await proposalClock(tx), tx);
-    if (row) await context.audit.record(tx, { target: `experiment_proposal:${id}` });
+    const row = await declineProposal(home, id, byStaff(context), await proposalClock(tx), {
+      rev,
+      tx,
+    });
+    if (row) {
+      await context.audit.record(tx, {
+        target: `experiment_proposal:${id}`,
+        ...(row.state === 'started' ? { detail: { state: row.state } } : {}),
+      });
+    }
     return row;
   });
   // After the transaction: it takes no second connection.
-  return movedOr(moved, () => home.get(id));
+  const row = await movedOr(moved, () => home.get(id));
+  // Its test had left the draft: that is noted and stays noted, and nothing was declined.
+  if (row.state === 'started') throw new ExperimentError('wrong_state');
+  return row;
 }
 
 async function declineTenant(
@@ -176,7 +178,12 @@ async function declineTenant(
   const db = await opened(context, tenantId, 'tests_write');
   const home = tenantHome(db, actorOf(context));
   const row = await movedOr(
-    await home.move(id, rev, declined(context), await proposalClock()),
+    await home.move(
+      id,
+      rev,
+      { state: 'declined', decidedBy: context.staff.staffId },
+      await proposalClock(),
+    ),
     () => home.get(id),
   );
   await context.audit.record(undefined, {

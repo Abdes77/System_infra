@@ -146,9 +146,11 @@ describe('the gates', () => {
     vi.stubEnv('VITEST', '');
     vi.stubEnv('NODE_ENV', 'production');
     expect(await both(kind)).toEqual(inTest);
-    // `isInUse` and `useRefusal` let nothing pass: an apply asks them too.
+    // `isInUse` and `useRefusal` let nothing pass: an apply asks them too. Nor do `whatToConfirm` and the
+    // two comparisons: a start of a proposal's test asks them after this gate.
     expect(Object.keys(gates).sort()).toEqual([
-      ...['isInUse', 'stageGate', 'startGate', 'useRefusal', 'withConfirmation'],
+      ...['areConfirmed', 'isAsShown', 'isInUse', 'stageGate', 'startGate', 'useRefusal'],
+      ...['whatToConfirm', 'withConfirmation'],
     ]);
   });
 
@@ -182,6 +184,36 @@ describe('the gates', () => {
       expect(await stage(origin, by, 3_000)).toEqual([{ ok: true }, ['policy share']]);
       expect(await stage(origin, by, 3_001)).toEqual([no('test_share_most'), ['policy share']]);
     }
+  });
+});
+
+describe('what there is to confirm', () => {
+  const EUR = { lowMinor: 900, highMinor: 900, currency: 'EUR' };
+  const floor: LimitSpec = {
+    ...{ code: 'floor', kind: 'never', act: 'use', fact: 'price', op: 'at_least' },
+    value: { staff: true, type: 'number', min: 0, max: 1_000 },
+  };
+
+  it('is told of a draft also when no code is missing, over the list of now', async () => {
+    const kind = define({ confirmsMissing: true, limits: [floor], amounts: async () => EUR });
+    const amounts = { a: EUR, b: EUR };
+    const missing = home(STAFF);
+    expect(await gates.whatToConfirm(test(kind, { rev: 7 }), missing.run)).toEqual({
+      ...{ codes: ['floor'], rev: 7, amounts },
+    });
+    expect(missing.asked).toEqual(['policy share']);
+    const { run } = home(STAFF, { floor: 1 });
+    expect(await gates.whatToConfirm(test(kind), run)).toEqual({ codes: [], rev: 1, amounts });
+    await expect(gates.whatToConfirm(test(kind))).rejects.toThrow('read with a run');
+  });
+
+  it('is nothing for a kind that confirms nothing, and that one is asked nothing', async () => {
+    const kind = define({ limits: [floor], amounts: undefined as never });
+    const { run, asked } = home(STAFF);
+    const nothing = { codes: [], rev: 3, amounts: {} };
+    expect(await gates.whatToConfirm(test(kind, { rev: 3 }), run)).toEqual(nothing);
+    expect(await gates.whatToConfirm(test(kind, { rev: 3 }))).toEqual(nothing);
+    expect(asked).toEqual([]);
   });
 });
 

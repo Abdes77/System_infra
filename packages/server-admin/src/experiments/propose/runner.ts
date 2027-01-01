@@ -29,6 +29,7 @@ import {
   testKinds,
 } from '@erp/server/experiments';
 import { startFleetTicks, type TickLoop } from '../../fleet/tick.ts';
+import { tickTransaction } from '../store.ts';
 import { answerOf, reportFailure } from '../walk.ts';
 import {
   chooseSubjects,
@@ -51,6 +52,7 @@ import {
   type Saved,
 } from './home.ts';
 import { roomFor } from './money.ts';
+import { declineProposal } from './settle.ts';
 import { platformHome } from './store.ts';
 import { earlierOf } from './taught.ts';
 import { tenantHome } from './tenant-store.ts';
@@ -148,11 +150,21 @@ async function caught<T>(
 }
 
 // ---------- what later steps fill ----------
-// TAB4S04a: `declineExpired`. TAB4S04b: the rest of `afterWritten`, and `limitsOf`, which is asked
-// before anything is reserved.
+// TAB4S05c: a tenant's `declineExpired`. TAB4S04b: the rest of `afterWritten`, and `limitsOf`, which
+// is asked before anything is reserved.
 
-/** Declines a proposal that nobody took up for 30 days. */
-async function declineExpired(_home: ProposalHome, _id: string, _now: Date): Promise<void> {}
+/**
+ * Declines a proposal that nobody took up for 30 days, or notes that its test was started. One that
+ * moved on since it was read is left as it is; a lock that somebody holds for long fails this one row.
+ */
+async function declineExpired(
+  home: ProposalHome,
+  { id, rev }: Pick<Proposal, 'id' | 'rev'>,
+  now: Date,
+): Promise<void> {
+  if (home.scope !== 'platform') return;
+  await tickTransaction((tx) => declineProposal(home, id, { origin: 'ai' }, now, { rev, tx }));
+}
 
 /**
  * The one place where a `written` proposal goes on: what a test could not teach in its longest time
@@ -201,8 +213,8 @@ async function forecastOf(
 async function tidy(home: ProposalHome, pass: ProposalPass): Promise<void> {
   const { now } = pass;
   pass.counts.lost += await home.closeLost(now);
-  for (const { id } of await home.expired(now, EXPIRED_A_PASS)) {
-    await caught(pass, 'tidy', ` for the proposal ${id}`, () => declineExpired(home, id, now));
+  for (const row of await home.expired(now, EXPIRED_A_PASS)) {
+    await caught(pass, 'tidy', ` for the proposal ${row.id}`, () => declineExpired(home, row, now));
   }
 }
 

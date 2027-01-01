@@ -743,11 +743,12 @@ describe('the source guard', () => {
     expect(results.indexOf('resultsPage(')).toBeGreaterThan(lookedFirst);
     expect(code.match(/\bresultsPage\(/g)).toHaveLength(1);
     expect(code.match(/\b(lookInto|opened|tenantHome)\(/g)).toHaveLength(4);
-    // Of the folder it takes the homes, the money, the settings and the results, never the loop or what it runs.
+    // Of the folder it takes the homes, the money, the settings, the decline and the results, never the loop or what it runs.
     expect(text.match(/from '\.\.\/experiments\/[^']+'/g)?.sort()).toEqual([
       "from '../experiments/propose/home.ts'",
       "from '../experiments/propose/money.ts'",
       "from '../experiments/propose/settings.ts'",
+      "from '../experiments/propose/settle.ts'",
       "from '../experiments/propose/store.ts'",
       "from '../experiments/propose/tenant-store.ts'",
       "from '../experiments/results.ts'",
