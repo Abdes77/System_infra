@@ -136,10 +136,10 @@ The plan is `autobuild/plan.json` with a brief for each step; this is its summar
 | TWS12S01 | The platform row of a site, and the four staff permissions | build | opus, high | opus, high | Q45.1208 |
 | TWS12S02 | Overview, stopping a website, and the switch for all | build | opus, high | opus, high | Q45.1201, Q45.1202, Q45.1203 |
 | TWS12S04 | The owner's own website on the main domain | build | opus, high | opus, high | Q45.1209 |
-| TWS12S05 | The look at suspicious websites, and how often it may run | build | opus, high | opus, high | Q45.1204 |
-| TWS12S06a | The look switched on, every night again, and clearing | build | opus, high | opus, high | Q45.1204 |
 | TWS12S07a | "Report this site": the public way in | build | opus, high | opus, high | Q45.1205 |
 | TWS12S07b | The reports for staff, watching all websites, and the seam for making one | build | opus, high | opus, high | Q45.1205, Q45.1206, Q45.1207 |
+| TWS12S05 | The look at suspicious websites, and how often it may run | build | opus, high | opus, high | Q45.1204 |
+| TWS12S06a | The look switched on, every night again, and clearing | build | opus, high | opus, high | Q45.1204 |
 | TWS12S09 | The page "Websites": the list and the switch for all | build | sonnet, medium | opus, high | Q45.1201, Q45.1203 |
 | TWS12S10 | The page of one website, and the reports | build | sonnet, medium | opus, high | Q45.1201, Q45.1202, Q45.1204, Q45.1205, Q45.1207, Q45.1209 |
 | TWS12S11 | One work: the seams put right, and the whole way in a browser | integrate | opus, high | opus, high | all |

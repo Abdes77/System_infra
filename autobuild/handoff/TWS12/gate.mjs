@@ -20,8 +20,14 @@
 //                              that use them, by package.json or by a path in a string
 //   hash [<commit>]            the hash of the code here, or in a commit
 //   save <step> <packages|verify> <file>   used by package-tests.sh: keeps a run
-//   github <step> <run id>     keeps GitHub's run as a whole verify: only after the merge of main, green,
-//                              `verify` and `e2e` among its jobs, on a commit with exactly this code
+//   github <step> <run id>     keeps GitHub's run as a whole verify: green, `verify` and `e2e` among its
+//                              jobs, on a commit with exactly this code. Before the merge of main only for
+//                              the draft pull request whose base is the landed branch LANDED. The two checks
+//                              that ci.yml skips for a base other than main are run here for every run
+//   pending <step> <run id>    the last step of a stack, whose run goes on at GitHub on exactly this code:
+//                              its review gate then passes as owed. One step ahead may be built meanwhile;
+//                              that step's review gate waits until `github` has found the run green
+//   base                       where this track's pull request has to go now, and the commit when it is fixed
 //   merged <step>              the line "Merge: <commit>" of the report is a real merge of main with TWS1
 //   secondpass <step>          the code a merge changed in guards of this track was read on Fable, or is owed
 //   selftest                   all of it on made-up repositories
@@ -56,6 +62,10 @@ const RECORD = /^docs\/(KPI_LOG\.md|BUILD_REPORT\.md|DECISIONS\.md|acceptance\/)
 /** A change here is a change for everybody: tests of many packages read it, or its readers are not derived. */
 const FOR_ALL = /^(packages\/db\/|templates\/|patches\/|contracts\/|docs\/|e2e\/|\.github\/|autobuild\/|[^/]+$)/;
 const WHOLE = 'pnpm verify';
+/** The base of this track's draft pull request until main is merged: a branch that landed, all of it in ours. */
+const LANDED = { ref: 'claude/final-build-bundle-18-a', sha: process.env.TWS12_GATE_LANDED || '5a5a9a975084fc956b2e351d32a58b780a8891a5' };
+/** What ci.yml asks only of a pull request to main. */
+const REVIEWED = [['tools/checks/frozen.mjs', '--reviewed'], ['tools/checks/e2e-gate.mjs', '--reviewed']];
 
 const fail = (message) => {
   console.error(`gate ${cmd ?? ''}: ${message}`);
@@ -190,7 +200,7 @@ const covers = (ran, wanted) =>
 
 const runs = () =>
   existsSync(join(root, RUNS))
-    ? readdirSync(join(root, RUNS)).filter((f) => f.endsWith('.json') && !f.endsWith('.owed.json')).map((f) => ({ file: f, ...json(`${RUNS}/${f}`) }))
+    ? readdirSync(join(root, RUNS)).filter((f) => f.endsWith('.json') && !/\.(owed|pending)\.json$/.test(f)).map((f) => ({ file: f, ...json(`${RUNS}/${f}`) }))
     : [];
 /** A whole run is the command `pnpm verify` itself, or GitHub's: no other command may be called one. */
 const isWhole = (r) => r.commands?.some((c) => c.command === WHOLE || (/^\d+$/.test(r.github ?? '') && c.command === `GitHub run ${r.github}`));
@@ -215,7 +225,7 @@ function lines(step, wanted) {
   if (now !== text(report)) writeFileSync(join(root, report), now);
 }
 function tell(step, run_, more = '') {
-  const from = run_.github ? `GitHub run ${run_.github}, commit ${run_.commit}` : `${run_.seconds} s here`;
+  const from = run_.github ? `GitHub run ${run_.github}${run_.attempt > 1 ? `, its second attempt, red in the first: ${run_.redBefore.join(', ') || 'none'}` : ''}, commit ${run_.commit}` : `${run_.seconds} s here`;
   const labels = run_.kind === 'verify' ? ['Package tests', 'Verify'] : ['Package tests'];
   lines(step, labels.map((label) => `${label}: exit 0 (${more}${from}; code ${run_.hash}; ${run_.file})`));
 }
@@ -293,13 +303,13 @@ function unpay(stack) {
     const n = noteOf(step);
     if (!n) continue;
     // The line too when the note is open already: a dropped review takes the note back, not the report.
-    if (n.paid) write({ ...n, paid: null });
+    if (n.paid || n.run) write({ ...n, paid: null, run: undefined, commit: undefined, checks: undefined });
     lines(step, [`Package tests: owed, with ${stack.last}`]);
   }
 }
 function owed() {
   const open = unpaid();
-  return open.length ? open.map((n) => (n.lost ? `${n.step}: closed without a note of its review gate, run owed with ${n.last} (stack ${n.stack})` : `${n.step}: built and reviewed, run owed with ${n.last} (stack ${n.stack})`)).join('\n') : 'nothing is owed';
+  return open.length ? open.map((n) => (n.run ? `${n.step}: built and reviewed, GitHub run ${n.run} on ${n.commit} goes on (stack ${n.stack})` : n.lost ? `${n.step}: closed without a note of its review gate, run owed with ${n.last} (stack ${n.stack})` : `${n.step}: built and reviewed, run owed with ${n.last} (stack ${n.stack})`)).join('\n') : 'nothing is owed';
 }
 function owe() {
   const [step, commit] = args;
@@ -340,6 +350,7 @@ function evidence() {
   const p = planned(step);
   const stack = stackOf(step);
   const others = unpaid().filter((n) => n.stack !== stack?.name);
+  if (others.length && ahead(p, phase, others)) return `build gate: one step ahead of GitHub run ${others[0].run}. Its review gate waits for that run: gate.mjs github ${others[0].last} ${others[0].run}`;
   if (others.length) fail(`a run is still owed for ${others.map((n) => n.step).join(', ')}, with ${others[0].last}: nothing is built upon it before it is there (HANDOVER.md, "A stack")`);
   if (p.review && phase === 'build') return `build gate: the run is made on the reviewed code${stack ? `, with ${stack.last}` : ''}`;
   if (stack && step !== stack.last) {
@@ -356,6 +367,8 @@ function evidence() {
     if (stack) pay(stack, { kind: 'packages', seconds: 0, hash: hashHere(), file: 'no code was changed' });
     return 'no code was changed';
   }
+  const on = stack && whole ? going(step, stack, base) : null;
+  if (on) return on;
   const found = look(step, whole, whole ? null : wanted, () => stack && unpay(stack));
   if (stack) pay(stack, found);
   return `${found.kind} of ${found.step}, exit 0 on code ${found.hash}${stack ? `, for ${stack.steps.join(', ')}` : ''}`;
@@ -389,7 +402,8 @@ function mergeProblem(commit) {
   if (!says('merge-base', '--is-ancestor', parents[1], 'refs/remotes/origin/main')) return `what ${commit} merged is not in origin/main`;
   if (!says('cat-file', '-e', `${parents[1]}:autobuild/archive/TWS1`)) return `main had no autobuild/archive/TWS1 at ${parents[1]}: TWS1 was not in it`;
   if (!says('cat-file', '-e', 'HEAD:autobuild/archive/TWS1/plan.json')) return 'autobuild/archive/TWS1/plan.json is missing here';
-  if (json('autobuild/plan.json')?.project !== 'erp-final-TWS12') return 'autobuild/plan.json is not the plan of TWS12';
+  // At the very end our plan is archived too.
+  if ((json('autobuild/plan.json') ?? json('autobuild/archive/TWS12/plan.json'))?.project !== 'erp-final-TWS12') return 'autobuild/plan.json is not the plan of TWS12';
   if (json('autobuild/archive/TWS1/plan.json')?.project !== 'erp-final-TWS1') return "the archive of TWS1 does not hold TWS1's plan";
   return null;
 }
@@ -402,35 +416,146 @@ function merged() {
   return problem ? fail(problem) : `main with TWS1 came in by ${commit}`;
 }
 
+const pendingFile = (step) => `${RUNS}/${step}.pending.json`;
+const api = (path, raw = false) => {
+  const r = run('gh', ['api', `repos/Abdes77/System_infra/${path}`]);
+  if (r.status !== 0) fail(`GitHub does not answer about ${path}: ${r.stderr.trim()}`);
+  return raw ? r.stdout : JSON.parse(r.stdout);
+};
+const mainIsIn = (commit = 'HEAD') =>
+  git('rev-list', '--merges', '--first-parent', says('cat-file', '-e', '213ab6694f^{commit}') ? `213ab6694f..${commit}` : commit).split('\n').filter(Boolean).some((m) => mergeProblem(m) === null);
+
+/** What GitHub says about a run, as far as it is true while the run goes on: whose it is, its commit, its base. */
+function askRun(id) {
+  const seen = api(`actions/runs/${id}`);
+  if (seen.event !== 'pull_request' || (seen.path ?? '').split('@')[0] !== '.github/workflows/ci.yml') fail(`run ${id} is no run of ci.yml for a pull request`);
+  if (seen.head_repository?.full_name !== 'Abdes77/System_infra') fail(`run ${id} is of another repository`);
+  const { jobs, total_count: total } = api(`actions/runs/${id}/jobs?per_page=100`);
+  if (jobs.length !== total) fail(`run ${id} has more jobs than were read`);
+  if (!/^[0-9a-f]{40}$/.test(seen.head_sha ?? '') || !says('cat-file', '-e', `${seen.head_sha}^{commit}`)) fail(`${seen.head_sha} is no commit here`);
+  if (!says('merge-base', '--is-ancestor', seen.head_sha, 'HEAD')) fail(`${seen.head_sha}, which run ${id} tested, is not in this branch`);
+  const bases = (seen.pull_requests ?? []).map((p) => p.base);
+  const joined = mainIsIn(seen.head_sha);
+  if (joined ? bases.some((b) => b?.ref !== 'main') : bases.length !== 1 || bases[0]?.ref !== LANDED.ref || bases[0]?.sha !== LANDED.sha)
+    fail(joined ? `run ${id} was for a pull request that does not go to main` : `run ${id} was not for the one pull request whose base is ${LANDED.ref} at ${LANDED.sha}: before main is merged no other counts`);
+  // Skipped is green only for the two jobs that run on main alone.
+  const red = jobs.filter((j) => j.status === 'completed' && j.conclusion !== 'success' && !(j.conclusion === 'skipped' && ['migrate', 'deploy'].includes(j.name))).map((j) => j.name);
+  // One attempt more is what the board allows for a red that is not ours (COORDINATION section 3, point 4);
+  // what was red in the first stands in the record and in the reports.
+  const attempt = seen.run_attempt ?? 1;
+  if (attempt > 2) fail(`run ${id} is in its attempt ${attempt}: a red that comes back is no chance`);
+  const redBefore = attempt === 1 ? [] : api(`actions/runs/${id}/attempts/1/jobs?per_page=100`).jobs.filter((j) => !['success', 'skipped'].includes(j.conclusion)).map((j) => j.name);
+  return { seen, jobs, red, joined, commit: seen.head_sha, attempt, redBefore };
+}
+
+/**
+ * GitHub tests a pull request joined with its base, as its log says. What it tested has to be our commit, to
+ * the last file. Only a main that is ahead by nothing that tests read may be joined in beside it.
+ */
+function sameAsOurs(id, { jobs, commit, joined }) {
+  const job = jobs.find((j) => j.name === 'static') ?? fail(`run ${id} has no job static`);
+  const log = api(`actions/jobs/${job.id}/logs`, true);
+  const [, tested] = /\+([0-9a-f]{40}):refs\/remotes\/pull\/\d+\/merge\b/.exec(log) ?? [];
+  const [, head, base] = /HEAD is now at [0-9a-f]+ Merge ([0-9a-f]{40}) into ([0-9a-f]{40})\b/.exec(log) ?? [];
+  if (!tested || head !== commit || (!joined && base !== LANDED.sha)) fail(`the log of run ${id} does not say that it tested ${commit} joined with ${joined ? 'main' : LANDED.sha}`);
+  if (joined && !says('cat-file', '-e', `${base}^{commit}`)) fail(`run ${id} was joined with ${base}, which is no commit here: git fetch origin main, then again`);
+  if (joined && !says('merge-base', '--is-ancestor', base, commit)) {
+    const more = git('log', '-m', '-z', '--format=', '--name-only', `${commit}..${base}`).split(/[\0\n]/).filter((f) => f && isCode(f));
+    if (more.length) fail(`run ${id} tested this branch joined with a newer main (${more.slice(0, 3).join(', ')}), not this code: merge main, or make the run here`);
+    return;
+  }
+  if (!says('merge-base', '--is-ancestor', base, commit)) fail(`${base}, the base of run ${id}, is not in ${commit}: it tested more than our code`);
+  const made = api(`git/commits/${tested}`);
+  const tree = git('rev-parse', `${commit}^{tree}`).trim();
+  if (made.tree?.sha !== tree || made.parents?.map((p) => p.sha).join(' ') !== `${base} ${commit}`) fail(`what run ${id} tested (${tested}) is not the tree of ${commit}`);
+}
+
+/** The two checks ci.yml leaves out when the base is not main, on the tree as it stands here. */
+function reviewedHere() {
+  return REVIEWED.map((a) => {
+    const r = run(process.execPath, a);
+    if (r.status !== 0) fail(`node ${a.join(' ')} is red here, and GitHub does not run it for this base: ${(r.stderr || r.stdout).trim().split('\n').slice(0, 5).join(' ')}`);
+    return { command: `node ${a.join(' ')}`, exit: 0 };
+  });
+}
+
+function pending() {
+  const [step, id] = args;
+  if (!planned(step) || !/^\d+$/.test(id ?? '')) fail('usage: pending <step> <run id>');
+  const stack = stackOf(step) ?? fail(`${step} stands alone: nothing is built ahead of its run`);
+  const now = current();
+  if (step !== stack.last || !stack.whole) fail(`${step} is not the last step of its stack: the run comes with ${stack.last}`);
+  if (now?.id !== step || now.phase !== 'review' || !text(`autobuild/reports/${step}.review.md`).trim()) fail(`${step} is not reviewed yet`);
+  const why = unready(stack, step);
+  if (why) fail(why);
+  const { seen, red, commit } = askRun(id);
+  if (seen.status !== 'in_progress') fail(`run ${id} is ${seen.status}: only a run that has its machines and goes on is waited for`);
+  if (red.length) fail(`run ${id} is red already: ${red.join(', ')}`);
+  const code = hashHere();
+  if (hashOf(commit) !== code) fail(`run ${id} is on ${commit}, whose code is not the present one`);
+  const checks = reviewedHere();
+  writeFileSync(join(root, pendingFile(step)), `${JSON.stringify({ step, kind: 'pending', run: id, commit, code, checks }, null, 1)}\n`);
+  return `GitHub run ${id} on ${commit} is waited for; now the review gate of ${step}`;
+}
+
+/** At the review gate of a stack's last step: the run that goes on at GitHub on exactly this code, if there is one. */
+function going(step, stack, base) {
+  const p = json(pendingFile(step));
+  const code = hashHere();
+  if (!p || p.code !== code || runs().some((r) => good(r, code) && r.kind === 'verify')) return null;
+  const { seen, red, commit } = askRun(p.run);
+  // It ended between `pending` and this gate: judged now, as `github` does, so that no try is lost.
+  if (seen.status === 'completed' && !red.length && seen.conclusion === 'success') { accept(step, p.run); return null; }
+  // It had its machines at `pending`. GitHub calls it queued again while its last jobs wait for one.
+  if (seen.status === 'completed' || red.length) fail(`GitHub run ${p.run} is ${seen.status}, ${seen.conclusion}${red.length ? `, red: ${red.join(', ')}` : ''}: HANDOVER.md, "A stack"`);
+  if (commit !== p.commit || hashOf(commit) !== code) fail(`GitHub run ${p.run} is not on this code`);
+  for (const one of stack.steps) {
+    const had = noteOf(one);
+    if (one !== step && !had) continue;
+    write({ ...(had ?? { step: one, kind: 'owed', stack: stack.name, last: stack.last, base, code }), paid: null, run: p.run, commit, ...(one === step ? { code, checks: p.checks } : {}) });
+    lines(one, [`Package tests: owed, GitHub run ${p.run} on commit ${commit} goes on`]);
+  }
+  return `owed: GitHub run ${p.run} goes on on exactly this code, for ${stack.steps.join(', ')}`;
+}
+
+/** Whether a step may pass its build gate though a run is owed: it is the one after the stack whose run goes on. */
+function ahead(p, phase, others) {
+  if (!p.review || phase !== 'build' || asksMerge(p)) return false;
+  const stack = stackOf(others[0].step);
+  if (others.some((n) => !n.run || n.run !== others[0].run || n.stack !== stack.name) || !others.some((n) => n.step === stack.last)) return false;
+  const ids = json('autobuild/plan.json').steps.map((s) => s.id);
+  return ids.indexOf(p.id) === ids.indexOf(stack.last) + 1;
+}
+
 function github() {
   const [step, id] = args;
   if (!planned(step) || !/^\d+$/.test(id ?? '')) fail('usage: github <step> <run id>');
-  const merges = git('rev-list', '--merges', '--first-parent', says('cat-file', '-e', '213ab6694f^{commit}') ? '213ab6694f..HEAD' : 'HEAD').split('\n').filter(Boolean);
-  if (!merges.some((m) => mergeProblem(m) === null)) fail('main with TWS1 is not merged yet: until then GitHub starts no run for this branch, and none counts');
-  const api = (path) => {
-    const r = run('gh', ['api', `repos/Abdes77/System_infra/${path}`]);
-    if (r.status !== 0) fail(`GitHub does not answer about ${path}: ${r.stderr.trim()}`);
-    return JSON.parse(r.stdout);
-  };
-  const ask = (path) => api(`actions/runs/${id}${path}`);
-  const seen = ask('');
-  if (seen.status !== 'completed' || seen.conclusion !== 'success' || seen.event !== 'pull_request') fail(`run ${id} is ${seen.event}, ${seen.status}, ${seen.conclusion}`);
-  const { jobs, total_count: total } = ask('/jobs?per_page=100');
-  const red = jobs.filter((j) => !['success', 'skipped'].includes(j.conclusion)).map((j) => j.name);
+  return accept(step, id);
+}
+function accept(step, id) {
+  const facts = askRun(id);
+  const { seen, jobs, red, joined, commit } = facts;
+  if (seen.status !== 'completed' || seen.conclusion !== 'success') fail(`run ${id} is ${seen.event}, ${seen.status}, ${seen.conclusion}${red.length ? `, red: ${red.join(', ')}` : ''}`);
   const ran = (name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
-  if (jobs.length !== total || red.length || !ran('verify') || !ran('e2e')) fail(`run ${id}: not green, or without the jobs verify and e2e: ${red.join(', ')}`);
-  const hash = hashHere();
-  if (!says('cat-file', '-e', `${seen.head_sha}^{commit}`)) fail(`${seen.head_sha} is no commit here`);
-  if (hashOf(seen.head_sha) !== hash) fail(`run ${id} was on ${seen.head_sha}, whose code is not the present one`);
-  // A run of a pull request tests its commit joined with main as main was then: with more of main than
-  // this branch holds, it was another code.
-  if ((seen.pull_requests ?? []).some((p) => p.base?.ref !== 'main')) fail(`run ${id} was for a pull request that does not go to main`);
-  const main = api('commits/main').sha;
-  if (!/^[0-9a-f]{40}$/.test(main ?? '') || !says('cat-file', '-e', `${main}^{commit}`)) fail('main has moved: git fetch origin main, then again');
-  if (!/^\d{4}-\d\d-\d\dT/.test(seen.created_at ?? '')) fail(`GitHub does not say when run ${id} began`);
-  const joined = git('log', '-m', '-z', '--format=', '--name-only', `--before=${seen.created_at}`, `${seen.head_sha}..${main}`).split(/[\0\n]/).filter((f) => f && isCode(f));
-  if (joined.length) fail(`run ${id} tested this branch joined with a newer main (${joined.slice(0, 3).join(', ')}), not this code: merge main, or make the run here`);
-  return keep(step, 'verify', { github: id, commit: seen.head_sha, exit: 0, hash, hashAfter: hash, commands: [{ command: `GitHub run ${id}`, exit: 0 }] });
+  if (red.length || !ran('verify') || !ran('e2e')) fail(`run ${id}: not green, or without the jobs verify and e2e: ${red.join(', ')}`);
+  const hash = hashOf(commit);
+  const n = noteOf(step);
+  let checks = null;
+  if (hash !== hashHere()) {
+    // One step ahead has changed the tree. Then the run has to be the one this step was closed on, and the
+    // code ab.mjs committed for it the one that was tested.
+    const waited = n && !n.paid && n.run === id && n.commit === commit && n.code === hash;
+    const closed = waited ? git('log', '-1', '--format=%H', '--', noteFile(step)).trim() : '';
+    if (!closed || hashOf(closed) !== hash) fail(`run ${id} was on ${commit}, whose code is not the present one`);
+    checks = n.checks;
+    if (checks?.length !== REVIEWED.length) fail(`the two checks with --reviewed are not noted for ${step}`);
+  }
+  sameAsOurs(id, facts);
+  // Here for every run: whether ci.yml ran them hangs on the base the pull request had then.
+  checks ??= reviewedHere();
+  const file = keep(step, 'verify', { github: id, commit, attempt: facts.attempt, ...(facts.attempt > 1 ? { redBefore: facts.redBefore } : {}), ...(joined ? {} : { base: LANDED }), exit: 0, hash, hashAfter: hash, commands: [{ command: `GitHub run ${id}`, exit: 0 }, ...(checks ?? [])] });
+  if (n && !n.paid && n.run === id) pay(stackOf(step), { kind: 'verify', file, github: id, commit, hash, attempt: facts.attempt, redBefore: facts.redBefore });
+  return file;
 }
 
 function secondpass() {
@@ -495,8 +620,14 @@ function selftest() {
     write('apps/admin/package.json', { name: '@erp/admin', dependencies: { '@erp/server-admin': 'workspace:*' } });
     write('tools/x.mjs', "read('packages/server/src/index.ts');\n");
     write('docs/a.md', 'a\n');
+    for (const f of ['frozen', 'e2e-gate']) write(`tools/checks/${f}.mjs`, "import { existsSync } from 'node:fs';\nprocess.exit(process.argv[2] === '--reviewed' && !existsSync('.git/not-reviewed') ? 0 : 1);\n");
     write('autobuild/reports/A.md', 'STATUS: DONE\n\nwords\n');
     const base = commit('base');
+    // GitHub, by a stand-in of `gh` that answers from files.
+    mkdirSync(at('.git/bin'), { recursive: true });
+    write('.git/bin/gh', '#!/bin/sh\ncase "$2" in */logs) cat .git/log;; */attempts/*) cat .git/first;; */jobs*) cat .git/jobs;; */git/commits/*) cat .git/made;; *) cat .git/run;; esac\n');
+    chmodSync(at('.git/bin/gh'), 0o755);
+    const withHub = (landed, ...a) => spawnSync(process.execPath, [self, ...a], { cwd: dir, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: dir, TWS12_GATE_LANDED: landed, PATH: `${at('.git/bin')}:${process.env.PATH}` } });
 
     phase('A', 'review', base);
     passes('a step that changed no code needs no run', 'evidence', 'A');
@@ -624,6 +755,105 @@ function selftest() {
     phase('F', 'build', afterE);
     passes('now the next stack may begin', 'evidence', 'F');
 
+    // GitHub before the merge of main: the run goes on, one step ahead is built, and no more.
+    {
+      const landed = base;
+      const plan0 = readFileSync(at('autobuild/plan.json'), 'utf8');
+      plan((x) => { x[4].checks = [{ cmd: 'node gate.mjs evidence E verify' }]; return x; });
+      for (const id of ['C', 'D']) write(`autobuild/handoff/TWS12/runs/${id}.owed.json`, { ...JSON.parse(readFileSync(at(`autobuild/handoff/TWS12/runs/${id}.owed.json`), 'utf8')), paid: null });
+      closed = { C: { status: 'done', review: 'applied' }, D: { status: 'done', review: 'applied' } };
+      write('packages/money/src/b.ts', 'export const e = 3;\n');
+      phase('E', 'review', afterD);
+      const tested = commit('E: reviewed, for GitHub');
+      const tree = sh('git', ['rev-parse', `${tested}^{tree}`]);
+      const green = ['static', 'verify', 'e2e'].map((name, i) => ({ id: i, name, status: 'completed', conclusion: 'success' }));
+      const onMain = ['migrate', 'deploy'].map((name) => ({ name, status: 'completed', conclusion: 'skipped' }));
+      const hub = ({ seen = {}, jobs = [...green, ...onMain], log, made = {} } = {}) => {
+        write('.git/run', { status: 'completed', conclusion: 'success', event: 'pull_request', path: '.github/workflows/ci.yml', head_repository: { full_name: 'Abdes77/System_infra' }, head_sha: tested, pull_requests: [{ base: { ref: 'claude/final-build-bundle-18-a', sha: landed } }], ...seen });
+        write('.git/jobs', { total_count: jobs.length, jobs });
+        write('.git/log', log ?? `x +${'a'.repeat(40)}:refs/remotes/pull/9/merge\ny HEAD is now at aaaaaaa Merge ${tested} into ${landed}\n`);
+        write('.git/made', { tree: { sha: tree }, parents: [{ sha: landed }, { sha: tested }], ...made });
+      };
+      const no = (name, word, facts, ...a) => { hub(facts); const r = withHub(landed, ...a); expect(name, r.status === 1 && r.stderr.includes(word)); };
+      const yes = (name, word, facts, ...a) => { hub(facts); const r = withHub(landed, ...a); expect(name, r.status === 0 && r.stdout.includes(word)); if (r.status) console.log(r.stderr); };
+      const on = { seen: { status: 'in_progress', conclusion: null }, jobs: [green[0], { name: 'tests (1)', status: 'in_progress', conclusion: null }] };
+      const G = ['github', 'E', '7'];
+      expect('before the merge it goes to the landed branch', withHub(landed, 'base').stdout.trim() === `claude/final-build-bundle-18-a ${landed}`);
+      no('before the merge: a base that is main', 'no other counts', { seen: { pull_requests: [{ base: { ref: 'main', sha: landed } }] } }, ...G);
+      no('the landed branch at another commit', 'no other counts', { seen: { pull_requests: [{ base: { ref: 'claude/final-build-bundle-18-a', sha: tested } }] } }, ...G);
+      no('no pull request named', 'no other counts', { seen: { pull_requests: [] } }, ...G);
+      no('a run of another workflow', 'no run of ci.yml', { seen: { path: '.github/workflows/scratch.yml' } }, ...G);
+      no('a run by a push', 'no run of ci.yml', { seen: { event: 'push' } }, ...G);
+      no('a run of a fork', 'another repository', { seen: { head_repository: { full_name: 'x/y' } } }, ...G);
+      no('a red job', 'red: tests (1)', { seen: { conclusion: 'failure' }, jobs: [...green, { name: 'tests (1)', status: 'completed', conclusion: 'failure' }] }, ...G);
+      no('a skipped job that does not belong to main alone', 'not green', { jobs: [...green, { name: 'browser (1)', status: 'completed', conclusion: 'skipped' }] }, ...G);
+      no('a log that names another base', 'does not say', { log: `+${'a'.repeat(40)}:refs/remotes/pull/9/merge\nHEAD is now at aaaaaaa Merge ${tested} into ${tested}\n` }, ...G);
+      no('a log without the joined commit', 'does not say', { log: 'nothing' }, ...G);
+      no('a joined commit with another tree', 'is not the tree of', { made: { tree: { sha: 'b'.repeat(40) } } }, ...G);
+      const aside = sh('git', ['commit-tree', tree, '-p', landed, '-m', 'aside']);
+      write('.git/first', { jobs: [{ name: 'tests (3)', conclusion: 'failure' }, { name: 'browser (2)', conclusion: 'timed_out' }, green[0]] });
+      no('a third attempt', 'is in its attempt 3', { seen: { run_attempt: 3 } }, ...G);
+      no('a commit that is not in this branch', 'is not in this branch', { seen: { head_sha: aside } }, ...G);
+      write('.git/not-reviewed', '');
+      no('the checks ci.yml leaves out are red here', 'is red here', {}, ...G);
+      no('and a run is not waited for with them', 'is red here', on, 'pending', 'E', '7');
+      rmSync(at('.git/not-reviewed'));
+      no('a run that has no machine yet is not waited for', 'only a run that has its machines', { seen: { status: 'queued', conclusion: null }, jobs: [] }, 'pending', 'E', '7');
+      no('nor one that is red already', 'red already: static', { ...on, jobs: [{ ...green[0], conclusion: 'failure' }] }, 'pending', 'E', '7');
+      no('nor for a step inside the stack', 'not the last step', on, 'pending', 'D', '7');
+      no('nor for a step that stands alone', 'stands alone', on, 'pending', 'B', '7');
+      write('packages/money/src/b.ts', 'export const e = 4;\n');
+      no('nor on other code', 'not the present one', on, 'pending', 'E', '7');
+      write('packages/money/src/b.ts', 'export const e = 3;\n');
+      no('without that the last step is refused as ever', 'whole verify', on, 'evidence', 'E', 'verify');
+      yes('a run that goes on on this code is waited for', 'is waited for', on, 'pending', 'E', '7');
+      const early = ['C', 'D'].map((id) => [id, readFileSync(at(`autobuild/handoff/TWS12/runs/${id}.owed.json`), 'utf8'), report(id)]).concat([['E', null, report('E')]]);
+      yes('a run that ended green between `pending` and the gate is judged by the gate', 'verify of E, exit 0', { seen: { run_attempt: 2 } }, 'evidence', 'E', 'verify');
+      expect('and a second attempt says in every report what was red in the first', ['C', 'D', 'E'].every((id) => report(id).includes('GitHub run 7, its second attempt, red in the first: tests (3), browser (2), commit ')));
+      for (const [id, n, r] of early) { if (n) write(`autobuild/handoff/TWS12/runs/${id}.owed.json`, n); write(`autobuild/reports/${id}.md`, r); }
+      rmSync(at('autobuild/handoff/TWS12/runs/E.verify.json'));
+      no('the gate asks again: red by then', 'red: static', { ...on, jobs: [{ ...green[0], conclusion: 'failure' }] }, 'evidence', 'E', 'verify');
+      yes('the review gate of the last step passes as owed, also while its last jobs wait', 'owed: GitHub run 7', { ...on, seen: { status: 'queued', conclusion: null } }, 'evidence', 'E', 'verify');
+      expect('all three reports say so, none says exit 0', ['C', 'D', 'E'].every((id) => report(id).includes(`Package tests: owed, GitHub run 7 on commit ${tested} goes on`) && !report(id).includes('exit 0')));
+      expect('and `owed` names all three', ask('owed').stdout.trim().split('\n').length === 3 && ask('owed').stdout.includes('E: built and reviewed, GitHub run 7'));
+      const shut = commit('E: review');
+      closed = { ...closed, E: { status: 'done', review: 'applied' } };
+      write('packages/server/src/index.ts', 'export const g = 1;\n');
+      phase('F', 'build', shut);
+      passes('the next step may be built: its build gate passes', 'evidence', 'F');
+      phase('G', 'build', shut);
+      refused('the one after it not', 'still owed', 'evidence', 'G', 'verify');
+      phase('H', 'build', shut);
+      refused('nor a step that stands alone elsewhere', 'still owed', 'evidence', 'H', 'verify');
+      phase('F', 'review', shut);
+      write('autobuild/reports/F.review.md', 'fine\n');
+      refused('the review gate of the step ahead waits', 'still owed', 'evidence', 'F');
+      no('a run that still goes on pays nothing', 'in_progress', on, ...G);
+      no('nor another run than the one waited for', 'not the present one', {}, 'github', 'E', '8');
+      no('nor a red one', 'failure', { seen: { conclusion: 'failure' } }, ...G);
+      refused('and the step ahead waits on', 'still owed', 'evidence', 'F');
+      const kept = ['C', 'D', 'E'].map((id) => [id, readFileSync(at(`autobuild/handoff/TWS12/runs/${id}.owed.json`), 'utf8'), report(id)]);
+      const back = () => { for (const [id, n, t] of kept) { write(`autobuild/handoff/TWS12/runs/${id}.owed.json`, n); write(`autobuild/reports/${id}.md`, t); } rmSync(at('autobuild/handoff/TWS12/runs/E.verify.json'), { force: true }); };
+      yes('the green run pays, though the step ahead has changed the tree', 'E.verify.json', {}, ...G);
+      expect('with the base and the two checks in the record', (() => { const k = JSON.parse(readFileSync(at('autobuild/handoff/TWS12/runs/E.verify.json'), 'utf8')); return k.base.sha === landed && k.commands.length === 3; })());
+      expect('all three reports have it', ['C', 'D', 'E'].every((id) => /^Verify: exit 0 \(one run for C, D, E; GitHub run 7, commit /m.test(report(id))) && ask('owed').stdout.trim() === 'nothing is owed');
+      expect('and the step ahead passes its review gate', ask('evidence', 'F').stdout.startsWith('owed: '));
+      rmSync(at('autobuild/handoff/TWS12/runs/F.owed.json'));
+      // Red instead: repaired in the tree, with the step ahead, and a new whole run on all of it.
+      back();
+      write('packages/money/src/b.ts', 'export const e = 5;\n');
+      refused('after a repair the old run pays nothing', 'whole verify', 'settle', 'C');
+      saved('E', 'verify', {});
+      passes('a new whole run on the repaired tree does', 'settle', 'C');
+      passes('and then the step ahead goes on', 'evidence', 'F');
+      sh('git', ['reset', '-q', '--hard', afterD]);
+      sh('git', ['clean', '-fdq', '--', 'autobuild', 'packages']);
+      sh('git', ['reset', '-q', '--hard', afterE]);
+      write('autobuild/plan.json', plan0);
+      closed = { C: { status: 'done', review: 'applied' }, D: { status: 'done', review: 'applied' }, E: { status: 'done', review: 'applied' } };
+      phase('F', 'build', afterE);
+    }
+
     // A note that is gone, or steps that were all closed without their review gates, open no door.
     const noteC = readFileSync(at('autobuild/handoff/TWS12/runs/C.owed.json'), 'utf8');
     rmSync(at('autobuild/handoff/TWS12/runs/C.owed.json'));
@@ -730,31 +960,40 @@ function selftest() {
     const mergeCommit = sh('git', ['rev-parse', 'HEAD']);
     write('autobuild/reports/A.md', `STATUS: DONE\nMerge: ${mergeCommit}\n`);
     passes('the real merge', 'merged', 'A');
-    // GitHub, by a stand-in of `gh` that answers from files.
+    // After the merge, with main as the base.
     const head = commit('reports');
-    const later = new Date(Date.now() + 60_000).toISOString();
-    mkdirSync(at('.git/bin'), { recursive: true });
-    write('.git/bin/gh', '#!/bin/sh\ncase "$2" in */jobs*) cat .git/jobs;; */commits/main) cat .git/main;; *) cat .git/run;; esac\n');
-    chmodSync(at('.git/bin/gh'), 0o755);
-    const hub = (run_ = {}, jobs = ['verify', 'e2e'], tip = other) => {
-      write('.git/run', { status: 'completed', conclusion: 'success', event: 'pull_request', head_sha: head, created_at: later, pull_requests: [{ base: { ref: 'main' } }], ...run_ });
-      write('.git/jobs', { total_count: jobs.length, jobs: jobs.map((name) => ({ name, conclusion: 'success' })) });
-      write('.git/main', { sha: tip });
-      return spawnSync(process.execPath, [self, 'github', 'A', '7'], { cwd: dir, encoding: 'utf8', env: { ...process.env, TWS12_GATE_ROOT: dir, PATH: `${at('.git/bin')}:${process.env.PATH}` } });
+    const hub = (run_ = {}, jobs = ['static', 'verify', 'e2e'], tip = other) => {
+      write('.git/run', { status: 'completed', conclusion: 'success', event: 'pull_request', path: '.github/workflows/ci.yml', head_repository: { full_name: 'Abdes77/System_infra' }, head_sha: head, pull_requests: [{ base: { ref: 'main' } }], ...run_ });
+      write('.git/jobs', { total_count: jobs.length, jobs: jobs.map((name) => ({ name, status: 'completed', conclusion: 'success' })) });
+      write('.git/log', `+${'a'.repeat(40)}:refs/remotes/pull/9/merge\nHEAD is now at aaaaaaa Merge ${head} into ${tip}\n`);
+      write('.git/made', { tree: { sha: sh('git', ['rev-parse', `${head}^{tree}`]) }, parents: [{ sha: tip }, { sha: head }] });
+      return withHub(base, 'github', 'A', '7');
     };
     const not = (name, word, ...a) => { const r = hub(...a); expect(name, r.status === 1 && r.stderr.includes(word)); };
     not('a red run of GitHub', 'failure', { conclusion: 'failure' });
     not('one that still goes on', 'in_progress', { status: 'in_progress' });
-    not('one without the browser jobs', 'without the jobs', {}, ['verify']);
-    not('one on other code', 'not the present one', { head_sha: base });
+    not('one without the browser jobs', 'without the jobs', {}, ['static', 'verify']);
+    not('one on a commit from before the merge is judged by the base of that time', 'no other counts', { head_sha: base });
+    write('packages/money/src/b.ts', 'export const other = 1;\n');
+    not('one on other code', 'not the present one');
+    sh('git', ['checkout', '-q', '--', 'packages/money/src/b.ts']);
     not('one for a pull request to another branch', 'does not go to main', { pull_requests: [{ base: { ref: 'x' } }] });
+    not('after the merge the landed branch is no base any more', 'does not go to main', { pull_requests: [{ base: { ref: 'claude/final-build-bundle-18-a', sha: base } }] });
     not('main is newer than what is known here', 'git fetch', {}, undefined, 'f'.repeat(40));
     sh('git', ['checkout', '-q', 'other']);
     write('packages/money/src/c.ts', 'export {};\n');
     const newer = commit('newer main');
+    sh('git', ['reset', '-q', '--hard', other]);
+    write('docs/DECISIONS.md', 'a line of main\n');
+    const words = commit('words of main');
     sh('git', ['checkout', '-q', 'main']);
     not('one that tested this branch joined with a newer main', 'joined with a newer main', {}, undefined, newer);
-    expect('one from before that main counts', hub({ created_at: '2001-01-01T00:00:00Z' }, undefined, newer).status === 0);
+    expect('one from before that main counts: its log names the main it was joined with', hub().status === 0);
+    expect('a main that is ahead by a record alone does no harm', hub({}, undefined, words).status === 0);
+    write('.git/not-reviewed', '');
+    not('the two checks are asked here after the merge too: ci.yml leaves them out when the base was another', 'is red here');
+    rmSync(at('.git/not-reviewed'));
+    expect('the pull request goes to main now', withHub(base, 'base').stdout.trim() === 'main');
     expect('the green run on this code counts', hub().status === 0);
     phase('H', 'review', head);
     passes('as a whole verify', 'evidence', 'H', 'verify');
@@ -790,6 +1029,8 @@ const commands = {
   hash: () => (args[0] ? hashOf(args[0]) : hashHere()),
   save,
   github,
+  base: () => (mainIsIn() ? 'main' : `${LANDED.ref} ${LANDED.sha}`),
+  pending,
   merged,
   secondpass,
   selftest,

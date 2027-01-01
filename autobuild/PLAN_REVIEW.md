@@ -74,3 +74,21 @@ Asked for by the chain session (orders 1031, 1123, 1214, 1263): fewer steps, and
 Stacks and runs: HANDOVER.md, "A stack". The gate's script got the words `owed`, `stacks`, `settle`, `owe` and 77 more cases in its self-test (104 in all, 32 of them from the independent review), the refusals among them; the replan and a stack of two were tried with ab.mjs in a copy of the repository.
 
 Warnings that stay: `validate` names one path less (S06a alone protects risk-look.test.ts, which S05 makes).
+
+## New order of 1 January 2027, for the second machine
+
+S05 and S09 are built and reviewed by another session on `claude/final-build-tws12-b` and taken in here (HANDOVER.md, "A step from the second machine"). Order: S04, then S07a, S07b, S05 (stack B), S06a, S09, S10 (stack C), the rest as before. No step, check, test or review is lost, and the number of whole runs is the same.
+
+- S07b stands before S05 and not after S06a: nothing in it needs the look, so the second machine has the time of two steps here for S05 and of three for S09, and S06a stays behind S05.
+- S05, S06a and S09 have one check more, `take.mjs check`; each later step protects `take.mjs`. Self-test of its own; tried with ab.mjs in a copy of the repository (S04 to S05, both gates, a stack paid by the step that was taken in).
+
+## GitHub's run before the merge (1 January 2027)
+
+Allowed by the chain session, with conditions. `hub.mjs` is new; `gate.mjs` has `pending` and a wider `github`; `commit_trailer` begins with `[skip ci]`. No check, test, review or limit is changed; the whole verify of a stack may be GitHub's, and one step may be built while it goes on.
+
+- Tried in a copy with a made-up remote and a stand-in of GitHub: offer, red review gate, second try, offer again, run waited for, one step ahead built and held, green run, payment. GitHub's answers were looked at on a real run of another track (its log names the joined commit, and that commit's tree can be asked).
+- Not tried, because it needs a push: that a push with `[skip ci]` leaves a run that goes on alone. It follows from ci.yml (only a new run replaces browser jobs). Watch the first one; the gate ties a run to its commit and code whatever a push does.
+
+## Order changed once more, 1 January 2027, 05:45 UTC
+
+The second machine finished S05, S09 and S06a sooner than thought, so they are taken in first. Stack B is S05, S09, S06a (S06a was built upon S09, so S09 comes before it); stack C is S07a, S07b, S10. Checks, reviews and the number of whole runs are as before; the test lists of S06a and S07b are longer by the files that count rules, procedures, jobs and mails (the red of stack A).
