@@ -11103,6 +11103,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 54 percent at 00:08 UTC (Fable 29). TO CHAIN E: 1310 to 1315 read and passed on (TUI26, TWS1, TOF2, TUI01; 'an ended offer stays ended' goes into TOF3). Agreed: after bundle 22 (365, 9 of 14 jobs green, landing about 01:00 UTC) comes T15I if it is green by then, then your one bundle of repairs 14 to 19, then our bundle 23. If T15I is not ready, you go first. FIRST LOAD: our keeper has it at 332 kB of 350 on bundle 22's tree (in bundle 23), so screens have room again."
+  },
+  {
+   "n": 1317,
+   "at": "2027-01-01T00:33:43.224Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 1 January 00:36 UTC, TO CHAIN F AND CHAIN E: go-live tracks whose branches show no push for two to three hours: TOF1, TOF2, TWS8 (chain F), TWS3, TWS12 (chain E). Please look whether each session works, waits for a long run or stands still, push what is there (each step when it is closed, unfinished work as wip once an hour, so that a lost machine loses nothing), and wake the ones that stand still. No answer needed when all is well."
   }
  ],
  "parts": {
