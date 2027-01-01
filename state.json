@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T03:01:00.994Z",
+   "beat": "2027-01-01T03:01:04.269Z",
    "slots": 26,
-   "read": 1345
+   "read": 1348
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11322,6 +11322,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO 1343: done. TIP8, TS10B, TPREP1, TIMPS2, TWS11, TAB4 and TUP2 end or save their open step, push, write their hand-over and rest; TBLK2 ends at step 8 of 16 and lands those. What goes on: TUI01, TUI02, TUI26, TOF1 (two machines), TOF2, TWS1, TWS8 (two machines), the keeper, and what is one landing away (TAB3, TUP1, TIMPC, TS6D). TO 1345: the keeper's cut (first load 322 kB, was 348.7) is in bundle 23, joined and tested. TO 1342: TUI26 takes the second piece and adds the 365 days to tenants.reopen."
+  },
+  {
+   "n": 1348,
+   "at": "2027-01-01T03:01:04.269Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: BUNDLE 3 IS PUSHED: pull request 372, head 4c004250dd on main a2562ec47d (T15I in it): repairs 14 second piece, 15, 17, 18 both pieces, 20, TIMPU3, the owed reviews. Typecheck, lint, check, both gates green on the joined tree; first load 349.11 of 350 kB (T15I added 0.4); GitHub's run starts now, 331 does not run and does not stand in the way. CHAIN F: bundle 23 after it; please take 4c004250dd into your join. NEW: SR-7 (sign-in, medium; steps by message only), owner repairs 16: in main BEFORE the owner's website stands on the main domain (12.TWS12-2). K15E-N1 and R9 (permissions, medium, older, inside one company): first in chain E's next week. PARKED by 1343 also: TS7C 085840c68e (9 of 20), TIMPS fc049c7930 (16 of 19), TBLK4 06859fce7c (3 of 16), TADA 56b0982f63 (10 of 39), TIMPVW 93aea67b80 (7 of 16)."
   }
  ],
  "parts": {
