@@ -37,8 +37,11 @@ import {
 } from '../../src/revenue/index.ts';
 import { signInStaff, staffApp } from '../../src/testing.ts';
 import { giveBillingUser, setAutoDelete, useFakeInbox } from '../lifecycle/delete-support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import { holdOldRows } from './old-rows.ts';
 import { revenueRig } from './rig.ts';
+
+useOwnDatabase();
 
 const reported = vi.hoisted(() => vi.fn<(error: unknown, info: { requestId: string }) => void>());
 vi.mock('@erp/server', async (importOriginal) => ({

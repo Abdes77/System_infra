@@ -29,7 +29,7 @@ import {
 import { createOperation, type LostFilesAccepted } from '../../src/lifecycle/operations.ts';
 import { type OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import { tableRolePermissions } from '../../src/staff-roles.ts';
-import { adminTestApp } from '../../src/testing.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   inTenant,
   newTenant,
@@ -43,6 +43,8 @@ import {
   stubStores,
 } from './delete-support.ts';
 import { untar } from './export-support.ts';
+
+useOwnDatabase();
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {

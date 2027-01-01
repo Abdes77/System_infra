@@ -12,6 +12,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { refreshHealthPage } from '../../src/fleet/health.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 const app = staffApp();
 const SUFFIX = newId().replaceAll('-', '').slice(-10);

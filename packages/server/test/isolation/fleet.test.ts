@@ -78,10 +78,13 @@ import {
   setIsolationCheckForTests,
 } from '../../../server-admin/src/fleet/isolation.ts';
 import { runFleetTick } from '../../../server-admin/src/fleet/tick.ts';
-import { adminTestApp } from '../../../server-admin/src/testing.ts';
 import { fakeIsolationSeam } from '../../../server-admin/test/fleet/isolation-seam.ts';
+import { adminTestApp, useOwnDatabase } from '../../../server-admin/test/staff-tasks/beside.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { PLAN } from './world.ts';
+
+// The runner of the staff task behind `isolation.run` is this file's own.
+useOwnDatabase();
 
 /**
  * Every tenant database and job queue opened in this file, by any module: pass-through spies of

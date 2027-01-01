@@ -22,7 +22,10 @@ import {
 import { cancelTenantSubscriptions } from '../../src/lifecycle/delete.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { waiterFor } from '../lifecycle/delete-support.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import { setTrialEnd, sql, unique } from '../trials/support.ts';
+
+useOwnDatabase();
 
 const staff = staffApp();
 const DAY = 86_400;

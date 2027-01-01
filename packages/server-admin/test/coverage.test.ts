@@ -17,9 +17,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { READ_ONLY_PROCEDURES, type StaffAuditEntry } from '../src/audit.ts';
 import { setIsolationCheckForTests } from '../src/fleet/isolation.ts';
 import { implemented } from '../src/procedures/index.ts';
-import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 import { fakeIsolationSeam } from './fleet/isolation-seam.ts';
 import { REFUSED_SETTINGS } from './record-type-moves/inputs.ts';
+import { adminTestApp, useOwnDatabase } from './staff-tasks/beside.ts';
+
+useOwnDatabase();
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 

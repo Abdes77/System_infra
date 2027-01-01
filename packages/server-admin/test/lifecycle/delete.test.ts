@@ -30,6 +30,7 @@ import { correctExpiry, registerRetainedFile } from '../../src/lifecycle/retaine
 import { openWriter } from '../../src/lifecycle/writer.ts';
 import { restoreGuards } from '../../src/restore/replay.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   auditCounts,
   auditLog,
@@ -48,6 +49,8 @@ import {
   storeTenantFile,
   stubStores,
 } from './delete-support.ts';
+
+useOwnDatabase();
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {

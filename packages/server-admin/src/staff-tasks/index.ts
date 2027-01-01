@@ -11,7 +11,16 @@ export {
   staffTaskKinds,
 } from './kinds.ts';
 export { startStaffTaskLoop } from './loop.ts';
-export { backgroundRuns, runStaffTask, STAFF_TASK_HEADER } from './request.ts';
+export {
+  answerOfStaffTask,
+  backgroundRuns,
+  needBackground,
+  repeatedStaffTask,
+  runStaffTask,
+  STAFF_TASK_HEADER,
+  type StaffTaskQuestion,
+  startStaffTask,
+} from './request.ts';
 export {
   runStaffTasks,
   type StaffTasksOptions,
@@ -19,3 +28,4 @@ export {
   staffTasksDidWork,
 } from './runner.ts';
 export { ONLY_STAFF_TASKS, passByCall, passesEnded, passHere, startPassesBy } from './start.ts';
+export { endOverdueTasks } from './store.ts';

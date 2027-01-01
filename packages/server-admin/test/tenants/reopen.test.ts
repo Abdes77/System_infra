@@ -13,13 +13,15 @@ import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { createDeleteRunner, type DeletePhase } from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
-import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { passesEnded } from '../../src/staff-tasks/start.ts';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   operationRow,
   setAutoDelete,
   stubStores,
   useFakeInbox,
 } from '../lifecycle/delete-support.ts';
+import { adminTestApp, useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   addSubscription,
   DAY,
@@ -29,6 +31,8 @@ import {
   staffAuditRows,
   unique,
 } from '../trials/support.ts';
+
+useOwnDatabase();
 
 // The hourly part deletes nothing without a way to send mail.
 useFakeInbox();
@@ -417,6 +421,7 @@ describe('tenants.reopen of a workspace that staff closed', () => {
     );
     expect(await pointers()).toEqual([]);
     expect((await reopen(t.tenantId)).status).toBe(200);
+    await passesEnded();
     expect(await pointers()).toHaveLength(1);
   });
 });

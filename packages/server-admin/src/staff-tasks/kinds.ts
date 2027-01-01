@@ -3,6 +3,7 @@
 // itself when its module loads. A process takes tasks of the kinds it knows only, so a host on an
 // older build leaves a new kind to the others.
 import type { StaffPermission } from '@erp/api-contract-admin';
+import type { SqlRunner } from '@erp/db';
 import type { StaffTenantAccess } from './access-log.ts';
 
 /** What the work of a task is told beside its input. */
@@ -30,8 +31,15 @@ export interface StaffTaskKind<I = unknown, O = unknown> {
   permission: StaffPermission;
   /** The row in the tenant's own log (`staff_access.<access>`); null: none is written. */
   access: StaffTenantAccess | null;
-  /** A `write` runs at most once; a `read` whose runner died may run again. */
+  /** A `write` runs at most once (but see `again`); a `read` whose runner died may run again. */
   mode: 'read' | 'write';
+  /**
+   * A `write` that is taken up again when its runner died, as a `read` is, because each part of it is
+   * skipped once it is done. Only `tenants.provision` is one: `provision` of `@erp/server` ends a
+   * half-made workspace as the same workspace, and half a workspace serves nobody. Every other write is
+   * `interrupted` then, for a person to decide.
+   */
+  again?: boolean;
   /** How long it takes at most, in milliseconds; default `STAFF_TASK_TAKES_MS`. */
   takesMs?: number;
   /**
@@ -48,6 +56,14 @@ export interface StaffTaskKind<I = unknown, O = unknown> {
   tenantOf(input: I): string | null | Promise<string | null>;
   /** The databases it opens; default the one of its tenant. A host takes it when it reaches all. */
   databasesOf?(input: I): readonly string[] | Promise<readonly string[]>;
+  /** A host takes it when it reaches one of them: the work says itself which it did not reach. */
+  anyDatabase?: boolean;
+  /**
+   * What is done when the task ends without an answer, failed, expired or interrupted for good: on the
+   * platform alone, as taking back what the request made for the work. In the transaction that ends the task, and only for a row that
+   * says what its audit row says.
+   */
+  withoutAnswer?(input: I, tx: SqlRunner): Promise<void>;
   /**
    * The work, inside `withTickReach`: it names no role. It answers, or throws what the handler would
    * throw: an `ORPCError` of the contract, or any error.
@@ -72,6 +88,10 @@ export function registerStaffTaskKind<I, O>(kind: StaffTaskKind<I, O>): void {
   }
   registered.set(kind.name, kind as unknown as StaffTaskKind);
 }
+
+/** Whether a task of the kind may run again after its runner died. */
+export const runsAgain = (kind: Pick<StaffTaskKind, 'mode' | 'again'>): boolean =>
+  kind.mode === 'read' || kind.again === true;
 
 export const staffTaskKinds = (): StaffTaskKind[] => [...registered.values()];
 export const staffTaskKind = (name: string): StaffTaskKind | undefined => registered.get(name);

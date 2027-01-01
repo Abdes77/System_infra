@@ -28,6 +28,7 @@ import { KEPT_ROWS_PASSES } from '../../src/lifecycle/kept-tables.ts';
 import { getOperation } from '../../src/lifecycle/operations.ts';
 import { runLifecycleTick } from '../../src/lifecycle/tick.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import {
   inTenant,
   newTenant,
@@ -49,6 +50,8 @@ import {
   sql,
   standing,
 } from './ended-support.ts';
+
+useOwnDatabase();
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {

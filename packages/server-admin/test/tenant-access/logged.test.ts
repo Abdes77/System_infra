@@ -162,10 +162,10 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/documents.ts',
-    expression:
-      "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
+    expression: 'const n: unknown = await getTenantDb(tenantId).read(countPostedDocuments);',
     kind: 'exempt',
-    reason: `how many posted documents there are, a number only, which staff confirm: ${DELETION}`,
+    reason:
+      'how many posted documents there are, a number only, which staff confirm before there is a deletion: the staff task tenants.postedDocuments, without a log row (test/export-delete/count-task.test.ts)',
   },
   {
     file: 'lifecycle/documents.ts',
@@ -535,21 +535,6 @@ const BY_TASK = [
  */
 const REQUEST_PATHS = [
   {
-    procedure: 'tenants.reopen',
-    file: 'lifecycle/waiting-events.ts',
-    name: 'rebuildPointers',
-    verdict: 'exempt',
-    reason:
-      'reads the ids and topics of events that wait, no payload and no record; its change logs itself',
-  },
-  {
-    procedure: 'isolation.run',
-    file: 'fleet/isolation.ts',
-    name: 'probeIsolation',
-    verdict: 'exempt',
-    reason: 'probeIsolation reads no tenant rows and sets no tenant (a catalog and role probe)',
-  },
-  {
     procedure: 'fleet.health',
     file: 'fleet/health.ts',
     name: 'readTenantHealth',
@@ -577,14 +562,6 @@ const REQUEST_PATHS = [
     name: 'transition',
     verdict: 'exempt',
     reason: 'change the platform row of the rollout only; the tick plans and applies later',
-  },
-  {
-    procedure: 'tenants.create',
-    file: 'procedures/tenants.ts',
-    name: 'provision',
-    verdict: 'exempt',
-    reason:
-      'creates the tenant: @erp/server provision writes its first configuration through commitChange (its own audit rows); no existing tenant data is read',
   },
   {
     procedure: 'totalsRollups.tenant, create, rebuild, setEnabled',
@@ -712,6 +689,18 @@ describe('the source guard', () => {
     // It works on the database it is given, and asks the provider.
     expect(callers('cancelRefund', 'payments/cancel-refund.ts')).toEqual([
       'staff-tasks/kinds/payments.ts',
+    ]);
+    // No log row: a number, a workspace that is only being made, a probe of no tenant (T12HS09a).
+    expect(callers('countPosted', 'lifecycle/documents.ts')).toEqual([
+      'staff-tasks/kinds/tenants.ts',
+    ]);
+    expect(callers('provision\\(signupId')).toEqual(['staff-tasks/kinds/provision.ts']);
+    expect(callers('await runIsolationCheck', 'fleet/isolation.ts')).toEqual([
+      'staff-tasks/kinds/isolation.ts',
+    ]);
+    expect(callers('sendWaitingEvents', 'lifecycle/waiting-events.ts')).toEqual([
+      'lifecycle/delete.ts',
+      'staff-tasks/kinds/tenants.ts',
     ]);
     // They work on the database they are given.
     for (const [home, kinds] of [

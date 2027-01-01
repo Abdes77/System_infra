@@ -4324,7 +4324,11 @@ that opens a tenant database. These write no such row, and why:
 - `tenants.delete` deletes the log with the tenant; `platform.staff_audit` keeps the record.
 - The phases of a tenant restore run in the worker; `tenantRestore.*` logs through its own change
   before it reads.
-- `isolation.run` checks grants and policies and reads no tenant's rows.
+- `isolation.run` checks grants and policies and reads no tenant's rows (a staff task, without a row).
+- `tenants.delete` asks how many posted documents a tenant has before there is a deletion; the staff task
+  answers a number only. A tenant that a failed deletion closed takes no row, and must be asked about again.
+- `tenants.create` makes the tenant and `tenants.reopen` has waiting events sent again (ids and topics, no
+  payload); what either changes logs itself. Both are staff tasks without a row.
 - The rollout tick (track T11E) runs in the worker or the cron route with no staff request; each
   upgrade it writes is in the tenant's log with the staff id that started the rollout.
 - The part `experiments` of the fleet tick (track TAB1) has no staff request either: it ends open
@@ -4361,7 +4365,12 @@ restore run set the scope `withTickReach` once at their entry; code inside names
   they were looked at. A tenant's health row stays as it was.
 - Hour slots, rules and page walks still stand for all databases at once.
 
-`countPosted`, `requestRun`, `cancelRun` and the staff procedures still open as `erp_admin`.
+- A failed deletion that closed a workspace at its line gives it back in its cleanup, which any host runs.
+  The events that waited there need the database: the transaction that opens the workspace notes them in the
+  deletion (`cursor.waitingEvents`, the halves still to send), and the part `waitingEvents` of every tick
+  sends them from a host that reaches it (T12HS09a; `lifecycle/waiting-events.ts`).
+
+`requestRun`, `cancelRun` and the staff procedures that are no staff tasks still open as `erp_admin`.
 
 **The configuration state** (T12HS06). `platform.tenant_config_state` holds, per tenant, the published
 configuration version, its pins and its time as they were last reported, with the login role that
@@ -4427,8 +4436,8 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
 - **The runner** (`runner.ts`) claims by a lease of 60 seconds and only what this host reaches. Before the
   work: the row against its audit row (staff member, kind, tenant, hash of the input), the tenant of the
   input, the staff member's permission now, no running deletion, the tenant's log row
-  (`access-log.ts`). A `write` whose runner died is `failed`, `interrupted`, and never runs again; a
-  `read` may. A failure is reported by the runner, once; a hosting refusal by nobody.
+  (`access-log.ts`). A `write` whose runner died is `failed`, `interrupted`, and never runs again (but
+  `tenants.provision`); a `read` may. A failure is reported by the runner, once; a hosting refusal by nobody.
 - **Who runs passes:** the staff worker about once a second, the cron route after its drain, and every
   request for itself: in the process, or for the hosted function by a call of its own cron route with
   `?only=staff-tasks` at the configured https address, else in the process too (`start.ts`).
@@ -4482,6 +4491,28 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   with `task_pending`. Making the tasks costs about two round trips to the platform database for each tenant
   before the wait begins (11 s for 500 tenants at 11 ms a round trip, measured), and a hosted request ends after
   30 s: so a comparison of 500 tenants needs a platform database nearer than about 20 ms.
+- **Tasks without a row in a tenant's log** (T12HS09a; `access: null`, so neither a running nor a failed deletion
+  refuses them). Their work opens the tenant of the task alone, or the databases its kind names (`databasesOf`).
+  - `tenants.postedDocuments` (a read): the number `tenants.delete` shows and has confirmed, asked after the checks
+    of the platform and before an operation is made or taken over. No number, whatever the reason (an error, a task
+    that expired or was interrupted), is `posted_unreadable`. The input is the tenant's id alone, so the reason a
+    person gives for lost files stands in no task. A repeated call goes on from the count to the deletion.
+  - `tenants.provision`: `tenants.create` checks, asks `needBackground` for the databases the new tenant may get,
+    makes the signup (`paid`, with its region) and has the task run `provision`. The input is the id of the signup;
+    what is compared (`asked`) is the wish: name, subdomain, owner, plan and region. So a repeated call is
+    answered before the request's own checks, which the first call's signup would fail. Which database it gets is
+    decided inside `provision_tenant`, so until then a host must reach every one that may be chosen (`main` for its
+    region, else each accepting shared database). It is the one `write` that is taken up `again` when its runner
+    died: `provision` skips what is done. Ends the task without an answer (failed, expired, interrupted for good),
+    `withoutAnswer` takes the signup away in the transaction that ends it, so that it keeps no name: only one
+    without a tenant and without a page a customer paid at, and only when the row agrees with its audit row. A
+    request that finds a name taken ends the overdue tasks first and looks again.
+  - `isolation.run`: taken by a host that reaches one of the databases (`anyDatabase`). The answer names every one,
+    those it does not reach with the error `unreached`; the stored row, which the alerts read, has only those it
+    looked at. `background_off` when nobody reaches any.
+  - `tenants.reopen` (`perRequest`): sends the waiting events of both sides by the reach, also for a workspace of
+    another region. The request asks for it after its commit and does not wait (`startStaffTask`); when no task
+    can be made the workspace is open all the same and the log has `tenants.reopen_events_failed`.
 - **A tenant's words** may stand in the input and the result of a task until they are cleared, and in no
   error: issues name places, and a share that is no version's is sent as `#<n>` and named again in the
   answer. `packages/server-admin/test/staff-tasks/words.test.ts` plants a word and reads every table of

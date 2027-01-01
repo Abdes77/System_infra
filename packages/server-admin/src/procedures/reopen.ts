@@ -30,20 +30,24 @@
 // The closing set the subscriptions to end with their paid period. That is taken back after the commit
 // (../lifecycle/closing.ts), so that no closed workspace is ever charged; it is asked for in the transaction,
 // and what Stripe does not do at once the hourly part does. The answer says what became of them.
+//
+// The events that waited in the workspace are sent again by a staff task (`../staff-tasks/kinds/tenants.ts`),
+// which opens its database; the answer does not wait for it.
 import { authDb, type SqlRunner } from '@erp/db';
 import { neverPaid } from '../auth/tenant-data.ts';
+import { fleetErrorCode } from '../fleet/budget.ts';
 import { GONE_SQL, NOT_CLOSED } from '../lifecycle/auto.ts';
 import { askForTakingBack, subscriptionAfterOpening } from '../lifecycle/closing.ts';
 import { phaseBegunSql, removalBegunSql } from '../lifecycle/operations.ts';
-import { sendWaitingEvents } from '../lifecycle/waiting-events.ts';
+import { startStaffTask } from '../staff-tasks/index.ts';
 import { lockTenant } from '../tenant-lock.ts';
-import { impl } from './base.ts';
+import { type AdminContext, impl } from './base.ts';
 import { hasOpenRestoreRun } from './delete.ts';
 import { cleanReason, futureTime, reasonIssues } from './overrides.ts';
 import { conflict, type Issue, refuse } from './plans.ts';
 import { EXTEND_MAX_MS } from './trials.ts';
 
-export { sendWaitingEvents };
+export { sendWaitingEvents } from '../lifecycle/waiting-events.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -103,6 +107,19 @@ async function endDeletions(tx: SqlRunner, tenantId: string): Promise<string | n
     [tenantId, NOT_CLOSED],
   );
   return ended?.id ?? null;
+}
+
+/** Has the events sent again; the workspace is open whatever comes of it. */
+async function askForWaitingEvents(context: AdminContext, tenantId: string): Promise<void> {
+  try {
+    await startStaffTask(context, { name: 'tenants.reopen', tenantId, input: { tenantId } });
+  } catch (error) {
+    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+    console.error('tenants.reopen_events_failed', {
+      tenantId,
+      code: typeof reason === 'string' ? reason : fleetErrorCode(error),
+    });
+  }
 }
 
 export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context, errors }) => {
@@ -230,7 +247,7 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     });
     return tenant;
   });
-  await sendWaitingEvents(input.tenantId);
+  await askForWaitingEvents(context, input.tenantId.toLowerCase());
   const subscription = await subscriptionAfterOpening(
     input.tenantId.toLowerCase(),
     context.staff.staffId,

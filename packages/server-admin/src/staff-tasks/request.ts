@@ -3,6 +3,9 @@
 //
 //   runStaffTask(context, 'jobs.retry', tenantId, input)
 //
+// A procedure that has something to do between the making of the task and its answer asks for the two one
+// after the other (`startStaffTask`, `answerOfStaffTask`); one that needs no answer asks for the first alone.
+//
 // It answers what the kind answered, or throws what the kind threw (`errors.ts`), so the caller is
 // answered as if the handler had done the work. Its own answers, all `CONFLICT`:
 //   deletion_running   a deletion of the tenant runs; no task is made;
@@ -65,6 +68,16 @@ export function backgroundRuns(databaseId: string): Promise<boolean> {
   });
 }
 
+/**
+ * Throws `CONFLICT` `background_off` when the work on these databases would wait for a host in vain: one
+ * of them is reached by nobody, or none of them where one is enough (`any`).
+ */
+export async function needBackground(databaseIds: readonly string[], any = false): Promise<void> {
+  if (databaseIds.length === 0) return;
+  const run = await Promise.all(databaseIds.map(backgroundRuns));
+  if (any ? !run.includes(true) : run.includes(false)) throw conflict('background_off');
+}
+
 async function databasesOf(
   kind: StaffTaskKind,
   tenantId: string | null,
@@ -109,16 +122,17 @@ export interface StaffTaskAsk {
 async function questionsOf(
   context: AdminContext,
   kind: StaffTaskKind,
-  asks: readonly { tenantId: string | null; input: unknown }[],
+  asks: readonly { tenantId: string | null; input: unknown; asked?: unknown }[],
 ): Promise<TaskQuestion[]> {
   const requestId = kind.perRequest ? await requestAsked(context) : null;
-  return asks.map(({ tenantId, input }) => ({
+  return asks.map(({ tenantId, input, asked }) => ({
     kind: kind.name,
     tenantId: tenantId?.toLowerCase() ?? null,
     staffId: context.staff.staffId,
     input: JSON.stringify(
       requestId === null ? (input ?? null) : { ...(input as object), requestId },
     ),
+    ...(asked === undefined ? {} : { asked: JSON.stringify(asked) }),
   }));
 }
 
@@ -156,36 +170,45 @@ const isKept = ({ state, result, error }: EndedTask): boolean =>
     ? result !== null
     : !(state === 'failed' && error?.type === 'contract' && error.message === undefined);
 
-/**
- * Has the kind `name` do its work for `input` in the tenant `tenantId` (null: no one tenant) and
- * answers what it answered; see the top of this file. A call that carries the header goes to its task
- * at once, so a procedure whose own checks a repeat may no longer pass calls this before them when
- * `context.staffTask` is set.
- */
-export async function runStaffTask<O>(
+/** A question about one tenant (null: no one tenant) to the kind `name`. */
+export interface StaffTaskQuestion {
+  name: string;
+  tenantId: string | null;
+  input: unknown;
+  /**
+   * What the person asked, where `input` is only what the request made of it: a repeated call, which makes
+   * nothing, is known by this. Default: the input.
+   */
+  asked?: unknown;
+}
+
+/** Makes the task of a question, or joins the open one, and starts a pass. Answers its id, and waits for nothing. */
+export async function startStaffTask(
   context: AdminContext,
-  name: string,
-  tenantId: string | null,
-  input: unknown,
-): Promise<O> {
+  question: StaffTaskQuestion,
+): Promise<string> {
+  const { name, tenantId, input } = question;
   const kind = kindOf(name);
-  const [question] = (await questionsOf(context, kind, [{ tenantId, input }])) as [TaskQuestion];
-  let id = context.staffTask;
-  if (id === undefined) {
-    if (tenantId !== null && kind.access !== null) await refuseDeletion(tenantId);
-    const databases = await databasesOf(kind, tenantId, input);
-    const run = await Promise.all(databases.map(backgroundRuns));
-    if (run.includes(false)) throw conflict('background_off');
-    id = await queueTask(question, context.requestId);
-    startPass();
-  } else {
-    const task = UUID.test(id) ? await taskOf(id, question) : null;
-    if (!task) throw contractError('NOT_FOUND');
-    if (isOpen(task)) startPass();
-  }
-  const asked = id;
+  // A new task is of this request, whatever task the header names.
+  const { staffTask: _named, ...own } = context;
+  const [row] = (await questionsOf(own, kind, [question])) as [TaskQuestion];
+  if (tenantId !== null && kind.access !== null) await refuseDeletion(tenantId);
+  await needBackground(await databasesOf(kind, tenantId, input), kind.anyDatabase);
+  const id = await queueTask(row, context.requestId);
+  startPass();
+  return id;
+}
+
+/** Waits for the task `id` when it is that of the same question, and answers what it answered. */
+export async function answerOfStaffTask<O>(
+  context: AdminContext,
+  asks: StaffTaskQuestion,
+  id: string,
+): Promise<O> {
+  const { name, tenantId } = asks;
+  const [question] = (await questionsOf(context, kindOf(name), [asks])) as [TaskQuestion];
   const task = await seenWithin(
-    () => taskOf(asked, question),
+    () => taskOf(id, question),
     (seen) => !seen || !isOpen(seen),
   );
   if (!task) throw contractError('NOT_FOUND');
@@ -194,6 +217,39 @@ export async function runStaffTask<O>(
   if (!end.ok) throw end.error;
   if (end.audit) await context.audit.record(undefined, end.audit);
   return end.output;
+}
+
+/**
+ * The answer of the task a repeated call names in its header, when it asks the same. A procedure whose own
+ * checks a repeat may no longer pass calls this before them.
+ */
+export async function repeatedStaffTask<O>(
+  context: AdminContext,
+  id: string,
+  asks: StaffTaskQuestion,
+): Promise<O> {
+  const [question] = (await questionsOf(context, kindOf(asks.name), [asks])) as [TaskQuestion];
+  const task = UUID.test(id) ? await taskOf(id, question) : null;
+  if (!task) throw contractError('NOT_FOUND');
+  if (isOpen(task)) startPass();
+  return answerOfStaffTask(context, asks, id);
+}
+
+/**
+ * Has the kind `name` do its work for `input` in the tenant `tenantId` (null: no one tenant) and
+ * answers what it answered; see the top of this file. A call that carries the header goes to its task
+ * at once.
+ */
+export async function runStaffTask<O>(
+  context: AdminContext,
+  name: string,
+  tenantId: string | null,
+  input: unknown,
+): Promise<O> {
+  const question = { name, tenantId, input };
+  return context.staffTask === undefined
+    ? answerOfStaffTask(context, question, await startStaffTask(context, question))
+    : repeatedStaffTask(context, context.staffTask, question);
 }
 
 /** The databases the tasks of a call open, each once. */
@@ -230,8 +286,7 @@ async function madeTasks(
   if (kind.access !== null && (await anyDeletionRunning(asks.map(({ tenantId }) => tenantId)))) {
     throw conflict('deletion_running');
   }
-  const run = await Promise.all((await databasesOfAll(kind, asks)).map(backgroundRuns));
-  if (run.includes(false)) throw conflict('background_off');
+  await needBackground(await databasesOfAll(kind, asks), kind.anyDatabase);
   return queueTasks(questions, requestId);
 }
 

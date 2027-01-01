@@ -14,7 +14,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { atRest, findings, placesOf } from './a11y/scan';
 import { ADMIN } from './admin/helpers';
 import { pinToTemplate } from './db';
-import { api, unique } from './helpers';
+import { api, unique, untilAnswered } from './helpers';
 import { scanEverywhere, scanOpen, scanTwice } from './plan-pages';
 
 const FULL = process.env.CARE_FULL === '1';
@@ -188,17 +188,20 @@ export async function picture(
 /** Calls the staff API from Node as whoever is signed in on `page`, whatever the page does then. */
 async function staffCall(page: Page, procedure: string, input: unknown) {
   const cookies = await page.context().cookies(`http://${ADMIN}`);
-  const res = await api(ADMIN, `/api/rpc/${procedure.split('.').join('/')}`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
-    },
-    body: JSON.stringify({ json: input }),
+  const { status, body } = await untilAnswered(async (headers) => {
+    const res = await api(ADMIN, `/api/rpc/${procedure.split('.').join('/')}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookies.map((c) => `${c.name}=${c.value}`).join('; '),
+        ...headers,
+      },
+      body: JSON.stringify({ json: input }),
+    });
+    return { status: res.status, body: JSON.parse(await res.text()) };
   });
-  const text = await res.text();
-  expect(res.status, `${procedure}: ${text}`).toBe(200);
-  return JSON.parse(text).json;
+  expect(status, `${procedure}: ${JSON.stringify(body)}`).toBe(200);
+  return body.json;
 }
 
 /** A template of the test's own in version 1, with one record type, and one customer on it. */

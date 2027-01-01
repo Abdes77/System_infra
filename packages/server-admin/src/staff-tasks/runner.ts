@@ -4,7 +4,8 @@
 // (`start.ts`). They share the work by the lease of a claim (`store.ts`).
 //
 // A task whose database this host does not reach is not claimed: it keeps its time and waits for a host
-// that does. No task is begun that the budget has no time for (`takesMs` of its kind).
+// that does. One that opens several databases needs a host that reaches all of them, or one of them
+// where its kind says so (`anyDatabase`). No task is begun that the budget has no time for (`takesMs` of its kind).
 //
 // Before the work, in this order, and any of them ends the task without a tenant database opened:
 //   1 the row against its row in `platform.staff_audit`, which nobody can change: staff member, kind,
@@ -13,7 +14,8 @@
 //   3 the staff member, still active and still holding the permission;
 //   4 no deletion of the tenant runs; then the tenant's own log row; and none runs since.
 // Then the lease begins anew and the work runs, by the reach of the database (`withTickReach`). A
-// `write` whose lease ends without a word is `interrupted` and never run again.
+// `write` whose lease ends without a word is `interrupted` and never run again, but for a kind that says
+// it may (`again`).
 //
 // Nothing of a tenant leaves in a log line, an audit row or a report: ids, kinds and codes only.
 import { authDb, getTenantDb, TenantReachOffError, withTickReach } from '@erp/db';
@@ -24,18 +26,17 @@ import { fleetErrorCode } from '../fleet/budget.ts';
 import { type ReachOf, unreachedIn, unreachedOf } from '../fleet/unreached.ts';
 import { accessOpened, refuseDeletion, writeAccessRow } from './access-log.ts';
 import { contractError, storedError } from './errors.ts';
-import { type StaffTaskKind, staffTaskKind, staffTaskKinds, takesOf } from './kinds.ts';
+import { runsAgain, type StaffTaskKind, staffTaskKind, staffTaskKinds, takesOf } from './kinds.ts';
 import {
+  asAudited,
   type ClaimedTask,
   claimTask,
   type DueTask,
   dueTasks,
   endTask,
   holdTask,
-  inputHash,
   releaseTask,
   STAFF_TASK_LEASE_SECONDS,
-  taskTarget,
   tidyTasks,
 } from './store.ts';
 
@@ -124,7 +125,7 @@ async function databasesOf(task: DueTask): Promise<string[]> {
 async function claimNext(pass: Pass, seen: Set<string>): Promise<ClaimedTask | null> {
   const kinds = staffTaskKinds().filter((kind) => pass.left() >= takesOf(kind) + MARGIN_MS);
   if (kinds.length === 0) return null;
-  const again = kinds.filter((kind) => kind.mode === 'read').map((kind) => kind.name);
+  const again = kinds.filter(runsAgain).map((kind) => kind.name);
   const due = (
     await dueTasks(
       kinds.map((kind) => kind.name),
@@ -134,38 +135,21 @@ async function claimNext(pass: Pass, seen: Set<string>): Promise<ClaimedTask | n
   if (due.length === 0) return null;
   const opens = await Promise.all(due.map(databasesOf));
   const off = new Set(await unreachedOf(opens.flat(), pass.reachOf));
-  for (const databaseId of off) pass.unreached.add(databaseId);
+  /** Those of a task that keep this host from taking it. */
+  const missing = (i: number): string[] => {
+    const ids = opens[i] ?? [];
+    const away = ids.filter((databaseId) => off.has(databaseId));
+    const enough = staffTaskKind(due[i]?.kind ?? '')?.anyDatabase && away.length < ids.length;
+    return enough ? [] : away;
+  };
+  for (const databaseId of due.flatMap((_, i) => missing(i))) pass.unreached.add(databaseId);
   for (const [i, task] of due.entries()) {
-    if (opens[i]?.some((databaseId) => off.has(databaseId))) continue;
+    if (missing(i).length > 0) continue;
     seen.add(task.id);
     const claimed = await claimTask(task.id, again);
     if (claimed) return claimed;
   }
   return null;
-}
-
-/** Whether the row says what the append-only row of its request says. */
-async function asAudited(task: ClaimedTask): Promise<boolean> {
-  const [row] = await authDb('admin').query<{
-    staffId: string | null;
-    action: string;
-    target: string | null;
-    detail: Record<string, unknown> | null;
-  }>(
-    `select staff_id::text as "staffId", action, target, detail from platform.staff_audit
-      where id = $1::uuid`,
-    [task.auditId],
-  );
-  return (
-    row !== undefined &&
-    row.action === 'staff_task.queued' &&
-    row.target === taskTarget(task.id) &&
-    row.staffId === task.staffId &&
-    row.detail?.kind === task.kind &&
-    row.detail.tenantId === task.tenantId &&
-    row.detail.requestId === task.requestId &&
-    row.detail.inputHash === inputHash(task.input)
-  );
 }
 
 /** Runs a claimed task and writes how it ended. */
@@ -217,7 +201,7 @@ async function work(pass: Pass, kind: StaffTaskKind, task: ClaimedTask): Promise
   } catch (error) {
     if (error instanceof TenantReachOffError) {
       pass.unreached.add(error.databaseId);
-      if (!begun || kind.mode === 'read') {
+      if (!begun || runsAgain(kind)) {
         return (await releaseTask(task)) ? 'unreached' : 'lost';
       }
       // How far a write came nobody knows: a person decides.
@@ -248,7 +232,7 @@ async function runPass(options: StaffTasksOptions): Promise<StaffTasksSummary> {
     summary,
   };
   try {
-    const once = staffTaskKinds().filter((kind) => kind.mode === 'write');
+    const once = staffTaskKinds().filter((kind) => !runsAgain(kind));
     for (const state of await tidyTasks(once.map((kind) => kind.name))) {
       // What the clean-up ends `failed` had begun and was left.
       count(pass, state === 'expired' ? 'expired' : 'interrupted');

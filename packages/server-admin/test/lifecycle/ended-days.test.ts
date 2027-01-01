@@ -21,6 +21,7 @@ import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { createDeleteRunner, type DeleteRunnerOptions } from '../../src/lifecycle/delete.ts';
 import { createOperation, DELETE_AT_SQL, GONE_SQL } from '../../src/lifecycle/operations.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { useOwnDatabase } from '../staff-tasks/beside.ts';
 import { setTrialEnd } from '../trials/support.ts';
 import {
   giveBillingUser,
@@ -35,6 +36,8 @@ import {
   unique,
   useFakeInbox,
 } from './delete-support.ts';
+
+useOwnDatabase();
 
 useFakeInbox();
 

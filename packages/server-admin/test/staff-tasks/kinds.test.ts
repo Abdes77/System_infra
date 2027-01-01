@@ -20,7 +20,7 @@ import {
   setStaffTenantAccessForTests,
 } from '../../src/tenant-access.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
-import { KIND_INPUTS, useStandInApplies } from './kind-inputs.ts';
+import { KIND_INPUTS, useStandInApplies, WITHOUT_ROW } from './kind-inputs.ts';
 import { type Answer, gate, lines, makeTasks, type Tasks, WORLD_MS } from './tasks.ts';
 
 const KINDS = Object.entries(KIND_INPUTS);
@@ -149,8 +149,10 @@ async function rowsOf(tenantId: string): Promise<unknown[]> {
 }
 
 it('every kind of the product has its input, the permission of its procedure and a line in the documents', () => {
-  const kinds = staffTaskKinds().filter((kind) => !kind.name.startsWith('test.'));
-  expect(kinds.map((kind) => kind.name).sort()).toEqual(Object.keys(KIND_INPUTS).sort());
+  const all = staffTaskKinds().filter((kind) => !kind.name.startsWith('test.'));
+  expect(all.map((kind) => kind.name).sort()).toEqual(
+    [...Object.keys(KIND_INPUTS), ...Object.keys(WITHOUT_ROW)].sort(),
+  );
   const contract = new Map(
     contractToJson(adminContract).procedures.map((p) => [p.path, p.meta] as const),
   );
@@ -158,7 +160,20 @@ it('every kind of the product has its input, the permission of its procedure and
     new URL('../../../../docs/ARCHITECTURE.md', import.meta.url),
     'utf8',
   ).split('\n');
-  for (const { name, permission, access, mode } of kinds) {
+  for (const { name, permission, access, mode, again } of all) {
+    const { procedure, mode: given } = WITHOUT_ROW[name] ?? {};
+    if (!procedure) continue;
+    expect({ access, mode }, name).toEqual({ access: null, mode: given });
+    expect(contract.get(procedure), name).toMatchObject({ permission });
+    expect(again === true, name).toBe(name === 'tenants.provision');
+    expect(
+      doc.some((line) => line.startsWith(`  - \`${name}\``)),
+      name,
+    ).toBe(true);
+  }
+  for (const { name, permission, access, mode, again } of all) {
+    if (WITHOUT_ROW[name]) continue;
+    expect(again, name).toBeUndefined();
     expect(contract.get(name), name).toMatchObject({ permission });
     // What only reads may run again.
     expect(mode, name).toBe(changesSomething(name) ? 'write' : 'read');

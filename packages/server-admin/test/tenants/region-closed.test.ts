@@ -34,6 +34,8 @@ let owner: StaffTestSession;
 beforeAll(async () => {
   db = await regionScratch();
   for (const [name, value] of Object.entries(db.stub)) vi.stubEnv(name, value);
+  // An address nobody listens at: the runner of the staff task takes `na1` as a database that is away.
+  vi.stubEnv('ADMIN_TENANT_DATABASE_URL_NA1', 'postgres://erp_admin:nobody@127.0.0.1:1/na1');
   // Without a token the mock hosting answers for every region.
   for (const name of [
     'APP_REGION',

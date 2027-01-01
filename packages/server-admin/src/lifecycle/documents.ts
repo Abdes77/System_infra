@@ -238,9 +238,9 @@ export function documentSources(tables: readonly TypedTableDef[]): DocumentSourc
 
 const SOURCES: readonly DocumentSource[] = documentSources(TYPED_TABLES);
 
-/** How many posted and reversed documents the tenant has; throws without a clear answer. */
+/** How many posted and reversed documents the tenant has, by the reach of its database; throws without a clear answer. */
 export async function countPosted(tenantId: string): Promise<number> {
-  const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);
+  const n: unknown = await getTenantDb(tenantId).read(countPostedDocuments);
   if (!Number.isSafeInteger(n)) throw new Error('posted documents: no count');
   return n as number;
 }

@@ -4,8 +4,9 @@
 // `other_region`, `servedElsewhere`), it has no open restore run (`CONFLICT` `restore_open`), and
 // staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
 // `posted_documents` with their number until the request repeats that number (`confirmPostedDocuments`),
-// and `posted_unreadable` when its database cannot say. The deletion keeps them in the ops store
-// (`../lifecycle/documents.ts`); the staff audit row holds the number. A stored file of such a document that is
+// and `posted_unreadable` when its database cannot say. A staff task counts them (`postedDocuments`): the
+// request opens no tenant database, and nothing is made or taken over before the number is there. The
+// deletion keeps them in the ops store (`../lifecycle/documents.ts`); the staff audit row holds the number. A stored file of such a document that is
 // lost for good stops every deletion; `acceptLostFiles` with a reason lets this one request go on without it. The
 // reason is kept with the operation and in the request's staff audit row, both in one transaction before
 // anything runs, so it is on record however the deletion ends, in the tick too; how it ended then stands in
@@ -23,10 +24,8 @@
 // it goes on by itself, and nothing was cancelled or removed yet. The request's staff audit row names the operation; the deletion itself writes
 // the row `lifecycle.delete` with the Stripe ids and the counts, and the certificate.
 import { authDb, type SqlRunner } from '@erp/db';
-import { scrubError } from '@erp/server/adapters';
 import { storableText } from '../audit.ts';
 import { hasOpenRestoreRun } from '../lifecycle/delete.ts';
-import { countPosted } from '../lifecycle/documents.ts';
 import {
   closingToDelete,
   createOperation,
@@ -37,7 +36,9 @@ import {
   servedElsewhere,
 } from '../lifecycle/operations.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
-import { impl } from './base.ts';
+import { conflict } from '../staff-tasks/access-log.ts';
+import { runStaffTask } from '../staff-tasks/index.ts';
+import { type AdminContext, impl } from './base.ts';
 
 // The deletion itself lives with its runner; these names stay where callers have found them.
 export {
@@ -106,6 +107,29 @@ async function deletionToRun(
   }
 }
 
+/** The answers of the count that say no more than that there is no number. */
+const WITHOUT_NUMBER: readonly unknown[] = ['task_expired', 'task_interrupted'];
+
+/**
+ * How many posted documents the tenant has, asked as a staff task; `posted_unreadable` without a clear number.
+ * The task holds the tenant's id alone, never what the person wrote. A repeated call goes on from its answer.
+ */
+async function postedDocuments(context: AdminContext, tenantId: string): Promise<number> {
+  try {
+    const { posted } = await runStaffTask<{ posted: number }>(
+      context,
+      'tenants.postedDocuments',
+      tenantId,
+      { tenantId },
+    );
+    return posted;
+  } catch (error) {
+    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+    if (WITHOUT_NUMBER.includes(reason)) throw conflict('posted_unreadable');
+    throw error;
+  }
+}
+
 export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context, errors }) => {
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
@@ -130,13 +154,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   if (await hasOpenRestoreRun(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });
   }
-  let posted: number;
-  try {
-    posted = await countPosted(tenantId);
-  } catch (error) {
-    console.error(`lifecycle: posted_documents.unreadable tenant ${tenantId} ${scrubError(error)}`);
-    throw errors.CONFLICT({ data: { reason: 'posted_unreadable' } });
-  }
+  const posted = await postedDocuments(context, tenantId);
   if (posted > 0 && input.confirmPostedDocuments !== posted) {
     throw errors.CONFLICT({ data: { reason: POSTED_DOCUMENTS, fields: [String(posted)] } });
   }
