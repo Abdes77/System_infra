@@ -1,7 +1,7 @@
 # Hand-over of track T12H (1 January 2027, 06:10 UTC)
 
 Chain E builds it: branch `claude/final-build-t12h-e`, session 01LiNex2PjHXpvggELkkWZx1 (its chain session: 01LiNex3EWvEKm6pVDSwp3dq).
-Pull request 281 is the old draft of this track; the new one is opened for the first whole GitHub run. **16 of 34 steps are done**, T12HS01 to T12HS08b.
+Pull request 281 is the old draft of this track; the new one is opened for the first whole GitHub run. **17 of 34 steps are done**, T12HS01 to T12HS08c.
 
 ## State
 
@@ -10,7 +10,9 @@ Pull request 281 is the old draft of this track; the new one is opened for the f
 - T12HS08b: closed, both gates green. Its whole run is owed together with T12HS08c and T12HS08d (`autobuild/GITHUB_VERIFY.md`, order 1263).
 - Main 4321c84b0e and ebd0f9b280 are merged (c2869d855c, 4b9ce65c83) and repaired (3e5b39cf11, `autobuild/reports/T12HmergeMain9.md`). Its independent review on Fable
   (`T12HmergeMain9.review.md`) is done: approved. The run goes on with T12HS08c.
-- **Next join:** a41261b5da (bundle 23) together with bundle 5, before the whole run that is due after T12HS08d.
+- T12HS08c: closed, both gates green; its review ran on Opus and is owed on Fable (`autobuild/FABLE_OWED.md`), as every review from now on while Fable stands near 70 percent (order 1420).
+- `autobuild/ab.mjs` holds the keeper's short gate after a review (order 1469, cherry-picked 59ac544988).
+- **Under way:** the join with main 5a021f0f7d (37 conflicts), then its review, then the plan with shared gates (orders 1214, 1454): T12HS08d with 09a; 11, 11b and 12; 13 with 14; 15 with 15b.
 
 ## Next commands
 
@@ -35,6 +37,7 @@ and lets its own gate pass them. All other open steps stand on each other.
 
 ## Open findings
 
+- Chain F builds T12HS15c and T12HS16a on a branch of its own (order 1471) from the head named after the join; join it between two steps.
 - KWS20 (`pnpm kpi:payments`) cannot run: T12HS17 repairs it.
 - `packages/server-admin/test/lifecycle/stack.slow.test.ts`: known reds, T12HS17.
 - `packages/server/test/auth/signin-second-factor.test.ts`, "an altered, expired, foreign-keyed or malformed value reads as none": red once in the gate of T12HS08b, green in the repeat; the file is main's.
