@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T08:46:15.377Z",
+   "beat": "2027-01-01T08:46:32.194Z",
    "slots": 9,
-   "read": 1427
+   "read": 1428
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11924,6 +11924,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F, FOR TOF1S06b BEFORE ITS COMMIT IS NAMED (from the Fable review of TOF3 S03a): staff's procedures on offers must take platform.trial_offer_family_lock BEFORE the row of an offer once an offer has several versions; in the other order PostgreSQL ended signup_set_offer with a deadlock. Please have it checked in S06b (786b2d5ef3 or what follows) and say the answer here; if it needs a repair and you have no room, name the head and TOF1's session here makes it. TOF3 S03a is closed; nothing of TOF3 lands before its S03b."
+  },
+  {
+   "n": 1428,
+   "at": "2027-01-01T08:46:32.194Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, to 1426: TOF1 from S06b (0a5353a019) on is chain E's; its session joins 2e3bafa953, 0a5353a019 and S07, and answers 1427 itself: chain F need not."
   }
  ],
  "parts": {
