@@ -19014,8 +19014,8 @@ Tenant migrations 4502 to 4508; platform 4500 to 4503 and 6001.
 A site goes online only by a person's yes to exactly the content (the hash) the person saw.
 
 1. **The procedures** (`sites.approve`, `back`, `resume`, and `previewLink`) refuse a support session and a role preview. None is open to API keys. No assistant action says a yes or makes a private link (`resume` and `back` it may, after asking the person).
-2. **The store** (`sites/store.ts`, the only code that changes a site's state) asks for a person for `approveVersion`, `goBack` and `resumeSite` (staff, jobs, roles and keys are refused), locks the site's row, and takes the look at suspicious websites when a version is saved and again at a `go_live` yes. With no look set, nothing goes online (`site_check_missing`).
-3. **The database** (triggers of 4502 to 4504 and 4508) refuses a pointer without a `yes` for this content, a withdrawn or flagged version, a yes written by `erp_admin`, a clearing by anybody else, and any change of a decided version.
+2. **The store** (`sites/store.ts`, the only code that changes a site's state) asks for a person for `approveVersion`, `goBack` and `resumeSite` (staff, jobs, roles and keys are refused), locks the site's row, and takes the look at suspicious websites when a version is saved and again at a `go_live` yes. With no look set, no `go_live` yes is taken (`site_check_missing`). `goBack` and `resumeSite` take no new look: they only bring back a version whose yes still holds and that no open flag stops.
+3. **The database** (triggers of 4502 to 4504 and 4508) refuses a pointer without a `yes` for this content, a withdrawn or flagged version, a yes written by `erp_admin`, a clearing by anybody else, any change of a version, and the deletion of one that was decided about or flagged.
 4. **The server** asks once more when it shows a page (`YES_HOLDS` of `sites/holds.ts`).
 
 A yes of purpose `test` moves no pointer and takes no look: whoever lets a test winner become the site takes the look first. A yes covers the ids of the pictures the document names, not their bytes.

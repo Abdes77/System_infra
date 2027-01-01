@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "016RdqYjYvDoenFRKhqWD1aQ",
   "lean": true,
-  "current": {
-    "id": "TWS1S13b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0b0c78805ddaf93d611e56e861fb861b287f326d",
-    "issued": false,
-    "issued_at": "2027-01-01T15:10:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -164,7 +155,7 @@
       "review": "none"
     },
     "TWS1S13b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
@@ -172,8 +163,19 @@
           "tests_passed_on": null,
           "no_commit_because": "no command ran tests",
           "at": "2027-01-01T15:21:49Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": null,
+          "no_commit_because": "no command ran tests",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-01T15:31:15Z"
         }
-      }
+      },
+      "done_at": "2027-01-01T15:31:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TWS1S08a3": {
       "status": "done",

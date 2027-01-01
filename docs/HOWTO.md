@@ -3587,7 +3587,7 @@ export const cancelRoute: SiteRoute = {
 
 **Why it cannot go round the order.** `createSiteApp` wraps every route in `aroundSite`: host, switch, region, feature `sites.core`, company, billing stage, status and version as for a page, then your `feature`, then the mode, then `limit`. The finished app's type has no `get`, `post` or `use`; every other `/_s/` address is a 404; a path outside `/_s/` or given twice is a `TypeError`. Do not register anything on the app by hand.
 
-**Caching.** An answer without its own `Cache-Control` leaves as `no-store`, which is right for every sending and for anything about a person. The network may keep only a `GET` answer that is the same for everybody who asks that address, whatever their headers and cookies: use `keptAnswer` with `KEPT_HEADERS` (`sites/headers.ts`). The network keeps by the whole address, so refuse other writings of it (`fileRoute` in `sites/routes.ts` does) or answer `no-store`. A kept answer is shown for up to 60 s after a switch-off, 10 minutes more while we answer errors.
+**Caching.** An answer without its own `Cache-Control` leaves as `no-store`, which is right for every sending and for anything about a person. The network may keep only a `GET` answer that is the same for everybody who asks that address, whatever their headers and cookies: use `keptAnswer` with `KEPT_HEADERS` (`sites/headers.ts`). The network keeps by the whole address, so refuse other writings of it (`fileRoute` in `sites/routes.ts` does) or answer `no-store`. A kept answer is still shown after a switch-off: until this process notices (20 s at most) and the network's 60 s are over, and 10 minutes more while we answer errors.
 
 **What the site takes** (`siteMode(site)`):
 

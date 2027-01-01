@@ -6,7 +6,7 @@ TWS1S13b "The documents", 1 January 2027. Only documents and comments changed; n
 
 - `node tools/checks/report.mjs --extras`: `report: ok`, exit 0. `owner-docs.mjs`: `owner-docs ok`, exit 0. `runbook.mjs`: `runbook ok: docs/RUNBOOK.md has 8 sections`, exit 0. `claude-md.mjs`: `claude-md ok`, exit 0.
   Before the edits, `report.mjs --extras .tmp/main` (origin/main a068347301) was `report: ok`, and the branch had one line: `suite test:e2e result should be "fail" as in suites.json`. That line was not main's: it is the record of this track's own gate (S13a, 14:14 UTC). Settled by one new row above the older ones in docs/BUILD_REPORT.md, result `fail`, with GitHub's run beside it; no older row, record or check changed.
-- `grep -q '^## Add an address to sites' docs/HOWTO.md && grep -q '^## Websites (track TWS1)' docs/ARCHITECTURE.md`: exit 0. Paths and names: every backticked token of the added lines of ARCHITECTURE, HOWTO, RUNBOOK, HUMAN_TODO and BUILD_REPORT was looked up by script (paths in `git ls-files`, names by `git grep` in packages, apps, tools, .env.example); the one miss is the commit id `de0a27dde6`. The claims were read from the sources of `sites/`, `apps/site`, the migrations and the contracts. The recipe's example was not compiled, and the SQL of the runbook was not run.
+- `grep -q '^## Add an address to sites' docs/HOWTO.md && grep -q '^## Websites (track TWS1)' docs/ARCHITECTURE.md`: exit 0. Paths and names: every backticked token of the added lines of ARCHITECTURE, HOWTO, RUNBOOK, HUMAN_TODO and BUILD_REPORT was looked up by script (paths in `git ls-files`, names by `git grep` in packages, apps, tools, .env.example); the one miss is the commit id `de0a27dde6`. The claims were read from the sources of `sites/`, `apps/site`, the migrations and the contracts. The builder did not compile the recipe's example nor run the SQL of the runbook; the reviewer did both, and both hold (TWS1S13b.review.md).
 - `git status --short`: .env.example, docs/ARCHITECTURE.md, BUILD_REPORT.md, DECISIONS.md, HOWTO.md, HUMAN_TODO.md, RUNBOOK.md, THREAT_MODEL.md (all under "Owns"), autobuild/state.json (the orchestrator's), and this report.
 - `node tools/verify.mjs --only check`: `verify: ok in 157.7 s`.
 - The three lines `Deploy:`, `Deleted files:`, `For the chain session:` are below.
@@ -19,10 +19,10 @@ Deleted files: none (from autobuild/reports/TWS1S13a.md).
 
 For the chain session:
 
-- No review of isolation, sign-in or permissions is owed before a merge: TWS1-isolation.review.md, TWS1-merge-14.review.md and TWS1M15.review.md say "may merge". The row of TWS1S12 still stands in autobuild/FABLE_OWED.md (not this step's file): close or keep it by your own rule. Its list of files, health.ts among them, is in autobuild/reports/TWS1S12.md.
+- The required independent reviews of isolation, sign-in and permissions were done and say "may merge": TWS1-isolation.review.md, TWS1-merge-14.review.md and TWS1M15.review.md (the last with its patch, which is in). That is not the same as "nothing is owed": the row of TWS1S12 in autobuild/FABLE_OWED.md ("done on Opus at high; Fable owed by COORDINATION section 13 point 1") stands open. That further reading has not been done; the row is the chain session's to close. Its list of files, health.ts among them, is in autobuild/reports/TWS1S12.md.
 - The question of a cancelled company (item 7) is built (`workspace_end` in `sites/serve.ts`); nobody has to add it.
 - `test:e2e`: record `fail`, stopped at 2,400 s in both runs of S13a's gate (14:14 UTC the last), no failed test known; GitHub run 53133594869 green in every job.
-- K4 on one machine, in turns, two readings each: main before TWS1 (19a0e5aa2d) p50 21.3 and 25.8 s, with it (5a021f0f7d) 18.7 and 12.9 s, 0 failed in all four. No sign that the track slows an upgrade; not "faster".
+- K4 on one machine, in turns, two readings each (in no record file): main before TWS1 (19a0e5aa2d) p50 21.3 and 25.8 s, with it (5a021f0f7d) 18.7 and 12.9 s, 0 failed in all four. No sign that the track slows an upgrade; not "faster".
 - KWS7's timing is missed (1.204 times, allowed 1.05); the reading that counts is S11b's.
 - Whoever replaces `platform_api.provision_tenant` starts from the body of 4502 (no later migration replaces it today).
 

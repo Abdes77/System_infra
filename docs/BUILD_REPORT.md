@@ -11281,6 +11281,8 @@ Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row
 
 Built: the server of the tenants' websites. A website is reached by its own address, shows only a version a person of the company said yes to, and can be paused, taken back and resumed; private preview links, pictures, the company's own domains, what a visit led to, the rules for a company that does not pay or has cancelled, and a separate app (`apps/site`) that holds no key of the product. Described in `docs/ARCHITECTURE.md`, "Websites (track TWS1)"; `docs/HOWTO.md`, "Add an address to sites"; `docs/RUNBOOK.md`. Nothing changes for people until staff switch `sites.core` on; no screen was built and nothing was deployed. The code is in `main` (5a021f0f7d, pull request 359; GitHub's run 53133594869, every job green).
 
+Readings of the step TWS1S13a, 1 January 2027; KWS7 is of the step TWS1S11b.
+
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
 | KWS4 pages without a yes | 0 of 32,223 pages served, over 10,000 random histories | 0 | met |
@@ -11292,8 +11294,8 @@ Built: the server of the tenants' websites. A website is reached by its own addr
 | K4 upgrade under load | 0 failed of 5,951; no job lost or run twice | 0 failed | met |
 
 - **KWS7** was read on a machine where the database shares the processors with the app. It stays recorded as missed; `sites.core` stays off and in no plan until it is measured again with the database on a machine of its own and met (`docs/HUMAN_TODO.md` 12.TWS1-3). The half of the reading that the last gate ran (the size of the first load) says little since the track is in `main`.
-- **K4 answers were slow** during the upgrade (p50 14 to 20 s in the readings of the day). Main before the track (19a0e5aa2d) and with it (5a021f0f7d) were then compared on one machine, in turns, two readings each, 1 January 2027: p50 21.3 and 25.8 s without it, 18.7 and 12.9 s with it; no failed request in all four. No sign that the track slows an upgrade; the readings scatter too much to say more.
-- **Review:** isolation, sign-in and permissions were reviewed by agents that did not see the work; each says "may merge" (`autobuild/reports/TWS1-isolation.review.md`, `TWS1-merge-14.review.md`, `TWS1M15.review.md`). Open findings of low and medium weight are in `autobuild/FINDINGS.md` (TWS1-F3 to F8).
+- **K4 answers were slow** during the upgrade (p50 14 to 20 s in the readings of the day). Main before the track (19a0e5aa2d) and with it (5a021f0f7d) were then compared on one machine, in turns, two readings each, 1 January 2027: p50 21.3 and 25.8 s without it, 18.7 and 12.9 s with it; no failed request in all four (a comparison beside the gate: the four readings are not in `docs/KPI_LOG.md`). No sign that the track slows an upgrade; the readings scatter too much to say more.
+- **Review:** isolation, sign-in and permissions were reviewed by agents that did not see the work; each says "may merge" (`autobuild/reports/TWS1-isolation.review.md`, `TWS1-merge-14.review.md`, `TWS1M15.review.md`, the last with its patch, which is in). One further reading, of the step TWS1S12, is still listed as owed and has not been done; the merge did not wait for it. Open findings of low and medium weight are in `autobuild/FINDINGS.md` (TWS1-F3 to F8).
 
 **Not verified:** nothing was run against a real hosting network, domain or store; no screen; the browser suite did not finish in its time on the build machine (row above).
 
