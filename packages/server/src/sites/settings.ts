@@ -1,7 +1,10 @@
-// The websites' setting (order 977, docs/OPEN_QUESTIONS.md C45-6): what becomes of the websites of a
-// company that does not pay. Declared on the module settings registry for staff alone: they choose it
-// for a plan or for one company with `staff.settingPresets`, and the company neither sees nor changes
-// it. The gate (`serve.ts`) reads it, after it asked whether the company is closed.
+// The websites' settings, declared on the module settings registry.
+// `unpaid.website` (order 977, docs/OPEN_QUESTIONS.md C45-6): what becomes of the websites of a
+// company that does not pay, for staff alone: they choose it for a plan or for one company with
+// `staff.settingPresets`, and the company neither sees nor changes it. The gate (`serve.ts`) reads
+// it, after it asked whether the company is closed.
+// `binding` (track TWS8, autobuild/SPEC.md Q45.805): which record type is a lead, for what is sent
+// to a website. The workspace sets it; `entries/binding.ts` reads it.
 // This file imports nothing but `@erp/settings-registry`.
 import { defineModule, defineSetting, f } from '@erp/settings-registry';
 
@@ -26,4 +29,40 @@ export const unpaidWebsite = defineSetting({
 /** Online until access is shut, also after it, or only until access is restricted. */
 export type UnpaidWebsite = (typeof unpaidWebsite)['default'];
 
-export const sitesSettings = defineModule(SITES_MODULE, [unpaidWebsite]);
+/** The id of a record type or of a field: a UUID. */
+const id = () => f.text({ minLength: 36, maxLength: 36 });
+
+/** Null: the lead is found by its keys, as `entries/binding.ts` does. */
+export const siteBinding = defineSetting({
+  module: SITES_MODULE,
+  key: 'binding',
+  field: f.nullable(
+    f.object({
+      lead: {
+        labelKey: 'shell:siteBinding.lead',
+        field: f.object({
+          typeId: { labelKey: 'shell:siteBinding.type', field: id() },
+          name: { labelKey: 'shell:siteBinding.name', field: id() },
+          email: { labelKey: 'shell:siteBinding.email', field: id() },
+          phone: { labelKey: 'shell:siteBinding.phone', field: id() },
+          assignee: {
+            labelKey: 'shell:siteBinding.assignee',
+            field: f.nullable(id(), 'shell:siteBinding.noAssignee'),
+          },
+        }),
+      },
+    }),
+    'shell:siteBinding.byKeys',
+  ),
+  default: null,
+  // Ids of one workspace's own record type: no preset holds them.
+  scopes: ['tenant'],
+  tenantEditable: true,
+  labelKey: 'shell:siteBinding.title',
+  helpKey: 'shell:siteBinding.help',
+});
+
+/** The ids the workspace set, or null. */
+export type SiteBinding = (typeof siteBinding)['default'];
+
+export const sitesSettings = defineModule(SITES_MODULE, [unpaidWebsite, siteBinding]);

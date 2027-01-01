@@ -627,6 +627,18 @@
         "currency": "Choose a currency that is allowed here.",
         "unrecognized_keys": "This has parts that are not known."
       }
+    },
+    "siteBinding": {
+      "title": "Where the leads of your websites go",
+      "help": "Which record type is a lead, and which of its fields are used, by their ids. Without a value of your own it is the type with the key “lead” and its fields “name”, “email” and “phone”. What was sent while nothing fitted is worked off once it does.",
+      "byKeys": "Found by its keys",
+      "lead": "Lead",
+      "type": "Record type",
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "assignee": "Assignee",
+      "noAssignee": "No such field"
     }
   },
   "records": {
@@ -8852,7 +8864,8 @@
         "intake": "Import",
         "knowledge": "Knowledge base",
         "personal": "Personal changes",
-        "shell": "Navigation"
+        "shell": "Navigation",
+        "sites": "Websites"
       },
       "settingTexts": {
         "assistant": {
@@ -8906,6 +8919,17 @@
             },
             "keepVisible": "Always visible",
             "offFor": "Members this is off for"
+          },
+          "siteBinding": {
+            "title": "Where the leads of your websites go",
+            "byKeys": "Found by its keys",
+            "lead": "Lead",
+            "type": "Record type",
+            "name": "Name",
+            "email": "Email",
+            "phone": "Phone",
+            "assignee": "Assignee",
+            "noAssignee": "No such field"
           }
         }
       },

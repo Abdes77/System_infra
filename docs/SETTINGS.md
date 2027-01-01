@@ -50,4 +50,5 @@ applies.
 
 | Key | Label | Accepts | Default | Layers | Tenant-editable |
 | --- | --- | --- | --- | --- | --- |
+| `binding` | Where the leads of your websites go | { lead: { typeId: text, up to 36 characters; name: text, up to 36 characters; email: text, up to 36 characters; phone: text, up to 36 characters; assignee: text, up to 36 characters, or empty } }, or empty | `null` | tenant | yes |
 | `unpaid.website` | Website of a company that does not pay | one of: `until_shut`, `keep`, `until_restricted` | `"until_shut"` | preset | no |

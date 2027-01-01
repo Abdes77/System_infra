@@ -603,7 +603,8 @@
         "intake": "Import",
         "knowledge": "Knowledge base",
         "personal": "Personal changes",
-        "shell": "Navigation"
+        "shell": "Navigation",
+        "sites": "Websites"
       },
       "settingTexts": {
         "assistant": {
@@ -657,6 +658,17 @@
             },
             "keepVisible": "Always visible",
             "offFor": "Members this is off for"
+          },
+          "siteBinding": {
+            "title": "Where the leads of your websites go",
+            "byKeys": "Found by its keys",
+            "lead": "Lead",
+            "type": "Record type",
+            "name": "Name",
+            "email": "Email",
+            "phone": "Phone",
+            "assignee": "Assignee",
+            "noAssignee": "No such field"
           }
         }
       },

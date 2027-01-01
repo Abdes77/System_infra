@@ -5,12 +5,14 @@
   "runner": "016RdqYim9eZ7KapTjECMe5V",
   "lean": true,
   "current": {
-    "id": "TWS8S01b",
-    "phase": "build",
+    "id": "TWS8S03",
+    "phase": "review",
     "attempt": 1,
-    "base": "cc18ecabdb84f301e665e39d8762b53a01e7cbfb",
-    "issued": true,
-    "issued_at": "2027-01-01T03:33:03Z"
+    "base": "10428e0fbbc73a9691fb65bf8c3466bb13b85015",
+    "issued": false,
+    "issued_at": "2027-01-01T03:33:28Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS8S01a": {
@@ -30,7 +32,7 @@
     },
     "TWS8S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWS8S02": {
       "status": "todo",
@@ -53,6 +55,10 @@
       "attempts": 0
     },
     "TWS8S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS8S02m": {
       "status": "todo",
       "attempts": 0
     }

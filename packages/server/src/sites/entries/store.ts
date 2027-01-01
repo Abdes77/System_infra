@@ -16,7 +16,7 @@
 // A withdrawal goes visitor, entries, outcomes (the keys of `onConsentBack` in their order); an
 // erasure goes record, entries, outcomes. Whoever has only an entry's id reads the entry without a
 // lock, takes the locks in this order, and looks again whether the entry still says the same.
-import { type Row, type TenantWriteTx, writeEvent } from '@erp/db';
+import { type Row, type TenantReadTx, type TenantWriteTx, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Ticket } from '../door/index.ts';
 import type { SiteRef } from '../host.ts';
@@ -59,24 +59,30 @@ function uuid(value: unknown, field: string): string {
 }
 
 /**
- * A statement whose failure says its code and the name of what refused it: the error of the driver
- * quotes the row (`Failing row contains …`) and carries the parameters. They are taken off that error
- * too: of a connection that is lost the driver fails the whole change with it, not with the one of here.
+ * The error to throw in place of `error`, which may be one of the driver: that quotes the row
+ * (`Failing row contains …`) and carries the parameters. An answer of the database becomes its code and
+ * the name of what refused it. The words are taken off the given error too: of a connection that is
+ * lost the driver fails the whole change with it, not with the one of here.
  */
-async function ask<R extends Row = Row>(
-  tx: TenantWriteTx,
+export function withoutWords(error: unknown): unknown {
+  const failure = Object(error) as Record<string, unknown>;
+  for (const words of ['parameters', 'args', 'detail']) Reflect.deleteProperty(failure, words);
+  const { code, severity, constraint_name } = failure;
+  if (severity === undefined) return error; // not an answer of the database
+  const named = typeof constraint_name === 'string' ? ` (${constraint_name})` : '';
+  return Object.assign(new Error(`site entry: the database refused, ${code}${named}`), { code });
+}
+
+/** A statement whose failure holds nothing a stranger wrote (`withoutWords`). */
+export async function ask<R extends Row = Row>(
+  tx: TenantReadTx,
   text: string,
   params: readonly unknown[],
 ): Promise<R[]> {
   try {
     return await tx.query<R>(text, params);
   } catch (error) {
-    const failure = Object(error) as Record<string, unknown>;
-    for (const words of ['parameters', 'args', 'detail']) Reflect.deleteProperty(failure, words);
-    const { code, severity, constraint_name } = failure;
-    if (severity === undefined) throw error; // not an answer of the database
-    const named = typeof constraint_name === 'string' ? ` (${constraint_name})` : '';
-    throw Object.assign(new Error(`site entry: the database refused, ${code}${named}`), { code });
+    throw withoutWords(error);
   }
 }
 
@@ -151,9 +157,14 @@ export async function storeEntry(
   return { entryId: made.id, repeated: false };
 }
 
+/** The job that finds or makes the lead of an entry (`job.ts`); its payload is `{ entryId }`. */
+export const SITES_ENTRY_JOB = 'sites.entry';
+
 /**
  * What follows in the change that stores an entry, and again in the one that releases it. The one
- * place where the work on a `received` entry starts: step S03 queues its job here.
+ * place where the work on a `received` entry starts: a form that is not suspect at once, a booking
+ * or an order when it is released. The event is the one `enqueueJob` of `@erp/jobs` writes; that
+ * package loads the queue's library, which the process that answers the websites has no use for.
  */
 async function afterStored(
   tx: TenantWriteTx,
@@ -168,6 +179,9 @@ async function afterStored(
   if (!entry.released) {
     await writeEvent(tx, { topic: 'site.entry.stored', payload: { id: entry.id } });
   }
+  if (entry.state !== 'received' || entry.suspect) return;
+  if (!entry.released && entry.kind !== 'form') return;
+  await writeEvent(tx, { topic: `job.${SITES_ENTRY_JOB}`, payload: { entryId: entry.id } });
 }
 
 type Locked = {
