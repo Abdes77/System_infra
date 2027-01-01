@@ -24,7 +24,7 @@ export function workspaceEnv(target, base = process.env) {
     ...dbEnv(target),
     APP_DOMAIN: `localhost:${PORTS.clientApp}`,
     TENANT_DOMAIN: `ws.localhost:${PORTS.clientApp}`,
-    PORTAL_DOMAIN: 'portal.localhost:3002',
+    PORTAL_DOMAIN: `portal.localhost:${PORTS.portalApp}`,
     APP_ENV: 'development',
     RESEND_API_KEY: '', // the fake inbox, never a real mailbox
     STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
