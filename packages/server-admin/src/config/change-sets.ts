@@ -12,6 +12,7 @@ import {
   ConfigFormatError,
   DRAFT_OPS_MAX,
   parseConfigDoc,
+  withNewSteps,
 } from '@erp/config';
 import { type Actor, authDb, type SqlRunner, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -356,7 +357,10 @@ async function previewOne(
   const base = parseConfigDoc(json(newest.doc));
   let doc: ConfigDoc;
   try {
-    doc = applyOps({ owner: 'template', layers: [], base, doc: base }, ops);
+    doc = applyOps(
+      { owner: 'template', layers: [], base, doc: base },
+      withNewSteps(ops, base.objects),
+    );
   } catch (error) {
     if (!(error instanceof ConfigFormatError)) throw error;
     return { ...blank, draftOpen, baseVersion, ok: false, issues: error.issues };

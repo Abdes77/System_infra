@@ -78,6 +78,7 @@ describe('staff contract', () => {
         'staffUsers.add',
         'staffUsers.setRole',
         'staffUsers.setDisabled',
+        'staffUsers.openEnrolment',
       ]),
     );
   });
@@ -98,6 +99,7 @@ describe('staff contract', () => {
     expect(users.map((p) => p.path).sort()).toEqual([
       'staffUsers.add',
       'staffUsers.list',
+      'staffUsers.openEnrolment',
       'staffUsers.setDisabled',
       'staffUsers.setRole',
     ]);
