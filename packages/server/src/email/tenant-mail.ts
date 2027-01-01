@@ -46,7 +46,7 @@ export interface SendTenantMailOptions {
 }
 
 /** The statuses of a row whose message went to the provider (design 3.3). */
-const SENT_STATUSES = ['sent', 'delayed', 'delivered', 'bounced', 'complained'] as const;
+export const SENT_STATUSES = ['sent', 'delayed', 'delivered', 'bounced', 'complained'] as const;
 type Refusal = 'held' | 'suppressed' | 'limited' | 'paused' | 'invalid';
 type RowStatus = Refusal | 'sent' | 'failed';
 

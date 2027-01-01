@@ -425,7 +425,10 @@ const RUN: Record<ActionKey, Run> = {
   },
   hooksList: {
     call: (m) => callAs(m, 'workflowHooks.list', { workflowId: W.hook }),
-    is: (data) => (data as { items: unknown[] }).items.length > 0,
+    is: (data) => {
+      const { items, mayIssue } = data as { items: unknown[]; mayIssue: boolean };
+      return { some: items.length > 0, mayIssue };
+    },
   },
   hooksCreate: {
     call: (m) => callAs(m, 'workflowHooks.create', { id: newId(), workflowId: W.hook }),
@@ -433,7 +436,8 @@ const RUN: Record<ActionKey, Run> = {
   hooksRotate: {
     target: () => at.hook,
     fresh: hookByAdmin,
-    sameWhenGone: true,
+    // He is refused the secret of an address that he sees in the list.
+    sameWhenGone: (m) => m !== 'conditional',
     call: (m, id) => callAs(m, 'workflowHooks.rotate', { id }),
   },
   hooksRemove: {

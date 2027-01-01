@@ -181,6 +181,15 @@ const WAYS: Record<string, Way> = {
     },
     stored: endpoints,
   },
+  'a webhook endpoint given a new secret': {
+    action: 'webhook.rotate',
+    refusal: RUN_AS,
+    async ready() {
+      const id = await madeEndpoint();
+      return () => lesser('webhooks.rotateSecret', { id });
+    },
+    stored: () => table('webhook_endpoints', 'id, secret_box'),
+  },
   'the default roles of a connection': {
     action: 'sso.connection.save',
     refusal: OF_ROLE,
@@ -225,6 +234,8 @@ beforeEach(async () => {
   hooks.ahead = null;
   hooks.inside = null;
   await setUserRoles(w.db, actor, w.mover.userId, [LESSER]);
+  // The ones of the cases before count against the limit.
+  await rows(w, 'delete from tenant.webhook_endpoints where tenant_id = $1::uuid');
   await publish(NARROW);
   const tokens = (await table('scim_tokens', 'id::text as id, name, revoked_at')) as {
     id: string;
@@ -303,8 +314,6 @@ describe('a webhook endpoint is written only by who manages members then', () =>
     ['started again', 'resume', (id) => ['resume', { id }]],
     ['given a new secret', 'rotate', (id) => ['rotateSecret', { id }]],
   ];
-  // The ones of the cases before count against the limit.
-  beforeEach(() => rows(w, 'delete from tenant.webhook_endpoints where tenant_id = $1::uuid'));
   it.each(ways)('%s', async (what, action, inputOf) => {
     const id = await madeEndpoint();
     if (what === 'started again') {
