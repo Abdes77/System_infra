@@ -4403,7 +4403,8 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
   answer or `task_interrupted`. A `refund` asked for again goes on with the rows of the one before, so no
   invoice is credited twice; it begins nothing new in the last 2.5 of its 15 seconds, and a tenant with
   many invoices gets a part paid back by each call. The page takes `task_interrupted` and `task_pending` for
-  "may have been done" and keeps its fields and its id. The process that runs the task asks Stripe with
+  "may have been done" and keeps its fields and its id; so it does when a repeated call is refused by the
+  sign-in or the permission or finds no task (the client marks the error of a repeat with `staffTask`). The process that runs the task asks Stripe with
   `STRIPE_SECRET_KEY`; hosted without it a refund is a 500 with nothing taken off the ledger, and a
   correction is booked and leaves the invoice it replaced to the job. `startFundsPort` must have run there
   (`createAdminApp` and `registerStaffJobs` call it), so that an alarm reaches a person.

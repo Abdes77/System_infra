@@ -63,7 +63,8 @@ function pendingTask(error: unknown): string | undefined {
  * Asks until the staff API has the answer. Work in a tenant's data is a staff task; while it is not
  * done the API answers `task_pending`, and the same call with the id of the task goes on waiting for
  * it without doing anything twice; it keeps the request id the page gave. No repeat begins later than
- * `TASK_WAIT_MS` after the first call: then the page gets that `CONFLICT`.
+ * `TASK_WAIT_MS` after the first call: then the page gets that `CONFLICT`. The error of a repeat holds
+ * the id of its task as `staffTask`: the work had been asked for, whatever refused the repeat.
  */
 async function untilAnswered<T>(
   given: CallContext,
@@ -76,6 +77,9 @@ async function untilAnswered<T>(
       return await ask(context);
     } catch (error) {
       const staffTask = pendingTask(error);
+      if (context.staffTask !== undefined && error instanceof Error) {
+        Object.assign(error, { staffTask: context.staffTask });
+      }
       if (staffTask === undefined || performance.now() + TASK_PAUSE_MS > until) throw error;
       context = { ...given, staffTask };
       await new Promise((done) => setTimeout(done, TASK_PAUSE_MS));

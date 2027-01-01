@@ -576,7 +576,7 @@ describe('a process that dies, and a lease that ran out', () => {
     const counted = walker();
     await run(counted.step, ids);
     const all = seam.statements.length;
-    expect(databases).not.toEqual([]);
+    expect(databases?.length).toBeGreaterThan(0);
     expect(all).toBeGreaterThan(5);
     for (let nth = 1; nth <= all; nth += 1) {
       const { step, visited } = walker();

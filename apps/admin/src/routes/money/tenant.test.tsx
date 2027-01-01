@@ -698,6 +698,25 @@ describe('money of a workspace: actions', () => {
     },
   );
 
+  it.each(['NOT_FOUND', 'FORBIDDEN', 'UNAUTHENTICATED'])(
+    'says after a repeat that got %s that it may have been done, and after a first call that it was refused',
+    async (code) => {
+      fake.adjust.mockRejectedValueOnce({ code }).mockRejectedValueOnce({ code, staffTask: 't1' });
+      await render();
+      await correct('5');
+      await click(confirm());
+      const said = () => one('[role="dialog"] [role="alert"]').textContent;
+      expect(said()).not.toContain('No clear answer');
+      expect(one<HTMLInputElement>('#money-amount').disabled).toBe(false);
+      await click(confirm());
+      expect(said()).toContain('No clear answer came back');
+      expect(one<HTMLInputElement>('#money-amount').disabled).toBe(true);
+      await click(confirm());
+      expect(fake.adjust).toHaveBeenCalledTimes(3);
+      expect(fake.adjust.mock.calls[2]).toEqual(fake.adjust.mock.calls[1]);
+    },
+  );
+
   it.each(['background_off', 'task_expired', 'deletion_running', 'deletion_begun'])(
     'says after %s that it was refused, and leaves the fields free',
     async (reason) => {

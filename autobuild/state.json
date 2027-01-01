@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "01LiNex2PjHXpvggELkkWZx1",
   "lean": true,
-  "current": {
-    "id": "T12HS08c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6ad2d34eda13697570cf5cbb1bf91ff4806aaec7",
-    "issued": false,
-    "issued_at": "2027-01-01T08:41:44Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -232,8 +223,15 @@
       "attempts": 0
     },
     "T12HS08c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T12:30:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "apps/admin/src/api.ts"
+      ]
     },
     "T12HS08d": {
       "status": "todo",
@@ -283,5 +281,6 @@
   "watchdog": "trig_01E4PPM9Cv71MhM5RPgzY6xX",
   "runner_started_at": "2026-12-25T01:57:29Z",
   "taken_over_at": "2026-12-31T21:19:24Z",
-  "push_failures": 0
+  "push_failures": 0,
+  "reason": "merge of main 954aa3f539 and the plan change for shared gates, between T12HS08c and T12HS08d"
 }

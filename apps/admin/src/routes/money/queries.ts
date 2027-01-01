@@ -83,11 +83,18 @@ const REFUSALS = new Set(['VALIDATION', 'CONFLICT', 'NOT_FOUND', 'FORBIDDEN', 'U
  * or that goes on. It may be done, or still be done.
  */
 const MAY_BE_DONE: readonly unknown[] = ['task_interrupted', 'task_pending'];
+/**
+ * Codes that say it of a first call only. A call that waits for its staff task is repeated (`api.ts`), and
+ * the repeat may be refused before it reaches the task, or find its answer gone: the work goes on or is done.
+ */
+const OF_THE_REPEAT: readonly string[] = ['NOT_FOUND', 'FORBIDDEN', 'UNAUTHENTICATED'];
 const reasonOf = (error: unknown): unknown =>
   (error as { data?: { reason?: unknown } } | null)?.data?.reason;
 export function isRefusal(error: unknown): boolean {
   const code = errorCode(error) ?? '';
-  return REFUSALS.has(code) && !(code === 'CONFLICT' && MAY_BE_DONE.includes(reasonOf(error)));
+  if (code === 'CONFLICT' && MAY_BE_DONE.includes(reasonOf(error))) return false;
+  const isRepeat = (error as { staffTask?: unknown } | null)?.staffTask !== undefined;
+  return REFUSALS.has(code) && !(isRepeat && OF_THE_REPEAT.includes(code));
 }
 
 /** The catalog key (namespace `admin`) of what a refused or failed call says. */
