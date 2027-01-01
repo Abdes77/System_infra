@@ -19,6 +19,8 @@ Done on Fable on 2027-01-01 and taken off the list: 10 rows, restore and deletio
 
 Done on Fable on 2027-01-01 and taken off the list: 3 rows, what the review of billing had left of sign-up, trials and plans (`autobuild/reports/fable-owed/signup-rest.md`). Nobody sees or finishes another person's sign-up, and no session has an unproven address. SR-1 medium, SR-2 to SR-5 low (open). 41 planted faults, 39 red.
 
+Done on Fable on 2027-01-01 and taken off the list: 1 row, TWS1S12, the server of the websites of customers. Holds with conditions: no way from one company to another, and no version online without a person's yes. What it asked for was built as "repairs 1" of TWS1 (`docs/DECISIONS.md`) and read again (`autobuild/archive/TWS1/reports/TWS1repairs1.review.md`).
+
 Done on Fable on 2026-12-31 and taken off the list: 15 rows, the request path, limits, record tables and the isolation tests (`autobuild/reports/fable-owed/request-limits-records.md`). Sound: no way found for one company to reach another's data, and the isolation suite can be believed. RLR-1 to RLR-5, all low (open; four are missing tests). 72 planted faults, 65 red. Three rows stay on the list for the part named in them.
 
 Done on Fable on 2026-12-31 and taken off the list: 10 rows, the customer portal, its policy, public links and domains (`autobuild/reports/fable-owed/portal.md`). Sound. P-1 and P-2, both low and about availability only (open). 13 planted faults, all red.
@@ -395,7 +397,6 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
-| TWS1 | TWS1S12 | independent review of the website server, required before the merge: tenant isolation (host to tenant, a name on one surface, the triggers behind the yes, kept answers, the role check of health.ts) and permissions (who may say yes, the preview token, `lockExempt`, the staff's setting); done on Opus at high; Fable owed by COORDINATION section 13 point 1; files: `autobuild/archive/TWS1/steps/TWS1S12.md` | `git log --oneline --grep '^TWS1S'`, `autobuild/archive/TWS1/` |
 
 ## Track TWS12 (the staff side of websites), 1 January 2027
 
