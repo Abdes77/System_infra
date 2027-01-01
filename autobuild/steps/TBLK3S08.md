@@ -9,7 +9,7 @@ While `blocks.general` is off for a workspace, the server refuses a draft that g
 ## Read
 
 - autobuild/SPEC.md Q60.47; docs/design/part-60.md 2 D3, D12 and 4.4 (last sentence)
-- packages/server/src/config-edit-rules.ts: lines 1 to 60, 116 to 226 (`addsFormula`, `liveObjects`), 295 to 370 (the words that explain each rule), 371 to 547 (`featureRefusal`, `formulaOff`, `offOf`), 590 to 683 (`ACCESS_FEATURES`, `rollbackFeatureIssues`)
+- packages/server/src/config-edit-rules.ts: lines 1 to 60, 116 to 231 (the keys, `addsFormula`, `liveObjects`), 303 to 392 (the words that explain each rule: eight, ours is the ninth), 393 to 559 (`featureRefusal`; `formulaOff` at 513, `offOf` at 534), 562 to 569 (`featureIssue`), 613 to 705 (`ACCESS_FEATURES`, `historyIds`, `featureIssueWithHistory`, `rollbackFeatureIssues`)
 - packages/server/test/procedures/builder-formulas.test.ts (the pattern of the tests), builder-rollback-features.test.ts (head)
 - the ways, each at the place named in the table below; packages/runtime/test/modules/can.test.tsx
 
@@ -38,11 +38,11 @@ export function newOperationActions(kind: string, from: unknown, to: unknown): r
 **The one call**, in `featureRefusal`, built as the rule of `records.formulas` is and explained in the same comment: `OPERATIONS_FEATURE = 'blocks.general'`; without it an `add`, an `update` or a `restore` may not leave a page with an action that `newOperationActions` names, compared with the object live in the draft over the layers below **before the call**, patch entries applied, never with an earlier operation of the same call. `remove` passes; so does every page that only keeps, changes or loses what it holds. The refusal is the one every key has: `VALIDATION`, `feature_off` at `ops.<index>`, the key as message.
 *The spec says "as it refuses a block whose key is off"; the code has no such rule on main.*
 
-**Every way a draft or a published configuration is written.** The table is from the code of 31 December 2026; go through it again (`grep` for `applyDraftOps`, `commitVersion`, `publish(`, `rollback(`, `saveTemplateDraft`, and for writes to `tenant.config_*` and `platform.template_versions`) and add what is missing. The report has it, completed, under `Ways:`, one row each: the way, its place, passes the rule yes or no, the test that shows it.
+**Every way a draft or a published configuration is written.** The table is from the code of 31 December 2026, looked through again after the merge of main a41261b5da; go through it again (`grep` for `applyDraftOps`, `commitVersion`, `publish(`, `rollback(`, `saveTemplateDraft`, and for writes to `tenant.config_*` and `platform.template_versions`) and add what is missing. The report has it, completed, under `Ways:`, one row each: the way, its place, passes the rule yes or no, the test that shows it.
 
 | Way | Place | What the plan expects |
 | --- | --- | --- |
-| `builder.draftApply`: `add`, `update`, `restore`, `remove`, a patch entry | packages/server/src/procedures/builder.ts | judged |
+| `builder.draftApply`: `add`, `update`, `restore`, `remove`, a patch entry | packages/server/src/procedures/builder.ts (`featureIssueWithHistory`; before it `opsWithNewSteps`, which touches workflows only) | judged |
 | the same by staff for a customer (`tenantConfig.draftApply`) | packages/server-admin/src/procedures/tenant-config.ts | judged: it calls the same handler with the customer's features |
 | a proposal of the builder's assistant | packages/server/src/ai/builder-help.ts (`featureIssue`); applied through `builder.draftApply` | judged twice |
 | `builder.draftDiscard` | builder.ts | adds nothing |
@@ -52,12 +52,14 @@ export function newOperationActions(kind: string, from: unknown, to: unknown): r
 | a template's upgrade, its roll-out in waves and its taking back | packages/server-admin/src/config/upgrade.ts, fleet/rollouts/waves.ts | not judged: a template of ours over the customer's own document |
 | a template's draft and version, change sets, the templates' assistant | packages/server-admin/src/config/{template-store,change-sets}.ts, procedures/templates-ai.ts | not judged: staff only, and a template has no features of its own |
 | restoring a workspace; moving a workspace between storage forms | packages/server-admin/src/restore/swap.ts; packages/config/src/server/convert.ts | copies what was there |
-| an API key or the public API; the import of a configuration or a pack; a person's own pages; the general assistant | find out | no way to write a page was found on 31 December (packages/server/src/personal/parts/pages.ts holds nothing yet): show it |
-| `pnpm seed` and the rehearsal tools | tools/seed/index.mjs, tools/rehearse/overrides.ts | local only |
+| a person's own pages (`personal.pages.create`, `update`), in main since the merge; the assistant's screens and the shared ones | packages/server/src/procedures/personal/pages.ts, packages/server/src/personal/pages.ts (`tenant.personal_pages`), packages/server/src/assistant/screens.ts (`checkScreen`), packages/api-contract/src/schemas/screen.ts | not the configuration, so no draft rule reaches them: the node of a screen is a strict object without `on`, so it can hold no action at all. Show it with a test that hands in a node with `on` and a `runOperation` |
+| a page a customer's shared link opens | packages/config/src/link-config.ts (`LINK_ACTIONS`) | writes nothing and leaves the action out (TBLK3S01) |
+| an API key or the public API; the import of a configuration or a pack; the general assistant | find out | no way to write a page was found on 31 December: show it |
+| `pnpm seed`, the rehearsal, speed and KPI tools | tools/seed/{index,portal,templates}.mjs, tools/rehearse/overrides.ts, tools/perf, tools/kpi | local only |
 
 A way by which a workspace's own people can gain the action without the key, and that is not in this table as "not judged", is a **finding**: repair it when the repair is one call of this rule, else report it; never explain it away.
 
-**Rollback and templates: the choice.** Two rules exist. `access.rules` governs access, so a rollback is judged (`ACCESS_FEATURES`, `rollbackFeatureIssues`). `records.formulas` governs what a plan offers, so publishing, a rollback and a template are not. `blocks.general` is of the second sort: it gives nobody a right, what a rollback brings back was allowed when it was written, and while the key is off it is not drawn. So a rollback, a publish and a template pass, and `rollbackFeatureIssues` stays as it is. TBLK4's rule for the blocks does the same; the only difference is what counts as held (above). Write the choice, its reason and that difference into docs/DECISIONS.md and the report (`Choice:`), for the reviewer to judge.
+**Rollback and templates: the choice.** Two rules exist. `access.rules` and, new in main, `access.tags` govern access, so a rollback is judged by them (`ACCESS_FEATURES`, `rollbackFeatureIssues`); by no other key. `records.formulas` governs what a plan offers, so publishing, a rollback and a template are not judged by it (read again in main after the merge: unchanged, "Publishing and evaluation never look at the key"; the new checks of publishing.ts are about the publisher's own rights and hidden fields). `blocks.general` is of the second sort: it gives nobody a right, what a rollback brings back was allowed when it was written, and while the key is off it is not drawn. So a rollback, a publish and a template pass, and `rollbackFeatureIssues` stays as it is. TBLK4's rule for the blocks does the same; the only difference is what counts as held (above). Write the choice, its reason and that difference into docs/DECISIONS.md and the report (`Choice:`), for the reviewer to judge.
 
 ## TBLK3-F1
 
@@ -71,7 +73,7 @@ Configuration format, severity low; ordered by the chain session on 31 December 
 - builder-operations.test.ts through `builder.draftApply` in both storages, with the key off: `add`, `update`, `restore`, `remove` and a patch entry; a change split over two operations; an id removed and added again; a copy; another event; another operation at the same place; a page that holds one and changes its title, another block, the action's args, and takes it away. With the key on all pass. And: published with the key on, key off, then rollback, then publish: as chosen; the page still opens, and in packages/runtime the button is not drawn (by the name of the case in can.test.tsx)
 - each row of the table that is judged or can be reached by a workspace's own people has a test, named in `Ways:`
 - docs/HOWTO.md has the line
-- no refusal of today changes: the tests of config-edit-rules pass unchanged
+- no refusal of today changes: the tests of config-edit-rules pass unchanged (packages/server/test/procedures/builder*.test.ts, builder-access-tags among them, and packages/server/test/ai/builder-help*.test.ts)
 - `tblk3.sh whole TBLK3S08` after the review, `static` and `tests` exit 0. While you build, `tests` is long here (the whole server: over an hour): run your own files and packages/server/test/procedures, packages/server/test/ai and the staff suites named under "Commands"; the whole run holds the rest
 
 NOT FROM BLOCKS: none: no screen.

@@ -6,14 +6,14 @@ Somebody who has never heard of this track lets a button run a module's operatio
 
 ## Read
 
-- docs/ARCHITECTURE.md "Blocks first: the action that runs an operation (track TBLK3)"; docs/HOWTO.md "Blocks first: before you code a screen or add a block", "Name a module's view or operation"; docs/BLOCKS.md sections "Definition", "Tests" and the row on the block `button`; docs/BUILD_REPORT.md, the last track's section as the pattern
+- docs/ARCHITECTURE.md "Blocks first: the action that runs an operation (track TBLK3)"; docs/HOWTO.md "Blocks first: before you code a screen or add a block", "Name a module's view or operation"; docs/BLOCKS.md sections "Definition" (its lines on `events`, which name seven actions, and on `leads`) and "Tests", and the block `button`; docs/BUILD_REPORT.md, the last track's section as the pattern
 - packages/module-registry/src/{operation.ts,modules/members-operations.ts}; packages/blocks/src/actions/settings.ts; packages/permissions/test/matrix/part-60-operations-cases.ts; e2e/fixtures/gallery/operations.json
 - the report TBLK3S12; the `Plan changes needed:` of TBLK3S11
 
 ## Owns
 
-- docs/HOWTO.md: a new section `## Let a button run a module's operation` right after "Name a module's view or operation"; one line in "Blocks first" that names it. The line of TBLK3S08 at the end of "Name a module's view or operation" (what counts as held) stays
-- docs/BLOCKS.md: `eventsOf`, `can`, `BlockAction` and `ActionBar` in "Definition" (or beside it), the block `button`
+- docs/HOWTO.md: a new section `## Let a button run a module's operation` right after "Name a module's view or operation"; one line in "Blocks first" that names it. The line of TBLK3S08 at the end of "Name a module's view or operation" (what counts as held) stays. In that section only the sentences on operations that this track made untrue are corrected: that operations get their buttons later and no page uses a name, that no text may have a `{{…}}` (the title and text of `confirm` get `name`, TBLK3S04), and the example of `members.remove`, which now exists. What it says of views belongs to TBLK2
+- docs/BLOCKS.md: `eventsOf`, `can` (beside `leads`: which says what), `BlockAction` and `ActionBar` in "Definition" (or beside it), the eighth action, the block `button`
 - docs/BUILD_REPORT.md: a new section `## Final build, track TBLK3` at the end; docs/DECISIONS.md only new lines at the end; your report
 
 ## What it says
@@ -22,13 +22,13 @@ Somebody who has never heard of this track lets a button run a module's operatio
 
 **BUILD_REPORT**: what is there now, that people notice nothing while `blocks.general` is off, the table of TBLK3S12, what is not met or not verified, what the owner has to do (nothing).
 
-**The report** ends with `For the chain session:`, one line each: `refresh` of the four operations and the `views` of the module `members` at the merge with TBLK2; `OperationsProvider` and the `modules` that TBLK2 and TBLK4 give; `RuntimeShared.ours` and the key at TBLK4's `StandardPage` (`pageOf` of TBLK3S02a reads both); `names: 'person'` and `'invitation'` beside the views of members; the files of plan.json, "Shared files"; the `FABLE_OWED` lines, if there are any.
+**The report** ends with `For the chain session:`, one line each: for TBLK2's steps 9 to 16: `readAgain` asks a view again under `moduleViewKey`, and an operation names the views it changes in `refresh`; `OperationsProvider` and the `modules` that data/modules.ts and TBLK4 give; `RuntimeShared.ours` and the key at TBLK4's `StandardPage` (`pageOf` of TBLK3S02a reads both); `names: 'person'` and `'invitation'` beside the views of members, and `view` of `OperationRunOptions`, which a block of TBLK5 and TBLK6 gives with its row; the files of plan.json, "Shared files"; the `FABLE_OWED` lines, if there are any.
 
 Plain words, short sentences, no history of the track.
 
 ## Done when
 
-- both titles stand exactly once in their files; nothing that other tracks wrote is removed or rewritten
+- both titles stand exactly once in their files; nothing that other tracks wrote is removed or rewritten, but for the sentences named under "Owns"
 - `node tools/verify.mjs --only check` exits 0; `bash autobuild/steps/tblk3.sh whole TBLK3S11` exits 0: it proves that no code file differs from the code of the green whole run, so typecheck, lint and every test stand as they are
 - the report has `Tried:` and `For the chain session:`
 

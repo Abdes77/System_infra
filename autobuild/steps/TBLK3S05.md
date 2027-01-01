@@ -8,7 +8,7 @@ After a run the person gets what the operation answers: nothing but the words, a
 
 - autobuild/SPEC.md Q60.44; docs/design/part-60.md section 4.1 (`result`), 4.4 (`then`), section 5 (the row on `result: 'redirect'`)
 - packages/runtime/src/data/modules-run.ts, render/{OperationsProvider,OperationQuestion}.tsx, actions.ts; packages/module-registry/src/{operation,catalogue}.ts; tools/modules/catalogue.ts
-- packages/runtime/src/print/printPage.ts lines 205 to 217 (`downloadBlob`) and print/index.ts; packages/blocks/src/blocks/list/CsvTools.tsx lines 16 to 29 (a second copy of it); the outputs of `apiKeys.create`, `webhooks.create` and `connections` (`url`) in packages/api-contract/src/contract
+- packages/runtime/src/print/printPage.ts lines 249 to 259 (`downloadBlob`) and print/index.ts; packages/blocks/src/blocks/list/CsvTools.tsx lines 16 to 26 (`download`, a second copy of it); the outputs of `apiKeys.create`, `webhooks.create` and `connections` (`url`) in packages/api-contract/src/contract/{api-keys,webhooks,connections}.ts
 
 ## Owns
 
@@ -34,7 +34,7 @@ An answer of another shape than declared never throws: the run is done, the word
 
 - `pnpm test packages/runtime/test/modules/results.test.tsx`: each result, with and without `resultAt`; addresses that are not followed: `javascript:`, `data:`, `http:`, `//host`, a relative one, another host, a host that only ends or begins like the allowed one, upper case and an international name, a port, a user name in front, a line break or a tab inside; the secret is found nowhere after closing: search the document, both storages, the query cache, the arguments of every console method and of the toast; `then` in its four kinds with values of the row; answers of a wrong shape
 - **the third attack of design section 5**: a button labelled "Open" on a stand-in operation that makes a key (`result: 'secret'`, its args fixed by `value`): the question comes first and says so, and without a yes nothing is called and no secret is shown
-- `pnpm test packages/blocks/test/list packages/runtime/test/print` passes unchanged; `createObjectURL` for a download stands in one place in `packages/**`; the one in apps/client/src/views/login-second-factor.tsx (the backup codes) stays as it is: it is sign-in code and not this track's
+- `pnpm test packages/blocks/test/list packages/runtime/test/print` passes unchanged; `createObjectURL` for a download stands in one place in `packages/**`; the one in apps/client/src/views/backup-codes.tsx (the backup codes of the second factor) stays as it is: it is sign-in code and not this track's
 - `tblk3.sh static`, `tests` and `shell` exit 0
 
 NOT FROM BLOCKS: none: the dialog is one for every operation, no page and no block. Say so in the report.
@@ -44,8 +44,9 @@ NOT FROM BLOCKS: none: the dialog is one for every operation, no page and no blo
 ## Commands
 
 `bash autobuild/steps/tblk3.sh static`: typecheck, lint and check, whole, at the same time (about four minutes, less when only few packages changed).
-`bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts packages/module-registry packages/config packages/api-contract-admin tools/modules`: every test of the packages this step touches and of those that use them.
-`bash autobuild/steps/tblk3.sh shell`: the size of the first load.
+`bash autobuild/steps/tblk3.sh tests packages/runtime packages/i18n packages/blocks packages/blocks-staff packages/builder packages/site packages/ui apps/admin apps/client apps/portal apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/checks/test/neutral-words.test.ts packages/module-registry packages/config packages/api-contract packages/api-contract-admin tools/modules packages/server/test/module-views packages/server-admin/test/module-views`: every test of the packages this step touches and of those that use them.
+`bash autobuild/steps/tblk3.sh shell`: the size of the first load. actions.ts is in it: what shows a secret, judges an address or makes a file is not.
+**First load** (after the merge of main a41261b5da): main 327.81 kB, this branch 329.40 kB, limit 329.81 kB. 0.41 kB is left for all steps together, so code and texts of this step go into chunks that are loaded when they are used. The limit is never raised; what does not fit makes room in what the track itself added.
 While you build, run only this step's own test files (`pnpm test <file>`); before the report both commands above, one after the other, and every command under "Done when" once more. Give long calls `timeout: 600000`. `tests` takes about 14 minutes, longer than one call may: `bash autobuild/steps/tblk3.sh run tests 'bash autobuild/steps/tblk3.sh tests <the paths above>'`, given again until it shows `RUN-END`; the same for anything else that takes over nine minutes.
 Never at the same time: `static`, `tests`, a browser suite, `pnpm bundle:report` and a kpi command; they share four CPUs, the test database, ports or `apps/client/dist`. PostgreSQL down: `pg_ctlcluster 16 main start`.
 A script you write to check something ends within about a minute, unless a sound result needs longer (say why). Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.

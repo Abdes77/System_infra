@@ -10,13 +10,21 @@ import {
   useModuleSettings,
   useOperation,
 } from '@erp/blocks';
+import { I18nextProvider } from '@erp/i18n';
 import type { CatalogueEntry } from '@erp/module-registry/catalogue';
 import { useQueryClient } from '@tanstack/react-query';
-import { act, type ReactNode, useContext } from 'react';
+import { act, type ReactNode, useContext, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import type { LoadCatalogue } from '../../src/data/modules-operations.ts';
-import { AnswerScreen, type RuntimeApi } from '../../src/index.ts';
+import {
+  AnswerScreen,
+  AppRuntime,
+  loadPersonalCode,
+  type PersonalLayer,
+  type RuntimeApi,
+} from '../../src/index.ts';
 import { RuntimeCtx, type RuntimeShared, useRuntime } from '../../src/render/context.tsx';
 import { DrawerHost } from '../../src/render/DrawerHost.tsx';
 import { parseHref } from '../../src/render/location.ts';
@@ -27,11 +35,13 @@ import type { PageFacts } from '../../src/render/page-of.ts';
 import { deferred, fakeApi, meOf } from '../data/helpers.tsx';
 import {
   config,
+  i18n,
   type MountedApp,
   mountApp,
   nav,
   node,
   page,
+  settle,
   testRegistry,
 } from '../render/helpers.tsx';
 import { viewEntry, viewRow } from './stand-in.ts';
@@ -65,6 +75,7 @@ vi.mock('../../../module-registry/src/catalogue.json', () => {
 });
 own.entries.push(
   operation('own.start'),
+  operation('own.quiet', { quiet: true }),
   viewEntry('own.list'),
   viewEntry('own.one', { kind: 'one' }),
 );
@@ -313,6 +324,79 @@ describe('the member `modules`', () => {
     expect(seen.get('page')?.at(-1)).toBeUndefined();
   });
 
+  it('has no operations any more once the client has no `call` of its own', async () => {
+    const fake = fakeApi();
+    // With the key, so that a quiet operation is sent from a page.
+    fake.me.mockImplementation(async () => ({ ...meOf(), features: ['core', 'blocks.general'] }));
+    const first = withCall(fake.api);
+    const named = vi.fn(async () => null);
+    // As a client of oRPC: it answers `call` like any other name, and has none of its own.
+    const bare = new Proxy(fake.api, {
+      get: (from, key) => (key === 'call' ? named : Reflect.get(from, key)),
+    });
+    let swap: (api: RuntimeApi) => void = () => {};
+    function Harness() {
+      const [api, setApi] = useState<RuntimeApi>(first);
+      swap = setApi;
+      return (
+        <I18nextProvider i18n={i18n}>
+          <AppRuntime
+            config={cfg}
+            registry={registry}
+            api={api}
+            location="/p/home"
+            navigate={() => {}}
+          >
+            <Probe name="probe" asks="own.start" />
+            <PageView />
+          </AppRuntime>
+        </I18nextProvider>
+      );
+    }
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Harness />));
+      await settle();
+      await vi.waitFor(() =>
+        act(async () => expect(at('probe').operation('own.start')).not.toBeNull()),
+      );
+      expect(at('page').operation('own.quiet')).not.toBeNull();
+      // It is sent from this page, so what follows is not for want of anything else.
+      const held = at('page');
+      await act(async () => {
+        await expect(held.run('own.quiet', {})).resolves.toMatchObject({ status: 'done' });
+      });
+      expect(first.call).toHaveBeenCalledTimes(1);
+      expect(first.call).toHaveBeenCalledWith('own.quiet.procedure', {});
+
+      // The same person, through a client that cannot call by a name.
+      await act(async () => swap(bare));
+      await settle();
+      for (const name of ['probe', 'page']) {
+        const modules = seen.get(name)?.at(-1);
+        for (const operation of ['own.start', 'own.quiet']) {
+          expect(modules?.operation(operation) ?? null, name).toBeNull();
+        }
+        if (modules) {
+          await expect(modules.run('own.quiet', {}), name).resolves.toEqual({
+            status: 'unavailable',
+          });
+        }
+      }
+      // Nor by a block that kept the `run` it was given before.
+      await act(async () => {
+        await expect(held.run('own.quiet', {})).resolves.toEqual({ status: 'unavailable' });
+      });
+      expect(named).not.toHaveBeenCalled();
+      expect(first.call).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+
   it('reaches a page, the drawer and the window', async () => {
     await draw(undefined, { href: '/p/home?drawer=side&modal=beside' });
     for (const name of ['page', 'drawer', 'beside']) {
@@ -525,6 +609,45 @@ describe('whose page a run is for', () => {
     expect(await factsAt('page')).toEqual(NOT_OURS);
     const outcome = await at('page').run('a.free', claims, claims as never);
     expect(outcome).toMatchObject({ row: { values: NOT_OURS } });
+  });
+});
+
+describe('whose page a run is for, with what the person made of the app', () => {
+  it('is not said by the person’s own layer either', async () => {
+    await loadPersonalCode();
+    const claims = { ours: true, general: true, 'blocks.general': true };
+    // Seen, so that the runtime hands it on: an order of the menu, and the claims wherever they fit.
+    const personal = {
+      layouts: { navigation: { root: { order: ['n2', 'n1'], hidden: [] }, ...claims }, ...claims },
+      fields: [],
+      pages: [],
+      ...claims,
+    } as unknown as PersonalLayer;
+    const shared = vi.fn();
+    function Shared() {
+      shared(useRuntime('Shared'));
+      return null;
+    }
+    app = await mountApp(cfg, '/p/home', {
+      api: withCall(),
+      registry,
+      personal,
+      children: (
+        <OperationsProvider
+          runFor={(facts) => async () => ({
+            status: 'done',
+            row: { id: 'x', values: { ...facts } as never },
+          })}
+        >
+          <Shared />
+          <PageView />
+        </OperationsProvider>
+      ),
+    });
+    // The layer is there, so the case is one.
+    expect(shared.mock.calls.at(-1)?.[0]).toMatchObject({ personal });
+    const outcome = await at('page').run('a.free', {});
+    expect(outcome).toMatchObject({ row: { values: { ours: false, general: false } } });
   });
 });
 

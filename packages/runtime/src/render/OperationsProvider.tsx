@@ -27,6 +27,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { ownCache, ownerOf } from '../data/cache.ts';
+import type { RuntimeApi } from '../data/index.ts';
 import { ME_KEY } from '../data/keys.ts';
 import {
   clientCatalogue,
@@ -66,8 +67,11 @@ const notRun = (name: string, error: unknown): OperationOutcome => {
   return { status: 'unavailable' };
 };
 
-/** The runs of one provider, so of one person: one guard for all its pages. */
-export function createRunFor(client: QueryClient, around: () => Around): RunFor {
+/**
+ * The runs of one provider, so of one person: one guard for all its pages. `around` answers null
+ * where nothing can be called: a press there starts nothing.
+ */
+export function createRunFor(client: QueryClient, around: () => Around | null): RunFor {
   const drawnFor = ownCache(client);
   const once = createOnce();
   return (page) =>
@@ -87,8 +91,10 @@ export function createRunFor(client: QueryClient, around: () => Around): RunFor 
         // It was given what cannot be sent.
         return notRun(name, error);
       }
-      const again: RunAround['again'] = (work) => once(key, work);
       const now = around();
+      // Also for a block that kept the `run` it was given while the client could still call.
+      if (!now) return { status: 'unavailable' };
+      const again: RunAround['again'] = (work) => once(key, work);
       const running = once(key, async (): Promise<OperationOutcome> => {
         try {
           const { runOperation } = await import('../data/modules-run.ts');
@@ -112,6 +118,9 @@ const runOfBlocks =
   (run: PageRun): ModulesAccess['run'] =>
   (name, args, opts) =>
     run(name, args, { row: opts?.row, version: opts?.version });
+
+/** A bare oRPC client answers any property (`RuntimeApi.call`). */
+const canCall = (api: RuntimeApi): api is CallingApi => Object.hasOwn(api, 'call');
 
 const NO_RIGHTS: PersonRights = { features: [] };
 
@@ -143,19 +152,24 @@ export function OperationsProvider({
   const { features, grants } = me.data ?? NO_RIGHTS;
   const store = operationsStore(catalogue);
   const operations = useSyncExternalStore(store.subscribe, store.get);
-  // There only for a client with a `call` of its own, and for a person who is known.
-  const there = blocks.modules;
-  const around = useRef<Around>(null);
-  around.current = {
-    api: api as CallingApi,
-    i18n,
-    preview: preview === true,
-    recordTypes: config.recordTypes,
-    operations: store,
-    modules: there,
-    parts,
-  };
-  const [ownRun] = useState(() => createRunFor(client, () => around.current as Around));
+  // The data layer gives it for a person who is known, and decides once whether its client can call by
+  // a name. The client is asked at each drawing here: one given later that has no `call` of its own
+  // runs nothing, and is told of no operation.
+  const calling = canCall(api) ? api : undefined;
+  const there = calling && blocks.modules;
+  const around = useRef<Around | null>(null);
+  around.current = calling
+    ? {
+        api: calling,
+        i18n,
+        preview: preview === true,
+        recordTypes: config.recordTypes,
+        operations: store,
+        modules: there,
+        parts,
+      }
+    : null;
+  const [ownRun] = useState(() => createRunFor(client, () => around.current));
   const runFor = given ?? ownRun;
   const modules = useMemo(
     () =>

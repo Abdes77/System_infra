@@ -7,13 +7,13 @@ A page of the gallery runs real operations through the real app: asked, question
 ## Read
 
 - autobuild/SPEC.md, whole; docs/design/part-60.md sections 5, 9 and 10
-- e2e/README.md; e2e/blocks-actions.spec.ts and e2e/fixtures/gallery/{actions.json,README.md} as patterns; e2e/a11y/{calendar.spec.ts,scan.ts}; e2e/helpers.ts; tools/seed/gallery.mjs lines 1 to 40 with gallery.test.ts
-- docs/ARCHITECTURE.md "Blocks first: the check and the names (track TBLK1)"
+- e2e/README.md; e2e/blocks-actions.spec.ts and e2e/fixtures/gallery/{actions.json,README.md} as patterns; e2e/a11y/{calendar.spec.ts,scan.ts}; e2e/helpers.ts; tools/seed/gallery.mjs lines 1 to 46 with gallery.test.ts; e2e/fixtures/gallery/README.md names the pages main has
+- docs/ARCHITECTURE.md "Blocks first: the check and the names (track TBLK1)", with its parts 3 and 4, which were written before anything gave `modules` (the views are described by TBLK2, which has steps left)
 
 ## Owns
 
 - e2e/fixtures/gallery/operations.json, e2e/blocks-operations.spec.ts, e2e/a11y/operations.spec.ts (new); tools/seed/gallery.mjs (`blocks.general` in `GALLERY_FEATURES`) with gallery.test.ts; the line on the gallery in e2e/README.md
-- docs/ARCHITECTURE.md: a new section `## Blocks first: the action that runs an operation (track TBLK3)` right after the one of TBLK1, whose table "Still missing" loses the row of TBLK3; docs/DECISIONS.md
+- docs/ARCHITECTURE.md: a new section `## Blocks first: the action that runs an operation (track TBLK3)` right after the one of TBLK1, whose table "Still missing" loses the row of TBLK3 (that of TBLK2 is its own); docs/DECISIONS.md
 - every file of the track, to repair a seam
 
 ## Interfaces
@@ -48,8 +48,9 @@ Every invitation a test makes is revoked after it; no seeded member is changed. 
 ## Commands
 
 `bash autobuild/steps/tblk3.sh static`: typecheck, lint and check, whole, at the same time (about four minutes, less when only few packages changed).
-`bash autobuild/steps/tblk3.sh tests packages/config packages/api-contract packages/module-registry packages/api-contract-admin packages/print packages/i18n packages/ui packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/admin apps/client apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/modules tools/seed tools/checks`: every test of the packages this step touches and of those that use them.
+`bash autobuild/steps/tblk3.sh tests packages/config packages/api-contract packages/module-registry packages/api-contract-admin packages/print packages/i18n packages/ui packages/blocks packages/blocks-staff packages/runtime packages/builder packages/site apps/admin apps/client apps/portal apps/workspace packages/formula/test/messages.test.ts tools/bundle tools/modules tools/seed tools/checks`: every test of the packages this step touches and of those that use them.
 `bash autobuild/steps/tblk3.sh shell`: the size of the first load.
+**First load** (after the merge of main a41261b5da): main 327.81 kB, this branch 329.40 kB, limit 329.81 kB. 0.41 kB is left for all steps together, so code and texts of this step go into chunks that are loaded when they are used. The limit is never raised; what does not fit makes room in what the track itself added.
 While you build, run only this step's own test files (`pnpm test <file>`); before the report both commands above, one after the other, and every command under "Done when" once more. Give long calls `timeout: 600000`. `tests` takes about 14 minutes, longer than one call may: `bash autobuild/steps/tblk3.sh run tests 'bash autobuild/steps/tblk3.sh tests <the paths above>'`, given again until it shows `RUN-END`; the same for anything else that takes over nine minutes.
 Never at the same time: `static`, `tests`, a browser suite, `pnpm bundle:report` and a kpi command; they share four CPUs, the test database, ports or `apps/client/dist`. PostgreSQL down: `pg_ctlcluster 16 main start`.
 A script you write to check something ends within about a minute, unless a sound result needs longer (say why). Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.

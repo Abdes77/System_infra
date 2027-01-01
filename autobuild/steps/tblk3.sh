@@ -68,7 +68,7 @@
 #   bash autobuild/steps/tblk3.sh look <carrier>       one look at it, with the same exit codes
 #   bash autobuild/steps/tblk3.sh start <carrier> [--new]
 #       The local way: all that GitHub runs (the whole `pnpm verify`, the browser suite in its three parts,
-#       the second-factor suite) in a git worktree of its own, in the background (over two hours). Nothing
+#       the second-factor and the portal suite) in a git worktree of its own, in the background (over two hours). Nothing
 #       heavy may run beside it: `static`, `tests` and `run` wait for its end by themselves.
 #   bash autobuild/steps/tblk3.sh cancel     cancels the unfinished runs of this track's branch
 cd "$(dirname "$0")/../.." || exit 1
@@ -242,7 +242,7 @@ start() { # <carrier> [--new]
     echo $$ > "$2"; s=$(date +%s); cd "$3" || exit 1
     { pnpm install --offline --frozen-lockfile && pnpm verify \
         && node tools/e2e/shard.mjs 1/3 && node tools/e2e/shard.mjs 2/3 && node tools/e2e/shard.mjs 3/3 \
-        && pnpm test:second-factor && echo "WHOLE browser suites ok"; } >> "$1" 2>&1; c=$?
+        && pnpm test:second-factor && pnpm test:portal && echo "WHOLE browser suites ok"; } >> "$1" 2>&1; c=$?
     echo "RUN-END exit $c in $(( $(date +%s) - s )) s" >> "$1"; exit $c' \
     "tblk3-run:$name" "$PWD/$log" "$PWD/$dir/$name.pid" "$TREE" > /dev/null 2>&1 &
   for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$dir/$name.pid" ] && break; sleep 0.5; done
@@ -260,7 +260,7 @@ ran() { # <name>
 
 REPO=Abdes77/System_infra
 BRANCH=claude/final-build-tblk3
-JOBS='static tests_(1) tests_(2) tests_(3) tests_(4) tests_(5) tests_(6) tests_(7) tests_(8) verify browser_(1) browser_(2) browser_(3) second-factor e2e'
+JOBS='static tests_(1) tests_(2) tests_(3) tests_(4) tests_(5) tests_(6) tests_(7) tests_(8) verify browser_(1) browser_(2) browser_(3) second-factor portal e2e'
 
 # The runs of `ci` for pull requests from a branch, newest first: id, commit, status, result, begin.
 ci_runs() { # <branch>
