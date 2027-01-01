@@ -116,6 +116,8 @@ describe('the rows', () => {
     const WITHOUT: Readonly<Record<string, string>> = {
       'finance.periods.lock':
         'its card shows the day the lock stands at now, so another lock is another card',
+      'invoicing.settings.set':
+        'its handler refuses a change without the version once settings are saved (`stale_version`)',
       'money.packs.apply':
         'it brings the entity to the one shipped version, whatever was applied: no choice to lose',
       'org.groupSave': 'its handler refuses a change without the version (`version_required`)',
