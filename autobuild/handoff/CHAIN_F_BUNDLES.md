@@ -235,3 +235,20 @@ Deploy lines so far:
 - TOF3: plan reviewed on claude/final-build-tof3-f (abf9c8081d); S01 may start when TOF1's S06 is closed.
 - KEEPER next: the function that deletes a closed workspace for good (before the first paying customer), then the import
   limits, the archive tests at midnight, TS6B's findings.
+
+## 1 January 2027, 04:15 UTC
+
+- RESTING by order 1343, each with a hand-over on its branch, sessions archived, no check-in left: TPREP1 291dd45619 (9 of 22),
+  TWS11 33726d57e1 (20 of 28), TIMPS2 d209f03bab (5 of 9), TUP2 190119f561 (7 of 11), TAB4 9531316c83 (M3 and S04a close when TAB3
+  is in main), TS10B df5f808160 (36 of 47), TIP8 c31b764798 (11 of 21, S10 lacks its review). Private points of TAB4 and TS10B
+  are with the chain session and go to the next session by message.
+- GOING ON: keeper, TUI01, TUI02, TUI26, TOF1 (two machines), TOF2, TWS1 (second machine for S12:
+  session_016RdqYmqm3qoKRuhbKPDeJK, branch claude/final-build-tws1-s12-f), TWS8 (two machines); to their landing: TAB3, TUP1,
+  TIMPC, TS6D; TBLK2 lands steps 1 to 8 and rests.
+- IN MAIN: T15I (pull request 334, main a2562ec47d). Main's own run is red in inbox/ingest.test.ts:402 (two jobs of one millisecond);
+  chain E's bundle 3 (pull request 372) repairs it and is next in the lane.
+- BUNDLE 23 is on branch claude/chain-f-bundle-23 (523eda7cf8): main, bundle 3, TAS1, TUI04, TUI09, TUI10, T15I's follow-up (closes 371),
+  keeper 35, 40 to 43, 46. First load 323.6 kB. Open: two tests of refunds.test.ts where keeper-46 meets bundle 3
+  (keeper-47). Joining until about 06:15 UTC, each merging the bundle itself: TUI26, TUI01, TUI02, TAB3, TUP1, TIMPC.
+- BUNDLE 24: TOF1's first half, TS6D, TBLK2, whoever misses 23.
+- TWS1: KWS7's timing is recorded as missed on a shared machine; measured again before sites.core is switched on.
