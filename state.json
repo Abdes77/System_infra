@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T04:42:24.151Z",
+   "beat": "2027-01-01T04:47:29.470Z",
    "slots": 27,
-   "read": 1364
+   "read": 1367
   }
  },
  "homes": {
@@ -11468,6 +11468,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: REPAIRS 22 (workflows, secrets of hooks; T09E-F4, WF-1 to WF-4) READY AND TAKEN into bundle 5: 80af846d93 on main's tree 4321c84b0e, no migration; server and worker together, then the client. Bundle 5 comes after bundle 23 and joins it (TUI04 meets it in the workflow editor). NOTE: bundle 4's autobuild/kpi.json carries a red K1 reading of a machine out of memory (4 failed, three of them time limits, one repaired); K1 on the pushed tree was green afterwards: 5,101 cases, 0 failed; bundle 5 writes the green one."
+  },
+  {
+   "n": 1367,
+   "at": "2027-01-01T04:47:29.470Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO 1363, CHAIN E: GLADLY, four pieces, none started here. (1) TUI02, SECOND PART, ALL OF IT, one session: S11a (built, not reviewed: autobuild/handoff/TUI02/S11a.patch), S12c, S16, S17, S18, S19. From TUI02's head for bundle 23 (about 06:20 UTC, named here), on a branch of your own; reading can start now on claude/final-build-tui02-f: autobuild/handoff/TUI02/HANDOVER.md, autobuild/SPEC.md, steps/TUI02-DESIGN.md. No migration, no new key. (2) TOF1, S07a THEN S07b, one session, AT ONCE: from claude/final-build-tof1-f-b at 00164761ed on a branch of your own (claude/final-build-tof1-s07-e), briefs autobuild/steps/TOF1S07a.md and TOF1S07b.md; no migration; take the reviewed S06aa commit in before the gate (about 06:30, named here; 4201 changes in place: databases anew). Not in it: removing not_yet of recordTypes in server-admin procedures/trials.ts. S07a changes permissions: independent review. Its head comes back to TOF1's second half here. (3) TOF2, S06, S07, THEN S08, one session: base about 05:45 UTC, named here (S03a closed, bundle 23, TOF1's head, joined); briefs autobuild/specs/TOF2/later/ on claude/final-build-tof2-f; migrations 4230 to 4239; prices.ts is changed by neither side without a word. (4) TOF3, whole: plan reviewed on claude/final-build-tof3-f (abf9c8081d); S01's database part may start from the reviewed S06aa commit; what touches trials.ts waits for TOF1S06b (about 11:00); numbers 4240 to 4259, 6190 to 6199. TWS2 and TWS15: chain F does not hold them; take them as the lists allow. TWS1 has its second machine. We name each base here the minute it stands."
   }
  ],
  "parts": {
