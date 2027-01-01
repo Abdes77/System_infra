@@ -2,7 +2,9 @@
 // - templates: the print templates of the caller's resolved configuration for one record type.
 // - preview: the document of a template for one record, built in the request with the request's
 //   own access (so the builder's preview header is honoured exactly as `withAccess` decided) and
-//   the logo of `brandingOf`; `strictProblems` are the hidden used fields of a `legal` template.
+//   the logo of `brandingOf`; `strictProblems` are the hidden used fields of a `legal` template,
+//   for a caller whose own published grants hold `config.edit.pages` only: anyone else gets `[]`,
+//   not a word about a field hidden from them.
 // - render: asks for the PDF. `FORBIDDEN` for a record the caller reads but may not export (design
 //   part 12, 2.14); the job builds the document under the caller's export rules. Refused under an
 //   honoured preview header (a kept file is a copy, so it comes only from the published
@@ -11,7 +13,9 @@
 //   claims the `commandId` (a repeat answers the first output), counts the caller's `queued` and
 //   `running` outputs (10 at most), creates the row with the caller's `permissionsVersion`, and
 //   queues the job `print.render`, which makes the file as the caller.
-// - outputGet, outputList: the caller's own rows only (`user_id` in every statement).
+// - outputGet, outputList: the caller's own rows only (`user_id` in every statement), without the
+//   notice of hidden fields a report's row may hold; a strict render refused for a hidden field is
+//   `print_not_for_person` to who may not edit the pages, and a file past its time is `expired`.
 // - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2, judged on the
 //   caller's own published access: refused with `print_preview` under an honoured preview header),
 //   `FORBIDDEN` when the caller may no longer export the output's record (design part 12, 2.14),
@@ -25,7 +29,8 @@
 //   failure after the first step the file is put back to an output unless a record claimed it.
 // - emailPreview (T10AS08): the subject, HTML and text of an e-mail template (`emailOf`, which
 //   `renderEmailTemplate` of `print/email.ts` shares), built in the request with the request's own
-//   access as `preview` is, in the caller's language; it writes nothing.
+//   access as `preview` is, in the language and time zone asked for (else the caller's
+//   language and UTC); it writes nothing.
 // A page the caller's configuration does not hold, a page that is no `print.document` (no
 // `email.document` for `emailPreview`), and a record the caller's store does not return are
 // `NOT_FOUND`, like an id of another tenant.
@@ -46,7 +51,7 @@ import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { pdfRendererMode } from '../adapters/pdf.ts';
 import { brandingOf } from '../branding.ts';
-import { permissionsVersion } from '../context.ts';
+import { accessVersion } from '../context.ts';
 import { cleanFileName } from '../files/detect.ts';
 import { PRINT_RENDER_JOB } from '../jobs/print-render.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
@@ -71,8 +76,19 @@ import {
   XLSX_CONTENT_TYPE,
 } from '../print/outputs.ts';
 import { findTemplate, listTemplates, titleOfPage } from '../print/template.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
+
+// "My files" of every member: made by printing or by exporting a report, so either feature is enough.
+registerShellEntries({
+  key: 'print.outputs',
+  place: 'user',
+  labelKey: 'print:myFiles',
+  opens: { route: '/outputs' },
+  feature: ['print.templates', 'reports.export'],
+  order: 20,
+});
 
 /** The languages of the catalogs (as `SWITCH_LANGUAGES` of `@erp/i18n`, which the server may not import). */
 export const PRINT_LANGUAGES: readonly string[] = ['en', 'ar-XB'];
@@ -135,13 +151,17 @@ function templateOf(ctx: TenantContext, pageId: string) {
 const titleOf = (config: ResolvedConfig, row: OutputRow): string =>
   titleOfPage(config, row.pageId, row.lang);
 
-/** The notices of a row: catalog keys and counts only. */
+/** The notice that counts the fields hidden from the person: never answered, also of old rows. */
+const HIDDEN_FIELDS_NOTICE = 'reports:notice.hidden';
+
+/** The notices of a row a person is told: catalog keys and counts only, nothing about hidden fields. */
 function noticesOf(value: Json): { key: string; count: number }[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((n) => {
     const o = n as { key?: unknown; count?: unknown } | null;
     return o &&
       typeof o.key === 'string' &&
+      o.key !== HIDDEN_FIELDS_NOTICE &&
       typeof o.count === 'number' &&
       Number.isInteger(o.count)
       ? [{ key: o.key, count: o.count }]
@@ -149,19 +169,36 @@ function noticesOf(value: Json): { key: string; count: number }[] {
   });
 }
 
+/**
+ * Why a file could not be made, as the person who asked is told: that a field hidden from them
+ * stands in the template (`print_hidden_field` of a strict render) is said only to who may edit
+ * the pages, by their own published grants, as `strictProblems` is; the row keeps the exact code.
+ */
+const errorOf = (ctx: TenantContext, code: string | null): string | null =>
+  code === 'print_hidden_field' && ctx.grants['config.edit.pages'] !== true
+    ? 'print_not_for_person'
+    : code;
+
+/**
+ * The state of a row as the person is told it: a made file past its time is `expired` from that
+ * moment, as the copy rule treats it, and not only once the daily cleanup has been there.
+ */
+const stateOf = (row: OutputRow): OutputRow['state'] =>
+  row.state === 'done' && new Date(row.expiresAt).getTime() <= Date.now() ? 'expired' : row.state;
+
 /** An output as `print.outputGet` answers it. */
-function outputOf(config: ResolvedConfig, row: OutputRow) {
+function outputOf(ctx: TenantContext, row: OutputRow) {
   return {
     id: row.id,
     source: row.source,
     format: row.format,
-    state: row.state,
-    title: titleOf(config, row),
+    state: stateOf(row),
+    title: titleOf(ctx.config, row),
     createdAt: row.createdAt,
     finishedAt: row.finishedAt,
     expiresAt: row.expiresAt,
     size: row.size,
-    error: row.error,
+    error: errorOf(ctx, row.error),
     notices: noticesOf(row.notices),
     attached: row.attachedAt !== null,
   };
@@ -327,7 +364,11 @@ export const print = {
         dir: doc.dir,
         title: built.title,
         notices: built.notices,
-        strictProblems: found.settings.legal === true ? built.hiddenFieldIds : [],
+        // Their own published grants (`ctx.grants`), never those of a preview's configuration.
+        strictProblems:
+          found.settings.legal === true && ctx.grants['config.edit.pages'] === true
+            ? built.hiddenFieldIds
+            : [],
       };
     }),
   ),
@@ -335,7 +376,8 @@ export const print = {
   emailPreview: impl.print.emailPreview.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const ctx = tenantContext(context);
-      const lang = requestLang(ctx.headers);
+      const lang = input.lang === undefined ? requestLang(ctx.headers) : catalogLang(input.lang);
+      const timeZone = zoneOf(input.timeZone);
       const found = findTemplate(ctx.config, input.pageId, 'email.document');
       if (!found) throw new NotFoundError('unknown template');
       let built: Awaited<ReturnType<typeof buildPrint>>;
@@ -354,7 +396,7 @@ export const print = {
           pageId: found.page.id,
           recordId: input.recordId,
           lang,
-          timeZone: 'UTC',
+          timeZone,
           root: 'email.document',
         });
       } catch (error) {
@@ -389,7 +431,7 @@ export const print = {
         throw refuse('pageId', 'print_unavailable');
       }
       const logoFileId = (await brandingOf(ctx.tenant)).logoFileId ?? null;
-      const permVersion = permissionsVersion(ctx.config.heldRoleIds, ctx.configVersion);
+      const permVersion = accessVersion(ctx);
       const pageId = found.page.id;
       const recordId = record.id;
       const outputId = newId();
@@ -452,7 +494,7 @@ export const print = {
       const ctx = tenantContext(context);
       const row = await readOutput(ctx.db, input.outputId, ctx.user.id);
       if (!row) throw new NotFoundError('unknown output');
-      return outputOf(ctx.config, row);
+      return outputOf(ctx, row);
     }),
   ),
 
@@ -462,7 +504,7 @@ export const print = {
       const after = input?.cursor !== undefined ? decodeCursor(input.cursor) : null;
       const page = await listOutputs(ctx.db, ctx.user.id, { after, limit: input?.limit ?? 20 });
       return {
-        items: page.rows.map((row) => outputOf(ctx.config, row)),
+        items: page.rows.map((row) => outputOf(ctx, row)),
         nextCursor: page.next ? encodeCursor(page.next) : null,
       };
     }),

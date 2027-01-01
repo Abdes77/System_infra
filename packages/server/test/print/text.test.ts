@@ -35,6 +35,16 @@ describe('printText', () => {
     expect(printText('print:filesOther', 'en', { count: 3 })).toBe('3 files');
   });
 
+  it('takes the form for one, which the screen has too', () => {
+    for (const lang of ['en', 'fr', 'ar-XB', 'not a tag']) {
+      expect(printText('reports:firstRows', lang, { count: 1 })).toBe('First row');
+      expect(printText('reports:firstRows', lang, { count: 2 })).toBe('First 2 rows');
+    }
+    // A text without forms, and a count that is no number.
+    expect(printText('print:filesOther', 'en', { count: 1 })).toBe('1 files');
+    expect(printText('reports:firstRows', 'en', { count: '1' })).toBe('First 1 rows');
+  });
+
   it('answers in English for a language without a catalog', () => {
     expect(printText('print:yes', 'fr')).toBe('Yes');
     expect(printText('print:no', 'ar-XB')).toBe('No');

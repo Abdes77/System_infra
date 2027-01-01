@@ -35,8 +35,12 @@ export interface NotificationKindDef {
   defaults: Channels;
   /** Catalog key of the title; `<titleKey>.noRecord` is the title without a readable record. */
   titleKey: string;
+  /** The title's catalog key for a stored `subject`, when the text depends on it; else `titleKey`. */
+  titleKeyOf?: (subject: unknown) => string | undefined;
   /** Catalog key of the body, if the kind has one. */
   bodyKey?: string;
+  /** The body's catalog key for a stored `subject`, when the text depends on it; else `bodyKey`. */
+  bodyKeyOf?: (subject: unknown) => string | undefined;
   /**
    * A sentence after the body about what the subject names, made when the notification is read,
    * through the reader's `store`; null for none. Never asked for a record the reader may not read.
@@ -181,15 +185,36 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
   bodyKey: 'inbox.message.received.body',
 });
 
+const MEETING_STATES = ['stands', 'cancelled'];
+/** The text's variant for `subject.meeting` (`notifyMeeting`), or undefined. */
+const meetingText = (key: string, subject: unknown): string | undefined => {
+  const meeting = (subject as { meeting?: unknown } | null)?.meeting;
+  return typeof meeting === 'string' && MEETING_STATES.includes(meeting)
+    ? `${key}.meeting_${meeting}`
+    : undefined;
+};
+
+/** The text's variant for an emergency in what a stranger wrote (`tellStranger`), or undefined. */
+const strangerText = (key: string, subject: unknown): string | undefined =>
+  (subject as { cause?: unknown } | null)?.cause === 'other_sender'
+    ? `${key}.other_sender`
+    : undefined;
+
 /**
  * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
- * failed guard, the reply limit, the last failure) and, once a UTC day (`dedupeKey`
- * `inbox.handoff:ai_limit:<day>`), when the tenant's AI limit (day or month) stopped a turn. For the
+ * failed guard, the reply limit, a last failure that was not the model's). For the
  * conversation's assignee when they may read it now, else the members with the update right on
  * conversations who may read it. The record is the conversation; the subject holds its id, and the
  * id of a live booking the AI made for the lead when the handover told the customer nothing
- * (TSCH2S06b): the body names that meeting as the reader's own store gives it.
+ * (TSCH2S06b): the body names that meeting as the reader's own store gives it. Raised too for a
+ * conversation the AI leaves alone because a forged message waits in it (bundle 4; `subject.cause`
+ * `marked`), which has a cap of its own, of the size of the one of `inbox.unanswered` below.
+ * Raised too, once per booking, when a turn that did not reach the customer left a meeting of theirs in
+ * a state they do not know of (TINB4S08e; `subject.meeting`, with the booking's id).
+ * Raised too, once an hour and conversation, for an emergency in a mail somebody else than the customer
+ * wrote into the conversation (TINB4S08f; `subject.emergencySeq` with `subject.cause` `other_sender`):
+ * no handover follows that one, and its text says so (TINB4S08g).
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',
@@ -197,8 +222,59 @@ export const INBOX_HANDOFF = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.handoff.title',
   bodyKey: 'inbox.handoff.body',
+  titleKeyOf: (subject) =>
+    strangerText('inbox.handoff.title', subject) ?? meetingText('inbox.handoff.title', subject),
+  bodyKeyOf: (subject) =>
+    strangerText('inbox.handoff.body', subject) ?? meetingText('inbox.handoff.body', subject),
   bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
+
+const UNANSWERED_CAUSES = [
+  'limit',
+  'unreachable',
+  'account',
+  'opted_out',
+  'other_sender',
+  'more',
+  'more_messages',
+];
+
+/** The `cause` of a stored `inbox.unanswered`, or undefined. */
+const unansweredCause = (subject: unknown): string | undefined => {
+  const cause = (subject as { cause?: unknown } | null)?.cause;
+  return typeof cause === 'string' && UNANSWERED_CAUSES.includes(cause) ? cause : undefined;
+};
+
+/**
+ * A customer's message stands unanswered and why (TINB4S06d): the tenant's AI limit (day or month)
+ * is used up, the AI could not be reached to the reply job's last attempt, the account does not pay, the writer opted out of the
+ * AI's answers, or somebody else than the customer wrote into their thread (TINB4S08f). Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
+ * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
+ * conversation; the subject holds its id, the cause's code and, as that of `inbox.handoff`, the id of
+ * the lead's live booking.
+ *
+ * Of website chats only the first few an hour are told one by one (TINB4S08b). The cause `more` stands
+ * for the others: one notice per recipient and hour, about no record, whose `count` is brought up to
+ * date. `more_messages` is the same for all other channels together (TINB4S08c). The notice of a held
+ * back conversation is a row with no channel on, with the hour's id as `window`.
+ */
+export const INBOX_UNANSWERED = defineNotificationKind({
+  key: 'inbox.unanswered',
+  feature: 'inbox.ai.reply',
+  defaults: { inbox: true, email: 'instant', push: true },
+  titleKey: 'inbox.unanswered.title',
+  bodyKey: 'inbox.unanswered.body',
+  titleKeyOf: (subject) => {
+    const cause = unansweredCause(subject);
+    return cause?.startsWith('more') ? `inbox.unanswered.title.${cause}` : undefined;
+  },
+  bodyKeyOf: (subject) => {
+    const cause = unansweredCause(subject);
+    return cause === undefined ? undefined : `inbox.unanswered.body.${cause}`;
+  },
+  bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
+});
+
 // The kinds of comments (docs/design/part-07.md 4.5, T07C): a comment's people are told once each,
 // with the first kind that fits them (`../comments/recipients.ts`). The notification holds the
 // comment's id only; its text never leaves the timeline (2.4).

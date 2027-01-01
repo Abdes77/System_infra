@@ -3,7 +3,11 @@
 // written by code that knows no audience, never by the code under test, so nothing here can write it:
 // first by the start of the track, then, at the merge of main, by main b97228fce, whose own changes
 // of the result it holds and nothing else: the pages without hidden fields (§5.9) and `dataSources`
-// (§5.12; two fixtures gained some). Every other member was the same in both. A template stands
+// (§5.12; two fixtures gained some). Every other member was the same in both. Then, for TUI10S06a
+// (§5.9: a calendar, list, detail view or form that lost its whole needed list to hidden fields
+// goes), by the packages of commit e9774ec1a, the track's branch before it merged main 615c860cc:
+// they know no audience and hold that step's `setting-ties.ts` and functions of `resolve.ts`. Only
+// `pages` changed, by exactly the lists that stood there with `columns: []`. A template stands
 // alone; a tenant document lies on the layers its fixture names. Each is resolved for no role, each
 // role alone, all roles and nobody signed in (with every role assigned), each with all features,
 // none, and `views.core` only. This test calls nothing the change added, so it also runs against

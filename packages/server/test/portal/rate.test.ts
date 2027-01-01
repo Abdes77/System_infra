@@ -242,6 +242,7 @@ describe("the tenant's bucket", () => {
     batches.length = 0;
     const since = Date.now();
     const { cookie, email } = first(t);
+    const forged = `${PORTAL_COOKIE}=${'A'.repeat(43)}`;
     const refused: [string, Request][] = [
       ['bootstrap', portalRequest(t.host, BOOTSTRAP_PATH)],
       ['start, known', portalRequest(t.host, PORTAL_SIGNIN_START_PATH, { body: { email } })],
@@ -251,7 +252,8 @@ describe("the tenant's bucket", () => {
       ],
       ['start, malformed', portalRequest(t.host, PORTAL_SIGNIN_START_PATH, { body: '{' })],
       ['verify', portalRequest(t.host, PORTAL_SIGNIN_VERIFY_PATH, { body: {} })],
-      ['signout', portalRequest(t.host, PORTAL_SIGNOUT_PATH, { cookie, body: {} })],
+      // One that carries a session ends it whatever the bucket holds (signout.test.ts).
+      ['signout', portalRequest(t.host, PORTAL_SIGNOUT_PATH, { cookie: forged, body: {} })],
       ['rpc', portalCall(t.host, 'portal.me', cookie)],
       ['rpc, no session', portalCall(t.host, 'portal.me')],
       ['unknown path', portalRequest(t.host, '/nothing')],

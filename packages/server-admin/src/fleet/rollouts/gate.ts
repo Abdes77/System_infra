@@ -8,13 +8,12 @@
 //   job_failures   an `applied` target of the wave has an open `jobs.failures` row that failed after
 //                  its `applied_at`: one grouped count per tenant database
 //                  (`failures.openCountsSince` through `queueOf`, by `platform.tenants.database_id`);
-//                  without a queue opener (no dispatch URL) it is not checked and listed in
-//                  `unchecked`;
+//                  with `queueOf: null` it is not checked and listed in `unchecked`;
 //   errors         for an `applied` target, its `api_errors` in `platform.usage_daily` summed from
 //                  the UTC day of `applied_at` to the day of `now`, less `errors_at_apply`, reach
 //                  `error_threshold`.
 import { authDb, type SqlRunner } from '@erp/db';
-import { dispatchConfigured, type Queue } from '@erp/db/queue';
+import type { QueueReader } from '@erp/db/queue-figures';
 import { jobsQueueOf } from '../../procedures/jobs.ts';
 import { dayOf } from '../tick.ts';
 import type { GateReason, Rollout } from './plan.ts';
@@ -39,10 +38,9 @@ export interface GateResult {
 
 export interface GateDeps {
   /**
-   * The queue of a tenant database. Default: `jobsQueueOf` when a dispatch URL is configured;
-   * null (or no dispatch URL): `job_failures` is not checked.
+   * The queue of a tenant database (default `jobsQueueOf`); null: `job_failures` is not checked.
    */
-  queueOf?: ((databaseId: string) => Promise<Queue>) | null;
+  queueOf?: ((databaseId: string) => Promise<QueueReader>) | null;
   /** The platform connection (default `authDb('admin')`). */
   db?: SqlRunner;
 }
@@ -78,7 +76,7 @@ async function jobFailuresOf(
   db: SqlRunner,
   rolloutId: string,
   wave: number,
-  queueOf: (databaseId: string) => Promise<Queue>,
+  queueOf: (databaseId: string) => Promise<QueueReader>,
 ): Promise<boolean> {
   const rows = await db.query<{ tenant_id: string; database_id: string; applied_at: string }>(
     APPLIED_SQL,
@@ -117,8 +115,7 @@ export async function gateOf(
   if (!due) return { due: false, ok: false, reasons: [], unchecked: [] };
 
   const db = deps.db ?? authDb('admin');
-  const queueOf =
-    deps.queueOf === undefined ? (dispatchConfigured() ? jobsQueueOf : null) : deps.queueOf;
+  const queueOf = deps.queueOf === undefined ? jobsQueueOf : deps.queueOf;
   const [counts] = await db.query<{ failed: number; errors: number }>(COUNTS_SQL, [
     rollout.id,
     wave,

@@ -8,7 +8,14 @@
 // `findScimToken` and `touchScimToken` for every request. Whether the directory feed decides the
 // members is `scimTokensActive` of `../sso/membership.ts`. Every write is a `commitChange`.
 import { createHash, randomBytes } from 'node:crypto';
-import { type Actor, commitChange, getTenantDb, type TenantDb, type TenantReadTx } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  getTenantDb,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isText } from '../sso/connections.ts';
 
@@ -112,13 +119,15 @@ async function readToken(tx: TenantReadTx, id: string): Promise<ScimToken | null
 }
 
 /**
- * Makes a token and returns it, the only time it exists outside the directory. Throws
- * `ScimTokenRefused`: `name` (1 to 100 characters after trimming), `too_many_tokens`.
+ * Makes a token and returns it, the only time it exists outside the directory. `check` throws when
+ * the caller may not have one; it is asked in the transaction. Throws `ScimTokenRefused`: `name` (1
+ * to 100 characters after trimming), `too_many_tokens`.
  */
 export async function createScimToken(
   db: TenantDb,
   actor: Actor,
   name: string,
+  check: (tx: TenantWriteTx) => Promise<void> = async () => {},
 ): Promise<{ id: string; name: string; token: string }> {
   const wanted = name.trim();
   if (!isText(wanted) || [...wanted].length > NAME_MAX) throw new ScimTokenRefused('name');
@@ -128,7 +137,7 @@ export async function createScimToken(
     actor,
     action: 'scim.token.create',
     object: { kind: 'scim_token', id },
-    authorize: async () => {},
+    authorize: check,
     validate: async () => {},
     apply: async (tx) => {
       // One writer at a time per tenant, so the limit cannot be raced.

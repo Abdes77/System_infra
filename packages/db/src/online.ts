@@ -6,12 +6,13 @@
 // the next run continues.
 // A row of meta.online_steps whose step has no file any more (the old example 0001_example)
 // is never changed or removed; the run logs one line naming such rows and goes on.
+import { randomUUID } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tsImport } from 'tsx/esm/api';
+import { register } from 'tsx/esm/api';
 import type { Json, OnlineStep, OnlineStepContext } from './contract.ts';
-import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import { type Env, loadDbEnv, targetFromArgs } from './env.ts';
 import {
   connect,
   databaseName,
@@ -20,6 +21,7 @@ import {
   requireLock,
   withTryLock,
 } from './migrate.ts';
+import { registryEnv } from './migrate-targets.ts';
 import { platformApi } from './platform-api.ts';
 import { tenantDbFor } from './tenant-db.ts';
 
@@ -44,8 +46,9 @@ export const defaultStepsDir = join(dirname(fileURLToPath(import.meta.url)), '..
 const stepFile = /^(\d{4}_[a-z0-9_]+)\.ts$/;
 
 /**
- * Reads the step files of a folder in file order; with `only`, the file of that step alone (each
- * file loads all it imports anew, so one step costs a tenth of all of them).
+ * Reads the step files of a folder in file order; with `only`, the file of that step alone.
+ * The files of one call share what they import, which is then loaded once and not once per file; the
+ * next call loads everything anew. The loader stays registered: a step may import while it runs.
  */
 export async function loadSteps(
   dir: string = defaultStepsDir,
@@ -55,12 +58,13 @@ export async function loadSteps(
     .filter((n) => n.endsWith('.ts') && (only === undefined || n === `${only}.ts`))
     .sort();
   const steps: OnlineStep[] = [];
+  const loader = register({ namespace: `online-steps-${randomUUID()}` });
   for (const name of names) {
     const m = stepFile.exec(name);
     if (!m?.[1])
       throw new Error(`online step ${name}: the name must look like 0001_what_it_does.ts`);
-    // The step files are code of this repository, not data; tsImport loads TypeScript.
-    const mod = (await tsImport(join(dir, name), import.meta.url)) as Partial<OnlineStep> & {
+    // The step files are code of this repository, not data; tsx loads TypeScript.
+    const mod = (await loader.import(join(dir, name), import.meta.url)) as Partial<OnlineStep> & {
       default?: Partial<OnlineStep>;
     };
     const exported = typeof mod.run === 'function' ? mod : (mod.default ?? {});
@@ -93,7 +97,7 @@ async function everyTenant(
 }
 
 export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResult> {
-  const env = commandEnv(options.target, options.env);
+  const env = registryEnv(options.target, options.env);
   const { platformUrl } = loadDbEnv('migrator', env);
   const schema = options.schema ?? 'meta';
   const log = options.log ?? ((line) => console.log(line));

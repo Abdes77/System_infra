@@ -6,13 +6,17 @@
 // packages/db/src/logs-switch.ts; it saves its progress after every batch, so a stopped step
 // continues where it was, and a second run changes nothing. Release the migrations 1120 to 1123
 // and the build that follows the flag first, and let the old build end (design 2.3).
+// It visits every database in use, those only the registry knows too, and stops before it starts
+// when the migrator cannot reach one of them (`migratorDatabaseIds`, TS6BS09).
 import type { OnlineStep, OnlineStepContext } from '../src/contract.ts';
 import { stepLogsSwitchOptions, switchLogs } from '../src/logs-switch.ts';
+import { migratorDatabaseIds } from '../src/migrate-targets.ts';
 
 export const id = '1150_logs_switch';
 
 export async function run(ctx: OnlineStepContext): Promise<void> {
-  await switchLogs(stepLogsSwitchOptions(ctx));
+  const databases = await migratorDatabaseIds(ctx.env);
+  await switchLogs({ ...stepLogsSwitchOptions(ctx), databases });
 }
 
 export const step: OnlineStep = { id, run };

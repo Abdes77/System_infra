@@ -82,7 +82,11 @@ function Row({
           type="button"
           data-slot="block-select"
           aria-pressed={selected}
-          className="min-w-0 flex-1 truncate text-start text-sm"
+          // The company may have chosen a dark accent.
+          className={cn(
+            'min-w-0 flex-1 truncate text-start text-sm',
+            selected && 'text-accent-foreground',
+          )}
           onClick={() => onSelect(node.id)}
         >
           {isRoot ? `${t('pages.root')} – ${nameOf(node)}` : nameOf(node)}
@@ -118,7 +122,7 @@ function Row({
             </Button>
             <select
               aria-label={t('pages.moveInto')}
-              className={cn(selectClass, 'h-6 w-auto text-xs')}
+              className={cn(selectClass, 'h-6 w-auto bg-card text-xs')}
               value=""
               disabled={places.length === 0}
               onChange={(e) => {
