@@ -8,10 +8,11 @@ Built on the second machine, on the merge of 411b0034 (S04) with the patch of it
 
 ## Done when
 
-The last proof, on the final code: @@PROOF@@
+The last proof, on the final code (e6d2faaa): `bash autobuild/handoff/TWS12/side.sh` with `packages/server-admin/test/` `fleet` `sites` `coverage.test.ts` `gate/gate.test.ts` `overrides/no-record-data.test.ts` `tenant-access` `staff-roles/matrix.test.ts` `lifecycle/alert-rules.test.ts`, `packages/api-contract-admin/test`, `packages/server/test/` `sites` `email/union.test.ts` `isolation/jobs.test.ts` `isolation/sites.test.ts` `procedures/sites.test.ts` `jobs/accounts.test.ts` `notifications` `automations` `background`, `packages/i18n/test`
+→ `Test Files 123 passed (123)`, `Tests 2833 passed (2833)`, `side: typecheck exit 0`, `lint exit 0`, `check exit 0`, `side: tests exit 0, static exit 0`.
 
 1. **The look is on** (`packages/server/test/sites/register.test.ts`, `look-job.test.ts`): all four processes have the real look (each is asked which one it has, not only whether), the stand-in only where it is asked for outside production. A false bank page is saved, waits, and gets no private link and no yes; an honest one goes online at the yes alone. `risk-look.test.ts` is unchanged and green.
-2. **Every night** (`look-job.test.ts`, the real job): a changed list flags a live site, which is still served, and a challenger, which is not shown any more; both versions of a live, a paused and a stopped site, and then `back` and `resume` are refused; the same codes write nothing, a new one is flagged alone; a site in which nothing is found has no new row. 1,100 versions end in 55 slices, each looked at once; a slice ends after 5 seconds; killed in the middle, three runs at once, two companies with a site of one id, an earlier day after a later one; `restricted` and `shut`.
+2. **Every night** (`look-job.test.ts`, the real job): a changed list flags a live site, which is still served, and a challenger, which is not shown any more; both versions of a live, a paused and a stopped site, and then `back` and `resume` are refused; the same codes write nothing, a new one is flagged alone; a site in which nothing is found has no new row. Since the review also every version behind a private link that is still open. 1,100 versions end in 55 slices, each looked at once; a slice ends after 5 seconds; killed in the middle, three runs at once, two companies with a site of one id, an earlier day after a later one; `restricted` and `shut`.
 3. **A look that throws**: two of three versions are looked at, the count stands in the row, ids alone in the log; the alert opens and ends after the next good night.
 4. **Staff** (`packages/server-admin/test/sites/clear.test.ts`): clearing with an older flag, twice, by two at once, at the same moment as a new flag (20 rounds), for another website's or company's version, without the right; the company's own yes works afterwards and nothing moved by the clearing. `look` with markup, right-to-left marks and a document near the limit of size; the row in the company's log. `endStop` with a version today's lists know, and with a look that throws. The three alerts open, name no text of the company, and end by the event job alone.
 5. **The whole way**: flagged at night, cleared, flagged again by a new bad host and by a new look-alike; the cleared finding alone writes nothing.
@@ -39,6 +40,8 @@ The last proof, on the final code: @@PROOF@@
 - **`packages/api-contract-admin/test/sites.test.ts`**: "no answer has a field for a page somebody came to" looks for the word `page`. `staff.sites.look` shows the website's own pages; it is taken out of that search and its fields are listed exactly instead.
 - **An alert about a look that failed can end and come back while a night is under way**, because the count of the new night begins at 0. That needs a website with more than 20 versions that can come online; it lasts minutes.
 
+- **The time test of S05 (`risk.test.ts`, 250 ms) was changed twice.** Its median of five failed by chance beside other work (274 and 282 ms). The fastest of ten, which the reviewer saw, failed too in the next run (512 ms for a text that takes 65 alone). It now takes the processor time of its thread, the median of ten. **This last form was made after the review and read by nobody else.** The bound is unchanged. Shown: with 12 busy processes beside it all 150 cases pass; with quadratic work put into the look on purpose 6 of its 13 cases fail.
+
 ## Skipped:
 
 None.
@@ -51,5 +54,6 @@ None.
 
 - **S10**: `look` gives `findings` with page, section and a cut, or null when today's look fails; `codes` are those of the flags. `endStop` can answer `look_failed`, `clear` `stale` and `not_flagged`.
 - **Whoever builds the company's page of websites** shows `common:websites.look_unfinished` for `VALIDATION` `look_unfinished` of `sites.saveVersion` and `sites.approve`.
+- **Open from the review, all low**: a company can go up to two days without a nightly look when its hour lies close to midnight UTC; a look that fails twice takes two of the 60 places; `staff.sites.look` can answer very many short pieces and can be cleared while `cut` is true, and it leaves out a page's path and the phone numbers of sections. S10 should say `cut` in plain words beside the button.
 - **Deploy**: `SITES_RISK_CHECK` stays empty in production. `AUTH_SECRET` of the client app and the worker has to be the same, or each counts for itself. Without it no version is saved.
 - **Cost**: `sites.look` wakes a sleeping dedicated database once a day, because the lists change without anybody writing to it.
