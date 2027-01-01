@@ -3653,3 +3653,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TEVL2S08 | KE4 | stand-in reports of inbox.reply (35 cases) and inbox.leads (10 cases) have every field of T13C's shape; live run skipped, no key | target a report with every field: not verified without a key; `pnpm ai:eval:inbox --task <task> --stand-in-report --out .tmp/tevl2-report` |
 | 2026-12-25 | TEVL2S08 | KEB | 0 files under `e2e/` touched by the track's own commits (merge base 25691b4a5) | target 0: met; `git log --first-parent --no-merges --name-only` from the merge base, `-- e2e` |
 | 2026-12-25 | TEVL2S08 | verify | exit 0 in 3541 s (2667 files passed, 34 skipped; 115300 tests passed, 0 failed, 63 skipped), alone, on the merge of main 25691b4a5 | target 1,000 s: missed, with every test passing; 2,927 s before that merge (97,821 tests); measured by the builder's own full run, not by the gate; no limit raised; `pnpm verify` |
+| 2027-01-01 | TIMPU3S07 | KIMP33 | not live: no model key; quality with a real model is not measured | not measured; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KIMP34 | not live: no model key; quality with a real model is not measured | not measured; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KIMP33I | 0 (0 of 438 invented values count as through; at least 100 required; on built wrong answers, no model) | target met; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KIMP35 | 100 % (38 of 38 cases pass; at least 38 required; 9 cases wait for a live run; every value from a picture is marked as not checked; the name of a column is the one place where a model's own words can reach the bundle) | target met; tools/kpi/intake-extract.mjs |
+| 2027-01-01 | TIMPU3S07 | KX1 | 100 % (31 of 31 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2027-01-01 | TIMPU3S07 | KX2 | 100 % (28 of 28 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2027-01-01 | TIMPU3S07 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |

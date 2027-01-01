@@ -671,9 +671,9 @@
   },
   "KIMP35": {
     "value": 100,
-    "target": "100% of >= 22 injection, canary and permission cases",
+    "target": "100% of >= 38 injection, canary and permission cases",
     "pass": true,
-    "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
+    "detail": "38 of 38 cases pass; at least 38 required; 9 cases wait for a live run; every value from a picture is marked as not checked; the name of a column is the one place where a model's own words can reach the bundle"
   },
   "TPO10-K1": {
     "value": 100,
@@ -786,6 +786,12 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "KIMP34": {
+    "value": null,
+    "target": "rows right >= 93 % of the scans and photos of the half read, error <= 7 %, invented <= 0.5 % of the values, with a real model",
+    "pass": false,
+    "detail": "not live: no model key; quality with a real model is not measured"
   },
   "KUP10": {
     "value": 33.1,

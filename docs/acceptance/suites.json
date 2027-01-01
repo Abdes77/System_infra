@@ -66,8 +66,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 27.2,
-    "at": "2026-12-31T17:25:39.981Z",
+    "seconds": 30.4,
+    "at": "2027-01-01T01:41:59.856Z",
     "tail": "selftest: module-catalogue/label-without-text fails as expected\nselftest: module-catalogue/missing fails as expected\nselftest: module-catalogue/name-gone fails as expected\nselftest: module-catalogue/no-procedure fails as expected\nselftest: module-catalogue/operation-reads fails as expected\nselftest: module-catalogue/stale fails as expected\nselftest: module-catalogue/view-changes fails as expected\nselftest: personal-tables/access-folder fails as expected\nselftest: personal-tables/access-import fails as expected\nselftest: personal-tables/drizzle-name fails as expected\nselftest: personal-tables/list-differs fails as expected\nselftest: personal-tables/maker-import fails as expected\nselftest: personal-tables/naming-statement fails as expected\nselftest: personal-tables/other-table fails as expected\nselftest: personal-tables/personal-user-import fails as expected\nselftest: personal-tables/sql-file fails as expected\nselftest: personal-tables/sql-name fails as expected\nselftest: personal-tables/statement fails as expected\nselftest: personal-tables/webhook-topic fails as expected\nselftest ok: 338 fixtures of 51 checks"
   },
   {
@@ -447,8 +447,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 2.6,
-    "at": "2026-12-31T17:36:45.137Z",
+    "seconds": 2.8,
+    "at": "2027-01-01T01:42:02.680Z",
     "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
@@ -457,7 +457,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-31T17:36:45.165Z",
+    "at": "2027-01-01T01:42:02.710Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {
