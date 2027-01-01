@@ -52,7 +52,7 @@ begin
      where jsonb_typeof(r) <> 'object'
         or coalesce(r ->> 'tenantId', '') !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
         or coalesce(r ->> 'siteId', '') !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
-        or coalesce(r ->> 'hour', '') !~ '^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):00:00\.000Z$'
+        or coalesce(r ->> 'hour', '') !~ '^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):00:00[.]000Z$'
         or coalesce(r ->> 'kind', '') not in ('requests', 'errors', 'slow', 'refused', 'failed_entries')
         or coalesce(r ->> 'count', '') !~ '^[1-9][0-9]{0,8}$'
   ) then
@@ -62,7 +62,8 @@ begin
     if exists (
       select from jsonb_array_elements(p_rows) r
        where (r ->> 'hour')::pg_catalog.timestamptz
-             not between date_trunc('hour', now()) - interval '24 hours' and now() + interval '1 minute'
+             not between date_trunc('hour', now()) - make_interval(hours => 24)
+                     and now() + make_interval(mins => 1)
     ) then
       raise exception 'INVALID_BATCH';
     end if;
@@ -100,10 +101,3 @@ $fn$;
 
 revoke all on function platform_api.site_measures_add(pg_catalog.jsonb) from public;
 grant execute on function platform_api.site_measures_add(pg_catalog.jsonb) to erp_client, erp_admin;
-
--- The reports of 4565 as staff read and clean them: the newest of everybody in whatever state, the
--- e-mail addresses that are left, and the open reports the alarm counts.
-create index site_reports_at_idx on platform.site_reports (at desc, id);
-create index site_reports_email_idx on platform.site_reports (at) where email is not null;
-create index site_reports_alarm_idx on platform.site_reports (tenant_id, site_id, at)
-  where state = 'open' and new_sender;

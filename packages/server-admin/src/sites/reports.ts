@@ -118,7 +118,6 @@ export async function listSiteReports(
     params.push(value);
     return `$${params.length}`;
   };
-  if (filter.state !== undefined) where.push(`r.state = ${param(filter.state)}`);
   if (filter.tenantId !== undefined) where.push(`r.tenant_id = ${param(filter.tenantId)}::uuid`);
   if (filter.siteId !== undefined) where.push(`r.site_id = ${param(filter.siteId)}::uuid`);
   if (cursor) {
@@ -127,12 +126,20 @@ export async function listSiteReports(
     where.push(`r.at <= ${at}::timestamptz`);
     where.push(`(r.at < ${at}::timestamptz or r.id > ${param(cursor.id)}::uuid)`);
   }
+  const most = param(REPORTS_PAGE + 1);
+  // A page of each state asked for, and the newest of them: the index on state and time serves both.
+  const pages = (filter.state === undefined ? (['open', 'done'] as const) : [filter.state]).map(
+    (state) => `(select r.id, r.at from platform.site_reports r
+       where ${[`r.state = '${state}'`, ...where].join(' and ')}
+       order by r.at desc, r.id limit ${most})`,
+  );
   const rows = await authDb('admin').query<ReportRow>(
     `select ${COLUMNS}
-       from platform.site_reports r join platform.tenants t on t.id = r.tenant_id
-      ${where.length > 0 ? `where ${where.join(' and ')}` : ''}
+       from (${pages.join(' union all ')}) p
+       join platform.site_reports r on r.id = p.id
+       join platform.tenants t on t.id = r.tenant_id
       order by r.at desc, r.id
-      limit ${param(REPORTS_PAGE + 1)}`,
+      limit ${most}`,
     params,
   );
   const page = rows.slice(0, REPORTS_PAGE);

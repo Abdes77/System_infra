@@ -103,6 +103,8 @@ describe('one website', () => {
       tenantId: a.tenantId,
       tenantName: expect.any(String),
       siteId,
+      canBuild: false,
+      measures: { hours: 24, requests: 0, errors: 0, slow: 0, refused: 0, failedEntries: 0 },
       mainAddress: null,
       freeAddress: null,
       status: 'new',

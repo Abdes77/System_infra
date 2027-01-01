@@ -36,7 +36,6 @@ PROOF_LINE
 - **The numbers are cleaned every hour**, the reports once a day, both by the part `sites`. Once a day would keep numbers up to 96 hours.
 - **The part claims nothing before it works** and notes the day as done at the end. That is what lets a killed run go on; two at once take other rows (`skip locked`).
 - **`sites_reported` counts any three within 24 hours**, not only of the last 24, for it has to end by being worked off and not by age.
-- **Three indexes on `platform.site_reports` stand in 4568**: the list without a state, the addresses that are left, and the alarm.
 - **`staff.sites.build` without an automation opens no tenant database**, so the company's log has no row of a visit that did nothing.
 
 ## Skipped:

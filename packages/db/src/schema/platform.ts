@@ -1426,12 +1426,6 @@ export const siteReports = platformSchema.table(
     check('site_reports_note_check', sql`${t.note} is null or ${t.state} = 'done'`),
     index('site_reports_state_idx').on(t.state, t.at.desc(), t.id),
     index('site_reports_site_idx').on(t.tenantId, t.siteId, t.at.desc(), t.id),
-    // Migration 4568.
-    index('site_reports_at_idx').on(t.at.desc(), t.id),
-    index('site_reports_email_idx').on(t.at).where(sql`${t.email} is not null`),
-    index('site_reports_alarm_idx')
-      .on(t.tenantId, t.siteId, t.at)
-      .where(sql`${t.state} = 'open' and ${t.newSender}`),
   ],
 );
 

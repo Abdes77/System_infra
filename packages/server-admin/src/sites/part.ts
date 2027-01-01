@@ -27,6 +27,7 @@ interface Cleaning {
 const changed = (statement: string): string =>
   `with gone as (${statement} returning 1) select count(*)::int as n from gone`;
 
+// Both states are named so that the index on state and time serves.
 const DAILY: readonly Cleaning[] = [
   // The whole row first: its address needs no emptying then.
   {
@@ -34,7 +35,7 @@ const DAILY: readonly Cleaning[] = [
     text: changed(
       `delete from platform.site_reports where id = any(array(
          select r.id from platform.site_reports r
-          where r.at < now() - make_interval(months => $2::int)
+          where r.state in ('open', 'done') and r.at < now() - make_interval(months => $2::int)
           order by r.at limit $1::int for update skip locked))`,
     ),
     params: [REPORT_MONTHS],
@@ -44,7 +45,7 @@ const DAILY: readonly Cleaning[] = [
     text: changed(
       `update platform.site_reports set email = null where id = any(array(
          select r.id from platform.site_reports r
-          where r.email is not null and r.at < now() - make_interval(days => $2::int)
+          where r.state in ('open', 'done') and r.email is not null and r.at < now() - make_interval(days => $2::int)
           order by r.at limit $1::int for update skip locked))`,
     ),
     params: [REPORT_EMAIL_DAYS],
