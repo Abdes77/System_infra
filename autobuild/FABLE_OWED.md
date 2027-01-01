@@ -394,3 +394,9 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
 | TUP1 | TUP1S11 (review) | a second look at one change made after the track's required review (TUP1S09, done as asked on 31 December 2026, `autobuild/archive/TUP1/reports/TUP1S09.md`): becoming a member and a restore take the note `gone_since` off (`countLeavingAnew`); reviewed by another agent at high effort, `autobuild/archive/TUP1/reports/TUP1S11.review.md` | git log --oneline --grep '^TUP1S11' |
+
+## Track TOF1: offers, second half
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TOF1 | TOF1S08a (review) | independent review of the staff page for offers (three looks, done on Opus; `autobuild/reports/TOF1S08a.review.md`) | git log --oneline --grep '^TOF1S08a' |
