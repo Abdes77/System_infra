@@ -4,16 +4,7 @@
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01LiNex2ioFBhMon6ZMmSUqo",
   "lean": true,
-  "current": {
-    "id": "TADRS12a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "30c9265de8107684353abab443d0106ce6933695",
-    "issued": false,
-    "issued_at": "2027-01-01T01:33:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -104,9 +95,13 @@
       "review": "applied"
     },
     "TADRS12a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2027-01-01T02:16:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADRS07a": {
       "status": "todo",
@@ -268,13 +263,5 @@
   ],
   "watchdog": "trig_01M8dscGRRD7n4Kf3tjeMgsw",
   "runner_started_at": "2026-12-25T02:14:59Z",
-  "taken_over_at": "2026-12-31T21:42:54Z",
-  "last_failure": {
-    "id": "TADRS12a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADRS12a.md) says:\nThe alert `ads_pace_near` is built (`packages/server-admin/src/fleet/ads-capacity-rules.ts`), stands directly before `ADS_WRONG_ACCOUNT_RULE` in `FLEET_RULES`, and has its text and its RUNBOOK line.\n\n## Blocked: the brief lacks a file under \"Owns\"\n\n- File: `packages/server-admin/test/lifecycle/alert-rules.test.ts`, line 461: `expect(report?.units).toBe(28);`. The run of the packages is red in this one test of ours (`deletion_due: a queued automatic deletion within 7 days, through the fleet tick`).\n- Cause: `ads_pace_near` is one more rule in `FLEET_RULES`, and the default `rules` part of the fleet tick runs it too, so `units` is 29. It is the same kind of count as the 17 to 18 in `packages/server-admin/test/fleet/alert-rules.test.ts`.\n- Need: the brief must own this file, for the count (28 to 29) and for the list of rules in the comment above it (the lines before `const rules = defaultFleetParts()...`). The file is not edited here.\n- The work of the step is complete and kept in the working tree for the replan.\n\n## Done when\n\n- `ads-capacity-rules.test.ts` (11 tests, all pass): each of the five platforms one request below, at and above the threshold; minutes just outside both ends a",
-    "log": null,
-    "at": "2027-01-01T01:33:14Z"
-  }
+  "taken_over_at": "2026-12-31T21:42:54Z"
 }

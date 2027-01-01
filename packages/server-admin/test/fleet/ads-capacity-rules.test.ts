@@ -169,9 +169,11 @@ describe('ads_pace_near', () => {
       tenantRequests: 42_600,
     });
     expect(`${title} ${body}`).not.toMatch(/\{\{/);
-    for (const part of ['meta', '71 %', '42600', 'our own', 'ADS_APP_RATE', 'commit']) {
+    for (const part of ['meta', '71 %', '42600', '64 %', 'our own', 'ADS_APP_RATE', 'commit']) {
       expect(`${title} ${body}`).toContain(part);
     }
+    // Not 80 % of what is left beside the reserve: at 8 requests a second the reserve is 1, not 1.6.
+    expect(body).not.toContain('80 %');
   });
 
   it('reads by the primary key', async () => {

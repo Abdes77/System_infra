@@ -2601,6 +2601,8 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
   first renewal that works.
 - `ads_pace_near` (warning): in the last 50 full minutes our requests to one advertising platform used at
   least 80 % of what requests that are not for safety may use (64 % of `ADS_APP_RATE` over 3,000 seconds).
+  The 80 % is exact at Meta, Microsoft and LinkedIn; at Google and TikTok it is 73 %, because the part kept
+  back for safety is a fifth rounded down (1 of 8 a second). The alert opens at the 64 % everywhere.
   It is our own pace, not the platform's limit for a day. Look which platform it names, ask that platform
   for a higher limit, and raise `ADS_APP_RATE` (`packages/server/src/advertising/transport/pacing.ts`) by a
   commit. Until then changes and pauses go first and readings come later. It resolves when the share is

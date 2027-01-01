@@ -19706,3 +19706,4 @@ that track follow word for word; where they stand twice after TS10B merged `main
 - TADRS06a: `transport/connected.ts` is not edited: its one call of `fakeAnswer` takes the default `{ asPage: null }`, so that the door TADS changes (board orders 1024, 1027) has nothing to join here.
 - TADRS12a: `tenantRequests` of `ads_pace_near` is the sum of `used` of the bucket `app`, the requests counted; the rule reads no tenant row.
 - TADRS12a: the count `units: 17` in `alert-rules.test.ts` becomes 18, beside the added entry, because the rules part now evaluates one rule more.
+- TADRS12a (review): the thresholds of `ads_pace_near` stay as the brief settles them (64 % of the whole rate at every platform). Its text no longer calls that 80 % of what requests without `safety` may use: the reserve is a fifth rounded down, so at Google and TikTok (8 a second, reserve 1) it is 73 %.

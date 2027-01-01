@@ -78,7 +78,7 @@
     },
     "ads_pace_near": {
       "title": "Our pace at {{platform}} is nearing its end",
-      "body": "In the last 50 full minutes our requests to {{platform}} used {{percent}} % of our whole rate ({{tenantRequests}} requests counted). That is at least 80 % of what requests may use that are not for safety. This is our own pace, not the platform's limit for a day. Ask {{platform}} for a higher limit and then raise ADS_APP_RATE by a commit. Until then changes and pauses go first and readings come later."
+      "body": "In the last 50 full minutes our requests to {{platform}} used {{percent}} % of our whole rate ({{tenantRequests}} requests counted). The alert opens at 64 %: a part of that rate is kept back for safety, so other requests have to wait well before all of it is used. This is our own pace, not the platform's limit for a day. Ask {{platform}} for a higher limit and then raise ADS_APP_RATE by a commit. Until then changes and pauses go first and readings come later."
     },
     "ads_funds_alarm": {
       "title": "Prepaid advertising money needs a person: {{code}}",
