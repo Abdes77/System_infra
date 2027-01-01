@@ -38,10 +38,11 @@ describe('the sign-out of the staff app', () => {
 
   it('ends only the sign-in that the page names', async () => {
     const [first, next] = [await signInStaff('owner'), await signInStaff('owner')];
-    for (const says of [
+    const others: Record<string, string>[] = [
       { 'x-erp-sign-out-of': first.staffId },
       { 'x-erp-sign-out-of': next.staffId, 'x-erp-sign-out-asked-ago': '60000' },
-    ]) {
+    ];
+    for (const says of others) {
       const res = await signOut(next.cookie, freshAddress(), says);
       expect([res.status, await res.json()]).toMatchObject([409, { code: 'ANOTHER_SESSION' }]);
       expect(res.headers.getSetCookie()).toEqual([]);

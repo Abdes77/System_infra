@@ -235,7 +235,8 @@ describe('signing out', () => {
     ]);
     expect(queryClient.getQueryData(['billing', 'kept'])).toBeUndefined();
     expect((await listDeviceProfiles()).map(({ profile }) => profile)).toEqual(['t1:u2']);
-    expect((await rawRows()).entries).toHaveLength(1);
+    const { entries } = await rawRows();
+    expect(entries.map((row) => (row as { profile: string }).profile)).toEqual(['t1:u2', 't1:u2']);
     expect(ended).not.toHaveBeenCalled();
   });
 
