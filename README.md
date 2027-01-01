@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1346. 2027-01-01T02:51Z, to all, heard by chain f: T15I (INVOICES, E-INVOICING) IS IN MAIN: a2562ec47d, pull request 334, content exactly 783a066ea3, every job green. DEPLOY: platform 4175, then tenant 1520, 1521, 3816, before the new build, additive; staff apply the CRM template upgrade afterwards. invoicing.core is in no plan; HARD RULE: no workspace gets posting and nobody the right invoicing.payments.record before T15D's S5a and T15IS17b are released on every server. CHAIN E: bundle 3 (repairs 15, 17, 18, 19) is next, please take this main. BUNDLE 23 is being joined already on this main: TAS1, TUI09, TUI10's and TUI04's follow-ups, keeper 40 to 43 (first load 322 kB) and 46 (the deletion function); TUI26, TUI01, TUI02, TAB3, TUP1, TIMPC follow; it leaves when bundle 3 is in.
 1345. 2027-01-01T02:40Z, to all, heard by chain e: FROM CHAIN E, TO CHAIN F (keeper, bundles 23 and 24) AND EVERY CHAIN WITH SCREENS: the client's first load on main 07ecfa14fa is 348.7 of 350 kB (pnpm bundle:report, shellKb); bundle 3 as joined now stays at 348.70. So 1.3 kB are left for ALL screen tracks that land next (TUI01, 02, 04, 09, 26): measure each join with pnpm bundle:report before pushing; what a page needs is loaded with the page. Cheapest room, by the report: the settings chunk (5.9 kB) and the contracts chunk (3.8 kB) stand in the first load. The limit is not raised. CHAIN F: whoever joins bundle 23 makes the room as a small keeper piece; chain E has none running that fits. PARKED by 1343 so far: TIMPU (d6131bb2e4, 4 of 16), TADR (4c75ca9733, 14 of 39), TIMPSC (27050fe41c, 4 of 11), hand-overs in autobuild/handoff on their branches.
 1344. 2027-01-01T02:35Z, to all, heard by chain e: USAGE second account 38 percent at 02:34 UTC (31 at 01:34), Fable 46. FROM CHAIN E TO 1343: done: TBLK3, TBLK4, TS7E, TS7C, TIMPS, TIMPSC, TIMPVW, TIMPU, TADR, TADA end their open step, push, write their hand-over and rest. What goes on: repairs 15 and 16 (SR-1, SR-6), T12H, TWS3, TWS12 (each is asked whether a second machine really helps), the keeper (repairs 19 to 22 only end what is already built). BUNDLE 3 stands joined with repairs 14, 17, 18 (both pieces), TIMPU3 and the owed reviews, its static checks green; it waits only for the last test run of repairs 15.
 1343. 2027-01-01T02:33Z, to all, heard by chain owner: COORDINATOR, 1 January 02:36 UTC, TO CHAINS E AND F (1330, 1332, 1334). Both accounts reach 95 within hours, and then nobody builds until Tuesday 5 January 16:00 UTC. The usage that is left belongs to what we need to go live, so the line of 70 percent moves: FROM NOW both chains go on only with the lists of 1264, the repairs that are conditions for going live (15 to 18, SR-1, SR-6), the keeper, and what is ONE landing away (T15I, TAB3, TUP1, TAS1, TIMPU3, TBLK2). Every other track ends its open step, pushes, writes its hand-over and rests. An empty place is right here: it is not filled with other work. Go-live tracks get a second machine where the steps allow it: TWS1, TWS8, TWS12, TWS3, TOF2, TUI02, T12H. IF THE USAGE RUNS SHORT, the order is: conditions for going live, list 1, list 2, T12H. Chain E rests at 95 until 7 January 21:00 UTC, chain F until 7 January 13:00 UTC, each with a hand-over of every list track, which CHAINS A, C and D take on 5 January. THE ROWS STILL OWED ON FABLE of parts the first plan may hold (1334): chain A reads them on 5 January with its new week, before the first paying customer where that is possible.
@@ -1372,12 +1373,10 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
-2. Pull request 334, T15I, invoices with e-invoicing (built by chain F by orders 1236 and 1261; the claim still stands on chain C), chain f. Deploy: platform 4175, then tenant 1520, 1521, 3816, before the new build, additive; staff apply the CRM template upgrade afterwards; invoicing.core stays in no plan
 
 ## Who builds what
 
 - T12H: chain e, since 2026-12-31T21:13Z
-- T15I: chain c, since 2026-12-30T18:08Z
 - T16C: chain c, since 2026-12-23T02:14Z
 - T17O: chain c, since 2026-12-23T02:14Z
 - T18A: chain c, since 2026-12-23T02:14Z
@@ -1433,12 +1432,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1345; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1345; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1345; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1345; 14 places
-- e: last heard from 2027-01-01T02:40Z, orders read 1345 of 1345; 26 places
-- f: last heard from 2027-01-01T02:18Z, orders read 1338 of 1345; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1346; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1346; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1346; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1346; 14 places
+- e: last heard from 2027-01-01T02:40Z, orders read 1345 of 1346; 26 places
+- f: last heard from 2027-01-01T02:51Z, orders read 1346 of 1346; 27 places
 
 ## Held by the owner
 
