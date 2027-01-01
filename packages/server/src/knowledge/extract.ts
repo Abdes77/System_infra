@@ -22,14 +22,17 @@
 //      of the request (`automation.ts`).
 //      One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
 //      runtime's features: `eu` with `ai.route_eu`), bounded by the run's signal and by
-//      `CALL_LIMIT_MS`. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
+//      `CALL_LIMIT_MS`. It is told which facts are known, but none of the page itself
+//      (`knownFacts`), so that a fact the page changed is told again. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
 //      `finally`, whether the model answered, threw or timed out (then the tokens are not known: one
 //      `ai_turns_unmetered`). A thrown error is thrown again: the queue retries.
 //   5. The proposed facts are checked (`verifyFacts`), then what concerns a person goes
 //      (`withoutPersonal`), whatever the version or its limits say. Every fact that is left is asked
 //      about with the version's `mayAct` (`askLimits`); a refused one is left out.
 //      `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut off): the
-//      facts, the page's hash back, its `error_code` cleared, and the record of what the version did
+//      facts, the page's hash back, its `error_code` cleared, what the end of a reading left to this
+//      page archived (./archive-gone.ts; a mark of 1. or 2. does that too, and `settleFailed` when the
+//      last attempt fails), and the record of what the version did
 //      (`noted`): counts, never a text. For a file and a public page those counts are all that is
 //      ever recorded (`unitOfRun` of automation-run.ts).
 // Every write holds the page row first and is refused (`ExtractionSuperseded`) when a newer crawl
@@ -58,6 +61,7 @@ import {
   type ExtractedFact,
   type KnowledgeCategory,
   MIN_QUOTE_WORDS,
+  pageKey,
   shortHash,
   slug,
   type VerifiedFacts,
@@ -72,9 +76,18 @@ import { AI_TURNS_UNMETERED, cutOff } from '../ai/usage.ts';
 import { noted, withVersion } from '../automations/index.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../usage.ts';
+import {
+  archiveFacts,
+  FORGET_UNSAID,
+  type GoneFacts,
+  hasSpared,
+  sparedFor,
+} from './archive-gone.ts';
 import { KNOWLEDGE_EXTRACT } from './automation.ts';
 import { askLimits, placeOfFacts, registerKnowledgeExtract, unitOfRun } from './automation-run.ts';
+import { pageHash } from './crawl.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
+import { factsOnPage } from './gone.ts';
 import {
   activeItemCount,
   KNOWLEDGE_ITEM_CHANGED,
@@ -222,6 +235,8 @@ export class ExtractionSuperseded extends Error {
 interface SeenPage {
   url: string;
   seen: string;
+  /** The facts the page speaks for since this reading (./gone.ts). */
+  says: readonly string[];
 }
 
 /**
@@ -240,8 +255,10 @@ async function readPage(db: TenantDb, page: ChangedPage): Promise<SeenPage | nul
       content_hash: string | null;
       error_code: string | null;
       seen: string;
+      says: string[] | null;
     }>(
-      `select url, content_hash, error_code, xmin::text as seen from tenant.knowledge_crawl_pages
+      `select url, content_hash, error_code, xmin::text as seen, says::text[] as says
+         from tenant.knowledge_crawl_pages
         where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
       [tx.tenantId, page.sourceId, page.urlHash],
     );
@@ -251,20 +268,58 @@ async function readPage(db: TenantDb, page: ChangedPage): Promise<SeenPage | nul
       row.content_hash === null &&
       row.error_code === EXTRACT_FAILED;
     if (row.content_hash !== page.contentHash && !marked) return null;
-    return { url: row.url, seen: row.seen };
+    return { url: row.url, seen: row.seen, says: row.says ?? [] };
   });
 }
 
-/** The tenant's active public facts as the prompt lists them: "category: title". */
-async function knownFacts(db: TenantDb): Promise<{ category: string; title: string }[]> {
-  return db.read((tx) =>
-    tx.query<{ category: string; title: string }>(
-      `select category, title from tenant.knowledge_items
+/** Where a fact was taken from. */
+type Taken = {
+  source_id: string | null;
+  page_url: string | null;
+  file_id: string | null;
+  file_page: number | null;
+};
+
+/** Tells the facts taken from the page: in a file by its number, else by the address, however written. */
+function takenFrom(page: ChangedPage, pageUrl: string): (fact: Taken) => boolean {
+  const own = pageKey(pageUrl);
+  return (fact) => {
+    if (fact.source_id !== page.sourceId || fact.file_id !== page.fileId) return false;
+    if (page.fileId !== null) return fact.file_page === page.page;
+    if (fact.page_url === null) return false;
+    const key = pageKey(fact.page_url);
+    return (
+      fact.page_url === pageUrl || (key !== null && (key === own || pageHash(key) === page.urlHash))
+    );
+  };
+}
+
+/**
+ * The tenant's active public facts as the prompt lists them: "category: title". Not those taken from
+ * the page that is read, nor those it speaks for (`says`): named as known, a fact the page has changed
+ * would be left out of the answer, and its old text is archived (./gone.ts). What the page states
+ * again is told apart when it is stored (`storeWebsiteFacts`).
+ */
+async function knownFacts(
+  db: TenantDb,
+  page: ChangedPage,
+  pageUrl: string,
+  says: readonly string[],
+): Promise<{ category: string; title: string }[]> {
+  const facts = await db.read((tx) =>
+    tx.query<Taken & { id: string; category: string; title: string }>(
+      `select id::text, category, title, source_id::text, page_url, file_id::text, file_page
+         from tenant.knowledge_items
         where tenant_id = $1::uuid and archived_at is null and audience = 'public'
-        order by category, position, id limit $2`,
-      [tx.tenantId, MAX_KNOWN_SENT],
+        order by category, position, id`,
+      [tx.tenantId],
     ),
   );
+  const isFrom = takenFrom(page, pageUrl);
+  return facts
+    .filter((fact) => !says.includes(fact.id) && !isFrom(fact))
+    .slice(0, MAX_KNOWN_SENT)
+    .map(({ category, title }) => ({ category, title }));
 }
 
 /**
@@ -299,9 +354,29 @@ const pageEvent = (page: ChangedPage): OutboxEvent => ({
   payload: { sourceId: page.sourceId, urlHash: page.urlHash },
 });
 
+const NOTHING_SPARED: GoneFacts = { ids: [], since: null };
+
+/**
+ * What the end of a reading left to this page's extraction and is still gone (./archive-gone.ts). Under
+ * the knowledge lock, which is taken here when there is any; the page's row is held.
+ */
+async function goneWith(tx: TenantWriteTx, page: PageId): Promise<GoneFacts> {
+  if (!(await hasSpared(tx, page))) return NOTHING_SPARED;
+  await lockActiveItems(tx);
+  return sparedFor(tx, page);
+}
+
+type PageId = Pick<ChangedPage, 'sourceId' | 'urlHash'>;
+
+const itemsChanged = (ids: readonly string[]): OutboxEvent[] =>
+  ids.map((id) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } }));
+
 /**
  * The change that marks the page with an extraction code and clears its hash; `seen` is the row as
- * the run knows it. Resolves to the row's `seen` after the mark.
+ * the run knows it. Resolves to the row's `seen` after the mark. Nothing is stored any more then, so
+ * it archives what the end of a reading left to this page: a price the site no longer shows is not told
+ * on. Not with `EXTRACT_FAILED`, the mark a last attempt begins with: that one may still store, and
+ * `settleFailed` archives when it does not.
  */
 export function markPage(
   ctx: JobContext,
@@ -309,6 +384,8 @@ export function markPage(
   code: string,
   seen?: string,
 ): Change<string> {
+  const ends = code !== EXTRACT_FAILED;
+  let archived: string[] = [];
   return {
     actor: ctx.actor,
     action: 'knowledge.extract.mark',
@@ -317,8 +394,11 @@ export function markPage(
     validate: (tx) => holdPage(tx, page, seen),
     apply: async (tx) => {
       await narrowFirst(tx, ctx, page);
+      const gone = ends ? await goneWith(tx, page) : NOTHING_SPARED;
+      archived = await archiveFacts(tx, page.sourceId, gone);
       const [row] = await tx.query<{ seen: string }>(
-        `update tenant.knowledge_crawl_pages set content_hash = null, error_code = $4
+        `update tenant.knowledge_crawl_pages
+            set content_hash = null, error_code = $4${ends ? `, ${FORGET_UNSAID}` : ''}
           where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3
           returning xmin::text as seen`,
         [tx.tenantId, page.sourceId, page.urlHash, code],
@@ -326,9 +406,51 @@ export function markPage(
       if (row === undefined) throw new KnowledgeNotFoundError();
       return row.seen;
     },
-    audit: () => ({ urlHash: page.urlHash, code }),
-    events: () => [pageEvent(page)],
+    audit: () => ({
+      urlHash: page.urlHash,
+      code,
+      ...(archived.length > 0 ? { archived: archived.length } : {}),
+    }),
+    events: () => [...itemsChanged(archived), pageEvent(page)],
   };
+}
+
+/** Thrown inside the change below when no fact was left to the page: a change has an audit row. */
+class NothingToSettle extends Error {}
+
+/**
+ * The job's `failed` hook: the extraction of a page failed for good, wherever it was cut off, so what
+ * the end of a reading left to it is archived. Again, it writes nothing; if it never runs, the next
+ * reading of the source archives. A page that changed again has an extraction of its own.
+ */
+export async function settleFailed(
+  ctx: Pick<JobContext, 'db' | 'actor'> & { event?: { payload: Json } },
+): Promise<void> {
+  const page = changedPageOf(ctx.event?.payload);
+  if (page === null) return;
+  let archived: string[] = [];
+  try {
+    await commitChange(ctx.db, {
+      actor: ctx.actor,
+      action: 'knowledge.extract.settle',
+      object: { kind: 'knowledge_source', id: page.sourceId },
+      authorize: async () => {},
+      validate: (tx) => holdPage(tx, page),
+      apply: async (tx) => {
+        if (!(await hasSpared(tx, page))) throw new NothingToSettle();
+        archived = await archiveFacts(tx, page.sourceId, await goneWith(tx, page));
+        await tx.query(
+          `update tenant.knowledge_crawl_pages set ${FORGET_UNSAID}
+            where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
+          [tx.tenantId, page.sourceId, page.urlHash],
+        );
+      },
+      audit: () => ({ urlHash: page.urlHash, code: EXTRACT_FAILED, archived: archived.length }),
+      events: () => [...itemsChanged(archived), pageEvent(page)],
+    });
+  } catch (error) {
+    if (!(error instanceof NothingToSettle) && !gone(error)) throw error;
+  }
 }
 
 export interface WebsiteFactCounts {
@@ -352,18 +474,17 @@ type ActiveRow = {
   audience: string;
 };
 
-type KeyedRow = {
+type SourceRow = Taken & {
   id: string;
-  key: string;
+  key: string | null;
+  origin: string;
+  category: string;
   title: string;
   content: string;
   quote: string | null;
-  page_url: string | null;
   archived_at: Date | null;
   edited_by: string | null;
   audience: string;
-  file_id: string | null;
-  file_page: number | null;
 };
 
 /** The site of an address, the same for a host and its `www.` twin; null when it has none. */
@@ -386,6 +507,181 @@ function overlaps(one: string, other: string): boolean {
   return false;
 }
 
+// ---------- a fact that is told again ----------
+
+/** The origins of what a person wrote, brought in or answered. */
+const BY_PERSON: readonly string[] = ['manual', 'import', 'answer'];
+const isPersons = (row: Pick<SourceRow, 'edited_by' | 'origin'>): boolean =>
+  row.edited_by !== null || BY_PERSON.includes(row.origin);
+
+const HAS_DIGIT = /\p{N}/u;
+/** Whether a word says something by itself: four letters or more, or a figure. */
+const isTelling = (word: string): boolean => word.length > 3 || HAS_DIGIT.test(word);
+const everyWordOf = (...texts: readonly (string | null)[]): Set<string> =>
+  new Set(comparable(texts.join('\n')).split(' '));
+/** The words of texts that say something. */
+const wordsOf = (...texts: readonly (string | null)[]): Set<string> =>
+  new Set([...everyWordOf(...texts)].filter(isTelling));
+const countIn = (words: ReadonlySet<string>, other: ReadonlySet<string>): number =>
+  [...words].filter((word) => other.has(word)).length;
+
+/** A text without its figures. */
+const withoutFigures = (text: string): string => text.replaceAll(/\S*\p{N}\S*/gu, ' ');
+
+const titleKey = (fact: Pick<SourceRow, 'category' | 'title'>): string =>
+  `${fact.category}:${comparable(fact.title)}`;
+
+/** A fact of the source, with every word of all it says and of its quote. */
+type ToldRow = SourceRow & { words: Set<string> };
+
+/**
+ * Whether writing another fact over `row`, whose quote stands on the page, would lose what the page
+ * still says in that very quote and no fact of the answer tells (`told`, the words of them all): a
+ * figure, or, when `subject` is asked about too, what it is about: the words of its title, or any of
+ * its content when the quote has none of those.
+ */
+function isLeftOut(row: ToldRow, told: ReadonlySet<string>, subject = false): boolean {
+  const quoted = wordsOf(row.quote);
+  const inQuote = (text: string) => [...wordsOf(text)].filter((word) => quoted.has(word));
+  const content = inQuote(row.content);
+  // "8:00" told as "8" has lost nothing.
+  if (content.some((word) => HAS_DIGIT.test(word) && !/^0+$/.test(word) && !told.has(word))) {
+    return true;
+  }
+  if (!subject) return false;
+  const isTold = (word: string) =>
+    told.has(word) ||
+    [...told].some((one) => one.length > 3 && (one.startsWith(word) || word.startsWith(one)));
+  const named = inQuote(row.title);
+  return named.length > 0 ? !named.some(isTold) : !content.every(isTold);
+}
+
+/**
+ * What a fact whose quote overlaps that of `row` is to it:
+ * - `same`: it says nothing of the page that `row` lacks;
+ * - `more`: it says what `row` says and something new;
+ * - `other`: it is about the part of its quote, or a figure, that `row` does not have.
+ * New is a word of the page only, so other words for the same thing are not; a short one ("gas") only
+ * when it stands in the fact's own quote. How much of `row` has to be said again: half of its words. A
+ * person's fact is worded freely: any word, and while its quote stands on the page (`standing`) as many
+ * as are new, or half of that quote, so that the next line of a price list is not taken for theirs.
+ */
+function retells(
+  fact: ExtractedFact,
+  row: ToldRow,
+  standing: boolean,
+  pageWords: ReadonlySet<string>,
+): 'same' | 'more' | 'other' {
+  const told = wordsOf(fact.content);
+  const quoted = everyWordOf(fact.quote);
+  const news = [...everyWordOf(fact.content)].filter(
+    (word) =>
+      !row.words.has(word) &&
+      (isTelling(word) ? pageWords.has(word) : word.length > 1 && quoted.has(word)),
+  );
+  if (news.length === 0) return 'same';
+  const all = wordsOf(fact.title, fact.content);
+  const isHalf = (words: ReadonlySet<string>) => {
+    const again = countIn(words, all);
+    return again > 0 && again * 2 >= words.size;
+  };
+  if (isPersons(row)) {
+    const known = countIn(told, row.words);
+    if (known > 0 && (!standing || known >= news.length || isHalf(wordsOf(row.quote)))) {
+      return 'more';
+    }
+  } else if (isHalf(wordsOf(row.content))) return 'more';
+  return news.some((word) => HAS_DIGIT.test(word) || quoted.has(word)) ? 'other' : 'same';
+}
+
+/**
+ * Finds the fact of the source that a fact of the page tells again under another title, among `rows`,
+ * the source's facts as they were before this answer. Resolves to the row it belongs to, to `kept` or
+ * `unchanged` when nothing is to be written, or to null for a fact the source does not have:
+ * - the title of a person's fact, or of one taken from this page, is that fact; so is the
+ *   same content, when the passage it was taken from has left this page;
+ * - else the quotes are compared (`overlaps`): with a person's fact always, and without their figures
+ *   when its own quote left the page (a new price is still the fact the person has seen to); with
+ *   another only while its quote stands on the page. One whose words are gone is about to be archived
+ *   (./gone.ts), so what the page says now is stored beside it.
+ * A row whose key the answer gives too, or that took a fact of it already, is not written again; nor is
+ * one of another page, nor one whose words this page still says and the answer leaves out (`isLeftOut`):
+ * what is new then is stored beside it. So is, under the same key or title (`byKey`), another figure in
+ * place of one the page still says: two offices, each with its "Opening hours".
+ */
+function finderOfRetold(
+  page: ChangedPage,
+  pageUrl: string,
+  rows: readonly ToldRow[],
+  facts: readonly ExtractedFact[],
+): (fact: ExtractedFact, byKey: ToldRow | undefined) => ToldRow | 'kept' | 'unchanged' | null {
+  const keys = new Set<string | null>(facts.map(websiteKey));
+  const answer = wordsOf(...facts.flatMap(({ title, content }) => [title, content]));
+  const pageText = [page.title ?? '', page.description ?? '', page.text].join('\n');
+  const pageWords = wordsOf(pageText);
+  const isFrom = takenFrom(page, pageUrl);
+  const mine = rows.filter((row) => row.file_id === page.fileId);
+  const quoted = mine.flatMap((row) => (row.quote === null ? [] : [{ ...row, quote: row.quote }]));
+  const standing = new Set(factsOnPage(quoted, pageText).map(({ id }) => id));
+  const taken = new Set<string>();
+  const isFree = (row: ToldRow) => !(row.key !== null && keys.has(row.key)) && !taken.has(row.id);
+  const losesRow = (row: ToldRow, subject = false) =>
+    standing.has(row.id) && isLeftOut(row, answer, subject);
+  /** Under one title another fact: another figure of the page in place of one the page still says. */
+  const isBeside = (fact: ExtractedFact, row: ToldRow) =>
+    [...wordsOf(fact.content)].some(
+      (word) => HAS_DIGIT.test(word) && !row.words.has(word) && pageWords.has(word),
+    ) && losesRow(row);
+  return (fact, byKey) => {
+    // What a person saw to or made internal is left to the caller, whatever the page says beside it.
+    const isOpen = byKey !== undefined && !isPersons(byKey) && byKey.audience === page.audience;
+    if (byKey !== undefined && !(isOpen && isBeside(fact, byKey))) return byKey;
+    const named = mine.filter((row) => titleKey(row) === titleKey(fact));
+    if (named.some(isPersons)) return 'kept';
+    const text = comparable(fact.content);
+    const same = mine.filter((row) => comparable(row.content) === text);
+    if (same.some(isPersons)) return 'kept';
+    let found = named.find((row) => isFrom(row) && isFree(row) && !isBeside(fact, row)) ?? null;
+    found ??=
+      same.find(
+        (row) => row.archived_at === null && isFree(row) && isFrom(row) && !standing.has(row.id),
+      ) ?? null;
+    if (found === null) {
+      const near = mine.filter((row) => {
+        if (row.quote === null) return false;
+        if (standing.has(row.id)) return overlaps(row.quote, fact.quote);
+        return (
+          isPersons(row) &&
+          (overlaps(row.quote, fact.quote) ||
+            overlaps(withoutFigures(row.quote), withoutFigures(fact.quote)))
+        );
+      });
+      const about = near.map((row) => ({
+        row,
+        is: retells(fact, row, standing.has(row.id), pageWords),
+      }));
+      if (about.some(({ row, is }) => isPersons(row) && is !== 'other')) return 'kept';
+      if (
+        about.some(({ row, is }) => is === 'same' && (row.archived_at === null || !isFree(row)))
+      ) {
+        return 'unchanged';
+      }
+      const told = wordsOf(fact.title, fact.content);
+      const share = ({ row }: { row: ToldRow }) => {
+        const content = wordsOf(row.content);
+        return countIn(content, told) / Math.max(1, content.size);
+      };
+      found =
+        about
+          .filter(({ row, is }) => is !== 'other' && !isPersons(row) && isFree(row))
+          .filter(({ row, is }) => is === 'same' || (isFrom(row) && !losesRow(row, true)))
+          .sort((a, b) => share(b) - share(a))[0]?.row ?? null;
+    }
+    if (found !== null) taken.add(found.id);
+    return found;
+  };
+}
+
 /**
  * The change that stores the checked facts of one page by the source's ranking rules, and gives
  * the page its hash back with no error code:
@@ -397,6 +693,9 @@ function overlaps(one: string, other: string): boolean {
  *   (F-4540), or from the site added again, which is another source (F-4541);
  * - a fact of the same source and key that a person edited or archived is left alone, and so is an
  *   internal one when the page is public (after a tenant restore it can lack `edited_by`);
+ * - a fact told again under another title is the one the source has (`finderOfRetold`): it stays as it
+ *   is when nothing of the page is new in it, and is updated in place, with its id, key and category,
+ *   when something is;
  * - otherwise the source's fact of that key is updated in place (an internal one, which only a page
  *   of an internal file reaches, stays internal; an archived one is active again) or a new one is
  *   made; new and revived ones within the limits.
@@ -413,7 +712,7 @@ export function storeWebsiteFacts(
   pageUrl: string,
   verified: VerifiedFacts,
   run: { seen: string; automation: string },
-): Change<{ counts: WebsiteFactCounts; changed: string[] }> {
+): Change<{ counts: WebsiteFactCounts; changed: string[]; archived: string[] }> {
   const dropped = Object.values(verified.dropped).reduce((sum, n) => sum + (n ?? 0), 0);
   return {
     actor: ctx.actor,
@@ -437,6 +736,9 @@ export function storeWebsiteFacts(
       };
       const changed: string[] = [];
       const facts = verified.facts;
+      // What the end of a reading left to this page. It makes room for what the page says now.
+      const gone = await goneWith(tx, page);
+      const leaving = new Set(gone.ids);
       if (facts.length > 0) {
         const active = (
           await tx.query<ActiveRow>(
@@ -451,24 +753,29 @@ export function storeWebsiteFacts(
         const better = new Set(
           active
             .filter((r) => outrankedBy.includes(r.origin) && r.audience === 'public')
-            .map((r) => `${r.category}:${comparable(r.title)}`),
+            .map(titleKey),
         );
-        let activeCount = await activeItemCount(tx);
+        let activeCount = (await activeItemCount(tx)) - leaving.size;
         const [web] = await tx.query<{ n: number }>(
           `select count(*)::int as n from tenant.knowledge_items
             where tenant_id = $1::uuid and origin = $2 and archived_at is null`,
           [tx.tenantId, page.origin],
         );
-        let websiteCount = Number(web?.n ?? 0);
-        const keys = [...new Set(facts.map(websiteKey))];
-        const existing = await tx.query<KeyedRow>(
-          `select id::text, key, title, content, quote, page_url, archived_at, edited_by::text,
-                  audience, file_id::text, file_page
-             from tenant.knowledge_items
-            where tenant_id = $1::uuid and source_id = $2::uuid and key = any($3::text[])`,
-          [tx.tenantId, page.sourceId, keys],
-        );
+        let websiteCount = Number(web?.n ?? 0) - leaving.size;
+        const existing = (
+          await tx.query<SourceRow>(
+            `select id::text, source_id::text, key, origin, category, title, content, quote, page_url,
+                    archived_at, edited_by::text, audience, file_id::text, file_page
+               from tenant.knowledge_items
+              where tenant_id = $1::uuid and source_id = $2::uuid order by position, id`,
+            [tx.tenantId, page.sourceId],
+          )
+        ).map((r): ToldRow => ({ ...r, words: everyWordOf(r.title, r.content, r.quote) }));
         const byKey = new Map(existing.map((r) => [r.key, r]));
+        const retoldOf = finderOfRetold(page, pageUrl, existing, facts);
+        // Those of a known key first: what they say now is known when one without is compared.
+        const isNew = (fact: ExtractedFact) => Number(!byKey.has(websiteKey(fact)));
+        const inOrder = [...facts].sort((a, b) => isNew(a) - isNew(b));
         const site = siteKey(pageUrl);
         const internal = (
           await tx.query<{ source_id: string | null; page_url: string | null; quote: string }>(
@@ -481,7 +788,7 @@ export function storeWebsiteFacts(
         );
         const handled = new Set<string>();
 
-        for (const fact of facts) {
+        for (const fact of inOrder) {
           if (page.audience === 'public' && internal.some((r) => overlaps(r.quote, fact.quote))) {
             counts.kept += 1;
             continue;
@@ -489,20 +796,25 @@ export function storeWebsiteFacts(
           const key = websiteKey(fact);
           if (handled.has(key)) continue;
           handled.add(key);
-          const current = byKey.get(key);
+          const retold = retoldOf(fact, byKey.get(key));
+          if (retold === 'kept' || retold === 'unchanged') {
+            counts[retold] += 1;
+            continue;
+          }
+          const current = retold ?? undefined;
           // A person's version stays as the person left it, and an internal fact of a website as it
           // is. A file writes to its own internal facts, which stay internal whatever the page says.
           if (
             current !== undefined &&
-            (current.edited_by !== null ||
-              (page.origin !== 'file' && current.audience !== 'public'))
+            (isPersons(current) || (page.origin !== 'file' && current.audience !== 'public'))
           ) {
             counts.kept += 1;
             continue;
           }
           const text = comparable(fact.content);
           if (
-            better.has(`${fact.category}:${comparable(fact.title)}`) ||
+            better.has(titleKey(fact)) ||
+            (current !== undefined && better.has(titleKey(current))) ||
             [...texts].some(([id, other]) => id !== current?.id && other === text)
           ) {
             counts.kept += 1;
@@ -510,7 +822,8 @@ export function storeWebsiteFacts(
           }
           const full = activeCount >= MAX_ACTIVE_ITEMS || websiteCount >= most;
           // An archived fact that comes back needs room like a new one.
-          const revived = current !== undefined && current.archived_at !== null;
+          const revived =
+            current !== undefined && (current.archived_at !== null || leaving.has(current.id));
           if (current !== undefined && !(revived && full)) {
             if (
               !revived &&
@@ -556,6 +869,8 @@ export function storeWebsiteFacts(
               await auditNarrowed(tx, ctx.actor, current.id, page.fileId);
             }
             texts.set(current.id, text);
+            // Without the quote: what the old text said and this one does not is no longer said.
+            current.words = everyWordOf(fact.title, fact.content);
             activeCount += revived ? 1 : 0;
             websiteCount += revived ? 1 : 0;
             changed.push(current.id);
@@ -566,8 +881,14 @@ export function storeWebsiteFacts(
             counts.overLimit += 1;
             continue;
           }
+          // Another fact has the key, and the page still says it: this one gets a key of its own.
+          const own = byKey.has(key) ? `${key}:${shortHash(comparable(fact.quote))}` : key;
+          if (own !== key && byKey.has(own)) {
+            counts.kept += 1;
+            continue;
+          }
           const id = newId();
-          await insertFact(tx, id, page, key, fact, pageUrl, ctx.actor.userId);
+          await insertFact(tx, id, page, own, fact, pageUrl, ctx.actor.userId);
           if (page.audience === 'internal') await auditNarrowed(tx, ctx.actor, id, page.fileId);
           texts.set(id, text);
           activeCount += 1;
@@ -577,19 +898,24 @@ export function storeWebsiteFacts(
         }
       }
       await tx.query(
-        `update tenant.knowledge_crawl_pages set content_hash = $4, error_code = null
+        `update tenant.knowledge_crawl_pages
+            set content_hash = $4, error_code = null, ${FORGET_UNSAID}
           where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
         [tx.tenantId, page.sourceId, page.urlHash, page.contentHash],
       );
-      return { counts, changed };
+      // In the same change, so there is no moment with neither text and none with both. One that was
+      // updated above is no longer among those that may go.
+      const archived = await archiveFacts(tx, page.sourceId, gone);
+      return { counts, changed, archived };
     },
-    audit: ({ counts }) => ({
+    audit: ({ counts, archived }) => ({
       urlHash: page.urlHash,
       ...counts,
+      ...(archived.length > 0 ? { archived: archived.length } : {}),
       automation: run.automation,
     }),
-    events: ({ changed }) => [
-      ...changed.map((id) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } })),
+    events: ({ changed, archived }) => [
+      ...itemsChanged([...changed, ...archived]),
       pageEvent(page),
     ],
   };
@@ -710,7 +1036,7 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
       await commit(markPage(ctx, page, EXTRACT_SPEND_PAUSED, row.seen));
       return;
     }
-    const known = await knownFacts(ctx.db);
+    const known = await knownFacts(ctx.db, page, pageUrl, row.says);
     // `markPage` answers the page row as it left it: the next change holds that one.
     const seen = ctx.lastAttempt
       ? await commit(markPage(ctx, page, EXTRACT_FAILED, row.seen))

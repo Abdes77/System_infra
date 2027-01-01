@@ -33,6 +33,7 @@ import {
 } from '../../src/knowledge/public-pages-restore.ts';
 import { addSource, removeSource, requestCrawl } from '../../src/knowledge/sources.ts';
 import { grantFeatures } from '../inbox/support.ts';
+import { extractWaiting } from './reading-support.ts';
 import {
   asMigrator,
   inChange,
@@ -1361,6 +1362,7 @@ describe('what a reading does with the rows a tenant restore put back', () => {
     replies[`${PLACES}/exempel-tak`] = reply;
     await confirm(t, await now(t, id));
     await run(t, id);
+    await extractWaiting(t);
   };
 
   it('a page declined since gives nothing, until a person lists and confirms it again', async () => {
@@ -1399,6 +1401,68 @@ describe('what a reading does with the rows a tenant restore put back', () => {
     await remove(t, await now(t, id));
     expect(await phone(t)).toBeUndefined();
     expect(await facts(t)).toEqual([{ title: SAID, archived: true }]);
+  });
+
+  it('a page that waits again and gives its place away takes what it gave with it (TWS11-S09c-4)', async () => {
+    const t = await tenant();
+    const { id } = await atPoint(t);
+    await fact(t, id, 'En kund skrev om taket', true);
+    // Another page that was read, with a number of its own, and mere proposals.
+    const other = `https://${PLACES}/annan`;
+    replies[`${PLACES}/annan`] = html(
+      `<h1>Exempel Tak</h1><p>${TEXT.repeat(4)}</p>`,
+      ld({ '@type': 'LocalBusiness', name: 'Exempel Tak', email: 'tak@places.example.org' }),
+    );
+    const { id: otherId } = await confirm(t, await add(t, other));
+    await run(t, otherId);
+    await fact(t, otherId, 'Ett annat ord om firman');
+    const putBack = await putBackLater(t, KNOWLEDGE);
+    await remove(t, await now(t, id));
+    await add(t, PAGE);
+    const before: WaysInForce = await t.db.read((tx) => waysInForce(tx));
+    await putBack((tx) => keepWithdrawnAfterRestore(tx, before, t.actor()));
+    expect(await now(t, id)).toMatchObject({ state: 'suggested', confirmedAt: null });
+    const given = (await readProfile(t.db)).profile;
+    expect(given.phone?.value).toBe('+46 8 465 00 41');
+    expect(given.email?.value).toBe('tak@places.example.org');
+    expect(await pageRows(t)).toBe(2);
+
+    // A proposal gives its place first: nothing that was read changes.
+    await seed(t, `https://${PLACES}/w0`);
+    await add(t, `https://${PLACES}/t0`, 3);
+    expect((await readProfile(t.db)).profile).toEqual(given);
+    expect(await pageRows(t)).toBe(2);
+    expect((await facts(t)).every(({ archived }) => !archived)).toBe(true);
+
+    const changed = (await topics(t, 'knowledge.item.changed')).length;
+    await confirm(t, (await listPublicPages(t.db)).find(({ url }) => url.endsWith('/t0')) as never);
+    await add(t, `https://${PLACES}/t1`, 3);
+    expect((await listPublicPages(t.db)).map(({ url }) => new URL(url).pathname)).toEqual([
+      '/annan',
+      '/t0',
+      '/t1',
+    ]);
+    const { phone: gone, email } = (await readProfile(t.db)).profile;
+    expect(gone).toBeUndefined();
+    expect(email).toEqual(given.email);
+    expect(await pageRows(t)).toBe(1);
+    expect(await facts(t)).toEqual(
+      [
+        { title: SAID, archived: true },
+        { title: 'En kund skrev om taket', archived: false },
+        { title: 'Ett annat ord om firman', archived: false },
+      ].sort((a, b) => (a.title < b.title ? -1 : 1)),
+    );
+    expect(await topics(t, 'knowledge.item.changed')).toHaveLength(changed + 1);
+    const removals = await asMigrator<{ detail: Record<string, unknown> }>(
+      t,
+      `select detail from tenant.audit_log
+        where tenant_id = $1::uuid and action = 'knowledge.source.remove' order by at, id`,
+    );
+    expect(removals.map(({ detail }) => detail)).toEqual([
+      { archivedItems: 0, version: 1, replaced: true },
+      { archivedItems: 1, version: expect.any(Number), replaced: true },
+    ]);
   });
 
   it('a fact the page had dropped by then is archived again, and comes back when the page says it', async () => {

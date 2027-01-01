@@ -29,6 +29,7 @@ import {
   auditOf,
   closeSites,
   eventCount,
+  extractWaiting,
   factsById,
   jobContext,
   type Pages,
@@ -72,10 +73,20 @@ const FILLER =
   'work starts, whatever the size of the roof may be.';
 
 const finishes = (t: KnowledgeTenant) => auditOf(t, 'knowledge.crawl.finish');
-/** What a finish says about the facts. */
+/** What the last end and the extractions after it say about the facts they archived. */
 const last = async (t: KnowledgeTenant) => {
-  const { archived, doubt } = (await finishes(t)).at(-1) ?? {};
-  return { archived, doubt };
+  const trail = await asMigrator<{ action: string; detail: Record<string, unknown> }>(
+    t,
+    `select action, detail from tenant.audit_log
+      where tenant_id = $1::uuid and action in ('knowledge.crawl.finish', 'knowledge.item.extract')
+      order by at, id`,
+  );
+  const end = trail.findLastIndex(({ action }) => action === 'knowledge.crawl.finish');
+  const counts = trail.slice(end).flatMap(({ detail }) => detail.archived ?? []) as number[];
+  return {
+    archived: counts.length === 0 ? undefined : counts.reduce((sum, n) => sum + n, 0),
+    doubt: trail[end]?.detail.doubt,
+  };
 };
 const NOTHING = { archived: undefined, doubt: undefined };
 
@@ -489,6 +500,7 @@ describe('a fact the website no longer says', () => {
     // Made since the reading was asked for.
     const [fresh] = await siteFacts(t, source, [{ quote: AREA }]);
     await read(t, source);
+    await extractWaiting(t);
     expect(await active(t, ids)).toEqual(ids.map(() => true));
     expect(await active(t, [gone, changed, fresh] as string[])).toEqual([false, true, true]);
   });
@@ -669,8 +681,9 @@ describe('a fact the website says again', () => {
       expect(await slice(t, source, { limits: { slicePages: 1 } })).toEqual({ again: {} });
       // `jobs` runs the extraction and the rest of the reading; the end first is the reading alone.
       if (first === 'end') {
+        // The page waits for its extraction: the old price stands until the new one is stored.
         await read(t, source);
-        expect(await pricesOf(t)).toEqual([{ content: price(90), archived: true }]);
+        expect(await pricesOf(t)).toEqual([{ content: price(90), archived: false }]);
       } else {
         // Hold the reading back while the extraction runs.
         await setSource(t, source, `status = 'idle'`);
@@ -953,6 +966,7 @@ describe('a reading somebody asked for meanwhile', () => {
       pagesFound: 1,
       lastErrorCode: null,
     });
+    await extractWaiting(t);
     expect(await active(t, ids)).toEqual([false]);
   });
 

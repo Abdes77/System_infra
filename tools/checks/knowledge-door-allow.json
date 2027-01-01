@@ -47,6 +47,10 @@
       "reason": "The crawl job: moves the source's status, keeps the pages it has read, and archives or takes up again the facts of the source by their quotes; gives out no fact."
     },
     {
+      "file": "packages/server/src/knowledge/archive-gone.ts",
+      "reason": "Archives the facts a source no longer says, for the end of a reading and for the extraction: reads them by their quotes and addresses and answers ids only."
+    },
+    {
       "file": "packages/server/src/knowledge/refresh.ts",
       "reason": "The 30 days: reads which confirmed sources are due and asks requestCrawl for them; selects no fact."
     },

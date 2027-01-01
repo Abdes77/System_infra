@@ -235,9 +235,9 @@ class NothingToWrite extends Error {
 /**
  * Lists an address the tenant gives, still to be confirmed. An address that is listed already is
  * answered as it is. With every place taken it gets that of the youngest page nobody confirmed (a
- * proposal of the website or a search first); when all are confirmed it is refused with
- * `knowledge_public_page_limit`, as every address is at a `max` of 0. A page of a website of ours is
- * `knowledge_url_refused` (message `own_site`).
+ * proposal of the website or a search first), and what was read there goes as in `removePublicPage`;
+ * when all are confirmed it is refused with `knowledge_public_page_limit`, as every address is at a
+ * `max` of 0. A page of a website of ours is `knowledge_url_refused` (message `own_site`).
  */
 export async function addPublicPage(
   db: TenantDb,
@@ -250,6 +250,8 @@ export async function addPublicPage(
   const page = allowedOrRefuse(input.url, null, 'url');
   let rows: Row[] = [];
   let replaced: Row[] = [];
+  let archived: string[] = [];
+  let profile: OutboxEvent[] = [];
   try {
     return await commitChange(db, {
       actor,
@@ -275,7 +277,14 @@ export async function addPublicPage(
         replaced = givesWay.slice(0, over);
       },
       apply: async (tx) => {
-        for (const { id, version } of replaced) {
+        archived = [];
+        profile = [];
+        for (const { id, url, version } of replaced) {
+          // One that waits for its confirmation again after a tenant restore was read: what it gave
+          // goes with it. A mere proposal gave nothing.
+          const given = await dropPublicReading(tx, actor, { id, url, confirmed: false });
+          archived.push(...given.archived);
+          profile.push(...given.events);
           await tx.query(
             `delete from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
             [tx.tenantId, id],
@@ -286,14 +295,23 @@ export async function addPublicPage(
             actor,
             action: 'knowledge.source.remove',
             object: { kind: 'knowledge_source', id },
-            detail: { archivedItems: 0, version: Number(version), replaced: true },
+            detail: {
+              archivedItems: given.archived.length,
+              version: Number(version),
+              replaced: true,
+            },
           });
         }
         const declined = rows.find((row) => !isListed(row) && keyOf(row.url) === keyOf(page.url));
         return toPage(await writeProposal(tx, actor, { ...page, foundBy: 'tenant' }, declined));
       },
       audit: ({ id, version }) => ({ sourceId: id, version, replaced: replaced.length }),
-      events: ({ id }) => [updated(id), ...replaced.map((row) => updated(row.id))],
+      events: ({ id }) => [
+        updated(id),
+        ...replaced.map((row) => updated(row.id)),
+        ...archived.map((itemId) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id: itemId } })),
+        ...profile,
+      ],
     });
   } catch (error) {
     if (error instanceof NothingToWrite && error.row !== null) return toPage(error.row);

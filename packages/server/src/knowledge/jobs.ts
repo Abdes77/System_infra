@@ -3,7 +3,8 @@
 // its own topic `job.knowledge.crawl { sourceId }`, which `addSource` and `requestCrawl` write;
 // `knowledge.extract` takes the crawl's `knowledge.page.changed` events, one page each, and
 // first makes the facts of a file that is internal now internal too, whatever becomes of the run
-// (narrow.ts), then asks the setting `ai.sends` (extract-gate.ts). `knowledge.pictures` is started
+// (narrow.ts), then asks the setting `ai.sends` (extract-gate.ts); when it fails for good, the facts a
+// reading had left to it are archived (`settleFailed`). `knowledge.pictures` is started
 // by its own topic `job.knowledge.pictures { sourceId }`, which the end of a website's reading writes.
 // `knowledge.pictures.clear { fileIds }` removes the files of pictures that are gone; it also runs
 // once a day for those whose event was lost. It keeps stored bytes in order whatever the plan says,
@@ -25,7 +26,7 @@ import {
   PROFILE_FEATURE,
   runKnowledgeCrawl,
 } from './crawl-job.ts';
-import { changedPageOf, KNOWLEDGE_EXTRACT_JOB } from './extract.ts';
+import { changedPageOf, KNOWLEDGE_EXTRACT_JOB, settleFailed } from './extract.ts';
 import { runKnowledgeExtractIfAllowed } from './extract-gate.ts';
 import { narrowForPage } from './narrow.ts';
 import {
@@ -65,6 +66,7 @@ export function registerKnowledgeJobs(): void {
         await narrowForPage(ctx, changedPageOf(ctx.event?.payload));
         return runKnowledgeExtractIfAllowed(ctx);
       },
+      failed: (ctx) => settleFailed(ctx),
     });
     onEvent(KNOWLEDGE_PAGE_CHANGED, job);
   }

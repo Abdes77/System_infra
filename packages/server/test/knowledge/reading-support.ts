@@ -1,12 +1,14 @@
 // Support of the tests that read a website again (TWS11S09): a small site whose pages a test changes
 // between two readings, the job `knowledge.crawl` called directly, and facts as the extraction leaves
 // them. Every host of the site stands on one local server behind the real gate (./site.ts).
-import { commitChange } from '@erp/db';
+import { commitChange, OUTBOX_SOURCE, recordEventDone } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { TestReply } from '@erp/egress/testing';
 import type { JobContext } from '@erp/jobs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
+import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import { type CrawlJobOptions, runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
+import { extractHooks, runKnowledgeExtract } from '../../src/knowledge/extract.ts';
 import { addSource, requestCrawl } from '../../src/knowledge/sources.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import { type FixtureSite, SITE_HOST, SITE_URL, startSite } from './site.ts';
@@ -106,6 +108,61 @@ export async function read(
   throw new Error('the reading did not end in 40 slices');
 }
 
+/** A model that finds nothing on any page. */
+const findsNothing = async (_input: AskModelInput): Promise<ModelTurn> => ({
+  text: '',
+  toolCalls: [{ id: 'call-1', name: 'record_facts', input: { facts: [] } }],
+  tokens: 0,
+});
+
+/**
+ * Runs the extraction of every page that waits for one, as the worker does: the event is recorded done
+ * in the change that stores. The model finds nothing unless a test gives it an answer (`ask`); `path`:
+ * only that page's.
+ */
+export async function extractWaiting(
+  t: KnowledgeTenant,
+  { ask = findsNothing, path }: { ask?: typeof findsNothing; path?: string } = {},
+): Promise<void> {
+  const before = { ...extractHooks };
+  const open = await asMigrator<{ id: string; payload: { sourceId: string; url: string } }>(
+    t,
+    `select o.id::text, o.payload from ${OUTBOX_SOURCE} o
+      where o.tenant_id = $1::uuid and o.topic = 'knowledge.page.changed'
+        and not exists (select 1 from tenant.jobs_done d
+          where d.tenant_id = $1::uuid and d.outbox_id = o.id)
+      order by o.created_at, o.id`,
+  );
+  extractHooks.ask = ask;
+  extractHooks.usage = async () => {};
+  try {
+    for (const { id, payload } of open) {
+      if (path !== undefined && payload.url !== at(path)) continue;
+      const job = 'knowledge.extract';
+      const ctx = jobContext(t, job, payload);
+      const done = (tx: Parameters<typeof recordEventDone>[0]) =>
+        recordEventDone(tx, id, job, [job]);
+      await runKnowledgeExtract({
+        ...ctx,
+        commit: (change) => {
+          const wrapped = Object.create(change) as typeof change;
+          wrapped.apply = async (tx) => {
+            const result = await change.apply(tx);
+            await done(tx);
+            return result;
+          };
+          return commitChange(t.db, wrapped);
+        },
+      });
+      // A page that changed again or is gone ends its run without a change.
+      await inChange(t.db, done);
+    }
+  } finally {
+    Object.assign(extractHooks, before);
+  }
+}
+
+/** Another reading to its end, and then the extraction of the pages it found changed. */
 export async function readAgain(
   t: KnowledgeTenant,
   sourceId: string,
@@ -113,6 +170,7 @@ export async function readAgain(
 ): Promise<void> {
   await requestCrawl(t.db, t.actor(), { id: sourceId });
   await read(t, sourceId, options);
+  await extractWaiting(t);
 }
 
 export interface SiteFact {

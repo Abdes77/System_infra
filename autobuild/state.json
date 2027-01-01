@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "016RdqYizru3kdeZwgj8SwFE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS11S09d",
+    "phase": "build",
+    "attempt": 1,
+    "base": "d1b1da3ffa2b27d323f05572e5f8e438809ffa32",
+    "issued": true,
+    "issued_at": "2027-01-01T01:09:08Z"
+  },
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -210,7 +217,7 @@
     },
     "TWS11S09d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     }
   },
   "known": [
@@ -246,5 +253,5 @@
   "watchdog": null,
   "runner_started_at": "2026-12-23T16:59:53Z",
   "taken_over_at": "2026-12-31T13:20:23Z",
-  "reason": "between S09c and S09d: one item joins S09d"
+  "reason": "order 1343: TWS11 rests; S09d is saved as wip, review unfinished, no wide run"
 }

@@ -27,11 +27,12 @@
 //
 // With the feature each page's row also gets `says`, the facts of the source it speaks for (./gone.ts):
 // the change that records a page takes up again what was archived and stands there now, and the change
-// that ends a run archives what no page speaks for. The extraction may come before or after both: it
-// writes later than the run began, and takes an archived fact of the same key up again. Nothing is
-// archived when fewer than half as many pages were readable as the time before, or when all give one
-// text without a fact. The same change ends a public page that could not be read: gone the second time
-// in a row, its facts are archived too.
+// that ends a run archives what no page speaks for (./archive-gone.ts), but leaves it to the extraction
+// of a page that changed and still waits, so that the old price stands until the new one is stored. The
+// extraction may come before or after both: it writes later than the run began, and takes an archived
+// fact of the same key up again. Nothing is archived when fewer than half as many pages were readable
+// as the time before, or when all give one text without a fact. The same change ends a public page that
+// could not be read: gone the second time in a row, its facts are archived too.
 //
 // A run ends and closes only what it saw: the change that fails a source wants the row as the run read
 // it (`version`), the one that ends a reading wants the same reading, still open (`crawl_started_at`).
@@ -52,6 +53,14 @@ import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import { styleSheetsOf } from '@erp/knowledge';
 import { egress } from '../adapters/egress.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
+import {
+  archiveAtEnd,
+  FACT_COLUMNS,
+  isUnsaid,
+  keepUnsaid,
+  type SourceFact,
+  unsaidBefore,
+} from './archive-gone.ts';
 import {
   longPage,
   onPageRead,
@@ -74,16 +83,7 @@ import {
 import { KnowledgeNotFoundError } from './errors.ts';
 import { MAX_PUBLIC_FACTS, MAX_WEBSITE_FACTS } from './extract.ts';
 import { AI_OFF } from './extract-gate.ts';
-import {
-  allLookedAt,
-  factsOnPage,
-  isGone,
-  isWall,
-  mayComeBack,
-  maySay,
-  type OtherFact,
-  type SaidPage,
-} from './gone.ts';
+import { factsOnPage, mayComeBack, maySay, type OtherFact, type SaidPage } from './gone.ts';
 import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems, MAX_ACTIVE_ITEMS } from './items.ts';
 import { mayLeave } from './may-leave.ts';
 import { isOwnSite, OWN_SITE } from './own-site.ts';
@@ -432,11 +432,6 @@ async function writeFinds(
 
 // ---------- what a source still says (./gone.ts) ----------
 
-type SourceFact = OtherFact & { quote: string };
-
-const FACT_COLUMNS = `id::text, source_id::text, origin, category, title, content, audience, quote,
-  page_url, archived_at is null as active`;
-
 /** The facts of a source that keep a quote: the active ones, and those a reading may take up again. */
 const factsOfSource = (tx: TenantWriteTx, sourceId: string): Promise<SourceFact[]> =>
   tx.query<SourceFact>(
@@ -544,48 +539,6 @@ async function saysOf(
   };
 }
 
-/**
- * Archives, in the change that ends a reading, the facts of the source that no page speaks for: none
- * that a person edited or marked internal, none made or changed since the reading was asked for.
- * `doubt`: the pages prove nothing, because fewer than half of those the reading before had found
- * were readable, not all were looked at, or all give the same text (`isWall`).
- */
-async function archiveGone(
-  tx: TenantWriteTx,
-  source: SourceRow,
-  pagesFound: number,
-  foundBefore: number,
-): Promise<{ archived: string[]; doubt: boolean }> {
-  const pages = await saidPages(tx, source.id);
-  if (pagesFound * 2 < foundBefore || !allLookedAt(pages) || isWall(pages)) {
-    return { archived: [], doubt: true };
-  }
-  // The times are those at which the extraction's change began. One that began before the reading was
-  // asked for and came through only after its page was recorded wrote that page's row with its facts,
-  // which the page was never asked about: the two rows then have the same last writer.
-  const mayGo = `source_id = $2::uuid and origin in ('website', 'public') and audience = 'public'
-    and edited_by is null and archived_at is null and quote is not null
-    and created_at < $3::timestamptz and updated_at < $3::timestamptz
-    and not exists (select 1 from tenant.knowledge_crawl_pages page
-      where page.tenant_id = $1::uuid and page.source_id = $2::uuid
-        and page.state in ('read', 'unchanged') and page.xmin = knowledge_items.xmin)`;
-  const facts = await tx.query<SourceFact>(
-    `select ${FACT_COLUMNS} from tenant.knowledge_items where tenant_id = $1::uuid and ${mayGo}`,
-    [tx.tenantId, source.id, source.crawl_started_at],
-  );
-  const gone = facts.filter((fact) => isGone(fact, pages)).map(({ id }) => id);
-  if (gone.length === 0) return { archived: [], doubt: false };
-  await lockActiveItems(tx);
-  const archived = await tx.query<{ id: string }>(
-    `update tenant.knowledge_items
-        set archived_at = now(), version = version + 1, updated_at = now()
-      where tenant_id = $1::uuid and ${mayGo} and id = any($4::uuid[])
-      returning id::text`,
-    [tx.tenantId, source.id, source.crawl_started_at, gone],
-  );
-  return { archived: archived.map(({ id }) => id), doubt: false };
-}
-
 const itemsChanged = (ids: readonly string[]): OutboxEvent[] =>
   ids.map((id) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id } }));
 
@@ -600,7 +553,7 @@ function endAndArchive(
   end: (seen: (pagesFound: number) => void) => Change<void>,
 ): Change<void> {
   let foundBefore = 0;
-  let gone: Awaited<ReturnType<typeof archiveGone>> = { archived: [], doubt: false };
+  let gone: Awaited<ReturnType<typeof archiveAtEnd>> = { archived: [], spared: 0, doubt: false };
   const change = end((pages) => {
     foundBefore = pages;
   });
@@ -608,11 +561,14 @@ function endAndArchive(
     ...change,
     apply: async (tx) => {
       await change.apply(tx);
-      gone = await archiveGone(tx, source, pagesFound, foundBefore);
+      const { id: sourceId, crawl_started_at: since } = source;
+      const reading = { sourceId, since, pagesFound, foundBefore };
+      gone = await archiveAtEnd(tx, reading);
     },
     audit: (result) => ({
       ...Object(change.audit(result)),
       ...(gone.archived.length > 0 || gone.doubt ? { archived: gone.archived.length } : {}),
+      ...(gone.spared > 0 ? { spared: gone.spared } : {}),
       ...(gone.doubt ? { doubt: true } : {}),
     }),
     events: (result) => [...change.events(result), ...itemsChanged(gone.archived)],
@@ -721,6 +677,7 @@ function pageChange(
     apply: async (tx) => {
       const hidden = finds !== undefined && isHidden(outcome);
       const pages = hidden ? await saidPages(tx, sourceId) : [];
+      const was = finds || hidden ? await unsaidBefore(tx, sourceId, page.urlHash) : undefined;
       await tx.query(
         `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state,
            depth, fetched_at, content_hash, error_code)
@@ -749,11 +706,14 @@ function pageChange(
       if (finds !== undefined) {
         const said = await saysOf(tx, sourceId, page, outcome, text, pages);
         back = said.back;
+        // What its last text no longer said, a page that cannot be read now does not say either.
+        if (hidden) said.says = said.says.filter((id) => !isUnsaid(was, id));
         await tx.query(
           `update tenant.knowledge_crawl_pages set says = $4::uuid[]
             where tenant_id = $1::uuid and source_id = $2::uuid and url_hash = $3`,
           [tx.tenantId, sourceId, page.urlHash, said.says],
         );
+        if (finds || hidden) await keepUnsaid(tx, sourceId, page.urlHash, was, said.says);
       }
       return added;
     },

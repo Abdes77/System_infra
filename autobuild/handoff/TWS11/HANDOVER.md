@@ -1,14 +1,34 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-## NOW IN CHAIN F (31 December 2026; goes before everything below that says otherwise)
+## WHERE IT STANDS (1 January 2027, chain F; goes before everything below that says otherwise)
 
-- The track is chain F's since 31 December: branch `claude/final-build-tws11-f`, chain session `session_016RdqYhGuzd8qWTWriut11c`. Chain D's branch and draft pull request 293 are left as they are; the closing pull request of this branch replaces 293. The wake rule and the lines "RESTING" and "On waking" below no longer apply. No hourly check-in is set (it was refused), so somebody has to wake the session after a stop.
-- Main ac70546eec is merged (5df45a4800). S08 is done (18 of 27): `4cbca9ca89`, `0fdf1b3334`; whole verify exit 0 in 4,376 s, 175,998 tests, after two red ones (findings TWS11-S08-1 and -2). S09 is done (19 of 28): `02e3817a53`, `d6a299423d`. S09c is done (20 of 28): `e02ca1b3f7`, `ff38e11439`. Next: the new S09d (findings TWS11-S09-1 b, ordered by the chain session, and TWS11-S09c-4), with a whole verify.
-- **Order 1263**: the whole verify only at S09d, S10d, S11a, S11b and the closing; the other steps get `Packages: exit 0 in <n> s` from `notes/packages-now.sh` (copy the scripts of `notes/` to `.tmp/session/`). See `autobuild/steps/TWS11-common.md`.
-- The briefs of S09 to S10f were compared with the code of 31 December and corrected.
-- The five test files repaired in S08 (`long.ts`, `request.test.ts`, `csv.test.ts`, `collect.slow.test.ts`, `door-marks.test.ts`) are repaired by the keeper too: at the next merge of main, main's version wins.
-- `Deploy:` is now tenant migrations 4545 to 4549.
-- **For the closing**: `SITES_DOMAIN` must also be set where the workers run (`Deploy:` line and the row 12.TWS1-1 of `docs/HUMAN_TODO.md`). TWS1 is expected in main first: our closing merge makes `isOwnSite` (`packages/server/src/knowledge/own-site.ts`) also ask TWS1's `isOwnSite` in `sites/host.ts`. Keep our own check beside it: TWS1's does not turn names into punycode and throws when the database does not answer (review of S09; look again at its state then). See also TWS11-S09-2.
+**RESTING by order 1343** (the usage left goes to what is needed to go live). It goes on from Tuesday 5 January 2027 (chains A, C, D) or Thursday 7 January, 13:00 UTC (chain F). Branch `claude/final-build-tws11-f`; chain session then `session_016RdqYhGuzd8qWTWriut11c`. Chain D's branch and draft pull request 293 stay as they are; the closing pull request of this branch replaces 293. This branch has no pull request. No check-in exists (the session was not allowed to set one), so somebody has to wake the session.
+
+- **Done, reviewed, pushed: 20 of 28 steps**, up to S09c (`02e3817a53`, `d6a299423d` S09; `e02ca1b3f7`, `ff38e11439` S09c). Last whole verify: S08, exit 0 in 4,376 s, 175,998 tests. Main ac70546eec is merged, nothing newer.
+- **S09d is OPEN: built, its review unfinished, NOT passed.** All of it is in the commit "TWS11S09d: wip". Typecheck, lint and check exit 0 on that tree. The wide line was green before the review's repairs (7,011 tests), not after them; no whole verify.
+
+### Next step, in this order
+1. New session: fetch, board, orders; `node autobuild/ab.mjs takeover`; set `branch` and the session line of `commit_trailer` in `autobuild/plan.json` when the branch or session is another; `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`; copy the scripts of `notes/` to `.tmp/session/`.
+2. `ab.mjs resume`, `next`. It prints S09d's BUILD action again: **start no builder**, the build is there.
+3. An independent reviewer finishes the review from `notes/S09d-review-unfinished.md` ("Still to do"): the wide line of the brief with `packages/server/test/isolation-jobs`, `packages/server/test/jobs` and `packages/server-admin/test/restore`; the twelve changed cases one by one; the random order with seed 1195, which was not traced (the test file was not kept).
+4. The session: ONE whole verify (`STEP=TWS11S09d bash .tmp/session/verify-now.sh`, about 75 minutes), the line `Verify: exit 0 in <n> s` in place of `VERIFY-LINE: the session's` in `autobuild/reports/TWS11S09d.md`, and there a sentence on the review's six repairs, which the report does not name yet. Then `gate`, the formal review file by the same reviewer, `gate`.
+5. Merge main at the next place between two steps (before S10b): far behind by then. Then S10b, the screens S10c to S10f, S11a, S11b, closing.
+
+### Traps
+- **Order 1263**: the whole verify only at S09d, S10d, S11a, S11b and the closing. The other steps get `Packages: exit 0 in <n> s` from `packages-now.sh`, which also finds users of a package under `tools/` by their imports.
+- To change the plan or a brief: `pause` BEFORE the gate that closes a review, edit, `replan`, `resume`, `next`. `replan` commits by itself.
+- The five test files repaired in S08 (`long.ts`, `request.test.ts`, `csv.test.ts`, `collect.slow.test.ts`, `door-marks.test.ts`) are repaired by the keeper too: main's version wins.
+- Two runs that create local database roles at the same moment (lint and check, say) can fail; run them one after the other.
+- S10b's new filter in its brief was never tried: try it once before the brief is issued. Its builder does not get `notes/S10a-review-findings.md`.
+- `gone.ts` is protected in S09d; its rules are used by `archive-gone.ts`.
+
+### Numbers taken
+Tenant migrations 4545 to 4549 (4549 is the last). Findings TWS11-S08-1, -2; S09-1, -2; S09c-1 to -5; S09d-1 to -5. Open: S09-1 (a), S09-2, S09c-2, -3, -5, S09d-2 to -5.
+
+### For the closing
+- `Deploy:` tenant migrations 4545 to 4549; no new paid resource; feature keys start off; `SITES_DOMAIN` must also be set where the workers run (also into the row 12.TWS1-1 of `docs/HUMAN_TODO.md`).
+- TWS1 is expected in main first: the closing merge makes `isOwnSite` (`packages/server/src/knowledge/own-site.ts`) also ask TWS1's `isOwnSite` in `sites/host.ts`. Keep our own check beside it: TWS1's does not turn names into punycode and throws when the database does not answer (review of S09; look at its state again then).
+- The one Fable review before the merge: the TWS11 row of `autobuild/FABLE_OWED.md` (S09d's commits are still to be added).
 
 ## THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for chain D's own session `01Mqro99hSRPHaixRZornZFd`
 At the first wake after any stop of more than two hours, before any work:
