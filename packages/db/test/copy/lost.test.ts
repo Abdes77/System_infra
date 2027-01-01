@@ -257,7 +257,7 @@ async function refusingServer(code: string): Promise<string> {
   onTestFinished(() => void server.close());
   const { port } = server.address() as AddressInfo;
   // The driver tries a server that is full again for as long as it waits for a connection.
-  return `postgres://nobody@127.0.0.1:${port}/none?connect_timeout=1`;
+  return `postgres://nobody@127.0.0.1:${port}/none?connect_timeout=0.3`;
 }
 
 /** The message of the refusal, or `accepted`. */
