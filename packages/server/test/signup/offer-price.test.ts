@@ -277,10 +277,10 @@ describe('after a trial without a card', () => {
       `update platform.tenant_billing set trial_ends_at = now() - interval '1 hour' where tenant_id = $1::uuid`,
       [c.tenantId],
     );
-    const status = await ok<{ price?: { unitAmount: number } }>(
+    const status = await ok<{ toPay?: { unitAmount: number } }>(
       (await c.owner()).call('billing.status'),
     );
-    expect(status.price).toMatchObject({ unitAmount: 500 });
+    expect(status.toPay).toMatchObject({ unitAmount: 500 });
     expect(await pays(c, p.key)).toEqual({ amount: 500, seats: 3 });
   });
 

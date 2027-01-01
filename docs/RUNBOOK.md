@@ -6514,3 +6514,9 @@ It runs the ordinary seed and the start offer in one transaction and prints:
 **Where staff change an offer.** The admin app, `/trials` (reading needs `tenants.read`, changing `plans.write`): change the values, or end the offer. An ended offer can only be read; for the same plan staff make a new one there, the command adds none. The limits and what is left out are read live, so a change of them also reaches running trials within 30 seconds. The days, limits and other values of the start offer are a first offer to test.
 
 **A customer says that the signup answered that the terms have changed** (`terms_changed`). The price of the plan or the offer was no longer what the page had shown when the button was pressed: the plan got another price, the offer ended or was replaced, or another one now applies to them. Nothing was started and nothing was charged. The page has read the terms again and shows the new ones; the customer reads them and presses again. If it repeats, look at the plan's price at the payment service and at the offers of that plan on `/trials`.
+
+## Places and prices of an offer (track TOF3)
+
+**Condition of the release:** migrations `4240` and `4242` go out only together with the server part of TOF3S03, which ends with S03b. Until that part is in the release nothing of this track is landed. No offer that needs a card and may be used a limited number of times should be open in the minutes between the migration and the new server.
+
+Set how often an offer may be used before you publish it: a payment page that is open already is counted only when it is paid, for at most 70 minutes.
