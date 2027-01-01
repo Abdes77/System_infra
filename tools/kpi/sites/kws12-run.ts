@@ -338,7 +338,7 @@ await running(async (defer: Defer) => {
       await Promise.race([begun, sleep(2_000)]);
       onChange.delete(wake);
       await sleep(Math.random() * HOLD_MS);
-    } else await sleep(200 + Math.random() * 1_500);
+    } else await sleep(Math.random() * 1_500);
     // At that moment one of those at work: the others, which wait for their queue, lose nothing.
     const atWork = processes.flatMap((one, i) =>
       [...one.open.values()].some(({ job }) => job === SITES_VISITS_JOB) ? [i] : [],
@@ -357,9 +357,12 @@ await running(async (defer: Defer) => {
     kills.processes += 1;
     kills.jobs += died.length;
     kills.inside += died.filter(({ inside }) => inside).length;
-    processes[at] = new Process(defer, [SITES_VISITS_JOB], HOLD_MS);
-    await (processes[at] as Process).ready;
+    // The next one may fall before this one is back: most of the work is done early in a minute.
+    const back = new Process(defer, [SITES_VISITS_JOB], HOLD_MS);
+    processes[at] = back;
+    back.ready.catch(() => {});
   }
+  await Promise.all(processes.map((process) => process.ready));
   const killsEnd = Date.now();
   say(
     `${kills.jobs} running jobs killed with ${kills.processes} processes, ${kills.inside} inside their transaction`,
