@@ -154,6 +154,9 @@ it, or somebody took the subscription up again in Stripe, or it is an `unpaid` o
 charges nothing until its debt is paid). Where a closing had asked for the end, the hourly part `closingEnds` sets it again by
 itself; an alert older than two hours needs a person.
 
+Since TUI26S04b the hourly part also sets the end of one that was closed before closings did so. So the steps below are
+only for an alert that is older than two hours.
+
 1. In Stripe open the customer (search for the address of the person responsible for payment, or list the ids with the
    query below) and cancel the subscription **at the end of the period**. Not at once: the customer has paid for it.
 2. If the customer was charged after the closing, decide on a refund and make it by hand in Stripe.
@@ -5215,6 +5218,15 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 **Only for single tenants, also later.** It counts only under Overrides of the tenant itself. The page of a plan in the staff application may show a switch for this feature like for any other: it deletes nothing and mails nobody. Leave it off all the same.
 
 **What happens where it is on.** The tenant's day is `deleteAt` of `lifecycle.retention`. A customer's: 90 days after it was closed (`tenants.close` sets the date), or after its last paid day or a later date staff gave it, whichever is latest. A trial that never paid: 30 days after it was closed. Later when staff gave more time. While its subscription runs on at Stripe the day moves on with each period, so nothing is deleted by itself: cancel it at Stripe when the customer is to be charged no more. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
+
+**A workspace that is only shut counts too (since TUI26S04b).** Where the switch is on, a workspace whose subscription ended is deleted 90 days after its access ended, without anybody having closed it; `closed` in this section then reads "closed, or shut because its subscription ended". One that owes money is still never deleted by itself. Its email has words of its own: buying a plan on `/billing` before the day keeps everything. When somebody pays, the deletion ends `cancelled` with `not_closed`. The deletion closes the workspace itself right before the first removal and opens it again when something holds it there. One that ends `failed` there, before it closed the tenant's database, opens it again too: then `progress.removalStartedAt` is gone, and a new deletion with a new email comes after 24 hours. With that mark still there the workspace stays closed, for its data may be going: look first whether it has a current subscription, for then somebody paid at that moment.
+
+**What is not closed yet for a workspace that is only shut. Settle it before the first switch goes on:**
+
+- An old invoice of a subscription left `unpaid` that is paid in the customer's portal in the seconds between the last question to Stripe and the first removal is not seen: the workspace is deleted although that debt was just paid. Until Stripe is asked there too, cancel such a subscription and void its open invoices in Stripe before the day.
+- Every server of the release before TUI26S04b must be gone. An older runner that takes over a deletion at its line forgets that the deletion closed the workspace, which then stays closed.
+- After a deletion gave a workspace back (`cancelled`, `failed` or waiting again after `removalStartedAt` was there), and the process died in that moment, run `pnpm jobs:rebuild` for it: events that waited in those seconds are not sent by themselves.
+- `billing_closed_charged` can name a workspace with a subscription left `unpaid` while its deletion runs. Do nothing: the deletion cancels it.
 
 **Switch it on for one tenant (only once the review above is done).**
 

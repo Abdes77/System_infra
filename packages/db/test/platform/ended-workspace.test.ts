@@ -428,7 +428,11 @@ function closedLater(w: World, v: Verdict): Time {
   const ending = (s: Sub): Time => (s.ended === null ? s.cancelAt : s.ended);
   const late = (s: Sub) =>
     s.status === 'canceled' && s.unpaid && (latest(ending(s), closedAt) as number) > closedAt;
-  if (!w.subs.some(late)) return latest(v.day, v.open === Infinity ? null : v.open);
+  const given = latest(w.grace, w.shut);
+  if (!w.subs.some(late)) {
+    if (v.open === null || v.open === Infinity) return v.day;
+    return heldLater(w) ? Math.min(v.open, latest(v.day, given, stoodBefore(w)) as number) : v.open;
+  }
   let paid: Time = null;
   for (const s of w.subs) {
     paid = latest(paid, paidDay(s));
@@ -439,13 +443,34 @@ function closedLater(w: World, v: Verdict): Time {
     }
   }
   if (paid === null) return null;
-  const given = latest(w.grace, w.shut);
-  let hold: Time = w.hold === null ? null : w.hold.until;
+  let hold: Time = heldLater(w) ? stoodBefore(w) : w.hold === null ? null : w.hold.until;
   if (w.hold !== null && hold === Infinity) {
     // One without a day: a date staff gave since then takes its place, 14 days from then at the least.
     hold = given !== null && given > w.hold.at ? w.hold.at + FORTNIGHT : null;
   }
   return latest(paid, hold, given);
+}
+
+/** A dated hold that was written after the closing: it gives no day itself. */
+const heldLater = (w: World): boolean =>
+  w.hold !== null && w.closedAt !== null && w.hold.until !== Infinity && w.hold.at > w.closedAt;
+/**
+ * What the hold that stood at the closing, and that the later one took the place of, can have given at most:
+ * the day itself where the later one does not explain it, else 14 days from the closing where one may have
+ * stood. Not asked any more once the days that are kept are over.
+ */
+function stoodBefore(w: World): Time {
+  const { hold, closedAt } = w;
+  if (hold === null || closedAt === null) return null;
+  if (hold.until > Math.max(hold.for, hold.at + FORTNIGHT)) return hold.until;
+  const overThen = w.subs.some((s) => {
+    const day = s.ended ?? s.cancelAt ?? s.periodEnd;
+    return s.status === 'canceled' && ((day !== null && day <= closedAt) || !s.unpaid);
+  });
+  if (!overThen || hold.at >= closedAt + expected({ ...w, closedAt: null }).keepDays * DAY) {
+    return null;
+  }
+  return Math.min(hold.until, closedAt + FORTNIGHT);
 }
 
 /** Both dates of staff become these; the day that held before is kept as the floor. */
@@ -1626,6 +1651,70 @@ describe('workspace_end (D7)', () => {
       expect((await end([over(days(-3))], { keep })).keepDays, String(keep)).toBe(customer);
       expect((await end([], { keep, trialEnds: days(-31), closedAt })).keepDays).toBe(trial);
     }
+  });
+
+  it('the end of an unpaid one after the closing leaves the day as it was: the deletion ends it itself', async () => {
+    await rolledBack(async (c) => {
+      const left = () =>
+        sub('unpaid', { periodEnd: days(-80), paidUntil: days(-110), heard: days(-105) });
+      const given = { closedAt: days(-100) };
+      const beside = sub('canceled', { ended: days(-300), periodEnd: days(-300) });
+      for (const w of [
+        await put(c, [left()], given),
+        await put(c, [left()], { ...given, shut: days(-20) }),
+        await put(c, [left(), beside], given),
+      ]) {
+        const before = await about(c, w);
+        expect(before.deleteAt, show(w)).toBe(w.shut === null ? days(-10) : days(70));
+        await save(c, [[w, { ...(w.subs[0] as Sub), status: 'canceled', ended: 0 }]]);
+        // The 14 days of a debt nobody had heard of are written all the same: opened again, it has them.
+        expect((await stored(c, [w]))[0]?.hold).toMatchObject({ at: 0, until: days(14) });
+        const after = await about(c, w);
+        expect([after.deleteAt, after.keepUntil], show(w)).toEqual([
+          before.deleteAt,
+          before.keepUntil,
+        ]);
+      }
+    });
+  });
+
+  it('a hold after the closing that took the place of an earlier one brings no day forward', async () => {
+    await rolledBack(async (c) => {
+      const subs = () => [
+        sub('canceled', { ended: days(-40), periodEnd: days(-40) }),
+        sub('unpaid', { periodEnd: days(-15), paidUntil: days(-30), heard: days(-2) }),
+      ];
+      // Heard of two days ago, closed yesterday: kept from the twelfth day on.
+      const stood = { for: 0, at: days(-2), until: days(12) };
+      const w = await put(c, subs(), { closedAt: days(-1), hold: stood });
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-1), deleteAt: days(102) });
+      await save(c, [[w, { ...(w.subs[1] as Sub), status: 'canceled', ended: 0 }]]);
+      // What stood is not kept: 14 days from the closing are the most it can have given.
+      expect(await about(c, w)).toMatchObject({ goneAt: days(-1), deleteAt: days(103) });
+      // One that reached further than a new one gives is known by that.
+      const far = { for: days(-30), at: 0, until: days(40) };
+      const longer = await put(c, subs(), { closedAt: days(-1), hold: far });
+      expect((await about(c, longer)).deleteAt).toBe(days(130));
+    });
+  });
+
+  it('nor one that ran at the closing and ended since, whose cancellation had no day in our row', async () => {
+    await rolledBack(async (c) => {
+      await c.query(
+        `insert into platform.job_cursors (name, cursor) values ('billing.ends_pass', 'from:2020-01-01T00:00:00Z')
+         on conflict (name) do update set cursor = excluded.cursor`,
+      );
+      // As migration 5990 left it three days ago: 14 days, for an end that our row did not hold.
+      const stood = { for: days(11), at: days(-3), until: days(11) };
+      const w = await put(c, [sub('active', { periodEnd: days(1) })], {
+        closedAt: days(-2),
+        hold: stood,
+      });
+      expect((await about(c, w)).deleteAt).toBe(days(101));
+      await save(c, [[w, { ...(w.subs[0] as Sub), status: 'canceled', ended: 0 }]]);
+      expect((await stored(c, [w]))[0]?.hold).toMatchObject({ at: 0, until: days(14) });
+      expect((await about(c, w)).deleteAt).toBe(days(102));
+    });
   });
 
   it('the day that is shown is the day that counts, beside a leftover of a longer period', async () => {

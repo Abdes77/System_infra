@@ -11,20 +11,21 @@
 //   partitions_short  warning, database   3600 s  the dated parts end too soon
 //   default_rows      warning, database   3600 s  rows in a default part
 //   deletion_due      info, tenant        3600 s  an automatic deletion within 7 days
-//   deletion_untold   warning, tenant     3600 s  a closed tenant's day passed, but nobody could be
+//   deletion_untold   warning, tenant     3600 s  the day of a tenant that is gone (closed, or shut because
+//                                                 its subscription ended) passed, but nobody could be
 //                                                 told (no usable address, or the notice does not
 //                                                 go out), so it is not deleted by itself;
 //                                                 never open together with deletion_due
-//   deletion_withheld warning, tenant   3600 s  a closed tenant with the key is kept, because it has
-//                                                 a posted financial document; until it is closed
-//                                                 again, its key is off or staff delete it
+//   deletion_withheld warning, tenant   3600 s  such a tenant with the key is kept, because it has
+//                                                 a posted financial document; until it is gone
+//                                                 anew, its key is off or staff delete it
 //   deletion_refunds  warning, tenant   3600 s  a deletion has waited 30 days for refunds nobody knows
 //                                                 the end of; until they are settled or staff cancel
 //                                                 them, or the deletion ends another way
 //   deletion_advertising warning, tenant 3600 s  a deletion waits for prepaid advertising money: 14 days
 //                                                 for a refund, 40 days for anything else, longer than
 //                                                 it can take by itself; until it goes on or ends
-//   deletion_stuck    warning, tenant   3600 s  a closed tenant with the key that can be told should have
+//   deletion_stuck    warning, tenant   3600 s  such a tenant with the key that can be told should have
 //                                                 had its deletion made a day ago, or should have been
 //                                                 deleted a day ago, and nothing holds it off: its database
 //                                                 does not say whether it has posted documents, say
@@ -63,6 +64,7 @@ import { returnedTenants } from './deleted.ts';
 import {
   AUTO_DELETE_FEATURE,
   autoDeleteOnSql,
+  CLOSED_OR_GONE_SQL,
   removalBegunSql,
   servedByStaffSql,
   switchedOffSql,
@@ -341,8 +343,7 @@ export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-        where t.status = 'closed' and t.closed_at is not null
-          and ${servedByStaffSql('t')}
+        where ${servedByStaffSql('t')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
           and ${whenAutoDeletedSql(`${DELETE_AT_SQL} <= $1::timestamptz`)}
           and (not ${canBeToldSql('t.id')}
@@ -358,7 +359,7 @@ export const DELETION_UNTOLD_RULE: AlertRule = defineAlertRule({
                    and (o.state in ('running', 'done')
                         or (o.state = 'queued' and not ${switchedOffSql('o')}
                             and (o.requested_by is not null or o.notice_sent_at is not null))
-                        or ${heldSql('o', 't')}))
+                        or ${heldSql('o')}))
         order by t.id`,
       [ctx.now.toISOString(), restriction(ctx.tenantIds)],
     );
@@ -383,13 +384,12 @@ export const DELETION_WITHHELD_RULE: AlertRule = defineAlertRule({
       `select t.id::text as tenant_id,
               to_char(${DELETE_AT_SQL} at time zone 'UTC', 'YYYY-MM-DD') as day
          from platform.tenants t
-        where t.status = 'closed' and t.closed_at is not null
-          and ($1::uuid[] is null or t.id = any($1::uuid[]))
+        where ($1::uuid[] is null or t.id = any($1::uuid[]))
           and ${autoDeleteOnSql('t.id')}
           and exists (
                 select 1 from platform.tenant_operations o
                  where o.tenant_id = t.id and o.kind = 'delete'
-                   and o.error_code = '${POSTED_DOCUMENTS}' and ${heldSql('o', 't')})
+                   and o.error_code = '${POSTED_DOCUMENTS}' and ${heldSql('o')})
           and not exists (
                 select 1 from platform.tenant_operations o
                  where o.tenant_id = t.id and o.kind = 'delete'
@@ -405,6 +405,10 @@ export const DELETION_WITHHELD_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/** That deletion `o` waits for it and its tenant `t` is still closed or gone, which is asked only then. */
+const waitsForSql = (what: 'refunds' | 'advertising'): string =>
+  `(case when o.progress->>'waitingFor' = '${what}' then ${CLOSED_OR_GONE_SQL} else false end)`;
+
 /** Only of a deletion that waits: `progress.waitingFor` goes when it goes on (`delete.ts`). */
 export const DELETION_REFUNDS_RULE: AlertRule = defineAlertRule({
   code: 'deletion_refunds',
@@ -418,9 +422,9 @@ export const DELETION_REFUNDS_RULE: AlertRule = defineAlertRule({
     const rows = await authDb('admin').query<{ tenant_id: string; refunds: number }>(
       `select o.tenant_id::text as tenant_id, (o.progress->>'refunds')::int as refunds
          from platform.tenant_operations o
-         join platform.tenants t on t.id = o.tenant_id and t.status = 'closed'
+         join platform.tenants t on t.id = o.tenant_id
         where o.kind = 'delete' and o.state in ('queued', 'running')
-          and o.progress->>'waitingFor' = 'refunds'
+          and ${waitsForSql('refunds')}
           and (o.progress->>'waitingSince')::timestamptz <= $1::timestamptz
           and ($2::uuid[] is null or o.tenant_id = any($2::uuid[]))
         order by o.tenant_id`,
@@ -446,9 +450,9 @@ export const DELETION_ADVERTISING_RULE: AlertRule = defineAlertRule({
     const rows = await authDb('admin').query<{ tenant_id: string }>(
       `select o.tenant_id::text as tenant_id
          from platform.tenant_operations o
-         join platform.tenants t on t.id = o.tenant_id and t.status = 'closed'
+         join platform.tenants t on t.id = o.tenant_id
         where o.kind = 'delete' and o.state in ('queued', 'running')
-          and o.progress->>'waitingFor' = 'advertising'
+          and ${waitsForSql('advertising')}
           and (o.progress->>'waitingSince')::timestamptz <=
               case when o.progress->>'advertising' = 'advertising_refund_open'
                    then $1::timestamptz else $2::timestamptz end
