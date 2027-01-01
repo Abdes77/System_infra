@@ -68,3 +68,12 @@ Read in the code on 31 December 2026, at main ac70546eec, which is merged into t
 - If `e2e/upload.spec.ts` stays, it **renames a test**: `tools/test/e2e-shards.test.ts` builds the title `refuses "1/<spec files + 1> undefined"` from the number of spec files (main: `const tooMany`; 101 files, so 1/102 becomes 1/103). `count.mjs --compare` then reports one lost test: give it with `--moves` and say so. `tools/test/e2e-shards.test.ts` itself stays green.
 - The spec needs no registration (main:docs/HOWTO.md, "The browser suite on GitHub"). `minPassed` of `test:e2e` in `tools/accept/suites.json` is 269 now (was 266); raise it only with a whole run (`node tools/accept/run.mjs --floor --raise`).
 - `packages/ui/src/components/code-reader/picture.ts` (TIP10) reads codes out of a picture; it exports no redraw, so it does not replace `smallerPicture`.
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- The draft still applies cleanly on this tree (`git apply --check`, exit 0).
+- "Main gives 342.12 kB" is out of date: last readings 341.96 and 342.57 kB. Measure "before" at the commit the step starts from.
+- Spec files: still 101 without `pwa`, `perf`, `second-factor` and, new, `portal` (`tools/test/e2e-shards.test.ts`). So `1/102` becomes `1/103` with `e2e/upload.spec.ts`, as the brief says; the baseline has `1/102` now (`tools/test/count-baseline.json:709368`).
+- `packages/runtime/src/data/files.ts` is new in main: the files of a record, reading only (`useRecordFiles`). It uploads nothing and replaces nothing of this step. `pnpm test packages/runtime/test/files` also runs its test `packages/runtime/test/files.test.tsx`.

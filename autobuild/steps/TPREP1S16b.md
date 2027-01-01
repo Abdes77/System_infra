@@ -34,3 +34,12 @@ The finished track is measured once, on the code as it is committed, with every 
 ## Out of scope
 
 - Repairs, merging, the pull request, the board, the closing run of the session after the last merge of main.
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- Old: "at least 217 and this track's own". New: at least 269 (`minPassed` in `tools/accept/suites.json`), and every listed test; `e2e-sum` already takes the larger number.
+- `test:a11y`: limit 566 s, main's last run 477.5 s with 69 tests, `minPassed` 67. Over 566 s it is `missed` and the gate is red; the limit cannot be raised (the caps are used up).
+- `floor` also judges `test:portal`: main's entry (61 passed) stands in `docs/acceptance/suites.json` and is enough. Do not remove it.
+- `For the chain session:` add: after **every** later merge of main, once it is committed, run `node tools/checks/blocks-first.mjs` and set the ceilings to the numbers it names, also when nothing conflicted (HOWTO, "Hand-coded screens: the list and its check"). TBLK12 has to convert the block `checklist_list`, its five panels and `client /settings/checklists`.

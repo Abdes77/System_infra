@@ -15,11 +15,11 @@ When a review agent is done: `ab.mjs pause "<why>"`, then `ab.mjs gate --wait 54
 
 Merging `main`: both sides kept in `docs/DECISIONS.md`; `node autobuild/handoff/TPREP1/join-baseline.mjs` (from the root, during the merge) joins `tools/test/count-baseline.json`, also where both sides changed one file; this track's own `plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports` win (`git checkout --ours`); `pnpm install`; the list "After merging main" of `docs/HOWTO.md`; then `pnpm typecheck`, `lint`, `check` side by side.
 
-## Where it stands (31 December 2026)
+## Where it stands (1 January 2027)
 
-- **Closed:** S01 to S07b (its review repaired the rule `DETACHED` of the sweep). `main` 76bcacd23a is merged (after S06); typecheck, lint, check and the tests of what both sides changed are green on it. Its new checks: `blocks-first`, `module-catalogue`; `@erp/module-registry` and `blocks.general` (TBLK1) are now there. The new `ab.mjs` came with it.
-- **Next:** S09, from its draft; its brief has three decisions of the track session. The briefs from S07b to S11 end with a section "Corrections after the merge of main".
-- **Drafts, never run:** S09 and S08, `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin.
+- **Closed:** S01 to S07b and S09. `main` 76bcacd23a is merged (after S06); typecheck, lint, check and the tests of what both sides changed are green on it. Its new checks: `blocks-first`, `module-catalogue`; `@erp/module-registry` and `blocks.general` (TBLK1) are now there. The new `ab.mjs` came with it.
+- **Next:** S10, from its draft. Merge `main` after S10b. The briefs from S07b to S11 end with a section "Corrections after the merge of main".
+- **Drafts, never run:** S10 and S08, `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin.
 - **Reds that can come back, main's:** `packages/server/test/share/wired.test.ts` (5,000 ms); `packages/server/test/scim/harden.test.ts`, "T12E harden 10" (401 for 429; once on 31 December, cause not found, for the keeper); `packages/server-admin/test/lifecycle/export-moved.test.ts` (the export stays `running`; once on 31 December, cause not found).
 - Open for S05 and later: no checklist procedure is marked `publicApi`, so an API key does not reach them yet; there is no setting for a company's language, so a title is the template's `en` name.
 - For S14, only if the step writes a module file or layer (chain session, 30 December): TIP8's `composeStack` (`@erp/config/testing`, samples in `packages/config/fixtures/modules`) comes with TIP8's merge. Its rules: every record type of the layer stands in its types; the root of a page is no key of `when`; no grants on a role; a page text over 200 characters holds no word of the pack.

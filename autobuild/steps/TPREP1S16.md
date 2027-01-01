@@ -41,3 +41,6 @@ The documents say how the track is built and what it does not solve, and tell th
 ## Added on 31 December 2026
 
 - From S06's report (HOWTO, "Use a checklist from a module"): `lockChecklist` takes `features`, and a module tries again on `photo_not_checked`. `docs/DECISIONS.md` takes the `Decision:` lines of the reviews before those of the builders where they differ (S05).
+- From S10: the list of `REPLAY_REQUIRED` in `docs/ARCHITECTURE.md` lacks `preparation_erasures: 'preparation.erasures'`.
+- From S09's review, two known limits for `docs/ARCHITECTURE.md`: a saved conversation of the assistant can quote an erased answer until it expires (owed to T12I, the erasure of a person; write it there too); a person cannot erase a checklist whose only record is deleted until the record is restored or the 30 days are over, a module can.
+- From S09's report: generated record tables (design part 33) must be added to `recordTables()` before anything uses them, else the 30-day job takes a living record for one that is gone.

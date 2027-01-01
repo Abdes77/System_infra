@@ -48,3 +48,19 @@ A person fills in a checklist on a phone with one hand or at a desk, section by 
 ## Added on 31 December 2026
 
 - From S06's report: texts for the refusals `no_second_answer`, `not_only_yours`, `belongs_to_step` and `draft`.
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- **Made of: unchanged, coded.** `docs/design/part-60.md` names it twice: section 2, "May stay hand-coded" ("filling in a checklist with photos"), and row TPREP1, line 405. The `NOT FROM BLOCKS` line of the brief stands.
+- **No line in `blocks-first-allow.json`**: the check counts addresses, block types, panels and settings tables. A sheet opened by `?checklist=<id>` is none. Make no route and no block type here.
+- **New: `AppRuntime` is also drawn by the portal** (`apps/portal/src/pages.tsx:118`, `link-page.tsx:96`), so `ChecklistHost` and `ChecklistFill` land in the portal's build as late files.
+  - `apps/portal/test/built-texts.test.ts` ("are all in its catalog file") will be red: these files name `checklists:…`, which the portal's catalog lacks. Add one line to `NEVER` there (`:46`), beside `offline:`: `'checklists:': "filling in a checklist is a member's: the portal's client has no checklists"`. Do **not** add the texts to `apps/portal/catalog.ts`. Report it as a `Decision:`.
+  - The same test refuses any other text missing in `PORTAL_CATALOG` (`common.leave` for one). Take texts from the namespace `checklists`, or `common` ones that stand in that list.
+  - Nothing under `packages/blocks/src/checklists/` or in `ChecklistHost` may import from `packages/blocks/src/blocks/<type>/` of a block the portal does not have: its build stops (`portalModules` in `apps/portal/vite.config.ts`).
+  - `ChecklistHost` is loaded only when the address has the parameter **and** the runtime has `checklists`. Test: without the member, `?checklist=<id>` draws nothing, loads no code and asks nothing.
+- Owns, add: `packages/i18n/test/i18n.test.ts` (its exact list of namespaces, `:28`, gets `checklists`) and `apps/portal/test/built-texts.test.ts` (the one line).
+- Two new spec files rename one test in `tools/test/e2e-shards.test.ts` (`refuses "1/<spec files + 1> undefined"`): with S08's file 1/103 becomes 1/105, without it 1/102 becomes 1/104. Give it to `count.mjs --compare` with `--moves` and say so.
+- Time: `test:a11y` took 477.5 s of its 566 (`docs/acceptance/suites.json`), and no second is free: the limits of all suites add up to exactly 16,200 s, the cap (`tools/accept/run.mjs:23`). The cases S12b, S13 and S14 add to `e2e/a11y/checklists.spec.ts` stay **under 60 s together**; report the seconds of yours.
+- Done when, add: `pnpm test apps/portal/test/built-texts.test.ts apps/portal/test/build.test.ts apps/portal/test/runtime-api.test.ts` passes; `pnpm bundle:report --app portal` exits 0.

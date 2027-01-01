@@ -75,3 +75,18 @@ The report has, each at the start of a line: `Verify: exit 0 in <seconds> s` (th
 You did not see the work. Follow the rules for reviewers of `autobuild/RULES.md`. Run point 1 of "Proof" with the step's paths, **never a whole verify**; `C report <id>` before you write your own report says whether the builder's full verify is real and of this code. A change of yours after it is named in your report with the tests you ran for it. List every changed file under `packages/*/test/contract/**` and `docs/contracts/**` by its full path.
 
 **Where the brief says "Owed on Fable"**: this review belongs on Fable by the rules and is done by you on Opus, high. Besides your report you add **one line at the end of `autobuild/FABLE_OWED.md`**, which that brief allows you: `- TPREP1 <step id>: <what Fable was to do> (ran on opus high) — commits: git log --oneline --grep '^<step id>'; report autobuild/archive/TPREP1/reports/<step id>.review.md`.
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- Old: "Not in main: … every track of part 60 (`@erp/module-registry`, `StandardPage`, `blockPanel`, `blocks.general`)". New: **TBLK1 is in main, and only TBLK1.**
+  - There: `packages/module-registry` with an empty list (`packages/module-registry/src/modules/index.ts:6`), the types and hooks of `BlockRuntime.modules` (`packages/blocks/src/modules.ts`), the feature key `blocks.general` (off, in no plan), `@erp/ui/page-parts`, `@erp/ui/problem`, the checks `blocks-first` and `module-catalogue` (`tools/checks/index.json`).
+  - **Still not there**: `StandardPage` and `blockPanel` (the names occur only in `tools/checks/blocks-first.mjs` and its test), the blocks `layout`, `lines`, `summary`, `settings`, `list` over a module's view, every `views.*` procedure. Nothing gives a block `modules` (`docs/ARCHITECTURE.md`, "Blocks first: the check and the names (track TBLK1)"). So no screen of this track can be made of them.
+- The rule that applies is therefore **R-B** of `docs/design/part-60.md` section 11 ("as planned, converted later", for a step that starts before TBLK5 and TBLK6 are in main); row TPREP1 is line 405: filling in stays code; panel and template editor as planned, converted by TBLK12.
+- Add to "Checks of `pnpm check` a brief may not name":
+  - `blocks-first`: every coded address, module block, record panel and settings table needs its line in `tools/checks/blocks-first-allow.json` (HOWTO, "Hand-coded screens: the list and its check"). It concerns S13 and S14.
+  - `module-catalogue`: concerns nobody here. Declare no view and no operation: a view is refused without its procedure `views.<module>.<name>` (`tools/modules/catalogue.ts:140`), and a name is permanent once in main (`:196`).
+- Old: "`origin/main` is not there in this checkout". New: it is there (76bcacd23a), and `blocks-first` compares with it. `C base` now prints 76bcacd23a.
+- First load of the client, limit 350 kB (`tools/bundle/report.mjs:23`): last documented readings 341.96 kB (`docs/KPI_LOG.md`, TINB4S10a, K6) and 342.57 kB (TBLK1S09). None is of 76bcacd23a itself, so measure "before".
+- New: the page runtime is also in `apps/portal`. `pnpm bundle:report --app portal` has limits of its own, 250 kB and 330 kB with the runtime (`tools/bundle/report.mjs:25-26`); last reading 194.9 and **320.59 kB** (`docs/KPI_LOG.md:3542-3543`).

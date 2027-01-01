@@ -45,3 +45,10 @@ Read in the code on 31 December 2026, at main ac70546eec, which is merged into t
 
 - "its WebP written as `heldFile` (row, bytes, `clean`)": `heldFile` as built writes only the row, status `uploading`, and needs `size` and `sha256` beforehand; the bytes follow, and **`heldFileStored(tx, fileId)`** makes it `clean` in the last change and throws `unknown_file` if it was let go (branch: `packages/server/src/files/take.ts`; not named in the brief).
 - `safePicture` has no caller in main's product code; this is its first. It returns `picture_busy` (the only error worth another try) and `picture_unavailable` (this server lacks a file; says nothing about the picture): neither may be treated as "unreadable" (main:docs/HOWTO.md:3058). It waits 8 s and may then take 10 s: with 12 s of work per slice give a `waitMs` that fits into `RUN_LIMIT_MS` = 20,000 (main:packages/jobs/src/run.ts:71).
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- `picture_busy` now also means that the server could not start a thread for the picture, twice (`packages/server/src/images/safe.ts`; HOWTO, "Make a foreign picture safe"). The brief's rule holds: try again later, never "unreadable".
+- Object store: a null of `head` no longer proves that an object is gone, only the null of a read does (`packages/server/src/adapters/object-store.ts`, comments at `head` and `notThere`). Decide "the bytes are not there" with a read.

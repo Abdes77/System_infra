@@ -41,3 +41,10 @@ An agent that built nothing of this track has attacked it as a whole, and every 
 The builder of this step is the independent review of the track. You do not read the track's diff again: you judge **this step's own diff** (the repairs, their tests, the findings accepted in `docs/DECISIONS.md`) and whether the table of attacks is complete and its proofs are what they say.
 
 **Owed on Fable**: the independent look at the whole track. Your line says that it covers the commits of TPREP1S04, S05, S07, S09 and S10 as well (`git log --oneline --grep '^TPREP1S'`), so that the later session on Fable reads the track once.
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- Add to the attacks: the portal. A customer, and somebody with a public link, opens a page with `?checklist=<id>`: nothing is drawn, no request leaves, no code of a member is loaded; no `checklists.*` procedure answers a portal session or an `x-portal-link`.
+- A repair that touches a panel, the block or the settings page keeps `node tools/checks/blocks-first.mjs` at exit 0. Add it to Done when.

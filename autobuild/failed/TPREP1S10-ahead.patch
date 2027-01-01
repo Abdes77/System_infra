@@ -1,0 +1,1094 @@
+diff --git a/packages/server-admin/src/restore/engine.ts b/packages/server-admin/src/restore/engine.ts
+index ec65f75b5d..f5db77b1e2 100644
+--- a/packages/server-admin/src/restore/engine.ts
++++ b/packages/server-admin/src/restore/engine.ts
+@@ -61,6 +61,7 @@ import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './error
+ // Registers the replay hook `intake.stop`: every way into a restore passes this file.
+ import './intake.ts';
+ import './knowledge-replay.ts';
++import './preparation-erasures.ts';
+ import { checkRestoreGuards } from './replay.ts';
+ import { accessToReview } from './review.ts';
+ import {
+diff --git a/packages/server-admin/src/restore/preparation-erasures.ts b/packages/server-admin/src/restore/preparation-erasures.ts
+new file mode 100644
+index 0000000000..4be2c6ab95
+--- /dev/null
++++ b/packages/server-admin/src/restore/preparation-erasures.ts
+@@ -0,0 +1,64 @@
++// The replay hook `preparation.erasures` of a tenant restore (docs/design/part-50.md 4, "After a
++// restore" point 1; autobuild/SPEC.md Q50.124): what was erased for good stays erased.
++// `tenant.preparation_erasures` is kept by a restore and names what was erased and when. After the rows
++// are loaded and their versions raised, the hook erases again what was erased after the restore point.
++// It goes by the id: what was entered on the same record after an erasure stays.
++//
++// A row keeps the time it has, so that a second restore finds it again. Rows of the kind `address` are
++// not read here: they need a key, which the staff side never has (`../auth/secret.ts`), and are matched
++// after the restore by the company's own worker.
++//
++// Importing this file registers the hook; `engine.ts` does, so every way into a restore has it, and
++// `REPLAY_REQUIRED` (replay.ts) refuses a run without it. From `@erp/server` only its small entry is
++// imported, as in `intake.ts`.
++import type { Actor, TenantWriteTx } from '@erp/db';
++import {
++  type Erased,
++  type ErasedKind,
++  eraseChecklistsCore,
++  erasuresSince,
++} from '@erp/server/checklists/restore';
++import {
++  type RestoreReplayContext,
++  type RestoreReplayHook,
++  registerRestoreReplay,
++} from './replay.ts';
++
++/** The name `REPLAY_REQUIRED` asks for. */
++export const PREPARATION_ERASURES = 'preparation.erasures';
++/** The reason in the audit row of what is erased again. */
++export const ERASED_AGAIN = 'restored';
++
++interface ErasureHandler {
++  kind: ErasedKind;
++  /** Erases it once more; what the restore did not bring back is no error and writes nothing. */
++  again(tx: TenantWriteTx, erased: Erased, by: Actor): Promise<unknown>;
++}
++
++/**
++ * One line for each kind of id. The swap holds off every other write of the tenant and has written the
++ * rows itself, so no handler waits for a lock.
++ */
++const HANDLERS: readonly ErasureHandler[] = [
++  {
++    kind: 'checklist',
++    again: (tx, { key, at }, by) =>
++      eraseChecklistsCore(tx, { id: key }, { by, reason: ERASED_AGAIN, at }),
++  },
++];
++
++async function eraseAgain(tx: TenantWriteTx, { runId, at }: RestoreReplayContext): Promise<void> {
++  // Nobody of the company asked for it now; the entry of the run names who restored.
++  const by: Actor = { userId: null, staffId: null, requestId: runId };
++  for (const { kind, again } of HANDLERS) {
++    for (const erased of await erasuresSince(tx, kind, at)) await again(tx, erased, by);
++  }
++}
++
++export const preparationErasures = {
++  name: PREPARATION_ERASURES,
++  run: eraseAgain,
++} satisfies RestoreReplayHook;
++
++/** Takes the hook out again (tests): every restore is then refused `replay_missing:…`. */
++export const removePreparationErasures = registerRestoreReplay(preparationErasures);
+diff --git a/packages/server-admin/src/restore/replay.ts b/packages/server-admin/src/restore/replay.ts
+index b353741ea1..fb7e5745f5 100644
+--- a/packages/server-admin/src/restore/replay.ts
++++ b/packages/server-admin/src/restore/replay.ts
+@@ -126,6 +126,8 @@ export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
+   erasures: 'privacy.erasures',
+   // restore/intake.ts: no import goes on by itself after a restore, nothing staged is previewed.
+   intake_runs: 'intake.stop',
++  // restore/preparation-erasures.ts: what was erased after the restore point is erased again.
++  preparation_erasures: 'preparation.erasures',
+ });
+ 
+ const NAME = /^[a-z][a-z0-9_]*(?:[.:-][a-z0-9_]+)*$/;
+diff --git a/packages/server-admin/src/restore/swap.ts b/packages/server-admin/src/restore/swap.ts
+index 949effe58a..95292c09c4 100644
+--- a/packages/server-admin/src/restore/swap.ts
++++ b/packages/server-admin/src/restore/swap.ts
+@@ -736,6 +736,8 @@ function swapChange(
+       // 7. The detail: counts and times only.
+       const detail: JsonObject = {
+         runId: run.id,
++        // The restore point, for the company's own worker: it reads no staff table.
++        at: run.at.toISOString(),
+         tables: counts,
+         outbox: { setAside: outbox.setAside, byTopic: outbox.byTopic, ...reopened },
+         undoAt,
+diff --git a/packages/server-admin/test/restore/guards.test.ts b/packages/server-admin/test/restore/guards.test.ts
+index 4d262c1081..5d5b2e8f20 100644
+--- a/packages/server-admin/test/restore/guards.test.ts
++++ b/packages/server-admin/test/restore/guards.test.ts
+@@ -571,6 +571,7 @@ describe('the guards of the check phase', () => {
+     expect(REPLAY_REQUIRED).toEqual({
+       erasures: 'privacy.erasures',
+       intake_runs: 'intake.stop',
++      preparation_erasures: 'preparation.erasures',
+     });
+   });
+ 
+diff --git a/packages/server-admin/test/restore/imports.test.ts b/packages/server-admin/test/restore/imports.test.ts
+index 7ef0f60454..e0a54f103a 100644
+--- a/packages/server-admin/test/restore/imports.test.ts
++++ b/packages/server-admin/test/restore/imports.test.ts
+@@ -5,7 +5,7 @@
+ // swap fails it (`finished_at`, the error `restored`) and deletes its chunks. A finished import is
+ // untouched, and another tenant's running import is never seen. One capture (tag
+ // `admin-restore-imports`), one dry run and one real run of A, with no replay hook but
+-// the product's own `intake.stop` and `knowledge.audience`.
++// the product's own `intake.stop`, `knowledge.audience` and `preparation.erasures`.
+ import { type JsonObject, TENANT_TABLES } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
+@@ -162,7 +162,11 @@ describe('a tenant restore and the imports of the restore point', () => {
+   it(
+     'with no hook registered but `intake.stop`: a running or queued import ends failed without chunks; a done one is untouched',
+     async () => {
+-      expect(restoreReplays().map((h) => h.name)).toEqual(['intake.stop', 'knowledge.audience']);
++      expect(restoreReplays().map((h) => h.name)).toEqual([
++        'intake.stop',
++        'knowledge.audience',
++        'preparation.erasures',
++      ]);
+       const dry = await requestRun(
+         { tenantId: a.tenantId, at: at.toISOString(), reason: REASON },
+         staff.actor(),
+@@ -212,6 +216,7 @@ describe('a tenant restore and the imports of the restore point', () => {
+         'portal.links.revoke',
+         'intake.stop',
+         'knowledge.audience',
++        'preparation.erasures',
+       ]);
+       expect(detail?.imports).toEqual({ stopped: 2 });
+ 
+diff --git a/packages/server-admin/test/restore/knowledge-replay.test.ts b/packages/server-admin/test/restore/knowledge-replay.test.ts
+index c753ef3f69..99f2be197e 100644
+--- a/packages/server-admin/test/restore/knowledge-replay.test.ts
++++ b/packages/server-admin/test/restore/knowledge-replay.test.ts
+@@ -617,7 +617,7 @@ describe('who has the hook', () => {
+       );
+       expect([child.status, child.stdout.trim()], child.stderr).toEqual([
+         0,
+-        '["intake.stop","knowledge.audience","voice.keep_recordings.off"]',
++        '["intake.stop","knowledge.audience","preparation.erasures","voice.keep_recordings.off"]',
+       ]);
+     },
+     SPAWN_CASE_MS,
+diff --git a/packages/server-admin/test/restore/preparation-erasures.test.ts b/packages/server-admin/test/restore/preparation-erasures.test.ts
+new file mode 100644
+index 0000000000..619afe88d6
+--- /dev/null
++++ b/packages/server-admin/test/restore/preparation-erasures.test.ts
+@@ -0,0 +1,340 @@
++// The replay hook `preparation.erasures` (step TPREP1S10; docs/design/part-50.md 4, "After a restore"
++// point 1; autobuild/SPEC.md Q50.124): a checklist that was erased stays erased after a tenant restore,
++// with its reports and files. One capture (tag `admin-restore-preparation`) and two real runs of one
++// workspace, in a process without `TENANT_SECRETS_KEYS`, as the staff side is; another workspace, whose
++// rows name the same ids, is never touched.
++//
++// The moments are written by the test: the capture is dated back, so what is erased now was erased
++// after the point, and `at` of the core puts an erasure before it.
++import { fileURLToPath } from 'node:url';
++import { OUTBOX_SOURCE, writeAuditEntry } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { defineJob, onEvent } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { build } from 'esbuild';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import {
++  CHECKLIST_ERASED,
++  CHECKLIST_REMOVE,
++  eraseChecklistsCore,
++  removeChecklistRows,
++} from '../../../server/src/checklists/erase.ts';
++import type { Subject } from '../../../server/src/checklists/index.ts';
++import {
++  auditAbout,
++  FULL,
++  filesAfterSweep,
++  fullOne,
++  leftOf,
++  NOTHING,
++  SECRET,
++  subjectsIn,
++} from '../../../server/test/checklists/gone-support.ts';
++import {
++  type SaveOffice,
++  saveOffice,
++  trailText,
++} from '../../../server/test/checklists/save-support.ts';
++import { hangOn, inChange, stored } from '../../../server/test/checklists/support.ts';
++import { useLocalStore } from '../../../server/test/files/support.ts';
++import {
++  advanceRun,
++  loadRestoreRun,
++  type RestoreRun,
++  requestRun,
++} from '../../src/restore/engine.ts';
++import {
++  ERASED_AGAIN,
++  PREPARATION_ERASURES,
++  preparationErasures,
++  removePreparationErasures,
++} from '../../src/restore/preparation-erasures.ts';
++import { registerRestoreReplay } from '../../src/restore/replay.ts';
++import { backdateTenant, type RestoreStaff, restoreKit, restoreStaffOwner } from './support.ts';
++import { appliedEntries } from './swap-support.ts';
++
++const kit = restoreKit('admin-restore-preparation');
++const HOOK_MS = 180_000;
++const RUN_CASE_MS = 120_000;
++const REASON = 'person_asked';
++
++let staff: RestoreStaff;
++let office: SaveOffice;
++let other: SaveOffice;
++let at: Date;
++
++type Full = Awaited<ReturnType<typeof fullOne>>;
++/** What the workspace has at the restore point, named for what becomes of it afterwards. */
++let erased: Full;
++let inTheMinute: Full;
++let longBefore: Full;
++let aged: Full;
++/** A checklist started on a record after another one on it had been erased. */
++let later = '';
++let goneBefore = '';
++/** One of the other workspace. */
++let theirs: Full;
++
++const left = (id: string) => leftOf(office.tenantId, id);
++const secondsBefore = (seconds: number) => new Date(at.getTime() - seconds * 1000);
++/** Erases it by the core, as a module does; `when` in place of now. */
++const erase = (id: string, when?: Date) =>
++  inChange(office.callers.owner, ({ tx, actor }) =>
++    eraseChecklistsCore(tx, { id }, { by: actor, reason: REASON, at: when }),
++  );
++/** The rows that name the id, as finely as the database keeps their time. */
++const erasureRows = (tenantId: string, id: string) =>
++  stored<{ kind: string; at: string; by: string | null }>(
++    tenantId,
++    `select e.kind, e.at::text as at, e.by::text as by from tenant.preparation_erasures e
++      where e.tenant_id = $1::uuid and e.key = $2::text order by e.at`,
++    [id],
++  );
++
++let ahead = 0;
++async function runToEnd(runId: string): Promise<RestoreRun> {
++  for (let n = 0; n < 20; n++) {
++    // Each call is a new worker, after the lease of the last one.
++    ahead += 61_000;
++    const offset = ahead;
++    const res = await advanceRun(runId, {
++      leaseOwner: newId(),
++      now: () => new Date(Date.now() + offset),
++      source: kit.source,
++      objectStore: null,
++      budgetMs: 20_000,
++    });
++    if (res.done || res.state === 'needs_command') break;
++  }
++  return (await loadRestoreRun(runId)) as RestoreRun;
++}
++async function dryRun(): Promise<RestoreRun> {
++  const { runId } = await requestRun(
++    { tenantId: office.tenantId, at: at.toISOString(), reason: 'preparation restore test' },
++    staff.actor(),
++    { source: kit.source },
++  );
++  return runToEnd(runId);
++}
++async function restore(): Promise<RestoreRun> {
++  const preview = await dryRun();
++  expect([preview.state, preview.errorCode]).toEqual(['done', null]);
++  const { runId } = await requestRun(
++    {
++      previewRunId: preview.id,
++      confirmSubdomain: office.host.split('.')[0] as string,
++      confirmAccessChanges: true,
++    },
++    staff.actor(),
++    { source: kit.source },
++  );
++  const run = await runToEnd(runId);
++  expect([run.state, run.errorCode]).toEqual(['done', null]);
++  return run;
++}
++
++beforeAll(async () => {
++  await kit.cleanUp();
++  useLocalStore();
++  vi.stubEnv('TENANT_SECRETS_KEYS', '');
++  staff = await restoreStaffOwner();
++  office = await saveOffice();
++  other = await saveOffice();
++  await backdateTenant(office.tenantId);
++  const takenAt = new Date(Date.now() - 180_000);
++  at = new Date(takenAt.getTime() + 30_000);
++
++  erased = await fullOne(office, 'locked');
++  inTheMinute = await fullOne(office, 'draft');
++  longBefore = await fullOne(office, 'draft');
++  aged = await fullOne(office, 'locked');
++  theirs = await fullOne(other, 'locked');
++  goneBefore = await office.begin();
++  const [subject] = (await subjectsIn(office.tenantId, goneBefore)) as [Subject];
++  await erase(goneBefore, secondsBefore(30));
++  later = await office.begin();
++  await hangOn(office.tenantId, later, subject);
++  await kit.capture(takenAt);
++
++  await erase(erased.id);
++  // The snapshot still has both: the change of the first was under way at the point, and the second
++  // stands for everything older, which the hook must leave as the snapshot has it.
++  await erase(inTheMinute.id, secondsBefore(59));
++  await erase(longBefore.id, secondsBefore(61));
++  // As the job does it 30 days after the last record went: nobody was forgotten.
++  await inChange(office.callers.owner, async ({ tx, actor }) => {
++    const [removed] = await removeChecklistRows(tx, [aged.id]);
++    await writeAuditEntry(tx, {
++      ...{ actor, action: CHECKLIST_REMOVE, object: { kind: 'checklist', id: aged.id } },
++      detail: { checklistId: aged.id, why: 'subject_gone', version: removed?.version ?? 0 },
++    });
++  });
++  // An erasure of one workspace names nothing of another.
++  for (const [tenantId, id] of [
++    [office.tenantId, theirs.id],
++    [other.tenantId, aged.id],
++  ]) {
++    await stored(
++      tenantId as string,
++      `insert into tenant.preparation_erasures (tenant_id, kind, key)
++       values ($1::uuid, 'checklist', $2::text)`,
++      [id],
++    );
++  }
++  for (const { id } of [erased, inTheMinute, longBefore, aged]) {
++    expect(await left(id)).toEqual(NOTHING);
++  }
++}, HOOK_MS);
++
++afterAll(async () => {
++  resetJobs();
++  await closeJobsHarness();
++  await kit.cleanUp();
++  expect(await kit.leftovers()).toEqual([]);
++  vi.unstubAllEnvs();
++  await closeConnections();
++}, HOOK_MS);
++
++describe('a restore to before an erasure', () => {
++  let run: RestoreRun;
++  let rowsBefore: Awaited<ReturnType<typeof erasureRows>>;
++
++  it(
++    'is refused without the hook, and nothing is changed',
++    async () => {
++      removePreparationErasures();
++      try {
++        const refused = await dryRun();
++        expect([refused.state, refused.errorCode]).toEqual([
++          'failed',
++          `replay_missing:${PREPARATION_ERASURES}`,
++        ]);
++      } finally {
++        registerRestoreReplay(preparationErasures);
++      }
++      expect(await left(aged.id)).toEqual(NOTHING);
++    },
++    RUN_CASE_MS,
++  );
++
++  it(
++    'leaves erased what was erased since, and brings back what went for its age',
++    async () => {
++      rowsBefore = await erasureRows(office.tenantId, erased.id);
++      expect(rowsBefore).toHaveLength(1);
++      run = await restore();
++
++      expect(await left(erased.id)).toEqual(NOTHING);
++      expect(await left(inTheMinute.id)).toEqual(NOTHING);
++      expect(await left(longBefore.id)).toEqual(FULL);
++      expect(await left(aged.id)).toEqual(FULL);
++      // Erased before the point, and what was started on its record afterwards.
++      expect(await left(goneBefore)).toEqual(NOTHING);
++      expect(await left(later)).toMatchObject({ checklists: 1, subjects: 2 });
++      expect(await leftOf(other.tenantId, theirs.id)).toEqual(FULL);
++    },
++    RUN_CASE_MS,
++  );
++
++  it('writes the audit row again, with the version the restore gave, and keeps the erasure', async () => {
++    const { tenantId } = office;
++    const [first, again, ...more] = await auditAbout(tenantId, erased.id, CHECKLIST_REMOVE);
++    expect(more).toEqual([]);
++    expect(first).toMatchObject({ why: 'erased', reason: REASON, version: 3 });
++    expect(again).toMatchObject({ why: 'erased', reason: ERASED_AGAIN, answers: 1, photos: 1 });
++    // A later restore must know this number too: no device may hold a greater one.
++    const [detail] = (await appliedEntries(tenantId, run.id)) as [Record<string, unknown>];
++    const given = detail.versions as Record<string, number>;
++    expect(again?.version).toBe(
++      Math.max(Number(given.checklists), Number(given.checklist_answers)),
++    );
++    expect(await erasureRows(tenantId, erased.id)).toEqual(rowsBefore);
++    expect(detail.replays).toContain(PREPARATION_ERASURES);
++    expect(await trailText(tenantId)).not.toContain(SECRET);
++  });
++
++  it('names the restore point in its entry and its event, and not in the report', async () => {
++    const [detail] = (await appliedEntries(office.tenantId, run.id)) as [Record<string, unknown>];
++    expect(detail.at).toBe(at.toISOString());
++    const events = await stored<{ at: string }>(
++      office.tenantId,
++      `select o.payload ->> 'at' as at from ${OUTBOX_SOURCE} o
++        where o.tenant_id = $1::uuid and o.topic = 'tenant.restore.applied'
++          and o.payload ->> 'runId' = $2::text`,
++      [run.id],
++    );
++    expect(events).toEqual([{ at: at.toISOString() }]);
++    expect(run.report).not.toHaveProperty('at');
++  });
++
++  it(
++    'delivers `checklist.erased` for what the hook erased',
++    async () => {
++      const delivered: string[] = [];
++      const job = defineJob({
++        name: 'preparation_test.erased',
++        queue: 'interactive',
++        feature: 'core',
++        handler: async ({ event }) => {
++          delivered.push(String((event?.payload as { id?: unknown } | undefined)?.id));
++        },
++      });
++      onEvent(CHECKLIST_ERASED, job);
++      await runJobsUntilIdle({ tenantIds: [office.tenantId] });
++      // The events of the first erasures were set aside with all others after the point; that of the
++      // one erased before the capture still waited at the point, so it is delivered too.
++      const expected = [erased.id, inTheMinute.id, goneBefore];
++      expect(delivered.toSorted()).toEqual(expected.toSorted());
++    },
++    RUN_CASE_MS,
++  );
++
++  it('lets go of the files that came back with it, and of no other', async () => {
++    expect(await filesAfterSweep(office, [...erased.files, ...inTheMinute.files])).toEqual([]);
++    expect(await filesAfterSweep(office, aged.files)).toEqual(aged.files);
++  });
++
++  it(
++    'a second restore to the same point finds the erasure again',
++    async () => {
++      const { tenantId } = office;
++      await restore();
++      expect(await left(erased.id)).toEqual(NOTHING);
++      expect(await left(inTheMinute.id)).toEqual(NOTHING);
++      expect(await left(aged.id)).toEqual(FULL);
++      expect(await erasureRows(tenantId, erased.id)).toEqual(rowsBefore);
++      const reasons = await auditAbout(tenantId, erased.id, CHECKLIST_REMOVE);
++      expect(reasons.map(({ reason }) => reason)).toEqual([REASON, ERASED_AGAIN, ERASED_AGAIN]);
++    },
++    RUN_CASE_MS,
++  );
++});
++
++it('the hook bundles without sign-in, Stripe, the whole server or a key of a tenant', async () => {
++  const entry = '../../src/restore/preparation-erasures.ts';
++  const result = await build({
++    entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
++    bundle: true,
++    write: false,
++    metafile: true,
++    outdir: 'out',
++    platform: 'node',
++    format: 'esm',
++    packages: 'bundle',
++    logLevel: 'silent',
++  });
++  const inputs = Object.keys(result.metafile.inputs).map((f) => f.replaceAll('\\', '/'));
++  expect(inputs.some((f) => f.endsWith('/server/src/checklists/erase.ts'))).toBe(true);
++  const unwanted = [
++    /better-auth/,
++    /node_modules\/stripe\//,
++    /packages\/server(-admin)?\/src\/(auth|billing|procedures|privacy)\//,
++    /packages\/server\/src\/index\.ts$/,
++    /\/secret-box\.ts$/,
++  ];
++  expect(inputs.filter((f) => unwanted.some((pattern) => pattern.test(f)))).toEqual([]);
++  // `parseKeyRing` of `@erp/db` takes the name of its variable from the caller.
++  const code = result.outputFiles.map(({ text }) => text).join('\n');
++  expect(code).not.toContain('TENANT_SECRETS_KEYS');
++}, 60_000);
+diff --git a/packages/server-admin/test/restore/swap.test.ts b/packages/server-admin/test/restore/swap.test.ts
+index 2417261731..afd615328a 100644
+--- a/packages/server-admin/test/restore/swap.test.ts
++++ b/packages/server-admin/test/restore/swap.test.ts
+@@ -1102,7 +1102,7 @@ describe('A run stopped after every step', () => {
+ 
+ describe('the built-in import step', () => {
+   it('runs with no hook registered: R’s imports of the point are failed, their chunks gone', async () => {
+-    // R's run above registered no replay hook: the last two are the product's own.
++    // R's run above registered no replay hook: the last three are the product's own.
+     const { details, imports, chunks } = await onTenant(r.tenantId, async (qr) => ({
+       details: await qr(
+         `select detail from tenant.audit_log
+@@ -1132,6 +1132,7 @@ describe('the built-in import step', () => {
+       'portal.links.revoke',
+       'intake.stop',
+       'knowledge.audience',
++      'preparation.erasures',
+     ]);
+     expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
+     // The one of the point the test wrote, and the one of the fill (`queued`): both failed.
+diff --git a/packages/server-admin/test/restore/voice.test.ts b/packages/server-admin/test/restore/voice.test.ts
+index f2da41d914..f7ef81572c 100644
+--- a/packages/server-admin/test/restore/voice.test.ts
++++ b/packages/server-admin/test/restore/voice.test.ts
+@@ -140,6 +140,7 @@ describe('keeping voice recordings after a tenant restore', () => {
+     expect(restoreReplays().map((h) => h.name)).toEqual([
+       'intake.stop',
+       'knowledge.audience',
++      'preparation.erasures',
+       VOICE_KEEP_OFF,
+     ]);
+     expect(VOICE_KEEP_OFF).toBe('voice.keep_recordings.off');
+diff --git a/packages/server-admin/test/totals-lifecycle.test.ts b/packages/server-admin/test/totals-lifecycle.test.ts
+index 2e7e9b76f7..20ebadccce 100644
+--- a/packages/server-admin/test/totals-lifecycle.test.ts
++++ b/packages/server-admin/test/totals-lifecycle.test.ts
+@@ -678,7 +678,11 @@ describe('a restore of the tenant', () => {
+ 
+   it('the step’s name cannot be registered by another part', () => {
+     // The step is none of the registered hooks, and its name is refused all the same.
+-    expect(restoreReplays().map((h) => h.name)).toEqual(['intake.stop', 'knowledge.audience']);
++    expect(restoreReplays().map((h) => h.name)).toEqual([
++      'intake.stop',
++      'knowledge.audience',
++      'preparation.erasures',
++    ]);
+     expect(() => registerRestoreReplay({ name: TOTALS_REBUILD, run: async () => {} })).toThrow(
+       'already registered',
+     );
+diff --git a/packages/server/package.json b/packages/server/package.json
+index 1e64b477e6..786a0cac52 100644
+--- a/packages/server/package.json
++++ b/packages/server/package.json
+@@ -18,6 +18,7 @@
+     "./connectors/registry": "./src/connectors/types/index.ts",
+     "./finder/catalogue": "./src/finder/catalogue/index.ts",
+     "./print": "./src/print/index.ts",
++    "./checklists/restore": "./src/checklists/restore.ts",
+     "./domain": "./src/domain.ts",
+     "./experiments": "./src/experiments/index.ts",
+     "./intake/settings": "./src/intake/settings.ts",
+diff --git a/packages/server/src/checklists/restore.ts b/packages/server/src/checklists/restore.ts
+new file mode 100644
+index 0000000000..eae5c39adf
+--- /dev/null
++++ b/packages/server/src/checklists/restore.ts
+@@ -0,0 +1,39 @@
++// What a tenant restore needs of this folder (docs/design/part-50.md 4, "After a restore";
++// autobuild/SPEC.md Q50.124): the few names the staff side may load, as `@erp/server/checklists/restore`.
++// The hook `preparation.erasures` of `@erp/server-admin` erases again, inside the swap, what was erased
++// after the restore point. So this file and everything it loads know nothing of sign-in, of the whole
++// server or of `TENANT_SECRETS_KEYS`, which the staff side never has.
++import type { TenantReadTx, TenantWriteTx } from '@erp/db';
++
++export { eraseChecklistsCore } from './erase.ts';
++
++/** What a row of `tenant.preparation_erasures` may name (migration 5007). */
++export type ErasedKind = 'checklist' | 'run' | 'place' | 'partner' | 'address';
++
++/** One erasure: what was erased, and when, in UTC and as finely as the database keeps it. */
++export interface Erased {
++  /** The id, or for `address` the keyed hash (`../privacy/address-hash.ts`). */
++  key: string;
++  /** Text and no `Date`, which would cut the time off: written again it must be the same row. */
++  at: string;
++}
++
++/**
++ * The erasures of one kind that a restore to `point` undid, the oldest first. Those of the last minute
++ * before the point are among them: a row has the time its change began, and the change may have been
++ * under way at the point.
++ */
++export function erasuresSince(
++  tx: TenantReadTx | TenantWriteTx,
++  kind: ErasedKind,
++  point: Date,
++): Promise<Erased[]> {
++  return tx.query<{ key: string; at: string }>(
++    `select e.key, to_char(e.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
++       from tenant.preparation_erasures e
++      where e.tenant_id = $1::uuid and e.kind = $2::text
++        and e.at > $3::timestamptz - interval '1 minute'
++      order by e.at, e.key`,
++    [tx.tenantId, kind, point.toISOString()],
++  );
++}
+diff --git a/packages/server/src/privacy/address-hash.ts b/packages/server/src/privacy/address-hash.ts
+new file mode 100644
+index 0000000000..2bfac5f128
+--- /dev/null
++++ b/packages/server/src/privacy/address-hash.ts
+@@ -0,0 +1,63 @@
++// The keyed hash of an e-mail address that was erased (docs/design/part-50.md 4, "The register of
++// erasers"; autobuild/SPEC.md Q50.124): `tenant.preparation_erasures` keeps it in place of the address,
++// so that the address is known again when a restore brings it back, and nobody can read it there.
++//
++// The key belongs to one tenant and is derived as `../connectors/secret-box.ts` derives its own, from a
++// master key of TENANT_SECRETS_KEYS with HKDF-SHA256, but for another `info`: no box is sealed with it.
++// The first master key hashes, every key of the ring finds its hashes again by the `kid` in front. No
++// key and no address ever reaches a thrown message or a log line.
++import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
++import { parseKeyRing, type RingKey } from '@erp/db';
++
++const SALT = 'erp-tenant-secrets-v1';
++const INFO = 'erased-address';
++const KEY_BYTES = 32;
++
++/**
++ * The master keys, read at each call; none when the variable is missing. None too when it is
++ * malformed, which the secret box reports (`secretsKeysProblem`): an erasure must not fail for it.
++ */
++function masterKeys(): RingKey[] {
++  try {
++    const raw = process.env.TENANT_SECRETS_KEYS ?? '';
++    return parseKeyRing('TENANT_SECRETS_KEYS', raw, (message) => new Error(message));
++  } catch {
++    return [];
++  }
++}
++
++/** `<kid>:<hex>` of the address, trimmed and in small letters, under one master key. */
++function hashUnder({ kid, key }: RingKey, tenantId: string, address: string): string {
++  const own = Buffer.from(hkdfSync('sha256', key, SALT, `${INFO}:${tenantId}`, KEY_BYTES));
++  const hash = createHmac('sha256', own).update(address.trim().toLowerCase(), 'utf8').digest('hex');
++  return `${kid}:${hash}`;
++}
++
++/** The hash to keep for an address of this tenant, or null without a key to make it with. */
++export function eraseHash(tenantId: string, address: string): { key: string } | null {
++  const [first] = masterKeys();
++  if (!first) return null;
++  // A caller's mistake, as in the secret box: one key for every caller that passes no tenant, and one
++  // hash for everything that has no address.
++  if (tenantId === '' || address.trim() === '') {
++    throw new TypeError('eraseHash needs a tenant id and an address');
++  }
++  return { key: hashUnder(first, tenantId, address) };
++}
++
++/**
++ * Whether `stored`, a hash kept for this tenant, is that of the address; `key_gone` when the key it
++ * was made with is no longer in the ring, so that nobody can tell.
++ */
++export function matchesHash(
++  tenantId: string,
++  address: string,
++  stored: string,
++): boolean | 'key_gone' {
++  const [kid] = stored.split(':', 1);
++  const master = masterKeys().find((key) => key.kid === kid);
++  if (!master) return 'key_gone';
++  const own = Buffer.from(hashUnder(master, tenantId, address));
++  const kept = Buffer.from(stored);
++  return own.length === kept.length && timingSafeEqual(own, kept);
++}
+diff --git a/packages/server/src/privacy/erasers.ts b/packages/server/src/privacy/erasers.ts
+new file mode 100644
+index 0000000000..4efff9ec1c
+--- /dev/null
++++ b/packages/server/src/privacy/erasers.ts
+@@ -0,0 +1,112 @@
++// The register of erasers (docs/design/part-50.md 4; autobuild/SPEC.md Q50.124), shared by parts 12,
++// 50, 52 and 54: everything that erases data of a person which is not a field of a record. The erasure
++// of a person (part 12) calls them all with the person's record and the addresses it held, inside its
++// own change. It holds the rows of its records before and takes none afterwards; whether something must
++// be kept in spite of the person's wish is decided before, none of these asks.
++//
++// An eraser writes the id of what it erased into `tenant.preparation_erasures`, which a restore keeps
++// and erases again (`../checklists/restore.ts`). Each address is kept there too, as a keyed hash.
++import { type Actor, type TenantWriteTx, writeAuditEntry } from '@erp/db';
++import type { Subject } from '../checklists/access.ts';
++import { subjectIds } from '../checklists/attach.ts';
++import { eraseChecklists } from '../checklists/erasure.ts';
++import { eraseHash } from './address-hash.ts';
++
++export { eraseHash, matchesHash } from './address-hash.ts';
++
++/** The change of the caller: its transaction and who acts. */
++export interface ErasureChange {
++  tx: TenantWriteTx;
++  actor: Actor;
++}
++
++/** Who is erased: the person's record, and every address it held. */
++export interface ErasedPerson {
++  subject: Subject;
++  emails: readonly string[];
++}
++
++export interface PersonEraser {
++  key: string;
++  /**
++   * Erases what the module has of the person, in the change of the caller; `count` is how many things
++   * went, 0 when there was nothing, which is no error.
++   */
++  erase(c: ErasureChange, person: ErasedPerson): Promise<{ count: number }>;
++}
++
++const KEY = /^[a-z][a-z0-9_]{0,39}$/;
++const erasers = new Map<string, PersonEraser>();
++
++/** Adds an eraser. Answers what removes it again; a key twice is an error of the code. */
++export function registerPersonEraser(eraser: PersonEraser): () => void {
++  const { key } = eraser;
++  if (!KEY.test(key)) throw new TypeError(`registerPersonEraser: "${key}" is no key`);
++  if (erasers.has(key)) throw new Error(`registerPersonEraser: "${key}" is there already`);
++  erasers.set(key, eraser);
++  return () => {
++    if (erasers.get(key) === eraser) erasers.delete(key);
++  };
++}
++
++/** The erasers in the order they were registered, which is the order they run and lock in. */
++export const personErasers = (): PersonEraser[] => [...erasers.values()];
++
++/** The action of the audit row of `eraseWithAll`; its object is the person's record. */
++export const PERSON_ERASE = 'person.erase';
++
++/** Keeps the hash of each address; answers how many, or that there is no key to make one with. */
++async function keepAddresses(
++  { tx, actor }: ErasureChange,
++  emails: readonly string[],
++): Promise<number | 'not_kept'> {
++  const given = emails.filter((address) => address.trim() !== '');
++  const hashes = new Set<string>();
++  for (const address of given) {
++    const hash = eraseHash(tx.tenantId, address);
++    if (hash === null) return 'not_kept';
++    hashes.add(hash.key);
++  }
++  if (hashes.size === 0) return 0;
++  // Each erasure has its own time, so the same address erased again is one more row.
++  await tx.query(
++    `insert into tenant.preparation_erasures (tenant_id, kind, key, by)
++     select $1::uuid, 'address', n.key, $3::uuid from unnest($2::text[]) as n(key)
++     on conflict do nothing`,
++    [tx.tenantId, [...hashes], actor.userId],
++  );
++  return hashes.size;
++}
++
++/**
++ * Runs every eraser, one after the other, and adds up what went. Its audit row says how much each of
++ * them erased and how many addresses are kept as a hash, or `not_kept`: then a restore brings an
++ * address back unnoticed, and the erasure is repeated by hand.
++ */
++export async function eraseWithAll(
++  c: ErasureChange,
++  input: ErasedPerson,
++): Promise<{ count: number }> {
++  const person = { subject: subjectIds(input.subject), emails: input.emails };
++  const erased: Record<string, number> = {};
++  let count = 0;
++  for (const eraser of personErasers()) {
++    const { count: went } = await eraser.erase(c, person);
++    erased[eraser.key] = went;
++    count += went;
++  }
++  const addresses = await keepAddresses(c, person.emails);
++  const { typeId, id } = person.subject;
++  await writeAuditEntry(c.tx, {
++    ...{ actor: c.actor, action: PERSON_ERASE, object: { kind: 'record', id } },
++    detail: { typeId, recordId: id, erased, addresses },
++  });
++  return { count };
++}
++
++// ---------- the erasers, one line each ----------
++
++registerPersonEraser({
++  key: 'checklists',
++  erase: (c, { subject }) => eraseChecklists(c, { subject, reason: 'person_erased' }),
++});
+diff --git a/packages/server/test/privacy/erasers.test.ts b/packages/server/test/privacy/erasers.test.ts
+new file mode 100644
+index 0000000000..14228345d5
+--- /dev/null
++++ b/packages/server/test/privacy/erasers.test.ts
+@@ -0,0 +1,268 @@
++// The register of erasers and the hash of an erased address (step TPREP1S10; docs/design/part-50.md 4;
++// autobuild/SPEC.md Q50.124). That a restore erases again what stands in `preparation_erasures` is
++// packages/server-admin/test/restore/preparation-erasures.test.ts.
++import { createHmac, hkdfSync, randomBytes } from 'node:crypto';
++import { AUDIT_LOG_SOURCE } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections } from '@erp/db/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import type { Subject } from '../../src/checklists/index.ts';
++import { erasuresSince } from '../../src/checklists/restore.ts';
++import {
++  eraseHash,
++  eraseWithAll,
++  matchesHash,
++  type PersonEraser,
++  personErasers,
++  registerPersonEraser,
++} from '../../src/privacy/erasers.ts';
++import {
++  auditAbout,
++  erasuresOf,
++  FULL,
++  fullOne,
++  leftOf,
++  NOTHING,
++  subjectsIn,
++} from '../checklists/gone-support.ts';
++import { type SaveOffice, saveOffice, trailText } from '../checklists/save-support.ts';
++import { inChange, newDeal, stored } from '../checklists/support.ts';
++import { useLocalStore } from '../files/support.ts';
++
++const [keyA, keyB] = [randomBytes(32).toString('base64'), randomBytes(32).toString('base64')];
++/** A name that stands nowhere else, so that it is found wherever it leaks. */
++const ADDRESS = 'anna.berg@erased-person.test';
++
++const keys = (ring: string) => vi.stubEnv('TENANT_SECRETS_KEYS', ring);
++const undo: (() => void)[] = [];
++beforeEach(() => {
++  useLocalStore();
++  keys(`a1:${keyA}`);
++});
++afterEach(() => {
++  for (const remove of undo.splice(0)) remove();
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  await closeConnections();
++});
++
++describe('the hash of an address', () => {
++  const tenant = newId();
++
++  it('is made with a key of the tenant that seals no secret', () => {
++    const made = (info: string) => {
++      const master = Buffer.from(keyA, 'base64');
++      const own = Buffer.from(hkdfSync('sha256', master, 'erp-tenant-secrets-v1', info, 32));
++      return `a1:${createHmac('sha256', own).update(ADDRESS).digest('hex')}`;
++    };
++    const hash = eraseHash(tenant, ADDRESS);
++    expect(hash).toEqual({ key: made(`erased-address:${tenant}`) });
++    expect(hash?.key).toMatch(/^a1:[0-9a-f]{64}$/);
++    // The `info` of the secret box is the tenant id alone.
++    expect(hash?.key).not.toBe(made(tenant));
++    expect(eraseHash(newId(), ADDRESS)).not.toEqual(hash);
++  });
++
++  it('is the same however the address is written', () => {
++    const stored = eraseHash(tenant, ADDRESS)?.key as string;
++    for (const written of [ADDRESS, ` ${ADDRESS}\n`, ADDRESS.toUpperCase()]) {
++      expect(eraseHash(tenant, written)).toEqual({ key: stored });
++      expect(matchesHash(tenant, written, stored)).toBe(true);
++    }
++    expect(matchesHash(tenant, `x${ADDRESS}`, stored)).toBe(false);
++    expect(matchesHash(tenant, '', stored)).toBe(false);
++    expect(matchesHash(newId(), ADDRESS, stored)).toBe(false);
++    expect(matchesHash(tenant, ADDRESS, stored.slice(0, -1))).toBe(false);
++  });
++
++  it('made under an older key of the ring is known; one whose key is gone says so', () => {
++    const old = eraseHash(tenant, ADDRESS)?.key as string;
++    keys(`b2:${keyB},a1:${keyA}`);
++    expect(eraseHash(tenant, ADDRESS)?.key).toMatch(/^b2:/);
++    expect(matchesHash(tenant, ADDRESS, old)).toBe(true);
++    expect(matchesHash(tenant, `x${ADDRESS}`, old)).toBe(false);
++    keys(`b2:${keyB}`);
++    expect(matchesHash(tenant, ADDRESS, old)).toBe('key_gone');
++  });
++
++  it('is not made without a usable key, and nothing throws', () => {
++    const old = eraseHash(tenant, ADDRESS)?.key as string;
++    for (const ring of ['', '  ', 'a1', `a1:${keyA},a1:${keyB}`]) {
++      keys(ring);
++      expect(eraseHash(tenant, ADDRESS)).toBeNull();
++      expect(matchesHash(tenant, ADDRESS, old)).toBe('key_gone');
++    }
++  });
++
++  it('is not made for no tenant or no address, which is an error of the code', () => {
++    expect(() => eraseHash('', ADDRESS)).toThrow(TypeError);
++    expect(() => eraseHash(tenant, ' ')).toThrow(TypeError);
++  });
++});
++
++describe('the register', () => {
++  const eraser = (key: string): PersonEraser => ({ key, erase: async () => ({ count: 0 }) });
++  const order = () => personErasers().map(({ key }) => key);
++
++  it('has the checklists, and keeps the order of registration', () => {
++    expect(order()).toEqual(['checklists']);
++    undo.push(registerPersonEraser(eraser('zz_first')));
++    const remove = registerPersonEraser(eraser('aa_second'));
++    undo.push(remove);
++    expect(order()).toEqual(['checklists', 'zz_first', 'aa_second']);
++    remove();
++    expect(order()).toEqual(['checklists', 'zz_first']);
++  });
++
++  it('takes a key once, and only one of its form', () => {
++    expect(() => registerPersonEraser(eraser('checklists'))).toThrow(/there already/);
++    for (const key of ['', 'Two words', '1st']) {
++      expect(() => registerPersonEraser(eraser(key))).toThrow(TypeError);
++    }
++    expect(order()).toEqual(['checklists']);
++  });
++});
++
++describe('the erasure of a person', () => {
++  let office: SaveOffice;
++  beforeAll(async () => {
++    office = await saveOffice();
++  }, 60_000);
++
++  const erase = (subject: Subject, emails: readonly string[]) =>
++    inChange(office.callers.owner, (change) => eraseWithAll(change, { subject, emails }));
++  const auditOf = async ({ id }: Subject) =>
++    (
++      await stored<{ detail: unknown }>(
++        office.tenantId,
++        `select detail from ${AUDIT_LOG_SOURCE} a
++          where tenant_id = $1::uuid and action = 'person.erase' and object_kind = 'record'
++            and object_id = $2::text order by id`,
++        [id],
++      )
++    ).map(({ detail }) => detail);
++  const hashOf = (address: string) => eraseHash(office.tenantId, address)?.key as string;
++
++  it('runs every eraser with the person and adds up what went', async () => {
++    const { tenantId, users } = office;
++    const { id } = await fullOne(office, 'locked');
++    const [subject] = (await subjectsIn(tenantId, id)) as [Subject];
++    expect(await leftOf(tenantId, id)).toEqual(FULL);
++    const seen: unknown[] = [];
++    undo.push(
++      registerPersonEraser({
++        key: 'test_eraser',
++        erase: async ({ tx, actor }, person) => {
++          // The one before it is done.
++          const rows = await tx.query(
++            'select 1 from tenant.checklists where tenant_id = $1::uuid and id = $2::uuid',
++            [tx.tenantId, id],
++          );
++          seen.push({ left: rows.length, by: actor.userId, person });
++          return { count: 4 };
++        },
++      }),
++    );
++    expect(await erase(subject, [ADDRESS])).toEqual({ count: 5 });
++
++    expect(seen).toEqual([{ left: 0, by: users.owner, person: { subject, emails: [ADDRESS] } }]);
++    expect(await leftOf(tenantId, id)).toEqual(NOTHING);
++    expect(await erasuresOf(tenantId, id)).toMatchObject([{ kind: 'checklist', by: users.owner }]);
++    expect(await auditAbout(tenantId, id, 'checklist.remove')).toMatchObject([
++      { why: 'erased', reason: 'person_erased' },
++    ]);
++    expect(await auditOf(subject)).toEqual([
++      {
++        ...{ typeId: subject.typeId, recordId: subject.id, addresses: 1 },
++        erased: { checklists: 1, test_eraser: 4 },
++      },
++    ]);
++  });
++
++  it('keeps one row for each address, and one more when it is erased again', async () => {
++    const { tenantId, users, callers } = office;
++    const person = await newDeal(callers.owner);
++    const other = 'anna.work@erased-person.test';
++    const given = [ADDRESS, ` ${ADDRESS.toUpperCase()}`, '', ' ', other];
++    const before = (await erasuresOf(tenantId, hashOf(ADDRESS))).length;
++    expect(await erase(person, given)).toEqual({ count: 0 });
++    expect(await erasuresOf(tenantId, hashOf(ADDRESS))).toHaveLength(before + 1);
++    expect(await erasuresOf(tenantId, hashOf(other))).toMatchObject([
++      { kind: 'address', by: users.owner },
++    ]);
++    await erase(person, [ADDRESS]);
++    expect(await erasuresOf(tenantId, hashOf(ADDRESS))).toHaveLength(before + 2);
++    await erase(person, []);
++    const detail = { typeId: person.typeId, recordId: person.id, erased: { checklists: 0 } };
++    expect(await auditOf(person)).toEqual([
++      { ...detail, addresses: 2 },
++      { ...detail, addresses: 1 },
++      { ...detail, addresses: 0 },
++    ]);
++  });
++
++  it('without a key keeps no address and says so', async () => {
++    const { tenantId, callers } = office;
++    const person = await newDeal(callers.owner);
++    const addresses = () =>
++      stored(
++        tenantId,
++        `select key from tenant.preparation_erasures where tenant_id = $1::uuid and kind = 'address'`,
++      );
++    const before = await addresses();
++    keys('');
++    expect(await erase(person, [ADDRESS])).toEqual({ count: 0 });
++    expect(await addresses()).toEqual(before);
++    expect(await auditOf(person)).toMatchObject([{ addresses: 'not_kept' }]);
++  });
++
++  it('leaves the address in no row, event, audit entry or log', async () => {
++    const { tenantId, callers } = office;
++    const lines: unknown[] = [];
++    for (const method of ['log', 'info', 'warn', 'error'] as const) {
++      vi.spyOn(console, method).mockImplementation((...args) => void lines.push(...args));
++    }
++    await erase(await newDeal(callers.owner), [ADDRESS]);
++    keys('');
++    await erase(await newDeal(callers.owner), [ADDRESS]);
++    const rows = await stored<{ row: string }>(
++      tenantId,
++      `select to_jsonb(e)::text as row from tenant.preparation_erasures e
++        where e.tenant_id = $1::uuid`,
++    );
++    const texts = [await trailText(tenantId), ...rows.map(({ row }) => row), ...lines.map(String)];
++    expect(rows.length).toBeGreaterThan(0);
++    expect(texts.join('\n').toLowerCase()).not.toContain('erased-person.test');
++  });
++
++  it('erased on day 1 and on day 5: a restore to day 3 reads the row of day 5 alone', async () => {
++    const { tenantId, db } = office;
++    const key = hashOf('twice@erased-person.test');
++    const rows: [string, string][] = [
++      ['address', '2027-03-01T08:00:00.000001Z'],
++      ['address', '2027-03-05T08:00:00.123456Z'],
++      // Another kind of the same day.
++      ['place', '2027-03-05T08:00:00Z'],
++    ];
++    for (const [kind, at] of rows) {
++      await stored(
++        tenantId,
++        `insert into tenant.preparation_erasures (tenant_id, kind, key, at)
++         values ($1::uuid, $2::text, $3::text, $4::timestamptz)`,
++        [kind, key, at],
++      );
++    }
++    const since = async (point: string) => {
++      const found = await db.read((tx) => erasuresSince(tx, 'address', new Date(point)));
++      return found.flatMap((row) => (row.key === key ? [row.at] : []));
++    };
++    const [[, first], [, second]] = rows as [[string, string], [string, string]];
++    expect(await since('2027-03-03T00:00:00Z')).toEqual([second]);
++    expect(await since('2027-02-28T00:00:00Z')).toEqual([first, second]);
++    // One of the minute before the point may not have been finished at it.
++    expect(await since('2027-03-05T08:01:00.123Z')).toEqual([second]);
++    expect(await since('2027-03-05T08:01:00.124Z')).toEqual([]);
++  });
++});
+diff --git a/tools/tenant-restore/test/cli.test.ts b/tools/tenant-restore/test/cli.test.ts
+index 317f907ecd..b232cce3ce 100644
+--- a/tools/tenant-restore/test/cli.test.ts
++++ b/tools/tenant-restore/test/cli.test.ts
+@@ -620,7 +620,7 @@ describe('capture, sweep and the process', () => {
+         ],
+         { cwd: resolve(import.meta.dirname, '..'), timeout: 60_000 },
+       );
+-      expect(stdout.trim()).toBe('["intake.stop","knowledge.audience"]');
++      expect(stdout.trim()).toBe('["intake.stop","knowledge.audience","preparation.erasures"]');
+     },
+     CASE_MS,
+   );

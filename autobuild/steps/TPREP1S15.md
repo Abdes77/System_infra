@@ -44,3 +44,14 @@ Two commands say whether the promises hold: nothing typed is lost and nothing ch
 ## Added on 31 December 2026
 
 - From S06's report (KPREP1): a history that locks lets the scan judge its needed photos first, else the lock is refused with `photo_not_checked`.
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- `K1 time`, before the track: main's last reading is **309 s** (`docs/KPI_LOG.md`, TINB4S11r: 4,981 cases, 167 tables, 369 procedures, 85 jobs). It is over the suite's own 240 s already; that is main's and no finding of this track. The gate's 900 s hold.
+- KPREP11, first load against `C base`: that is 76bcacd23a now.
+- `minPassed` of `test:e2e` is 269, and 275 passed in main's last run (`docs/acceptance/suites.json`).
+- **Add: `pnpm test:portal` once, alone, after the last change of code** (61 tests, 267.7 s of its 351 s). `test:e2e` and `test:a11y` run none of its files (`e2e/README.md`), this track changes the page runtime the portal draws with, and GitHub's job `e2e` waits for it. Then `pnpm bundle:report --app portal` exits 0.
+- **Add: `node tools/checks/blocks-first.mjs --count`** in the report. Expected if main has not moved: route 72, block 4, panel 5, table 17 to convert.
+- Decided by the track session: one run of `pnpm test:portal` belongs to this step.

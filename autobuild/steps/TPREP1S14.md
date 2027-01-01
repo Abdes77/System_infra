@@ -43,3 +43,16 @@ An admin finds "Checklists" in the settings with the two ready ones, writes a ne
 ## Out of scope
 
 - Processes (TPREP2), the values `cardFields`, `idleDays`, `closeReadyDays` (TPREP2), a page for the registry's values (TUI08).
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- **Made of: as briefed** (rule R-B, row TPREP1: "template editor as planned", TBLK12). There is no `StandardPage` and no block that could draw the list of templates, so the whole page stays coded with the brief's `NOT FROM BLOCKS` line. Declare no view or operation.
+- **`tools/checks/blocks-first-allow.json` has the line already** (`:382-387`, `client /settings/checklists`, track TBLK12, `"expected": "TPREP1"`). Owns, add that file: take `"expected"` away and correct the reason to what was built (HOWTO: "A screen that was only `expected`"). Keep `"track": "TBLK12"`, add no `"added"`, and **leave the ceiling of route at 72**: the line is counted already. The screen file must be `settings.checklists.tsx`, one address; a second address would be a new finding.
+- Paths that moved: `parts/problem.ts` is gone, use `problemOf(error, <map of the page>)` of `@erp/ui/problem`; `useReturnFocus`, `usePhone` and `SELECT_CLASS` are in `@erp/ui/page-parts`. `parts/PageFrame.tsx` and `parts/FormDrawer.tsx` stay the ones to import in the client: they add the texts. "Do not change: the shared parts" now also means `packages/ui/src/components/page-parts/` and `packages/ui/src/problem.ts`. Import neither entry through `@erp/ui`: it would cost first load.
+- `defineModule('preparation', [])` in `MODULE_SETTINGS` needs the texts `shell:moduleSettings.modules.preparation.title` and `.about` in both language files, else `packages/server/test/settings-module/catalog.test.ts` is red (it is in your Done-when). The module is then listed on `/settings/modules` and says that it has no settings yet (`apps/client/src/views/settings/module-settings/form.tsx:533`). Do not hide it with `own-pages.ts`: `/settings/checklists` is not the page of its values.
+- `packages/server/test/shell/entries.test.ts` has three more entries (`portal portal-links portal-domain`) in every row: add `checklists.core` to `KEYS`, `checklists` at the place of its `order` in all rows, and its own "only" and "all but" rows. Add the entry to `apps/client/test/shell-of.ts` too: the client's tests take the menu from there.
+- One more spec file: the title in `tools/test/e2e-shards.test.ts` moves by one more (1/105 to 1/106 when S08's file stands); `--moves` as in S12b.
+- First load: old "at most 1 kB more than at the start of the track". New: at most 1 kB more than **`C base`** (76bcacd23a), as KPREP11 judges it, and under 350 kB. Main changed by itself since the track began.
+- Done when, add: `node tools/checks/blocks-first.mjs` exits 0. The new a11y case shares the 60 s named in S12b.

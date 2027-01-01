@@ -45,3 +45,14 @@ Blocks and other modules' screens get checklists through one hook of `@erp/block
 ## Added on 31 December 2026
 
 - From S06's report: the type of `.get` has `reopenings`; `choose` takes the version of the answer, `reopen` that of the checklist. There is no free migration number left in this track.
+
+## Corrections after the second merge of main (76bcacd23a)
+
+Read in the code on 31 December 2026. Where a line here differs from what stands above, this section wins.
+
+- Part 60 now offers one member `BlockRuntime.modules` for all modules and asks for no further member per module (`docs/design/part-60.md:39`, D11). **The member `checklists` stays as briefed**: nothing fills `modules` yet, and saving item by item with a queue is neither a view nor an operation. Write this as a `Decision:` line. Do not touch `packages/blocks/src/modules.ts`.
+- `packages/blocks/test/contract/hooks.test.tsx` changed in main and pins `modules` only; an optional member needs no change there.
+- Every period of its own (a photo still being checked, a report that is `making`) goes through `pollEvery(client, ms)` (`packages/runtime/src/data/cache.ts`): a client made with `poll: false`, the public link of the portal, must ask nothing on a clock (`packages/runtime/test/poll-option.test.tsx`).
+- `checklists` in `RuntimeApi` must be **optional**: `apps/portal/src/runtime-api.ts` is typed as `RuntimeApi` without a cast, and `apps/portal/test/runtime-api.test.ts` pins its groups to `files, formulas, me, records`. Add nothing in the portal; without the client's `checklists` the member is absent.
+- Newest pattern for the late layer: `recordFilesLayer` in `packages/runtime/src/data/RuntimeDataProvider.tsx` (`later(() => import('./files.ts'))`, then `hook` and `call` with `cache.mine`).
+- Done when, add: `apps/portal/test/runtime-api.test.ts packages/runtime/test/poll-option.test.tsx packages/runtime/test/modules/cost.test.tsx` pass; `pnpm bundle:report --app portal` exits 0 (now 320.59 of 330 kB with the runtime), its reading before and after in the report.
