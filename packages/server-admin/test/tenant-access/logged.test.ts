@@ -40,6 +40,7 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
+import { setSiteBuilder } from '@erp/server/sites';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
@@ -73,6 +74,7 @@ const envBefore = vi.hoisted(() => {
   vi.resetModules();
   return { ...process.env };
 });
+afterAll(() => setSiteBuilder(null));
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -460,6 +462,7 @@ const MOVED = [
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
+  'procedures/sites.ts',
 ];
 
 /**
@@ -1097,6 +1100,76 @@ const CASES: Case[] = [
     access: 'payments_write',
     role: 'admin',
     input: async () => ({ tenantId: await closedForNow(), refundId: newId(), reason: 'why' }),
+  },
+  // Refused (the tenant has no such website), after the row.
+  {
+    procedure: 'staff.sites.get',
+    access: 'sites_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, siteId: newId() }),
+  },
+  {
+    procedure: 'staff.sites.look',
+    access: 'sites_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, siteId: newId(), versionId: newId() }),
+  },
+  {
+    procedure: 'staff.sites.clear',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      versionId: newId(),
+      flagId: newId(),
+      reason: 'a logged clearing',
+    }),
+  },
+  {
+    procedure: 'staff.sites.stop',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      code: 'fraud',
+      reason: 'a logged stop',
+    }),
+  },
+  {
+    procedure: 'staff.sites.endStop',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      expectedRev: 1,
+      reason: 'a logged end',
+    }),
+  },
+  // Only with an automation that makes websites is the company's database opened.
+  {
+    procedure: 'staff.sites.build',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => {
+      setSiteBuilder(async () => ({ buildId: 'never' }));
+      return { tenantId: a.tenantId, siteId: newId() };
+    },
+  },
+  // Given to a company that may not have the names it is refused before its database is opened
+  // (../sites/main-domain.test.ts); taken, as here, the company's log has its row.
+  {
+    procedure: 'staff.sites.giveMainDomain',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      on: false,
+      reason: 'a logged taking',
+    }),
   },
   {
     procedure: 'totalsRollups.setEnabled',

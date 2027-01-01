@@ -23,6 +23,7 @@ import { contentPolicy, KEPT_HEADERS, keptAnswer, notFound, sentOn } from './hea
 import type { SiteRef } from './host.ts';
 import { type SiteLoader, siteLoader } from './loaders.ts';
 import { pickerSet, pickVersion } from './pick.ts';
+import { reportLink } from './report-page.tsx';
 import { type LiveSite, type ShownSite, siteMode } from './serve.ts';
 import { WAITS_FOR_STAFF } from './store.ts';
 import { visitorOf } from './visitor.ts';
@@ -249,7 +250,8 @@ export async function makePage(
     sections: shownOf(making, page, site.features),
   }));
   const pageKey = there.page.key;
-  const text = renderPage({ doc: { ...doc, pages }, pageKey, language, data, base });
+  const shown = { ...base, footerSlot: reportLink(language, base) };
+  const text = renderPage({ doc: { ...doc, pages }, pageKey, language, data, base: shown });
   const html = new TextEncoder().encode(text);
   return {
     html,

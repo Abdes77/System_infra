@@ -12,7 +12,7 @@ import {
   removeDomain,
   setMockDomains,
 } from '@erp/server/adapters';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
 import { hostnameHash } from '../../../server/src/domain-proof.ts';
 import {
@@ -584,6 +584,96 @@ describe('a deletion and the names the workspace connected', () => {
     const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
     expect(await look(id)).toBe('done');
     expect(await platformCount('platform.site_domains where hostname = $1', free)).toBe(0);
+  });
+
+  describe('the main domain of the platform (Q45.1209)', () => {
+    // Not all of them: the stores of this file are stubbed too.
+    const setting = process.env.APP_DOMAIN ?? '';
+    afterEach(() => void vi.stubEnv('APP_DOMAIN', setting));
+    /** A company that is being deleted and has `names`; its deletion, which holds for them. */
+    const leavingWith = async (project: HostingProject, names: readonly string[]) => {
+      const { tenantId } = await newTenant('names');
+      for (const name of names) await connect(tenantId, project, 'active', HOUR, name);
+      const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+      expect(await look(id)).toBe('running');
+      return { tenantId, id };
+    };
+
+    it('stays at the hosting when its company is deleted, with its www., and only these two', async () => {
+      const main = `${unique('main')}.example.test`;
+      vi.stubEnv('APP_DOMAIN', main);
+      const both = [main, `www.${main}`];
+      const others = [
+        `shop.${main}`,
+        `www.shop.${main}`,
+        `www.www.${main}`,
+        `my${main}`,
+        `w${main}`,
+      ];
+      const { tenantId, id } = await leavingWith('site', [...both, ...others]);
+      const asked: string[] = [];
+      await release(tenantId, async (hostname, project) => {
+        asked.push(hostname);
+        await removeDomain(hostname, project);
+      });
+      expect(asked.sort()).toEqual([...others].sort());
+      expect(hosted()).toEqual([...both].sort());
+      // Nobody needs a proof for them: no company can ask for them (main-domain-apart.test.ts).
+      for (const name of both) expect(await held(name)).toEqual([]);
+      for (const name of others) expect(await held(name)).toEqual([tenantId]);
+      expect(await look(id)).toBe('done');
+      expect(
+        await platformCount('platform.site_domains where tenant_id = $1::uuid', tenantId),
+      ).toBe(0);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    });
+
+    it.each(['%:443', ' %. '])('stays however APP_DOMAIN is written: "%s"', async (given) => {
+      const main = `${unique('main')}.example.test`;
+      vi.stubEnv('APP_DOMAIN', given.replace('%', main.toUpperCase()));
+      const { tenantId, id } = await leavingWith('site', [main, `www.${main}`]);
+      await release(tenantId);
+      expect(hosted()).toEqual([main, `www.${main}`].sort());
+      expect(await look(id)).toBe('done');
+    });
+
+    it('two runs at once end both rows and ask for neither name', async () => {
+      const main = `${unique('main')}.example.test`;
+      vi.stubEnv('APP_DOMAIN', main);
+      const { tenantId, id } = await leavingWith('site', [main, `www.${main}`]);
+      const asked: string[] = [];
+      const ask = async (hostname: string) => void asked.push(hostname);
+      await Promise.all([runNow(tenantId, ask), runNow(tenantId, ask)]);
+      expect(asked).toEqual([]);
+      for (const name of [main, `www.${main}`]) expect(await rowsNamed(name)).toBe(0);
+      expect(await look(id)).toBe('done');
+    });
+
+    it.each(['client', 'portal'] as const)(
+      'as a name of the project %s it goes as any other',
+      async (project) => {
+        const main = `${unique('main')}.example.test`;
+        vi.stubEnv('APP_DOMAIN', main);
+        const { tenantId, id } = await leavingWith(project, [main, `www.${main}`]);
+        await release(tenantId);
+        expect(hosted()).toEqual([]);
+        expect(await held(main)).toEqual([tenantId]);
+        expect(await look(id)).toBe('done');
+      },
+    );
+
+    it.each(['', ' ', 'https://%', '.%'])(
+      'no name stays while APP_DOMAIN is "%s"',
+      async (given) => {
+        const name = `${unique('main')}.example.test`;
+        vi.stubEnv('APP_DOMAIN', given.replace('%', name));
+        const { tenantId, id } = await leavingWith('site', [name, `www.${name}`]);
+        await release(tenantId);
+        expect(hosted()).toEqual([]);
+        expect(await held(name)).toEqual([tenantId]);
+        expect(await look(id)).toBe('done');
+      },
+    );
   });
 
   it('leaves a request that may still be under way until it is over', async () => {

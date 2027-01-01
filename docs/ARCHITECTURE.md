@@ -3330,7 +3330,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `sites` (feature `sites.edit`, grant `customize`) | `saveVersion` (track TWS1, S09: a document as the site's next version; what `@erp/site` refuses is `VALIDATION` with paths under `doc`, and `notes` say what is only worth a look) |
 | `siteImages` (feature `sites.edit`, grant `customize`) | `add` (track TWS1, S09: a picture from the caller's own scanned upload that no record holds, any other file is `NOT_FOUND`; made and stored by `safePicture` and `putSitePicture` with no transaction open, after the quota `storage.bytes` was asked for the bytes of all sizes; `CONFLICT` `files_not_configured`, or `site_image_gone` when another call took the same picture away twice in a row; a picture the site has answers its id, writes nothing and needs no room of its own; the codes of a picture are `VALIDATION` at `fileId`; the function that runs it needs 1 GB of memory) |
 | `siteDomains` (feature `core`, grant `customize`) | `list`, `remove` (track TWS1, S12: a workspace without `sites.domains` still sees its names and gives them back) |
-| `siteDomains` (feature `sites.domains`, grant `customize`) | `request`, `verify` (track TWS1, S09: the own names of one website, inputs, outputs and errors as `portalDomains.*` with the site beside; one implementation, the surface `siteDomainsOn(siteId)` of `packages/server/src/sites/domains.ts`; each asks first whether the site is the tenant's; `request` and `verify` answer `NOT_FOUND` while the hosting project `site` is unavailable) |
+| `siteDomains` (feature `sites.domains`, grant `customize`) | `request`, `verify` (track TWS1, S09: the own names of one website, inputs, outputs and errors as `portalDomains.*` with the site beside; one implementation, the surface `siteDomainsOn(siteId)` of `packages/server/src/sites/domains.ts`; each asks first whether the site is the tenant's; `request` and `verify` answer `NOT_FOUND` while the hosting project `site` is unavailable; `reserved()` of the surface refuses the platform's own domains, the main domain among them, which only staff give, with `staff.sites.giveMainDomain` (section 13): the owner's company then sees the two names here and can `remove` them) |
 | `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
 | `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
 | `limits` (grant `manageMembers`) | `status` |
@@ -3504,6 +3504,27 @@ with reason `admin` adds the change-feed subject `offline.device` for the device
 so an online device re-checks within one feed poll.
 
 Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, header `Retry-After`) is answered by the client, staff and portal API for connection failures to the database only, never for a failure inside a started transaction (`isDbUnavailable` of `@erp/db`).
+
+**"Report this site" (track TWS12, step S07a; `packages/server/src/sites/report.ts`, `report-page.tsx`).** Two public routes of the site app, `REPORT_ROUTES` in `apps/site/server/routes/index.ts`; no procedure and no script.
+
+- `GET /_s/report?lang=<language>`: the form, in the site's style and the page's language; the page that is reported comes from a `Referer` of the same host, else it is the front page
+- `POST /_s/report`: through the door (`{ name: 'report' }`: 10 an hour for an address, 500 for a site, a check above 30), asks once more, then stores
+- The link stands in the footer of every page (`makePage` fills `footerSlot`). Behind a private link it carries `&version=<id>`, never the token.
+- Both ask the tenant's database itself which site answers: a live one always; another that is not stopped only for a version with a private link that has not run out; else the plain 404. The version, page and section of the ticket must be of that site.
+- States and statuses: form, question and thanks 200; a wrong field 422; refused 400, 403 or 413; too many 429; the door closed, the counters or the database away 503. What was typed stays in all but the refused ones, with the used ticket, so pressing again is the same sending. A page of a refusal and of "too many" carries the door's header `x-door` too: no script reads it there, but `measured` counts by it what programs sent and were refused.
+- At most 200 reports an hour are stored for a site (`countDoor`); above it the answer is 429, never "sent".
+- A sending asks which site answers twice: before the door, so that a site that does not answer neither waits for a body nor counts, and after it. The 60 requests a minute of an address are counted by the two handlers themselves (`reportRoutes`), after that first asking, not by `limit` of the route: a new or paused site would else answer the 61st with 429 where an unknown one says 404.
+- A report is a row of `platform.site_reports` (migration `4565`), unique by `ticket.command`, written by `platform_api.site_report_put`; `erp_client` can read none. Kept of the sender: the text, the optional e-mail address, and `new_sender` (this address, or the /56 of an IPv6 one, was not counted at this site that day). No address, no hash of one, no user agent, and no audit row or event of the company, whose export leaves the table out.
+- The page carries its style inside, allowed by its hash: a site that is not live serves no style sheet.
+
+**Reports for staff, and the numbers of the websites (track TWS12, step S07b).**
+
+- `packages/server-admin/src/sites/reports.ts` lists the reports and works them off. Their text, e-mail address and note stand in no alert, mail, audit row or log line.
+- The part `sites` of the fleet tick (`sites/part.ts`) empties an e-mail address 90 days after its report and deletes every report after 24 months, open or done, once a day; numbers older than 72 hours once an hour. Batches of 1,000, by the clock of the database; a day or an hour is noted as done only after its last batch.
+- `measured(app)` (`packages/server/src/sites/measures.ts`) stands around the site app in `apps/site/server/index.ts` and hands on the very answer. It counts `requests`, `errors` (status 500 and above), `slow` (over 1 s until the answer begins) and `refused` (the header `x-door` says `refused`, `too_many` or `proof_needed`) in memory, at most 2,000 websites, and starts at most one `platform_api.site_measures_add` in 30 s, at most 500 rows and 1.5 s, which nobody waits for. A failed write is tried once more; what is lost is logged as `sites.measures.lost` with a number. A host is only counted when the gate knows its website (`keptSiteHost`), so made-up hosts cost nothing. `addSiteMeasures` adds from elsewhere (`failed_entries`).
+- `platform.site_measures` (migration `4568`): tenant, website, hour, kind and count; no path, address or host.
+- `slow` is counted for GET and HEAD alone, for how long a sending takes is its sender's (the door waits for a body for seconds). `add` keeps no count with a kind or an id that `site_measures_add` would refuse, since one such row refuses the whole list of every website of the process.
+- `packages/server/src/sites/builder.ts` (`setSiteBuilder`, `siteBuilder`) is the seam of the automation that makes websites. What it makes is a version like any other: only a person's yes puts it online.
 
 ## 11. Sign-in, sessions, hand-off
 
@@ -3972,6 +3993,12 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `finder.changes.undo` (track TLFC) | `advertising.read` at the gate, then the permission of the change's own kind |
 | `staff.intakeProfiles.offers`, `offer`, `publish`, `reject`, `list`, `get`, `rename`, `retire` (track TIMPL1) | `intake.profiles` (owner) |
 | `personalSwitch.get`, `set` (the stop of the personal layer for every workspace: `layout`, `fields`, `pages`, `share`, with a reason; `personalSwitch()` of `packages/server/src/personal/switch.ts` follows within 10 s, and answers all off once it could not read the row for 60 s; track TUP5) | `jobs.manage` (owner) |
+| `staff.sites.list` (every tenant's websites from `platform.site_states`, by tenant, state, flag or one whole address; opens no tenant), `get` (one website, named by tenant and site id: addresses, state, versions, the last yes without the person, what waits, sums of 30 days; writes `staff_access.sites_read`), `getSwitch` (track TWS12) | `sites.read` (owner, support) |
+| `staff.sites.reports.list` (what visitors reported, 50 a page, by state, tenant or website; platform rows only, so the company's log gets no row) | `sites.read` (owner, support) |
+| `staff.sites.reports.close` (works one off with a note; once), `staff.sites.build` (asks the automation for a website; `automation_missing` while `setSiteBuilder` was never called) | `sites.manage` (owner) |
+| `staff.sites.stop` (with one of seven codes; the company's admins are told by the job `sites.tell`), `endStop` (into `paused` or `new`, never `live`; the live version is looked at first), `look` (a flagged version as text, in bounds), `clear` (lets the version go on whose newest flag it names; puts nothing online, and the admins are told) (track TWS12) | `sites.manage` (owner) |
+| `staff.sites.giveMainDomain` (the main domain `APP_DOMAIN` and its `www.`, and no other name, for one website of the owner's own company, or back; track TWS12, `packages/server-admin/src/sites/main-domain.ts`). Asked in this order: a sign-in of the last 15 minutes (`assertFresh`, `procedures/fresh.ts`), the ids, with `on` the hosting project `site`, which must say that both names are connected (`not_connected`, `hosting_unavailable`: the staff project needs `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_SITE_PROJECT_ID` for it; nothing is connected here), then `platform_api.site_domain_give_main`, which alone decides who the owner is: the one active company whose overrides switch on `staff`. The names change before the company's database is opened, so a company that may not have them is refused without a row in its log, and they can be taken from one whose database takes no writes any more. Rows: `site.domain.give_main` or `site.domain.take_main` in the company's log, and the staff audit with the reason | `sites.mainDomain` (owner) |
+| `staff.sites.switch` (every website of every company on or off, the one row of `platform.site_switch`, with the state the person saw and a reason; track TWS12) | `sites.switch` (owner) |
 | `views.tenants.all`, `views.plans.all` (track TBLK2, design part 60, 4.2: the customers and the plans as module views, with the rows and values `tenants.list` and `plans.list` give; the customers by the time they were made or by name, both ways, with a filter by status, plan, region, database and health, never counted; the plans in their own order, without filter or sort) | `tenants.read` |
 
 A staff view is made with `staffViewProcedure(permission, spec)`, the only place that sets `effect` in the `meta` of a staff
@@ -4318,6 +4345,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | `payments_write` | `refunds.cancel` of `payments` |
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast`, `applies.list` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop`, `decide`, `undo` with a tenant |
+| `sites_read` | `sites.get`, `sites.look` of `staff` |
+| `sites_write` | `sites.stop`, `sites.clear`, `sites.build`, `endStop`, `giveMainDomain` of `staff` |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:
@@ -4384,7 +4413,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end); one with names of the tenant's own goes from `platform` to `names` and back before it removes anything there (below). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
 
-**The names of its own** (chain E, DOM-D1). The staff project has no access to the hosting, so the client project takes a deleted tenant's domains off it. In the phase `names` (`lifecycle/names.ts`), after the data is gone and before the certificate and the platform rows, the deletion looks every minute whether the tenant still has a custom name in `platform.tenant_domains` or `platform.site_domains` or a name in `platform.portal_domains`; it shows `waitingFor: 'names'`, `names` and `waitingSince` in its progress and raises `deletion_names` after 6 hours. It answers the tick `hold`, not `wait`: it stays `running`, its lease lasting until the next look, so that nobody cancels it, takes it over, switches it off or opens the tenant again. The client's job `domain-release` (`packages/server/src/domain-release.ts`, a job of the deployment in the scheduled route) reads `platform_api.hostnames_leaving` (migrations `2091` and `4503`, its own region only) and for each name writes the note of `hostname_holds` if it was connected, takes it off the hosting and removes its row; an error keeps the row. It runs in several processes, so a run first leases the name for 5 minutes in the name's own row (`hostname_release_begin`, migration `6003`), asks the hosting within the first 20 seconds or not at all, and removes the row only while its lease stands (`hostname_release_end`): a name is free for somebody else only when the last request to take it off was answered and nobody has waited for an earlier one for minutes (a margin, no proof). After an error the lease runs out by itself. A tenant without such names never holds for them, nor does any outside production (`releasesNames`). Before it holds, and for every tenant before the platform rows go, the deletion cancels at Stripe what is left of its subscriptions (`endLeft`, TUI26S07): a refusal or no answer is tried again each minute with `stripeSince` in the progress, never a failure.
+**The names of its own** (chain E, DOM-D1). The staff project has no access to the hosting, so the client project takes a deleted tenant's domains off it. In the phase `names` (`lifecycle/names.ts`), after the data is gone and before the certificate and the platform rows, the deletion looks every minute whether the tenant still has a custom name in `platform.tenant_domains` or `platform.site_domains` or a name in `platform.portal_domains`; it shows `waitingFor: 'names'`, `names` and `waitingSince` in its progress and raises `deletion_names` after 6 hours. It answers the tick `hold`, not `wait`: it stays `running`, its lease lasting until the next look, so that nobody cancels it, takes it over, switches it off or opens the tenant again. The client's job `domain-release` (`packages/server/src/domain-release.ts`, a job of the deployment in the scheduled route) reads `platform_api.hostnames_leaving` (migrations `2091` and `4503`, its own region only) and for each name writes the note of `hostname_holds` if it was connected, takes it off the hosting and removes its row; an error keeps the row. It runs in several processes, so a run first leases the name for 5 minutes in the name's own row (`hostname_release_begin`, migration `6003`), asks the hosting within the first 20 seconds or not at all, and removes the row only while its lease stands (`hostname_release_end`): a name is free for somebody else only when the last request to take it off was answered and nobody has waited for an earlier one for minutes (a margin, no proof). After an error the lease runs out by itself. Of the main domain and its `www.`, which staff gave to a website (`staff.sites.giveMainDomain`), only the row goes: they stay connected by hand and nobody can ask for them (track TWS12). A tenant without such names never holds for them, nor does any outside production (`releasesNames`). Before it holds, and for every tenant before the platform rows go, the deletion cancels at Stripe what is left of its subscriptions (`endLeft`, TUI26S07): a refusal or no answer is tried again each minute with `stripeSince` in the progress, never a failure.
 
 **Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (the ledger, charges and refunds of prepaid advertising money: kinds `adsfunds`, `adscharges`, `adsrefunds`, platform migration `4172`; the payments of invoices, `invoicing_payments`, voided ones too: kind `payments`, platform migration `4175`; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). A stored file that is missing (a read answered `NoSuchKey`; any other 404 is a storage that does not answer) or altered ends the deletion, after a look through all stored files in slices (`cursor.documents.look`) that counts them: `documentFilesMissing`, `documentFilesAltered`, `documentFilesInAll` in the progress and in the answer's `fields`. Unless its request carries `acceptLostFiles` with a reason and a number, `files`, and no more than that many are lost (step S5b): kept in `cursor.acceptLostFiles` and written to the staff audit row in the transaction that makes the operation, or replaced, or taken away, when a later request takes a `queued` one over; the documents are then written anew. The bundle holds `<kind>.missing.json` or `<kind>.altered.json` for it, and the certificate's entry of the bundle its number, `lost`. Their years count from `retained_archives.counted_from`, the end of the year after the posting; so do those of a table marked `books`, as the three of advertising money and the payments are (the payments by the day they were recorded).
 
@@ -8311,7 +8340,7 @@ and an hourly isolation check. It all lives in `packages/server-admin/src/fleet/
 tenant record.
 
 **The tick.** `runFleetTick(options)` (`fleet/tick.ts`) runs its parts in this order: `isolation`,
-`rules`, `credits`, `revenue`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
+`rules`, `credits`, `revenue`, `sites`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
 unit of work (a part, a page, a rule) starts with less than `FLEET_STOP_MARGIN_MS` (2 s) left, and
 a part checks the time it needs before it claims its slot, so a claimed slot is never skipped. A
 part that throws is reported by a code only and the tick goes on. The answer is `{ parts,
@@ -8327,7 +8356,7 @@ stops its ticks before its jobs.
 (`update … where cursor is not distinct from <value read>` or `insert … on conflict do nothing`),
 so two processes never take the same slot or page; an unreadable cursor starts afresh. The names
 are `<prefix>.<part>` (default prefix `fleet`): `fleet.isolation`, `fleet.isolation.running` (the
-lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.health`, `fleet.sweep`. A part that leaves
+lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.sites`, `fleet.sites_measures`, `fleet.health`, `fleet.sweep`. A part that leaves
 work because the budget ran short reports `detail.stopped = 'budget'`.
 
 **Health.** `healthPart` refreshes every 15 minutes (`HEALTH_EVERY_SECONDS`) in pages of 100
@@ -8374,7 +8403,18 @@ vendor refused the platform's own OAuth client at a refresh; one row per connect
 `oauth_refusal_unlisted` (warning, the same way: a code nobody listed, from `platform.oauth_refresh_outcomes`,
 migration 3743; the outcome `marked_<code>` of a connection marked after a day of refusals holds for 26 hours, and
 `marked_ours_<code>` does so for `oauth_client_refused`), `oauth_vendor_away` (warning, the same way: the outcome
-`vendor_away`, six hours without an answer; key `oauth_vendor_away:<connector>`) and
+`vendor_away`, six hours without an answer; key `oauth_vendor_away:<connector>`),
+`sites_main_domain` (track TWS12, critical, tenant, every 5 minutes, `sites/alert-rules.ts`: a website has the
+main domain or its `www.` and its company is not active, lost the entitlement `staff`, or is not the only active
+one that has it; the names are not taken off by themselves; key `sites_main_domain:<tenantId>:<siteId>`),
+`sites_flagged_live` (critical: a website that is online waits for staff), `sites_flagged` (warning: one that is
+not) and `sites_look_failed` (warning: last night's look failed for `count` of its versions; all three TWS12, tenant,
+every 5 minutes, the same file, from `platform.site_states` alone, one a website), `sites_reported` (critical,
+tenant, every 5 minutes: three open reports of new senders within 24 hours on a website that is not stopped; key
+`sites_reported:<tenantId>:<siteId>`), and for all websites together over the last 60 minutes, from
+`platform.site_measures`, warning, platform, every 5 minutes: `sites_failing` (500 requests or more, and errors of
+2 % or slow ones of 10 %), `sites_refusing` (1,000 refused as robots) and `sites_entries_failing` (20 failed
+entries), and
 `signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
 rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
 not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public
@@ -14085,7 +14125,7 @@ does, and it checks every call again.
 
 ## The public door and safe pictures (track TWS18)
 
-Two guards for what strangers and foreign websites send. Neither knows what a site is beyond `SiteRef = { tenantId; siteId; host }`, and no route calls either yet. One platform table with four functions (migrations 4578 and 4579) and the job `door-clean`; no tenant table, API procedure or feature key. How to use them: docs/HOWTO.md, "Add a public endpoint to sites" and "Make a foreign picture safe".
+Two guards for what strangers and foreign websites send. Neither knows what a site is beyond `SiteRef = { tenantId; siteId; host }`, and the first route that calls the door is "Report this site" (section 10). One platform table with four functions (migrations 4578 and 4579) and the job `door-clean`; no tenant table, API procedure or feature key. How to use them: docs/HOWTO.md, "Add a public endpoint to sites" and "Make a foreign picture safe".
 
 **The door** (`packages/server/src/sites/door/`). Each endpoint has a line in `DOOR_RULES` (`rules.ts`), and a `usedBy: 'caller'` one a line in `CALLER_KEEPS`. A rule or `SiteRef` that cannot be meant is a `TypeError`. `openDoor` then checks in this order, and the first failure answers:
 
@@ -19100,5 +19140,72 @@ All are set in one place, `registerSites()` of `sites/register.ts` (every proces
 | TWS6 | `setVersionPicker`: a picked version is shown only with a valid yes and no open flag; `keep: true` puts it into the network for everybody |
 | TWS8 | the door (`sites/door/`) and `recordSiteOutcome`; no form in `pages` |
 | TWS10 | `siteMode`, `goesOn` for a withdrawal or a cancelling, `recordSiteOutcome`, `eraseSitePerson` (returns nothing), `isActiveSiteAddress` for payments (`tenant-payments/seams.ts`, already filled) |
-| TWS12 | `setRiskCheck`, `flagVersion`, `stopSite`, the row of `site_switch`; no function yet clears a flag or ends a stop (both need `getTenantDb(id, 'admin')`) |
+| TWS12 | `setRiskCheck`, `flagVersion`, `stopSite`, the row of `site_switch`; clearing a flag and ending a stop are in `packages/server-admin/src/sites` (`clear.ts`, `stop.ts`) |
 | TWS17 | `PART_SOURCES` holds fixed addresses only: a workspace's own host in `form-action` does not fit |
+
+## The staff side of websites (track TWS12)
+
+What staff of the platform see of every company's websites and can do about a bad one. The server of the websites is in "Websites (track TWS1)" above. Operation: `docs/RUNBOOK.md`, "A bad website". Attacks and what is left over: `docs/THREAT_MODEL.md`, "The look at suspicious websites", "Reports of websites by visitors", "The staff side of websites, attacked".
+
+### Permissions and procedures
+
+| Permission | Opens | Seeded roles |
+| --- | --- | --- |
+| `sites.read` | `staff.sites.list`, `get`, `getSwitch`, `reports.list` | `owner`, `support` |
+| `sites.manage` | `stop`, `endStop`, `look`, `clear`, `reports.close`, `build` | `owner` |
+| `sites.switch` | `switch` | `owner` |
+| `sites.mainDomain` | `giveMainDomain` | `owner` |
+
+What each procedure does stands in section 10; the contract is `packages/api-contract-admin/src/sites.ts`, the rules are in `packages/server-admin/src/sites/`. A website is named by tenant **and** site id. What a procedure opens of a company goes through `staffTenantDb`, which writes the row of access into the company's log first.
+
+### Platform tables
+
+The first three are copies and records for staff: no page of a website asks them, and whether it is shown is never read from them. `site_domains` is track TWS1's table of every website's names, by which the site app finds the website of an address; this track gives two of its rows. `erp_client` has no right on any of them and uses definer functions. The switch for all is the one row of `site_switch` (4501), which the site app reads and `staff.sites.switch` writes.
+
+| Table | Holds | Written by | Kept |
+| --- | --- | --- | --- |
+| `site_states` (4566), key `(tenant_id, site_id)` | state, code of a stop, whether a version waits, time of the live yes, how far the night's look is | `site_state_put` (the two copy jobs), `site_look_note` (the nightly look) | as long as the tenant |
+| `site_reports` (4565) | what a visitor reported, and what staff made of it | `site_report_put` (the site app); staff work a report off | the e-mail address 90 days, the report 24 months, open or done |
+| `site_measures` (4568) | numbers by website, hour and kind | `site_measures_add` (the site app) | 72 hours |
+| `site_domains` (4500), two rows | the main domain and its `www.` | `site_domain_give_main` (4567), which `erp_admin` alone may call | until taken off |
+
+Reports, numbers and `site_states` are not in the export a company gets.
+
+### Jobs
+
+| Job | Runs | Does |
+| --- | --- | --- |
+| `sites.state` (`state-job.ts`) | on `site.state.changed` and `site.version.saved` | reads the website as it is then and copies it; of two readings the later one counts |
+| `sites.states` | once a day for a company with `sites.core`, when somebody wrote to the company's data | compares every website with its copy and repairs it |
+| `sites.look` (`look-job.ts`) | once a day for a company with `sites.core`, in every state of the website and the bill | looks again at what is or can come online: see below |
+| `sites.tell` (`tell-job.ts`) | on `site.stopped`, `site.stop_ended`, `site.version.cleared` | one service mail and one notice to each admin |
+
+`registerServerJobs()` lists them. `sites.state` and `sites.tell` run under `core`, so a website is stopped, copied and told of also when its company lost `sites.core`. The part `sites` of the fleet tick (`packages/server-admin/src/sites/part.ts`) does the cleaning of reports and numbers.
+
+### The look and its limit
+
+`siteRisk` (`packages/server/src/sites/risk.ts`) judges a document in code with the lists of `risk-lists.json`: a page that asks for secrets, one that presents itself as a protected brand, a name made to be mistaken, a link to a bad host. No model, network or clock. A finding is a code of its kind and a short hash of what matched, and makes the version wait for staff.
+
+- **At a save and at a yes** for going online the store asks `lookTwice(lookWithin)` (`risk-look.ts`, set by `registerSites()`). A result is kept in the process (2,000) for content, names and lists. What is not kept takes one of 60 places an hour for a website's unsaved documents, or 60 apart from them for its saved ones, counted for all processes in the door's table. A company's looks run one after the other in a process. Over the limit the answer is `rate_limited`; a look that fails twice is `look_unfinished`. In both nothing is saved and nothing goes online. A save also has the store's own limit of 30 a minute in one process, with the same code.
+- **At night** the live version, the one before it, every version with a yes for a test that still holds and every version behind an open private link are looked at, at most 20 documents or 5 seconds a run. Only what was never found in a version before becomes a new flag. A live website that is flagged stays online; staff are told. A failed look flags nothing and is counted.
+- **Before a stop ends** the live version is looked at; a failed look leaves the stop.
+- **A clearing** (`staff.sites.clear`) names the newest flag and writes `staff_cleared`; it holds for that version and moves no pointer.
+
+The lists are a file of the repository: `docs/HOWTO.md`, "Change the lists of the look at websites".
+
+### Reports and numbers
+
+"Report this site" (`/_s/report`), the reports for staff and the numbers of the websites are described in section 10 ("Report this site", "Reports for staff, and the numbers of the websites"). The eight alert rules are in `packages/server-admin/src/sites/alert-rules.ts` and in "The fleet tick, health and alerts". Nothing counts visits yet, so `staff.sites.get` says `visits: null` (track TWS3); nothing counts failed entries (track TWS8, `addSiteMeasures`); `build` answers `automation_missing` until the automation calls `setSiteBuilder` (track TWS4).
+
+### The main domain
+
+`APP_DOMAIN` and `www.` before it, for one website of the owner's own company (`packages/server-admin/src/sites/main-domain.ts`). It is the one exception to D1 of `docs/design/part-45.md` ("A tenant's page must never share an origin, a cookie or a reputation with the app"): `docs/REQUIREMENTS.md` section 3 puts the platform's own website there, and that website is made with the product. No company can request these names: `reserved()` refuses them on every surface. Only `platform_api.site_domain_give_main` gives them, to the one active company whose overrides switch on `staff`. A browser counts the main domain, `app.` and `admin.` as one site: `docs/THREAT_MODEL.md` says what holds them apart.
+
+- The names are connected to the hosting project `site` by hand; the procedure only asks whether they are.
+- **When the company that has them is deleted**, the job `domain-release` ends their two rows and asks the hosting nothing, so the names stay connected and show nothing until staff give them to another website.
+- Like any own name they can also leave the hosting when an admin of that company removes one, or when its DNS entry has been wrong too long.
+- A company that loses the right keeps the names until staff take them off; `sites_main_domain` stands meanwhile.
+
+### Pages
+
+`/sites` (the list and the switch for all; the part "Reports") and `/sites/$tenantId/$siteId` (one website) in `apps/admin/src/routes/sites/`. They are coded pages of the shared staff parts, each with its line in `tools/checks/blocks-first-allow.json`: the staff console has no blocks over staff views yet. Track TBLK12 converts them.

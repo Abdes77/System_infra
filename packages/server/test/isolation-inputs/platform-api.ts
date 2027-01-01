@@ -1056,6 +1056,74 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // What staff see of a website in their list (TWS12S01, migration 4566). The put trusts the tenant id
+  // the server passes (as `usage_add`), so only ids of B that name no tenant replace A's: refused. B's
+  // site id under A's tenant id writes a row of A's own, for the tenant is part of the key. The look
+  // finds no row for A's site under B's tenant id, nor B's row for B's site under A's.
+  site_state_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'uuid', value: (t) => t.siteId, id: 'siteId', swap: ['siteId', ...FOREIGN] },
+      { type: 'text', value: () => 'paused' },
+      { type: 'text', value: () => null },
+      { type: 'boolean', value: () => true },
+      { type: 'timestamptz', value: () => null },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  site_states_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  site_look_note: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.siteId, id: 'siteId', swap: ['siteId', ...FOREIGN] },
+      { type: 'date', value: () => later(24 * HOUR).slice(0, 10) },
+      { type: 'uuid', value: () => null },
+      { type: 'int', value: () => 1 },
+    ],
+  },
+  // The numbers of a website by the hour (TWS12S07b, migration 4568): a tenant and a site that are not
+  // one another's add nothing, whichever of the two is B's.
+  site_measures_add: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => [
+          {
+            tenantId: t.tenantId,
+            siteId: t.siteId,
+            hour: `${later(0).slice(0, 13)}:00:00.000Z`,
+            kind: 'requests',
+            count: 3,
+          },
+        ],
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // What a visitor reports of a website (TWS12S07a, migration 4565): a tenant and a site that are not
+  // one another's are refused, whichever of the two is B's; the command and the version are labels.
+  site_report_put: {
+    args: [
+      { type: 'uuid', value: () => newId() },
+      { type: 'uuid', value: () => newId() },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.siteId, id: 'siteId', swap: ['siteId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+      { type: 'boolean', value: () => false },
+      { type: 'text', value: () => 'home' },
+      { type: 'text', value: () => 'fraud' },
+      { type: 'text', value: () => 'A made-up report' },
+      { type: 'text', value: () => null },
+      { type: 'boolean', value: () => false },
+      { type: 'boolean', value: () => true },
+    ],
+  },
   // The switch of every website (migration 4501): takes no argument and names no tenant.
   site_switch: { args: [] },
   // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read
