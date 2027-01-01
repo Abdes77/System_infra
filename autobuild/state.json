@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "08b0633ad77234359a5883ff44c2ba2a8d717b20",
-    "issued": true,
+    "issued": false,
     "issued_at": "2027-01-01T00:12:54Z"
   },
   "steps": {
@@ -125,7 +125,7 @@
     "TIMPVWS06c",
     "TIMPVWS08"
   ],
-  "watchdog": "trig_016wNaT1HEgcHukLsf8V2BE3",
+  "watchdog": null,
   "runner_started_at": "2026-12-30T11:06:13Z",
-  "taken_over_at": "2026-12-31T21:40:20Z"
+  "taken_over_at": "2027-01-01T01:29:19Z"
 }
