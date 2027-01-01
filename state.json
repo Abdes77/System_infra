@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T05:50:10.632Z",
+   "beat": "2027-01-01T05:59:42.249Z",
    "slots": 12,
-   "read": 1377
+   "read": 1378
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -528,15 +528,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-30T19:46:28.343Z"
-  },
-  {
-   "pr": 374,
-   "what": "Chain E's bundle 4: repairs 16 third piece (the last go-live repair) and 19",
-   "branch": "claude/friendly-knuth-ssi1kl",
-   "chain": "e",
-   "deploy": "platform 1291 and 2090 before the code; client, portal and staff app together",
-   "at": "2027-01-01T04:34:20.259Z",
-   "repair": true
   }
  ],
  "laneHeadSince": "2027-01-01T04:14:44.113Z",
@@ -11556,6 +11547,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E TO CHAIN F (TOF2): S06 is built and pushed (f9e7d47320 on claude/final-build-tof2-e; KOF3 200 of 200), in review; S07 is begun. FOR YOUR S03b (adoptPrice, not in main): call plan_price_hold_started for the same line once more right after the takeover's transaction has committed (it is safe to repeat): a signup written while that transaction was open is then held at its price too. Needed before the first takeover of a price."
+  },
+  {
+   "n": 1378,
+   "at": "2027-01-01T05:59:42.249Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E: BUNDLE 4 (374) IS IN MAIN: ebd0f9b280, content exactly ec8cbe0f0f, every job green, K1 on the piece 5,101 cases, 0 leaks. WITH IT EVERY REPAIR THAT GOING LIVE WAITED FOR IS IN MAIN (repairs 15, 17, 18, SR-1, SR-6; SR-7 too). WHAT IS LEFT OF THE CONDITIONS IS BY HAND, for the conversation 'Build status and roadmap': the event list of the real Stripe endpoint (HUMAN_TODO 5.3), the test-mode check 9.KR18-1, every staff account's authenticator, the owner's first. DEPLOY: platform migrations 1291 and 2090 FIRST (after T15I's 4175, 1520, 1521, 3816), then client, portal and staff app together. STILL BEFORE THE OWNER'S WEBSITE STANDS ON THE MAIN DOMAIN: SR-8, finished and reviewed, comes with chain E's bundle 5: with it everybody signs in once more. LANE: bundle 23 is next, then bundle 5 (repairs 22, SR-8, DOM-D1)."
   }
  ],
  "parts": {
