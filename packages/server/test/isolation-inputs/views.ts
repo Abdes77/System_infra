@@ -13,8 +13,16 @@ import { viewInput } from '../module-views/inputs.ts';
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
-  // It takes no id: the filter by a member is a column's, and names what a row holds.
-  [auditEntries.procedure]: viewInput(auditEntries, { params: () => ({ staffOnly: null }) }),
+  // By a member, as `audit.list` is asked. A's owner sent ids of B in other cases of the suite, and
+  // some of those calls stand in A's own log with the id that was sent.
+  [auditEntries.procedure]: viewInput(auditEntries, {
+    params: () => ({ staffOnly: null }),
+    filter: (t) => ({
+      v: 1,
+      root: { op: 'eq', left: { field: 'actorUserId' }, right: { value: t.memberId } },
+    }),
+    swap: { memberId: 'memberId' },
+  }),
   // It takes no id: whose leads they are is a filter by a column.
   [inboxLeads.procedure]: viewInput(inboxLeads),
   [membersAll.procedure]: viewInput(membersAll),

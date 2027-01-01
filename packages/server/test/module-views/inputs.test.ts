@@ -53,6 +53,24 @@ describe('viewInput', () => {
     expect(entry.valid).toEqual([200, 404]);
   });
 
+  it('gives a view the filter that names an id, with and without params', () => {
+    const filter = (t: TenantIds) =>
+      ({
+        v: 1,
+        root: { op: 'eq', left: { field: 'name' }, right: { value: t.memberId } },
+      }) as const;
+    const swap = { memberId: 'memberId' } as const;
+    const plain: ProcedureEntry = viewInput(all, { filter, swap });
+    expect(plain.input(ids)).toEqual({ filter: filter(ids) });
+    expect(JSON.stringify(plain.input({ ...ids, memberId: 'member-b' }))).toContain('member-b');
+    expect(plain.swap).toEqual(swap);
+    const params = () => ({ memberId: 'x', day: null });
+    expect(viewInput(ofMember, { params, filter }).input(ids)).toEqual({
+      params: params(),
+      filter: filter(ids),
+    });
+  });
+
   it('refuses a view whose params nobody named, and params or a swap where there are none', () => {
     expect(() => viewInput(ofMember)).toThrow(/takes params/);
     const partly = viewInput(ofMember, { params: (t) => ({ memberId: t.memberId }) as never });
