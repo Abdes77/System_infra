@@ -359,6 +359,13 @@ const tenants = {
       }),
     )
     .output(tenantSummarySchema),
+  /**
+   * Closes a workspace. Its subscriptions are first set at Stripe to end with their paid period, so that
+   * nothing is charged any more; nothing is paid back. `CONFLICT`, and nothing is closed: `stripe_no_answer`,
+   * `stripe_refused` (Stripe will not end the subscription that `fields` names), `stripe_not_found` (it knows
+   * neither that subscription nor its customer), `subscription_changed`
+   * (it changed again and again meanwhile: try again).
+   */
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
   /**
    * Opens a closed workspace again, with a reason (1 to 500 characters). `expectedClosedAt`: the
@@ -367,6 +374,10 @@ const tenants = {
    * with it needs `billing.override` as well (`FORBIDDEN`), as `trials.extend` does.
    * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`. A deletion
    * that has removed nothing yet, waiting or under way, ends with it (`cancelled` `not_closed`).
+   * The end that the closing set on its subscription is taken back; `subscription` says what came of it:
+   * `goes_on` (charged again from the next period), `ends` (the customer had cancelled before, or it was
+   * given a day), `ended` (its period ran out: a new plan must be bought), `pending` (Stripe gave no answer;
+   * it is tried again every hour). Absent: it never had one, or an older server.
    */
   reopen: adminProcedure('tenants.write')
     .input(
@@ -377,7 +388,11 @@ const tenants = {
         until: z.string().optional(),
       }),
     )
-    .output(tenantSummarySchema),
+    .output(
+      tenantSummarySchema.extend({
+        subscription: z.enum(['goes_on', 'ends', 'ended', 'pending']).optional(),
+      }),
+    ),
   /**
    * Starts the export of a tenant as an operation of kind `export` (T11FS07; `CONFLICT`
    * `operation_open` while one is open) and runs it for up to 8 s in the request; the file is

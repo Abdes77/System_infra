@@ -38,7 +38,8 @@
 //   invoice.payment_failed       starts the clock of non-payment at the event's time, when the payment is
 //                                owed at Stripe now (`failureOwed`): every run asks, the first too, since an
 //                                event can do its work late. A running clock keeps its start; one about the
-//                                invoice paid or voided last never counts.
+//                                invoice paid or voided last never counts. Should it never come, an event of the
+//                                subscription does its work (`unpaidNewest`).
 //   invoice.paid                 what was paid is stored (`REVENUE_EVENTS`, ./revenue.ts), then the clock
 //                                stops, once Stripe says that nothing is owed any more (see "The debt").
 //   invoice.voided               the same occasion: a debt may be gone without a payment. Before its
@@ -233,7 +234,7 @@ const OVERDUE: ReadonlySet<string> = new Set(['past_due', 'unpaid']);
 const NEVER_BEGAN: ReadonlySet<string> = new Set(['incomplete', 'incomplete_expired']);
 
 /** Statuses Stripe never undoes. */
-const ENDED: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
+export const ENDED: ReadonlySet<string> = new Set(['canceled', 'incomplete_expired']);
 
 /** How many subscriptions of a workspace are judged, each read by its id. */
 const SUBSCRIPTIONS_AT_ONCE = 20;
@@ -273,7 +274,7 @@ const madeByStaff = (sub: Stripe.Subscription): boolean =>
  * was cancelled and the subscription's billing mode: `cancel_at_period_end`, or that very moment as
  * `cancel_at`. Another day in `cancel_at` is not one of these, and our row has no place for it.
  */
-const endsWithPeriod = (sub: Stripe.Subscription): boolean =>
+export const endsWithPeriod = (sub: Stripe.Subscription): boolean =>
   sub.cancel_at_period_end ||
   (typeof sub.cancel_at === 'number' && sub.cancel_at === seatItem(sub)?.current_period_end);
 
@@ -298,7 +299,7 @@ export function subscriptionFields(sub: Stripe.Subscription): SubscriptionFields
 }
 
 /** Whether a subscription (at Stripe, or its row) is current: active, trialing or past due. */
-const isCurrent = (sub: { status: string }): boolean =>
+export const isCurrent = (sub: { status: string }): boolean =>
   (SEATED_STATUSES as readonly string[]).includes(sub.status);
 
 /** Rethrows anything but the named platform errors, which mean "nothing to change". */
@@ -785,6 +786,8 @@ interface Applying {
 /** The invoice of a payment event. */
 interface AboutInvoice {
   id: string | null;
+  /** The clock starts no sooner than this, whenever the event is of. */
+  notBefore?: Date | null;
   subscriptionId: string;
 }
 
@@ -1018,7 +1021,8 @@ async function changeClock(
         return;
       }
     }
-    const since = owed ? at : null;
+    const from = about?.notBefore;
+    const since = owed ? (from && from > at ? from : at) : null;
     const saved = await unless(['TENANT_NOT_FOUND'], () =>
       api.billing_clock_save(tenantId, since, seen, asOf),
     );
@@ -1090,6 +1094,51 @@ async function invoiceEvent(
   await changeClock(applying, tenantId, { id: invoice.id ?? null, subscriptionId }, what);
 }
 
+/**
+ * The newest invoice of a subscription that is overdue or over, when it is a debt and no clock runs: its
+ * failure was not told, or not yet (`invoice.payment_failed` got lost), and is judged like one that was. Null
+ * for one that was paid, was never tried, is forgiven or whose payment is still on its way (`inProcess`), for a subscription that never began, and while a
+ * clock runs, which keeps its start. Stripe is asked only when all else fits.
+ */
+async function unpaidNewest(
+  { api, deps, state }: Pick<Applying, 'api' | 'deps' | 'state'>,
+  tenantId: string,
+  subscriptionId: string,
+  known: Stripe.Subscription | null,
+): Promise<AboutInvoice | null> {
+  const mayOwe = ({ status }: Stripe.Subscription) => OVERDUE.has(status) || status === 'canceled';
+  if (known && !mayOwe(known)) return null;
+  if ((await api.tenant_runtime(tenantId))?.pastDueSince) return null;
+  const sub = known ?? (await ownNow(deps, subscriptionId));
+  const id = sub && mayOwe(sub) ? idOf(sub.latest_invoice) : null;
+  // Paid or voided by an event that was applied: the answer of Stripe can lag behind it.
+  if (!sub || !id || id === state.paidInvoiceId) return null;
+  const { invoices } = deps.stripe ?? stripeClient();
+  const invoice = await invoices.retrieve(id, {}, EVENT_READ).catch((error: unknown) => {
+    // An invoice Stripe does not have is no debt, and asking again would not bring it.
+    if ((error as { code?: unknown } | null)?.code === 'resource_missing') return null;
+    throw error;
+  });
+  if (!invoice) return null;
+  // Of an overdue one a draft is owed too, as `hasDebt` has it.
+  const owed = isDebt(invoice) || (invoice.status === 'draft' && OVERDUE.has(sub.status));
+  if (!owed || (sub.status === 'canceled' && (await inProcess(deps, id)))) return null;
+  // The event can be older than the invoice: nobody is overdue before he was asked to pay.
+  const notBefore = dateOf(invoice.status_transitions?.finalized_at ?? invoice.created);
+  return { id, subscriptionId, notBefore };
+}
+
+/** Whether a payment of the invoice was made and has not arrived yet, a bank debit say: no failure so far. */
+async function inProcess(deps: BillingDeps, invoice: string): Promise<boolean> {
+  const { invoicePayments } = deps.stripe ?? stripeClient();
+  const expand = ['data.payment.payment_intent'];
+  const { data } = await invoicePayments.list({ invoice, limit: 100, expand }, EVENT_READ);
+  return data.some(({ payment }) => {
+    const intent = payment?.payment_intent;
+    return typeof intent === 'object' && intent?.status === 'processing';
+  });
+}
+
 /** Whether the event names a signup whose workspace is not made yet: it is no tenant's until then. */
 const workspaceToCome = async (
   api: PlatformApi,
@@ -1109,7 +1158,7 @@ const carried = (object: Stripe.Subscription | undefined): Stripe.Subscription |
  * Ends the row of a subscription Stripe does not have (`readSubscription`): it charges nothing, and no
  * event will say so. The trace is the record of the event (`billing_events.outcome` = `missing`).
  */
-async function endMissing(
+export async function endMissing(
   api: PlatformApi,
   deps: BillingDeps,
   subscriptionId: string,
@@ -1131,7 +1180,8 @@ async function endMissing(
  * it is, or the reason to ask Stripe. One without a row is judged by `firstRow`, but for an end, which is
  * final: it gets no row, so Stripe need not be asked. Each one of the workspace's own is an occasion to stop
  * the clock, the end too, so that a lost `invoice.paid` is not waited for; its status proves nothing, the
- * invoices are read. Records the event; answers whether it was applied now.
+ * invoices are read. One that is overdue or over is an occasion to start it as well (`unpaidNewest`), so that
+ * a lost `invoice.payment_failed` leaves no workspace open that owes. Records the event; answers whether it was applied now.
  */
 async function subscriptionChanged(
   { api, deps, at, state: before }: Applying,
@@ -1158,6 +1208,7 @@ async function subscriptionChanged(
     let tenantId = row?.tenantId ?? null;
     let saved: SubscriptionSaved | null = null;
     let missing = false;
+    let now: Stripe.Subscription | null = null;
     if (tenantId) {
       const sub = ended ?? (await readSubscription(subscriptionId, customerOf, deps));
       if (sub === 'missing') {
@@ -1170,6 +1221,7 @@ async function subscriptionChanged(
           return (await record(null)) === 'first';
         }
         saved = await keepSubscription(api, deps, tenantId, sub, state.token);
+        now = sub;
       }
       // `second`: two were paid at the same moment and the other was first, so the next round cancels
       // this one.
@@ -1179,7 +1231,10 @@ async function subscriptionChanged(
       if (tenantId) saved = 'saved';
     }
     if (tenantId && saved === 'saved') {
-      await changeClock({ api, deps, at }, tenantId, null, 'settled');
+      const owed = missing
+        ? null
+        : await unpaidNewest({ api, deps, state }, tenantId, subscriptionId, now);
+      await changeClock({ api, deps, at }, tenantId, owed, owed ? 'failed' : 'settled');
     }
     const recorded = await record(saved === 'saved' ? null : state.token, missing);
     if (recorded !== 'changed') return recorded === 'first';

@@ -3027,9 +3027,16 @@
       "open": "Close tenant",
       "title": "Close {{name}}?",
       "description": "The workspace stops opening. Its data is kept.",
+      "payment": "If the customer has a subscription at Stripe, it ends with the period that is already paid: nothing more is charged, and nothing is paid back. What the customer still owes stays owed. If you open the tenant again before that day, the subscription goes on; after it, a new plan must be bought.",
       "cancel": "Cancel",
       "confirm": "Close tenant",
-      "failed": "The tenant was not closed."
+      "failed": "The tenant was not closed.",
+      "refused": {
+        "stripe_no_answer": "The tenant was not closed: Stripe did not answer, so it is not certain that the customer would no longer be charged. Try again in a few minutes.",
+        "stripe_refused": "The tenant was not closed: Stripe will not end the subscription {{subscription}}, so the customer would go on being charged. End it at Stripe, then close the tenant again.",
+        "stripe_not_found": "The tenant was not closed: Stripe knows neither the subscription {{subscription}} nor its customer. The key of the staff application may be the wrong one. What to do: docs/RUNBOOK.md, \"Close a tenant: what happens to its payment\".",
+        "subscription_changed": "The tenant was not closed: its subscription changed at the same moment. Try again."
+      }
     },
     "export": {
       "open": "Export",
@@ -5707,10 +5714,20 @@
       "title": "Open {{name}} again?",
       "text": "Its members can use the workspace again, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
       "textOverdue": "Its members can use the workspace again as far as its overdue payment allows, with everything as it was when it was closed. A deletion that was planned is called off: if the customer got an email that names a day, tell them that it no longer holds. If it had a subscription at Stripe, a deletion that was tried may have cancelled it: look there, the Billing tab does not show it. Prepaid advertising money is the exception: closing ends its collection within a day, and what is left is paid back 7 days later unless the customer sets a budget again.",
+      "payment": {
+        "ends": "Its subscription is set to end on {{when}}. Opening takes that back: the subscription goes on, and the customer is charged again from that day. If the customer had cancelled it before the tenant was closed, it still ends then.",
+        "ended": "Its subscription is over. Opening does not start it again: a new plan must be bought, so tell the customer."
+      },
       "until": "Trial runs until",
       "untilHelp": "Nobody has paid for this workspace, so its trial needs a new end. After that it can only be read, and later it closes again. Your time zone: {{zone}}.",
       "reason": "Reason",
       "said": "The tenant is open again. This reaches its members within 30 seconds.",
+      "after": {
+        "goes_on": "Its subscription goes on: the customer is charged again from the next period.",
+        "ends": "Its subscription still ends on its day, because that was not set by the closing. After it, a new plan must be bought.",
+        "ended": "Its subscription is over: a new plan must be bought. Tell the customer.",
+        "pending": "Stripe did not answer, so its subscription is still set to end. The system tries again every hour; if it does not succeed, you get an alert."
+      },
       "issue": {
         "stale": "Someone else opened or closed this tenant meanwhile, so nothing was changed. Close this and look at its state.",
         "deletion_started": "Nothing was changed: the deletion of this tenant has begun, so it cannot be opened again.",
