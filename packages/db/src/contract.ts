@@ -607,8 +607,9 @@ export interface PlatformApi {
   signup_get(id: string): Promise<Signup | null>;
   signup_mark_paid(id: string): Promise<Signup>;
   /**
-   * The first active offer with uses left for the plan, in the version that is offered: the campaign of
-   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial.
+   * The first active offer with a free place for the plan, in the version that is offered: the campaign of
+   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial. A place that
+   * a signup of `email` itself holds does not count as taken (migration 4242).
    */
   trial_offer_resolve(
     planKey: string,
@@ -626,11 +627,17 @@ export interface PlatformApi {
   /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
   signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
   /**
-   * Stores the offer on a started signup after checking it again (active, in time, uses left,
+   * Stores the offer on a started signup after checking it again (active, in time, a free place,
    * the signup's plan and, for a prospect offer, its address); an older version that is still active
-   * too. `SIGNUP_NOT_FOUND`, `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+   * too. Of an offer with a card and a limit the signup holds a place from then on, for as long as its
+   * payment page can be paid and 30 minutes more (migration 4242). `SIGNUP_NOT_FOUND`,
+   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`, also when `signup_offer_mine` names a signup.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /** The other started signups of the same person that hold a place of this offer, in any version. */
+  signup_offer_mine(signupId: string, offerId: string): Promise<string[]>;
+  /** Gives the place of a started signup back; false: it held none, or it is paid and keeps it. */
+  signup_offer_release(signupId: string): Promise<boolean>;
   /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
   regions_open(): Promise<string[]>;
   /**

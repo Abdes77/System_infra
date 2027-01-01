@@ -185,6 +185,20 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
+  // The places of an offer (migration 4242): B's signup, or B's ids of another kind, with an id that is no
+  // offer names no signup, and B's signup holds no place to give back (false); nothing changes. The client
+  // app passes signups of its own signed-in user.
+  signup_offer_mine: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  signup_offer_release: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
   // The region of a signup (migration 3110): B's own signup is provisioned and refused
   // (`SIGNUP_PROVISIONED`), B's ids of another kind name no signup (`SIGNUP_NOT_FOUND`); nothing
   // changes. The region id names no tenant.

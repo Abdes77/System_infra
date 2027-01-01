@@ -858,6 +858,41 @@ describe('the platform functions, as erp_client', () => {
       await bUnchanged();
     });
 
+    it("platform functions signup_offer_mine and signup_offer_release: with B's started signup learn no id but those of B's person and write only that signup's hold", async () => {
+      const offerId = newId();
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.trial_offers
+             (id, scope, code, plan_key, days, card_required, max_uses, created_by)
+           values ($1::uuid, 'campaign', $2, $3, 14, true, 5, $4::uuid)`,
+          [offerId, `k1place-${offerId.slice(-12)}`, SIGNUP_PLAN, newId()],
+        ),
+      );
+      const mine = 'select * from platform_api.signup_offer_mine($1::uuid, $2::uuid)';
+      const release = 'select platform_api.signup_offer_release($1::uuid) as r';
+      try {
+        await rolledBack('client', async (c) => {
+          const was = await writesOf(c);
+          expect(await c.query(mine, [w.b.ids.signupId, offerId])).toEqual([]);
+          expect(await c.query(release, [w.b.ids.signupId])).toEqual([{ r: false }]);
+          expect(written(was, await writesOf(c))).toEqual([]);
+          await c.query('select 1 from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
+            w.b.ids.signupId,
+            offerId,
+          ]);
+          // B's own signup is not named to itself, and the answer to a release says no more than yes.
+          expect(await c.query(mine, [w.b.ids.signupId, offerId])).toEqual([]);
+          expect(await c.query(release, [w.b.ids.signupId])).toEqual([{ r: true }]);
+          expect(written(was, await writesOf(c))).toEqual(['platform.signups update']);
+        });
+      } finally {
+        await withConn('migrator', 'platform', (c) =>
+          c.query('delete from platform.trial_offers where id = $1::uuid', [offerId]),
+        );
+      }
+      await bUnchanged();
+    });
+
     // Neither table names a tenant in a column the catalog check knows (whole.ts): the entries of
     // `readFingerprint` (world.ts) are made by hand.
     it("a payment alert about B, and a payment page of B's signup, are changes of B", async () => {

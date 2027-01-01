@@ -205,6 +205,8 @@
   "EXECUTE on platform_api.tenant_own_plan",
   "EXECUTE on platform_api.closed_tenants_of",
   "EXECUTE on platform_api.signup_set_offer",
+  "EXECUTE on platform_api.signup_offer_mine",
+  "EXECUTE on platform_api.signup_offer_release",
   "EXECUTE on platform_api.signup_mark_trial",
   "EXECUTE on platform_api.billing_subscription_attach",
   "EXECUTE on platform_api.billing_checkout_session",

@@ -145,6 +145,11 @@ const SURFACE: Record<string, Surface> = {
   // code and address get; an offer stored on a started signup after it is checked again.
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: the places of an offer, of step TOF3S03 (migration 4242; pg_temp last): the ids of the same
+  // person's other signups that hold a place, and a place given back, both by signup id, which the row
+  // recommends narrowing.
+  signup_offer_mine: at('CF-7'),
+  signup_offer_release: at('CF-7', 'recommended'),
   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
   // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
   // since 4201 its own title, text and record types and the title of what follows.
@@ -1279,6 +1284,13 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(
         (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
       ).toBe('P0001');
+      // The places of an offer (migration 4242): no other signup of this person holds one, nor does this.
+      expect(await rowsOf(q, 'signup_offer_mine', ['uuid', 'uuid'], [signupId, newId()])).toEqual(
+        [],
+      );
+      expect(await rowsOf(q, 'signup_offer_release', ['uuid'], [signupId])).toEqual([
+        { signup_offer_release: false },
+      ]);
       // What a visitor may see of an offer (migration 4200): asked for any id; one that is no offer,
       // here B's signup, is null.
       expect(await rowsOf(q, 'offer_get', ['uuid'], [w.b.ids.signupId])).toEqual([

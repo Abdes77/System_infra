@@ -763,6 +763,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return signupOf(r as Row);
     },
+    async signup_offer_mine(signupId, offerId) {
+      const found = await rows(
+        'select id from platform_api.signup_offer_mine($1::uuid, $2::uuid) as m (id)',
+        [signupId, offerId],
+      );
+      return found.map((r) => r.id as string);
+    },
+    async signup_offer_release(signupId) {
+      const r = await first('select platform_api.signup_offer_release($1::uuid) as released', [
+        signupId,
+      ]);
+      return (r as Row).released as boolean;
+    },
     async regions_open() {
       const result = await rows('select id from platform_api.regions_open()');
       return result.map((r) => r.id as string);

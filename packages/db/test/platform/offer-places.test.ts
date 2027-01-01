@@ -1,0 +1,403 @@
+// Migration platform/4242 (TOF3S03): the places of an offer that may be used so often only. A signup with a
+// card holds one while its payment page can be paid, so the last place goes to one person. The calls run as
+// `erp_client` through `platformApi()` on connections of their own; the database is this file's own.
+import { createHash } from 'node:crypto';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { SqlRunner } from '../../src/contract.ts';
+import { platformUrlOf } from '../../src/env.ts';
+import { platformApi } from '../../src/index.ts';
+import { dbUrlEnv, newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
+
+const dbs = scratchDatabases('erp_places_');
+let db: ScratchDb;
+const PLAN = 'ofp_plan';
+const NEXT = 'ofp_next';
+const TWENTY = Array.from({ length: 20 }, (_, n) => n);
+const HOLD_SECONDS = 100 * 60;
+
+const connected = <T>(role: 'client' | 'migrator', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
+  withConn(role, 'platform', fn, db.env);
+const sql = (text: string, params: unknown[] = []) =>
+  connected('migrator', (c) => c.query(text, params));
+const api = () => platformApi('client', db.env);
+/** The same API over five pools, so that twenty calls are under way at once. */
+const apiOf = (n: number) => {
+  const url = new URL(platformUrlOf('client', db.env));
+  url.searchParams.set('application_name', `ofp${n % 5}`);
+  return platformApi('client', {
+    ...db.env,
+    ...dbUrlEnv('platform', { url: url.toString() }, 'client'),
+  });
+};
+const outcome = <T>(call: Promise<T>): Promise<T | string> =>
+  call.catch((error: unknown) => String((error as { message?: unknown }).message));
+const network = (): string => createHash('sha256').update(uuid()).digest('hex');
+const address = (): string => `ofp.${uuid().slice(-12)}@example.test`;
+
+interface Version {
+  card?: boolean;
+  days?: number | null;
+  maxUses?: number | null;
+  uses?: number;
+  family?: string;
+  offered?: boolean;
+  nextFamily?: string;
+  plan?: string;
+  code?: string;
+}
+async function version(v: Version = {}): Promise<string> {
+  const id = uuid();
+  await sql(
+    `insert into platform.trial_offers
+       (id, scope, code, plan_key, days, card_required, max_uses, uses, family, offered, next_family, created_by)
+     values ($1::uuid, 'campaign', $2, $3, $4::int, $5, $6::int, $7::int, $8::uuid, $9, $10::uuid, $1::uuid)`,
+    [
+      id,
+      v.code ?? `ofp-${id.slice(-12)}`,
+      v.plan ?? PLAN,
+      v.days === undefined ? 14 : v.days,
+      v.card ?? true,
+      v.maxUses === undefined ? 1 : v.maxUses,
+      v.uses ?? 0,
+      v.family ?? '00000000-0000-0000-0000-000000000000',
+      v.offered ?? true,
+      v.nextFamily ?? null,
+    ],
+  );
+  return id;
+}
+async function twoVersions(v: Version = {}) {
+  const code = `ofp-${uuid().slice(-12)}`;
+  const old = await version({ ...v, code, offered: false });
+  return { old, now: await version({ ...v, code, family: old }), code };
+}
+interface Signup {
+  id: string;
+  email: string;
+  userId: string;
+  subdomain: string;
+}
+async function signup(
+  s: { email?: string; userId?: string; offer?: string } = {},
+): Promise<Signup> {
+  const id = uuid();
+  const made = {
+    id,
+    email: s.email ?? address(),
+    userId: s.userId ?? uuid(),
+    subdomain: `ofp${id.replaceAll('-', '').slice(-14)}`,
+  };
+  await sql(
+    `insert into platform.signups
+       (id, email, user_id, company_name, subdomain, plan_key, seats, status, trial_offer_id)
+     values ($1::uuid, $2, $3::uuid, 'OFP', $4, $5, 1, 'started', $6::uuid)`,
+    [id, made.email, made.userId, made.subdomain, PLAN, s.offer ?? null],
+  );
+  return made;
+}
+const set = (s: Signup, offer: string, by = api()) =>
+  outcome(by.signup_set_offer(s.id, offer).then(() => 'held'));
+const mark = (s: Signup) => api().signup_mark_trial(s.id, network());
+const provision = (s: Signup, by = api()) =>
+  by.provision_tenant(s.id, uuid(), uuid(), `${s.subdomain}.ofp.test`);
+const pay = (s: Signup) => api().signup_mark_paid(s.id);
+/** Moves the end of a hold `seconds` from now. */
+const holdEnds = (s: Signup, seconds: number) =>
+  sql(
+    `update platform.signups set offer_held_until = now() + $2::int * interval '1 second' where id = $1::uuid`,
+    [s.id, seconds],
+  );
+const left = async (family: string): Promise<number | null> => {
+  const [row] = await sql('select platform.offer_places_left($1::uuid, null, null)::int as n', [
+    family,
+  ]);
+  return row?.n as number | null;
+};
+const heldFor = async (s: Signup): Promise<number | null> => {
+  const [row] = await sql(
+    `select extract(epoch from offer_held_until - now())::int as n from platform.signups where id = $1::uuid`,
+    [s.id],
+  );
+  return row?.n as number | null;
+};
+const usesOf = async (family: string) =>
+  (
+    await sql('select uses from platform.trial_offers where family = $1::uuid order by id', [
+      family,
+    ])
+  ).map((r) => r.uses);
+
+beforeAll(async () => {
+  db = await dbs.createMigrated();
+  await sql(
+    `insert into platform.plans (key, name, public) values ($1, 'OFP', false), ($2, 'OFP next', false)`,
+    [PLAN, NEXT],
+  );
+}, SCRATCH_TIMEOUT_MS);
+
+describe('the last place (4242)', () => {
+  it('20 at once, with a card: exactly one holds it', async () => {
+    const offer = await version();
+    const signups = await Promise.all(TWENTY.map(() => signup()));
+    const answers = await Promise.all(signups.map((s, n) => set(s, offer, apiOf(n))));
+    expect(answers.filter((a) => a === 'held')).toHaveLength(1);
+    expect(answers.filter((a) => a === 'OFFER_NOT_VALID')).toHaveLength(19);
+    expect(await left(offer)).toBe(0);
+    const winner = signups[answers.indexOf('held')] as Signup;
+    expect(await heldFor(winner)).toBeGreaterThan(HOLD_SECONDS - 60);
+    expect(await heldFor(winner)).toBeLessThanOrEqual(HOLD_SECONDS);
+  });
+
+  it('two versions share their places: 20 at once over both with room for 5', async () => {
+    const offer = await twoVersions({ maxUses: 5 });
+    const signups = await Promise.all(TWENTY.map(() => signup()));
+    const answers = await Promise.all(
+      signups.map((s, n) => set(s, n % 2 ? offer.old : offer.now, apiOf(n))),
+    );
+    expect(answers.filter((a) => a === 'held')).toHaveLength(5);
+    expect(await left(offer.old)).toBe(0);
+  });
+
+  it('with and without a card together: takers and holders are never more than the places', async () => {
+    const old = await version({ maxUses: 5, offered: false });
+    const now = await version({ family: old, card: false, maxUses: 5 });
+    const signups = await Promise.all(
+      TWENTY.map((n) => (n % 2 ? signup() : signup({ offer: now }))),
+    );
+    const answers = await Promise.all(
+      signups.map((s, n) =>
+        n % 2 ? set(s, old, apiOf(n)) : outcome(apiOf(n).signup_mark_trial(s.id, network())),
+      ),
+    );
+    expect(answers.filter((a) => a === 'held' || a === true)).toHaveLength(5);
+    expect(answers.filter((a) => a === 'OFFER_NOT_VALID' || a === false)).toHaveLength(15);
+    expect(await left(old)).toBe(0);
+  });
+
+  it('a transaction that is undone gives its place back to whoever waits', async () => {
+    const offer = await version();
+    const [first, second] = [await signup(), await signup()];
+    const answer = await connected('client', async (c) => {
+      await c.query('begin');
+      await c.query('select 1 from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
+        first.id,
+        offer,
+      ]);
+      const waiting = set(second, offer);
+      await c.query('select pg_sleep(0.2)');
+      await c.query('rollback');
+      return waiting;
+    });
+    expect(answer).toBe('held');
+    expect(await heldFor(first)).toBeNull();
+  });
+});
+
+describe('how long a place is held', () => {
+  it('while started until its time; while paid until the company is made, whatever the time says', async () => {
+    const offer = await twoVersions();
+    const first = await signup();
+    expect(await set(first, offer.now)).toBe('held');
+    await holdEnds(first, 1);
+    expect(await set(await signup(), offer.now)).toBe('OFFER_NOT_VALID');
+    await holdEnds(first, -1);
+    expect(await left(offer.old)).toBe(1);
+
+    // Paid: the time is over and the place is still theirs.
+    await pay(first);
+    expect(await left(offer.old)).toBe(0);
+    expect(await set(await signup(), offer.now)).toBe('OFFER_NOT_VALID');
+    // Made: counted in the uses of every version, and not once more as held.
+    await provision(first);
+    expect(await usesOf(offer.old)).toEqual([1, 1]);
+    expect(await left(offer.old)).toBe(0);
+  });
+
+  it('a place that ran out goes to the next person, and the first one may take it again only when it is free', async () => {
+    const offer = await version();
+    const [first, second] = [await signup(), await signup()];
+    expect(await set(first, offer)).toBe('held');
+    await holdEnds(first, 0);
+    expect(await set(second, offer)).toBe('held');
+    expect(await set(first, offer)).toBe('OFFER_NOT_VALID');
+    expect(await api().signup_offer_release(second.id)).toBe(true);
+    expect(await set(first, offer)).toBe('held');
+  });
+
+  it('the same signup again keeps its one place, and another offer gives it back', async () => {
+    const offer = await version();
+    const other = await version({ maxUses: null });
+    const s = await signup();
+    expect(await set(s, offer)).toBe('held');
+    await holdEnds(s, 60);
+    expect(await set(s, offer)).toBe('held');
+    expect(await heldFor(s)).toBeGreaterThan(HOLD_SECONDS - 60);
+    expect(await left(offer)).toBe(0);
+    expect(await set(s, other)).toBe('held');
+    expect(await left(offer)).toBe(1);
+    expect(await heldFor(s)).toBeLessThanOrEqual(0);
+  });
+
+  it('without a limit, or without a card, nothing is held', async () => {
+    for (const offer of [
+      await version({ maxUses: null }),
+      await version({ card: false, maxUses: 3 }),
+    ]) {
+      const s = await signup();
+      expect(await set(s, offer)).toBe('held');
+      expect(await heldFor(s)).toBeNull();
+    }
+  });
+
+  it('without a limit no lock of the offer is taken, with one it is', async () => {
+    const locks = (offer: string, s: Signup) =>
+      connected('client', async (c) => {
+        await c.query('begin');
+        await c.query('select 1 from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
+          s.id,
+          offer,
+        ]);
+        const [row] = await c.query(
+          `select count(*)::int as n from pg_locks
+            where pid = pg_backend_pid() and locktype = 'advisory'`,
+        );
+        await c.query('rollback');
+        return row?.n;
+      });
+    expect(await locks(await version({ maxUses: null }), await signup())).toBe(0);
+    expect(await locks(await version({ card: false, maxUses: 3 }), await signup())).toBe(0);
+    expect(await locks(await version({ maxUses: 3 }), await signup())).toBe(1);
+  });
+});
+
+describe('who is counted', () => {
+  it('a place held counts for a trial without a card, for a company that goes on, and for who asks', async () => {
+    const old = await version({ maxUses: 1, offered: false });
+    const now = await version({
+      family: old,
+      card: false,
+      maxUses: 1,
+      code: `ofp-c${uuid().slice(-10)}`,
+    });
+    const holder = await signup();
+    expect(await set(holder, old)).toBe('held');
+    expect(await mark(await signup({ offer: now }))).toBe(false);
+
+    const [row] = await sql('select code from platform.trial_offers where id = $1::uuid', [now]);
+    const code = row?.code as string;
+    expect(await api().trial_offer_resolve(PLAN, code, address())).toBeNull();
+    // Whoever holds it finds the offer, in whatever case the address is written.
+    expect(await api().trial_offer_resolve(PLAN, code, holder.email.toUpperCase())).toMatchObject({
+      id: now,
+    });
+    await api().signup_offer_release(holder.id);
+    expect(await api().trial_offer_resolve(PLAN, code, address())).toMatchObject({ id: now });
+    expect(await mark(await signup({ offer: now }))).toBe(true);
+  });
+
+  it('a company that goes on with the next offer: refused while its last place is held, taken afterwards', async () => {
+    const withCard = await version({ plan: PLAN, maxUses: 1, offered: false });
+    const next = await version({ family: withCard, card: false, days: null, maxUses: 1 });
+    const present = await version({ card: false, maxUses: null, nextFamily: withCard });
+    const s = await signup({ offer: present });
+    expect(await mark(s)).toBe(true);
+    const tenantId = await provision(s);
+    const holder = await signup();
+    expect(await set(holder, withCard)).toBe('held');
+    expect(await outcome(api().tenant_take_offer(tenantId, next))).toBe('OFFER_CHANGED');
+    await api().signup_offer_release(holder.id);
+    expect(await api().tenant_take_offer(tenantId, next)).toMatchObject({ taken: true });
+    expect(await left(withCard)).toBe(0);
+  });
+
+  it('staff lower the limit under what is held: nobody new, and who holds a place is served', async () => {
+    const offer = await version({ maxUses: 2 });
+    const [a, b] = [await signup(), await signup()];
+    expect([await set(a, offer), await set(b, offer)]).toEqual(['held', 'held']);
+    await sql('update platform.trial_offers set max_uses = 1 where id = $1::uuid', [offer]);
+    expect(await left(offer)).toBe(-1);
+    for (const s of [a, b]) {
+      await pay(s);
+      await provision(s);
+    }
+    expect(await usesOf(offer)).toEqual([2]);
+    expect(await set(await signup(), offer)).toBe('OFFER_NOT_VALID');
+  });
+});
+
+describe('one person, one place', () => {
+  it('another signup of the same person is refused while the first holds a place, and named', async () => {
+    const offer = await twoVersions({ maxUses: 5 });
+    const person = { email: address(), userId: uuid() };
+    const [first, second] = [await signup(person), await signup(person)];
+    const stranger = await signup();
+    expect(await set(first, offer.old)).toBe('held');
+    expect(await set(stranger, offer.now)).toBe('held');
+    expect(await set(second, offer.now)).toBe('OFFER_NOT_VALID');
+    expect(await api().signup_offer_mine(second.id, offer.now)).toEqual([first.id]);
+    expect(await api().signup_offer_mine(first.id, offer.now)).toEqual([]);
+    expect(await api().signup_offer_mine(second.id, await version())).toEqual([]);
+    expect(await api().signup_offer_release(first.id)).toBe(true);
+    expect(await api().signup_offer_mine(second.id, offer.now)).toEqual([]);
+    expect(await set(second, offer.now)).toBe('held');
+    expect(await left(offer.old)).toBe(3);
+  });
+
+  it('20 signups of one person at once: one place', async () => {
+    const offer = await version({ maxUses: 5 });
+    const person = { email: address(), userId: uuid() };
+    const signups = await Promise.all(TWENTY.map(() => signup(person)));
+    const answers = await Promise.all(signups.map((s, n) => set(s, offer, apiOf(n))));
+    expect(answers.filter((a) => a === 'held')).toHaveLength(1);
+    expect(await left(offer)).toBe(4);
+  });
+
+  it('who has paid keeps their place: it is not named and not given back', async () => {
+    const offer = await version({ maxUses: 5 });
+    const person = { email: address(), userId: uuid() };
+    const [first, second] = [await signup(person), await signup(person)];
+    expect(await set(first, offer)).toBe('held');
+    await pay(first);
+    expect(await api().signup_offer_release(first.id)).toBe(false);
+    expect(await api().signup_offer_mine(second.id, offer)).toEqual([]);
+    expect(await left(offer)).toBe(4);
+    expect(await api().signup_offer_release(uuid())).toBe(false);
+  });
+
+  it('a release and a payment at the same moment: the place is given back or kept, and counted once', async () => {
+    const offer = await version({ maxUses: 20 });
+    const signups = await Promise.all(TWENTY.map(() => signup()));
+    for (const s of signups) expect(await set(s, offer)).toBe('held');
+    const released = await Promise.all(
+      signups.flatMap((s, n) => [
+        apiOf(n).signup_offer_release(s.id),
+        apiOf(n + 1).signup_mark_paid(s.id),
+      ]),
+    );
+    expect(released).toHaveLength(40);
+    // Whoever has paid has a place, also when the release came a moment before.
+    expect(await left(offer)).toBe(0);
+    await Promise.all(signups.map((s, n) => provision(s, apiOf(n))));
+    expect(await usesOf(offer)).toEqual([20]);
+    expect(await left(offer)).toBe(0);
+  });
+});
+
+it('two versions of one family: provisioning while others take places, 20 rounds without a deadlock', async () => {
+  for (let round = 0; round < 20; round++) {
+    const offer = await twoVersions({ maxUses: 3 });
+    const payer = await signup();
+    expect(await set(payer, offer.old)).toBe('held');
+    await pay(payer);
+    const others = await Promise.all([signup(), signup(), signup()]);
+    const answers = await Promise.all([
+      outcome(provision(payer, apiOf(0))),
+      ...others.map((s, n) => set(s, n % 2 ? offer.old : offer.now, apiOf(n + 1))),
+    ]);
+    expect(answers[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(answers.slice(1).sort()).toEqual(['OFFER_NOT_VALID', 'held', 'held']);
+    expect(await usesOf(offer.old)).toEqual([1, 1]);
+    expect(await left(offer.old)).toBe(0);
+  }
+});
