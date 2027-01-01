@@ -375,9 +375,10 @@ export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
   link: sharedLink,
 });
 
-// The kinds of a website that staff took off the web (autobuild/SPEC.md Q45.1202), raised by the job
+// The kinds of a website that staff took off the web, or that waited for them (autobuild/SPEC.md
+// Q45.1202, Q45.1204), raised by the job
 // `sites.tell` (`sites/tell-job.ts`) for the tenant's administrators, once per event. That job sends a
-// service mail of its own in every stage of the bill, so the mail and the push of these two are off.
+// service mail of its own in every stage of the bill, so the mail and the push of all three are off.
 // Their feature is `core`: a site whose company lost `sites.core` can be stopped too. The subject
 // holds the site's id and, for a stop, its code.
 
@@ -405,4 +406,13 @@ export const SITE_STOP_ENDED = defineNotificationKind({
   defaults: { inbox: true, email: 'off', push: false },
   titleKey: 'site.stop_ended.title',
   bodyKey: 'site.stop_ended.body',
+});
+
+/** Staff looked at a version that waited for them and let it go on; it is the company that says yes. */
+export const SITE_CLEARED = defineNotificationKind({
+  key: 'site.cleared',
+  feature: 'core',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'site.cleared.title',
+  bodyKey: 'site.cleared.body',
 });

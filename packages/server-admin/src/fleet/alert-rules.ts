@@ -17,7 +17,8 @@
 // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
 // `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
 // `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), `sites_main_domain` of track
-// TWS12 (`../sites/alert-rules.ts`, critical, tenant, 300 s), and one of track TAB2 (`../experiments/figures.ts`):
+// TWS12 (`../sites/alert-rules.ts`, critical, tenant, 300 s) with `sites_flagged_live` (critical),
+// `sites_flagged` and `sites_look_failed` (warning) of the same file, and one of track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
@@ -60,7 +61,12 @@ import {
 } from '../databases/capacity.ts';
 import { figuresMissingRule } from '../experiments/figures.ts';
 import { closeRefusedQueue, closeUnservedQueues, jobsQueueOf } from '../procedures/jobs.ts';
-import { SITES_MAIN_DOMAIN_RULE } from '../sites/alert-rules.ts';
+import {
+  SITES_FLAGGED_LIVE_RULE,
+  SITES_FLAGGED_RULE,
+  SITES_LOOK_FAILED_RULE,
+  SITES_MAIN_DOMAIN_RULE,
+} from '../sites/alert-rules.ts';
 import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
 import {
   type AlertCondition,
@@ -529,6 +535,9 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   ADS_FUNDS_ALARM_RULE,
   ADS_FUNDS_STRANGER_RULE,
   SITES_MAIN_DOMAIN_RULE,
+  SITES_FLAGGED_LIVE_RULE,
+  SITES_FLAGGED_RULE,
+  SITES_LOOK_FAILED_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 

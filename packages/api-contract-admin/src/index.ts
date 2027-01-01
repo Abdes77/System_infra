@@ -232,6 +232,7 @@ export {
   type SiteSwitch,
   type StaffSite,
   type StaffSiteDetail,
+  type StaffSiteLook,
   type StaffSiteStatus,
   siteStatusSchema,
   siteStopCodeSchema,

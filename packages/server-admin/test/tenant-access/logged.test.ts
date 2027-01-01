@@ -1092,6 +1092,24 @@ const CASES: Case[] = [
     input: () => ({ tenantId: a.tenantId, siteId: newId() }),
   },
   {
+    procedure: 'staff.sites.look',
+    access: 'sites_read',
+    role: 'admin',
+    input: () => ({ tenantId: a.tenantId, siteId: newId(), versionId: newId() }),
+  },
+  {
+    procedure: 'staff.sites.clear',
+    access: 'sites_write',
+    role: 'admin',
+    input: () => ({
+      tenantId: a.tenantId,
+      siteId: newId(),
+      versionId: newId(),
+      flagId: newId(),
+      reason: 'a logged clearing',
+    }),
+  },
+  {
     procedure: 'staff.sites.stop',
     access: 'sites_write',
     role: 'admin',

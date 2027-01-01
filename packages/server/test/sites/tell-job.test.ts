@@ -186,16 +186,58 @@ const expected = (one: Tenant, kind: string, subject: object) =>
       ...{ email_state: 'none', push_state: 'none' },
     }));
 
-it('is one job on both events, for every company in every stage of the bill', () => {
+it('is one job on all three events, for every company in every stage of the bill', () => {
   const job = jobByName(SITE_TELL_JOB);
   expect(job).toMatchObject({ queue: 'interactive', feature: 'core' });
   expect(job && accountOf(job)).toBe('records');
-  for (const topic of ['site.stopped', 'site.stop_ended']) {
+  for (const topic of ['site.stopped', 'site.stop_ended', 'site.version.cleared']) {
     expect(
       subscribersOf(topic).map((one) => one.name),
       topic,
     ).toEqual([SITE_TELL_JOB]);
   }
+});
+
+describe('a version that staff cleared', () => {
+  /** The clearing, as `staff.sites.clear` writes its events (packages/server-admin/src/sites/clear.ts). */
+  const clear = (one: Tenant, siteId: string, versionId: string) =>
+    changeSite(adminDb(one), staff(), siteId, {
+      action: 'site.version.clear',
+      apply: async () => {},
+      events: () => [{ topic: 'site.version.cleared', payload: { siteId, versionId } }],
+    });
+
+  it.each([null, 15])(
+    'each admin gets one mail and one notice, which name no finding (%s days overdue)',
+    async (days) => {
+      const one = days === null ? t : other;
+      if (days !== null) await setOverdue(one.tenantId, days);
+      const siteId = await emptySite(one);
+      await clear(one, siteId, newId());
+      expect(await settle(one)).toEqual(['done']);
+      const sent = await mails();
+      expect(sent.map((m) => m.to).sort()).toEqual(adminsOf(one));
+      for (const mail of sent) {
+        expect(mail.subject).toBe('A version of one of your websites may go on');
+        expect(flat(mail)).toMatch(/Nothing has gone online by this/);
+        expect(flat(mail)).toContain('Website: Example Plumbing.');
+        expect(flat(mail)).not.toMatch(/The reason|suspicious|brand|link_|\{[a-z]+\}/);
+      }
+      expect(await noticesOf(one, siteId)).toEqual(expected(one, 'site.cleared', { siteId }));
+      // Once more, as after a kill: nobody is told twice.
+      const [event] = await rowsOf<Event>(
+        one,
+        `select o.id::text as id, o.topic, o.payload, o.created_at as "createdAt"
+           from ${OUTBOX_SOURCE} o
+          where o.tenant_id = $1::uuid and o.topic = 'site.version.cleared'
+            and o.payload->>'siteId' = $2`,
+        [one.tenantId, siteId],
+      );
+      await again(one, event as Event);
+      expect(await noticesOf(one, siteId)).toHaveLength(2);
+      if (days !== null) await setOverdue(one.tenantId, null);
+    },
+  );
 });
 
 describe('a stop and its end', () => {

@@ -139,6 +139,11 @@ describe('no record data in a staff answer', () => {
       // on, as every other file of the run needs it.
       'staff.sites.list': {},
       'staff.sites.get': { tenantId, siteId: newId() },
+      'staff.sites.look': { tenantId, siteId: newId(), versionId: newId() },
+      'staff.sites.clear': {
+        ...{ tenantId, siteId: newId(), versionId: newId(), flagId: newId() },
+        reason: 'sentinel test',
+      },
       'staff.sites.stop': { tenantId, siteId: newId(), code: 'other', reason: 'sentinel test' },
       'staff.sites.endStop': { tenantId, siteId: newId(), expectedRev: 1, reason: 'sentinel test' },
       'staff.sites.giveMainDomain': { tenantId, siteId: newId(), on: false, reason: 'sentinel' },

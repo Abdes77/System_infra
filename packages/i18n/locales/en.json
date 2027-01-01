@@ -61,6 +61,9 @@
       "text": "What you typed is lost.",
       "keep": "Keep editing",
       "leave": "Leave without saving"
+    },
+    "websites": {
+      "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform."
     }
   },
   "auth": {

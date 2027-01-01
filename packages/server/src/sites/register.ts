@@ -8,8 +8,9 @@ import { eraseKeys, onSitePersonErased } from './erase.ts';
 import { loaderKeys } from './loaders.ts';
 import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
 import { pickerSet } from './pick.ts';
+import { lookTwice, lookWithin } from './risk-look.ts';
 import { passEveryLook } from './stand-in.ts';
-import { riskCheckSet } from './store.ts';
+import { riskCheckSet, setRiskCheck } from './store.ts';
 import { consentKeys, onConsentBack, visitorSeams } from './visitor.ts';
 
 let registered = false;
@@ -20,12 +21,12 @@ export function registerSites(): void {
   // In the order of the keys.
   onConsentBack('outcomes', clearOutcomeVisitor);
   onSitePersonErased('outcomes', eraseOutcomePerson);
-  if (process.env.SITES_RISK_CHECK === 'stand-in') {
-    // The process goes on: its other work does not depend on it, and no site goes online.
-    if (refusalApplies())
-      console.error('sites: SITES_RISK_CHECK=stand-in is ignored in production');
-    else passEveryLook();
+  const standIn = process.env.SITES_RISK_CHECK === 'stand-in';
+  if (standIn && refusalApplies()) {
+    console.error('sites: SITES_RISK_CHECK=stand-in is ignored in production');
   }
+  if (standIn && !refusalApplies()) passEveryLook();
+  else setRiskCheck(lookTwice(lookWithin));
   registered = true;
 }
 

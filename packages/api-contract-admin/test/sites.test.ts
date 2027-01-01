@@ -30,6 +30,8 @@ describe('staff.sites', () => {
     ).toEqual({
       'staff.sites.list': 'sites.read',
       'staff.sites.get': 'sites.read',
+      'staff.sites.look': 'sites.manage',
+      'staff.sites.clear': 'sites.manage',
       'staff.sites.stop': 'sites.manage',
       'staff.sites.endStop': 'sites.manage',
       'staff.sites.giveMainDomain': 'sites.mainDomain',
@@ -44,12 +46,25 @@ describe('staff.sites', () => {
 
   it('names a website by its tenant and its id, never by the id alone', () => {
     const tenantId = '0190f200-0000-7000-8000-00000000c076';
-    const more = { code: 'fraud', expectedRev: 1, on: true, reason: 'why' };
-    for (const procedure of [sites.get, sites.stop, sites.endStop, sites.giveMainDomain]) {
+    const more = {
+      ...{ code: 'fraud', expectedRev: 1, on: true, reason: 'why' },
+      ...{ versionId: 'v', flagId: 'f' },
+    };
+    const { get, look, clear, stop, endStop, giveMainDomain } = sites;
+    for (const procedure of [get, look, clear, stop, endStop, giveMainDomain]) {
       const input = inputOf(procedure);
       expect(input.safeParse({ siteId: tenantId, ...more }).success).toBe(false);
       expect(input.safeParse({ tenantId, ...more }).success).toBe(false);
       expect(input.safeParse({ tenantId, siteId: tenantId, ...more }).success).toBe(true);
+    }
+  });
+
+  it('a clearing names the version and the flag the person saw, and why', () => {
+    const named = { tenantId: 't', siteId: 's', versionId: 'v', flagId: 'f', reason: 'why' };
+    expect(inputOf(sites.clear).safeParse(named).success).toBe(true);
+    for (const missing of ['versionId', 'flagId', 'reason'] as const) {
+      const { [missing]: _, ...rest } = named;
+      expect(inputOf(sites.clear).safeParse(rest).success, missing).toBe(false);
     }
   });
 
@@ -74,7 +89,14 @@ describe('staff.sites', () => {
   });
 
   it('no answer has a field for a person, a visitor, a record or a page somebody came to', () => {
-    const fields = new Set(own.flatMap((p) => fieldsOf(p.output)));
+    // `look` shows the website's own document by page: its fields are these and no other.
+    const look = own.find((p) => p.path === 'staff.sites.look');
+    expect([...new Set(fieldsOf(look?.output))].sort()).toEqual(
+      ['codes', 'code', 'cut', 'findings', 'flagId', 'key', 'links', 'number', 'page', 'pages']
+        .concat(['section', 'text', 'texts', 'versionId', 'waits'])
+        .sort(),
+    );
+    const fields = new Set(own.filter((p) => p !== look).flatMap((p) => fieldsOf(p.output)));
     expect(fields).toContain('lastYes');
     expect(
       [...fields].filter((f) => /user|visitor|record|source|landing|page|email/i.test(f)),

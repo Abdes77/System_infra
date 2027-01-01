@@ -21,6 +21,10 @@
 // `sites.tell` (TWS12S02) tells a tenant's admins of a stop. A, B and C each have a site of the very same
 // id, and B one of its own. `produced`: each of A's admins has one notice for the one event about
 // A's site, and none for the event that names B's own. The mails: ../sites/tell-job.test.ts.
+//
+// `sites.look` (TWS12S06a) looks again at every website. A, B and C each have a site of the very same id
+// with a version somebody agreed to for a test, and no document the look can read: it is counted as
+// failed. `produced`: A's row says so; B and C have no row, which a run that reached them would write.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { tenantAdmins } from '../../src/tenant-admins.ts';
@@ -160,6 +164,40 @@ async function copiesOf(tenantId: string, siteId: string): Promise<unknown> {
   return rows;
 }
 
+const looked = { siteId: newId(), versionId: newId() };
+/** A site with a version that the nightly look takes. */
+async function seedLooked(tenantId: string): Promise<void> {
+  await seedListed(tenantId, looked.siteId, 'new');
+  await inTenant(
+    tenantId,
+    `insert into tenant.site_versions (tenant_id, id, site_id, number, origin, doc, sha256)
+     values ($1::uuid, $2::uuid, $3::uuid, 1, 'person', '{"format":1}', repeat('a', 64))`,
+    [tenantId, looked.versionId, looked.siteId],
+  );
+  await inTenant(
+    tenantId,
+    `insert into tenant.site_approvals
+       (tenant_id, id, site_id, version_id, sha256, decision, purpose, user_id)
+     values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, repeat('a', 64), 'yes', 'test', $2::uuid)`,
+    [tenantId, newId(), looked.siteId, looked.versionId],
+  );
+}
+/** The rows of the looked at site in all three companies: A's is done with one failure, no other is there. */
+async function looksOf({ a }: JobCaseIds): Promise<unknown> {
+  const rows = await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `select tenant_id::text as tenant_id, looked_on is not null as looked, look_after, look_failed
+         from platform.site_states where site_id = $1::uuid`,
+      [looked.siteId],
+    ),
+  );
+  const wanted = [{ tenant_id: a.tenantId, looked: true, look_after: null, look_failed: 1 }];
+  if (JSON.stringify(rows) !== JSON.stringify(wanted)) {
+    throw new Error(`the looks are ${JSON.stringify(rows)}`);
+  }
+  return rows;
+}
+
 /** The notices of A about a stopped site: one for each admin, about A's site. */
 async function noticesOf(tenantId: string): Promise<unknown> {
   const rows = await inTenant(
@@ -223,6 +261,19 @@ export const jobs: JobInputs = {
       { topic: 'job.sites.states', payload: { tenantId: c.tenantId } },
     ],
     produced: ({ a }) => copiesOf(a.tenantId, listed.daily),
+  },
+  'sites.look': {
+    setup: async ({ b, c }: JobCaseIds) => {
+      await seedLooked(b.tenantId);
+      await seedLooked(c.tenantId);
+    },
+    prepare: ({ a }) => seedLooked(a.tenantId),
+    events: ({ b, c }) => [
+      { topic: 'job.sites.look', payload: {} },
+      { topic: 'job.sites.look', payload: { tenantId: b.tenantId, siteId: looked.siteId } },
+      { topic: 'job.sites.look', payload: { tenantId: c.tenantId } },
+    ],
+    produced: looksOf,
   },
   'sites.clean': {
     setup: async ({ b, c }: JobCaseIds) => {

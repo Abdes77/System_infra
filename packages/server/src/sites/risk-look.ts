@@ -37,7 +37,7 @@ const oneSpelling = (id: string): string =>
     .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 
 /** The names of a site, in one order. */
-async function hostsOf(tenantId: string, siteId: string): Promise<string[]> {
+export async function siteHosts(tenantId: string, siteId: string): Promise<string[]> {
   const names = await platformApi().site_domain_list(tenantId);
   return names
     .filter((name) => name.siteId === siteId)
@@ -93,7 +93,7 @@ export function lookWithinOf(
       throw new RangeError('lookWithin: the document is too large');
     }
     const sha256 = createHash('sha256').update(text, 'utf8').digest('hex');
-    const hosts = await hostsOf(tenantId, siteId);
+    const hosts = await siteHosts(tenantId, siteId);
     const key = JSON.stringify([tenantId, siteId, sha256, version(), hosts]);
     const known = kept.get(key);
     if (known) {
@@ -114,3 +114,28 @@ export function lookWithinOf(
 
 /** The look of every product process. */
 export const lookWithin: RiskCheck = lookWithinOf(siteRisk);
+
+/** The code of a look that could not be finished, as `rate_limited` is that of one too many. */
+export const LOOK_UNFINISHED = 'look_unfinished';
+
+/**
+ * `check`, asked once more when it fails: a counter that was busy or a look that was cut off may
+ * succeed the second time. When both fail the person is told that the check could not be finished
+ * (`look_unfinished`) and nothing else: never that their website is suspicious. The store then saves
+ * nothing and puts nothing online. What the check refuses by itself goes through at once.
+ */
+export const lookTwice =
+  (check: RiskCheck): RiskCheck =>
+  async (doc, site) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await check(doc, site);
+      } catch (error) {
+        if (error instanceof ValidationError) throw error;
+        // The error's own text may quote the document.
+        const name = error instanceof Error ? error.name : typeof error;
+        console.error('sites.look_failed', { ...site, attempt, error: name });
+        if (attempt === 2) throw new ValidationError([{ path: '', code: LOOK_UNFINISHED }]);
+      }
+    }
+  };

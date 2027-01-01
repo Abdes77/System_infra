@@ -56,6 +56,7 @@ export {
   sitePictureOf,
 } from './images.ts';
 export { registerSiteLoader, type SiteLoader, siteLoader } from './loaders.ts';
+export { LookFailedError, lookAtVersion } from './night-look.ts';
 export {
   changeSiteOutcome,
   recordSiteOutcome,
@@ -73,6 +74,8 @@ export {
   previewUrl,
 } from './preview.ts';
 export { registerSites, siteSeamKeys } from './register.ts';
+export { type RiskFinding, riskFindings, type ShownPage, shownPages } from './risk.ts';
+export { LOOK_UNFINISHED, siteHosts } from './risk-look.ts';
 export { BASE_SITE_ROUTES } from './routes.ts';
 export {
   aroundSite,

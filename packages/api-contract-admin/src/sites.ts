@@ -125,6 +125,49 @@ export const staffSiteDetailSchema = staffSiteSchema.extend({
 });
 export type StaffSiteDetail = z.infer<typeof staffSiteDetailSchema>;
 
+/**
+ * What was found in a version, and everything it says, as text: staff read it without opening a page
+ * that may be hostile. All of it is the tenant's own text and addresses: show it as text, and make no
+ * link of it.
+ */
+export const staffSiteLookSchema = z.object({
+  versionId: z.string(),
+  number: count,
+  /** It is flagged and staff have not cleared it since. */
+  waits: z.boolean(),
+  /** Its newest flag: what `clear` has to name. */
+  flagId: z.string(),
+  /** What was found in all flags since staff last cleared it. */
+  codes: z.array(z.string()),
+  /**
+   * What a look with the lists of today finds, each with its place and at most 200 characters; it may
+   * be more or less than `codes`. Null when that look failed.
+   */
+  findings: z
+    .array(
+      z.object({
+        code: z.string(),
+        page: z.string().nullable(),
+        section: z.string().nullable(),
+        text: z.string(),
+      }),
+    )
+    .nullable(),
+  /** By page; `key` null: the name of the website and the details of the company. */
+  pages: z.array(
+    z.object({
+      key: z.string().nullable(),
+      /** In pieces of at most 200 characters: a longer text goes on in the next piece. */
+      texts: z.array(z.object({ section: z.string().nullable(), text: z.string() })),
+      /** Where its links lead, each at most 200 characters. */
+      links: z.array(z.string()),
+    }),
+  ),
+  /** More than 100,000 characters, or a link of more than 200: something is not shown. */
+  cut: z.boolean(),
+});
+export type StaffSiteLook = z.infer<typeof staffSiteLookSchema>;
+
 /** The switch of every website of every company. */
 export const siteSwitchSchema = z.object({
   /** False: no website is shown. A switch without its row counts as off. */
@@ -173,7 +216,9 @@ export const sites = {
   /**
    * Ends the stop: the site is then `paused`, or `new` when it was never live. It is the company that
    * puts it online again, never staff. `expectedRev` is the `rev` the person saw: `CONFLICT` `stale`
-   * when it is another by now, `not_stopped` when the site is not stopped.
+   * when it is another by now, `not_stopped` when the site is not stopped. The live version is looked
+   * at first, with the lists of today: what is found makes it wait, and the stop ends all the same.
+   * `CONFLICT` `look_failed` when that look fails: the stop stands.
    */
   endStop: adminProcedure('sites.manage')
     .input(z.object({ ...named, expectedRev: count, reason: z.string() }))
@@ -192,6 +237,22 @@ export const sites = {
    */
   giveMainDomain: adminProcedure('sites.mainDomain')
     .input(z.object({ ...named, on: z.boolean(), reason: z.string() }))
+    .output(staffSiteDetailSchema),
+  /**
+   * A version that was ever flagged, as text. The tenant's own log gets a row that says which staff
+   * member looked. `CONFLICT` `not_flagged` for any other version: staff read no text without a cause.
+   */
+  look: adminProcedure('sites.manage')
+    .input(z.object({ ...named, versionId: z.string() }))
+    .output(staffSiteLookSchema),
+  /**
+   * Lets a version go on that waits for staff. Nothing goes online by it: the company's admins are
+   * told, and the yes stays theirs. It holds for what was found in this version, and no longer than
+   * nothing new is found. `flagId` is the newest flag the person saw: `CONFLICT` `stale` when there is
+   * a newer one, `not_flagged` when the version does not wait.
+   */
+  clear: adminProcedure('sites.manage')
+    .input(z.object({ ...named, versionId: z.string(), flagId: z.string(), reason: z.string() }))
     .output(staffSiteDetailSchema),
   getSwitch: adminProcedure('sites.read').output(siteSwitchSchema),
   /**

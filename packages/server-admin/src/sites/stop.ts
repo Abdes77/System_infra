@@ -4,12 +4,23 @@
 import type { SiteStopCode } from '@erp/api-contract-admin';
 import { type Actor, registerPreCommitCheck, type SqlRunner, type TenantDb } from '@erp/db';
 import { NotFoundError } from '@erp/records';
-import { changeSite, type SiteStatus, stopSite } from '@erp/server/sites';
+import {
+  changeSite,
+  LookFailedError,
+  lookAtVersion,
+  readSite,
+  type SiteStatus,
+  siteHosts,
+  stopSite,
+} from '@erp/server/sites';
 
 type Held = { status: SiteStatus; rev: number; code: string | null; live: boolean };
 
 /** The site's row, locked until the change ends, as every change of a site begins. */
-async function holdSite(tx: SqlRunner & { tenantId: string }, siteId: string): Promise<Held> {
+export async function holdSite(
+  tx: SqlRunner & { tenantId: string },
+  siteId: string,
+): Promise<Held> {
   const [row] = await tx.query<Held>(
     `select status, rev, stopped_code as code, live_approval_id is not null as live
        from tenant.sites where tenant_id = $1::uuid and id = $2::uuid for no key update`,
@@ -49,19 +60,46 @@ export async function stopStaffSite(
   }
 }
 
-/** `not_stopped`: there is no stop to end. `stale`: the site is not as the person saw it. */
+/**
+ * `not_stopped`: there is no stop to end. `stale`: the site is not as the person saw it.
+ * `look_failed`: nobody could look at its live version.
+ */
+type EndStopRefusal = 'not_stopped' | 'stale' | 'look_failed';
 export class EndStopError extends Error {
-  readonly reason: 'not_stopped' | 'stale';
-  constructor(reason: 'not_stopped' | 'stale') {
+  readonly reason: EndStopRefusal;
+  constructor(reason: EndStopRefusal) {
     super(`sites: ${reason}`);
     this.name = 'EndStopError';
     this.reason = reason;
   }
 }
 
+/** Looks at the live version of a stopped site; the change after it judges all of this once more. */
+async function lookFirst(
+  db: TenantDb,
+  actor: Actor,
+  { siteId, expectedRev }: { siteId: string; expectedRev: number },
+): Promise<void> {
+  const { status, rev, live } = await readSite(db, siteId);
+  if (status !== 'stopped') throw new EndStopError('not_stopped');
+  if (rev !== expectedRev) throw new EndStopError('stale');
+  if (live === null) return;
+  const hosts = await siteHosts(db.tenantId, siteId);
+  try {
+    await lookAtVersion(db, actor, { siteId, versionId: live.versionId, hosts });
+  } catch (error) {
+    if (!(error instanceof LookFailedError)) throw error;
+    const { cause } = error;
+    const name = cause instanceof Error ? cause.name : 'no document';
+    console.error('sites.look_failed', { tenantId: db.tenantId, siteId, error: name });
+    throw new EndStopError('look_failed');
+  }
+}
+
 /**
  * Ends a stop: the site is `paused` with the versions it had, or `new` when it was never live. Never
- * `live`: the company puts it online itself, by a resume or by a new yes.
+ * `live`: the company puts it online itself, by a resume or by a new yes. The resume asks no look, so
+ * the live version is looked at here first, with the lists of today: flagged, it waits for staff.
  */
 export async function endStaffStop(
   db: TenantDb,
@@ -69,6 +107,7 @@ export async function endStaffStop(
   input: { siteId: string; expectedRev: number },
 ): Promise<void> {
   const { siteId, expectedRev } = input;
+  await lookFirst(db, actor, input);
   await changeSite(db, actor, siteId, {
     action: 'site.stop_end',
     apply: async (tx) => {
