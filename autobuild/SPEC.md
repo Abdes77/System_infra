@@ -6,8 +6,8 @@ lengthen themselves (`docs/REQUIREMENTS.md` section 14, B4).
 
 **Corrected on 1 January 2027** against `main` (5a021f0f7) and T12H's branch (2cb2f80cb). The design
 is now `docs/design/part-12-t12i.md` ("the design" below); `docs/design/part-12.md` holds where it is
-silent. Steps `T12IS01` to `T12IS14` (`autobuild/plan.json`). Migrations `platform/1240`,
-`tenant/1240`, `tenant/1241`, `tenant/1242`, and one platform file for the retention functions with
+silent. Steps `T12IS01` to `T12IS14`, with `T12IS05b` and `T12IS08b` (`autobuild/plan.json`). Migrations `platform/1240`,
+`tenant/1240` to `tenant/1243`, and one platform file for the retention functions with
 the number the chain session names (6006 on 1 January 2027); `1203` stays unused; no online step.
 Branch `claude/final-build-t12i-f`.
 
@@ -36,15 +36,15 @@ says what to read again when one of them has landed, and what holds until then.
   path that leaves no audit row (design 2).
 - **Q12.107 Verification (KS7).** Operation kind `audit_verify`, staff procedure `audit.verify`, the
   weekly run, alert `audit_chain_broken` (design 10). The self-test plants a changed detail, a changed
-  action, a deleted row, a rewritten chain without the anchor and a reordered pair; each is found; a
-  redaction, an expired month, a late row and a restore give no false alarm.
-- **Q12.108 Redaction.** `tenant_fn.redact_pending` works only rows of `tenant.redactions`, changes only
+  action, a deleted row, a rewritten chain without the anchor and a reordered pair; each is found; a row given the false marks of a redaction is found as far as design section 2 says;
+  a redaction, an expired month, a late row, a closed workspace and a restore give no false alarm.
+- **Q12.108 Redaction.** `tenant_fn.redact_walk` works only from `tenant.redactions`, in one walk for all pending rows, changes only
   the named fields of the named record of that tenant in the history and both audit tables, deletes the
   salts, can be repeated, and only the staff role of the database may run it (design 3). Tenancy 1.5,
   2.5 and 5.3 with record lines.
 - **Q12.109 Erasing a record.** `privacy.erasePreview`, `privacy.eraseRecord`, `privacy.requests` and the
   job (design 5). Refusals `FORBIDDEN`, `fields_locked`, `legally_retained`, `restore_running`,
-  `erasure_open`. Afterwards no tenant table, no file and no search finds a planted value, but the kept
+  `erasure_open`, `merged`. Afterwards no tenant table, no file and no search finds a planted value, but the kept
   places of the design, which the answer names.
 - **Q12.110 Erasing a member.** `privacy.eraseMember` (design 7); every display reads "Erased person".
 - **Q12.111 Exporting one person's data.** `privacy.exportPerson`, `privacy.download` (design 8).
@@ -63,16 +63,16 @@ says what to read again when one of them has landed, and what holds until then.
   `docs/plan/DATA_MODEL.md` section 8, `docs/HUMAN_TODO.md` (the data-processing agreement).
 - **Q12.119 One list of redactions.** `tenant.redactions` and `redactLater` in the form of A12-54-2, used
   by every module (design 3).
-- **Q12.120 A restore brings nobody back.** `lockAgainstRestore` and the swap's other side; hooks
-  `privacy.erasures` and `privacy.redactions`, both required; the job after a restore; erased members
+- **Q12.120 A restore brings nobody back.** `lockAgainstRestore` and the swap's other side; what was written after an
+  erasure stays; hooks `privacy.erasures` and `privacy.redactions`, both required; the job after a restore; erased members
   excluded (design 3).
 - **Q12.121 Emptying a record.** `eraseRecordValues` of the record store (design 4): also deleted
-  records, required fields and typed tables; never the old value in the history; posted documents refused.
+  records, required fields, typed tables, values of fields the type no longer has and the old copy of a moved
+  workspace; never the old value in the history; posted documents refused.
 - **Q12.122 Places.** Each place of design 6 has a function that empties it, for a subject and for a member.
-- **Q12.123 Copies and twins.** Merged leads, named twins, conversations, messages, bookings, equal values
+- **Q12.123 Copies and twins.** Merged leads, named twins, conversations, messages, bookings (found without a relation), deleted ones too, equal values
   in other records (design 5), without CRM code.
-- **Q12.124 The register of erasers.** `registerPersonEraser`, `registerMemberEraser`, `eraseHash`,
-  `matchesHash`, in the form of TSAL0's Q52.012 to Q52.016 and TPREP1's code.
+- **Q12.124 The register of erasers.** `registerPersonEraser`, `registerMemberEraser`, in the form of TSAL0's Q52.012 to Q52.016 and TPREP1's code.
 
 ## KPIs of this track
 
