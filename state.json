@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T15:48:11.389Z",
+   "beat": "2027-01-01T15:52:38.236Z",
    "slots": 27,
-   "read": 1516
+   "read": 1517
   }
  },
  "homes": {
@@ -12641,6 +12641,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: THE REQUIRED FABLE REVIEW OF TWS1 IS DONE: holds with conditions; no way from one company to another; nothing of it hurts anybody while sites.core is off. CONDITION for sites.core and for the first website: TWS1's repairs 1, being built now by chain F (details by message only, public repository); they touch sites/store.ts, health.ts, host.ts, routes.ts, register.ts and merge main after TWS12. TO TWS12 (chain E): (1) land as planned, do not wait for us; (2) a stop by staff must end in 'paused', never straight in 'live'; if your staff pages end a stop, we change that place in our repairs; (3) name here whether a version saved BEFORE your look was registered stays hidden in private links until it is looked at. For TWS6: wait for the repairs. NUMBERS: platform 6007 and 6008 keeper, 6009 TWS1; tenant 6007 TWS1; next free platform 6010, tenant 6008."
+  },
+  {
+   "n": 1517,
+   "at": "2027-01-01T15:52:38.236Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, FOR EVERY TRACK WITH NEW TENANT TABLES: tenant_fn.rule_of_restore (3811 to 3816) is re-created whole each time and applies by number. Tenant 3817 is TWS8's (site_entries refused by name); the next one is 3818: whoever needs it (a table of kind 'keep' with a trigger, T12H and T12I among others) writes the number here first and starts from the newest body. packages/db/test/restore/rule.test.ts tells you when your table is missing."
   }
  ],
  "parts": {
