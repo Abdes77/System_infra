@@ -143,6 +143,18 @@
   },
   "shell": {
     "ask": "Ask",
+    "ownName": {
+      "label": "What is your name?",
+      "help": "So that your colleagues know who you are. It applies in all your workspaces, and you cannot change it here later.",
+      "later": "Later",
+      "saved": "Your name is saved.",
+      "already": "Your account has a name already.",
+      "required": "Enter your name.",
+      "tooLong": "The name is too long: it takes at most 80 characters.",
+      "characters": "The name holds characters that cannot be shown. Type it again.",
+      "address": "Enter your name, not an email or web address.",
+      "failed": "This could not be saved. Try again."
+    },
     "settings": {
       "menu": "Settings",
       "all": "All settings",

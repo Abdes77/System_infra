@@ -49,6 +49,11 @@ export type MeShell = z.infer<typeof shellSchema>;
 
 export const meSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), name: z.string() }),
+  /**
+   * The member has no name and is to be asked for it (`me.setName`, `me.nameLater`); absent
+   * otherwise, for a preview and for a support session.
+   */
+  askName: z.boolean().optional(),
   tenant: z.object({ id: z.string(), name: z.string(), subdomain: z.string() }),
   /** The roles the user holds in this tenant. */
   roles: z.array(resolvedRoleSchema),
@@ -120,5 +125,19 @@ export const me = {
   // Lock-exempt: a locked workspace must still learn that it is locked.
   get: procedure({ feature: 'core', scope: 'tenant', lockExempt: true, effect: 'read' }).output(
     meSchema,
+  ),
+  /**
+   * The signed-in member gives their account its first name, which then stands in every workspace of
+   * theirs. `VALIDATION` on `name` with `required`, `too_long` (80 characters), `characters`
+   * (control characters, marks that turn the direction) or `address` (an e-mail or web address);
+   * `CONFLICT` with the reason `named` when the account has a name; `FORBIDDEN` for a preview and a
+   * support session.
+   */
+  setName: procedure({ feature: 'core', scope: 'tenant', effect: 'change' })
+    .input(z.object({ name: z.string().max(1000) }))
+    .output(z.object({ ok: z.literal(true) })),
+  /** "Later": the member is not asked for their name again in this workspace. */
+  nameLater: procedure({ feature: 'core', scope: 'tenant', effect: 'change' }).output(
+    z.object({ ok: z.literal(true) }),
   ),
 };

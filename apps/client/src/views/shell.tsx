@@ -22,12 +22,18 @@ import {
   useRouter,
   useRouterState,
 } from '@tanstack/react-router';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, brandingQuery, configQuery, meQuery, onAppEvent, queryClient, signOut } from '../api';
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
-import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
+import {
+  cachedMe,
+  holdRuntimeClient,
+  homePageId,
+  navigateWhenLoaded,
+  runtimeClient,
+} from '../page-data';
 import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
@@ -35,6 +41,9 @@ import { ReadOnlyBanner } from './billing/read-only-banner';
 import { showSwitch } from './login';
 import { SearchBox } from './search';
 import { SupportBanner } from './support-banner';
+
+/** Asked of few and once: no part of the first load, and without it the page is whole. */
+const OwnName = lazy(() => import('./own-name').catch(() => ({ default: () => null })));
 
 /** The client's block registry: the standard blocks. */
 export const registry = createRegistry();
@@ -353,6 +362,11 @@ export function TenantShell() {
         ) : null}
         {me.data.billingAlert && me.data.stage !== 'restricted' && pathname !== '/billing' ? (
           <BillingAlert alert={me.data.billingAlert} />
+        ) : null}
+        {me.data.askName && pageIdOf(pathname) === homePageId(config.data.config) ? (
+          <Suspense fallback={null}>
+            <OwnName userId={me.data.user.id} />
+          </Suspense>
         ) : null}
         <Outlet />
       </RuntimeShell>

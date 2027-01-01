@@ -1,4 +1,4 @@
-// `me.get`: who is signed in, where, with what.
+// `me`: who is signed in, where, with what; and the one thing they may say of themselves, their name.
 import { customerFeatures } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { dormant, NULL_METHODS, signinDeps } from '../auth/index.ts';
@@ -6,6 +6,7 @@ import { platformOrigin } from '../auth/instance.ts';
 import { daysLeft } from '../billing/index.ts';
 import { accessVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { AlreadyNamedError, askNameNoMore, asksName, giveOwnName } from '../personal/name-ask.ts';
 import { type PersonalSwitch, personalSwitch } from '../personal/switch.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
 import { shellOf } from '../shell/answer.ts';
@@ -13,6 +14,7 @@ import { navigationOrDefault } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
 import { inboxOf } from './notifications.ts';
+import { mapped } from './records.ts';
 
 /** Tenants whose first opening this process has already recorded (`funnel_track` records it once). */
 const opened = new Set<string>();
@@ -77,7 +79,8 @@ async function toldFeatures(features: readonly string[]): Promise<string[]> {
  * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
  * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, the shell's
  * navigation settings for a tenant with `settings.module`, and the stop of the personal layer for a
- * tenant with one of its features). `shell` takes the two counts from here; it reads what the other
+ * tenant with one of its features; and for a member without a name whether they said "Later").
+ * `shell` takes the two counts from here; it reads what the other
  * numbers of its entries count and, only for a module that could be shown locked, the public plans
  * and one setting (`../shell/locks.ts`), never Stripe.
  */
@@ -112,6 +115,7 @@ export async function buildMe(ctx: TenantContext) {
   );
   return {
     user: { id: user.id, email: user.email, name: user.name },
+    ...((await asksName(ctx)) ? { askName: true } : {}),
     tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
     roles: config.roles.filter((r) => config.heldRoleIds.includes(r.id)),
     // The published grants, also under the preview header (design part 4, 2.8).
@@ -149,4 +153,24 @@ export const me = {
     await trackFirstOpen(ctx.tenant.id);
     return buildMe(ctx);
   }),
+
+  setName: impl.me.setName.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      try {
+        await giveOwnName(tenantContext(context), input.name);
+      } catch (error) {
+        if (error instanceof AlreadyNamedError)
+          throw errors.CONFLICT({ data: { reason: 'named' } });
+        throw error;
+      }
+      return { ok: true as const };
+    }),
+  ),
+
+  nameLater: impl.me.nameLater.handler(({ context, errors }) =>
+    mapped(errors, async () => {
+      await askNameNoMore(tenantContext(context));
+      return { ok: true as const };
+    }),
+  ),
 };
