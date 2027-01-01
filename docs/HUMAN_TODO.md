@@ -603,8 +603,8 @@ itself.
    1. Open `/trials`, open the draft `start-free`, read the title, the text and the numbers, change
       what you like, and press "Publish". Its link can then be copied from its row.
    2. So that a company can go on with it after the trial: open the trial of the plan Standard. Under
-      "Limit to add" choose "Enforce amounts such as records and storage (1 yes)" and give it the value
-      1. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
+      "Limit to add" choose "Enforce amounts such as records and storage (1 yes)", press "Add limit" and
+      type 1 in its field. Do not take "Enforce limits (1 yes, 0 only count)", which stands beside it and would also
       slow down whoever works fast. Choose the free version under "What follows", and save. Companies
       that are in a trial keep what they have; new ones get this.
    3. Open the plan Standard on `/plans` and switch on `billing.offers`. If it is not in the list, the

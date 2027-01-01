@@ -19,7 +19,7 @@ RUNS
 
 The review (`TOF1S08b.review.md`) asked for changes. Repaired:
 
-- **`offer-names`** finds the plain ways it missed (`plan?.key`, a list before the plan, a `switch`, a plan written as an object, SQL on the tables of plans and offers, `14 ===`, `|| 14`) and no longer reads comments or parts of words. `tools/checks/test/offer-names.test.ts` holds 31 cases that are found and 17 that are let through.
+- **`offer-names`** finds the plain ways it missed (`plan?.key`, a list before the plan, a `switch`, a plan written as an object, SQL on the tables of plans and offers, `14 ===`, `|| 14`) and no longer reads comments or parts of words. `tools/checks/test/offer-names.test.ts` holds 32 cases that are found and 18 that are let through.
 - **`7.TOF1-2`** names the limit by the words the page shows and warns of the one beside it; the runbook says that a change of an offer is a new version.
 - **The browser test** ends its offers before it closes its pages.
 

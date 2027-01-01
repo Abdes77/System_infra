@@ -1,4 +1,4 @@
-Verdict: **changes needed** (three MUST, all small; the seed itself is right)
+Verdict: **accepted** (after the second look; the first asked for changes)
 
 # Review of TOF1S08b
 
@@ -52,3 +52,19 @@ Independent review of `588af5ff0c`. The code was judged, not the report.
 ## Not looked at
 
 Whether the tests, the gate and the browser file pass, their times, and the red run the report describes: nothing heavy was run. `tenant_take_offer` with the draft's id was read, not tried.
+
+# Second look
+
+At `fe3ffecb60`. Read the whole commit. Ran `pnpm test tools/checks/test/offer-names.test.ts` (1 passed), the check on this tree and on `packages` and `apps` of 30 branches at GitHub (all ok: no track is refused), and on 12 more scratch roots. The browser file was changed after its recorded runs and was read, not run: the gate has to show it.
+
+- **MUST 1, 2 and 3: repaired.** Every form named above is found and has a case; comments and parts of words no longer count; 7.TOF1-2 names the limit as the page does and warns of the one beside it.
+- **SHOULD 4, 5, 6 and 8: repaired.** The runbook and 7.TOF1-2 now say the same of a change; the closing block warns S10.
+- **SHOULD 7** (the table of runs) is open until the gate has run. It must be there before this lands.
+- Notes 9 to 14 were taken up as well. Ending the offers before the pages close is right.
+
+Left, none of it in the way:
+
+- **SHOULD, `offer-names.mjs`, rule 1:** `isStartFree` was found before the repair and passes now, because a small letter may not stand before `Start`. Allow it there, so that `restartFree` still passes.
+- **NOTE, innocent code still refused, in no branch today:** a `switch` over something else that follows a `switch (planKey)` within 600 characters and has `case 'limited'`; `{ plan_key: key, state: 'limited' }` in TypeScript, because the rule for SQL is tried on every file; `{ offers: 3, days: 14 }`. Trying the SQL rules only on SQL and on text in quotes would settle the second.
+- **NOTE, still missed:** `planKey={'limited'}` in JSX, and `const plan: Plan = x ?? 'limited'`.
+- **NOTE, 7.TOF1-2, step 2:** after choosing the limit staff must press "Add limit" before there is a field for the value. One word more would say it.

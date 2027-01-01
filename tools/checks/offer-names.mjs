@@ -59,7 +59,8 @@ const PLAN_AFTER = [
   ),
 ];
 /** The statement of SQL the word stands in names a table or column of plans and offers. */
-const SQL_OF_PLANS = /\b(?:platform\.(?:plans|plan_features|trial_offers)|plan_key)\b[^;`]*$/i;
+const SQL_OF_PLANS =
+  /\b(?:platform\.(?:plans|plan_features|trial_offers)|plan_key(?!\s*:))\b[^;`]*$/i;
 const SQL_OF_OFFERS = /\bplatform\.trial_offers\b[^;`]*$/i;
 
 const DAYS_BEFORE =
@@ -77,7 +78,7 @@ const DAYS = 'the days of a start offer';
 /** Each word with what it is, when what stands around it says so. */
 const RULES = [
   [
-    /(?<![A-Za-z])(?:start[-_]?[fF]ree(?![a-z])|Start[-_]?Free(?![a-z])|START[-_]?FREE(?![A-Z]))/g,
+    /(?<![A-Za-z])start[-_]?[fF]ree(?![a-z])|(?<![A-Z])Start[-_]?Free(?![a-z])|(?<![A-Z])START[-_]?FREE(?![A-Z])/g,
     () => 'the code of a start offer',
   ],
   [
