@@ -1948,6 +1948,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         hostname,
       ]);
     },
+    async hostname_hold(tenantId, nameHash, asOf) {
+      const r = await first(
+        'select platform_api.hostname_hold($1::uuid, $2::text, $3::timestamptz) as held',
+        [tenantId, nameHash, asOf?.toISOString() ?? null],
+      );
+      return (r as Row).held === true;
+    },
+    async hostname_held_by_other(tenantId, nameHash) {
+      const r = await first(
+        'select platform_api.hostname_held_by_other($1::uuid, $2::text) as held',
+        [tenantId, nameHash],
+      );
+      return (r as Row).held === true;
+    },
     async portal_domain_due(tenantId) {
       const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [
         tenantId,

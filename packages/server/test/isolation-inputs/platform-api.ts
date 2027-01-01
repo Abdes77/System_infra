@@ -713,6 +713,23 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Who held a name last (migration 2090): the tenant id is the server's, the hash is one no
+  // workspace of the world has. As `usage_add`, the note trusts the caller with the tenant id, and
+  // an id of another kind names no tenant: nothing is written. The question answers yes or no and never whose the name was.
+  hostname_hold: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => sha256(newId()) },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
+  hostname_held_by_other: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => sha256(newId()) },
+    ],
+    trusted: ['tenantId'],
+  },
   // The keyed functions of the sign-in tables (migration 0100, docs/design/part-01.md 2.1). A read
   // serves the key it is given, by contract ("what remains possible": a user by an email or id
   // the caller knows, a session by its token, a code row by its id or identifier), so B's own key

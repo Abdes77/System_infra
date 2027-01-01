@@ -1726,6 +1726,12 @@ Every sending domain of a workspace exists twice: a row in `platform.email_domai
   else has to be done: the next sign-in is a new session with a new key and store id, `device.open`
   answers `fresh`, and the old entries are wiped and deleted at the next start. Nothing readable
   was in them (only names, sizes, times and versions).
+- `AUTH_SECRET` is also the key of the note of names that customers had connected
+  (`platform.hostname_holds`) while `HOSTNAME_HASH_KEY` is empty. Before the change, put the old
+  value of `AUTH_SECRET` into `HOSTNAME_HASH_KEY` of the client project of every
+  region, the same value in each, and leave it there. Without it
+  the domains of customers who left are forgotten; those connected now are noted again within an
+  hour or so, and a customer who was told a TXT record gets another value.
 - A tenant switches its copy off itself: Settings, "Data on devices", "Keep nothing on devices"
   (needs the grant `customize`). Each open page and each device follows at the next start, when the
   page is shown again, or within about 15 minutes, and wipes its copy.
@@ -3031,8 +3037,8 @@ answer `NOT_FOUND`.
 record at the DNS provider, then call `portalDomains.verify` until the name is active. `portalDomains.list`
 shows the names and their state.
 
-**What the job does.** `domain-recheck` (hourly cron, after the workspace names) works on tenants that have
-`portal.domains` only. A pending name expires after 7 days; an active name is checked about hourly; the first
+**What the job does.** `domain-recheck` (hourly cron, after the workspace names) works on every tenant's portal
+names; only the activation of a pending one needs `portal.domains`. A pending name expires after 7 days; an active name is checked about hourly; the first
 failure of an hour or more sends a warning; 48 hours of failing without a break deactivates the name. A check
 that fails because the hosting itself errs records nothing. Expiry and deactivation end the name's portal
 sessions.
@@ -3046,6 +3052,19 @@ answer for up to 30 s in another process (the resolve cache is per process); its
 so nobody stays signed in on it. A session works only on the host it was made on: a cookie of the default
 portal host does not open the custom name and the reverse.
 
+**A customer who leaves should delete its DNS record.** Tell every customer who disconnects a domain or closes its
+workspace to delete the DNS record at its DNS provider; the app, the emails and the notice of the deletion say it
+too. A name one workspace had connected (workspace or portal) is given to another workspace only with a proof: the
+request answers `CONFLICT` `hostname_proof` with a TXT record (`_workspace-proof.<name>`, a value of that
+workspace's own); the customer creates it, waits until it has spread and adds the name again. It stays until the
+name is active. The workspace that held the name last needs no proof. There is no switch to skip it.
+
+**A request failed and the name stays "pending".** The log says "the hosting still holds a domain whose request
+failed": the hosting did not take the name off either. The pending row keeps the name; the job removes both after
+7 days and counts a failure of `domain-recheck` while the hosting refuses. The customer can also press Remove, or
+verify the name and use it. "The hosting did not remove a domain" (a connected name was removed) is not repeated:
+take the name off the project's domains by hand, or nobody can connect it again.
+
 **The warning emails** go to the tenant's admins and say "portal address": that a pending name expired
 (7 days), that an active name no longer points at the portal (failing, with the 48-hour limit), and that it
 was disconnected (48 hours). They are the workspace emails of the same three events with `scope: 'portal'`.
@@ -3053,8 +3072,8 @@ was disconnected (48 hours). They are the workspace emails of the same three eve
 **A name does not verify.** Check (1) the DNS record is exactly the one `portalDomains.request` returned and
 has spread; (2) the name is listed among the domains of the portal project at the hosting provider (and not on
 the client project: one name lives on one project); (3) `HOSTING_PORTAL_PROJECT_ID` is the portal project's
-id, not the client project's (the code cannot tell); (4) the tenant still has `portal.domains` (the job skips
-tenants without it). The provider's side of a second project of the same team is from memory, not verified.
+id, not the client project's (the code cannot tell); (4) the tenant still has `portal.domains` (without it the
+job activates nothing); (5) the name was another workspace's before: "A customer who leaves should delete its DNS record" above. The provider's side of a second project of the same team is from memory, not verified.
 
 ## AI model, effort and the EU route (track T13C)
 
@@ -4422,7 +4441,7 @@ Opened by the operator, on the owner's word, when the first North American custo
 2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
 3. **Its variables.**
    - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` until finding TS6C-L2-1 is repaired (then the database's sealed `dispatch` credential takes its place, which the queue reads since track TS6C with `DATABASE_SECRET_KEYS`); `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
-   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
+   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `HOSTNAME_HASH_KEY` (when the EU has one), `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
    - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
    - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
    - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The EU's step (`--region eu`) refuses only an `APP_REGION` that names another region.
@@ -4617,6 +4636,8 @@ Retained files of the failed run stay registered (`lifecycle.archives` lists the
 Nobody else finishes it: with the automatic deletion off for the tenant nothing starts by itself. The alert `lifecycle_failed` stays open until a later deletion is done, whoever asked for it.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+**What else is kept of its domains.** For each domain of its own that was connected, `platform.hostname_holds` keeps a keyed hash of the name and the time, without the tenant's id and with no end: a DNS record the customer forgot must not give the domain to somebody else. The name cannot be read from it without the key.
 
 **Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
 

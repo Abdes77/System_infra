@@ -278,6 +278,24 @@ export const deletedSignups = platformSchema.table(
   (t) => [check('deleted_signups_people_check', sql`${t.people} >= 0`)],
 );
 
+/**
+ * Which names of a customer's own were held (migration 2090), by a keyed hash; reached through
+ * `platform_api.hostname_hold` and `hostname_held_by_other` only. The row outlives its tenant on
+ * purpose, without the tenant's id.
+ */
+export const hostnameHolds = platformSchema.table(
+  'hostname_holds',
+  {
+    nameHash: text('name_hash').primaryKey(),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
+    heldAt: at('held_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('hostname_holds_tenant_idx').on(t.tenantId),
+    check('hostname_holds_name_hash_check', sql`${t.nameHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
 export const funnelEvents = platformSchema.table(
   'funnel_events',
   {
