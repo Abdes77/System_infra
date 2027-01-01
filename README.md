@@ -1479,6 +1479,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 ## Lane into main
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
+2. Pull request 346, TUI26, chain f. Deploy: platform 5999 before the servers; lifecycle.auto_delete stays off
 
 ## Who builds what
 
