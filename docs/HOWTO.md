@@ -1926,12 +1926,16 @@ TUI01)". A way of signing in that has its route (above) gets its screen in these
    `passkey.ts`) and answer `'session'`, `'challenge'` or a refusal through `signedIn` and
    `signinRefusal` of `api.ts`, never through the app's API client, whose cache would keep what was
    typed. Where a finished sign-in leads is `goOnAfterSignIn` of `after-sign-in.ts` and nothing else.
-3. **A method of the platform address alone** goes into `PLATFORM_METHODS` (`next-path.ts`); a
-   workspace's page links to it with `platformLink` (`after-sign-in.ts`), the only builder of such a
-   link.
-4. **Names of the method** stand in more places: the window's `WAYS` (`views/sign-in-again.tsx`),
-   the picker's `METHODS` (`views/picker.tsx`), the account page (`views/account/`) and the rules
-   page (`views/settings/sign-in/`), with their texts in `packages/i18n/locales/en.json`.
+   (The window closes and the page stays; an invitation is accepted first.)
+3. **A method of the platform address alone** goes into `PLATFORM_METHODS` (`next-path.ts`). On a
+   workspace the form then draws it as a link by itself (`platformHref` and `platformLink` of
+   `after-sign-in.ts`); build no such link by hand. A provider that leaves the page is also named in
+   `readLeft` of `social-calls.ts`, which drops the return from any other.
+4. **Names of the method** stand in more places: for a typed way `SigninView` and `keptChoice`
+   (`signin-options.ts`), `TYPED` (`after-sign-in.ts`) and `typed` of the window; for every way the
+   window's `WAYS` (`views/sign-in-again.tsx`), the picker's `METHODS` (`views/picker.tsx`), the
+   account page (`views/account/`, with `HOW` of `sign-ins.tsx`) and the rules page
+   (`views/settings/sign-in/`), with their texts in `packages/i18n/locales/en.json`.
 5. **Refusal table.** `signinRefusal` (`api.ts`) reads status and `code`, never the server's text;
    its answers are `SigninRefusal`, with the texts `auth:refusal.<name>`. A new code of the server
    gets its line there. Before the first factor is proven there is one text and one behaviour for a

@@ -10580,17 +10580,19 @@ no migration, no online step, no new procedure, feature key or variable. How it 
 | QU01.20 record head, sign-up | a record's page names the record and its status; where signing up is switched off, `/signup` says so in plain words (to a visitor who has signed in there) |
 | QU01.21 | no page tells a stranger whether an address has an account; English and right to left, phone and desktop |
 
-Readings (TUI01S22, on main 2efc83bb8f merged; main was merged once more afterwards, up to 07ecfa14fa,
-`autobuild/handoff/TUI01/MERGE_B7.md`):
+Readings (TUI01S22, on main 2efc83bb8f merged). Main was merged once more afterwards, up to 07ecfa14fa
+(`autobuild/handoff/TUI01/MERGE_B7.md`); only the lines that say so were read on that code:
 
 | Measure | Reading | Verdict |
 | --- | --- | --- |
 | Full `pnpm verify` | 176,279 passed, 0 failed, 92 pending, in 5,163 s | pass |
 | Tenant leaks (K1) | 0 (4,982 cases; tables 167 of 167, procedures 369 of 369, jobs 85 of 85) | pass |
 | Permission cases (K2) | 100 % (26,541 of 26,541) | pass |
-| Navigation p95 and first load (K6) | 86.4 ms; 343.53 kB gzip (at most 350; 347.96 before part B) | pass |
+| Navigation p95 (K6, at most 150 ms) | 86.4 ms | pass |
+| First load (K6, at most 350 kB gzip; 347.96 before part B) | 343.53 kB | pass |
+| First load after the last merge (`autobuild/handoff/TUI01/MERGE_B7.review.md`) | 349.61 kB; main alone 348.72 | pass, 0.39 kB left |
 | Sign-in suite, three runs in a row (at most 420 s each) | 136 passed each time, 343.1 / 350.0 / 344.0 s | pass |
-| Serious or critical accessibility findings on the new screens | 0 (1280 and 390 px, English and right to left) | pass |
+| Serious or critical accessibility findings on the new screens | 0 in what was scanned (1280 and 390 px, English and right to left); the refusal of a wrong password on the account page was scanned in the light colours only, see "Known and open" | pass, with that exception |
 | Browser suite | 290 passed in 2,232.9 s (at most 2,400) | pass |
 | Accessibility suite | 79 passed in 422.8 s | pass |
 | Installed-app suite (`pnpm test:pwa`) | 19 passed | pass |
@@ -10628,10 +10630,15 @@ Not verified:
 
 Known and open:
 
-- Three low points in the server's handling of the sign-in rules (step report TUI01S17); not checked
-  again after the later merges.
-- Design pack `compact-dark-topbar`: red text on its dark ground has a contrast of 4.15:1, below the
-  4.5 asked for.
+- Three low points in the server's handling of the sign-in rules, read again in the code after the
+  last merge and all still there: saved rules are applied a second time a moment later, so somebody
+  between the two steps of a sign-in just then starts again; no save is accepted while the member
+  exempt from company sign-on has left the workspace; the number of sign-ins a save would end counts
+  expired ones too (step report TUI01S17).
+- Design pack `compact-dark-topbar`, unchanged after the last merge: red text has a contrast of 4.15:1
+  on its dark ground and 3.76:1 on a card, below the 4.5 asked for. It concerns every refusal in red
+  in that pack's dark colours and belongs to the design packs.
+- The first load has 0.39 kB left: the next addition to the shell needs room made first.
 - A notification email also links to `/settings/notifications`, which has no page.
 
 Deploy: nothing to set. The methods beyond the emailed code stay off until the owner switches them on

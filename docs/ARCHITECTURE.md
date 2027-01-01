@@ -17873,8 +17873,9 @@ A refused value is named with `undefined`, so that the raw one cannot come throu
 | `error` | `\w{1,64}` | why Google or Microsoft refused; the page is shown whatever session exists |
 | `back` | a UUID, platform only | the number of the start a provider leads back from |
 
-`/account` takes `workspace` and `next`. A page asked for without a session leads to `/login`, and
-the wanted path is kept in the history entry, not in the address (`keepWanted`, `api.ts`). Once this
+`/account` takes `workspace` and `next`, and without a session it leads to `/login?next=` with its own
+address. Any other page asked for without a session leads to `/login`, and the wanted path is kept in
+the history entry, not in the address (`keepWanted`, `api.ts`). Once this
 document has had a session the next person need not be the same: then only a shared screen is kept,
 for that person alone. A path too long for the link to the platform stays in the tab's
 `sessionStorage` (`takeLongNext`).
@@ -17883,19 +17884,20 @@ for that person alone. A path too long for the link to the platform stays in the
 
 `goOnAfterSignIn` (`after-sign-in.ts`) is the one way: what was read for the person before is
 dropped, the other tabs are told, then the workspace opens through `tenants.handoff`, or the wanted
-path, or `/`. A workspace that does not open leads to the picker, which says why:
+path, or `/`. A workspace that asks for a second factor leads to its own `/login`, or, where it takes
+no typed way, to `/login/second-factor?setup=1` on the platform. Any other workspace that does not
+open leads to the picker, which says why:
 
-- a second factor is asked for: the workspace's own `/login`, or, where it takes no typed way,
-  `/login/second-factor?setup=1` on the platform;
 - the sign-in is too old for its rules: "Sign in again" with the same method;
 - it accepts other ways: they are buttons; where a passkey is one, "Add a passkey" leads to
-  `/account`, and from there on into the workspace.
+  `/account`, and from there on into the workspace;
+- there is no such workspace, the person has no access to it, or it could not be opened: a sentence.
 
 ### Whose session the platform holds
 
 A session on the platform address outlives a sign-out of a workspace and may be somebody else's. So
-nobody enters a workspace through it without being asked: the links of a workspace carry `again=1`,
-and `/login?workspace=` with a session shows "Continue as <address>" and "Somebody else"
+nobody enters a workspace through it without being asked: the links of a workspace carry `again=1`
+and show the form, and `/login?workspace=` without it and with a session shows "Continue as <address>" and "Somebody else"
 (`views/login.tsx`). The one exception is the return from Google or Microsoft. On leaving, the tab
 keeps a mark (`social-calls.ts`): the id of the session that was there (never its token) or "none",
 the workspace, and a number that only the provider's way back carries (`back`). The page goes
@@ -17925,13 +17927,14 @@ once.
 - A call refused with `SIGNIN_REQUIRED` opens a window over the page (`sign-in-again.ts`,
   `views/sign-in-again.tsx`) with the same form as `/login` and the address fixed. On the platform it
   offers no Google or Microsoft, because leaving for them loses the page. From a workspace a link to
-  the platform opens a new tab that ends on `/signed-in` (the installed app stays in its one window
-  and says before the press that it leaves the app). With the reason `second-factor` there is no
+  the platform opens a new tab that ends on `/signed-in` of the workspace. The installed app has these
+  links only where the workspace takes no typed way: they leave the app and the page, which is said
+  before the press. With the reason `second-factor` there is no
   window: the page is led to `/login/second-factor`.
 - `/account` (`views/account/`): password, authenticator app and new backup codes, passkeys, linked
-  accounts (shown, not removed), and the sign-ins with "end" and "end all others". A section stands
-  only when the deployment has its method. The user menu of a workspace (`me.signIn.accountUrl`) and
-  the picker lead there.
+  accounts (shown, not removed), and the sign-ins with "end" and "end all others". The sections of the
+  methods stand only when the deployment has them, the sign-ins always. The user menu of a workspace
+  (`me.signIn.accountUrl`) and the picker lead there, unless the emailed code is the only way.
 - In a workspace: `/settings/sign-in` (the sign-in rules, with the number of sign-ins a save would
   end), "sign out of the workspace" on the members page, and `/inbox`. The address in a
   notification's email (`/inbox?n=<id>`) opens it with that one marked; a press on a push message
