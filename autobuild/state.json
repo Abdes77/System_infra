@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-31T21:06:35Z",
-  "runner": "016RdqYmGiSjSknDHa4QihG6",
-  "lean": true,
+  "runner": "01LiNex2i4r1x2pMGT5sV69A",
+  "lean": false,
   "current": null,
   "steps": {
     "TOF2S02": {
@@ -59,7 +59,8 @@
     "TOF2S04",
     "TOF2S05"
   ],
-  "watchdog": "trig_01B1qzHvXT9UgSbpxSgrf8Yb",
+  "watchdog": null,
   "runner_started_at": "2026-12-31T21:06:39Z",
-  "reason": "S04 closes, TOF1 is merged; S05 is not issued here (order 1420: another chain goes on)"
+  "reason": "S04 closes, TOF1 is merged; S05 is not issued here (order 1420: another chain goes on)",
+  "taken_over_at": "2027-01-01T10:04:14Z"
 }
