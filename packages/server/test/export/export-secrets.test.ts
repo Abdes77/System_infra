@@ -438,7 +438,7 @@ describe('the secrets of a workspace and its export', () => {
 const withNews: ExportSource = {
   ...liveSource,
   tenantDb: (id, state) => {
-    const db = liveSource.tenantDb(id, state);
+    const db = liveSource.tenantDb(id, state, newId());
     return {
       read: (fn) =>
         db.read((tx) =>

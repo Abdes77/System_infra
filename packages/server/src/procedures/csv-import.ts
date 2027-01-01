@@ -594,6 +594,8 @@ export interface RowMatch {
    * starts over). Asked after the lookup, so a write in between fails the update's version.
    */
   overtaken?: (() => Promise<DryRow | undefined>) | undefined;
+  /** Called right before a record would be made; what it throws is the answer for the row. */
+  beforeCreate?: (() => void) | undefined;
 }
 
 const NONE: ReadonlySet<string> = new Set();
@@ -682,6 +684,7 @@ export async function writeRow(
       ...command,
     });
   } else {
+    options.beforeCreate?.();
     await store.create(type.id, { ...(id !== undefined ? { id } : {}), values, ...command });
   }
   return existing ? 'updated' : 'created';

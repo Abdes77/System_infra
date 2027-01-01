@@ -168,7 +168,7 @@ describe('an export of long rows', () => {
   const watched: ExportSource = {
     ...liveSource,
     tenantDb: (id, state) => {
-      const db = liveSource.tenantDb(id, state);
+      const db = liveSource.tenantDb(id, state, newId());
       return {
         async read(fn) {
           const answer = await db.read((tx) =>

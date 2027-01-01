@@ -18,7 +18,9 @@ const roleOf = (rules: object) => ({
   grants: { 'config.edit.data': true, 'config.edit.roles': true, 'config.publish': true },
   rules,
 });
-const DEALS = { [DEAL]: { ...WORKS, tags: { secret: 'hidden' } } };
+// May delete every deal too: without that a link that deletes them along is not theirs to make at all
+// (`field_cascades`, `publish-along-held.test.ts`), and here only what is hidden is asked.
+const DEALS = { [DEAL]: { ...WORKS, delete: ALLOW, tags: { secret: 'hidden' } } };
 const extra = [
   { id: EDITOR, kind: 'role', key: 'x_editor', rev: 1, body: roleOf(DEALS) },
 ] as ConfigObject[];

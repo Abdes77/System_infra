@@ -721,6 +721,7 @@ describe('one run', () => {
       ['email', { email: 'sent' }, [out.emailSent]],
       ['email', { email: 'none' }, [out.emailNobody]],
       ['email', { email: 'suppressed' }, [out.emailNotSent]],
+      ['email', { email: 'unconfirmed' }, [out.emailUnconfirmed]],
       ['callConnector', { status: 204 }, [out.http.replace('{{status}}', '204')]],
       // A wait that its time woke ends without an output (jobs/workflows-step.ts).
       ['wait', {}, [out.waited]],

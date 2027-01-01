@@ -148,7 +148,8 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     expect(Number(cert?.files_removed)).toBe(before.file_objects);
 
     const seen = new Map<string, unknown>();
-    // The books of the advertising money are kept beside the audit log (`kept-tables.ts`).
+    // The payments of invoices and the books of the advertising money are kept beside the audit log
+    // (`kept-tables.ts`).
     const books: Record<string, number> = {};
     const documents: string[] = [];
     const stored: [string, string][] = [];
@@ -173,7 +174,7 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
       }
     }
     expect(seen).toEqual(audit);
-    expect(books).toEqual({ adsfunds: 1, adscharges: 1, adsrefunds: 1 });
+    expect(books).toEqual({ payments: 1, adsfunds: 1, adscharges: 1, adsrefunds: 1 });
     expect(documents.sort()).toEqual([march, april].sort());
     expect(stored.map(([name]) => name).sort()).toEqual(
       [`${march}/einvoice.xml`, `${march}/pdf.pdf`, `${april}/pdf.missing.json`].sort(),

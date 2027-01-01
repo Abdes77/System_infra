@@ -408,9 +408,16 @@ interface FieldValueOf {
 
 const NOTHING_READ: Reads = { fields: new Set(), types: new Set(), opaque: false };
 
-function fieldValuesOf(schema: SchemaView): Map<string, FieldValueOf> {
-  const hasComputed = schema.types.some((t) => t.fields.some((f) => f.computed !== undefined));
-  const plans = hasComputed ? plansOf(schema) : undefined;
+/** A `legalEntity` field that `create` fills with the default entity (`store/entity-values.ts`). */
+const takesEntity = (field: SchemaView['types'][number]['fields'][number]): boolean =>
+  field.type === 'legalEntity' && field.required === true && field.defaultValue === undefined;
+
+/** `defaults`: what fills the field of a new record that names no value counts as well. */
+function fieldValuesOf(schema: SchemaView, defaults: boolean): Map<string, FieldValueOf> {
+  const hasFormula = schema.types.some((t) =>
+    t.fields.some((f) => f.computed !== undefined || (defaults && f.defaultValue !== undefined)),
+  );
+  const plans = hasFormula ? plansOf(schema) : undefined;
   const targetOf = new Map<string, string | undefined>();
   for (const type of schema.types) {
     for (const field of type.fields) {
@@ -423,7 +430,17 @@ function fieldValuesOf(schema: SchemaView): Map<string, FieldValueOf> {
       if (out.has(field.id)) continue;
       const { computed, autoNumber, targetTypeId } = field;
       // The formula as checked names fields by id: another field under the same key shows there.
-      const plan = computed ? plans?.types.get(type.id)?.computed.get(field.id)?.plan : undefined;
+      const typePlans = plans?.types.get(type.id);
+      const plan = computed ? typePlans?.computed.get(field.id)?.plan : undefined;
+      const first = defaults && field.defaultValue ? typePlans?.defaults.get(field.id) : undefined;
+      const filled = defaults
+        ? [
+            field.defaultValue?.formula ?? null,
+            first?.ast ?? null,
+            field.orgUnitDefault ?? null,
+            takesEntity(field),
+          ]
+        : [];
       out.set(field.id, {
         text: JSON.stringify([
           type.id,
@@ -432,8 +449,10 @@ function fieldValuesOf(schema: SchemaView): Map<string, FieldValueOf> {
           plan?.ast ?? null,
           autoNumber ?? null,
           targetTypeId ?? null,
+          ...filled,
         ]),
-        reads: plan === undefined ? NOTHING_READ : readsOf(plan, targetOf),
+        // A field has a formula or a default, never both.
+        reads: (plan ?? first) ? readsOf((plan ?? first) as Plan, targetOf) : NOTHING_READ,
       });
     }
   }
@@ -444,13 +463,20 @@ function fieldValuesOf(schema: SchemaView): Map<string, FieldValueOf> {
  * The fields whose value on a record may differ between two schemas although nobody writes the
  * record (design part 12, 2.13): the field is in one of them only, its formula differs (or the
  * fields it names do, also by another field taking a key), the store numbers it in another way, its
- * link leads to another type, or, at any depth, that is so of a field its formula reads. A
- * formula that does not plan on either side counts by its text; one that reads what this walk
+ * link leads to another type, or, at any depth, that is so of a field its formula reads. What fills
+ * the field of a new record that names no value counts too, since whoever creates the record need
+ * not know of it: its default (and what that reads), `orgUnitDefault`, and the default entity of a
+ * required `legalEntity`. A formula that does not plan on either side counts by its text; one that reads what this walk
  * does not know counts as changed once anything has. Pure; safe for the browser (cached plans).
  */
 export function changedFieldValues(before: SchemaView, after: SchemaView): Set<string> {
-  const was = fieldValuesOf(before);
-  const now = fieldValuesOf(after);
+  return changedValues(before, after, true);
+}
+
+/** `changedFieldValues`, with what fills a field on `create` only when `defaults` says so. */
+function changedValues(before: SchemaView, after: SchemaView, defaults: boolean): Set<string> {
+  const was = fieldValuesOf(before, defaults);
+  const now = fieldValuesOf(after, defaults);
   const changed = new Set<string>();
   for (const id of new Set([...was.keys(), ...now.keys()])) {
     if (was.get(id)?.text !== now.get(id)?.text) changed.add(id);
@@ -486,7 +512,7 @@ function formulaAt(
  * something else than the one at the same place of `before`: there was none, its text differs, it
  * names other fields (compared as checked, so by field id: another field under a key it names
  * counts), or a field it reads, at any depth, has another
- * formula, numbering or link target (`changedFieldValues`). One that does not plan on either side
+ * formula, numbering or link target (another default does not change what a formula reads). One that does not plan on either side
  * is compared by its text alone. Pure; safe for the browser (cached plans).
  */
 export function changedFormulas(
@@ -506,7 +532,7 @@ export function changedFormulas(
     const plan = planAt(plansOf(after), typeId, place, id);
     if (old === undefined || plan === undefined) return old !== plan;
     if (JSON.stringify(old.ast) !== JSON.stringify(plan.ast)) return true;
-    values ??= changedFieldValues(before, after);
+    values ??= changedValues(before, after, false);
     const changed = values;
     const { fields, opaque } = readsOf(plan, targetOf);
     return opaque ? changed.size > 0 : [...fields].some((f) => changed.has(f));

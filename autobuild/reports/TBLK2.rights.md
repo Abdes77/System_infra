@@ -10,7 +10,7 @@ Nothing of this track is in `main` yet.
 - Changed: `hiddenWith` of the join in `packages/server/src/procedures/views/inbox.ts` ties `unreadCount` to `lastMessageAt`, as `lastInboundAt`. It is in `hidden`, in no row, and refused in a filter or a sort like a column that is not there.
 - Shown by: `review-60.test.ts` (F1), `records.test.ts` ("the time of the last message is hidden").
 - Expectations changed, because they were the fault: in `records.test.ts` the line that wanted an unread count for this person. Three more places said the same and had to follow: the exact `hidden` list two lines above it, the hidden columns of `timeless` in the seed `inbox.ts`, and `seenBy` in `twins.test.ts`, which looks for hidden columns in the twin: `records.list` has no such value to look at, as with `lastInboundAt`. Filter and sort by the count were added to the case in `records.test.ts`.
-- Text: correction 17 in `autobuild/SPEC.md`, new lines in `docs/DECISIONS.md`. The brief `autobuild/steps/TBLK2S09.md` ("Expect both in `hidden`") still names only two columns; it is now three. Briefs belong to the orchestrator.
+- Text: correction 17 in `autobuild/SPEC.md`, new lines in `docs/DECISIONS.md`. The brief of TBLK2S09 names all three columns.
 
 ## F2 (should): `codeSql` made SQL from any text at any time
 
@@ -49,3 +49,7 @@ With the repairs, `VITEST_MAX_WORKERS=3`, two at a time:
 Deviations: none beyond the expectations named under F1.
 
 Skipped: none.
+
+## Independent check of these repairs
+
+Done on fcd3edea8b by a reader who did not see the work: may land, no must and no should. It ran the tests above again with both source files put back (they fail), 26 forged cursors against a view with its own order (all refused but the two that are in range, none a 500), 30 overlapping calls and nested views against `codeSql`. One low point stays open for TBLK2S12: an async `where` or `hidden`, which the types refuse, is refused at run time too, but leaves a promise nobody waits for.
