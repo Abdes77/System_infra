@@ -25,6 +25,7 @@ import {
 } from '@erp/config/server';
 import {
   type Actor,
+  currentDbRole,
   type SqlRunner,
   type TenantDb,
   type TenantWriteTx,
@@ -366,7 +367,9 @@ async function actingFault(
   { roleIdsOf }: RoleChange,
 ): Promise<{ held: string[] | null } | 'forbidden'> {
   const { by } = change.asked;
-  // Staff without a user are judged by their own right, which the staff API asked.
+  // Staff without a user are judged by their own right, which the staff API asked. No other process can
+  // ask it, so one that ends their command (`./finish.ts`) gives nothing in their name.
+  if ('staff' in by && currentDbRole() !== 'admin') return 'forbidden';
   if (!('user' in by)) return { held: null };
   const held = await roleIdsOf(by.user);
   const grants = grantsIn(published.effective, held);

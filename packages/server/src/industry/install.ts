@@ -4,7 +4,7 @@
 // though it had data. One command is four steps, each written down in its row (`./changes.ts`): asked
 // (`planned`), one version for all layers (`written`), the roles person by person (`./roles.ts`),
 // `done`. The same `commandId` goes on where it stopped or answers what it answered, so a caller that is
-// not sure sends it again.
+// not sure sends it again. What nobody sends again the job `industry.finish` ends (`./finish.ts`).
 //
 // Before the version, what members still hold of a role that comes back is taken off, so that no old
 // assignment wakes up; a repair keeps it, since it was right when the layer left.
@@ -32,6 +32,7 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { MODULES_BY_CONSENT } from '@erp/industry-packs';
+import { enqueueJob, jobEvent } from '@erp/jobs';
 import { getUserRoleIds, lockRoleAssignments } from '@erp/permissions/server';
 import { type ClientAuth, isMember } from '../auth/index.ts';
 import { type Delegation, delegationIn, memberRoleIdsIn } from '../delegation.ts';
@@ -99,7 +100,14 @@ export interface InstallInput {
 export interface InstallOptions {
   /** The sign-in instance; default: the shared one. */
   auth?: ClientAuth;
+  /** Ends the call before the next person's roles; the command can be taken up again. */
+  signal?: AbortSignal;
 }
+
+/** The job that ends what a stop left of a command (`./finish.ts`), and when it looks. */
+export const INDUSTRY_FINISH_JOB = 'industry.finish';
+export const FINISH_AFTER_MS = 60_000;
+const finishAt = () => ({ runAt: new Date(Date.now() + FINISH_AFTER_MS) });
 
 /**
  * Where a test may stop a command: after a step is written, before each person, and (`looked`) in the
@@ -423,6 +431,8 @@ async function tryVersion(
       ...{ modulesAdded: install.modulesAdded, admins: install.admins },
       ...{ widened: held.widened, stillAssigned: held.stillAssigned },
     });
+    // A look of its own: the one asked for with the row may be over by now, a repair's always.
+    await enqueueJob(tx, INDUSTRY_FINISH_JOB, {}, finishAt());
     await seam?.('looked');
   };
   const { pins, doc } = install.plan;
@@ -441,7 +451,7 @@ const reread = async (db: TenantDb, change: IndustryChange): Promise<IndustryCha
 // ---------- the command ----------
 
 /** What every step of one call needs. */
-interface Running {
+interface Running extends InstallOptions {
   tenantId: string;
   db: TenantDb;
   actor: Actor;
@@ -449,8 +459,24 @@ interface Running {
   auth: ClientAuth | undefined;
 }
 
+/** A call of the command `commandId`, in the name of whoever asked for it. */
+export async function runningOf(
+  tenantId: string,
+  commandId: string,
+  { by }: Asked,
+  { auth, signal }: InstallOptions = {},
+): Promise<Running> {
+  // Read now, not from the request path's cache.
+  const state = await runtimeReader().get(tenantId);
+  return {
+    ...{ tenantId, db: getTenantDb(tenantId), actor: actorOf(by, `industry:${commandId}`) },
+    ...{ auth, signal },
+    state: { features: state?.features ?? [], limits: state?.limits ?? {} },
+  };
+}
+
 /** Why a try to write the version ends the command for good; null: it may be sent again. */
-function refusedFor(error: unknown): { reason: string; issues: ValidationIssue[] } | null {
+export function refusedFor(error: unknown): { reason: string; issues: ValidationIssue[] } | null {
   if (error instanceof ForbiddenError) return { reason: 'forbidden', issues: [] };
   if (!(error instanceof ValidationError)) return null;
   return { reason: error.issues[0]?.code ?? 'validation', issues: [...error.issues] };
@@ -481,8 +507,11 @@ async function writeOrRefuse(run: Running, change: IndustryChange): Promise<Indu
   }
 }
 
-/** Carries a command on from where its row says it stands, to its end. */
-async function carryOn(run: Running, taken: IndustryChange): Promise<InstallAnswer> {
+/**
+ * Carries a command on from where its row says it stands, to its end. It asks nobody at the door: of a
+ * version that is live only the roles are left, and each of them is judged when it is given.
+ */
+export async function carryOn(run: Running, taken: IndustryChange): Promise<InstallAnswer> {
   let change = taken;
   if (change.state === 'planned') {
     await seam?.('planned');
@@ -491,7 +520,11 @@ async function carryOn(run: Running, taken: IndustryChange): Promise<InstallAnsw
   if (change.state === 'written') {
     await seam?.('written');
     try {
-      await giveRoles({ ...run, change, before: async () => seam?.('person') });
+      const before = async () => {
+        run.signal?.throwIfAborted();
+        await seam?.('person');
+      };
+      await giveRoles({ ...run, change, before });
     } catch (error) {
       if (!(error instanceof LayersGone)) throw error;
       if (await markUndone(run.db, run.actor, change, 'written', 'rolled_back')) {
@@ -525,13 +558,13 @@ async function carryOn(run: Running, taken: IndustryChange): Promise<InstallAnsw
  */
 export async function installLayers(
   input: InstallInput,
-  { auth }: InstallOptions = {},
+  options: InstallOptions = {},
 ): Promise<InstallAnswer> {
   const asked = askedOf(input);
-  if (!isRepair(asked.by)) return runCommand(input, asked, auth);
+  if (!isRepair(asked.by)) return runCommand(input, asked, options);
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await runCommand(input, asked, auth);
+      return await runCommand(input, asked, options);
     } catch (error) {
       if (!movedAway(error)) throw error;
       if (attempt === TRIES) {
@@ -549,22 +582,17 @@ const movedAway = (error: unknown): boolean =>
 async function runCommand(
   { tenantId, commandId }: InstallInput,
   asked: Asked,
-  auth: ClientAuth | undefined,
+  options: InstallOptions,
 ): Promise<InstallAnswer> {
   const db = getTenantDb(tenantId);
-  const published = await guard(tenantId, db, asked, auth);
+  const published = await guard(tenantId, db, asked, options.auth);
   const packBefore = activePack(published.layers);
   const added = activePack((await refsOf(asked.add)) ?? []);
-  const actor = actorOf(asked.by, `industry:${commandId}`);
-  const change = await takeCommand(db, actor, commandId, asked, {
+  const run = await runningOf(tenantId, commandId, asked, options);
+  const change = await takeCommand(db, run.actor, commandId, asked, {
     kind: isRepair(asked.by) ? 'repair' : kindOf(packBefore, asked.activate ?? added ?? packBefore),
     packBefore,
+    events: [jobEvent(INDUSTRY_FINISH_JOB, {}, finishAt())],
   });
-  // Read now, not from the request path's cache.
-  const state = await runtimeReader().get(tenantId);
-  const run: Running = {
-    ...{ tenantId, db, actor, auth },
-    state: { features: state?.features ?? [], limits: state?.limits ?? {} },
-  };
   return carryOn(run, change);
 }

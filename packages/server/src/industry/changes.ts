@@ -10,6 +10,7 @@ import {
   commitChange,
   ForbiddenError,
   type Json,
+  type OutboxEvent,
   type SqlRunner,
   type TenantDb,
   type TenantWriteTx,
@@ -157,6 +158,23 @@ async function readChange(tx: Tx, commandId: string, lock = false): Promise<Indu
 export const changeByCommand = (db: TenantDb, commandId: string): Promise<IndustryChange | null> =>
   db.read((tx) => readChange(tx, commandId));
 
+/** A command that was not brought to its end, and how long ago it was first asked for. */
+export interface OpenChange {
+  change: IndustryChange;
+  ageMs: number;
+}
+/** The commands of a company that are `planned` or `written`, the oldest first. */
+export const openChanges = (db: TenantDb): Promise<OpenChange[]> =>
+  db.read(async (tx) => {
+    const rows = await tx.query(
+      `select ${COLUMNS}, extract(epoch from now() - at) * 1000 as age_ms
+         from tenant.industry_changes
+        where tenant_id = $1::uuid and state in ('planned', 'written') order by at, id`,
+      [tx.tenantId],
+    );
+    return rows.map((row) => ({ change: changeOf(row), ageMs: Number(row.age_ms) }));
+  });
+
 /** The row of a command for its next step, locked; `StepTaken` when it is in no state of `from`. */
 async function takeStep(
   tx: TenantWriteTx,
@@ -176,6 +194,7 @@ function writeRow<T extends { id: string }>(
   changeId: string,
   apply: (tx: TenantWriteTx) => Promise<T>,
   detail: (result: T) => { [key: string]: Json },
+  more: readonly OutboxEvent[] = [],
 ): Promise<T> {
   return commitChange(db, {
     actor,
@@ -185,7 +204,7 @@ function writeRow<T extends { id: string }>(
     validate: async () => {},
     apply,
     audit: detail,
-    events: () => [{ topic: 'industry.change', payload: { changeId, step: action } }],
+    events: () => [{ topic: 'industry.change', payload: { changeId, step: action } }, ...more],
   });
 }
 
@@ -199,13 +218,15 @@ const sameAsked = (a: Asked, b: Asked): boolean =>
  *
  * Of a repair nothing is compared: as long as it wrote nothing, or what it wrote was taken back, it is
  * planned anew with the content given now.
+ *
+ * `events` of `first` are written with a new row.
  */
 export async function takeCommand(
   db: TenantDb,
   actor: Actor,
   commandId: string,
   asked: Asked,
-  first: { kind: ChangeKind; packBefore: string | null },
+  first: { kind: ChangeKind; packBefore: string | null; events: readonly OutboxEvent[] },
 ): Promise<IndustryChange> {
   const id = newId();
   if (!(await changeByCommand(db, commandId))) {
@@ -237,6 +258,7 @@ export async function takeCommand(
         return { id };
       },
       () => ({ commandId, kind: first.kind }),
+      first.events,
     ).catch(unlessTaken);
   }
   const change = await changeByCommand(db, commandId);

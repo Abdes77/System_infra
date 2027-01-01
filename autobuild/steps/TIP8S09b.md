@@ -6,6 +6,10 @@ What a crash left of an install is ended by the job `industry.finish`, in every 
 
 Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07, S15, S16) is enough.
 
+## What is there already
+
+The first builder built all of it; its work is in the working tree, its report is `.tmp/tip8s09b-report-1.md` and its lines stand in `docs/DECISIONS.md`. All its own checks passed. Its one whole verify had one red file, `packages/server-admin/test/lifecycle/archive.test.ts`, whose cause is the clock: it fails between 23:00 and 24:00 UTC on the last day of a month, and passed unchanged at 00:00 on 1 January 2027. That is a finding for the keeper (TIP8-F09b-1); the file is not touched. **Read every hunk of `git diff` and the new files against this brief as your own work, correct what is wrong, run the step's checks, then the whole verify, and write the report anew**, with what is still true of the former one. The whole verify counts as the second of three.
+
 ## Read
 
 - `autobuild/RULES.md`; `autobuild/SPEC.md`: "Rules that hold for every step" and Q48.807
