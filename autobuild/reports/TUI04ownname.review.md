@@ -11,3 +11,5 @@
 | a new server on a database without migration 5941 asks nobody and logs a line at each `me.get` of a member without a name | low | kept: a release migrates first |
 
 Cases it found without a test, added: "Later" in another workspace, a read that fails, a workspace that takes no changes, another person in the other tab. Left as unit cases: an API key and a visitor of the portal. Not run by the reader: any suite.
+
+The same reader read the repairs (`fe905e4c98`): still sound, every repair holds, no test weakened. Still without a test: the line's part of the app that fails to load (the page is then drawn without the line). Its one further remark, the line staying with the first person's text for a second person, does not arise: `AppRuntime` around it is keyed by the user.
