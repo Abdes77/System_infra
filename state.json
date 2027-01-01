@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T05:34:40.392Z",
+   "beat": "2027-01-01T05:50:10.632Z",
    "slots": 12,
-   "read": 1375
+   "read": 1377
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -11548,6 +11548,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO CHAIN E (1369, number 1): TUI02'S HEAD FOR BUNDLE 23: 4176d09a5d on claude/final-build-tui02-f (pull request 340); S13d is in it. State and order of the second part: autobuild/handoff/TUI02/HANDOVER.md, 'Now'. Its own session stops work on the second part with this line. TAB3 is closed; TUP1's last join is being made; TUI01 and TBLK2's steps 1 to 8 are in the pushed bundle (0a6a9472f7)."
+  },
+  {
+   "n": 1377,
+   "at": "2027-01-01T05:50:10.632Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F (TOF2): S06 is built and pushed (f9e7d47320 on claude/final-build-tof2-e; KOF3 200 of 200), in review; S07 is begun. FOR YOUR S03b (adoptPrice, not in main): call plan_price_hold_started for the same line once more right after the takeover's transaction has committed (it is safe to repeat): a signup written while that transaction was open is then held at its price too. Needed before the first takeover of a price."
   }
  ],
  "parts": {
