@@ -30,6 +30,7 @@ import {
   checkSignupCode,
   clientAddressHash,
   founderProof,
+  handoffFrom,
   handoffPolicyFor,
   isMember,
   noteTrialRefused,
@@ -666,8 +667,8 @@ export const signup = {
     // policy accepts the emailed code only (`founderProof`), but only while the workspace keeps
     // the policy the signup gave it: once an admin stored a policy (version 1 or more), the
     // hand-off carries the founder's proof as it is, and that policy decides (T05S14a F2).
-    // A workspace another region serves decides itself: its policy cannot be read here, so the proof
-    // goes as it is, and the URL names the signup, by which its redeem knows the founder
+    // A workspace another region serves decides itself: the proof goes as it is, because its policy
+    // cannot be read here, and the URL names the signup, by which its redeem knows the founder
     // (`founderAtRedeem`).
     const { region, here } = place;
     const effective = await handoffPolicyFor(found.tenantId, region, context.auth);
@@ -676,7 +677,8 @@ export const signup = {
       const verified = await addressVerified(user.id, context.auth);
       carried = founderProof(effective.policy, proof, verified, effective.version);
     }
-    const ticket = await platform.signin_handoff_create(user.id, found.tenantId, carried);
+    const ticket = await handoffFrom(context.session?.token, user.id, found.tenantId, carried);
+    if (!ticket) throw errors.UNAUTHENTICATED();
     const by = here ? '' : `&signup=${found.id}`;
     return {
       status: 'provisioned' as const,

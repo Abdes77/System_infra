@@ -665,11 +665,11 @@ describe('import dialog: a job', () => {
 
   it.each([
     ['no_access', 0, null, 'You no longer have access to this list.'],
+    ['quota_exceeded', 702, null, 'The rows taken until then stay; the others were not imported.'],
     ['not_found', 1, null, 'This list no longer exists.'],
     ['not_found', 0, null, 'This list no longer exists.'],
     ['forbidden', 1, null, 'You may no longer import into this list.'],
     ['match_unavailable', 1, null, 'records cannot be found by the match field'],
-    ['quota_exceeded', 702, null, 'The workspace has no room for more records.'],
     ['rows_missing', 702, null, 'The remaining rows of the file are no longer stored.'],
     ['match_unusable', 1, null, 'The match field cannot be used.'],
     ['match_not_indexed', 1, null, 'because it is not indexed'],

@@ -1,19 +1,21 @@
-// The pure parts of `tools/kpi/offer-cost.mjs` and `tools/kpi/plans.mjs`: the verdicts of KOF1 and KOF2 (each fails on one case past
-// its target, and a measurement too small to judge throws), `--only` and `--gate`, the row of the log
+// The pure parts of `tools/kpi/offer-cost.mjs`, `tools/kpi/plans-offer.mjs` and `tools/kpi/plans.mjs`:
+// the verdicts of KOF1 and KOF2 (each fails on one case past
+// its target, and a measurement too small to judge throws), `--only`, the row of the log
 // and the environment of the children. The measurement itself is not run here.
 import { describe, expect, it } from 'vitest';
 import { KOF1_COMPANIES, kof1Reading, kof2Reading } from '../offer-cost.mjs';
-import { DATABASE, KPIS, logLine, parseArgs, plansEnv } from '../plans.mjs';
+import { wanted } from '../plans.mjs';
+import { DATABASE, logLine, plansEnv } from '../plans-offer.mjs';
 
 const steady = (ms: number, n = 1_000) => Array.from({ length: n }, () => ms);
 
 describe('arguments', () => {
-  it('measures both by default, takes a subset, and refuses an unknown one', () => {
-    expect(parseArgs([])).toEqual({ gate: false, kpis: KPIS });
-    expect(parseArgs(['--only', 'kof2', '--gate'])).toEqual({ gate: true, kpis: ['KOF2'] });
-    expect(parseArgs(['--only=KOF2,KOF1'])).toEqual({ gate: false, kpis: ['KOF1', 'KOF2'] });
-    expect(() => parseArgs(['--only', 'KOF3'])).toThrow(/KOF3/);
-    expect(() => parseArgs(['--only'])).toThrow(/--only/);
+  it('measures both by default, takes one by its id or its short one, and refuses another', () => {
+    expect(wanted([])).toEqual(expect.arrayContaining(['TOF1-KOF1', 'TOF1-KOF2']));
+    expect(wanted(['--only', 'KOF2', '--gate'])).toEqual(['TOF1-KOF2']);
+    expect(wanted(['--only', 'TOF1-KOF1'])).toEqual(['TOF1-KOF1']);
+    expect(() => wanted(['--only', 'KOF9'])).toThrow(/KOF9/);
+    expect(() => wanted(['--only'])).toThrow(/--only/);
   });
 });
 

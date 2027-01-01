@@ -34,6 +34,8 @@ function callsOf(name: string, sources = files()): Record<string, number> {
 }
 
 type Why =
+  /** It writes only what the system works out of a document whose change a narrowed policy let pass. */
+  | { derives: string }
   /** The file narrows the policy itself: this text is in it. */
   | { narrowed: string }
   /** It builds the store from an access another entry of this list narrowed. */
@@ -45,6 +47,16 @@ const STORES: Record<string, Why[]> = {
   'access-explain.ts': [{ reads: 'judge: asks `allows`, `get` and the like about a member' }],
   'context.ts': [{ narrowed: 'recordTypes: await offerKinds(tenantId)' }],
   'inbox/records.ts': [{ narrowed: 'await withinOffer(tenantId, systemPolicy(), schema)' }],
+  'invoicing/post.ts': [
+    { reads: '`placeReaderOf`: where a product is supplied' },
+    {
+      derives:
+        '`keepPlaces`: the place of a service on the lines of a document; the poster’s own store was ' +
+        'asked for `post` first, and the job works on what was saved',
+    },
+  ],
+  'invoicing/recalc.ts': [{ reads: 'what the figures of a draft are computed from' }],
+  'invoicing/rows.ts': [{ reads: '`storeOn`: has no transaction that writes' }],
   'portal/access.ts': [{ narrowed: 'recordTypes: await offerKinds(tenant.id)' }],
   'portal/link.ts': [
     { reads: 'ruleAllowsIn: asks `allows` only' },

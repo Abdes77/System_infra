@@ -12,7 +12,7 @@ own spec under `autobuild/specs/<track id>/SPEC.md`.
 | T15V | Two outside services behind adapters with stand-ins: the EU's VIES VAT-number check and a Peppol access point | none | 9 | none | `autobuild/archive/T15V/SPEC.md` |
 | T15K | Tax setup in a workspace: tax codes with dated rates, registrations, starter sets, VAT-number checks, the Tax settings page | T14E, T15T, T15V | 13 | tenant `1500` to `1502` | `autobuild/archive/T15K/SPEC.md` |
 | T15D | Document foundations (L2): the registry of typed tables, database guards, the three invoice tables, system writes, numbers taken at posting, period locks, stored document files | T14N | 19 | tenant `1510` to `1513` | `autobuild/archive/T15D/SPEC.md` |
-| T15I | Invoices (M2): template content, draft totals, posting, credit notes, payments, the invoice blocks and settings | T15D, T15K, T12D | 21 | tenant `1520`, `1521` | `autobuild/specs/T15I/SPEC.md` |
+| T15I | Invoices (M2): template content, draft totals, posting, credit notes, payments, the invoice blocks and settings | T15D, T15K, T12D | 21 | tenant `1520`, `1521` | `autobuild/archive/T15I/SPEC.md` |
 | T15S | Issuing and sending: the invoice print template, the stored PDF/A-3 with its e-invoice, e-mail from the tenant's domain, Peppol delivery | T15I, T10A, T09C, T15X | 17 | tenant `1530`, `1531` | `autobuild/specs/T15S/SPEC.md` |
 | T15W | Invoices in workflows: the step `invoicing.post`, an approval workflow and an overdue reminder in the template | T15I, T08E | 6 | none | `autobuild/specs/T15W/SPEC.md` |
 | T15Q | A quote becomes an invoice | T15I, T10D | 5 | none | `autobuild/specs/T15Q/SPEC.md` |
@@ -1265,8 +1265,12 @@ limit key `finance.vatChecksPerDay`.
 - T09C: `sendEmail` with `tenant.kind: 'invoice'`, attachments, `email.status`.
 - T08B, T08E: `defineStepType`, `defineStepRunner`, `StepContext.principal`, the template
   workflow format; T10D: the `quote` and `quote_line` types and the quote page.
-- T11F (if merged): T15D adds `tenant.document_renders`, the three typed tables and
-  `tenant.invoicing_payments` to `RETAINED_ON_DELETION`. T12I (if merged): the template marks the
+- T11F: the posted documents, their lines and their stored files are kept after a deletion by the
+  registry of the typed tables, without an entry (T15D, steps S5a and S5b; `docs/HOWTO.md`, "Add a
+  document table", point 6). T15I adds `tenant.invoicing_payments` to `RETAINED_ON_DELETION`.
+  **Condition for T15I:** no account gets a feature that posts before every server (the admin
+  project and the staff worker) runs a release with step S5a; an older one that takes over a deletion
+  removes the posted documents. T12I (if merged): the template marks the
   three invoicing types `retainOnErasure: true`. T08A (if merged): the two adapters join the
   egress allow-list. Each is rule 10 of `autobuild/CHAIN.md`, not a need.
 - TS10 (very large types in own tables) registers its generated tables through `typedTable`

@@ -8,11 +8,14 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./formula-editor": "./src/formula-editor/index.ts",
     "./code-reader": "./src/components/code-reader/index.ts",
-    "./styles.css": "./src/styles.css",
     "./meter": "./src/components/meter.tsx",
+    "./page-parts": "./src/components/page-parts/index.ts",
+    "./problem": "./src/problem.ts",
+    "./sign-out": "./src/sign-out.tsx",
     "./setting-field": "./src/components/setting-field/index.ts",
-    "./formula-editor": "./src/formula-editor/index.ts"
+    "./styles.css": "./src/styles.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

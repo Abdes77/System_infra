@@ -14,6 +14,10 @@
 // TINB3S09 (docs/design/part-36.md 4.2 and 6): the conversation's field `ai_state` (`off`, `on`,
 // `paused`, TINB3's mirror of the AI's state) is neither hidden nor read-only for any of the three
 // roles: who may read it and set it is exactly who may read and update the conversation itself.
+//
+// TINB4S09 (docs/design/part-36.md 13 L5; autobuild/SPEC.md QINB.70): the qualification fields of the
+// lead (`LEAD_FIELD_KEYS`, TINB4S01) are, for each of the three roles, neither hidden nor read-only
+// beyond the lead's own rights: who may read a lead reads them, who may update it may set them.
 
 export const ROLE_KEYS = ['admin', 'sales', 'viewer'] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
@@ -162,6 +166,55 @@ export function part36FieldCases(): Part36FieldCase[] {
       FIELD_OPERATIONS.filter(
         (op) => op !== 'attach a file the system wrote' || field === 'attachments',
       ).map((op) => ({ role, field, op, expected: expectedFieldOutcome(role, op) })),
+    ),
+  );
+}
+
+// ---------- the lead's qualification fields (TINB4S01, TINB4S09) ----------
+
+/** What the assessment and the merges write on a lead (`templates/crm/inbox/lead-map.json`). */
+export const LEAD_FIELD_KEYS = [
+  'address',
+  'service',
+  'urgency',
+  'budget',
+  'score',
+  'qualified',
+  'status',
+  'reasons',
+  'missing',
+  'assessed_at',
+  'merged_into',
+] as const;
+export type LeadFieldKey = (typeof LEAD_FIELD_KEYS)[number];
+
+/** What the case does with the field, and the lead's own operation it has the rights of. */
+export const LEAD_FIELD_RIGHTS = {
+  "read the field of another user's lead": 'get a record of another user',
+  'create a lead with the field': 'create a record',
+  'set the field on an own lead': 'update an own record',
+  "set the field on another user's lead": "update another user's record",
+} as const satisfies Readonly<Record<string, Operation36>>;
+export type LeadFieldOperation = keyof typeof LEAD_FIELD_RIGHTS;
+export const LEAD_FIELD_OPERATIONS = Object.keys(LEAD_FIELD_RIGHTS) as LeadFieldOperation[];
+
+export interface LeadFieldCase {
+  role: RoleKey;
+  field: LeadFieldKey;
+  op: LeadFieldOperation;
+  expected: Outcome36;
+}
+
+/** Every case: three roles, eleven fields, four operations (132 per storage setting). */
+export function leadFieldCases(): LeadFieldCase[] {
+  return ROLE_KEYS.flatMap((role) =>
+    LEAD_FIELD_KEYS.flatMap((field) =>
+      LEAD_FIELD_OPERATIONS.map((op) => ({
+        role,
+        field,
+        op,
+        expected: expectedOutcome(role, LEAD_FIELD_RIGHTS[op]),
+      })),
     ),
   );
 }

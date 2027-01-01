@@ -11,7 +11,6 @@
 import { contract, contractToJson, type ProcedureMeta, QUOTA_KEYS } from '@erp/api-contract';
 import { FEATURE_KEYS } from '@erp/config';
 import { platformApi } from '@erp/db';
-import { newId } from '@erp/db/id';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { runAction } from '../../src/assistant/index.ts';
@@ -22,7 +21,6 @@ import { gateProcedure } from '../../src/middleware/gate.ts';
 import { type TestApp, testApp } from '../../src/testing.ts';
 import { grant } from '../ai/support.ts';
 import { entryOf } from '../isolation/registry.ts';
-import type { TenantIds } from '../isolation-inputs/types.ts';
 import {
   AMOUNT,
   crmWorkspace,
@@ -33,7 +31,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
-import { asSent, contextOf, overHttp, REACHED, stubRouter } from './support.ts';
+import { asSent, contextOf, idsOf, overHttp, REACHED, stubRouter } from './support.ts';
 
 const DAY = 86_400_000;
 /** Every feature a tenant may have. */
@@ -82,23 +80,8 @@ const PROCEDURES: Procedure[] = contractToJson(contract).procedures.map(({ path,
   return { path, meta, offered };
 });
 
-/** An id kind as a value of the right form; the handlers that would look it up are stubs. */
-function formOf(kind: string): unknown {
-  if (/(?:version|Version|Rev)$/.test(kind)) return 1;
-  if (/(?:^i|I)ds?$/.test(kind)) return newId();
-  if (kind.endsWith('Day')) return '2026-01-05';
-  if (/(?:h|H)ost$/.test(kind)) return 'parity.erp.test';
-  if (kind.endsWith('Email')) return 'parity@example.test';
-  if (kind.endsWith('Number')) return '15550100200';
-  // The key of a staged table is a text: its name in the source.
-  if (kind === 'intakeObjectKey') return 'parity';
-  if (kind === 'pushEndpoint') return 'https://fcm.googleapis.com/fcm/send/parity';
-  if (/^(?:subdomain|sessionToken|verificationIdentifier)$/.test(kind)) return 'parity';
-  throw new Error(`parity: no form for the id kind ${kind}`);
-}
-const IDS = new Proxy({} as Record<string, unknown>, {
-  get: (known, kind: string) => (known[kind] ??= formOf(kind)),
-}) as unknown as TenantIds;
+/** The handlers that would look an id up are stubs. */
+const IDS = idsOf();
 
 /** Procedures without a pair of inputs as every other has it, each with the reason. */
 const EXCEPTIONS: Readonly<Record<string, string>> = {};

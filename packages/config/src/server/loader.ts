@@ -208,7 +208,7 @@ export function effectiveOf(loaded: ConfigStack): EffectiveConfig {
 export type RecordTypeKeys = readonly string[] | null | undefined;
 
 /**
- * `policy` for a tenant whose offer names `recordTypes` (`limitWrites`, permissions.md §2.15). The
+ * `policy` for a tenant whose offer names `recordTypes` (`limitWrites`, permissions.md §2.17). The
  * offer names keys, a policy is keyed by type id: `schema` finds them. A key never changes, so a
  * renamed type stays the kind it is; a key without a type in `schema` is nothing.
  */

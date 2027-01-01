@@ -18,6 +18,8 @@
 //   GET  /v1/subscriptions?customer=&status=&limit=&starting_after=   newest first; without
 //        `status` every subscription but a `canceled` one (as Stripe), `status=all` every one
 //   POST /v1/billing_portal/sessions
+//   GET  /mock/counts   how many customers, Checkout sessions, subscriptions and invoices it
+//          holds: `{ customers, sessions, subscriptions, invoices }`.
 // Subscription changes (T06BS05; the calls of packages/server/src/billing/stripe.ts):
 //   POST   /v1/subscriptions/:id   items[0][id|price|quantity], proration_behavior, proration_date:
 //          changes the item's price and quantity and sends customer.subscription.updated with
@@ -38,6 +40,22 @@
 //          the period of the new interval, a proration. A test sets the mode on the subscription
 //          in `state`. `classic` leaves earlier pending lines out of an at-once invoice (same page).
 //          An `Idempotency-Key` header works as for `balance_transactions` below.
+//          The end (TUI26S02a; docs.stripe.com/billing/subscriptions/cancel, /api/subscriptions/object
+//          and /api/subscriptions/update, read on 30 December 2026):
+//          `cancel_at_period_end=true` sets it to the end of the period, `false` takes that back;
+//          `cancel_at=<seconds>` sets a day to come, `min_period_end` and `max_period_end` the end of
+//          the period of now, an empty one takes the day back. `canceled_at` is the time of that
+//          request, not of the end, and null once it is taken back; customer.subscription.updated is
+//          sent. A `cancel_at` before the period's end shortens the period of the items to it, also of
+//          the period a renewal starts ("the subscription's items' current_period_end updates to match
+//          the cancel_at date"); taken back, the period is whole again. Its prorations are not made.
+//          `cancel_at_period_end=true` also shows the period's end as `cancel_at`, in classic billing mode
+//          (docs.stripe.com/billing/subscriptions/billing-mode/compare, read on 30 December 2026; the
+//          portal of a flexible one sets `cancel_at` alone). Not on those pages, and chosen here: each
+//          parameter takes back only what it set; both in one request are refused.
+//          Whether Stripe takes a `cancel_at` for an `unpaid` subscription no page of it says (read on
+//          31 December 2026). The stand-in does; after `POST /mock/unpaid-end {refuse: true}` it answers
+//          400 `invalid_request_error` instead (a test's choice of words, not Stripe's).
 //   DELETE /v1/subscriptions/:id   status `canceled`, `canceled_at`, `ended_at`, sends
 //          customer.subscription.deleted; a second cancel answers 400 `invalid_request_error`, an
 //          unknown id 404 `resource_missing`.
@@ -141,6 +159,16 @@
 //        its own invoice only and leaves an older open invoice as it is, as Stripe does
 //   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted);
 //        its open invoices stay open
+//   POST /mock/subscriptions/:id/period-end   (`endPeriod(id)`) the end a subscription is set to
+//        (`cancel_at_period_end`, `cancel_at`) comes now: `canceled` with `ended_at` this moment, to
+//        which the end of its period and `cancel_at` move; `canceled_at` stays the time it was asked
+//        for (customer.subscription.deleted: "or when a subscription with `cancel_at_period_end: true`
+//        reaches the end of its billing period", docs.stripe.com/billing/subscriptions/cancel, read on
+//        30 December 2026). One that is not set to end, or is over, is refused.
+//   POST /mock/subscriptions/:id/last-day {seconds}   (`toLastDay(id, seconds)`) the time passes until
+//        its period ends in so many seconds: the whole period, and a `cancel_at` with it, move back by
+//        the same time (customer.subscription.updated). Nothing ends or is renewed by that, and what
+//        its invoices say stays. One that is over, or whose period ends sooner, is refused.
 //   POST /mock/sessions/:id/decline   (`decline(id)`) the first payment of a Checkout is declined
 //        and the customer leaves: an `incomplete` subscription with an open, attempted invoice
 //        (customer.subscription.created, invoice.payment_failed). Its invoice can still be paid
@@ -196,6 +224,8 @@
 //        saves a card, answers the payment method
 //   POST /mock/customers/:id/cards/remove {payment_method?}   removes it, or every card
 //   POST /mock/invoices/:id/pay   for a one-off invoice: the customer pays it on its hosted page
+//   POST /mock/unpaid-end {refuse: boolean}   (`state.refuseUnpaidEnd`) whether a `cancel_at` is refused for
+//        an `unpaid` subscription; taking one back never is
 // Credit notes, refunds, disputes, how events are delivered (`POST /mock/events {mode}`) and
 //   `GET /mock/ledger?customer=` (TADYS05b): ./money-back.mjs, each route described there.
 //
@@ -292,6 +322,8 @@ const MOCK_ADDRESS = {
 
 const clone = (value) => structuredClone(value);
 const now = () => Math.floor(Date.now() / 1000);
+/** Statuses Stripe never undoes. */
+const ENDED_STATUSES = ['canceled', 'incomplete_expired'];
 const isMetered = (price) => price.recurring?.usage_type === 'metered';
 /** The item that carries the seats, wherever it stands among a subscription's items. */
 const seatItem = (sub) => sub.items.data.find((item) => !isMetered(item.price));
@@ -400,6 +432,8 @@ export async function startStripeMock(options = {}) {
     disputes: new Map(),
     /** Which item stands first after `POST /v1/subscription_items`: the `new` or the `old` one. */
     itemsFirst: 'old',
+    /** A `cancel_at` for an `unpaid` subscription is refused (`POST /mock/unpaid-end`). */
+    refuseUnpaidEnd: false,
     /** Meters by id, the meter events kept, and what came of the others. */
     meters: new Map(),
     meterEvents: [],
@@ -620,12 +654,58 @@ export async function startStripeMock(options = {}) {
     ({ day: DAY, week: 7 * DAY, month: PERIOD, year: 365 * DAY })[price?.recurring?.interval] ??
     PERIOD;
 
+  /** The whole period's end of each item that a day of cancellation made shorter, by item id. */
+  const wholeEnds = new Map();
+
+  /** The period of every item ends on the day the subscription is cancelled to, when that is earlier. */
+  function fitPeriods(sub) {
+    const day = sub.cancel_at_period_end ? null : sub.cancel_at;
+    for (const item of sub.items.data) {
+      const whole = wholeEnds.get(item.id) ?? item.current_period_end;
+      const shorter = typeof day === 'number' && day < whole;
+      if (shorter) wholeEnds.set(item.id, whole);
+      else wholeEnds.delete(item.id);
+      item.current_period_end = shorter ? day : whole;
+    }
+  }
+
   /** Starts a new period of every item at `at`, each as long as its own price's interval. */
   function startPeriod(sub, at) {
     for (const item of sub.items.data) {
       item.current_period_start = at;
       item.current_period_end = at + periodOf(item.price);
+      wholeEnds.delete(item.id);
     }
+    fitPeriods(sub);
+  }
+
+  /**
+   * What `cancel_at_period_end` and `cancel_at` of an update make of the subscription's end: its new
+   * fields, or null when nothing about it changes.
+   */
+  function endChange(sub, { cancel_at_period_end: withPeriod, cancel_at: day }) {
+    const none = { cancel_at: null, cancel_at_period_end: false, canceled_at: null };
+    if (withPeriod !== undefined && day !== undefined) {
+      throw badRequest('stripe-mock: only one of cancel_at and cancel_at_period_end.', 'cancel_at');
+    }
+    const periodEnd = seatItem(sub).current_period_end;
+    if (withPeriod !== undefined) {
+      if (!['true', 'false', true, false].includes(withPeriod)) {
+        throw badRequest(`Invalid boolean: ${withPeriod}`, 'cancel_at_period_end');
+      }
+      if (String(withPeriod) === 'false') return sub.cancel_at_period_end ? none : null;
+      return { cancel_at: periodEnd, cancel_at_period_end: true, canceled_at: now() };
+    }
+    if (day === undefined) return null;
+    if (day === '') return sub.cancel_at_period_end ? null : none;
+    if (state.refuseUnpaidEnd && sub.status === 'unpaid') {
+      throw badRequest('stripe-mock: no cancel_at for an unpaid subscription.', 'cancel_at');
+    }
+    const at = ['min_period_end', 'max_period_end'].includes(day) ? periodEnd : Number(day);
+    if (!Number.isInteger(at) || at <= now()) {
+      throw badRequest('stripe-mock: cancel_at must be a time to come.', 'cancel_at');
+    }
+    return { cancel_at: at, cancel_at_period_end: false, canceled_at: now() };
   }
 
   const sum = (lines) => lines.reduce((total, line) => total + line.amount, 0);
@@ -907,6 +987,7 @@ export async function startStripeMock(options = {}) {
       params.proration_date,
       '',
     );
+    const end = endChange(sub, params);
     const moved = movedPeriod(sub, change);
     const lines = prorations(sub, change, moved);
     const previous = { items: clone(sub.items) };
@@ -915,8 +996,14 @@ export async function startStripeMock(options = {}) {
     if (moved) {
       change.item.current_period_start = moved.start;
       change.item.current_period_end = moved.end;
+      wholeEnds.delete(change.item.id);
       if (moved.restarts) sub.billing_cycle_anchor = moved.start;
     }
+    if (end) {
+      for (const field of Object.keys(end)) previous[field] = sub[field];
+      Object.assign(sub, end);
+    }
+    if (end || moved) fitPeriods(sub);
     if (params.metadata) {
       previous.metadata = clone(sub.metadata);
       Object.assign(sub.metadata, params.metadata);
@@ -2196,6 +2283,47 @@ export async function startStripeMock(options = {}) {
     return sub;
   }
 
+  /** The time passes until the period of a subscription ends in `seconds`: it moves back whole. */
+  async function toLastDay(subId, seconds) {
+    const sub = subscriptionOf(subId);
+    if (!Number.isInteger(seconds) || seconds < 1) {
+      throw badRequest('seconds must be a whole number of 1 or more', 'seconds');
+    }
+    const passed = seatItem(sub).current_period_end - (now() + seconds);
+    if (ENDED_STATUSES.includes(sub.status) || passed < 0) {
+      throw badRequest(`The subscription '${subId}' has no such time left.`);
+    }
+    const previous = { items: clone(sub.items), cancel_at: sub.cancel_at };
+    for (const item of sub.items.data) {
+      item.current_period_start -= passed;
+      item.current_period_end -= passed;
+      const whole = wholeEnds.get(item.id);
+      if (whole !== undefined) wholeEnds.set(item.id, whole - passed);
+    }
+    if (sub.cancel_at !== null) sub.cancel_at -= passed;
+    await send('customer.subscription.updated', sub, previous);
+    return sub;
+  }
+
+  /** The end a subscription is set to comes now, as when its last period runs out. */
+  async function endPeriod(subId) {
+    const sub = subscriptionOf(subId);
+    const set = sub.cancel_at_period_end || sub.cancel_at !== null;
+    if (ENDED_STATUSES.includes(sub.status) || !set) {
+      throw badRequest(`The subscription '${subId}' is not set to end.`);
+    }
+    const at = now();
+    for (const item of sub.items.data) {
+      item.current_period_end = at;
+      wholeEnds.delete(item.id);
+    }
+    if (sub.cancel_at !== null) sub.cancel_at = at;
+    if (sub.status === 'trialing') sub.trial_end = at;
+    Object.assign(sub, { status: 'canceled', ended_at: at });
+    await send('customer.subscription.deleted', sub);
+    return sub;
+  }
+
   const publicSession = (session, expand = []) => {
     const out = Object.fromEntries(Object.entries(session).filter(([k]) => !k.startsWith('_')));
     if (expand.includes('line_items')) {
@@ -2595,7 +2723,9 @@ export async function startStripeMock(options = {}) {
         return redirect(res, `/portal/${portal.id}`);
       }
     }
-    m = path.match(/^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel|trial-end|expire)$/);
+    m = path.match(
+      /^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel|trial-end|period-end|last-day|expire)$/,
+    );
     if (m) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       const input = body ? JSON.parse(body) : {};
@@ -2604,6 +2734,8 @@ export async function startStripeMock(options = {}) {
       if (m[2] === 'invoice') return json(res, 200, await renew(m[1], input.outcome));
       if (m[2] === 'trial-end') return json(res, 200, await endTrial(m[1], input.outcome));
       if (m[2] === 'expire') return json(res, 200, await expireIncomplete(m[1]));
+      if (m[2] === 'period-end') return json(res, 200, await endPeriod(m[1]));
+      if (m[2] === 'last-day') return json(res, 200, await toLastDay(m[1], input.seconds));
       return json(res, 200, await cancel(m[1]));
     }
     if (path === '/mock/prices') {
@@ -2636,6 +2768,13 @@ export async function startStripeMock(options = {}) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, controlMeterEvents(m[1], body ? JSON.parse(body) : {}));
     }
+    if (path === '/mock/unpaid-end') {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      const { refuse } = body ? JSON.parse(body) : {};
+      if (typeof refuse !== 'boolean') throw badRequest('refuse must be true or false', 'refuse');
+      state.refuseUnpaidEnd = refuse;
+      return json(res, 200, { refuse });
+    }
     if (path === '/mock/subscription-items/order') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       const { first } = body ? JSON.parse(body) : {};
@@ -2665,6 +2804,15 @@ export async function startStripeMock(options = {}) {
         ...(how && { how }),
       }));
       return json(res, 200, sent);
+    }
+    if (req.method === 'GET' && path === '/mock/counts') {
+      const { customers, sessions, subscriptions, invoices } = state;
+      return json(res, 200, {
+        customers: customers.size,
+        sessions: sessions.size,
+        subscriptions: subscriptions.size,
+        invoices: invoices.size,
+      });
     }
     if (req.method === 'GET' && path === '/health') return json(res, 200, { ok: true });
     return html(res, 404, page('Not found', '<h1>Not found</h1>'));
@@ -2759,6 +2907,8 @@ export async function startStripeMock(options = {}) {
     decline,
     expireIncomplete,
     cancel,
+    endPeriod,
+    toLastDay,
     endTrial,
     addPrice,
     invoicing,

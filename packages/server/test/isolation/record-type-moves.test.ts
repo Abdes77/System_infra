@@ -1230,7 +1230,13 @@ describe('6. on moved, a generated table made by the phase is a tenant table: pr
     await withConn(
       'admin',
       'tenant',
-      (c) => underGeneratedLock(c, () => c.query('select tenant_fn.purge_tenant($1::uuid)', [w.a])),
+      async (c) => {
+        // The admin role may empty only a tenant that a deletion closed in this database.
+        await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [w.a]);
+        await underGeneratedLock(c, () =>
+          c.query('select tenant_fn.purge_tenant($1::uuid)', [w.a]),
+        );
+      },
       movedEnv(),
     );
     expect({

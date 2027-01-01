@@ -198,4 +198,29 @@ describe('commandEnv', () => {
     expect(commandEnv('multi', env)).toEqual(localDbEnv('multi'));
     expect(() => commandEnv('nowhere', env)).toThrow(DbEnvError);
   });
+
+  it('never repeats a target that can be a URL, with or without its scheme, and names the known ones', () => {
+    const said = (target: string): string => {
+      try {
+        commandEnv(target, {});
+      } catch (e) {
+        expect(e).toBeInstanceOf(DbEnvError);
+        return (e as Error).message;
+      }
+      throw new Error('not refused');
+    };
+    for (const typed of [
+      'user:pw@host/db',
+      'postgres://user:pw@host/db',
+      'mysql://user:pw@host/db',
+      `postgres://user:a"pw@host/db`,
+      'user@host/db',
+      'host:5432/db',
+    ]) {
+      expect(said(typed), typed).toBe(
+        `--target is not the name of a target (its value is not repeated here); use one of ${dbTargets.join(', ')}`,
+      );
+    }
+    expect(said('nowhere')).toBe(`unknown target "nowhere"; use one of ${dbTargets.join(', ')}`);
+  });
 });

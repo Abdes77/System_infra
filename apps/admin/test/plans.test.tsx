@@ -17,6 +17,7 @@ import {
   intakeLimitsOf,
   portalRolesPerUserLimit,
   voiceDaySecondsOf,
+  WORKFLOW_LIMIT_KEYS,
 } from '@erp/config';
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -965,14 +966,12 @@ describe('the names of the limits', () => {
     read('voice.user_day_seconds', voiceDaySecondsOf({}));
     read('portal.rolesPerUser', portalRolesPerUserLimit({}));
     read('voice.seconds_month', null);
-    // The server's own readers, which the app may not import: `workflowLimitsOf` reads as the others.
+    // The server's own reader, which the app may not import: `workflowLimitsOf` reads as the others.
     const source = readFileSync('packages/server/src/workflows/limits.ts', 'utf8');
     expect(source).toContain('return isLimitValue(v) ? v : DEFAULT_WORKFLOW_LIMITS[member];');
-    const workflows = [...source.matchAll(/^ {2}\w+: '(workflows\.\w+)',$/gm)].map(
-      ([, key]) => key,
-    );
+    const workflows = Object.values(WORKFLOW_LIMIT_KEYS);
     expect(workflows).toHaveLength(4);
-    for (const key of workflows as string[]) {
+    for (const key of workflows) {
       says(key, tx('limitZero.platform'), tx('limitZero.helpPlatform'));
     }
     read('roles.perUser', limitDefault('roles.perUser'));

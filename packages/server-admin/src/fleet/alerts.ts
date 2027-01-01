@@ -15,8 +15,9 @@
 // another rule's alert, and reconcile resolves only rows of the evaluated rule (column `rule`),
 // within the restriction of the evaluation.
 //
-// Three alerts are written by the payment events, not by a rule (migrations 5980 and 5981), and end
-// by a person's decision made outside (a refund in Stripe). `resolveAlertByHand` closes those and no
+// Some alerts are written by the server of the clients, not by a rule: four by the payment events (migrations
+// 5980, 5981 and 5987), which end by a person's decision made outside (a refund in Stripe), and
+// `billing_end_refused` (5994), which also ends by itself. `resolveAlertByHand` closes those and no
 // other (`CLOSED_BY_PERSON`, by code). It marks the alert (param `resolvedBy`), which keeps the same
 // condition from opening it again (migration 5982); one that ended by itself carries no mark.
 //
@@ -27,7 +28,7 @@
 // evaluation of the still-open alert tries again (the key keeps the provider from sending twice).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Queue } from '@erp/db/queue';
+import type { QueueReader } from '@erp/db/queue-figures';
 import { scrubError, sendEmail } from '@erp/server/adapters';
 import { platformNoticeMessage, plausibleAddress } from '@erp/server/emails';
 import { staffFallbackBaseUrl } from '../auth/instance.ts';
@@ -62,7 +63,12 @@ export interface AlertRuleContext {
   workerIds?: readonly string[];
   /** Only these rollouts (rules of subject kind `rollout`, T11ES02a). */
   rolloutIds?: readonly string[];
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
+  /**
+   * For a rule of subject kind `database` that could not ask this database: its conditions of the
+   * other databases count, and the open alerts of this one are left as they are.
+   */
+  notReached?: (databaseId: string) => void;
 }
 
 export interface AlertRule {
@@ -110,7 +116,7 @@ export interface EvaluateRulesOptions {
   rolloutIds?: readonly string[];
   includePlatform?: boolean;
   /** Passed on to the rules (`AlertRuleContext.queueOf`). */
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
   deps?: AlertDeps;
 }
 
@@ -351,6 +357,8 @@ const CLOSED_BY_PERSON: ReadonlyMap<
   ['billing_unattached', { rule: 'billing_unattached' }],
   ['billing_unprovisioned', { rule: 'billing_unprovisioned', when: ['reason', 'address_taken'] }],
   ['billing_unmatched', { rule: 'billing_unmatched' }],
+  // It ends by itself too, once Stripe has the end or nobody wishes it any more (migration 5994).
+  ['billing_end_refused', { rule: 'billing_end_refused' }],
 ]);
 
 /** True when an open alert of this rule, code and params is one a person closes. */
@@ -761,7 +769,8 @@ function scopeOf(
  * Evaluates `rules` and reconciles their alerts (design 2.21): each condition returned is opened
  * or updated, and the open alerts of the rule (within the restriction) whose key it did not return
  * are resolved. A rule that throws, or returns a condition that does not fit it, writes nothing and
- * resolves nothing. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
+ * resolves nothing; one that names a database it could not ask (`notReached`) resolves nothing of
+ * that database. Under a restriction (`tenantIds`, `databaseIds`, `workerIds`, `rolloutIds`), a
  * `tenant` rule runs only with `tenantIds` and reconciles only alerts about those tenants, a
  * `database` rule only with `databaseIds` and those databases, a `rollout` rule only with
  * `rolloutIds` and those rollouts, a `platform` rule only with `includePlatform`, and any other
@@ -783,8 +792,12 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
     const { runs, subjects } = scopeOf(rule, opts);
     if (!runs) continue;
     let checked: CheckedCondition[];
+    const notReached = new Set<string>();
     try {
-      const conditions = await rule.evaluate(ctx);
+      const conditions = await rule.evaluate({
+        ...ctx,
+        notReached: (databaseId) => void notReached.add(databaseId),
+      });
       if (!Array.isArray(conditions)) throw new TypeError('alerts: a rule returns an array');
       const byKey = new Map<string, CheckedCondition>();
       for (const condition of conditions) {
@@ -812,6 +825,10 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
       if (subjects !== null) {
         params.push([...subjects]);
         scope = 'and subject_id = any($4::text[])';
+      }
+      if (notReached.size > 0) {
+        params.push([...notReached]);
+        scope += ` and not (coalesce(subject_id, '') = any($${params.length}::text[]))`;
       }
       const resolved = await db().query(
         `update platform.alerts set resolved_at = $3::timestamptz

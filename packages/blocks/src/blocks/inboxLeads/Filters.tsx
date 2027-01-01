@@ -101,7 +101,7 @@ function PersonSearch({ onPick, onClose }: { onPick(id: string): void; onClose()
             onClick={() => onPick(person.id)}
           >
             <span dir="auto" className="truncate">
-              {person.name || person.id}
+              {person.name || tr('user.unnamed')}
             </span>
           </Button>
         ))}

@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { otherTab } from './session-channel.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,6 +21,8 @@ const fake = vi.hoisted(() => ({
   /** The error `tenants.handoff` answers with. */
   handoff: null as Record<string, unknown> | null,
   emit: null as (() => void) | null,
+  /** Runs when a sign-in route is asked, before its answer; an error is no answer. */
+  arrives: null as (() => Error | undefined) | null,
 }));
 
 const refusal = (code: string, data?: unknown) => Object.assign(new Error(code), { code, data });
@@ -29,6 +32,7 @@ function fakeApi(): unknown {
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (name === 'branding.get') return { name: 'Acme', logoUrl: null };
     if (name === 'tenants.handoff') throw fake.handoff ?? refusal('NOT_FOUND');
+    if (name === 'signup.status' && fake.session === 'none') throw refusal('UNAUTHENTICATED');
     if (name !== 'me.get' && name !== 'tenants.mine') throw refusal('NOT_FOUND');
     if (fake.session === 'none') {
       fake.emit?.();
@@ -71,9 +75,15 @@ async function fetchFake(input: unknown): Promise<Response> {
   switch (path) {
     case '/api/auth/email-otp/send-verification-otp':
       return reply('{}');
-    case '/api/auth/sign-in/email-otp':
+    case '/api/auth/two-factor/verify-totp':
+      fake.session = 'full';
+      return reply('{}');
+    case '/api/auth/sign-in/email-otp': {
+      const none = fake.arrives?.();
+      if (none) throw none;
       fake.session = fake.signIn.session;
       return reply(fake.signIn.body, fake.signIn.status);
+    }
     case '/api/auth/organization/accept-invitation':
       if (fake.session === 'none') return reply('{}', 401);
       if (fake.session === 'pending') return reply(PENDING.body, PENDING.status);
@@ -86,7 +96,10 @@ async function fetchFake(input: unknown): Promise<Response> {
       }
       return reply('{}', fake.session === 'full' ? 200 : 401);
     case '/api/auth/get-session':
-      return reply(fake.session === 'none' ? 'null' : '{"user":{"id":"u1"}}');
+      return reply(fake.session === 'none' ? 'null' : '{"user":{"id":"u1","email":"a@b.c"}}');
+    case '/api/auth/sign-out':
+      fake.session = 'none';
+      return reply('{}');
     case '/api/signin/options':
       return reply(JSON.stringify({ session: fake.session, authenticator: true }));
     default:
@@ -157,7 +170,7 @@ async function open(path: string) {
     const { pathname, href, state } = router.state.location;
     return { pathname, next: new URL(href, 'http://x').searchParams.get('next'), state };
   };
-  return { host, router, emitAppEvent, visited, signIn, at };
+  return { host, router, emitAppEvent, visited, type, signIn, at };
 }
 
 async function unmount(): Promise<void> {
@@ -167,6 +180,8 @@ async function unmount(): Promise<void> {
   destroy();
   host.remove();
   mounted = null;
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
 }
 
 const globals = () => {
@@ -178,6 +193,10 @@ const globals = () => {
 beforeAll(async () => {
   globals();
   await import('../src/router.tsx');
+  // The pages that are chunks of their own: transformed once, here, and not in the first case.
+  await import('../src/views/login.tsx');
+  await import('../src/views/picker.tsx');
+  await import('../src/views/settings/accept-invitation.tsx');
 }, 30_000);
 
 beforeEach(() => {
@@ -190,6 +209,7 @@ beforeEach(() => {
     accept: { status: 200, body: '{}' },
     handoff: null,
     emit: null,
+    arrives: null,
   });
 });
 
@@ -284,6 +304,68 @@ describe('the sign-in page', () => {
   });
 });
 
+describe('a fresh sign-in on a page of its own (`again`), while other tabs are open', () => {
+  let tabs: ReturnType<typeof otherTab>;
+  const told = () =>
+    tabs.sent.flatMap((m) => (m as { factor?: string } | null)?.factor ?? ([] as string[]));
+  beforeEach(() => {
+    tabs = otherTab();
+  });
+
+  it('tells them before the first factor goes out, and that it is over with the code', async () => {
+    const app = await open('/login?again=1&next=%2Fsignup');
+    let before: string[] = [];
+    fake.arrives = () => {
+      before = told();
+      return undefined;
+    };
+    await app.signIn();
+    expect(before).toEqual(['begins']);
+    expect(app.at().pathname).toBe(PAGE);
+    expect(told()).toEqual(['begins']);
+    await app.type('#second-factor-field', '123456');
+    expect(app.at().pathname).toBe('/signup');
+    expect(told()).toEqual(['begins', 'ends']);
+  });
+
+  it('a session at once and a refusal are the end too; without an answer nobody knows', async () => {
+    fake.arrives = () => new TypeError('no network');
+    const app = await open('/login?again=1&next=%2Fsignup');
+    await app.signIn();
+    expect(told()).toEqual(['begins']);
+    fake.arrives = null;
+    fake.signIn = { status: 400, body: '{"code":"INVALID_OTP"}', session: 'none' };
+    await app.type('#code', '000000');
+    expect(told()).toEqual(['begins', 'begins', 'ends']);
+    fake.signIn = signedInAs('full');
+    await app.type('#code', '123456');
+    expect(app.at().pathname).toBe('/signup');
+    expect(told()).toEqual(['begins', 'begins', 'ends', 'begins', 'ends']);
+  });
+
+  it.each([
+    ['starts again', 'Start again'],
+    ['goes to another page', null],
+  ])('giving up at the code is the end: the person %s', async (_name, label) => {
+    const app = await open('/login?again=1&next=%2Fsignup');
+    await app.signIn();
+    await act(async () => {
+      if (label === null) app.router.history.push('/signup');
+      else [...app.host.querySelectorAll('button')].find((b) => b.textContent === label)?.click();
+    });
+    await settle();
+    expect(app.at().pathname).toBe(label ? '/login' : '/signup');
+    expect(told()).toEqual(['begins', 'ends']);
+  });
+
+  it('a page without `again` tells nothing: whoever is there has no session to lose', async () => {
+    const app = await open('/login?next=%2Fsignup');
+    await app.signIn();
+    await app.type('#second-factor-field', '123456');
+    expect(told()).toEqual([]);
+  });
+});
+
 describe('the guard of the pages', () => {
   it.each([
     ['/p/7?view=a&x=1', '/p/7?view=a&x=1'],
@@ -372,6 +454,24 @@ describe('the signup', () => {
     expect(app.visited).not.toContain('/');
   });
 
+  it.each([
+    [401, 'ANY', en.billing.signup.codeRefused],
+    [429, 'ANY', en.auth.refusal.wait],
+    [500, 'ANY', en.auth.refusal.lost],
+    [403, 'policy_changed', en.auth.refusal.again],
+  ])(
+    'a refusal with %s %s is told in its own words, and nobody goes on',
+    async (status, code, text) => {
+      fake.app = true;
+      fake.signIn = { status, body: JSON.stringify({ code }), session: 'none' };
+      const app = await open('/signup');
+      await app.signIn();
+      expect(app.host.querySelector('[role="alert"]')?.textContent).toBe(text);
+      expect(app.host.querySelector('#code')).not.toBeNull();
+      expect(app.host.querySelector('#workspace-name')).toBeNull();
+    },
+  );
+
   it('comes back with the offer of the address, signed in now or before', async () => {
     fake.app = true;
     const link = '/signup?offer=spring&seats=3';
@@ -404,6 +504,32 @@ describe('the signup', () => {
       vi.resetModules();
     }
     window.sessionStorage.clear();
+  });
+
+  it('/signup/done tells a refusal in the same words, and nobody goes on', async () => {
+    fake.app = true;
+    fake.signIn = { status: 429, body: '{}', session: 'none' };
+    const app = await open('/signup/done?signupId=s1');
+    await app.signIn();
+    expect(app.host.querySelector('.text-destructive')?.textContent).toBe(en.auth.refusal.wait);
+    expect(app.host.querySelector('#code')).not.toBeNull();
+  });
+
+  it('the other tabs hear of the sign-in on its page and of the sign-out there', async () => {
+    const tabs = otherTab();
+    fake.app = true;
+    fake.signIn = signedInAs('full');
+    const app = await open('/signup');
+    await app.signIn();
+    expect(tabs.sent).toEqual([undefined]);
+    const out = [...app.host.querySelectorAll('button')].find(
+      (b) => b.textContent === en.auth.signOut,
+    );
+    await act(async () => out?.click());
+    await settle();
+    expect(tabs.sent).toEqual([undefined, null]);
+    expect(app.host.querySelector('#email')).not.toBeNull();
+    expect(app.at().pathname).toBe('/signup');
   });
 
   it('a finished sign-in goes on to the workspace step', async () => {

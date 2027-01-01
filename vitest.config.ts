@@ -65,6 +65,8 @@ const env = {
     process.env.NODE_COMPILE_CACHE ?? join(root, 'node_modules', '.cache', 'erp-compile'),
 };
 const globalSetup = ['tools/db/global-setup.mjs'];
+/** With every file that has a page: its messages end before the page does. */
+const pageSetup = ['packages/ui/test/toasts-end.ts'];
 
 const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `tools/${testFile}`];
 
@@ -219,9 +221,10 @@ export const MODULE_STATE_SEAMS: Record<string, 'resets' | 'no state' | RegExp[]
   // packages/ads-signals/test/cases-run.ts: test cases, as REGISTERS_TESTS
   registerCaseFiles: 'no state',
   registerFile: 'no state',
-  // packages/blocks/src/standard.ts, packages/print/src/blocks/index.ts: they fill the registry
-  // they are given
+  // packages/blocks/src/{standard,portal}.ts, packages/print/src/blocks/index.ts: they fill the
+  // registry they are given
   registerStandardBlocks: 'no state',
+  registerPortalBlocks: 'no state',
   registerPrintBlocks: 'no state',
   registerReportBlocks: 'no state',
 
@@ -894,13 +897,20 @@ const globMatchers = new Map<string, (file: string) => boolean>();
 /**
  * `matchesGlob(file, glob)` of node:path, with a pattern written by `literalGlob` compared as the
  * plain path it stands for (the same answer, without compiling hundreds of literal patterns for
- * every file; for the tests that check which project runs a file).
+ * every file; for the tests that check which project runs a file). `matchesGlob` compiles its
+ * pattern on every call, so a file that does not begin as the pattern does is answered before it:
+ * `packages/db/**` never matches a file outside `packages/db/`.
  */
 export function globMatches(file: string, glob: string): boolean {
   let match = globMatchers.get(glob);
   if (!match) {
     const plain = glob.replace(/\[(.)\]/g, '$1');
-    match = literalGlob(plain) === glob ? (f) => f === plain : (f) => matchesGlob(f, glob);
+    // The plain folder names before the first segment with any other character ('' when none).
+    const start = glob.includes('..') ? '' : (/^(?:[\w-]+\/)*/.exec(glob)?.[0] ?? '');
+    match =
+      literalGlob(plain) === glob
+        ? (f) => f === plain
+        : (f) => f.startsWith(start) && matchesGlob(f, glob);
     globMatchers.set(glob, match);
   }
   return match(file);
@@ -1127,6 +1137,7 @@ export default defineConfig({
         test: {
           name: 'browser',
           environment: 'happy-dom',
+          setupFiles: pageSetup,
           include: [`packages/*/${testFile}`, `apps/**/${testFile}`],
           exclude: [
             ...exclude,
@@ -1141,6 +1152,7 @@ export default defineConfig({
         test: {
           name: 'browser-isolated',
           environment: 'happy-dom',
+          setupFiles: pageSetup,
           include: isolatedBrowserGlobs,
           exclude,
           env,

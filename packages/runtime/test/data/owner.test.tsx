@@ -8,7 +8,7 @@ import type { RecordRow } from '@erp/records/model';
 import { onlineManager, type QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME_KEY } from '../../src/data/keys.ts';
 import {
   type Connection,
@@ -44,6 +44,11 @@ let host: HTMLElement;
 let root: Root;
 let client: QueryClient;
 
+// Loaded when a record's timeline is first read; here ahead, for its transform does not run on a
+// faked clock, and a press below is meant to send at once.
+beforeAll(async () => {
+  await import('../../src/data/timeline/writes.ts');
+});
 beforeEach(() => {
   vi.useFakeTimers();
   host = document.createElement('div');
@@ -292,6 +297,7 @@ describe('another user of the same role', () => {
 
 describe('a write of the first that ends after the second is known', () => {
   /** Starts the change, lets the second in, ends the call as `end` says. */
+  // Who called is told the same of every end: an action goes on with an answer, in the second's name.
   async function lateWrite(end: 'answer' | 'conflict' | 'refusal'): Promise<string> {
     const fake = fakeApi(FIRST);
     await mount(fake, <Probe recordId="a" />);
@@ -324,13 +330,13 @@ describe('a write of the first that ends after the second is known', () => {
   }
 
   it('puts the server’s row nowhere', async () => {
-    expect(await lateWrite('answer')).toBe('applied');
+    expect(await lateWrite('answer')).toBe('UNAUTHENTICATED');
   });
   it('puts the current row of a conflict nowhere', async () => {
-    expect(await lateWrite('conflict')).toBe('CONFLICT');
+    expect(await lateWrite('conflict')).toBe('UNAUTHENTICATED');
   });
   it('takes nothing back into the second’s cache', async () => {
-    expect(await lateWrite('refusal')).toBe('FORBIDDEN');
+    expect(await lateWrite('refusal')).toBe('UNAUTHENTICATED');
   });
 
   it('is not sent again in the name of the second', async () => {
@@ -393,7 +399,7 @@ describe('a write of the first that ends after the second is known', () => {
     const states = holding('word of the first');
     await act(async () => call.reject(new FakeApiError('FORBIDDEN')));
     await tick(1);
-    expect(ended).toHaveBeenCalled();
+    expect(ended.mock.calls).toMatchObject([[{ code: 'UNAUTHENTICATED' }]]);
     expect(states).toEqual([]);
   });
 
@@ -501,6 +507,29 @@ describe('offline use of the first', () => {
     });
     expect(offline.submit).not.toHaveBeenCalled();
     expect(fake.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no change of an action of the first that goes on, and gives it no late answer', async () => {
+    const offline = fakeOffline({ tenant: { id: 't1' }, user: { id: 'u1' } });
+    const fake = fakeApi(FIRST);
+    await mount(fake, <Probe />, offline.runtime);
+    const first = actions();
+    const held = deferred<Awaited<ReturnType<typeof offline.submit>>>();
+    offline.submit.mockImplementationOnce(() => held.promise);
+    const codes: unknown[] = [];
+    const change = () =>
+      first.updateRecord('task', 'a', 1, { title: 'x' }).then(
+        () => codes.push('applied'),
+        (error) => codes.push(error.code),
+      );
+    await act(async () => void change());
+    secondSignsIn(fake);
+    await learn();
+    await act(async () => held.resolve({ kind: 'queued', item: null }));
+    await act(async () => void (await change()));
+    expect(codes).toEqual(['UNAUTHENTICATED', 'UNAUTHENTICATED']);
+    expect(offline.submit).toHaveBeenCalledTimes(1);
+    expect(fake.update).not.toHaveBeenCalled();
   });
 
   it('still answers for the first', async () => {

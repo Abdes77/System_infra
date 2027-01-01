@@ -31,8 +31,14 @@ function chunkName(chunk: { facadeModuleId?: string | null }): string {
  * chunk names it, and each release would replace the whole client (docs/DECISIONS.md, order 185).
  *
  * `runtime`: the lazy `AnswerScreen` shares code with the runtime's index, so the bundler would cut
- * the runtime in two files that compress worse. This keeps the index and what it imports
- * statically, all of it needed at the start, in one chunk; dynamic imports stay lazy.
+ * the runtime in two files that compress worse. This keeps what the start takes of the runtime in one
+ * chunk. Only that (`$initial`): the index also names what later chunks use, as offline use and the
+ * writing of the device copy. A file of re-exports in the runtime must have no code of its own that
+ * the start uses: it would bring all it names (`device/load-boot-offline.ts`).
+ *
+ * `contracts`: nearly every chunk names them, so in a file of their own they stay as they are when
+ * something else of the start changes, and the other chunks with them. The settings of the blocks
+ * are no part of the start any more (`@erp/blocks/standard`), so they need no group.
  */
 const SHELL = [
   { name: 'vendor', tags: ['$initial' as const], test: /[\\/]node_modules[\\/]/, priority: 2 },
@@ -42,7 +48,17 @@ const SHELL = [
     test: /[\\/]packages[\\/]ui[\\/]src[\\/]/,
     priority: 1,
   },
-  { name: 'runtime', test: /\/packages\/runtime\/src\/index\.ts$/ },
+  {
+    name: 'contracts',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/](?:config|records|permissions|blocks)[\\/]src[\\/](?:contract|feature-keys|panels|expr[\\/]schema)\.ts$/,
+    priority: 0.5,
+  },
+  {
+    name: 'runtime',
+    tags: ['$initial' as const],
+    test: /[\\/]packages[\\/]runtime[\\/]src[\\/]/,
+  },
 ];
 
 /** Serves the catalogs of `@erp/i18n` as `/locales/<lang>.json`, in development and in the build. */

@@ -22,6 +22,7 @@ import {
 import type { applyUpgrade } from '../../src/config/upgrade.ts';
 import { runRolloutTick } from '../../src/fleet/rollouts/index.ts';
 import { adminTestApp } from '../../src/testing.ts';
+import { addRolloutStaff } from './staff.ts';
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11e_proc_${SUFFIX}`;
@@ -59,6 +60,7 @@ const invalid = (path: string, code: string) => ({
 });
 
 beforeAll(async () => {
+  await addRolloutStaff(maker.staffId);
   await withConn('admin', 'platform', async (conn: SqlRunner) => {
     templateId = (
       await createTemplate(conn, maker, { key: `t11e_proc_${SUFFIX}`, name: 'Procedures' })

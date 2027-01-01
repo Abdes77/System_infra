@@ -74,3 +74,4 @@ export {
 } from './store.ts';
 export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
 export { holdPublishedVersion } from './turn.ts';
+export { readVersionDoc } from './version-doc.ts';

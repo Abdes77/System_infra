@@ -21,7 +21,7 @@
 // platform database nothing for one. The session cookie is never read here. Nothing logs, reports
 // or stores the credential, and no handler gets it: the context's headers leave it out.
 import { inspect } from 'node:util';
-import { contract, contractToJson, type ProcedureMeta, publicContract } from '@erp/api-contract';
+import { contract, type ProcedureMeta, procedureMetas, publicContract } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import type { Router } from '@orpc/server';
@@ -59,12 +59,7 @@ const PREFIX = '/api/v1';
 const API_KEYS_FEATURE = 'api.keys';
 
 /** The meta of every public procedure by its path (`records/list`). */
-const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
-  contractToJson(publicContract(contract)).procedures.map((p) => [
-    p.path.replaceAll('.', '/'),
-    p.meta as unknown as ProcedureMeta,
-  ]),
-);
+const METAS = procedureMetas<ProcedureMeta>(publicContract(contract));
 
 export interface PublicApiDeps {
   /** The handlers of the oRPC router; only its public procedures are served. */

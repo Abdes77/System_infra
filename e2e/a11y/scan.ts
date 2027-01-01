@@ -8,6 +8,7 @@
 // off its place in the right-to-left language only, which no rule of axe sees.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { type Watched, watch } from './watch';
 
 const FAILING = new Set(['serious', 'critical']);
 
@@ -26,13 +27,29 @@ function describe(violations: Awaited<ReturnType<AxeBuilder['analyze']>>['violat
     });
 }
 
-/** The serious and critical findings on the page as it is, one text per rule. */
-export async function findings(page: Page): Promise<string[]> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  return describe(violations);
+/**
+ * Every rule of axe on the page as it is. Axe brings its results together in a second, empty page,
+ * for the sake of frames from other sites; a page without frames needs none and is read in one go,
+ * with the axe that an earlier scan of the same document left there.
+ */
+export async function readingOf(page: Page): Promise<Awaited<ReturnType<AxeBuilder['analyze']>>> {
+  if (page.frames().length > 1) return new AxeBuilder({ page }).analyze();
+  const there = await page.evaluate(
+    () => typeof (window as { axe?: { run?: unknown } }).axe?.run === 'function',
+  );
+  const builder = new AxeBuilder(there ? { page, axeSource: ';' } : { page });
+  return builder.setLegacyMode().analyze();
 }
 
-/** The least time a page is given: a request that shows no sign has mostly come back by then. */
+/** The serious and critical findings on the page as it is, one text per rule. */
+export async function findings(page: Page): Promise<string[]> {
+  return describe((await readingOf(page)).violations);
+}
+
+/**
+ * The least time a page is given: a request that shows no sign has mostly come back by then. A page
+ * whose requests and timers are known (`watch`) is given less when none is on its way or due.
+ */
 const AT_LEAST_MS = 500;
 /** How long nothing may move, change or load, and how long changes alone hold a scan back. */
 const QUIET_MS = 100;
@@ -48,10 +65,11 @@ const LOADING_TEXT =
 
 /**
  * Waits until the page has come to rest, asked frame by frame: at least `AT_LEAST_MS` have passed,
- * and for `QUIET_MS` no animation or transition ran (a drawer sliding in or a fade changes colours
- * while it does; one that repeats for ever, as a waiting sign does, has no end and is not waited
- * for), no sign of loading was there, and nothing was added, removed or changed. A page that never
- * stops changing, as one with a clock, is scanned after `CHANGES_AT_MOST_MS`. A page that goes on
+ * or nothing is coming before they have: no request is on its way, no timer is due, and for
+ * `QUIET_MS` none ran, began or ended (watch.ts). And for `QUIET_MS` no animation or transition ran
+ * (a drawer sliding in or a fade changes colours while it does; one that repeats for ever, as a
+ * waiting sign does, has no end and is not waited for), no sign of loading was there, and nothing
+ * was added, removed or changed. A page that never stops changing, as one with a clock, is scanned after `CHANGES_AT_MOST_MS`. A page that goes on
  * loading or moving is never scanned: after `REST_WITHIN_MS` this throws and names what it saw.
  *
  * A request on its way shows no sign of its own, so a test first waits for what it scans.
@@ -61,8 +79,34 @@ export async function atRest(
   { withinMs = REST_WITHIN_MS, leastMs = AT_LEAST_MS } = {},
 ): Promise<void> {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const held = await page.evaluate(
-    ([least, quietMs, changesMs, mostMs, marks, text]) =>
+  const { onTheWay, steps, answered } = await watch(page);
+  const began = performance.now();
+  const passed = () => performance.now() - began;
+  let held: string | null;
+  let before: number;
+  do {
+    // A request on its way has the least time to come back, and is known when it does.
+    if (onTheWay.size > 0) await answered(leastMs - passed());
+    const least = Math.max(0, leastMs - passed());
+    before = steps();
+    // A frame notes for itself, which the page's own notes do not hold.
+    held = await restsFor(page, least, page.frames().length === 1, withinMs - passed());
+  } while (held === null && (onTheWay.size > 0 || steps() !== before) && passed() < leastMs);
+  if (held !== null) throw new Error(`the page did not come to rest in ${withinMs} ms: ${held}`);
+}
+
+/**
+ * One wait of `atRest`: null once the page rests, else what it saw at the end of `withinMs`.
+ * `notes`: the page's own notes tell all of its timers, so it may end before `leastMs`.
+ */
+async function restsFor(
+  page: Page,
+  leastMs: number,
+  notes: boolean,
+  withinMs: number,
+): Promise<string | null> {
+  return page.evaluate(
+    ([least, notes, quietMs, changesMs, mostMs, marks, text]) =>
       new Promise<string | null>((resolve) => {
         const started = performance.now();
         let changed = started;
@@ -99,16 +143,23 @@ export async function atRest(
           const seen = sign();
           if (seen !== null) busy = now;
           const quiet = now - changed >= quietMs || now - started >= changesMs;
-          const rests = now - started >= least && now - busy >= quietMs && quiet;
+          const { __due: due, __stirred: stirred = 0, __whole: whole } = window as Watched;
+          const nothingComes = () =>
+            notes &&
+            whole === true &&
+            now - stirred >= quietMs &&
+            due !== undefined &&
+            [...due.values()].every((at) => at > started + least);
+          const given = now - started >= least || (now - started >= quietMs && nothingComes());
+          const rests = given && now - busy >= quietMs && quiet;
           if (!rests && now - started < mostMs) return void requestAnimationFrame(look);
           watch.disconnect();
           resolve(rests ? null : (seen ?? 'something that comes and goes'));
         };
         requestAnimationFrame(look);
       }),
-    [leastMs, QUIET_MS, CHANGES_AT_MOST_MS, withinMs, LOADING, LOADING_TEXT] as const,
+    [leastMs, notes, QUIET_MS, CHANGES_AT_MOST_MS, withinMs, LOADING, LOADING_TEXT] as const,
   );
-  if (held !== null) throw new Error(`the page did not come to rest in ${withinMs} ms: ${held}`);
 }
 
 /** What stands on the page as it is: how many windows and switches were read, and which are off. */

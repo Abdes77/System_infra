@@ -28,8 +28,8 @@ export const milestoneOf = (job: CsvImportJob): 0 | 25 | 50 | 75 => {
 /** The codes that only ever say why a whole import ended. */
 const WHOLE: ReadonlySet<string> = new Set([
   'no_access',
-  'match_unavailable',
   'quota_exceeded',
+  'match_unavailable',
   'rows_missing',
   'match_unusable',
   'match_not_indexed',

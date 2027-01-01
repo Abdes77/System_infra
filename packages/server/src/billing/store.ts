@@ -2,7 +2,7 @@
 // `stripe_customer_id` of an organization (docs/contracts/tenancy.md §1.3). Reached only through
 // the keyed functions of migration 0107 (finding F-01, docs/design/part-01.md section 3.1), never
 // table SQL; a subscription belongs to the organization whose id is the tenant id.
-import { type AuthDb, authDb, platformApi } from '@erp/db';
+import { type AuthDb, authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { recordAuthCall } from '../auth/keys.ts';
 
@@ -19,7 +19,10 @@ export interface SubscriptionFields {
   /** Stripe's trial of the subscription; null when it has none. */
   trialStart: Date | null;
   trialEnd: Date | null;
+  /** The subscription ends with its present period. */
   cancelAtPeriodEnd: boolean;
+  /** The day it is cancelled to, the end of its period or another one; null when there is none. */
+  cancelAt: Date | null;
   canceledAt: Date | null;
   endedAt: Date | null;
   billingInterval: string | null;
@@ -62,6 +65,33 @@ export async function findSubscription(
   return { id: String(row.id), tenantId: String(row.reference_id), status: String(row.status) };
 }
 
+/** What the row of a Stripe subscription says, with its tenant; null without a row. */
+export async function storedSubscription(
+  stripeSubscriptionId: string,
+  given?: AuthDb,
+): Promise<(SubscriptionFields & { tenantId: string }) | null> {
+  const row = await storedRow(stripeSubscriptionId, given);
+  if (!row) return null;
+  const date = (column: string) => (row[column] ? new Date(String(row[column])) : null);
+  const text = (column: string) => (row[column] ?? null) as string | null;
+  return {
+    tenantId: String(row.reference_id),
+    stripeSubscriptionId,
+    stripeCustomerId: text('stripe_customer_id'),
+    status: String(row.status),
+    seats: Number(row.seats),
+    periodStart: date('period_start'),
+    periodEnd: date('period_end'),
+    trialStart: date('trial_start'),
+    trialEnd: date('trial_end'),
+    cancelAtPeriodEnd: row.cancel_at_period_end === true,
+    cancelAt: date('cancel_at'),
+    canceledAt: date('canceled_at'),
+    endedAt: date('ended_at'),
+    billingInterval: text('billing_interval'),
+  };
+}
+
 /** The tenant whose organization holds a Stripe customer id. */
 export async function tenantOfCustomer(customerId: string, given?: AuthDb): Promise<string | null> {
   recordAuthCall('organization', 'tenantOfCustomer', 'stripe_customer_id');
@@ -101,6 +131,7 @@ export function subscriptionRow(tenantId: string, planKey: string, fields: Subsc
     trial_start: iso(fields.trialStart),
     trial_end: iso(fields.trialEnd),
     cancel_at_period_end: fields.cancelAtPeriodEnd,
+    cancel_at: iso(fields.cancelAt),
     canceled_at: iso(fields.canceledAt),
     ended_at: iso(fields.endedAt),
     billing_interval: fields.billingInterval,
@@ -132,6 +163,7 @@ export async function endedRow(
     trial_start: keep('trial_start'),
     trial_end: keep('trial_end'),
     cancel_at_period_end: row.cancel_at_period_end === true,
+    cancel_at: keep('cancel_at'),
     canceled_at: keep<string | null>('canceled_at') ?? iso(endedAt),
     ended_at: keep<string | null>('ended_at') ?? iso(endedAt),
     billing_interval: keep('billing_interval'),
@@ -140,7 +172,7 @@ export async function endedRow(
 
 /**
  * Writes a Stripe subscription onto the tenant's row: inserted the first time (plan `planKey`),
- * updated after (status, seats, period and trial; never the plan, which follows
+ * updated after (status, seats, period, trial and end; never the plan, which follows
  * `platform.tenants.plan_key`). A row that already belongs to another tenant is left alone. Also gives the
  * organization its Stripe customer id when it has none. Returns false when nothing was written.
  * One call of `auth_subscription_save`, which does both in one statement's transaction.
@@ -174,6 +206,34 @@ export async function subscriptionSeats(tenantId: string, given?: AuthDb): Promi
 }
 
 /**
+ * `subscriptionSeats`, and whether the workspace is cancelled as far as its rows say: one that runs is
+ * cancelled to a day, or none runs and one ended. For the request path, which asks the database for the seats
+ * anyway: this is the same one question. What the workspace is then, `workspaceEndOf` (./end.ts) says.
+ */
+export async function seatsAndEnd(
+  tenantId: string,
+  given?: AuthDb,
+): Promise<{ seats: number | null; cancelled: boolean }> {
+  recordAuthCall('subscription', 'subscriptionSeats', 'reference_id');
+  const [row] = await db(given).query(
+    `select platform_api.auth_subscription_seats($1::uuid) as seats,
+            case when coalesce(bool_or(s.runs), false)
+                 then bool_or(s.runs and (s.r ->> 'cancel_at_period_end' = 'true'
+                                          or s.r ->> 'cancel_at' is not null))
+                 else coalesce(bool_or(s.r ->> 'status' = 'canceled'), false) end as cancelled
+       from (select r.r, r.r ->> 'status' = any (string_to_array($2, ',')) as runs
+               from platform_api.billing_subscription_ids($1::uuid, 100) i(id)
+              cross join lateral platform_api.auth_subscription_by_stripe_id(i.id) r(r)) s`,
+    [tenantId, SEATED_STATUSES.join(',')],
+  );
+  const seats = row?.seats;
+  return {
+    seats: seats === null || seats === undefined ? null : Number(seats),
+    cancelled: row?.cancelled === true,
+  };
+}
+
+/**
  * The Stripe ids of the tenant's subscriptions, those with a row, whatever Stripe customer they
  * hang on: at most `limit` (migration 0648).
  */
@@ -198,31 +258,4 @@ export async function customerOfTenant(tenantId: string, given?: AuthDb): Promis
     [tenantId],
   );
   return (row?.customer as string | null | undefined) ?? null;
-}
-
-/** The SQLSTATE of a function the database does not have (yet). */
-const NO_SUCH_FUNCTION = '42883';
-
-/**
- * When the tenant stops paying, by our own rows: the end of the period of its current subscriptions, when
- * every one of them is cancelled to that end (the latest, when there are several). Null while one goes
- * on, without a current one, and before migration 5987, whose function names them.
- */
-export async function subscriptionEndsAt(tenantId: string, given?: AuthDb): Promise<Date | null> {
-  let ids: string[];
-  try {
-    const current = await platformApi().billing_current_subscriptions(tenantId);
-    ids = current.map((one) => one.subscriptionId);
-  } catch (error) {
-    if ((error as { code?: unknown } | null)?.code !== NO_SUCH_FUNCTION) throw error;
-    return null;
-  }
-  const rows = await Promise.all(ids.map((id) => storedRow(id, given)));
-  const ends = rows.map((row) =>
-    row?.cancel_at_period_end === true && row.period_end
-      ? Date.parse(String(row.period_end))
-      : null,
-  );
-  const known = ends.filter((end) => end !== null);
-  return known.length > 0 && known.length === ends.length ? new Date(Math.max(...known)) : null;
 }

@@ -33,7 +33,7 @@ import {
 } from '@erp/config/server';
 import { commitChange, ForbiddenError, type TenantReadTx, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { getUserRoleIds, lockRoleAssignments } from '@erp/permissions/server';
+import { getRoleIdsByUser, getUserRoleIds, lockRoleAssignments } from '@erp/permissions/server';
 import { createRecordStore, NotFoundError } from '@erp/records';
 import { memberRoleIdsIn, withDelegation } from '../delegation.ts';
 import { previewAsked } from '../device/mode.ts';
@@ -44,10 +44,22 @@ import { ruleAllowsIn } from '../portal/link.ts';
 import { newPortalToken, portalTokenHash } from '../portal/session.ts';
 import { readPortalSettings } from '../portal/state.ts';
 import { publishedConfig } from '../role-access.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { unstorableText } from '../storable-text.ts';
 import { impl } from './base.ts';
 import { tenantPortalUrl } from './portal-settings.ts';
 import { labelsOf, readable } from './portal-users.ts';
+
+// Every member with the feature has links of their own.
+registerShellEntries({
+  key: 'portal-links',
+  place: 'settings',
+  labelKey: 'portalSettings:links.menu',
+  icon: 'share-2',
+  opens: { route: '/settings/portal/links' },
+  feature: 'portal.links',
+  order: 73,
+});
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** `limit` of `portalLinks.list` when the caller gives none. */
@@ -354,25 +366,6 @@ const PAGE = `
    order by id desc
    limit $7`;
 
-/** The member roles each of these people holds now, read at once. */
-async function rolesHeldBy(
-  t: TenantContext,
-  userIds: readonly string[],
-): Promise<Map<string, string[]>> {
-  const rows = await t.db.read((tx) =>
-    tx.query<{ user_id: string; role_id: string }>(
-      `select user_id::text as user_id, role_id::text as role_id from tenant.user_roles
-        where tenant_id = $1::uuid and user_id = any($2::uuid[]) order by user_id, role_id`,
-      [tx.tenantId, [...new Set(userIds)]],
-    ),
-  );
-  const held = new Map<string, string[]>();
-  for (const { user_id, role_id } of rows) {
-    held.set(user_id, [...(held.get(user_id) ?? []), role_id]);
-  }
-  return held;
-}
-
 /** Why the link does not open now, asked as a link request asks it; null when it opens. */
 async function causeOf(
   t: TenantContext,
@@ -408,7 +401,7 @@ async function standingsOf(
   if (open.length === 0) return out;
   const portalOn = (await linkAddress(t)) !== null;
   const creators = open.map((r) => r.created_by);
-  const held = portalOn ? await rolesHeldBy(t, creators) : new Map<string, string[]>();
+  const held = portalOn ? await getRoleIdsByUser(t.db, creators) : new Map<string, string[]>();
   for (const r of open) {
     const cause = portalOn ? await causeOf(t, r, held.get(r.created_by) ?? []) : 'portal_off';
     out.set(r.id, cause === null ? standing('active') : { state: 'suspended', suspendedBy: cause });

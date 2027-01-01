@@ -854,6 +854,108 @@ describe('a user the server refuses while the app is open', () => {
     expect(app.offlineView().held).toBeNull();
     expect(await loadGrant(PROFILE)).not.toBeNull();
   });
+
+  // TUI01S14b: a sign-in that is too old refuses nobody. The queue's own calls open no window
+  // (`queueApi`), the queue asks once for all its changes, and nothing on the device goes.
+  it('a queued change refused for an old sign-in asks once, wipes nothing and is sent after the sign-in', async () => {
+    const { app } = await holdsSets();
+    const asked: unknown[] = [];
+    const stop = app.onAppEvent<unknown>('signin-again', (wanted) => asked.push(wanted));
+    const old = Object.assign(apiError('SIGNIN_REQUIRED', 403), { data: { reason: 'fresh' } });
+    call('records.create').mockReset();
+    call('records.create').mockRejectedValue(old);
+    for (const recordId of ['new-1', 'new-2', 'new-3']) {
+      const change = { kind: 'create', typeId: TASK, recordId, values: { title: 'x' } };
+      const submitted = lastBinding().writes?.submit(change as never);
+      await quiet();
+      expect(await submitted).toMatchObject({ kind: 'queued' });
+    }
+    // The page reads `me` as it does by itself, and time passes: the same sign-in is not tried again.
+    await askMe(app);
+    await pass(10 * MINUTE);
+    expect(asked).toEqual([{ reason: 'fresh', queue: true }]);
+    expect(call('records.create')).toHaveBeenCalledTimes(1);
+    expect(await unsent()).toEqual(['new-1', 'new-2', 'new-3']);
+    expect(lastBinding().queue.items()[0]).toMatchObject({
+      state: 'pending',
+      problem: { code: 'SIGNIN_REQUIRED', message: 'offlineQueue:reasons.signIn' },
+    });
+    // No session ended: the copy, the working sets, the wrap and the binding are as they were.
+    expect(lastBinding().stop).not.toHaveBeenCalled();
+    expect(app.currentDeviceBoot()).not.toBeNull();
+    expect((await rawRows()).profiles).toHaveLength(1);
+    expect(await sets()).toBe(2);
+    expect(await wrapped()).toBe(true);
+    // The person signed in again, and the page read its `me` anew (the window does, S14).
+    call('records.create').mockReset();
+    call('records.create').mockImplementation(async (input) =>
+      row((input as { id: string }).id, 'x'),
+    );
+    const signIn = { methods: ['email-code'], authenticatedAt: new Date().toISOString() };
+    call('me.get').mockResolvedValue(meOf({ signIn: { ...signIn, accountUrl: null } }));
+    await askMe(app);
+    for (let i = 0; i < 20 && (await unsent())?.length !== 0; i += 1) await pass(1_000);
+    expect(
+      call('records.create').mock.calls.map(([input]) => (input as { id: string }).id),
+    ).toEqual(['new-1', 'new-2', 'new-3']);
+    expect(asked).toHaveLength(1);
+    stop();
+  });
+
+  // The server refuses every call of a session without its second factor, the page's own `me.get`
+  // too: for that one the rule of this file stands (the copy goes, the queue and the grant stay).
+  it('a session without its second factor: asked once by the queue, the changes kept and sent after', async () => {
+    const { raw, app } = await holdsSets();
+    const asked: { queue?: true }[] = [];
+    const stop = app.onAppEvent<{ queue?: true }>('signin-again', (wanted) => asked.push(wanted));
+    const all = ['device.open', 'me.get', 'offline.check', 'offline.policy', 'records.create'];
+    vi.setSystemTime(Date.now() + MINUTE);
+    for (const path of all) {
+      call(path).mockReset();
+      call(path).mockImplementation(async () => {
+        const data = { reason: 'second-factor', secondFactor: true };
+        throw Object.assign(apiError('SIGNIN_REQUIRED', 403), { data });
+      });
+    }
+    for (const recordId of ['new-1', 'new-2', 'new-3']) {
+      const change = { kind: 'create', typeId: TASK, recordId, values: { title: 'x' } };
+      const submitted = lastBinding().writes?.submit(change as never);
+      await quiet();
+      expect(await submitted).toMatchObject({ kind: 'queued' });
+    }
+    await pass(10 * MINUTE);
+    // The queue asked once, wiped nothing and goes on waiting.
+    expect(asked).toEqual([{ reason: 'second-factor', queue: true }]);
+    expect(lastBinding().stop).not.toHaveBeenCalled();
+    expect([await sets(), await wrapped()]).toEqual([2, true]);
+    // The page hears the same refusal for its own `me.get`.
+    await askMe(app);
+    await pass(10 * MINUTE);
+    expect(asked.filter((wanted) => wanted.queue)).toHaveLength(1);
+    expect(call('records.create')).not.toHaveBeenCalled();
+    expect(await unsent()).toEqual(['new-1', 'new-2', 'new-3']);
+    expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
+    // The second factor is set up: the session is whole, with the sign-in time it had.
+    call('me.get').mockReset();
+    call('me.get').mockResolvedValue(ME);
+    call('device.open').mockReset();
+    call('device.open').mockResolvedValue(answer(raw, { fresh: true }));
+    call('offline.check').mockReset();
+    call('offline.check').mockImplementation(active);
+    call('offline.policy').mockReset();
+    call('offline.policy').mockResolvedValue({ eligible: true, workingSets: [] });
+    call('records.create').mockReset();
+    call('records.create').mockImplementation(async (input) =>
+      row((input as { id: string }).id, 'x'),
+    );
+    await askMe(app);
+    for (let i = 0; i < 20 && (await unsent())?.length !== 0; i += 1) await pass(1_000);
+    expect(
+      call('records.create').mock.calls.map(([input]) => (input as { id: string }).id),
+    ).toEqual(['new-1', 'new-2', 'new-3']);
+    expect(await unsent()).toEqual([]);
+    stop();
+  });
 });
 
 // T21CREPAIR1 review, S1: a copy that went without a refusal leaves working sets and a wrap but no
@@ -1176,7 +1278,8 @@ describe('a start without a connection', () => {
     app.queryClient.setQueryData(['config'], { version: 1, config } as never);
     const client = createRuntimeQueryClient();
     const release = app.holdRuntimeClient(client, ME);
-    const { registry } = await import('../src/views/shell.tsx');
+    const { loadBlocks, registry } = await import('../src/views/shell.tsx');
+    await loadBlocks();
     const listed = () => call('records.list').mock.calls.length;
     let loaded = false;
     void app.loadRuntimePage(registry, `/p/${PAGE}`).then(() => {

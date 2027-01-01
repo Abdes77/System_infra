@@ -1,25 +1,31 @@
 /**
  * The facts of the readiness verdict (`readiness.ts`), gathered from existing code: the client
- * role's safety check and ping of `@erp/db`, the job queue's overview and failures of
- * `@erp/db/queue`, and the production predicate of `domain.ts`. Nothing connects at import.
+ * role's safety check and ping of `@erp/db`, the job queue's three figures of
+ * `@erp/db/queue-figures` (as `erp_client`: this process needs no login of the queue for them,
+ * TS6BS14c), and the production predicate of `domain.ts`. Nothing connects at import.
  * `gatherReadinessFacts` never rejects: what cannot be read is `unavailable` or `null`.
  */
-import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
+import {
+  assertSafeDbRole,
+  isRegionalDeployment,
+  listDatabases,
+  localDatabaseIds,
+  pingDb,
+  UnsafeDbRoleError,
+} from '@erp/db';
 import {
   dispatchConfigured,
-  localDispatchIds,
-  openQueue,
-  type Queue,
-  type QueueName,
+  holdsDispatchLogin,
+  holdsDispatchRing,
+  queueMayRunOn,
 } from '@erp/db/queue';
+import { type ReadinessFigures, readinessFigures } from '@erp/db/queue-figures';
 import { missingMailSettings } from '../adapters/email.ts';
 import { scanMode } from '../adapters/scan.ts';
 import { scrubError } from '../adapters/scrub.ts';
+import { DeadlineError, withinDeadline } from '../deadline.ts';
 import { refusalApplies } from '../domain.ts';
-import type { ReadinessFacts } from './readiness.ts';
-
-/** What the facts read of one opened queue. */
-export type ReadinessQueue = Pick<Queue, 'stats' | 'failures' | 'close'>;
+import { jobQueueState, type ReadinessFacts } from './readiness.ts';
 
 /** The seams of `gatherReadinessFacts`; each defaults to the product's own code. */
 export interface ReadinessDeps {
@@ -27,8 +33,10 @@ export interface ReadinessDeps {
   checkRole?: () => Promise<void>;
   /** `select 1` as the client role (default `pingDb('client')`, with its own 5 s limit). */
   ping?: () => Promise<void>;
-  /** Opens the queue of one tenant database (default `openQueue`, as `erp_dispatch`). */
-  openQueue?: (options: { databaseId: string }) => Promise<ReadinessQueue>;
+  /** The databases whose queue counts (default `queueDatabaseIds`); null when that is not known. */
+  databaseIds?: () => Promise<readonly string[] | null>;
+  /** The figures of one tenant database (default `readinessFigures`, as `erp_client`). */
+  figures?: (databaseId: string, timeoutMs: number) => Promise<ReadinessFigures | null>;
   /**
    * Whether sign-in requests without a client address are counted now. Given by the client app
    * (../routes/index.ts); without it the fact is null. The portal has no member sign-in, and its
@@ -42,9 +50,7 @@ export interface ReadinessDeps {
   signInCodesByMail?: boolean;
   /** The environment the settings and the queue's configuration are read from. */
   env?: NodeJS.ProcessEnv;
-  /** The clock of the one-hour window of dead jobs. */
-  now?: () => number;
-  /** The limit of the role check and of each database's queue read (default 5,000 ms). */
+  /** The limit of the role check, of the list of databases and of each database's figures (default 5,000 ms). */
   deadlineMs?: number;
 }
 
@@ -56,39 +62,6 @@ export const REQUIRED_SETTINGS = ['AUTH_SECRET', 'TENANT_SECRETS_KEYS', 'CRON_SE
 export const JOB_QUEUE_MISSING = 'job queue';
 /** The setting of the file scanner, missing on a production that stores files without GuardDuty. */
 export const FILES_SCAN_SETTING = 'FILES_SCAN';
-
-/**
- * The client work queues whose waiting jobs count as lag (not `staff`, not `dead`). Not
- * `webhooks` either: its jobs wait for customers' own receivers, and slow receivers must never
- * make the platform answer "not ready".
- */
-const LAG_QUEUES: ReadonlySet<QueueName> = new Set<QueueName>([
-  'interactive',
-  'automation',
-  'bulk',
-  'pdf',
-]);
-/** One page of open failures is enough: the verdict's limit is 50. */
-const FAILURE_PAGE = 100;
-const HOUR_MS = 3_600_000;
-const CLOSE_TIMEOUT_MS = 1_000;
-
-class DeadlineError extends Error {
-  constructor(ms: number) {
-    super(`no answer within ${ms} ms`);
-    this.name = 'DeadlineError';
-  }
-}
-
-/** `work`, or a rejection once `ms` passed; the timer never keeps the process alive. */
-function withinDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new DeadlineError(ms)), ms);
-    timer.unref?.();
-  });
-  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
-}
 
 async function databaseFact(
   checkRole: () => Promise<void>,
@@ -108,110 +81,104 @@ async function databaseFact(
   return 'ok';
 }
 
-interface DatabaseQueueFacts {
-  lagSeconds: number;
-  deadJobs: number;
+/**
+ * The tenant databases whose queue readiness looks at: the registry's shared ones in service that
+ * the deployment's region serves. Never a dedicated one, also when a variable names it: this route
+ * is asked every few seconds and would never let it sleep (the alerts `worker_down` and
+ * `jobs_failing` watch it). While the list cannot be read, `main` alone in the control plane's
+ * deployment, and in a regional one null: nobody knows.
+ */
+async function queueDatabaseIds(env: NodeJS.ProcessEnv): Promise<readonly string[] | null> {
+  const listed = await listDatabases({ role: 'client', env }).catch((error: unknown) => {
+    console.error('health: databases_unlisted', scrubError(error));
+    return null;
+  });
+  if (listed === null) return isRegionalDeployment(env) ? null : ['main'];
+  const byId = new Map(listed.map((entry) => [entry.id, entry]));
+  return (await localDatabaseIds({ role: 'client', env })).filter((id) => {
+    const entry = byId.get(id);
+    return entry ? entry.kind === 'shared' && queueMayRunOn(entry) : id === 'main';
+  });
 }
+
+interface QueueFacts extends Pick<ReadinessFacts, 'queueLagSeconds' | 'deadJobs'> {
+  /** As `jobQueueState` takes it. */
+  workerSeen: (number | null | undefined)[] | undefined;
+}
+const UNKNOWN_QUEUE: QueueFacts = {
+  queueLagSeconds: null,
+  deadJobs: null,
+  workerSeen: undefined,
+};
 
 /**
- * The lag and dead jobs of one tenant database's queue, under the deadline. The queue is closed
- * however the read ends: at once after the deadline when it is open by then, or as soon as it
- * opens when the opener answers later.
+ * The figures of every database, each under the deadline. One that does not answer makes the lag
+ * and the dead jobs unknown; one whose migrations are behind (null; logged once by the reader) is
+ * left out of them, so that it hides nothing of the others.
  */
-async function readDatabaseQueue(
-  databaseId: string,
-  open: NonNullable<ReadinessDeps['openQueue']>,
-  now: () => number,
-  deadlineMs: number,
-): Promise<DatabaseQueueFacts> {
-  let queue: ReadinessQueue | undefined;
-  let expired = false;
-  let closing: Promise<void> | undefined;
-  const close = (): Promise<void> => {
-    if (queue === undefined) return Promise.resolve();
-    closing ??= Promise.resolve()
-      .then(() => queue?.close({ timeoutMs: CLOSE_TIMEOUT_MS }))
-      .catch(() => {});
-    return closing;
-  };
-  const work = (async (): Promise<DatabaseQueueFacts> => {
-    queue = await open({ databaseId });
-    if (expired) {
-      void close();
-      throw new DeadlineError(deadlineMs);
-    }
-    try {
-      const [stats, page] = await Promise.all([
-        queue.stats(),
-        queue.failures.list({ state: 'open', limit: FAILURE_PAGE }),
-      ]);
-      const lagSeconds = Math.max(
-        0,
-        stats.due.oldestSeconds,
-        ...stats.queues.filter((q) => LAG_QUEUES.has(q.name)).map((q) => q.oldestQueuedSeconds),
-      );
-      const since = now() - HOUR_MS;
-      const deadJobs = page.rows.filter(
-        (row) => row.queue !== 'staff' && row.failedAt.getTime() >= since,
-      ).length;
-      return { lagSeconds, deadJobs };
-    } finally {
-      await close();
-    }
-  })();
-  // A read that ends after its deadline is no unhandled rejection.
-  work.catch(() => {});
-  try {
-    return await withinDeadline(work, deadlineMs);
-  } catch (error) {
-    expired = true;
-    void close();
-    throw error;
-  }
-}
-
 async function queueFacts(
   deps: ReadinessDeps,
   env: NodeJS.ProcessEnv,
-  now: () => number,
   deadlineMs: number,
-): Promise<Pick<ReadinessFacts, 'queueLagSeconds' | 'deadJobs'>> {
-  const unknown = { queueLagSeconds: null, deadJobs: null };
-  let ids: string[];
+): Promise<QueueFacts> {
+  const read =
+    deps.figures ?? ((id: string, timeoutMs: number) => readinessFigures(id, { env, timeoutMs }));
+  let ids: readonly string[] | null;
   try {
-    if (!dispatchConfigured(env)) return unknown;
-    ids = await withinDeadline(localDispatchIds(env, 'client'), deadlineMs);
+    ids = await withinDeadline(
+      Promise.resolve().then(deps.databaseIds ?? (() => queueDatabaseIds(env))),
+      deadlineMs,
+    );
   } catch (error) {
     console.error('health: queue_unreadable', scrubError(error));
-    return unknown;
+    return UNKNOWN_QUEUE;
   }
-  const open = deps.openQueue ?? ((o: { databaseId: string }) => openQueue({ ...o, env }));
+  if (ids === null) return UNKNOWN_QUEUE;
   const results = await Promise.allSettled(
-    ids.map((id) => readDatabaseQueue(id, open, now, deadlineMs)),
+    ids.map((id) =>
+      withinDeadline(
+        Promise.resolve().then(() => read(id, deadlineMs)),
+        deadlineMs,
+      ),
+    ),
+  );
+  const workerSeen = results.map((r) =>
+    r.status === 'fulfilled' ? r.value?.workerSeenSeconds : undefined,
   );
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
   if (failed !== undefined) {
     console.error('health: queue_unreadable', scrubError(failed.reason));
-    return unknown;
+    return { ...UNKNOWN_QUEUE, workerSeen };
   }
-  const read = results.map((r) => (r as PromiseFulfilledResult<DatabaseQueueFacts>).value);
+  const known = results.flatMap((r) => (r.status === 'fulfilled' && r.value ? [r.value] : []));
+  if (known.length === 0) return { ...UNKNOWN_QUEUE, workerSeen };
   return {
-    queueLagSeconds: Math.max(0, ...read.map((r) => r.lagSeconds)),
-    deadJobs: read.reduce((sum, r) => sum + r.deadJobs, 0),
+    queueLagSeconds: Math.max(...known.map((r) => r.lagSeconds)),
+    deadJobs: known.reduce((sum, r) => sum + r.deadJobs, 0),
+    workerSeen,
   };
 }
 
+/**
+ * Whether this project holds the login of the queue, or the key ring of its sealed credentials; the
+ * variables are looked at, never used. A key ring is no login: `dispatchConfigured` counts it in a
+ * regional deployment, for the workers, and no client project may have it (TS6BS14d).
+ */
+function dispatchLogin(env: NodeJS.ProcessEnv): { drains: boolean; held: boolean; ring: boolean } {
+  const held = holdsDispatchLogin(env);
+  const ring = holdsDispatchRing(env);
+  try {
+    return { drains: dispatchConfigured(env) && (held || !isRegionalDeployment(env)), held, ring };
+  } catch {
+    return { drains: false, held, ring };
+  }
+}
+
 /** The names of the settings production lacks; [] outside production. */
-function missingConfiguration(env: NodeJS.ProcessEnv): string[] {
+function missingConfiguration(env: NodeJS.ProcessEnv, queueMissing: boolean): string[] {
   if (!refusalApplies(env)) return [];
   const names: string[] = REQUIRED_SETTINGS.filter((name) => (env[name] ?? '').trim() === '');
-  let queueConfigured = false;
-  try {
-    queueConfigured = dispatchConfigured(env);
-  } catch {
-    queueConfigured = false;
-  }
-  if (!queueConfigured) names.push(JOB_QUEUE_MISSING);
+  if (queueMissing) names.push(JOB_QUEUE_MISSING);
   // A production with a bucket takes customers' files: it is not ready until a real scanner is
   // named. Unset, a mistyped value and the stand-in all count as missing (`scanMode`). Without a
   // bucket production stores no file at all, so there is nothing a scanner could be asked.
@@ -245,7 +212,6 @@ async function addressFact(deps: ReadinessDeps, deadlineMs: number): Promise<boo
 /** The facts of the readiness verdict. Never rejects. */
 export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<ReadinessFacts> {
   const env = deps.env ?? process.env;
-  const now = deps.now ?? Date.now;
   const deadlineMs = deps.deadlineMs ?? READINESS_DEADLINE_MS;
   const database = await databaseFact(
     deps.checkRole ?? (() => assertSafeDbRole('client')),
@@ -254,16 +220,22 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
   );
   const [queue, withoutAddress] =
     database === 'ok'
-      ? await Promise.all([queueFacts(deps, env, now, deadlineMs), addressFact(deps, deadlineMs)])
-      : [{ queueLagSeconds: null, deadJobs: null }, null];
+      ? await Promise.all([queueFacts(deps, env, deadlineMs), addressFact(deps, deadlineMs)])
+      : [UNKNOWN_QUEUE, null];
+  // Development and tests have the login and no worker, and nothing is said about it.
+  const jobs = refusalApplies(env)
+    ? jobQueueState(dispatchLogin(env), queue.workerSeen)
+    : { missing: false, notes: [] };
   return {
     database,
     // Unknown on purpose: the client role cannot read `schema_migrations`, and readiness adds
     // no migration or grant that would let it. A null fact gives no code.
     migrationsPending: null,
-    ...queue,
-    missingConfiguration: missingConfiguration(env),
+    queueLagSeconds: queue.queueLagSeconds,
+    deadJobs: queue.deadJobs,
+    missingConfiguration: missingConfiguration(env, jobs.missing),
     signInWithoutAddress: withoutAddress,
     missingMailSettings: mailFact(deps, env),
+    ...(jobs.notes.length > 0 ? { notes: jobs.notes } : {}),
   };
 }

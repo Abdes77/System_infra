@@ -16,9 +16,20 @@ export const MAX_TABLE_FIELDS = 6;
 /** How a chart part draws its totals. */
 export const ANSWER_CHARTS = ['bar', 'line', 'pie'] as const;
 /** What a proposal would do when the user confirms it. */
-export const PROPOSAL_ACTIONS = ['create', 'update', 'workflow'] as const;
-/** Where a proposal stands. */
-export const PROPOSAL_STATES = ['proposed', 'confirmed', 'dismissed', 'failed', 'expired'] as const;
+export const PROPOSAL_ACTIONS = ['create', 'update', 'workflow', 'action'] as const;
+/**
+ * Where a proposal stands. `running` (being carried out) and `unknown` (nobody can say whether it
+ * was) are only of the assistant's own turns.
+ */
+export const PROPOSAL_STATES = [
+  'proposed',
+  'confirmed',
+  'dismissed',
+  'failed',
+  'expired',
+  'running',
+  'unknown',
+] as const;
 
 export const answerTextPartSchema = z.object({
   kind: z.literal('text'),
@@ -41,6 +52,36 @@ export const answerChartPartSchema = z.object({
   query: totalsQuerySchema,
   chart: z.enum(ANSWER_CHARTS),
 });
+const cardValueSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.object({ amount: z.number(), currency: z.string() }),
+  z.array(z.string()),
+]);
+/**
+ * What a proposal of the assistant's own turns asks, drawn by the server from the stored change with
+ * what the person may read now; never the words of a model.
+ */
+export const actionCardSchema = z.object({
+  kind: z.literal('card'),
+  /** The procedure that would run, and the catalog key of what it is called. */
+  path: z.string(),
+  titleKey: z.string(),
+  rows: z.array(
+    z.object({
+      /** A name of the configuration as a language map, or a catalog key. */
+      label: z.record(z.string(), z.string()).optional(),
+      labelKey: z.string().optional(),
+      /** The field type of the value, so that a screen can format it. */
+      type: z.string().optional(),
+      value: cardValueSchema,
+      /** The value as it is now. */
+      old: cardValueSchema.optional(),
+    }),
+  ),
+});
 export const answerProposalPartSchema = z.object({
   kind: z.literal('proposal'),
   proposalId: z.uuid(),
@@ -61,6 +102,16 @@ export const answerProposalPartSchema = z.object({
   code: z.string().optional(),
   /** Confirm was pressed and nothing is decided yet: it can be confirmed again, not dismissed. */
   begun: z.literal(true).optional(),
+  /** Of the assistant's own turns only; left out when the person may not see all it names. */
+  card: actionCardSchema.optional(),
+  /** A sha-256 of the card: another one says that the card has changed. */
+  cardHash: z.string().optional(),
+});
+/** A page the person can open by pressing it; of a record page also the record. */
+export const answerPagePartSchema = z.object({
+  kind: z.literal('page'),
+  pageId: z.uuid(),
+  recordId: z.uuid().optional(),
 });
 
 export const answerPartSchema = z.discriminatedUnion('kind', [
@@ -69,5 +120,6 @@ export const answerPartSchema = z.discriminatedUnion('kind', [
   answerTablePartSchema,
   answerChartPartSchema,
   answerProposalPartSchema,
+  answerPagePartSchema,
 ]);
 export type AnswerPart = z.infer<typeof answerPartSchema>;

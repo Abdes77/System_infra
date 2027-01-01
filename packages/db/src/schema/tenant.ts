@@ -1180,14 +1180,17 @@ export const aiMessages = tenantSchema.table(
  * An action the assistant suggests (migration 1330, docs/design/part-13.md §3), done only when
  * `userId` confirms, under the `commandId` fixed at the proposal. `state` 'proposed' with
  * `decidedAt` set: the command may be running; 'expired' is worked out from `expiresAt` at read.
+ * Migration 4611 (docs/design/part-46.md section 3): kind 'action' names a `procedure` and its
+ * `input`; a proposal of a turn (`turnId`) has no conversation until the turn ends; `turnKey` is
+ * unique in its turn and null once the proposal failed.
  */
 export const aiProposals = tenantSchema.table(
   'ai_proposals',
   {
     tenantId: uuid('tenant_id').notNull(),
     id: uuid('id').notNull(),
-    conversationId: uuid('conversation_id').notNull(),
-    messageSeq: integer('message_seq').notNull(),
+    conversationId: uuid('conversation_id'),
+    messageSeq: integer('message_seq'),
     userId: uuid('user_id').notNull(),
     kind: text('kind').notNull(),
     typeId: uuid('type_id'),
@@ -1202,6 +1205,12 @@ export const aiProposals = tenantSchema.table(
     createdAt: at('created_at').notNull().defaultNow(),
     decidedAt: at('decided_at'),
     expiresAt: at('expires_at').notNull(),
+    procedure: text('procedure'),
+    input: jsonb('input'),
+    turnId: uuid('turn_id'),
+    dependsOn: uuid('depends_on').array().notNull().default(sql`'{}'::uuid[]`),
+    decidedBy: text('decided_by'),
+    turnKey: text('turn_key'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -1211,12 +1220,37 @@ export const aiProposals = tenantSchema.table(
       columns: [t.tenantId, t.conversationId],
       foreignColumns: [aiConversations.tenantId, aiConversations.id],
     }).onDelete('cascade'),
-    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow')`),
+    check('ai_proposals_kind_check', sql`${t.kind} in ('create', 'update', 'workflow', 'action')`),
     check(
       'ai_proposals_state_check',
-      sql`${t.state} in ('proposed', 'confirmed', 'dismissed', 'failed', 'expired')`,
+      sql`${t.state} in ('proposed', 'running', 'confirmed', 'dismissed', 'failed', 'expired', 'unknown')`,
     ),
+    check('ai_proposals_decided_by_check', sql`${t.decidedBy} in ('user', 'words', 'switch')`),
+    check(
+      'ai_proposals_message_check',
+      sql`(${t.conversationId} is null) = (${t.messageSeq} is null)`,
+    ),
+    check(
+      'ai_proposals_origin_check',
+      sql`${t.conversationId} is not null or ${t.turnId} is not null`,
+    ),
+    check(
+      'ai_proposals_action_check',
+      sql`(${t.kind} = 'action') = (${t.procedure} is not null) and (${t.kind} = 'action') = (${t.input} is not null)`,
+    ),
+    check(
+      'ai_proposals_action_only',
+      sql`${t.kind} <> 'action' or num_nonnulls(${t.typeId}, ${t.recordId}, ${t.expectedVersion}, ${t.values}, ${t.workflowId}, ${t.workflowRecordId}) = 0`,
+    ),
+    check('ai_proposals_procedure_len', sql`char_length(${t.procedure}) <= 200`),
+    check('ai_proposals_input_size', sql`octet_length(${t.input}::text) <= 262144`),
+    check('ai_proposals_depends_on_max', sql`cardinality(${t.dependsOn}) <= 20`),
+    check('ai_proposals_turn_key_check', sql`${t.turnKey} ~ '^[0-9a-f]{64}$'`),
+    check('ai_proposals_turn_key_turn', sql`${t.turnKey} is null or ${t.turnId} is not null`),
     index('ai_proposals_conversation_idx').on(t.tenantId, t.conversationId),
+    uniqueIndex('ai_proposals_turn_key')
+      .on(t.tenantId, t.turnId, t.turnKey)
+      .where(sql`${t.turnId} is not null`),
   ],
 );
 
@@ -1433,7 +1467,8 @@ export const pushSubscriptions = tenantSchema.table(
 );
 
 // Unified inbox (track TINB, docs/design/part-36.md 4.1 and 13 L2, L3; migrations 3600 to 3606;
-// TINB3's AI columns and `inbox_ai_turns`, design 4.3, migrations 3620 and 3621).
+// TINB3's AI columns and `inbox_ai_turns`, design 4.3, migrations 3620 and 3621; TINB4's lead
+// qualification and merging, design 13 L5 and L7, migrations 3630 to 3633).
 
 /** The tenant's inbox settings, one row: the record types and field keys the inbox writes. */
 export const inboxSettings = tenantSchema.table(
@@ -1443,6 +1478,10 @@ export const inboxSettings = tenantSchema.table(
     bindings: jsonb('bindings').notNull().default({}),
     /** The AI settings (`inboxAiSettingsSchema` of packages/server/src/inbox/ai/settings.ts). */
     ai: jsonb('ai').notNull().default({}),
+    /** The lead fields the assessment writes, as field ids. */
+    leadBinding: jsonb('lead_binding').notNull().default({}),
+    /** The qualification settings of the leads. */
+    leads: jsonb('leads').notNull().default({}),
     version: integer('version').notNull().default(1),
     updatedAt: at('updated_at').notNull().defaultNow(),
     updatedBy: uuid('updated_by'),
@@ -1453,6 +1492,10 @@ export const inboxSettings = tenantSchema.table(
     check('inbox_settings_bindings_size', sql`octet_length(${t.bindings}::text) <= 8192`),
     check('inbox_settings_ai_object', sql`jsonb_typeof(${t.ai}) = 'object'`),
     check('inbox_settings_ai_size', sql`octet_length(${t.ai}::text) <= 16384`),
+    check('inbox_settings_lead_binding_object', sql`jsonb_typeof(${t.leadBinding}) = 'object'`),
+    check('inbox_settings_lead_binding_size', sql`octet_length(${t.leadBinding}::text) <= 8192`),
+    check('inbox_settings_leads_object', sql`jsonb_typeof(${t.leads}) = 'object'`),
+    check('inbox_settings_leads_size', sql`octet_length(${t.leads}::text) <= 16384`),
   ],
 );
 
@@ -1611,6 +1654,13 @@ export const inboxMessages = tenantSchema.table(
     senderProven: boolean('sender_proven'),
     automated: text('automated'),
     seq: integer('seq'),
+    // How many more times it was queued on the day of `queued_at` (3636), for the channel's limit.
+    sentAgain: integer('sent_again').notNull().default(0),
+    // Inbound email only (3637): it came from another address than the person of its conversation.
+    otherSender: boolean('other_sender'),
+    // Of a text a reply turn wrote (3638): the live bookings it names, and those it says are off.
+    namesBookings: uuid('names_bookings').array(),
+    namesCancelled: uuid('names_cancelled').array(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.messageId] }),
@@ -1653,7 +1703,7 @@ export const inboxMessageParts = tenantSchema.table(
   ],
 );
 
-/** The normalized keys an identity proves (lower-case email, E.164 phone) and its lead. */
+/** The normalized keys of an identity (lower-case email, E.164 phone), their source and its lead. */
 export const inboxIdentityKeys = tenantSchema.table(
   'inbox_identity_keys',
   {
@@ -1662,11 +1712,17 @@ export const inboxIdentityKeys = tenantSchema.table(
     value: text('value').notNull(),
     identityId: uuid('identity_id').notNull(),
     leadId: uuid('lead_id'),
+    /** `channel`: given by the channel; `conversation`: found in what the customer wrote. */
+    source: text('source').notNull().default('channel'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.kind, t.value, t.identityId] }),
+    check('inbox_identity_keys_source_check', sql`${t.source} in ('channel', 'conversation')`),
     check('inbox_identity_keys_kind_check', sql`${t.kind} in ('email', 'phone')`),
     index('inbox_identity_keys_value_idx').on(t.tenantId, t.kind, t.value),
+    index('inbox_identity_keys_lead_idx')
+      .on(t.tenantId, t.leadId)
+      .where(sql`${t.leadId} is not null`),
   ],
 );
 
@@ -1780,7 +1836,7 @@ export const inboxAiTurns = tenantSchema.table(
     check('inbox_ai_turns_task_check', sql`${t.task} in ('inbox.reply', 'inbox.leads')`),
     check(
       'inbox_ai_turns_outcome_check',
-      sql`${t.outcome} in ('replied', 'drafted', 'after_hours', 'handoff', 'ended', 'not_a_fit', 'silent', 'limit', 'opted_out', 'failed')`,
+      sql`${t.outcome} in ('replied', 'drafted', 'after_hours', 'handoff', 'ended', 'not_a_fit', 'silent', 'limit', 'opted_out', 'failed', 'assessed')`,
     ),
     check('inbox_ai_turns_tokens_check', sql`${t.tokens} >= 0`),
     check('inbox_ai_turns_seq_check', sql`${t.seq} >= 0`),
@@ -1794,6 +1850,169 @@ export const inboxAiTurns = tenantSchema.table(
       sql`${t.promptVersion} ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$'`,
     ),
     index('inbox_ai_turns_conversation_idx').on(t.tenantId, t.conversationId, t.createdAt.desc()),
+  ],
+);
+
+/**
+ * The assessment state of a lead: the last confirmed assessment, one whose record write is open,
+ * and what the inbox last wrote (record data: read only after the lead was read through the store).
+ */
+export const inboxLeadAssessments = tenantSchema.table(
+  'inbox_lead_assessments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    leadId: uuid('lead_id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    /** The last assessment whose record write is confirmed. */
+    assessedSeq: integer('assessed_seq').notNull().default(0),
+    /** An assessment whose record write started; null when none. */
+    writingSeq: integer('writing_seq'),
+    /** The `commandId` of the open write, made before it. */
+    commandId: uuid('command_id'),
+    /** The values of the open write, by field id. */
+    pendingValues: jsonb('pending_values'),
+    /** The record version the open write expects (`expectedVersion`). */
+    pendingBaseVersion: integer('pending_base_version'),
+    writtenValues: jsonb('written_values').notNull().default({}),
+    writtenVersion: integer('written_version'),
+    assessmentHash: text('assessment_hash'),
+    notAFitCode: text('not_a_fit_code'),
+    requestedAt: at('requested_at'),
+    lastRunAt: at('last_run_at'),
+    errorCode: text('error_code'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The time of the last assessment, also of one that changed nothing on the record. */
+    assessedAt: at('assessed_at'),
+    /** What the row and the record hold was made with emails nobody proved (3634). */
+    fromUnproven: boolean('from_unproven').notNull().default(false),
+    /** The fields whose fact comes from an email nobody proved (3635); ids only. */
+    unconfirmed: jsonb('unconfirmed').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.leadId] }),
+    check('inbox_lead_assessments_assessed_seq_check', sql`${t.assessedSeq} >= 0`),
+    check(
+      'inbox_lead_assessments_writing_seq_check',
+      sql`${t.writingSeq} is null or ${t.writingSeq} > ${t.assessedSeq}`,
+    ),
+    check(
+      'inbox_lead_assessments_command_check',
+      sql`(${t.writingSeq} is null) = (${t.commandId} is null)`,
+    ),
+    check(
+      'inbox_lead_assessments_base_version_check',
+      sql`(${t.writingSeq} is null) = (${t.pendingBaseVersion} is null)`,
+    ),
+    check(
+      'inbox_lead_assessments_pending_object',
+      sql`${t.pendingValues} is null or jsonb_typeof(${t.pendingValues}) = 'object'`,
+    ),
+    check(
+      'inbox_lead_assessments_pending_size',
+      sql`${t.pendingValues} is null or octet_length(${t.pendingValues}::text) <= 65536`,
+    ),
+    check(
+      'inbox_lead_assessments_written_object',
+      sql`jsonb_typeof(${t.writtenValues}) = 'object'`,
+    ),
+    check(
+      'inbox_lead_assessments_written_size',
+      sql`octet_length(${t.writtenValues}::text) <= 65536`,
+    ),
+    check(
+      'inbox_lead_assessments_unconfirmed_object',
+      sql`jsonb_typeof(${t.unconfirmed}) = 'object'`,
+    ),
+    check(
+      'inbox_lead_assessments_unconfirmed_size',
+      sql`octet_length(${t.unconfirmed}::text) <= 8192`,
+    ),
+    check('inbox_lead_assessments_hash_check', sql`${t.assessmentHash} ~ '^[0-9a-f]{64}$'`),
+    check('inbox_lead_assessments_not_a_fit_check', sql`${t.notAFitCode} ~ '^[a-z][a-z_]{0,39}$'`),
+    check('inbox_lead_assessments_error_check', sql`${t.errorCode} ~ '^[a-z][a-z_]{0,39}$'`),
+    index('inbox_lead_assessments_writing_idx')
+      .on(t.tenantId, t.updatedAt)
+      .where(sql`${t.writingSeq} is not null`),
+  ],
+);
+
+/** Two leads that may be one person (`leadId < otherLeadId`), once per pair and reason. */
+export const inboxMergeSuggestions = tenantSchema.table(
+  'inbox_merge_suggestions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    typeId: uuid('type_id').notNull(),
+    leadId: uuid('lead_id').notNull(),
+    otherLeadId: uuid('other_lead_id').notNull(),
+    reason: text('reason').notNull(),
+    /** The kind of the shared key, never the key; null only for the reason `member`. */
+    keyKind: text('key_kind'),
+    state: text('state').notNull().default('open'),
+    /** The lead of the pair a merge keeps. */
+    keepLeadId: uuid('keep_lead_id'),
+    /** How far the merge got, so a crash continues it. */
+    mergeCursor: jsonb('merge_cursor').notNull().default({}),
+    decidedBy: uuid('decided_by'),
+    decidedAt: at('decided_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('inbox_merge_suggestions_pair_check', sql`${t.leadId} < ${t.otherLeadId}`),
+    check(
+      'inbox_merge_suggestions_reason_check',
+      sql`${t.reason} in ('shared_channel_key', 'unverified_channel_key', 'conversation_key', 'member')`,
+    ),
+    check('inbox_merge_suggestions_key_kind_check', sql`${t.keyKind} in ('email', 'phone')`),
+    check(
+      'inbox_merge_suggestions_key_kind_given',
+      sql`${t.keyKind} is not null or ${t.reason} = 'member'`,
+    ),
+    check(
+      'inbox_merge_suggestions_state_check',
+      sql`${t.state} in ('open', 'merging', 'merged', 'dismissed')`,
+    ),
+    check(
+      'inbox_merge_suggestions_keep_check',
+      sql`${t.keepLeadId} is null or ${t.keepLeadId} in (${t.leadId}, ${t.otherLeadId})`,
+    ),
+    check(
+      'inbox_merge_suggestions_keep_given',
+      sql`${t.keepLeadId} is not null or ${t.state} not in ('merging', 'merged')`,
+    ),
+    check('inbox_merge_suggestions_cursor_object', sql`jsonb_typeof(${t.mergeCursor}) = 'object'`),
+    check(
+      'inbox_merge_suggestions_cursor_size',
+      sql`octet_length(${t.mergeCursor}::text) <= 16384`,
+    ),
+    uniqueIndex('inbox_merge_suggestions_pair_idx').on(
+      t.tenantId,
+      t.leadId,
+      t.otherLeadId,
+      t.reason,
+    ),
+    index('inbox_merge_suggestions_state_idx').on(t.tenantId, t.state, t.updatedAt),
+    index('inbox_merge_suggestions_other_idx').on(t.tenantId, t.otherLeadId),
+  ],
+);
+
+/** Whom a member confirmed as one person with a merge: joins these identities in the AI's scope. */
+export const inboxIdentityConfirmations = tenantSchema.table(
+  'inbox_identity_confirmations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    suggestionId: uuid('suggestion_id').notNull(),
+    identityId: uuid('identity_id').notNull(),
+    /** The lead the identity was on when the member decided. */
+    fromLeadId: uuid('from_lead_id').notNull(),
+    confirmedBy: uuid('confirmed_by').notNull(),
+    confirmedAt: at('confirmed_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.suggestionId, t.identityId] }),
+    index('inbox_identity_confirmations_identity_idx').on(t.tenantId, t.identityId),
   ],
 );
 
@@ -1878,6 +2097,8 @@ export const scheduleHolds = tenantSchema.table(
     callerKey: text('caller_key'),
     /** The code of a write to the outside calendar that failed for good. */
     calendarErrorCode: text('calendar_error_code'),
+    /** SHA-256 (hex) of each contact detail of a website visitor the AI booked for (3734); else null. */
+    visitorKeys: text('visitor_keys').array(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.bookingId] }),
@@ -1918,6 +2139,12 @@ export const scheduleHolds = tenantSchema.table(
     index('schedule_holds_caller_idx')
       .on(t.tenantId, t.callerKind, t.callerKey, t.endsAt)
       .where(sql`${t.callerKey} is not null and ${t.state} <> 'cancelled'`),
+    check(
+      'schedule_holds_visitor_keys_check',
+      sql`cardinality(${t.visitorKeys}) between 1 and 2
+        and ${t.visitorKeys}[1] ~ '^[0-9a-f]{64}$'
+        and (cardinality(${t.visitorKeys}) = 1 or ${t.visitorKeys}[2] ~ '^[0-9a-f]{64}$')`,
+    ),
   ],
 );
 
@@ -3083,6 +3310,52 @@ export const intakeWrites = tenantSchema.table(
   ],
 );
 
+/** What the workspace lacks for a project's plan and what the person chose (TIMPC, migration 4010). */
+export const intakeSetup = tenantSchema.table(
+  'intake_setup',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    projectId: uuid('project_id').notNull(),
+    /** The lock of a save: a new id with every write; no `version`, which a restore would raise. */
+    revision: uuid('revision').notNull(),
+    state: text('state').notNull(),
+    wishes: jsonb('wishes').notNull(),
+    items: jsonb('items').notNull(),
+    /** Keys of the items the person set. */
+    chosen: jsonb('chosen').notNull().default(sql`'[]'`),
+    /** `{ more, passedOver }`. */
+    counts: jsonb('counts').notNull().default(sql`'{}'`),
+    /** The `version` of the project the proposal was made for. */
+    planVersion: integer('plan_version').notNull(),
+    planBefore: jsonb('plan_before'),
+    /** What the last settled round made: `{ item, objectId?, options?, look? }` each. */
+    made: jsonb('made').notNull().default(sql`'[]'`),
+    /** Versions of the configuration: before the last settled round, and found at settling. */
+    baseVersion: integer('base_version'),
+    publishedVersion: integer('published_version'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.projectId] }),
+    check('intake_setup_state_check', sql`${t.state} in ('proposed', 'settled')`),
+    check(
+      'intake_setup_wishes_check',
+      sql`jsonb_typeof(${t.wishes}) = 'object' and octet_length(${t.wishes}::text) <= 1048576`,
+    ),
+    check(
+      'intake_setup_items_check',
+      sql`case when jsonb_typeof(${t.items}) = 'array' then jsonb_array_length(${t.items}) <= 500 and octet_length(${t.items}::text) <= 2097152 else false end`,
+    ),
+    check('intake_setup_chosen_check', sql`jsonb_typeof(${t.chosen}) = 'array'`),
+    check('intake_setup_counts_check', sql`jsonb_typeof(${t.counts}) = 'object'`),
+    check(
+      'intake_setup_made_check',
+      sql`jsonb_typeof(${t.made}) = 'array' and octet_length(${t.made}::text) <= 2097152`,
+    ),
+  ],
+);
+
 // Legal entities, enabled currencies and manual exchange rates (part 14, migrations
 // 1410_money_legal_entities, 1411_money_currencies, 1412_money_exchange_rates).
 export const legalEntities = tenantSchema.table(
@@ -3166,6 +3439,82 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
     check('exchange_rates_rate_check', sql`${t.rate} > 0`),
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+  ],
+);
+
+/**
+ * What a test, or staff without one, put into use in the tenant, and its undo (track TAB3,
+ * migration 4322); no app role deletes a row.
+ */
+export const experimentApplies = tenantSchema.table(
+  'experiment_applies',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    testId: uuid('test_id'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    version: text('version').notNull(),
+    before: jsonb('before').notNull(),
+    after: jsonb('after').notNull(),
+    by: text('by').notNull(),
+    staffId: uuid('staff_id'),
+    reason: text('reason').notNull(),
+    at: at('at').notNull().defaultNow(),
+    undoneAt: at('undone_at'),
+    undoneBy: text('undone_by'),
+    undoneStaffId: uuid('undone_staff_id'),
+    undoRefusedAt: at('undo_refused_at'),
+    undoCode: text('undo_code'),
+    undoReason: text('undo_reason'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'experiment_applies_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_applies_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiment_applies_version_len', sql`char_length(${t.version}) between 1 and 200`),
+    check('experiment_applies_before_size', sql`octet_length(${t.before}::text) <= 65536`),
+    check('experiment_applies_after_size', sql`octet_length(${t.after}::text) <= 65536`),
+    check('experiment_applies_by_check', sql`${t.by} in ('ai', 'kind', 'staff', 'watch')`),
+    check('experiment_applies_staff_check', sql`(${t.by} = 'staff') = (${t.staffId} is not null)`),
+    check('experiment_applies_reason_len', sql`char_length(${t.reason}) between 1 and 500`),
+    check(
+      'experiment_applies_undone_check',
+      sql`(${t.undoneAt} is null) = (${t.undoneBy} is null)`,
+    ),
+    check(
+      'experiment_applies_undone_by_check',
+      sql`${t.undoneBy} in ('ai', 'kind', 'staff', 'watch')`,
+    ),
+    check(
+      'experiment_applies_undone_staff_check',
+      sql`(${t.undoneBy} is not distinct from 'staff') = (${t.undoneStaffId} is not null)`,
+    ),
+    check(
+      'experiment_applies_undo_code_check',
+      sql`(${t.undoCode} is not null) = (${t.undoneAt} is not null or ${t.undoRefusedAt} is not null)`,
+    ),
+    check('experiment_applies_undo_code_len', sql`char_length(${t.undoCode}) between 1 and 80`),
+    check(
+      'experiment_applies_undo_reason_check',
+      sql`${t.undoReason} is null or ${t.undoCode} is not null`,
+    ),
+    check(
+      'experiment_applies_undo_reason_len',
+      sql`char_length(${t.undoReason}) between 1 and 500`,
+    ),
+    check('experiment_applies_test_by_check', sql`${t.testId} is not null or ${t.by} = 'staff'`),
+    check(
+      'experiment_applies_test_version_check',
+      sql`${t.testId} is null or ${t.version} in ('b', 'c', 'd')`,
+    ),
+    uniqueIndex('experiment_applies_test_idx')
+      .on(t.tenantId, t.testId)
+      .where(sql`${t.testId} is not null`),
+    index('experiment_applies_subject_idx').on(t.tenantId, t.kind, t.subject, t.at.desc()),
   ],
 );
 
@@ -3507,6 +3856,8 @@ export const experiments = tenantSchema.table(
     rev: integer('rev').notNull().default(1),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The code of the limit for which the watched winner goes back (track TAB3). */
+    returnWanted: text('return_wanted'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -3555,6 +3906,7 @@ export const experiments = tenantSchema.table(
       'experiments_ended_outcome_check',
       sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
     ),
+    check('experiments_return_wanted_len', sql`char_length(${t.returnWanted}) between 1 and 80`),
   ],
 );
 
@@ -3607,6 +3959,107 @@ export const experimentEvents = tenantSchema.table(
     check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
     check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
     check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
+/**
+ * One turn of the assistant (migration 4610, docs/design/part-46.md section 3): a message of
+ * `userId` and what was done about it, worked on by the call that holds the lease, kept for one
+ * day. `calls` never holds a result; `parts` holds no text of the answer and `grounds` ids only.
+ * `erp_admin` has no right on it and no export of a tenant holds it.
+ */
+export const assistantTurns = tenantSchema.table(
+  'assistant_turns',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    conversationId: uuid('conversation_id'),
+    state: text('state').notNull(),
+    code: text('code'),
+    text: text('text').notNull(),
+    files: uuid('files').array().notNull().default(sql`'{}'::uuid[]`),
+    typed: jsonb('typed'),
+    place: jsonb('place'),
+    calls: jsonb('calls').notNull().default([]),
+    parts: jsonb('parts').notNull().default([]),
+    permit: jsonb('permit'),
+    yesProposalId: uuid('yes_proposal_id'),
+    yesStatementHash: text('yes_statement_hash'),
+    grounds: jsonb('grounds').notNull().default({}),
+    groundsOverflow: boolean('grounds_overflow').notNull().default(false),
+    steps: integer('steps').notNull().default(0),
+    toolCalls: integer('tool_calls').notNull().default(0),
+    saves: integer('saves').notNull().default(0),
+    tokens: integer('tokens').notNull().default(0),
+    costMicroUsd: bigint('cost_micro_usd', { mode: 'number' }).notNull().default(0),
+    attempts: integer('attempts').notNull().default(0),
+    cutSteps: integer('cut_steps').notNull().default(0),
+    accessDigest: text('access_digest').notNull(),
+    leaseId: uuid('lease_id'),
+    leaseUntil: at('lease_until'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'assistant_turns_state_check',
+      sql`${t.state} in ('working', 'done', 'stopped', 'cancelled', 'failed')`,
+    ),
+    check('assistant_turns_code_len', sql`char_length(${t.code}) <= 64`),
+    check(
+      'assistant_turns_code_check',
+      sql`${t.state} <> 'working' or ${t.code} is null or ${t.code} = 'declined'`,
+    ),
+    check('assistant_turns_text_len', sql`char_length(${t.text}) <= 8000`),
+    check('assistant_turns_files_max', sql`cardinality(${t.files}) <= 5`),
+    check('assistant_turns_typed_check', sql`jsonb_typeof(${t.typed}) = 'array'`),
+    check(
+      'assistant_turns_typed_max',
+      sql`jsonb_array_length(jsonb_path_query_array(${t.typed}, '$[*]')) <= 200`,
+    ),
+    check('assistant_turns_typed_size', sql`octet_length(${t.typed}::text) <= 16384`),
+    check('assistant_turns_place_check', sql`jsonb_typeof(${t.place}) = 'object'`),
+    check('assistant_turns_place_size', sql`octet_length(${t.place}::text) <= 1024`),
+    check('assistant_turns_calls_check', sql`jsonb_typeof(${t.calls}) = 'array'`),
+    check('assistant_turns_calls_size', sql`octet_length(${t.calls}::text) <= 262144`),
+    check('assistant_turns_parts_check', sql`jsonb_typeof(${t.parts}) = 'array'`),
+    check('assistant_turns_parts_size', sql`octet_length(${t.parts}::text) <= 262144`),
+    check(
+      'assistant_turns_parts_text',
+      sql`not jsonb_path_exists(${t.parts}, '$[*] ? (@.kind == "text")')`,
+    ),
+    check('assistant_turns_permit_check', sql`jsonb_typeof(${t.permit}) = 'object'`),
+    check('assistant_turns_permit_size', sql`octet_length(${t.permit}::text) <= 32768`),
+    check(
+      'assistant_turns_yes_pair',
+      sql`(${t.yesStatementHash} is null) = (${t.yesProposalId} is null)`,
+    ),
+    check(
+      'assistant_turns_yes_statement_hash_check',
+      sql`${t.yesStatementHash} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check('assistant_turns_grounds_check', sql`jsonb_typeof(${t.grounds}) = 'object'`),
+    check('assistant_turns_grounds_size', sql`octet_length(${t.grounds}::text) <= 65536`),
+    check(
+      'assistant_turns_grounds_max',
+      sql`jsonb_array_length(jsonb_path_query_array(${t.grounds}, '$.*[*]')) <= 200`,
+    ),
+    check(
+      'assistant_turns_grounds_values',
+      sql`not jsonb_path_exists(${t.grounds}, 'strict $.* ? (@.type() != "array")')`,
+    ),
+    check('assistant_turns_access_digest_check', sql`${t.accessDigest} ~ '^[0-9a-f]{64}$'`),
+    check(
+      'assistant_turns_counts_check',
+      sql`least(${t.steps}, ${t.toolCalls}, ${t.saves}, ${t.tokens}, ${t.costMicroUsd}, ${t.attempts}, ${t.cutSteps}) >= 0`,
+    ),
+    check('assistant_turns_lease_check', sql`(${t.leaseId} is null) = (${t.leaseUntil} is null)`),
+    check('assistant_turns_expires_max', sql`${t.expiresAt} - ${t.createdAt} <= interval '2 days'`),
+    index('assistant_turns_user_idx').on(t.tenantId, t.userId, t.createdAt.desc()),
+    index('assistant_turns_expires_idx').on(t.tenantId, t.expiresAt),
   ],
 );
 
@@ -4293,6 +4746,76 @@ export const documentRenders = tenantSchema.table(
   ],
 );
 
+// Invoicing settings, one row per legal entity (part 15, design 3.3, migration
+// 1521_invoicing_settings). An entity without a row has the defaults.
+export const invoicingSettings = tenantSchema.table(
+  'invoicing_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paymentTermsDays: smallint('payment_terms_days').notNull().default(30),
+    accounts: jsonb('accounts').notNull().default(sql`'[]'::jsonb`),
+    ocr: boolean('ocr').notNull().default(false),
+    peppolId: text('peppol_id').notNull().default(''),
+    printPageId: uuid('print_page_id'),
+    emailPageId: uuid('email_page_id'),
+    senderId: text('sender_id').notNull().default(''),
+    footer: jsonb('footer').notNull().default(sql`'{}'::jsonb`),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('invoicing_settings_terms_check', sql`${t.paymentTermsDays} between 0 and 365`),
+    check(
+      'invoicing_settings_accounts_check',
+      sql`case when jsonb_typeof(${t.accounts}) = 'array' then jsonb_array_length(${t.accounts}) <= 3 else false end`,
+    ),
+    check('invoicing_settings_peppol_length', sql`char_length(${t.peppolId}) <= 64`),
+    check('invoicing_settings_sender_length', sql`char_length(${t.senderId}) <= 200`),
+    check('invoicing_settings_footer_check', sql`jsonb_typeof(${t.footer}) = 'object'`),
+    check('invoicing_settings_version_check', sql`${t.version} >= 1`),
+  ],
+);
+
+// Payments of invoices (part 15, design 3.3, migration 1520_invoicing_payments). Triggers allow one
+// update of a row, its void, and no write on a day of a locked period; the app roles hold no DELETE.
+export const invoicingPayments = tenantSchema.table(
+  'invoicing_payments',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paidOn: date('paid_on').notNull(),
+    amount: bigint('amount', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    method: text('method').notNull(),
+    reference: text('reference').notNull().default(''),
+    note: text('note').notNull().default(''),
+    voidedAt: at('voided_at'),
+    voidedBy: uuid('voided_by'),
+    voidReason: text('void_reason').notNull().default(''),
+    createdBy: uuid('created_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('invoicing_payments_amount_check', sql`${t.amount} <> 0`),
+    check('invoicing_payments_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('invoicing_payments_method_check', sql`${t.method} in ('bank', 'card', 'cash', 'other')`),
+    check('invoicing_payments_reference_length', sql`char_length(${t.reference}) <= 500`),
+    check('invoicing_payments_note_length', sql`char_length(${t.note}) <= 500`),
+    check('invoicing_payments_void_reason_length', sql`char_length(${t.voidReason}) <= 500`),
+    check(
+      'invoicing_payments_void_check',
+      sql`(${t.voidedAt} is null) = (${t.voidReason} = '') and (${t.voidedBy} is null or ${t.voidedAt} is not null)`,
+    ),
+    index('invoicing_payments_document_idx').on(t.tenantId, t.documentId),
+  ],
+);
+
 /**
  * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
  * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days
@@ -4506,11 +5029,58 @@ export const personalUsers = tenantSchema.table(
     hasLayout: boolean('has_layout').notNull().default(false),
     hasFields: boolean('has_fields').notNull().default(false),
     hasPages: boolean('has_pages').notNull().default(false),
+    nameLater: boolean('name_later').notNull().default(false),
     goneSince: at('gone_since'),
     sweptAt: at('swept_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.userId] }),
     index('personal_users_sweep_idx').on(t.tenantId, t.sweptAt.asc().nullsFirst(), t.userId),
+  ],
+);
+
+/**
+ * How a user arranged the app for themselves (track TUP1, part 47, migration 4710): one row per
+ * target, `navigation` or a page id; `previous` is what undo goes back to.
+ */
+export const personalLayouts = tenantSchema.table(
+  'personal_layouts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    target: text('target').notNull(),
+    layout: jsonb('layout').notNull(),
+    previous: jsonb('previous'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.userId, t.target] })],
+);
+
+/**
+ * The pages users made for themselves (track TUP3, part 47, migration 4730). A statement on it
+ * stands in `packages/server/src/personal/` and goes by `ownRows` or `ownColumns`.
+ */
+export const personalPages = tenantSchema.table(
+  'personal_pages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    title: text('title').notNull(),
+    screen: jsonb('screen').notNull(),
+    position: integer('position').notNull(),
+    version: integer('version').notNull().default(1),
+    commandId: uuid('command_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('personal_pages_title_len', sql`char_length(${t.title}) between 1 and 120`),
+    check('personal_pages_position_check', sql`${t.position} >= 0`),
+    check('personal_pages_screen_size', sql`octet_length(${t.screen}::text) <= 65536`),
+    uniqueIndex('personal_pages_command_idx').on(t.tenantId, t.userId, t.commandId),
+    index('personal_pages_user_idx').on(t.tenantId, t.userId, t.position),
   ],
 );

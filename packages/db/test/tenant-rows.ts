@@ -45,6 +45,17 @@ function paymentRow(tenantId: string): JsonObject & { id: string } {
   };
 }
 
+/** A legal entity of `tenantId`, not the default one. */
+function legalEntityRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    code: `E${newId().replace(/-/g, '').slice(-7).toUpperCase()}`,
+    base_currency: 'USD',
+    is_default: false,
+  };
+}
+
 /** A new, already expired AI conversation of `tenantId` (an unclosed one of a random user). */
 function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   return {
@@ -467,6 +478,33 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       written_version: 1,
     },
   }),
+  // TIMPC (migration 4010): a proposal nobody settled, for a field the workspace lacks.
+  intake_setup: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      revision: newId(),
+      state: 'proposed',
+      wishes: {
+        language: 'en',
+        types: [{ key: 't', label: `Visit ${tenantId}`, pluralLabel: `Visits ${tenantId}` }],
+        fields: [],
+        options: [],
+      },
+      items: [
+        {
+          key: 't',
+          kind: 'type',
+          label: `Visit ${tenantId}`,
+          detail: '',
+          objectId: newId(),
+          choice: 'create',
+          notes: [],
+        },
+      ],
+      plan_version: 1,
+    },
+  }),
   import_schedules: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -503,15 +541,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   user_group_members: (tenantId) => ({
     row: { tenant_id: tenantId, group_id: newId(), user_id: newId() },
   }),
-  legal_entities: (tenantId) => ({
-    row: {
-      tenant_id: tenantId,
-      id: newId(),
-      code: `E${newId().replace(/-/g, '').slice(-7).toUpperCase()}`,
-      base_currency: 'USD',
-      is_default: false,
-    },
-  }),
+  legal_entities: (tenantId) => ({ row: legalEntityRow(tenantId) }),
   currencies: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -593,6 +623,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       sha256: createHash('sha256').update(newId()).digest('hex'),
     },
   }),
+  invoicing_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, legal_entity_id: newId() },
+  }),
+  // The period guard of 1510 asks for the legal entity; no lock is ever made for this new one.
+  invoicing_payments: (tenantId) => {
+    const entity = legalEntityRow(tenantId);
+    return {
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        document_id: newId(),
+        legal_entity_id: entity.id,
+        paid_on: '2026-03-15',
+        amount: 12_500,
+        currency: 'SEK',
+        method: 'bank',
+      },
+      parents: [{ table: 'legal_entities', row: entity }],
+    };
+  },
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
@@ -939,6 +989,34 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       seq: 1,
       task: 'inbox.reply',
       outcome: 'replied',
+    },
+  }),
+  // Lead qualification and merging of the inbox (TINB4, migration 3630).
+  inbox_lead_assessments: (tenantId) => ({
+    row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
+  inbox_merge_suggestions: (tenantId) => {
+    // The pair is stored ordered.
+    const [lead, other] = [newId(), newId()].sort();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        type_id: newId(),
+        lead_id: lead as string,
+        other_lead_id: other as string,
+        reason: 'shared_channel_key',
+        key_kind: 'email',
+      },
+    };
+  },
+  inbox_identity_confirmations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      suggestion_id: newId(),
+      identity_id: newId(),
+      from_lead_id: newId(),
+      confirmed_by: newId(),
     },
   }),
   module_settings: (tenantId) => ({
@@ -1368,6 +1446,35 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // What a test put into use (TAB3, migration 4322): by the AI, not undone. Neither app role may
+  // delete it: their delete cases answer 42501.
+  experiment_applies: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      test_id: newId(),
+      kind: 'test.kind',
+      subject: 'subject-1',
+      version: 'b',
+      before: { ref: 'old' },
+      after: { ref: 'new' },
+      by: 'ai',
+      reason: 'won',
+    },
+  }),
+  // A turn of the assistant (TAS1, migration 4610), just begun: no call works on it yet.
+  assistant_turns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      state: 'working',
+      text: 'Which deals close this week?',
+      access_digest: 'a'.repeat(64),
+      created_at: '2029-12-31T00:00:00Z',
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
   // A file given to the assistant (TAS9, migration 4630), not read yet.
   assistant_files: (tenantId) => ({
     row: {
@@ -1390,4 +1497,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   }),
   // A user with a layer of their own (TUP5, migration 4700); every mark has its default.
   personal_users: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
+  // How such a user arranged the menu (TUP1, migration 4710).
+  personal_layouts: (tenantId) => ({
+    row: { tenant_id: tenantId, user_id: newId(), target: 'navigation', layout: {} },
+  }),
+  // A page a user made for themselves (TUP3, migration 4730).
+  personal_pages: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      title: 'My page',
+      screen: { blocks: [] },
+      position: 0,
+      command_id: newId(),
+    },
+  }),
 };

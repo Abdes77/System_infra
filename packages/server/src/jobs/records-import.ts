@@ -36,6 +36,18 @@
 // `importStart` writes no version and its input knows none; only a later module of the server that
 // stores its own lines may, nothing outside the server.
 //
+// The quota `records.count` (docs/design/part-06.md 2.12). `importStart` compares the use measured
+// last (at most 15 minutes old) with its own rows and reserves nothing, so several starts can pass
+// that do not fit together. So each slice asks again, with the records counted now, before it writes:
+// where the rest of the slice does not fit, what fits is still taken, and the first row after it that
+// would create a record ends the import `failed` with `quota_exceeded`, with the place it stood at and
+// the counts of what was written. Rows before it that change a record go on. Slices of one tenant run
+// one at a time (queue `bulk`), so an import passes the limit by no more than what others write during
+// one slice. Under a limit that is held against the records of the moment (docs/design/part-42.md 4.4)
+// each record is asked for too (`needImportRoom`), so what others write during the slice counts at once. It is asked where a record would be made, after all that refuses a row or makes it wait. A
+// row before one that is written already was refused by an earlier run that was cut off: the store
+// judges it again. The time of the count is not the slice's. Without the limit nothing is counted; limits that only observe count `over.records.count`.
+//
 // Commits: `ctx.commit` records the event done with its first write, and a continuation queued
 // with `again` keeps the same event and would then be skipped. So every write of an unfinished
 // import, `queued` -> `running` and the progress, goes through `commitChange(ctx.db, …)`, and only
@@ -56,11 +68,22 @@ import {
   platformApi,
   type TenantDb,
   type TenantWriteTx,
+  TransactionTimeoutError,
 } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
-import { type FieldDef, type Literal, QueryLimitError, type RecordStore } from '@erp/records';
+import { type FieldDef, type Literal, QueryLimitError } from '@erp/records';
+import type { SchemaView } from '@erp/records/model';
 import { BULK_BATCH_ROWS, SLICE_MS } from '../limits/bulk.ts';
+import {
+  type QuotaUsageCache,
+  quotaLimit,
+  quotaRefusal,
+  RECORDS_COUNT,
+  usageNow,
+} from '../limits/quota.ts';
+import { liveRecordsOf } from '../limits/record-count.ts';
 import { isRecordsFull, needImportRoom } from '../limits/record-room.ts';
+import { tenantAllowance } from '../middleware/allowance.ts';
 import { recipientAccess } from '../notifications/recipient.ts';
 import {
   type DryRow,
@@ -82,9 +105,11 @@ import {
   readRow,
   resolveEntities,
   rowErrors,
+  rowsToCreate,
   UUID,
   writeCommandRow,
 } from '../procedures/csv-import.ts';
+import { countRecords } from '../usage-sweep.ts';
 
 export { RECORDS_IMPORT_JOB };
 /** The topic `importStart` queues the job with (`jobEvent`). */
@@ -268,6 +293,29 @@ const deleteChunks = (tx: TenantWriteTx, importId: string) =>
     importId,
   ]);
 
+/** How many records the rows of the import made and changed, by their claims in the command log. */
+async function writtenCounts(
+  tx: TenantWriteTx,
+  importId: string,
+): Promise<{ created: number; updated: number }> {
+  const counts = await tx.query<{ action: string; n: number }>(
+    `select action, count(*)::int as n from tenant.command_log
+      where tenant_id = $1::uuid and command_id = any($2::uuid[])
+      group by action`,
+    [tx.tenantId, await commandIdsOf(tx, importId)],
+  );
+  const count = (action: string) => counts.find((c) => c.action === action)?.n ?? 0;
+  return { created: count('record.create'), updated: count('record.update') };
+}
+
+/** Thrown instead of creating a record the workspace has no room for. */
+class NoRoom extends Error {
+  constructor() {
+    super('records.import: the limit of records is reached');
+    this.name = 'NoRoom';
+  }
+}
+
 /** Thrown inside a commit, which rolls back: the import ended or moved on without this run. */
 class Overtaken extends Error {
   constructor() {
@@ -311,14 +359,16 @@ function importChange<T>(
  * Ends the import `failed` with `errors` added (at most `IMPORT_MAX_ERRORS` kept) and `failed`
  * raised by `failedRows`, and deletes its chunks, in one `ctx.commit` (which records the event
  * done). The first of `errors` is why it ended: it is kept also when the rows before filled the
- * list, in the place of the last of theirs. Throws `Overtaken`, nothing written, when the import is
- * no longer active or no longer at `nextRow`.
+ * list, in the place of the last of theirs. With `reached` (the rows before it were taken) the import
+ * keeps that place and the counts of what was written. Throws `Overtaken`, nothing written, when the
+ * import is no longer active or no longer at `nextRow`.
  */
 async function endFailed(
   ctx: JobContext,
   row: ImportRow,
   errors: ImportError[],
   failedRows: number,
+  reached?: number,
 ): Promise<void> {
   const before = errorsOf(row.errors).slice(0, IMPORT_MAX_ERRORS - 1);
   const kept = [...before, ...errors].slice(0, IMPORT_MAX_ERRORS);
@@ -329,19 +379,71 @@ async function endFailed(
       'records.import.fail',
       async (tx) => {
         await lockActive(tx, row.id, row.next_row);
+        const counts = reached === undefined ? null : await writtenCounts(tx, row.id);
         await tx.query(
           `update tenant.imports
               set status = 'failed', finished_at = now(), failed = failed + $3,
-                  errors = $4::jsonb
+                  errors = $4::jsonb, next_row = coalesce($5, next_row),
+                  created = coalesce($6, created), updated = coalesce($7, updated)
             where tenant_id = $1::uuid and id = $2::uuid`,
-          [tx.tenantId, row.id, failedRows, JSON.stringify(kept)],
+          [
+            tx.tenantId,
+            row.id,
+            failedRows,
+            JSON.stringify(kept),
+            reached ?? null,
+            counts?.created ?? null,
+            counts?.updated ?? null,
+          ],
         );
         await deleteChunks(tx, row.id);
-        return { status: 'failed' };
+        return { status: 'failed', ...counts };
       },
       (result) => result,
     ),
   );
+}
+
+/** A count the database or its transaction ended for the time it took. */
+const countGivenUp = (error: unknown): boolean =>
+  error instanceof TransactionTimeoutError ||
+  (error as { code?: unknown } | null)?.code === '57014';
+
+/**
+ * How many records `rows` may still create: as many as they ask for (`Infinity`) where the tenant has
+ * no limit, they create none or all of them fit, and where limits only observe. The records are
+ * counted now, whatever was measured last.
+ */
+async function roomFor(tenantId: string, schema: SchemaView, creates: () => Promise<number>) {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  if (!runtime) return Number.POSITIVE_INFINITY;
+  const { limits } = await tenantAllowance(tenantId, runtime);
+  if (quotaLimit(limits, RECORDS_COUNT.key) === null) return Number.POSITIVE_INFINITY;
+  const add = await creates();
+  if (add === 0) return Number.POSITIVE_INFINITY;
+  const cache: QuotaUsageCache = {
+    async usageNow() {
+      let latest: number;
+      try {
+        latest = await countRecords(tenantId, schema);
+      } catch (error) {
+        // Too many to count in the time a statement has: the use measured last, as the start asks.
+        // Then the limit holds no better than that use is, so somebody has to hear of it.
+        if (!countGivenUp(error)) throw error;
+        console.warn(JSON.stringify({ msg: 'records.import.count_given_up', tenantId }));
+        return usageNow(tenantId);
+      }
+      const latestDay = new Date().toISOString().slice(0, 10);
+      return { [RECORDS_COUNT.metric]: { latest, latestDay, monthSum: latest } };
+    },
+    note() {},
+  };
+  const refusal = await quotaRefusal(
+    { tenantId, limits, cache, count: liveRecordsOf(tenantId) },
+    RECORDS_COUNT.key,
+    add,
+  );
+  return refusal === null ? Number.POSITIVE_INFINITY : Math.max(0, refusal.limit - refusal.used);
 }
 
 /** The billing stage of the tenant now, read from the platform. */
@@ -376,7 +478,6 @@ async function runSlice(
   options: RecordsImportOptions,
 ): Promise<JobResult> {
   const clock = options.clock ?? Date.now;
-  const started = clock();
   const sliceMs = options.sliceMs ?? SLICE_MS;
   const batchRows = Math.max(1, options.batchRows ?? BULK_BATCH_ROWS);
 
@@ -401,16 +502,7 @@ async function runSlice(
     await endFailed(ctx, row, [{ row: 0, field: null, message: 'no_access' }], 0);
     return;
   }
-  const { access } = importer;
-  // A record is created only while there is room for it (`limits/record-room.ts`): the start asked
-  // for all rows at once, and other records came since.
-  const store: RecordStore = {
-    ...importer.store,
-    create: async (typeId, input) => {
-      await needImportRoom(ctx.tenantId, input.commandId);
-      return importer.store.create(typeId, input);
-    },
-  };
+  const { access, store } = importer;
   const type = access.schema.types.find((t) => t.id === row.type_id);
   if (!type) {
     await endFailed(ctx, row, [{ row: 1, field: null, message: 'not_found' }], 1);
@@ -480,6 +572,17 @@ async function runSlice(
       : undefined;
   };
   const keyOf = fieldKeys(type);
+  const creates = (cells: readonly (readonly string[])[]) =>
+    rowsToCreate(store, type.id, row.mode, columns, cells, match);
+  let room = await roomFor(ctx.tenantId, access.schema, () =>
+    creates(
+      lines.flatMap((l) => (l.cells && !(l.commandId && done.has(l.commandId)) ? [l.cells] : [])),
+    ),
+  );
+  // The store refuses a row of an importer who may not create with its own reason.
+  const mayCreate = rule?.create.allow === true;
+  const lastDone = lines.findLast((l) => l.commandId && done.has(l.commandId))?.index ?? -1;
+  const started = clock();
   const found: ImportError[] = [];
   let failed = 0;
   const fail = (rowNumber: number, field: string | null, message: string) => {
@@ -529,12 +632,24 @@ async function runSlice(
       continue;
     }
     try {
-      await writeCommandRow(store, type, row.mode, parsed, line.commandId, claimed, {
+      const wrote = await writeCommandRow(store, type, row.mode, parsed, line.commandId, claimed, {
         match,
         locked,
         overtaken: () => overtaken(line),
+        beforeCreate: async () => {
+          if (!mayCreate || line.index <= lastDone) return;
+          if (room <= 0) throw new NoRoom();
+          await needImportRoom(ctx.tenantId, line.commandId ?? undefined);
+        },
       });
+      if (wrote === 'created') room -= 1;
     } catch (error) {
+      // The workspace is full: this row and all after it are left, and what was taken stays.
+      if (error instanceof NoRoom || isRecordsFull(error)) {
+        const reason = { row: rowNumber, field: null, message: 'quota_exceeded' };
+        await endFailed(ctx, row, [reason, ...found], failed, line.index);
+        return;
+      }
       // The lookup by the match field was refused on a large type: no row is to blame. While the
       // field's index fills the import waits, with no progress stored: the rows written are skipped
       // by their command ids. Any other refusal would come again at every run.
@@ -543,13 +658,6 @@ async function runSlice(
           return { again: { afterSeconds: RECORDS_IMPORT_PAUSE_SECONDS } };
         }
         const reason = { row: 1, field: null, message: 'match_unavailable' };
-        await endFailed(ctx, row, [reason, ...found], failed + 1);
-        return;
-      }
-      // No room for another record: this row and those after it are not written, and the import says
-      // why. The rows written before stay.
-      if (isRecordsFull(error)) {
-        const reason = { row: rowNumber, field: null, message: 'quota_exceeded' };
         await endFailed(ctx, row, [reason, ...found], failed + 1);
         return;
       }
@@ -578,16 +686,7 @@ async function runSlice(
         'records.import.done',
         async (tx): Promise<{ [key: string]: Json }> => {
           await lockActive(tx, row.id, from);
-          const ids = await commandIdsOf(tx, row.id);
-          const counts = await tx.query<{ action: string; n: number }>(
-            `select action, count(*)::int as n from tenant.command_log
-              where tenant_id = $1::uuid and command_id = any($2::uuid[])
-              group by action`,
-            [tx.tenantId, ids],
-          );
-          const count = (action: string) => counts.find((c) => c.action === action)?.n ?? 0;
-          const created = count('record.create');
-          const updated = count('record.update');
+          const { created, updated } = await writtenCounts(tx, row.id);
           await tx.query(
             `update tenant.imports
                 set status = 'done', finished_at = now(), next_row = $3, created = $4,

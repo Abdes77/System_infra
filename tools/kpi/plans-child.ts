@@ -1,4 +1,4 @@
-// TOF1S07b: the child process of `tools/kpi/plans.mjs`: `node --import tsx tools/kpi/plans-child.ts
+// TOF1S07b: the child process of `tools/kpi/plans-offer.mjs`: `node --import tsx tools/kpi/plans-child.ts
 // KOF1|KOF2`, with the environment of the tests pointed at the measurement's own database. It prints
 // `KOF_RESULT {json}`, the raw times and numbers; the verdict is taken in offer-cost.mjs. The requests run
 // in this process against the real app, so its caches are those of an API process.

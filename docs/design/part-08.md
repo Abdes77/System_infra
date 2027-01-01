@@ -1030,7 +1030,7 @@ Procedures (feature as named; grant `config.edit.workflows` unless "member"):
 | `workflows.runGet` | `workflows.core` | read | `{ runId }` | `{ run: RunItem, steps: { id, stepId, name, type, status, startedAt, finishedAt, errorCode, waitUntil, output }[] }` |
 | `workflows.cancel` | `workflows.core` | change | `{ runId } \| { workflowId }` | `{ cancelled: number }` |
 | `workflows.retry` | `workflows.core` | change | `{ runId }` | `{ ok: true }` (`VALIDATION` `not_failed` otherwise) |
-| `workflows.start` | `workflows.core`, member | change | `{ workflowId, recordId?, commandId }` | `{ runId }`; `FORBIDDEN` (roles, record not readable), `NOT_FOUND` (not a published, enabled button workflow), `VALIDATION` `limit_runs` |
+| `workflows.start` | `workflows.core`, member | change | `{ workflowId, recordId?, commandId }` | `{ runId }`; `FORBIDDEN` (record not readable, or a preview that changes nothing), `NOT_FOUND` (not a published, enabled button workflow, or none of its roles held), `VALIDATION` `limit_runs` |
 | `workflowHooks.list` | `workflows.incoming` | read | `{ workflowId }` | `{ items: { id, url, createdAt, rotatedAt, disabled }[] }` |
 | `workflowHooks.create` | `workflows.incoming` | change | `{ id, workflowId }` | `{ id, url, secret }` (the secret only here) |
 | `workflowHooks.rotate` | `workflows.incoming` | change | `{ id }` | `{ secret }` |

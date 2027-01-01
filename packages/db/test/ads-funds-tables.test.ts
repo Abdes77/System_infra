@@ -512,7 +512,11 @@ describe('ads funds tables: insert only', () => {
       role,
       target,
       tenant,
-      (c) => c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant]),
+      async (c) => {
+        // The admin role may empty only a tenant that a deletion closed (tenancy.md §2.5).
+        await c.query('select tenant_fn.close_tenant_writes($1::uuid)', [tenant]);
+        await c.query('select tenant_fn.purge_tenant($1::uuid)', [tenant]);
+      },
       true,
     );
   const rowsOf = (target: Target, tenant: string) =>

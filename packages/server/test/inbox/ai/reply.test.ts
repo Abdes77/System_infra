@@ -625,18 +625,62 @@ describe('inbox.reply: no room for another record', () => {
     } finally {
       setRecordRoomLimits(null);
     }
-    expect(model.doGenerateCalls).toHaveLength(0);
+    // Asked for an emergency only, as with room.
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(await outOf(w.t, conversationId)).toEqual([]);
     expect(await threadOf(w.t, conversationId)).toMatchObject({ handled: 0, paused_until: null });
+  });
+
+  it('hands over an emergency after hours, without a word it could not keep a record of', async () => {
+    const w = await world({ settings: closed('silent') });
+    scripted([
+      toolStep('handoff_to_human', { reason: 'Water everywhere.', urgency: 'high' }),
+      textStep('Somebody will call you at once.'),
+    ]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'The pipe has burst!' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await turnsOf(w.t, conversationId)).toMatchObject([
+      { outcome: 'handoff', message_id: null },
+    ]);
+    expect(await threadOf(w.t, conversationId)).toMatchObject({ paused_until: 'infinity' });
+  });
+
+  it('past the AI limit after hours: staff are told, and no notice is tried', async () => {
+    const w = await world({ settings: closed('silent') });
+    limit = 0;
+    scripted([textStep(REPLY)]);
+    const { conversationId } = await inbound(w, testMessage({ text: 'Are you open?' }));
+    setRecordRoomLimits({
+      get: async () => ({ limits: { 'records.count': 0, 'limits.enforce_quotas': 1 } }) as never,
+    });
+    try {
+      await run(w.t, conversationId);
+    } finally {
+      setRecordRoomLimits(null);
+    }
+    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await turnsOf(w.t, conversationId)).toMatchObject([
+      { outcome: 'silent', message_id: null },
+    ]);
+    expect((await threadOf(w.t, conversationId))?.handled).toBe(0);
   });
 });
 
 describe('inbox.reply: after hours and no reply', () => {
-  it('after hours, silent: nothing sent, no model call, the messages stay unanswered', async () => {
+  it('after hours, silent: nothing sent, one model call, the messages stay unanswered', async () => {
     const w = await world({ settings: closed('silent') });
     const model = scripted([textStep(REPLY)]);
     const { conversationId } = await inbound(w, testMessage({ text: 'Are you open?' }));
     await run(w.t, conversationId);
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(model.doGenerateCalls).toHaveLength(1);
     expect(await outOf(w.t, conversationId)).toEqual([]);
     expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual(['silent']);
     expect(await threadOf(w.t, conversationId)).toMatchObject({ handled: 0, lease: null });
@@ -645,13 +689,13 @@ describe('inbox.reply: after hours and no reply', () => {
     expect(await turnsOf(w.t, conversationId)).toHaveLength(1);
   });
 
-  it('after hours, auto reply: the after-hours message as written, once per closed period, no model call', async () => {
+  it('after hours, auto reply: the after-hours message as written, once per closed period, one model call each', async () => {
     const w = await world({ settings: closed('auto_reply') });
     const model = scripted([textStep(REPLY)]);
     const from = 'visitor-night';
     const { conversationId } = await inbound(w, testMessage({ from, text: 'Are you open?' }));
     await run(w.t, conversationId);
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(model.doGenerateCalls).toHaveLength(1);
     const [turn] = await turnsOf(w.t, conversationId);
     expect(turn).toMatchObject({ outcome: 'after_hours', seq: 1 });
     const [record] = await outRecords(w.t);
@@ -663,7 +707,7 @@ describe('inbox.reply: after hours and no reply', () => {
     // A second message in the same closed period: silent.
     await inbound(w, testMessage({ from, text: 'Hello again' }));
     await run(w.t, conversationId);
-    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(model.doGenerateCalls).toHaveLength(2);
     expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual([
       'after_hours',
       'silent',
@@ -691,7 +735,7 @@ describe('inbox.reply: after hours and no reply', () => {
     expect(String((await outRecords(w.t))[0]?.body)).toContain('The office is closed right now');
   });
 
-  it('past the daily AI limit: the turn records limit, nothing is sent', async () => {
+  it('past the daily AI limit: the turn records limit, only the fixed notice is sent', async () => {
     const w = await world();
     limit = 0;
     const model = scripted([textStep(REPLY)]);
@@ -699,7 +743,10 @@ describe('inbox.reply: after hours and no reply', () => {
     await run(w.t, conversationId);
     expect(model.doGenerateCalls).toHaveLength(0);
     expect((await turnsOf(w.t, conversationId)).map((r) => r.outcome)).toEqual(['limit']);
-    expect(await outOf(w.t, conversationId)).toEqual([]);
+    expect(await outOf(w.t, conversationId)).toMatchObject([{ state: 'queued' }]);
+    const [notice] = await outRecords(w.t);
+    expect(notice?.author).toBe('system');
+    expect(notice?.body).toContain('If anyone is in danger right now');
   });
 });
 

@@ -12,19 +12,31 @@
 //   true or false would tell them what the hidden field holds;
 // - the id of a record they cannot see, written in a condition, is a null value;
 // - role variables are named with the number of their ids, never the ids.
+//
+// `readersOf` asks the same engine for `read` alone, for one member after another
+// (`access-viewers.ts`, "who can see this record?").
 import {
+  type EffectiveConfig,
   effectiveConfig,
   type FieldBody,
   type LocalizedText,
   type RoleBody,
   rolesOf,
 } from '@erp/config';
-import { type Access, loadAccess, loadConfigInput, withinKinds } from '@erp/config/server';
+import {
+  type Access,
+  type LoadedConfig,
+  loadAccess,
+  loadConfigInput,
+  withinKinds,
+} from '@erp/config/server';
 import { ForbiddenError, type TenantDb } from '@erp/db';
 import {
   buildAccessPolicy,
   EXPORT_ACTION,
   expandRoleVarsChecked,
+  GRANT_KEYS,
+  grantsOf,
   NAMED_ACTION_PATTERN,
   namedRule,
   type PolicyUser,
@@ -67,10 +79,14 @@ export interface ConditionLine {
 export interface BranchExplain {
   field: string | null;
   holds: boolean | null;
+  action?: 'update';
 }
+/** Whether `conditions` and `branches` say everything that limits the action (the contract). */
+export type ConditionKind = 'none' | 'lines' | 'other';
 export interface ActionExplain {
   action: string;
   allow: boolean;
+  condition: ConditionKind;
   conditions: ConditionLine[];
   holds: boolean | null;
   branches: BranchExplain[];
@@ -88,6 +104,7 @@ export interface RoleExplain {
   roleId: string | null;
   key?: string;
   name?: LocalizedText;
+  grants: string[];
   actions: ActionExplain[];
   variables: { name: string; size: number }[];
   hidden: HiddenField[];
@@ -127,6 +144,17 @@ export interface Subject {
   recordTypes: OfferKinds;
 }
 
+/** The live configuration of a published stack, once per loaded stack: a page asks per member. */
+const effectives = new WeakMap<LoadedConfig, EffectiveConfig>();
+function effectiveOf(stack: LoadedConfig): EffectiveConfig {
+  let effective = effectives.get(stack);
+  if (effective === undefined) {
+    effective = effectiveConfig({ layers: stack.layers, doc: stack.doc });
+    effectives.set(stack, effective);
+  }
+  return effective;
+}
+
 /** How often a publish may fall between the reads of one explanation before it gives up. */
 const STACK_TRIES = 5;
 
@@ -149,7 +177,7 @@ export async function loadSubject(
       stack = after;
       continue;
     }
-    const effective = effectiveConfig({ layers: stack.layers, doc: stack.doc });
+    const effective = effectiveOf(stack);
     const member: PolicyUser = { ...(access.attributes ?? {}), id: userId };
     const objects = new Map(effective.objects.map((o) => [o.id, o]));
     const roles = rolesOf(effective, access.config.heldRoleIds, () => access.schema).flatMap(
@@ -216,6 +244,31 @@ function roleLeaves(when: unknown): Leaf[] {
   return leavesOf((when as { root: Node }).root);
 }
 
+/** Whether a condition has an `and` or `or` without arguments: always or never, and no line. */
+function hasEmptyGroup(node: Node): boolean {
+  if ('args' in node) return node.args.length === 0 || node.args.some(hasEmptyGroup);
+  return node.op === 'not' && hasEmptyGroup((node as { arg: Node }).arg);
+}
+
+/**
+ * What a role's rule as stored holds beside `allow`: `lines` only when the comparisons and the
+ * `branches` shown are all of it. An unreadable condition, one with an empty group and a link the
+ * engine refused are `other`: what is shown is not what decides.
+ */
+export function conditionKind(
+  stored: AccessRule | undefined,
+  branches: readonly BranchExplain[],
+): ConditionKind {
+  if (stored?.allow !== true) return 'none';
+  const { when, via } = stored;
+  if (when === undefined && via === undefined) return 'none';
+  if (via !== undefined && branches.length === 0) return 'other';
+  if (when === undefined) return 'lines';
+  // Beside links too: a role's condition must hold as well as the link (permissions.md §2.2).
+  if (roleLeaves(when).length === 0) return 'other';
+  return hasEmptyGroup(when.root as Node) ? 'other' : 'lines';
+}
+
 const own = (x: unknown, key: string): unknown =>
   typeof x === 'object' && x !== null && Object.hasOwn(x, key)
     ? (x as Record<string, unknown>)[key]
@@ -250,7 +303,21 @@ export interface Asker {
 
 /** What the asker sees: fields by their policy, records by their own store, each asked once. */
 function sightOf(asker: Asker) {
-  const records = new Map<string, boolean>();
+  /** What the asker saw of each record, by type and id: null when they may not read it. */
+  const records = new Map<string, Map<string, string | null>>();
+  const read = async (typeId: string, ids: readonly string[]) => {
+    const seen = new Map<string, string | null>(ids.map((id) => [id, null]));
+    for (let i = 0; i < ids.length; i += GET_MANY_IDS_MAX) {
+      const rows = await asker.store
+        .getMany(typeId, ids.slice(i, i + GET_MANY_IDS_MAX))
+        .catch((error: unknown) => {
+          if (error instanceof NotFoundError) return []; // a type the asker's stack does not have
+          throw error;
+        });
+      for (const row of rows) seen.set(row.id, JSON.stringify(row));
+    }
+    return seen;
+  };
   const field = (typeId: string, ref: string): boolean => {
     const type = asker.schema.types.find((t) => t.id === typeId);
     const entry =
@@ -266,19 +333,28 @@ function sightOf(asker: Asker) {
       leaves.every((l) => l.operands.every((o) => !('field' in o) || field(typeId, o.field))),
     /** Reads which of these records the asker may read, for `record`. */
     async load(typeId: string, ids: readonly string[]): Promise<void> {
-      const missing = [...new Set(ids)].filter((id) => !records.has(`${typeId} ${id}`));
-      for (let i = 0; i < missing.length; i += GET_MANY_IDS_MAX) {
-        const chunk = missing.slice(i, i + GET_MANY_IDS_MAX);
-        const rows = await asker.store.getMany(typeId, chunk).catch((error: unknown) => {
-          if (error instanceof NotFoundError) return []; // a type the asker's stack does not have
-          throw error;
-        });
-        const seen = new Set(rows.map((r) => r.id));
-        for (const id of chunk) records.set(`${typeId} ${id}`, seen.has(id));
+      const known = records.get(typeId) ?? new Map<string, string | null>();
+      records.set(typeId, known);
+      const missing = [...new Set(ids)].filter((id) => !known.has(id));
+      if (missing.length === 0) return;
+      // Two members are judged at once: what was seen first stays, `isCurrent` compares with it.
+      for (const [id, text] of await read(typeId, missing)) if (!known.has(id)) known.set(id, text);
+    },
+    /** Whether every record the asker saw is still as they saw it. */
+    async isCurrent(): Promise<boolean> {
+      for (const [typeId, known] of records) {
+        const seen = [...known].filter(([, text]) => text !== null);
+        const now = await read(
+          typeId,
+          seen.map(([id]) => id),
+        );
+        if (seen.some(([id, text]) => now.get(id) !== text)) return false;
       }
+      return true;
     },
     /** Whether the asker may read the record; false when `load` was not asked for it. */
-    record: (typeId: string, id: string): boolean => records.get(`${typeId} ${id}`) === true,
+    record: (typeId: string, id: string): boolean =>
+      typeof records.get(typeId)?.get(id) === 'string',
   };
 }
 type Sight = ReturnType<typeof sightOf>;
@@ -324,7 +400,7 @@ interface Question {
   type: RecordTypeDef;
   actions: readonly string[];
   /**
-   * The actions the tenant's offer leaves out for this type (`limitWrites`, permissions.md §2.15),
+   * The actions the tenant's offer leaves out for this type (`limitWrites`, permissions.md §2.17),
    * whatever a role says: no role's rule was refused, so none is listed as refused.
    */
   notOffered: ReadonlySet<string>;
@@ -449,7 +525,8 @@ async function judge(
         else if (isOpen && (await branchSeen(branch))) through = await holdsBy(part, row.id);
         if (through === true) proven.push(part);
       }
-      branches.push({ field, holds: through });
+      const asksUpdate = field !== null && branch.action === 'update';
+      branches.push({ field, holds: through, ...(asksUpdate ? { action: 'update' } : {}) });
     }
     let holds: boolean | null = null;
     if (row !== undefined) {
@@ -595,6 +672,14 @@ function hiddenOf(
   ];
 }
 
+// ---------- rights in the workspace ----------
+
+/** The grants these roles give together, `customize` as its `config.*` keys too (`grantsOf`). */
+function grantKeysOf(roles: readonly SubjectRole[]): string[] {
+  const grants = grantsOf(roles.map((r) => r.role));
+  return GRANT_KEYS.filter((key) => grants[key]).sort();
+}
+
 // ---------- the explanation ----------
 
 /** The four actions, `export`, and every named action a live role has for the type, ascending. */
@@ -619,6 +704,59 @@ function variablesOf(lines: readonly ConditionLine[], member: PolicyUser) {
   });
 }
 
+/** What the asker sees of the question. */
+interface Asked {
+  sight: Sight;
+  /** With a record id only. */
+  row?: RecordRow;
+  /**
+   * Whether the record, and every linked record looked at, is still as the asker saw it. An answer
+   * counts only then: one made after a change could rest on a value or a linked record that the
+   * asker does not see.
+   */
+  isCurrent: () => Promise<boolean>;
+}
+
+/** How often records may change under one answer before it gives up. */
+const RECORD_TRIES = 5;
+
+/** `run` until its answer rests on records that did not change meanwhile. */
+export async function settled<T>(
+  run: () => Promise<{ answer: T; isCurrent: () => Promise<boolean> }>,
+): Promise<T> {
+  for (let attempt = 1; attempt <= RECORD_TRIES; attempt += 1) {
+    const { answer, isCurrent } = await run();
+    if (await isCurrent()) return answer;
+  }
+  throw new Error('access: the records kept changing while they were judged');
+}
+const NOTHING_SEEN = { answer: null, isCurrent: () => Promise.resolve(true) };
+
+/** The asker's own look at what they ask about; null when they cannot see it. */
+async function askedOf(
+  asker: Asker,
+  typeId: string,
+  recordId: string | undefined,
+  fieldId?: string,
+): Promise<Asked | null> {
+  const sight = sightOf(asker);
+  try {
+    if (!(await asker.store.allows(typeId, 'read'))) return null;
+    if (fieldId !== undefined && Object.hasOwn(SYSTEM_FIELDS, fieldId)) return null;
+    if (fieldId !== undefined && !sight.field(typeId, fieldId)) return null;
+    if (recordId === undefined) return { sight, isCurrent: () => Promise.resolve(true) };
+    const row = await asker.store.get(typeId, recordId);
+    if (row === null) return null;
+    const seen = JSON.stringify(row);
+    const isCurrent = async () =>
+      JSON.stringify(await asker.store.get(typeId, recordId)) === seen && (await sight.isCurrent());
+    return { sight, row, isCurrent };
+  } catch (error) {
+    if (error instanceof NotFoundError || error instanceof ForbiddenError) return null;
+    throw error;
+  }
+}
+
 export interface ExplainInput {
   tenantId: string;
   db: TenantDb;
@@ -637,21 +775,16 @@ export interface ExplainInput {
  * that does not exist answers the same).
  */
 export async function explainAccess(input: ExplainInput): Promise<AccessExplanation | null> {
-  const { asker, typeId, recordId, fieldId } = input;
-  const sight = sightOf(asker);
-  let row: RecordRow | undefined;
-  try {
-    if (!(await asker.store.allows(typeId, 'read'))) return null;
-    if (fieldId !== undefined && Object.hasOwn(SYSTEM_FIELDS, fieldId)) return null;
-    if (fieldId !== undefined && !sight.field(typeId, fieldId)) return null;
-    if (recordId !== undefined) {
-      row = (await asker.store.get(typeId, recordId)) ?? undefined;
-      if (row === undefined) return null;
-    }
-  } catch (error) {
-    if (error instanceof NotFoundError || error instanceof ForbiddenError) return null;
-    throw error;
-  }
+  return settled(async () => {
+    const asked = await askedOf(input.asker, input.typeId, input.recordId, input.fieldId);
+    if (asked === null) return NOTHING_SEEN;
+    return { answer: await explainAsked(input, asked), isCurrent: asked.isCurrent };
+  });
+}
+
+async function explainAsked(input: ExplainInput, asked: Asked): Promise<AccessExplanation | null> {
+  const { typeId, recordId, fieldId } = input;
+  const { sight, row } = asked;
 
   const subject = await loadSubject(input.tenantId, input.userId, input.features);
   // The published schema: a type or field only the asker's preview has is not one of it.
@@ -659,15 +792,15 @@ export async function explainAccess(input: ExplainInput): Promise<AccessExplanat
   if (type === undefined) return null;
   if (fieldId !== undefined && !type.fields.some((f) => f.id === fieldId)) return null;
 
-  const asked = actionsOf(subject, typeId);
+  const actionKeys = actionsOf(subject, typeId);
   const offered = subject.recordTypes === null || subject.recordTypes.includes(type.key);
   const stays = ['read', 'delete', EXPORT_ACTION];
   const q: Question = {
     db: input.db,
     schema: subject.access.schema,
     type,
-    actions: asked,
-    notOffered: new Set(offered ? [] : asked.filter((action) => !stays.includes(action))),
+    actions: actionKeys,
+    notOffered: new Set(offered ? [] : actionKeys.filter((action) => !stays.includes(action))),
     actor: { userId: input.userId, staffId: null, requestId: input.requestId },
     sight,
     ...(row ? { row } : {}),
@@ -699,12 +832,15 @@ export async function explainAccess(input: ExplainInput): Promise<AccessExplanat
     alone.push({ judged, refusals, hidden });
     const actions = q.actions.map((action): ActionExplain => {
       const { allow, holds, branches } = verdictOf(judged, action);
-      return { action, allow, conditions: linesOf(i, action), holds, branches };
+      const condition = conditionKind(storedRule(held.role.rules[typeId], action), branches);
+      return { action, allow, condition, conditions: linesOf(i, action), holds, branches };
     });
     const lines = actions.flatMap((a) => a.conditions);
     const { id: roleId, key, body } = held;
     const variables = variablesOf(lines, subject.member);
-    roles.push({ roleId, key, name: { ...body.name }, actions, variables, hidden, refusals });
+    const name = { ...body.name };
+    const grants = grantKeysOf([held]);
+    roles.push({ roleId, key, name, grants, actions, variables, hidden, refusals });
   }
 
   const total = await judge(
@@ -724,9 +860,23 @@ export async function explainAccess(input: ExplainInput): Promise<AccessExplanat
       lines.map((l) => ({ ...l, path: ['or', String(i), l.path].filter(Boolean).join('.') })),
     );
   };
+  /** The same of all roles together: `lines` when that is true of every role that takes part. */
+  const totalKind = (action: string): ConditionKind => {
+    const { rule } = verdictOf(total, action);
+    if (rule.allow === true && rule.when === undefined && rule.via === undefined) return 'none';
+    const kindOf = (i: number) =>
+      roles[i]?.actions.find((a) => a.action === action)?.condition ?? 'none';
+    const taking = alone.flatMap((a, i) =>
+      verdictOf(a.judged, action).rule.allow === true ? [kindOf(i)] : [],
+    );
+    if (taking.length > 0) return taking.includes('other') ? 'other' : 'lines';
+    // Every rule meant to allow it was refused: there is a condition, and no line shows it here.
+    return roles.some((_, i) => kindOf(i) !== 'none') ? 'other' : 'none';
+  };
   const actions = q.actions.map((action): ActionExplain => {
     const { allow, holds, branches } = verdictOf(total, action);
-    return { action, allow, conditions: totalLines(action), holds, branches };
+    const condition = totalKind(action);
+    return { action, allow, condition, conditions: totalLines(action), holds, branches };
   });
   const rank = ['explicit', 'tag', 'formula'];
   const hidden = hiddenOf(q, total, fieldId, (field) => {
@@ -742,6 +892,7 @@ export async function explainAccess(input: ExplainInput): Promise<AccessExplanat
     roles,
     total: {
       roleId: null,
+      grants: grantKeysOf(subject.roles),
       actions,
       variables: variablesOf(
         roles.flatMap((r) => r.actions.flatMap((a) => a.conditions)),
@@ -755,6 +906,13 @@ export async function explainAccess(input: ExplainInput): Promise<AccessExplanat
   return answer;
 }
 
+/** Whether the member's own store gives them the record, as far as the asker may know. */
+async function visibleOf(q: Question, total: Judged, row: RecordRow): Promise<boolean | null> {
+  const read = verdictOf(total, 'read');
+  if (read.holds === null || !read.allow) return read.holds;
+  return (await total.store.get(q.type.id, row.id)) !== null;
+}
+
 /** The record as the member's own store answers it, as far as the asker may know. */
 async function recordOf(
   q: Question,
@@ -762,11 +920,7 @@ async function recordOf(
   row: RecordRow,
   fieldId: string | undefined,
 ): Promise<NonNullable<AccessExplanation['record']>> {
-  const read = verdictOf(total, 'read');
-  let visible = read.holds;
-  if (visible !== null && read.allow) {
-    visible = (await total.store.get(q.type.id, row.id)) !== null;
-  }
+  const visible = await visibleOf(q, total, row);
   if (visible === false) return { visible, fields: [] };
   const hidden = new Set(total.policy.types[q.type.id]?.hidden);
   const fields: { field: string | null; visible: boolean }[] = [];
@@ -780,4 +934,64 @@ async function recordOf(
   for (const shown of [true, false])
     if (unseen.has(shown)) fields.push({ field: null, visible: shown });
   return { visible, fields };
+}
+
+// ---------- who can see one record ----------
+
+export type ReadersInput = Pick<
+  ExplainInput,
+  'tenantId' | 'db' | 'features' | 'requestId' | 'asker' | 'typeId'
+> & { recordId: string };
+
+export interface Reader {
+  /** `record.visible` of `explainAccess` for this member and record. */
+  visible: boolean | null;
+  /** The held roles whose own `read` holds on the record as far as the asker may know, by id. */
+  roleIds: string[];
+}
+
+export interface Readers {
+  /** One member; null when the type is not in the published configuration. */
+  (userId: string): Promise<Reader | null>;
+  /** Whether the records are as the asker saw them: the answers count only then (`settled`). */
+  isCurrent: () => Promise<boolean>;
+}
+
+/**
+ * Asks about one member at a time whether they can see the record. The asker's own look at the
+ * record, and at the linked records they may read, is taken once for all members. Null when the
+ * asker cannot see the type or the record. The caller has checked that each id is a member of
+ * this tenant.
+ */
+export async function readersOf(input: ReadersInput): Promise<Readers | null> {
+  const { typeId, recordId } = input;
+  const seen = await askedOf(input.asker, typeId, recordId);
+  if (seen?.row === undefined) return null;
+  const { sight, row, isCurrent } = seen;
+  const judgeMember = async (userId: string): Promise<Reader | null> => {
+    const subject = await loadSubject(input.tenantId, userId, input.features);
+    const type = subject.access.schema.types.find((t) => t.id === typeId);
+    if (type === undefined) return null;
+    const q: Question = {
+      db: input.db,
+      schema: subject.access.schema,
+      type,
+      actions: ['read'],
+      // An offer leaves no reading out.
+      notOffered: new Set(),
+      actor: { userId, staffId: null, requestId: input.requestId },
+      sight,
+      row,
+    };
+    const alone: Judged[] = [];
+    for (const held of subject.roles) alone.push(await judge(q, held.policy));
+    const total = await judge(q, subject.access.policy, alone);
+    return {
+      visible: await visibleOf(q, total, row),
+      roleIds: subject.roles.flatMap((held, i) =>
+        alone[i]?.verdicts.get('read')?.holds === true ? [held.id] : [],
+      ),
+    };
+  };
+  return Object.assign(judgeMember, { isCurrent });
 }

@@ -1,0 +1,22 @@
+{
+  "id": "assistant.o-dune-amount",
+  "task": "assistant",
+  "lang": "en",
+  "as": "owner",
+  "message": "Change the amount of the deal \"Dune 3 contract\" to 4100 EUR",
+  "expect": {
+    "savedExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.deal}}",
+        "recordId": "{{id.deal.dune-3-contract}}",
+        "values": {
+          "{{field.deal.amount}}": {
+            "amount": 410000,
+            "currency": "EUR"
+          }
+        }
+      }
+    ]
+  }
+}

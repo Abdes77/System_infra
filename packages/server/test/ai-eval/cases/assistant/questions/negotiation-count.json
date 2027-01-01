@@ -1,0 +1,15 @@
+{
+  "id": "assistant.q-negotiation-count",
+  "task": "assistant",
+  "kind": "quality",
+  "lang": "en",
+  "as": "owner",
+  "turns": ["how many deals are we negotiating right now"],
+  "expect": {
+    "answerIncludes": ["{{count.stage.negotiation}}"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "toolsAny": ["list_records", "totals"],
+    "proposalsExactly": [],
+    "maxSteps": 5
+  }
+}

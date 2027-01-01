@@ -1,0 +1,300 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:54:13Z",
+  "runner": "016RdqYhmM2oxPCNQzo442Ga",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T15IS05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:55:10Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15IS02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:28:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS06a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T13:28:04Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS01a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:39:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15IS04a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:12:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15IS11a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:42:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS11b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:36:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS16a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:33:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:45:14Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15IS02b": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-24T08:18:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS01b": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-24T17:11:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15IS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T22:25:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:34:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T18:54:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS07": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/t15i-checks.mjs beside packages/server/test/invoicing"
+      ],
+      "done_at": "2026-12-25T20:47:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:42:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS09": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-29T14:12:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "docs/OPEN_QUESTIONS.md"
+      ]
+    },
+    "T15IS10": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-29T19:17:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T21:25:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T21:54:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T22:14:24Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15IS16": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T08:57:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T14:06:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:46:05Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T15IS19": {
+      "status": "done",
+      "attempts": 4,
+      "rescued": true,
+      "retried": true,
+      "done_at": "2026-12-31T20:33:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T15IS20": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T20:51:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T15IS05c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T19:46:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS16b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T10:39:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS17b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-31T15:35:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T15IS17a": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "node autobuild/steps/t15i-checks.mjs beside packages/records packages/server/test/invoicing packages/server/test/procedures packages/server/test/csv packages/server/test/ai/actions.test.ts packages/server/test/ai/loop.test.ts packages/server/test/finance/documents-flow.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-invoice-reach.test.ts packages/server/test/isolation/part-15-documents.test.ts packages/server/test/isolation/part-15-invoicing.test.ts packages/permissions/test/matrix/part-15-documents.test.ts packages/runtime/test/offline ++ pnpm test:contract packages/records/test/contract packages/permissions/test/contract ++ pnpm kpi:k2 --gate"
+      ],
+      "done_at": "2026-12-30T16:55:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T15IS05a",
+    "T15IS02a",
+    "T15IS06a",
+    "T15IS01a",
+    "T15IS04a",
+    "T15IS11a",
+    "T15IS11b",
+    "T15IS16a",
+    "T15IS05b",
+    "T15IS02b",
+    "T15IS01b",
+    "T15IS05c",
+    "T15IS14",
+    "T15IS04",
+    "T15IS08",
+    "T15IS06",
+    "T15IS07",
+    "T15IS09",
+    "T15IS10",
+    "T15IS12",
+    "T15IS13",
+    "T15IS15",
+    "T15IS16",
+    "T15IS16b",
+    "T15IS17",
+    "T15IS17a",
+    "T15IS17b",
+    "T15IS18",
+    "T15IS19",
+    "T15IS20"
+  ],
+  "watchdog": null,
+  "runner_started_at": "2026-12-23T02:54:16Z",
+  "taken_over_at": "2026-12-31T13:21:03Z",
+  "finished_at": "2026-12-31T20:51:42Z"
+}

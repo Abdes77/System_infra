@@ -27,6 +27,8 @@
 // pattern, the record it is kept for).
 // What a colleague made of the app for themselves is not in the log for any reader of a tenant
 // (`reader: 'tenant'`; autobuild/SPEC.md Q47.14), and a restore's row does not count it.
+// The row of a posted invoice names the check of its buyer's VAT number (`invoicing/post.ts`): that
+// there is one says that there is a number, so it is for a reader who sees the number there.
 // The name of an uploaded file is shown by the file's own procedures only, after the check of its
 // record and field: no reader of the log gets it.
 import {
@@ -41,10 +43,24 @@ import {
 } from '@erp/db';
 import { type AuditDetailInput, auditDetailsFor, EVERY_TYPE } from '@erp/records';
 import { type InboxBindings, type InboxTypeKey, readBinding } from '../inbox/binding.ts';
+import { columns, invoicingTypes } from '../invoicing/context.ts';
+import { POST_ACTION } from '../invoicing/post.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { COUNTER_AUDIT_KIND, visibleCounterObjects } from '../money/numbering.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'audit-log',
+  place: 'settings',
+  labelKey: 'access:audit.menu',
+  icon: 'clipboard-list',
+  opens: { route: '/settings/audit-log' },
+  feature: 'audit.log',
+  right: 'manageMembers',
+  order: 24,
+});
 
 /** `limit` when the caller gives none (the contract allows 1 to 100). */
 export const AUDIT_PAGE = 50;
@@ -248,6 +264,10 @@ async function aboutOf(
         objectId: typeof documentId === 'string' ? documentId : '',
         copies: { bytes: null, sha256: null },
       };
+    }
+    if (r.action === POST_ACTION) {
+      const types = invoicingTypes(t.schema);
+      return { copies: { vatCheck: (types && columns(types.invoice).buyer_vat_number) ?? null } };
     }
     if (r.object_kind === 'schedule_booking' && r.action === BOOK_ACTION) {
       const fields = booking?.typeId === typeIdIn(r.detail) ? booking?.fields : undefined;

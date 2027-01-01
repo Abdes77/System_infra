@@ -570,6 +570,25 @@ test('signup with an offer', async () => {
   // as a request under way, and `/signup/done` asks twice a second; the network is never quiet.
   await signIn(page, 'visitor@example.test', APP);
   const link = '/signup?offer=spring-sample&plan=team';
+  // The terms read before the button: those of the trial the answer of `start` will give.
+  const terms = async (days: number, cardRequired: boolean) => {
+    await restore('signup.terms');
+    await answer('signup.terms', {
+      plan: { key: 'team', name: 'Team', description: { en: 'For a small team.' } },
+      offer: {
+        id: '0190f200-0000-7000-8000-00000000000f',
+        days,
+        cardRequired,
+        featuresOff: ['ai.chat'],
+        limits: { seats: 5, records: 1000 },
+      },
+      price: { amount: 900, currency: 'eur', interval: 'month', tax: 'exclusive' },
+      seats: 1,
+      total: 900,
+      after: { kind: cardRequired ? 'charged' : 'read_only' },
+    });
+  };
+  await terms(21, false);
   const start = async (name: string, reply: Json, sizes?: Size[]) => {
     await answer('signup.start', reply);
     await goTo(APP, link, 'form');
@@ -596,8 +615,10 @@ test('signup with an offer', async () => {
   await shoot('09-signup-wrong-code');
   const payment = 'https://pay.example.test/checkout';
   const withCard = { ...signup, checkoutUrl: payment, verify: false };
+  await terms(14, true);
   await start('09-signup-terms-card', { ...withCard, trial: { days: 14, cardRequired: true } });
   await start('09-signup-offer-gone', withCard);
+  await restore('signup.terms');
   const done = `/signup/done?signupId=${signup.signupId}`;
   await answer('signup.status', { status: 'started', payment: 'processing' });
   await goTo(APP, done, 'main [role="status"]');

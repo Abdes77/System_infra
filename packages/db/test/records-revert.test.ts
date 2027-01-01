@@ -13,6 +13,7 @@ import { recordStorageStatus, revertTenantRecords, splitRecords } from '../src/r
 import { setRecordStorage } from '../src/storage.ts';
 import {
   createTestTenant,
+  pollUntil,
   purgeTenant,
   tenantDatabases,
   testRecordLayout,
@@ -196,6 +197,58 @@ async function revertRows(t: TestTenant): Promise<{ audit: Row[]; events: Row[] 
       [t.tenantId],
     ),
   }));
+}
+
+/** The key of the tenant's records lock, as every write of an app role takes it (tenant-db.ts). */
+const LOCK_KEY = `hashtextextended('erp.records:' || $1::uuid::text, 0)`;
+/** The sessions that wait for that lock in this database. */
+const LOCK_WAITERS = `select count(*)::int as n from pg_locks l, (select ${LOCK_KEY} as key) k
+  where l.locktype = 'advisory' and not l.granted and l.objsubid = 1
+    and l.database = (select oid from pg_database where datname = current_database())
+    and ((l.classid::int8 << 32) | l.objid::int8) = k.key`;
+
+/**
+ * Starts the revert while an open transaction holds the tenant's lock shared, as a write of an app
+ * role does, and ends that transaction (after `meanwhile`) only once the database shows the revert
+ * waiting for it. A revert that ended before it waited fails the test. Answers how the revert ended.
+ */
+async function revertBehindWriter(
+  t: TestTenant,
+  meanwhile: (q: (text: string, params?: unknown[]) => Promise<Row[]>) => Promise<unknown>,
+) {
+  return withConn('migrator', t.target, async (writer) => {
+    await writer.query('begin');
+    let open = true;
+    let revert: Promise<unknown> | undefined;
+    try {
+      await writer.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      await writer.query(`select pg_advisory_xact_lock_shared(${LOCK_KEY})`, [t.tenantId]);
+      let settled = false;
+      const outcome = revertTenantRecords(t.tenantId).then(
+        (value) => ({ value }),
+        (error: Error) => ({ error }),
+      );
+      revert = outcome.finally(() => {
+        settled = true;
+      });
+      await withConn('migrator', t.target, (look) =>
+        pollUntil(async () => {
+          const [row] = await look.query<{ n: number }>(LOCK_WAITERS, [t.tenantId]);
+          if (row?.n) return true;
+          if (settled) throw new Error('the revert did not wait for the open write');
+          return false;
+        }),
+      );
+      await meanwhile((text, params = []) => writer.query(text, params));
+      expect(settled, 'the revert ended while the write was open').toBe(false);
+      await writer.query('commit');
+      open = false;
+      return await outcome;
+    } finally {
+      if (open) await writer.query('rollback');
+      await revert;
+    }
+  });
 }
 
 describe('db:storage revert', () => {
@@ -462,6 +515,62 @@ describe('db:storage revert', () => {
       }
     });
     expect(await tables(t)).toEqual(before);
+    expect((await revertRows(t)).audit).toEqual([]);
+  }, 60_000);
+
+  it('waits for a write that is under way, and brings back what it wrote', async () => {
+    const t = await tenant('legacy');
+    const typeId = newId();
+    const [r1] = await seed(t, typeId, 2, 'old');
+    await split(t);
+    const late = newId();
+    const outcome = await revertBehindWriter(t, async (q) => {
+      await q(
+        `insert into tenant.records_v2 (tenant_id, id, type_id, data)
+         values ($1::uuid, $2::uuid, $3::uuid, '{"n": 9}'::jsonb)`,
+        [t.tenantId, late, typeId],
+      );
+      await q(
+        `update tenant.records_v2 set data = data || '{"n": 77}'::jsonb, version = version + 1
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [t.tenantId, r1],
+      );
+    });
+    expect(outcome).toMatchObject({ value: { previous: 'split', records: 2, removed: 0 } });
+    const after = await tables(t);
+    expect(after.state).toBe('legacy');
+    expect(after.old.find((r) => r.id === late)).toMatchObject({ version: 1, data: { n: 9 } });
+    expect(after.old.find((r) => r.id === r1)).toMatchObject({ version: 2, data: { n: 77 } });
+  }, 60_000);
+
+  it('looks at the state again once it has the lock: reverted meanwhile, it changes nothing', async () => {
+    const t = await tenant('legacy');
+    const typeId = newId();
+    const [r1] = await seed(t, typeId, 2, 'old');
+    await split(t);
+    // What another revert leaves: the state `legacy`, and a later write in the old tables that the
+    // split tables never got.
+    const later = newId();
+    const outcome = await revertBehindWriter(t, async (q) => {
+      await q(
+        `update tenant.storage_state set value = 'legacy', updated_at = now()
+          where tenant_id = $1::uuid and key = 'records'`,
+        [t.tenantId],
+      );
+      await q(
+        `insert into tenant.records (tenant_id, id, type_id, data)
+         values ($1::uuid, $2::uuid, $3::uuid, '{"n": 5}'::jsonb)`,
+        [t.tenantId, later, typeId],
+      );
+    });
+    expect(outcome).toMatchObject({
+      error: { message: `tenant ${t.tenantId} became legacy while the revert waited` },
+    });
+    const after = await tables(t);
+    expect(after.state).toBe('legacy');
+    expect(after.old.map((r) => r.id)).toEqual(expect.arrayContaining([r1, later]));
+    expect(after.old).toHaveLength(3);
+    expect(after.oldIndex).toHaveLength(2);
     expect((await revertRows(t)).audit).toEqual([]);
   }, 60_000);
 });

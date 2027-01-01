@@ -18,7 +18,17 @@ import {
   keepVerdict,
   type PlatformTickStep,
 } from '../../src/experiments/index.ts';
-import { leftOf, paced, TICK_MS } from '../../src/experiments/pace.ts';
+import {
+  endingAt,
+  goingOnAfter,
+  LATE_MS,
+  leaving,
+  leftOf,
+  PART_UNTIL_MS,
+  paced,
+  TICK_MS,
+} from '../../src/experiments/pace.ts';
+import { PLATFORM_TICK_STEPS } from '../../src/experiments/tick.ts';
 import { readCursor } from '../../src/fleet/cursors.ts';
 import { FLEET_STOP_MARGIN_MS, runFleetTick } from '../../src/fleet/tick.ts';
 import { at, crowd, evenly, goal, iso, planned, stage } from './figure-stories/home.ts';
@@ -163,6 +173,112 @@ describe('the time of the tick', () => {
     expect(paced(ctx, 400)()).toBe(false);
     expect(paced(context(FLEET_STOP_MARGIN_MS - 1).ctx, 400)()).toBe(false);
   });
+
+  it('a step that leaves some of the budget to others has the time of the tick, not one of its own', () => {
+    const { ctx, seen } = context();
+    leftOf(ctx);
+    seen.left -= TICK_MS - 1;
+    const own = leaving(ctx, 3_000);
+    expect(own.left()).toBe(BUDGET - TICK_MS + 1 - 3_000);
+    const goesOn = paced(own, 0);
+    expect(goesOn()).toBe(true);
+    seen.left -= 1;
+    expect(goesOn()).toBe(false);
+    // Its margin begins earlier than that of the steps after it.
+    seen.left = FLEET_STOP_MARGIN_MS + 3_000;
+    expect(paced(leaving(ctx, 3_000), 400)()).toBe(true);
+    seen.left -= 1;
+    expect(paced(leaving(ctx, 3_000), 400)()).toBe(false);
+    expect(paced(ctx, 400)()).toBe(true);
+
+    // Also when it is the first that asks.
+    const young = context();
+    expect(leftOf(leaving(young.ctx, 3_000))).toBe(BUDGET - 3_000);
+    young.seen.left -= TICK_MS;
+    const next = paced(young.ctx, 50);
+    expect(next()).toBe(true);
+    young.seen.left -= 50;
+    expect(next()).toBe(false);
+  });
+
+  it('a share that gives way is short in a tick that is late, and in no other', () => {
+    const { ctx, seen } = context();
+    leftOf(ctx);
+    seen.left -= LATE_MS - 30;
+    const early = paced(ctx, 50, { givesWay: true });
+    expect(early()).toBe(true);
+    seen.left -= 29;
+    expect(early()).toBe(true);
+    // The tick is late now, and the step has had more than the short share.
+    seen.left -= 1;
+    expect(early()).toBe(false);
+    const late = paced(ctx, 50, { givesWay: true });
+    expect(late()).toBe(true);
+    seen.left -= 14;
+    expect(late()).toBe(true);
+    seen.left -= 1;
+    expect(late()).toBe(false);
+    // One that does not give way has its whole share however late it is, and each step does some work.
+    const whole = paced(ctx, 50);
+    expect(whole()).toBe(true);
+    seen.left -= 5_000;
+    expect(paced(ctx, 50, { givesWay: true })()).toBe(true);
+  });
+
+  it('a part that is not done goes on until its own end of the tick, and never under the margin', () => {
+    const { ctx, seen } = context();
+    leftOf(ctx);
+    seen.left -= TICK_MS;
+    let isDue = true;
+    const goesOn = paced(ctx, 200, { isDue: () => isDue });
+    expect(goesOn()).toBe(true);
+    seen.left -= 200;
+    expect(goesOn()).toBe(true);
+    isDue = false;
+    expect(goesOn()).toBe(false);
+    isDue = true;
+    seen.left = BUDGET - PART_UNTIL_MS + 1;
+    expect(goesOn()).toBe(true);
+    seen.left -= 1;
+    expect(goesOn()).toBe(false);
+    // The least share is there also after that end.
+    const late = paced(ctx, 200, { isDue: () => isDue });
+    expect(late()).toBe(true);
+    seen.left -= 199;
+    expect(late()).toBe(true);
+    seen.left -= 1;
+    expect(late()).toBe(false);
+    seen.left = FLEET_STOP_MARGIN_MS - 1;
+    expect(paced(ctx, 200, { isDue: () => true })()).toBe(false);
+  });
+
+  it('a step that ends early has done some pieces, and the piece that runs keeps its time', () => {
+    const { ctx, seen } = context();
+    leftOf(ctx);
+    const own = leaving(ctx, 3_000);
+    const ending = endingAt(own, 750, 2);
+    seen.left -= 749;
+    expect(ending.left()).toBe(BUDGET - 749 - 3_000);
+    seen.left -= 1_000;
+    // Late already, but it was asked once only.
+    expect(ending.left()).toBe(BUDGET - 1_749 - 3_000);
+    expect(ending.left()).toBe(0);
+    const young = endingAt(context().ctx, 750, 2);
+    for (let i = 0; i < 5; i += 1) expect(young.left()).toBe(BUDGET);
+  });
+
+  it('goes on behind the last one, and with the first after the last of all', () => {
+    const items = ['b', 'd', 'f'].map((id) => ({ id }));
+    const from = (after: unknown) =>
+      goingOnAfter(items, after)
+        .map(({ id }) => id)
+        .join('');
+    expect(['a', 'b', 'c', 'd', 'f', 'g'].map(from)).toEqual([
+      ...['bdf', 'dfb', 'dfb', 'fbd', 'bdf', 'bdf'],
+    ]);
+    expect([undefined, null, 7].map(from)).toEqual(['bdf', 'bdf', 'bdf']);
+    expect(goingOnAfter([], 'a')).toEqual([]);
+  });
 });
 
 describe('verdicts', () => {
@@ -198,6 +314,51 @@ describe('verdicts', () => {
       ms: 1_600,
       detail: { verdicts: 4, stopped: 'budget' },
     });
+  });
+
+  it('as steps of the product they share one time, with what they leave to the watch', async () => {
+    const steps = PLATFORM_TICK_STEPS.filter(({ name }) =>
+      ['due-units', 'verdicts'].includes(name),
+    );
+    for (let i = 0; i < 6; i += 1) {
+      await plantUnits(await open({ id: idBehindOthers() }), crowd('ab', 1, { from: at(3) }));
+    }
+    Object.assign(clock, { sliceMs: 300, verdictMs: 100 });
+    // The slices take 1,800 ms; verdicts that counted from their own beginning would go on for 1,400 more.
+    expect(await tick(START, steps)).toEqual({
+      ms: 2_200,
+      detail: { 'due-units': 12, verdicts: 4, stopped: 'budget' },
+    });
+  });
+
+  it('due units of many tests end early in a tick, and the next one begins with those that wait longest', async () => {
+    const steps = PLATFORM_TICK_STEPS.filter(({ name }) =>
+      ['due-units', 'verdicts'].includes(name),
+    );
+    const ids: string[] = [];
+    for (let i = 0; i < 20; i += 1) {
+      ids.push(await open({ id: idBehindOthers() }));
+      // Each test's units are due a minute after those of the one before.
+      await plantUnits(ids[i] as string, crowd('ab', 1, { from: at(3, 0, i) }));
+    }
+    const settled = async () => {
+      const rows = await authDb('admin').query<{ id: string }>(
+        `select distinct test_id::text as id from platform.experiment_units
+          where test_id = any($1::uuid[]) and goals_done = 1`,
+        [ids],
+      );
+      const done = new Set(rows.map(({ id }) => id));
+      return ids.filter((id) => done.has(id));
+    };
+    Object.assign(clock, { sliceMs: 70, verdictMs: 30 });
+    const first = await tick(START, steps);
+    // 11 slices of 70 ms bring the tick over 750; the verdicts have the time until it is 1,350 ms old.
+    expect(first.detail).toMatchObject({ 'due-units': 22, stopped: 'budget' });
+    expect(first.ms).toBeLessThanOrEqual(TICK_MS + 30);
+    expect(await settled()).toEqual(ids.slice(0, 11));
+    const second = await tick(later(TICK_EVERY), steps);
+    expect(second.detail).toMatchObject({ 'due-units': 18 });
+    expect(await settled()).toEqual(ids);
   });
 
   it('a pass over several ticks judges each test once', async () => {
@@ -256,6 +417,25 @@ describe('the split', () => {
       ),
     }));
   }
+
+  it('the first units of a stage are read in their order, and nobody sorts them', async () => {
+    const id = await open();
+    await plantUnits(id, crowd('ab', 200, { from: at(1) }));
+    const plan = await authDb('admin').transaction(async (tx) => {
+      // The table of the tests is small, so the planner is told what it finds out by itself at 50,000 units a test.
+      await tx.query('set local enable_seqscan = off');
+      await tx.query('set local enable_sort = off');
+      const rows = await tx.query<{ 'QUERY PLAN': string }>(
+        `explain select version, row_number() over (order by seen_at, unit) as place
+           from platform.experiment_units
+          where test_id = '${id}'::uuid and stage = 1 and counted
+          order by seen_at, unit limit 200`,
+      );
+      return rows.map((row) => row['QUERY PLAN']).join('\n');
+    });
+    expect(plan).toContain('Index Only Scan using experiment_units_split_idx');
+    expect(plan).not.toMatch(/\bSort\b/);
+  });
 
   it('the split is counted as before', async () => {
     const id = await open({

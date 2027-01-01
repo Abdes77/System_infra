@@ -1,6 +1,7 @@
 // @vitest-environment node
 // What `textIssues` finds. A case is a text with each expected hit of the kind between « and »; the
-// marks are taken out, and `at` and `length` are those of the text as it is then given.
+// marks are taken out, and `at` and `length` are those of the text as it is then given. How the work
+// grows with the text is measured in speed.test.ts.
 import { describe, expect, it } from 'vitest';
 import { hiddenNames, listingTextIssues, type TextIssueKind, textIssues } from '../src/index.ts';
 import { listingDoc, marketProfile } from './documents.ts';
@@ -383,34 +384,4 @@ describe('honest descriptions', () => {
     console.log(`honest texts with a hit: ${hit.length} of ${all.length}\n${hit.join('\n')}`);
     expect(hit.length).toBeLessThanOrEqual(6);
   });
-});
-
-describe('linear work', () => {
-  const sellers = { identifiers: ['ZZK4T9Q21X', 'AB12'], names: ['Nordhamn Marin'] };
-  const repeated = (unit: string, length: number) =>
-    unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
-  /** Microseconds of CPU for `times` calls, the best of 5 runs. */
-  const best = (text: string, times: number) =>
-    Math.min(
-      ...Array.from({ length: 5 }, () => {
-        const start = process.cpuUsage();
-        for (let i = 0; i < times; i += 1) textIssues(text, sellers);
-        const used = process.cpuUsage(start);
-        return used.user + used.system;
-      }),
-    );
-
-  it.each(['0 ', '+1-', 'a@', 'a.', '(at)', 'www.', '1/'])(
-    '%j repeated',
-    { timeout: 60_000 },
-    (unit) => {
-      const small = repeated(unit, 4_000);
-      const large = repeated(unit, 32_000);
-      let times = 1;
-      while (best(small, times) < 4_000 && times < 1_000) times *= 2;
-      const a = Math.max(best(small, times), 200);
-      const b = Math.max(best(large, times), 200);
-      expect(b / a, `${a} and ${b} microseconds`).toBeLessThanOrEqual(20);
-    },
-  );
 });

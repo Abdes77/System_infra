@@ -330,7 +330,8 @@ describe('synthetic tables', () => {
     const owner = connect(one, false);
     const superuser = connect(one);
     const tenant = '0190f0a0-0000-7000-8000-0000000000a1';
-    // jobs.due forces row-level security and has no policy for erp_migrator.
+    // jobs.due forces row-level security, and its policy for erp_migrator (`due_figures`) holds only
+    // inside a function that an app role called, never in a session of the owner itself.
     await superuser.unsafe(
       `insert into jobs.due (tenant_id, outbox_id, topic)
        values ('${tenant}', '0190f0a0-0000-7000-8000-0000000000a2', 'standby.digest')`,

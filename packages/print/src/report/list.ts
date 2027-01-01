@@ -21,6 +21,7 @@ import {
   type ReportField,
   reportField,
   reportFormat,
+  valueText,
 } from './common.ts';
 import { blockFilter } from './range.ts';
 import { type ListSettings, listSettingsDef } from './settings/list.ts';
@@ -54,7 +55,7 @@ export function listNeed(
   };
 }
 
-interface ListModel {
+export interface ListModel {
   title: string;
   columns: (ReportField | undefined)[];
   rows: RecordRow[];
@@ -63,7 +64,7 @@ interface ListModel {
   cap: number;
 }
 
-function listModel(settings: ListSettings, ctx: PrintCtx): ListModel {
+export function listModel(settings: ListSettings, ctx: PrintCtx): ListModel {
   const need = listNeed(settings, ctx.scope, ctxEnv(ctx));
   const cap = listCap(ctx.scope);
   const rows = (need ? ctx.list(need) : null) ?? [];
@@ -92,14 +93,16 @@ const isMoney = (v: unknown): v is { amount: number; currency: string } =>
   typeof (v as { amount?: unknown }).amount === 'number' &&
   typeof (v as { currency?: unknown }).currency === 'string';
 
-function printList(settings: ListSettings, ctx: PrintCtx): DocNode {
+export function printList(settings: ListSettings, ctx: PrintCtx): DocNode {
   const model = listModel(settings, ctx);
   const rows = model.rows.slice(0, PRINT_LIMITS.tableRows);
   const content: DocNode[] = [
     {
       kind: 'table',
       columns: model.columns.map((f) => fieldHeading(ctx, f)),
-      rows: rows.map((r) => model.columns.map((f) => (f ? ctx.format(f, cellValue(r, f)) : ''))),
+      rows: rows.map((r) =>
+        model.columns.map((f) => (f ? valueText(ctx, f, cellValue(r, f)) : '')),
+      ),
       align: model.columns.map((f) =>
         f?.type === 'number' || f?.type === 'money' ? 'end' : 'start',
       ),
@@ -126,7 +129,7 @@ function listSheet(settings: ListSettings, ctx: PrintCtx): XlsxSheet {
       if (typeof value === 'number' && Number.isFinite(value)) return value;
       if (f.type === 'date' && typeof value === 'string' && DATE.test(value))
         return { date: value };
-      return ctx.format(f, value);
+      return valueText(ctx, f, value);
     }),
   );
   if (model.capped) {

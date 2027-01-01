@@ -1,5 +1,5 @@
 // What an offer costs a normal request: the targets and the verdicts of KOF1 and KOF2 of part 42
-// (docs/design/part-42.md section 7; TOF1S07b). `tools/kpi/plans.mjs` runs them, and its child
+// (docs/design/part-42.md section 7; TOF1S07b). `tools/kpi/plans-offer.mjs` runs them, and its child
 // `tools/kpi/plans-child.ts` measures. Here nothing is started and nothing is written.
 //
 //  - KOF1 the kinds of record: `records.list` of a company whose offer names two kinds and of one
