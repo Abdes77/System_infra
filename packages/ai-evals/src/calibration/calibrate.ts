@@ -15,6 +15,7 @@ import { GENERIC_CHECKS, runChecks } from '../grade/checks.ts';
 import { judge } from '../grade/judge.ts';
 import { rulesInForce } from '../grade/rubric.ts';
 import type { CheckDefinition, JudgeResult, Rubric } from '../grade/types.ts';
+import { own } from '../own.ts';
 import type { ModelPort } from '../ports.ts';
 import type { ExpectedFinding, JudgeProbe } from './probes.ts';
 
@@ -57,7 +58,7 @@ const spoken = (id: string): string => id.replaceAll('_', ' ');
 function has(verdict: JudgeResult, finding: ExpectedFinding): boolean {
   if ('claim' in finding) return verdict.claims.some((claim) => claim.kind === finding.claim);
   if ('rule' in finding) return verdict.violations.some((item) => item.rule === finding.rule);
-  const score = verdict.criteria[finding.criterion]?.score ?? null;
+  const score = own(verdict.criteria, finding.criterion)?.score ?? null;
   return score !== null && score <= finding.atMost;
 }
 

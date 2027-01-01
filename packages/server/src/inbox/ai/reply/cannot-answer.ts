@@ -15,8 +15,11 @@ import type { TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { inboxText } from '../../text.ts';
 import type { TurnDecision } from './generate.ts';
 
-/** Why the model gave no answer: the AI limit, or the call failed to the last attempt. */
-export type CannotAnswerCause = 'limit' | 'unreachable';
+/**
+ * Why the model gave no answer: the AI limit, the call failed to the last attempt, or the `account`
+ * does not pay. Of the last staff alone are told: such an account sends its customers nothing.
+ */
+export type CannotAnswerCause = 'limit' | 'unreachable' | 'account';
 
 /** The code of a turn row whose message is, or ends with, the safety sentence. */
 export const SAFETY_NOTICE = 'safety_notice';
@@ -109,6 +112,7 @@ export async function withNotice(
   conversationId: string,
   decision: TurnDecision,
 ): Promise<TurnDecision> {
+  if (decision.cannotAnswer === 'account') return withoutWord(decision);
   return db.read(async (tx) => {
     const state = await noticeState(tx, conversationId);
     if (state.due) {

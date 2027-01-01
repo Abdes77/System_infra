@@ -9,6 +9,7 @@ import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import { closeConnections, type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetRegistryCaches } from '../../db/src/registry.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type TwoRegions,
@@ -116,13 +117,12 @@ describe('schedules', () => {
     defineSchedule({ name, job, everySeconds: 60 });
     const options = { scheduleNames: [name] };
     for (const q of scratches) await syncSchedules(q.queue, options);
-    for (const [region, served] of [
-      [undefined, eu],
-      ['na', na],
-      ['eu', eu],
+    for (const [region, served, databases] of [
+      [undefined, eu, ['main']],
+      ['na', na, ['na1', 'ca1']],
+      ['eu', eu, ['main']],
     ] as const) {
       deploy(region);
-      // The schedules of every tenant database run, also those the region does not serve.
       const queued: string[] = [];
       for (const { queue: own } of scratches) {
         const target = DATABASES[own.databaseId as keyof typeof DATABASES];
@@ -134,9 +134,8 @@ describe('schedules', () => {
         );
         const here = served.filter((id) => databaseOf.get(id) === own.databaseId);
         // In the queue of another region's database nothing is claimed either: the turn stays its own.
-        const databases = new Set(served.map((id) => databaseOf.get(id)));
         expect(await runSchedules(own, options)).toEqual({
-          claimed: databases.has(own.databaseId) ? 1 : 0,
+          claimed: databases.some((id) => id === own.databaseId) ? 1 : 0,
           sent: here.length,
           waiting: 0,
         });
@@ -216,6 +215,56 @@ describe('schedules', () => {
     expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: eu.length, waiting: 0 });
     for (const j of await queue.fetch('interactive', { batchSize: 50 })) {
       await queue.complete('interactive', j.id);
+    }
+  });
+});
+
+describe('schedules while the list of the databases cannot be read', () => {
+  it('a database not known to be served is not claimed: it stays due until the list answers, and runs once', async () => {
+    const job = defineJob({
+      name: `regionloops.${suffix}.unlisted`,
+      queue: 'interactive',
+      feature: 'core',
+      handler: async () => {},
+    });
+    const name = `regionloops.${suffix}.unlisted-every`;
+    defineSchedule({ name, job, everySeconds: 86_400 });
+    const options = { scheduleNames: [name] };
+    const own = scratches.find((s) => s.queue.databaseId === 'na1')?.queue as Queue;
+    await syncSchedules(own, options);
+    const nextRun = () =>
+      withConn('migrator', DATABASES.na1, (c) =>
+        c.query('select next_run_at::text as at from jobs.schedules where name = $1', [name]),
+      );
+    const due = await nextRun();
+    expect(due).toHaveLength(1);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const list = 'platform_api.databases_list';
+    await db.sql('platform', `alter function ${list}() rename to databases_list_later`);
+    try {
+      await db.sql(
+        'platform',
+        `create function ${list}() returns table (id text) language plpgsql as $$
+         begin raise exception 'the database is starting up' using errcode = '57P03'; end $$`,
+      );
+      await db.sql('platform', `grant execute on function ${list}() to erp_client`);
+      deploy('na');
+      // A process that never read the list.
+      resetRegistryCaches();
+      await expect(runSchedules(own, options)).rejects.toMatchObject({ code: '57P03' });
+      expect(await nextRun()).toEqual(due);
+    } finally {
+      log.mockRestore();
+      await db.sql('platform', `drop function if exists ${list}()`);
+      await db.sql('platform', `alter function ${list}_later() rename to databases_list`);
+      resetRegistryCaches();
+    }
+    const here = na.filter((id) => databaseOf.get(id) === 'na1');
+    expect(here).toHaveLength(1);
+    expect(await runSchedules(own, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+    expect((await runSchedules(own, options)).claimed).toBe(0);
+    for (const j of await own.fetch('interactive', { batchSize: 50 })) {
+      await own.complete('interactive', j.id);
     }
   });
 });

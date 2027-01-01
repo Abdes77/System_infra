@@ -96,6 +96,7 @@ export {
   PRINTED_SLICE_MAX,
 } from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
+export { utcText } from './store/get.ts';
 export {
   COUNT_CAP,
   GUARD_REFUSE_FROM,

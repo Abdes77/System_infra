@@ -143,7 +143,11 @@ export function PageFrame({
             id={id}
             data-slot={titleSlot}
             tabIndex={titleSlot === undefined ? undefined : -1}
-            className={cn('text-[26px] leading-8 font-bold', titleSlot && 'outline-none')}
+            className={cn(
+              // A title a person wrote may hold one word wider than a phone.
+              'text-[26px] leading-8 font-bold wrap-anywhere',
+              titleSlot && 'outline-none',
+            )}
           >
             {title}
           </h1>

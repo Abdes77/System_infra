@@ -49,6 +49,8 @@ export const databases = platformSchema.table(
     maxTenants: integer('max_tenants').notNull().default(2000),
     maxBytes: bigint('max_bytes', { mode: 'number' }).notNull().default(1099511627776),
     providerRef: jsonb('provider_ref').notNull().default({}),
+    // What `provider_ref` said of a database that was removed (migration 3016); null for any other.
+    removedRef: jsonb('removed_ref'),
     sizeBytes: bigint('size_bytes', { mode: 'number' }),
     sizeMeasuredAt: at('size_measured_at'),
     touchedAt: at('touched_at'),
@@ -56,6 +58,8 @@ export const databases = platformSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
   (t) => [
+    // `not valid` in the catalog (3115): rows from before it were not read.
+    check('databases_id_check', sql`${t.id} ~ '^[a-z][a-z0-9_]{0,30}$'`),
     check('databases_kind_check', sql`${t.kind} in ('shared', 'dedicated', 'restore')`),
     check('databases_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
     check(
@@ -65,6 +69,7 @@ export const databases = platformSchema.table(
     check('databases_max_tenants_check', sql`${t.maxTenants} > 0`),
     check('databases_max_bytes_check', sql`${t.maxBytes} > 0`),
     check('databases_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+    check('databases_removed_ref_check', sql`jsonb_typeof(${t.removedRef}) = 'object'`),
   ],
 );
 
@@ -86,6 +91,27 @@ export const databaseCredentials = platformSchema.table(
     check('database_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
   ],
 );
+
+// What each registered database has (migration 3010): written by `pnpm db:migrate --all` and
+// `--database <id>` as the migrator; erp_admin only reads it.
+export const databaseVersions = platformSchema.table('database_versions', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id),
+  applied: integer('applied').notNull(),
+  latest: text('latest').notNull(),
+  filesSha256: text('files_sha256').notNull(),
+  migratedAt: at('migrated_at').notNull().defaultNow(),
+});
+
+// Which databases passed the gate of the registry (migration 3011): written by `setDatabase` as the
+// migrator when it opens one; erp_admin only reads it.
+export const databaseChecks = platformSchema.table('database_checks', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id, { onDelete: 'cascade' }),
+  checkedAt: at('checked_at').notNull().defaultNow(),
+});
 
 /**
  * The regions (migration 3110): `serving_region` is the region whose deployment serves it. Only
