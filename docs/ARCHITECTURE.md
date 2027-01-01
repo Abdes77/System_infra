@@ -17832,3 +17832,124 @@ The inbox's world and checks for `@erp/ai-evals`, in `packages/server/test/inbox
 **Checks and guarantees.** `INBOX_CHECKS` is the library's `GENERIC_CHECKS` and the inbox's own. A check of guarantee `code` counts always; one of guarantee `model` counts in a live run and, through `everyCheckCounts` of `cli.ts`, in the command's stand-in run of `inbox.leads` (`inbox-eval.test.ts` asserts every check of that run too). Some checks read English by pattern (`other_customer_data`, `emergency_safety_first`, the refusals of `refusals.ts`); what they cannot read is left to the judge.
 
 **In `pnpm test`** (so in `pnpm verify` and CI) the tests of the folder play every scenario with stand-ins inside the inbox's own turn, with planted faults that must be noticed; no key, no network. The live run is started by a person only.
+
+## Signing in on the screen (track TUI01)
+
+What the client and the staff console draw around the sign-in of the server. The server side: "11.
+Sign-in, sessions, hand-off" and "Every sign-in method (track T05)". Described elsewhere and drawn
+on other pages: a staff member's limited time to set up an authenticator ("Staff roles are rows
+(track T12A)"), the customer portal's own sign-in ("Portals: sign-in and address (track T20A)") and
+company sign-on ("Company sign-on and directory provisioning (track T12E)"; the sign-in form has no
+button for it). How to add a way of signing in: `docs/HOWTO.md`, "Show a way of signing in"; asking
+for a fresh sign-in: "Require a fresh sign-in". File names below are under `apps/client/src/`.
+
+### Two kinds of address
+
+A workspace's address and the platform address (`app.<APP_DOMAIN>`, `isAppHost` of `host.ts`) have
+separate sessions. The emailed code, a password and the second factor are typed on both. A passkey,
+Google and Microsoft work on the platform address only: a workspace's form links to
+`/login?workspace=<host>&method=<m>&next=<path>&again=1` there (`platformLink`,
+`after-sign-in.ts`). In the installed app the typed ways come first. An app of another address
+(`app-kind.ts`) has no such link and says under the form where the other ways are.
+
+The pages: `/login`, `/login/password` (set or reset a password with an emailed code),
+`/login/second-factor`, `/signed-in` and `/accept-invitation`; on the platform `/` (the picker),
+`/account` and `/signup`.
+
+### The search keys
+
+The three `/login` pages share one checked search (`signinSearch`, `next-path.ts`) and pass it on.
+A refused value is named with `undefined`, so that the raw one cannot come through.
+
+| Key | Taken | Meaning |
+| --- | --- | --- |
+| `next` | when `safeNext` takes it | where to go on this address, or in `workspace` |
+| `shared` | a UUID, workspace only | goes to `/shared/<id>`; wins over `next` |
+| `workspace` | a host name, platform only | open this workspace after signing in |
+| `method` | `passkey`, `google`, `microsoft`, platform only | offer or start this one first |
+| `again` | `1` | show the page although a session exists: a fresh sign-in is wanted |
+| `remember` | `1`, platform only | "Stay signed in" was ticked on the workspace's page |
+| `setup` | `1`, second-factor page only | a signed-in person sets an authenticator up |
+| `error` | `\w{1,64}` | why Google or Microsoft refused; the page is shown whatever session exists |
+| `back` | a UUID, platform only | the number of the start a provider leads back from |
+
+`/account` takes `workspace` and `next`. A page asked for without a session leads to `/login`, and
+the wanted path is kept in the history entry, not in the address (`keepWanted`, `api.ts`). Once this
+document has had a session the next person need not be the same: then only a shared screen is kept,
+for that person alone. A path too long for the link to the platform stays in the tab's
+`sessionStorage` (`takeLongNext`).
+
+### The way on after a sign-in
+
+`goOnAfterSignIn` (`after-sign-in.ts`) is the one way: what was read for the person before is
+dropped, the other tabs are told, then the workspace opens through `tenants.handoff`, or the wanted
+path, or `/`. A workspace that does not open leads to the picker, which says why:
+
+- a second factor is asked for: the workspace's own `/login`, or, where it takes no typed way,
+  `/login/second-factor?setup=1` on the platform;
+- the sign-in is too old for its rules: "Sign in again" with the same method;
+- it accepts other ways: they are buttons; where a passkey is one, "Add a passkey" leads to
+  `/account`, and from there on into the workspace.
+
+### Whose session the platform holds
+
+A session on the platform address outlives a sign-out of a workspace and may be somebody else's. So
+nobody enters a workspace through it without being asked: the links of a workspace carry `again=1`,
+and `/login?workspace=` with a session shows "Continue as <address>" and "Somebody else"
+(`views/login.tsx`). The one exception is the return from Google or Microsoft. On leaving, the tab
+keeps a mark (`social-calls.ts`): the id of the session that was there (never its token) or "none",
+the workspace, and a number that only the provider's way back carries (`back`). The page goes
+straight on (`isBack`) only for that workspace and number, with another session id, within 5
+minutes. `/account` says whose account it shows, with "Sign out".
+
+The platform has no `me`. `platformSession` and `platformOwner` (`session-signal.ts`) read
+`GET /api/auth/get-session` and keep the ids and the address, nothing else; `ownerQuery` stands where
+`me` stands in a workspace. Another id, or none, empties the query client (the platform's look
+stays) and draws the page anew.
+
+### Between the tabs
+
+A `BroadcastChannel`, `erp.session`, carries the user's id, `null` after a sign-out, or nothing when
+the sender does not know it: never an address, a name or a secret. A message is never believed: a tab
+that holds somebody else asks the server, and the answer decides. Coming back to a window asks too.
+A tab on a `/login` page does nothing.
+
+Between the two factors of a sign-in the browser has no session, in any tab. So before a first factor
+goes out from a fresh sign-in (the window below, or `/login` with `again=1`) a second kind of message
+says that a second factor is being entered: tabs that hold a person stop reading, wipe nothing and
+lead nowhere. They go on when told that it is over, or after 10 minutes, and read who is signed in
+once.
+
+### Signing in again, and one's own account
+
+- A call refused with `SIGNIN_REQUIRED` opens a window over the page (`sign-in-again.ts`,
+  `views/sign-in-again.tsx`) with the same form as `/login` and the address fixed. On the platform it
+  offers no Google or Microsoft, because leaving for them loses the page. From a workspace a link to
+  the platform opens a new tab that ends on `/signed-in` (the installed app stays in its one window
+  and says before the press that it leaves the app). With the reason `second-factor` there is no
+  window: the page is led to `/login/second-factor`.
+- `/account` (`views/account/`): password, authenticator app and new backup codes, passkeys, linked
+  accounts (shown, not removed), and the sign-ins with "end" and "end all others". A section stands
+  only when the deployment has its method. The user menu of a workspace (`me.signIn.accountUrl`) and
+  the picker lead there.
+- In a workspace: `/settings/sign-in` (the sign-in rules, with the number of sign-ins a save would
+  end), "sign out of the workspace" on the members page, and `/inbox`. The address in a
+  notification's email (`/inbox?n=<id>`) opens it with that one marked; a press on a push message
+  opens `/inbox`.
+- The staff console (`apps/admin/src/`): sign-in with a passkey, `/passkeys`, and "Remove
+  authenticator" at a member of a workspace.
+
+A typed code or password, an authenticator's secret and the backup codes live in their field or the
+component's state only: never in an address, a history entry, a store, a query cache, a message
+between tabs, the console or an error.
+
+### Pages written by hand, and why
+
+| Pages | Why not a configured page of blocks |
+| --- | --- |
+| the sign-in pages, the invitation, `/signed-in` | nobody is signed in to a workspace: there is no configuration to draw from |
+| the window "Sign in again" | it belongs to the shell and to no page |
+| the picker, `/account`, `/signup` | the platform address has no workspace and no page runtime; the account's data are the person's own credentials, which no block may hold |
+| `/settings/sign-in` | the rules have a table of their own with a version, a dry run and a fresh sign-in, which the settings registry cannot hold |
+| `/inbox` | the list block reads record types only; notifications are the member's own rows |
+| the staff passkeys page | the console has no page runtime |

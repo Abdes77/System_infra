@@ -1,6 +1,6 @@
 # Browser tests
 
-Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/pwa/` runs only with `pnpm test:pwa`: it needs a production build (`pnpm preview:client`), so `pnpm test:e2e` skips it. `e2e/perf/` (K6 navigation speed) is the same: `pnpm test:perf`, or `pnpm kpi:k6` with the bundle size. `e2e/second-factor/` runs only with `pnpm test:second-factor`: its stack has the authenticator deployed (`SIGNIN_METHODS`) and globex requires a second factor, which would send every other test on globex to that page. Its tests make a member of their own each (`newMember` in `e2e/second-factor/people.ts`): an authenticator, once set up, stays.
+Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/pwa/` runs only with `pnpm test:pwa`: it needs a production build (`pnpm preview:client`), so `pnpm test:e2e` skips it. `e2e/perf/` (K6 navigation speed) is the same: `pnpm test:perf`, or `pnpm kpi:k6` with the bundle size. `e2e/second-factor/` is the suite of signing in and runs only with `pnpm test:second-factor` (see "The sign-in suite" below).
 
 `e2e/portal/` runs only with `pnpm test:portal` (`playwright.portal.config.ts`, on GitHub the job `portal`): the portal a company opens to its own customers, on `<company>.portal.localhost:3002`. Its stack is the only one of the browser suites that starts the portal app (`node tools/dev/stack.mjs --target e2e --portal`), and `pnpm test:e2e` and `pnpm test:a11y` run none of its files.
 
@@ -80,3 +80,12 @@ bookings are those of its inbox demo only. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.
 
 `picture(page, name)` of `e2e/flow-picture.ts` is for pictures inside a flow: it fails when the open page scrolls sideways at 390 by 844 and puts the viewport back; with `PICTURES_DIR` set it also writes `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844) of the visible page. `{ show }` is what is scrolled to first, `{ only: 'phone' }` takes one of the two. It does not replace the command `test:pictures` that track TUI01 brings.
+
+## The sign-in suite (`e2e/second-factor/`)
+
+`playwright.second-factor.config.ts` deploys every way of signing in (`SIGNIN_METHODS`, Google and Microsoft as the stand-in `tools/idp-mock`), which is why these specs are not part of `pnpm test:e2e`. Before the server starts it gives the workspaces their rules: globex requires a second factor; acme accepts every way, "Stay signed in" for 30 days, and has notifications; gallery is open to one network only, so a sign-in there is refused.
+
+- Three files run side by side, the tests of a file one after the other. Each test makes its own person (`newMember` of `people.ts`: an authenticator, once set up, stays) and names who signs in at Google or Microsoft with `atProvider`. No test changes the rules of a workspace another file uses: one that needs rules makes its own (`ownWorkspaces`, which runs `workspaces.mjs`).
+- A test whose subject begins after the sign-in signs in with `signInThroughApi`; tests of the sign-in pages, and those where a second person comes after the first in one browser, sign in on the page.
+- A new accessibility scan goes into the `a11y*.spec.ts` of its subject (`scans.ts` has what they share), not into the longest of them. A new test should stay below about 15 s in the full run.
+- `TUI01B_PICTURES=1 pnpm test:second-factor` runs `pictures.shots.ts` instead of the specs: pictures of every screen in `.tmp/pictures/tui01b/`, each scanned.
