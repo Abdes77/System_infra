@@ -40,6 +40,8 @@ export { setStaffChangeWaitForTests } from './platform-api.ts';
 export { setReportingProbeForTests } from './reporting.ts';
 /** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
 export { setTenantWorkWaitMs } from './tenant-work.ts';
+/** What `createTestTenant` gives. */
+export type { TestTenant };
 export { endReportingPools };
 
 /**

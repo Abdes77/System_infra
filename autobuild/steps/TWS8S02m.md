@@ -40,3 +40,11 @@ You did not see the work and try to break it. Read the merge itself: `git diff` 
 ## Out of scope
 
 Reading, notices, accepting and discarding (S04); KWS8 and the browser test (S06).
+
+## Besides (rulings of the chain session, 1 January 2027, 09:18 UTC)
+
+- Check that `POST /_s/form` has its route limit, that a refused request costs no database statement and draws no page, that the door applies the rule of Q45.811, and the limit on waiting entries. A gap is repaired here; one in the door itself (TWS18's) is reported.
+- Without script a 429 of the route is a bare answer: it becomes a page of the site with a sentence from the catalog, as the other refusals are.
+- A database that does not answer (`NoAnswerError` of @erp/db, with TWS1 and main): the person is told to try again, never that it was sent. A case for it.
+- `packages/server/test/sites/entries/store.test.ts`, "refuses to erp_admin another visitor, a consent after a withdrawal and a landing that is not cut", ran into the 5 s of a test once in a gate under load and passed on the repeat. Divide it or make it do less at a time, with every expectation kept and no limit raised.
+- The run files and the reports of both halves are in the branch: reports TWS8S01b and TWS8S02 are the second machine's; NOTES-B.md ends with its hand-over.

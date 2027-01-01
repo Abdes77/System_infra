@@ -94,3 +94,9 @@ Q45.804 was corrected, and this step builds it, in packages/server/src/sites/ent
 - One plain line in docs/DECISIONS.md: the rule, and that one person can have two leads, which are joined by hand.
 - **`sites.entries.get` says that another lead has the same number**: `samePhone: true`, only when the caller's own store shows the caller such a lead and its number; else the member is absent, and nobody learns that there is one. Not in the list, so that no page searches fifty times.
 - An entry whose search for its lead has not finished (`error_code` `lead_search`) is among those that wait, in the notice and in the figure for staff.
+
+## Besides (rulings of the chain session, 1 January 2027, 09:18 UTC)
+
+- An erasure follows the keys of the record and of its entries one step and no further, for the next step can be another person's entry. What still waits is shown to the company, as above.
+- **The visit on an outcome** leaves with the record when the record is removed for good, not when it goes to the bin; the same rule holds for TWS1's own visits. To be built for an outcome whose entry no longer names the lead. Who builds it, this step or TWS1, is settled with TWS1 before the step begins.
+- packages/server/src/notifications and packages/server-admin/src/fleet changed with TWS1 and main: read them as they are now; where this brief says otherwise, the code wins and the report says so.

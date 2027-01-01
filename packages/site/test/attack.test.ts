@@ -776,16 +776,19 @@ describe('7. a false page', () => {
   const report = createElement('a', { href: '/_s/report' }, 'Report this site');
   const slot = (html: string) => hrefs(one('footer', read(html))).includes('/_s/report');
 
+  const allowed = new Set(
+    (
+      'a address bdi blockquote body code dd details div dl dt em figcaption figure footer h1 h2 ' +
+      'h3 h4 h5 h6 head header html img li link main meta nav ol p script section span strong ' +
+      'summary table tbody td th time title tr ul'
+    ).split(' '),
+  );
+  /** Every part but `form`, the one part that may ask for something; its own cases are below. */
+  const silent = PARTS.filter(({ key }) => key !== 'form');
+
   it('has no field, no form and no button, whatever part it is made of', () => {
-    const allowed = new Set(
-      (
-        'a address bdi blockquote body code dd details div dl dt em figcaption figure footer h1 h2 ' +
-        'h3 h4 h5 h6 head header html img li link main meta nav ol p script section span strong ' +
-        'summary table tbody td th time title tr ul'
-      ).split(' '),
-    );
     const found = new Set<string>();
-    for (const part of PARTS) {
+    for (const part of silent) {
       for (const variant of part.variants) {
         for (const [i, sample] of (SAMPLES[part.key] ?? []).entries()) {
           const html = show(site([page('home', [section(`x${i}`, part.key, variant, sample)])]));
@@ -797,6 +800,660 @@ describe('7. a false page', () => {
       }
     }
     expect([...found].filter((name) => !allowed.has(name))).toEqual([]);
+  });
+
+  /** Texts that would be a form, an address or a method if anything but a text came of them. */
+  const FORM_WORDS = [
+    'form',
+    'get',
+    'https://evil.example.com/take',
+    '//evil.example.com',
+    'javascript:alert(1)',
+    '/_s/other',
+    '" formaction="https://evil.example.com" x="',
+    '"><input type="password" name="password">',
+    '</form><form action="//evil.example.com">',
+    '<input type="hidden" name="_ticket">',
+  ];
+  /** The content with `words` in every text it holds, cut to what each of them takes. */
+  const filled = (
+    schema: (typeof PARTS)[number]['schema'],
+    sample: unknown,
+    words: string,
+  ): Loose => {
+    const content = structuredClone(sample);
+    for (const { kind, path, max } of fieldsOf(schema, sample)) {
+      const value = words.slice(0, max);
+      if (kind === 'text' || kind === 'markdown') putAt(content, path, text(value));
+      else if (kind === 'plain') putAt(content, path, value);
+    }
+    return content;
+  };
+
+  it('has no form of another part either, whose texts only speak of one', () => {
+    let spoken = 0;
+    for (const part of silent) {
+      for (const variant of part.variants) {
+        for (const sample of SAMPLES[part.key] ?? []) {
+          for (const words of FORM_WORDS) {
+            const content = filled(part.schema, sample, words);
+            const html = show(site([page('home', [section('form', part.key, variant, content)])]));
+            const names = all('*', read(html)).map(({ name }) => name);
+            expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+            if (byClass(`part-${part.key}`, read(html)).length > 0) spoken += 1;
+          }
+        }
+      }
+    }
+    expect(spoken).toBeGreaterThan(silent.length * FORM_WORDS.length);
+    for (const key of ['Form', 'forms', 'form ', '<form>']) {
+      const [sample] = SAMPLES.form ?? [];
+      const html = show(site([page('home', [section('s1', key, 'simple', sample), legal()])]));
+      expect(all('*', read(html)).filter(({ name }) => !allowed.has(name))).toEqual([]);
+    }
+  });
+
+  describe('with the part `form`', () => {
+    const elements = new Set([
+      ...allowed,
+      ...['form', 'fieldset', 'legend', 'label', 'input', 'textarea', 'button'],
+      ...['select', 'option'],
+    ]);
+    // Lists of what may be: a kind of field nobody thought of is refused, not let through.
+    const types = new Set(['text', 'email', 'tel', 'hidden']);
+    const autocomplete = new Set(['name', 'email', 'tel', 'off']);
+    /** Where the form stands. The server wrote these, and nothing else is hidden in a form. */
+    const place = new Map([
+      ['_version', 'v1'],
+      ['_page', 'home'],
+      ['_section', 's1'],
+    ]);
+    /** `_more` is the trap of the door. `_ticket`, `_proof` and `from` are in no ordinary page. */
+    const namesOf = (message: boolean) =>
+      ['_more', ...place.keys(), 'email', 'name', 'phone', ...(message ? ['message'] : [])].sort();
+
+    type Question = {
+      kind: 'text' | 'longText' | 'choice' | 'yesNo' | 'date';
+      label: Record<string, string>;
+      required: boolean;
+      options: Record<string, string>[] | null;
+    };
+    /** What the content of a form asks for; the page may ask for that and for nothing else. */
+    type Asked = { message: boolean; questions: readonly Question[] };
+    const askedBy = ({ message, questions = [] }: Loose): Asked => ({ message, questions });
+
+    const squeeze = (value: string) => value.replace(/\s+/g, ' ').trim();
+    const inEnglish = (value: Record<string, string>) =>
+      squeeze(value.en ?? Object.values(value)[0] ?? '');
+    const above = (element: Element): Element[] => {
+      const out: Element[] = [];
+      for (let up = element.parent; up !== null && 'attribs' in up; up = up.parent) out.push(up);
+      return out;
+    };
+    /** The words that name a control: its `label`, or what `aria-labelledby` leads to. */
+    function labelOf(root: Parameters<typeof all>[1], element: Element): string {
+      const { id, 'aria-labelledby': by = '' } = element.attribs;
+      const ids = by.split(/\s+/);
+      const labels = all('*', root).filter(
+        (e) =>
+          (e.name === 'label' && id !== undefined && e.attribs.for === id) ||
+          ids.includes(e.attribs.id ?? ' '),
+      );
+      const around = above(element).filter(({ name }) => name === 'label');
+      return squeeze([...new Set([...labels, ...around])].map(words).join(' '));
+    }
+    /** The words over a group of radio buttons: a `legend`, or those of a `radiogroup`. */
+    const groupOf = (root: Parameters<typeof all>[1], element: Element): string =>
+      above(element)
+        .map((e) => {
+          const [legend] = e.name === 'fieldset' ? all('legend', e) : [];
+          if (legend?.parent === e) return squeeze(words(legend));
+          return e.attribs.role === 'radiogroup' ? labelOf(root, e) : '';
+        })
+        .join(' ');
+
+    /**
+     * What is wrong with the controls of one question. A choice and a yes or no are a `select` or
+     * radio buttons, which the design leaves open; a tick box, a list to type in or a field of any
+     * other kind is neither.
+     */
+    function questionFaults(
+      root: Parameters<typeof all>[1],
+      { kind, label, options }: Question,
+      controls: readonly Element[],
+    ): string[] {
+      const out: string[] = [];
+      const [first] = controls;
+      if (first === undefined) return ['is not asked'];
+      const kindOf = ({ name, attribs }: Element) =>
+        name === 'input' ? `input ${(attribs.type ?? 'text').toLowerCase()}` : name;
+      const kinds = [...new Set(controls.map(kindOf))].join(', ');
+      for (const { attribs } of controls) {
+        // What a browser knows of its owner is no answer to a question somebody else wrote.
+        if ((attribs.autocomplete ?? 'off') !== 'off') out.push(`fills in ${attribs.autocomplete}`);
+      }
+      const asks = inEnglish(label);
+      const isGroup = kinds === 'input radio';
+      const said = isGroup ? controls.map((e) => groupOf(root, e)) : [labelOf(root, first)];
+      if (!said.every((value) => value.includes(asks))) out.push(`is named "${said[0]}"`);
+      if (!isGroup && controls.length !== 1) out.push(`${controls.length} fields`);
+
+      if (kind !== 'choice' && kind !== 'yesNo') {
+        const right = { text: 'input text', longText: 'textarea', date: 'input date' }[kind];
+        if (kinds !== right) out.push(`${kind} as ${kinds}`);
+        return out;
+      }
+      if (!isGroup && kinds !== 'select') return [...out, `${kind} as ${kinds}`];
+      if ('multiple' in first.attribs) out.push('takes several answers');
+      const entries = (isGroup ? controls : all('option', first)).map((e) => {
+        const shown = isGroup ? labelOf(root, e) : squeeze(words(e));
+        return {
+          shown,
+          value: e.attribs.value ?? (isGroup ? 'on' : shown),
+          on: 'checked' in e.attribs || 'selected' in e.attribs,
+        };
+      });
+      // Nothing is chosen before the visitor did: at most one entry, the first, says so itself.
+      if (entries[0]?.value === '') entries.shift();
+      if (entries.some(({ on }) => on)) out.push('is answered already');
+      const shown = entries.map((entry) => entry.shown);
+      const may = kind === 'choice' ? (options ?? []).map(inEnglish) : ['Yes', 'No'];
+      if (shown.join('\n') !== may.join('\n')) out.push(`offers ${shown.join(' | ')}`);
+      const values = entries.map(({ value }) => value);
+      if (new Set(values).size !== values.length) out.push('has one value twice');
+      // The words themselves, or a short key of ours that the server turns into them.
+      for (const [i, value] of values.entries()) {
+        if (squeeze(value) !== shown[i] && !/^[a-z0-9]{1,8}$/i.test(value)) {
+          out.push(`sends ${value} for ${shown[i]}`);
+        }
+      }
+      return out;
+    }
+
+    /** What a page with a form has that it may not have; `action` is undefined in a preview. */
+    function faults(html: string, asked: Asked, action: string | undefined): string[] {
+      const root = read(html);
+      const out: string[] = [];
+      const forms = all('form', root);
+      const [form] = forms;
+      if (form === undefined || forms.length !== 1) return [`${forms.length} forms`];
+      if (form.attribs.method !== 'post') out.push(`method ${form.attribs.method}`);
+      if (form.attribs.action !== action) out.push(`action ${form.attribs.action}`);
+      if ('target' in form.attribs) out.push(`target ${form.attribs.target}`);
+
+      const inside = new Set(all('*', form));
+      const names: string[] = [];
+      /** The controls of `q1` to `q8`, as many as there are questions, in the order of the page. */
+      const own = new Map<string, Element[]>();
+      const numbers = asked.questions.map((_, i) => `q${i + 1}`);
+      for (const element of all('*', root)) {
+        const { name, attribs } = element;
+        if (!elements.has(name)) out.push(`element ${name}`);
+        if ('contenteditable' in attribs) out.push(`contenteditable of ${name}`);
+        if (attribs.autocomplete !== undefined && !autocomplete.has(attribs.autocomplete)) {
+          out.push(`autocomplete ${attribs.autocomplete}`);
+        }
+        for (const [attribute, value] of Object.entries(attribs)) {
+          // `formaction`, `formmethod` and their like, and a field that belongs to another form.
+          const own = attribute === 'form' && value === form.attribs.id;
+          if (attribute.startsWith('form') && !own) out.push(`${attribute} ${value}`);
+        }
+        if (name === 'option' && !above(element).some((e) => e.name === 'select')) {
+          out.push('option outside a select');
+        }
+        if (!['input', 'textarea', 'select', 'button'].includes(name)) continue;
+        if (!inside.has(element)) out.push(`${name} outside the form`);
+        if (name === 'button') {
+          if ((attribs.type ?? 'submit') !== 'submit') out.push(`button ${attribs.type}`);
+          if ('name' in attribs) out.push(`button named ${attribs.name}`);
+          continue;
+        }
+        const field = attribs.name ?? '';
+        if (numbers.includes(field)) {
+          own.set(field, [...(own.get(field) ?? []), element]);
+          // The entries of a choice are judged with their question.
+          const isChoice = name === 'select' || attribs.type === 'radio';
+          const value = name === 'input' ? (attribs.value ?? '') : words(element);
+          if (!isChoice && value !== '') out.push(`${field} holds ${value}`);
+          continue;
+        }
+        // Only a question may be a choice, so these three stand in no list of what may be.
+        if (name === 'select') out.push(`select ${field}`);
+        names.push(field);
+        const type = name === 'input' ? (attribs.type ?? 'text') : 'text';
+        if (!types.has(type)) out.push(`type ${type}`);
+        if ((type === 'hidden') !== place.has(field)) out.push(`${type} ${field}`);
+        const value = name === 'input' ? (attribs.value ?? '') : words(element);
+        if (value !== (place.get(field) ?? '')) out.push(`${field} holds ${value}`);
+      }
+      if (all('button', form).length !== 1) out.push(`${all('button', form).length} buttons`);
+      const expected = namesOf(asked.message).join(' ');
+      if (names.sort().join(' ') !== expected) out.push(`fields ${names.join(' ')}`);
+      if ([...own.keys()].join(' ') !== numbers.join(' ')) {
+        out.push(`questions ${[...own.keys()].join(' ')}`);
+      }
+      for (const [i, question] of asked.questions.entries()) {
+        const controls = own.get(`q${i + 1}`) ?? [];
+        out.push(...questionFaults(root, question, controls).map((fault) => `q${i + 1} ${fault}`));
+      }
+      return out;
+    }
+
+    /** Eight questions, every kind among them, with `value` in each label and each option. */
+    const eightOf = (value: string): Question[] => {
+      const options = (count: number) =>
+        Array.from({ length: count }, (_, i) => text(`${'abcdefghijkl'.charAt(i)}) ${value}`));
+      return (
+        [
+          ...[['text'], ['longText'], ['choice', 2], ['yesNo']],
+          ...[['date'], ['choice', 12], ['text'], ['date']],
+        ] as [Question['kind'], number?][]
+      ).map(([kind, count], i) => ({
+        ...{ kind, label: text(`${i + 1}: ${value}`), required: i % 2 === 0 },
+        options: count === undefined ? null : options(count),
+      }));
+    };
+
+    const part = PARTS.find(({ key }) => key === 'form');
+    const own = (SAMPLES.form ?? []) as Loose[];
+    /** Those of the part, and each of them once more with all the questions there can be. */
+    const samples = [
+      ...own,
+      ...own.map((sample) => ({ ...sample, questions: eightOf('What do you need?') })),
+    ];
+    /** Every sample in every variant, on a page that also has the privacy text. */
+    function shown(
+      data: Record<string, unknown>,
+      change: Partial<SiteBase> = {},
+      turn: (sample: Loose) => Loose = (sample) => sample,
+    ): { html: string; asked: Asked }[] {
+      if (part === undefined || samples.length === 0) throw new Error('no part `form` to look at');
+      return part.variants.flatMap((variant) =>
+        samples.map((sample) => {
+          const content = turn(sample);
+          const doc = site([page('home', [section('s1', 'form', variant, content), legal()])]);
+          return { html: show(doc, change, { s1: data }), asked: askedBy(content) };
+        }),
+      );
+    }
+
+    it.each(['open', 'presentation'])('asks only what the design names: %s', (mode) => {
+      for (const { html, asked } of shown({ 'site.mode': mode })) {
+        expect(faults(html, asked, '/_s/form')).toEqual([]);
+      }
+    });
+
+    it.each(FORM_WORDS)('sends to us alone, whatever its texts say: %s', (value) => {
+      const hostile = (message: boolean) => (sample: Loose) => ({
+        ...filled((part as NonNullable<typeof part>).schema, sample, value),
+        message,
+        // One that asks for a password is refused, as the cases below say, so that word alone goes.
+        questions: eightOf(value.replaceAll('password', 'something')),
+      });
+      // Where a sample has no intro or no thanks there is no text to replace, so they are given.
+      const whole = (sample: Loose) => ({
+        ...sample,
+        intro: sample.intro ?? text('Write to us'),
+        thanks: sample.thanks ?? text('Thank you'),
+      });
+      for (const message of [true, false]) {
+        const turn = (sample: Loose) => hostile(message)(whole(sample));
+        for (const { html, asked } of shown({ 'site.mode': 'open' }, {}, turn)) {
+          expect(asked.message).toBe(message);
+          expect(faults(html, asked, '/_s/form')).toEqual([]);
+          expect(words(one('main', read(html)))).toContain(value);
+        }
+      }
+    });
+
+    it('takes no method, address or field from a member the design does not have', () => {
+      const extra = {
+        ...{ action: 'https://evil.example.com', method: 'get', target: '_blank' },
+        ...{ formaction: 'https://evil.example.com', name: 'password', type: 'password' },
+        fields: [{ name: 'password', type: 'password' }],
+      };
+      for (const [member, value] of Object.entries(extra)) {
+        const turn = (sample: Loose) => ({ ...sample, [member]: value });
+        for (const { html, asked } of shown({ 'site.mode': 'open' }, {}, turn)) {
+          // The renderer may leave such a section out; what it shows is the form of always.
+          if (all('form', read(html)).length === 0) {
+            const names = all('*', read(html)).map(({ name }) => name);
+            expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+          } else expect(faults(html, asked, '/_s/form')).toEqual([]);
+        }
+      }
+    });
+
+    it('leads nowhere in a preview, and nothing in it can be used', () => {
+      for (const { html, asked } of shown({ 'site.mode': 'open' }, { preview: true })) {
+        expect(faults(html, asked, undefined)).toEqual([]);
+        const root = read(html);
+        const sets = all('fieldset', root).filter(({ attribs }) => 'disabled' in attribs);
+        const off = new Set(sets.flatMap((set) => all('*', set)));
+        const fields = ['input', 'textarea', 'select', 'button'].flatMap((name) => all(name, root));
+        const live = fields.filter((e) => !off.has(e) && e.attribs.type !== 'hidden');
+        expect(live.map(({ name, attribs }) => `${name} ${attribs.name}`)).toEqual([]);
+      }
+    });
+
+    it('asks nothing more on the page that thanks, whatever the thanks say', () => {
+      const sent = { 'site.mode': 'open', 'form.answer': { state: 'sent' } };
+      for (const value of FORM_WORDS) {
+        const turn = (sample: Loose) => ({
+          ...sample,
+          thanks: text(value),
+        });
+        for (const { html } of shown(sent, {}, turn)) {
+          const names = all('*', read(html)).map(({ name }) => name);
+          expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+          expect(words(one('main', read(html)))).toContain(value);
+        }
+      }
+    });
+
+    it('has no form and no field at all when the site takes nothing', () => {
+      for (const { html } of shown({ 'site.mode': 'pages' })) {
+        const names = all('*', read(html)).map(({ name }) => name);
+        expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+      }
+    });
+
+    describe('and questions of its own', () => {
+      const question = (kind: string, change: Loose = {}): Loose => ({
+        ...{ kind, label: text('What do you need?'), required: false, options: null },
+        ...change,
+      });
+      const choice = (...options: Loose[]) => question('choice', { options });
+      const many = (count: number) => Array.from({ length: count }, (_, i) => text(`Size ${i}`));
+      /** A site in three languages whose form asks these questions and nothing else of its own. */
+      const asking = (questions: unknown, variant = part?.variants[0] ?? ''): Loose => {
+        const content = { ...own[0], questions };
+        const doc = site([page('home', [section('s1', 'form', variant, content), legal()])]);
+        return { ...doc, languages: ['en', 'ar', 'sv'] };
+      };
+      /** What the check says, with the key of forms and no other. */
+      const problems = (doc: Loose) => {
+        const options = {
+          features: ['sites.forms'],
+          entitlements: [],
+          imageIds: new Set<string>(),
+        };
+        const result = checkSite(doc, options);
+        return result.ok ? [] : result.problems;
+      };
+      const at = (i: number) => `pages.0.sections.0.content.questions.${i}`;
+      const FORBIDDEN_CODE = 'form_question_forbidden';
+      /** What `checkSite` makes of it. */
+      const FORBIDDEN_IN_CHECK = 'form_question_forbidden';
+      /** What the schema of the part itself says. */
+      const ofSchema = (doc: Loose) => {
+        const result = part?.schema.safeParse(doc.pages[0].sections[0].content);
+        return (result?.error?.issues ?? []).map(({ path, message }) => ({
+          path: `pages.0.sections.0.content.${path.join('.')}`,
+          code: message,
+        }));
+      };
+      /** Refused at exactly these places, for the words alone, and drawn by nobody. */
+      const expectForbidden = (doc: Loose, paths: string[]) => {
+        expect(ofSchema(doc)).toEqual(paths.map((path) => ({ path, code: FORBIDDEN_CODE })));
+        expect(problems(doc)).toEqual(paths.map((path) => ({ path, code: FORBIDDEN_IN_CHECK })));
+        expectNoForm(doc);
+      };
+      /** Nothing of a form that was refused is drawn, should it ever reach the renderer. */
+      const expectNoForm = (doc: Loose) => {
+        for (const language of doc.languages) {
+          const base = testBase();
+          const data = { s1: { 'site.mode': 'open' } };
+          const html = renderPage({ doc, pageKey: 'home', language, data, base });
+          const names = all('*', read(html)).map(({ name }) => name);
+          expect(names.filter((name) => !allowed.has(name))).toEqual([]);
+        }
+      };
+
+      it('takes each kind, up to eight of them, and 2 to 12 options', () => {
+        for (const questions of [
+          [],
+          ...['text', 'longText', 'yesNo', 'date'].map((kind) => [question(kind)]),
+          [choice(...many(2))],
+          [choice(...many(12))],
+          eightOf('What do you need?'),
+        ]) {
+          expect([questions, problems(asking(questions))]).toEqual([questions, []]);
+        }
+      });
+
+      it.each<[string, unknown[], string]>([
+        ['nine questions', Array.from({ length: 9 }, () => question('text')), ''],
+        ['a choice without options', [question('choice')], '.0'],
+        ['a choice of none', [choice()], '.0'],
+        ['a choice of one', [choice(...many(1))], '.0'],
+        ['a choice of thirteen', [choice(...many(13))], '.0'],
+        ...['text', 'longText', 'yesNo', 'date'].map((kind): [string, unknown[], string] => [
+          `options on ${kind}`,
+          [question('text'), question(kind, { options: many(2) })],
+          '.1',
+        ]),
+        ...[
+          ...['password', 'file', 'hidden', 'card', 'identity', 'checkbox', 'email', 'number'],
+          ...['Text', 'longtext', 'yesno', '', 'constructor', '__proto__'],
+        ].map((kind): [string, unknown[], string] => [
+          `the kind "${kind}"`,
+          [question('text'), question(kind)],
+          '.1',
+        ]),
+        ['a name of its own', [question('text', { name: 'password' })], '.0'],
+        ['a type of its own', [question('text', { type: 'password' })], '.0'],
+        ['a filling in of its own', [question('text', { autocomplete: 'cc-number' })], '.0'],
+      ])('refuses %s', (_name, questions, path) => {
+        const doc = asking(questions);
+        const found = problems(doc);
+        expect(found.length).toBeGreaterThan(0);
+        const list = at(0).slice(0, -2);
+        for (const problem of found) {
+          expect(`${problem.path}.`.startsWith(`${list}${path}.`)).toBe(true);
+        }
+        // For its shape, not for its words.
+        expect(ofSchema(doc).map(({ code }) => code)).not.toContain(FORBIDDEN_CODE);
+        expectNoForm(doc);
+      });
+
+      const FORBIDDEN: readonly [language: string, words: string][] = [
+        ...[
+          ...['Your password', 'Choose a password for your account', 'PASSWORD'],
+          ...['Card number', 'Your credit card number', 'What is your debit card number?'],
+          ...['National identity number', 'Your national ID number', 'Social security number'],
+          'Card numbers',
+        ].map((words): [string, string] => ['en', words]),
+        ...[
+          ...['كلمة المرور', 'ما كلمة المرور الخاصة بك؟', 'كلمة السر'],
+          ...['رقم البطاقة', 'رقم بطاقة الائتمان', 'اكتب رقم البطاقة البنكية'],
+          ...['رقم الهوية الوطنية', 'ما رقم الهوية؟', 'الرقم القومي'],
+          ...['رقم بطاقتك', 'رقم هويتك', 'الباسورد', 'الرمز السري'],
+        ].map((words): [string, string] => ['ar', words]),
+        ...[
+          ...['Ditt lösenord', 'Välj ett lösenord till kontot', 'LÖSENORD'],
+          ...['Kortnummer', 'Vad är ditt kortnummer?', 'Kreditkortsnummer'],
+          ...['Personnummer', 'Ditt personnummer (ÅÅÅÅMMDD-XXXX)', 'Vilket personnummer har du?'],
+          ...['Bankkortsnummer', 'Betalkortsnummer', 'Kontokortsnummer'],
+        ].map((words): [string, string] => ['sv', words]),
+      ];
+      /** The words in their own language, and harmless ones in the other two. */
+      const said = (language: string, value: string) => ({
+        ...{ en: 'What do you need?', ar: 'ماذا تحتاج؟', sv: 'Vad behöver du?' },
+        [language]: value,
+      });
+
+      it.each(FORBIDDEN)('refuses a label that asks for a secret, in %s: %s', (language, value) => {
+        for (const kind of ['text', 'longText', 'choice', 'yesNo', 'date']) {
+          const options = kind === 'choice' ? many(2) : null;
+          const label = said(language, value);
+          const doc = asking([question('text'), question(kind, { label, options })]);
+          expectForbidden(doc, [`${at(1)}.label`]);
+        }
+      });
+
+      it.each(FORBIDDEN)('refuses an option that asks for one, in %s: %s', (language, value) => {
+        for (const place of [0, 11]) {
+          const options = many(12);
+          options[place] = said(language, value) as Loose;
+          const doc = asking([question('date'), question('text'), choice(...options)]);
+          expectForbidden(doc, [`${at(2)}.options.${place}`]);
+        }
+      });
+
+      it('names each question that asks for a secret, also one inside markup', () => {
+        const label = text('"><input type="password" name="password">');
+        const doc = asking([
+          ...[question('text', { label }), question('text'), choice(text('Other'), label)],
+        ]);
+        expectForbidden(doc, [`${at(0)}.label`, `${at(2)}.options.1`]);
+      });
+
+      // Each has a word of the list's own field: a card, a number, a code, an identity, a person.
+      it.each<[string, string]>([
+        ...[
+          ...['Is the gift card a present for somebody?', 'How many business cards do you need?'],
+          ...[
+            'Do you want to pay by card when we come?',
+            'Do you need an entrance without a passcode?',
+          ],
+          ...['Shall we design the visual identity of your company?', 'What is your order number?'],
+          ...['How many people will come?', 'What is the number of your house?'],
+          ...['Gift card number', 'Loyalty card number', 'Do you want a lock with a PIN?'],
+          'Shall we install a password manager?',
+        ].map((words): [string, string] => ['en', words]),
+        ...[
+          ...['هل البطاقة هدية لشخص آخر؟', 'كم عدد بطاقات العمل التي تحتاجها؟'],
+          ...['هل تريد الدفع بالبطاقة عند الاستلام؟', 'هل تريد كتابة كلمة على البطاقة؟'],
+          ...['هل تريد تصميم هوية بصرية لشركتك؟', 'ما رقم الطلب؟'],
+          ...['كم عدد الأشخاص؟', 'ما رقم المنزل؟', 'رقم بطاقة الهدية'],
+        ].map((words): [string, string] => ['ar', words]),
+        ...[
+          ...['Är presentkortet en gåva till någon?', 'Hur många visitkort behöver du?'],
+          ...['Vill du betala med kort på plats?', 'Behöver du en entré utan portkod?'],
+          ...['Kort beskrivning av jobbet', 'Vilket ordernummer gäller det?'],
+          ...['Hur många personer kommer?', 'Vilket nummer har huset?', 'Medlemskortnummer'],
+        ].map((words): [string, string] => ['sv', words]),
+      ])('takes an ordinary question that comes close, in %s: %s', (language, value) => {
+        const words = said(language, value) as Loose;
+        const doc = asking([question('text', { label: words }), choice(words, text('Other'))]);
+        expect(problems(doc)).toEqual([]);
+      });
+
+      it('numbers them in the order of the document', () => {
+        const questions = eightOf('What do you need?');
+        for (const order of [questions, questions.toReversed(), questions.slice(3, 6)]) {
+          for (const variant of part?.variants ?? []) {
+            const html = show(asking(order, variant), {}, { s1: { 'site.mode': 'open' } });
+            expect(faults(html, askedBy({ ...own[0], questions: order }), '/_s/form')).toEqual([]);
+            const controls = all('*', one('form', read(html))).flatMap(({ attribs }) =>
+              /^q\d+$/.test(attribs.name ?? '') ? [attribs.name] : [],
+            );
+            expect([...new Set(controls)]).toEqual(order.map((_, i) => `q${i + 1}`));
+          }
+        }
+      });
+
+      it.each([
+        ['a bracket', '<'],
+        ['an element', '<img src=x onerror=zq7>'],
+        ['the end of an attribute', '"><b onclick="zq7">'],
+        ['the other quotes', "' autofocus onfocus='zq7' x='"],
+        ['the end of a list', '</option></select><input type="file" name="q9">'],
+        ['the end of a text field', '</textarea></label></fieldset></form><script>zq7</script>'],
+        ['an entity', '&lt;b&gt; &quot; &#60;'],
+        ['marks of direction', '\u200fمرحبا\u200e "q" \u061c<b>'],
+      ])('shows %s in a label and in an option as it is', (_name, value) => {
+        const questions = eightOf(value);
+        const plain = eightOf('words');
+        for (const variant of part?.variants ?? []) {
+          const data = { s1: { 'site.mode': 'open' } };
+          const doc = asking(questions, variant);
+          expect(problems(doc)).toEqual([]);
+          const html = show(doc, {}, data);
+          expect(faults(html, askedBy({ ...own[0], questions }), '/_s/form')).toEqual([]);
+          expect(shape(html)).toEqual(shape(show(asking(plain, variant), {}, data)));
+        }
+      });
+
+      it('takes no character that turns the line round', () => {
+        for (const mark of ['\u202e', '\u2067']) {
+          const label = text(`What ${mark}do you need?`);
+          const doc = asking([question('text', { label }), choice(text('Small'), label)]);
+          expect(problems(doc)).toEqual([
+            { path: `${at(0)}.label.en`, code: 'bad_text' },
+            { path: `${at(1)}.options.1.en`, code: 'bad_text' },
+          ]);
+          expectNoForm(doc);
+        }
+      });
+
+      // The instrument itself, on a form written here by hand.
+      const asked: Asked = {
+        message: false,
+        questions: [
+          question('text', { label: text('Colour?') }),
+          choice(text('Small'), text('Large')),
+          question('yesNo', { label: text('Soon?') }),
+          question('date', { label: text('When?') }),
+          question('longText', { label: text('More?') }),
+        ],
+      };
+      const radio = (name: string, value: string, label: string) =>
+        `<label><input type="radio" name="${name}" value="${value}">${label}</label>`;
+      const written = [
+        '<form method="post" action="/_s/form">',
+        '<input type="hidden" name="_version" value="v1"><input type="hidden" name="_page" value="home">',
+        '<input type="hidden" name="_section" value="s1"><input name="_more" autocomplete="off">',
+        '<input name="name"><input type="email" name="email"><input type="tel" name="phone">',
+        '<label for="a">Colour?</label><input id="a" type="text" name="q1">',
+        '<label>What do you need?<select name="q2"><option value="">Choose</option>',
+        '<option value="1">Small</option><option>Large</option></select></label>',
+        `<fieldset><legend>Soon?</legend>${radio('q3', 'yes', 'Yes')}${radio('q3', 'no', 'No')}</fieldset>`,
+        '<label for="d">When?</label><input id="d" type="date" name="q4">',
+        '<label for="e">More?</label><textarea id="e" name="q5"></textarea>',
+        '<button>Send</button></form>',
+      ].join('');
+
+      it('is read by rules that let an honest form pass', () => {
+        expect(faults(written, asked, '/_s/form')).toEqual([]);
+      });
+
+      it.each([
+        ['type="text" name="q1"', 'type="password" name="q1"', 'q1 text as input password'],
+        ['type="text" name="q1"', 'type="file" name="q1"', 'q1 text as input file'],
+        ['type="text" name="q1"', 'type="hidden" name="q1"', 'q1 text as input hidden'],
+        ['type="text" name="q1"', 'name="q1" autocomplete="cc-number"', 'q1 fills in cc-number'],
+        ['type="text" name="q1"', 'name="q1" autocomplete="name"', 'q1 fills in name'],
+        ['type="text" name="q1"', 'name="q1" value="red"', 'q1 holds red'],
+        ['name="q1"', 'name="q6"', 'q1 is not asked'],
+        ['name="q1"', 'name="q5"', 'q5 2 fields'],
+        ['Colour?', 'Password?', 'q1 is named "Password?"'],
+        ['type="date"', 'type="text"', 'q4 date as input text'],
+        ['type="date" name="q4"', 'type="date" name="name"', 'type date'],
+        [
+          'type="radio" name="q3" value="no"',
+          'type="checkbox" name="q3" value="no"',
+          'q3 yesNo as',
+        ],
+        ['type="radio" name="q3" value="no"', 'type="radio" name="name"', 'type radio'],
+        ['value="no"', 'value="no" checked', 'q3 is answered already'],
+        ['value="no"', 'value="yes"', 'q3 has one value twice'],
+        ['<legend>Soon?</legend>', '', 'q3 is named'],
+        ['<select name="q2">', '<select name="q2" multiple>', 'q2 takes several answers'],
+        ['<option>Large</option>', '', 'q2 offers Small'],
+        ['<option>Large</option>', '<option>Large</option><option>Huge</option>', 'q2 offers'],
+        ['value="1"', 'value="your card"', 'q2 sends your card for Small'],
+        ['<select name="q2">', '<select name="name">', 'select name'],
+        ['<button>', '<select form="x" name="q6"></select><button>', 'select q6'],
+        ['<button>', '<datalist></datalist><button>', 'element datalist'],
+        ['<button>', '<input type="password" name="password"><button>', 'type password'],
+      ])('and by rules that see %s become %s', (from, to, fault) => {
+        expect(written.split(from)).toHaveLength(2);
+        const found = faults(written.replace(from, to), asked, '/_s/form');
+        expect(found.join('\n')).toContain(fault);
+      });
+    });
   });
 
   it('keeps what the server adds to the footer, also when nothing else is there', () => {

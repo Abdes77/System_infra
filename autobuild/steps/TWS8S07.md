@@ -62,3 +62,8 @@ You did not see the work and try to break it. **You are the required review, on 
 ## Out of scope
 
 New functions; the documents (S08); files of other tracks.
+
+## Besides (1 January 2027)
+
+- The reviewer is told of: the frozen clause (docs/contracts/permissions.md 6.1, 6.2, records.ts), the check entry of clean-job.ts (b4f3424fcb), and the tests of TWS7 and TWS1 that were changed by ruling (the list at the end of autobuild/handoff/TWS8/NOTES-B.md).
+- The list of questions a form may not ask (packages/site/src/parts/form/forbidden.ts) is widened: bank account numbers and IBAN, passphrases, codes of a sign-in, tax and licence numbers, pictures of documents. It also reads title, intro, button and thanks. Harmless wordings near to them stay allowed, in every language of the sites; the tests have both sides.

@@ -16,11 +16,20 @@ export const staff = (): Actor => ({ userId: null, staffId: newId(), requestId: 
 
 type Tenant = Pick<TestTenant, 'tenantId' | 'target'>;
 
-/** The example without pictures, under a name of its own, so that every `n` has its own hash. */
+/**
+ * The example without pictures, under a name of its own, so that every `n` has its own hash. Without
+ * its forms: they need the feature `sites.forms`, and these tests save with no feature on. A document
+ * with a form is in form-feature.test.ts.
+ */
 export function docOf(n: number | string): SiteDoc {
   const example = EXAMPLE_SITES.find((site) => site.imageIds.length === 0);
   if (!example) throw new Error('no example without pictures');
-  return { ...structuredClone(example.doc), name: `Example Consulting ${n}` };
+  const doc = structuredClone(example.doc);
+  const pages = doc.pages.map((page) => ({
+    ...page,
+    sections: page.sections.filter(({ part }) => part !== 'form'),
+  }));
+  return { ...doc, pages, name: `Example Consulting ${n}` };
 }
 
 /** A site without a version. */

@@ -34,6 +34,7 @@ const CODES = [
   'text_too_long',
   'language_missing',
   'language_unknown',
+  'form_question_forbidden',
 ] as const;
 export type ProblemCode = (typeof CODES)[number];
 

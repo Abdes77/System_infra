@@ -6,6 +6,7 @@ import { areaSamples } from '../parts/area/sample.ts';
 import { contactSamples } from '../parts/contact/sample.ts';
 import { ctaSamples } from '../parts/cta/sample.ts';
 import { faqSamples } from '../parts/faq/sample.ts';
+import { formAnswerSamples, formSamples } from '../parts/form/sample.ts';
 import { gallerySamples } from '../parts/gallery/sample.ts';
 import { heroSamples } from '../parts/hero/sample.ts';
 import { hoursSamples } from '../parts/hours/sample.ts';
@@ -21,6 +22,7 @@ export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   contact: contactSamples,
   cta: ctaSamples,
   faq: faqSamples,
+  form: formSamples,
   gallery: gallerySamples,
   hero: heroSamples,
   hours: hoursSamples,
@@ -36,6 +38,8 @@ export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
  * one entry a loader. The generator puts hostile texts in place of theirs.
  */
 export const DATA_SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
+  // No loader gives it, so no part names it in `data`: the server puts it into the page that answers.
+  'form.answer': formAnswerSamples,
   'profile.current': [
     {
       hours: [

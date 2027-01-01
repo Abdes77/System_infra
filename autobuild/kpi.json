@@ -295,18 +295,18 @@
     "value": 0,
     "target": "0 axe violations over every part, variant, design and direction",
     "pass": true,
-    "detail": "144 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; incomplete 1149 (color-contrast 702, hidden-content 432, identical-links-same-purpose 15); contrast undecided for bgOverlap 645, elmPartiallyObscured 20, elmPartiallyObscuring 37; 125 s"
+    "detail": "150 pages, each at 390 px, with the menu open and at 1,280 px; 13 parts, 31 variants; incomplete 3806 (color-contrast 770, hidden-content 3021, identical-links-same-purpose 15); contrast undecided for bgOverlap 701, elmPartiallyObscured 20, elmPartiallyObscuring 37, emptyValue 12; 108 s"
   },
   "KWS1": {
     "value": {
       "score": 100,
       "lcpMs": 1652,
-      "bytes": 7239,
-      "scriptBytes": 461
+      "bytes": 10762,
+      "scriptBytes": 3589
     },
     "target": "every measured page at least 95 points and its largest content after at most 1,800 ms; every page at most 60,000 bytes gzip of HTML, style sheet and script, the script at most 15,000",
     "pass": true,
-    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 7239 bytes, of them script 461; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/groups 100 points, 0.76 s, first picture 35.7 kB; /consultancy/ 100 points, 0.76 s, no picture; /consultancy/legal 100 points, 0.76 s, no picture"
+    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /restaurant/visit: 10762 bytes, of them script 3589; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/kontakt 100 points, 0.75 s, no picture; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/visit 100 points, 0.75 s, no picture; /consultancy/ 100 points, 0.76 s, no picture; /consultancy/contact 100 points, 0.75 s, no picture"
   },
   "KWS3": {
     "value": {
@@ -316,7 +316,7 @@
     },
     "target": "10,000 hostile documents: 0 exceptions, 0 intrusions, 200 of the pages in a browser too",
     "pass": true,
-    "detail": "8000 hostile documents, 0 of them refused, and 2000 broken ones; 9837 pages read, 200 of them in Chromium too; parts by pages: area 846, contact 833, cta 873, faq 914, gallery 863, hero 857, hours 886, legal 5023, quotes 805, services 835, team 856, text 867; 88 s"
+    "detail": "8000 hostile documents, 0 of them refused, and 2000 broken ones; 9837 pages read, 200 of them in Chromium too; parts by pages: area 823, contact 765, cta 791, faq 780, form 825, gallery 798, hero 791, hours 784, legal 4996, quotes 801, services 743, team 800, text 800; 89 s"
   },
   "KSI1": {
     "value": 0,

@@ -8,6 +8,20 @@ The thinnest real path: a page of an example website shows a form; what a person
 
 S01a.
 
+## What is there already (1 January 2027)
+
+S01a is merged (`storeEntry`, `phoneForms`, the key `sites.forms`). The half of this step in packages/site is built and committed, with its tests: **build the server half** and repair the part only where the server shows a fault in it. autobuild/handoff/TWS8/NOTES-B.md has the rulings.
+
+- `@erp/site` exports `FORM_ANSWER` ('form.answer'), the types `FormAnswer`, `FormContent`, `FormField`, `FormErrorCode`, `formFieldsOf(content)`, `FORM_FIELDS`, `FORM_REQUIRED` (name), `FORM_EITHER` (email, phone; `one_of_two` goes on `email`), `FORM_LIMITS` (UTF-16 units), `FORM_HIDDEN` (also `from`) and `FORM_ERROR_CODES`. Use them; repeat none of them. `values` of `form.answer` is one string a field, the door gives lists. An unknown code or a wrong type makes the part show the ordinary form, without the words typed: a test holds the server's codes against the schema's.
+- The server sets `site.mode` in the data of `renderPage` itself (`pages` wins over every answer) and passes `base.version`. Keep the other pages in the copied document, else the link to the privacy page is missing (`PartSite.privacy`, an optional seam in part.ts and render/clean.ts, files of TWS7: name it in the report).
+- A textarea sends CRLF: bring it to LF before the limit is counted. Values are shown without the characters `isCleanText` refuses; `bad_text` says so.
+- `too_many` shows no form and points to the browser's way back.
+- After the sending the part shows the thanks without the form's title and intro: see that the page still has its one `h1`, and say in the report what stands there.
+- `questions` is no member of the content yet: S02 adds it. Point 2 and the "Done when" are read that way.
+- Three tests of TWS7 (packages/site/test/attack.test.ts, check/examples.test.ts, parts/conformance.test.ts, with support/test-parts.tsx) were changed by a ruling of the chain session, by an agent who did not build the form. **The builder does not change them.** The reviewer reads exactly these changes against their old versions (`git diff 569abe3a6b -- packages/site/test/attack.test.ts packages/site/test/check packages/site/test/parts/conformance.test.ts packages/site/test/support`) and may refuse them.
+- S01a's review still runs; packages/server/src/sites/entries/{store,keys,answers}.ts are not yours. A fault there goes into the report.
+- Independent groups of tests may run at the same time, at most two heavy things at once. Anything longer than a minute or two is started detached with its output in .tmp/. PostgreSQL may have stopped: `pg_ctlcluster 16 main start`.
+
 ## Read
 
 - autobuild/SPEC.md Q45.802, Q45.803, Q45.811; autobuild/handoff/TWS8/DIFFERENCES.md (all lines on the ticket, the mode, the preview)

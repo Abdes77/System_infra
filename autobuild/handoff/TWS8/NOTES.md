@@ -46,3 +46,4 @@ How it is built (track session): the row of a notification holds identifiers onl
 - S04 shows on an entry that another lead has the same number, only to a reader who may see that lead and its number.
 - S04 shows entries whose search for a lead has not finished (`lead_search`) among those that wait.
 - 07:15 UTC, for S05: the check entry by an independent reviewer (done, b4f3424fcb); `leadKeys` allowed, with its tests; the ticket of packages/site/src/client/ticket.ts on a 429 is ours, built in S02m. All written into the briefs. S05 was replanned under its own id.
+- 1 January 2027, 08:39 UTC, order 1420: chain E takes the track over. Everything for it: HANDOVER.md.

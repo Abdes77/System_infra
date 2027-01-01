@@ -3,11 +3,20 @@ import { describe, expect, it } from 'vitest';
 import ar from '../../locales/ar.json' with { type: 'json' };
 import en from '../../locales/en.json' with { type: 'json' };
 import sv from '../../locales/sv.json' with { type: 'json' };
-import type { SiteLegal } from '../../src/index.ts';
+import { EXAMPLE_SITES } from '../../src/examples/index.ts';
+import { SAMPLES } from '../../src/examples/samples.ts';
+import {
+  checkSite,
+  PARTS,
+  renderPage,
+  type SiteDoc,
+  type SiteLegal,
+  type SitePage,
+} from '../../src/index.ts';
 import type { LegalContent } from '../../src/parts/legal/index.tsx';
 import { legal } from '../../src/parts/legal/index.tsx';
 import { PRIVACY_TOPICS } from '../../src/parts/legal/topics.ts';
-import { all, byClass, hrefs, one, words } from '../render/read.ts';
+import { all, byClass, hrefs, one, read, testBase, words } from '../render/read.ts';
 import { both, empties, longest } from '../support/part-page.ts';
 import { FULL_LEGAL, pageWith } from './page-with.ts';
 
@@ -24,6 +33,22 @@ const EMPTY: SiteLegal = {
 };
 const catalogs: Record<string, Record<string, string>> = { en, sv, ar };
 const paragraphs = PRIVACY_TOPICS.flatMap((topic) => topic.paragraphs);
+/** What stands on a site without a form: every topic but the one that speaks of forms. */
+const withoutForm = PRIVACY_TOPICS.filter(({ key }) => key !== 'form').flatMap(
+  (topic) => topic.paragraphs,
+);
+const ofForm = PRIVACY_TOPICS.filter(({ key }) => key === 'form').flatMap(
+  (topic) => topic.paragraphs,
+);
+type Paragraphs = typeof paragraphs;
+/** The paragraphs in one language, filled from the details of `FULL_LEGAL`. */
+const filled = (some: Paragraphs, language: string): string[] =>
+  some.map(({ text }) =>
+    (catalogs[language]?.[text] ?? '')
+      .replace('{companyName}', FULL_LEGAL.companyName)
+      .replace('{address}', FULL_LEGAL.address)
+      .replace('{email}', FULL_LEGAL.email),
+  );
 
 const section = (
   variant: string,
@@ -88,22 +113,18 @@ describe('imprint', () => {
 describe('privacy', () => {
   it.each(['en', 'sv', 'ar'])('says each paragraph once, filled from the details, in %s', (l) => {
     const root = section('privacy', FULL_LEGAL, l);
-    const { companyName, address, email } = FULL_LEGAL;
-    const said = paragraphs.map(({ text }) =>
-      (catalogs[l]?.[text] ?? '')
-        .replace('{companyName}', companyName)
-        .replace('{address}', address)
-        .replace('{email}', email),
-    );
-    expect(all('p', root).map(words)).toEqual(said);
+    expect(all('p', root).map(words)).toEqual(filled(withoutForm, l));
+    // Nothing of a form on a site that has none.
+    expect(ofForm.length).toBeGreaterThan(0);
+    for (const sentence of filled(ofForm, l)) expect(words(root)).not.toContain(sentence);
     expect(words(root)).not.toMatch(/[{}]/);
-    expect(hrefs(root)).toEqual([`mailto:${email}`]);
+    expect(hrefs(root)).toEqual([`mailto:${FULL_LEGAL.email}`]);
     expect(all('dl', root)).toEqual([]);
   });
 
   it('has no sentence with a gap where a detail is empty', () => {
     const texts = all('p', section('privacy', EMPTY)).map(words);
-    const whole = paragraphs.filter(({ needs }) => needs === undefined);
+    const whole = withoutForm.filter(({ needs }) => needs === undefined);
     expect(texts).toEqual(whole.map(({ text }) => en[text]));
     expect(texts.join()).not.toMatch(/[{}]/);
     expect(all('p', section('privacy', { ...EMPTY, address: 'Here 1' }))).toHaveLength(
@@ -121,15 +142,98 @@ describe('privacy', () => {
   });
 });
 
+describe('privacy on a site with a form', () => {
+  const LANGUAGES = ['en', 'sv', 'ar'];
+  const page = (key: string, sections: SitePage['sections'], change = {}): SitePage => ({
+    ...{ key, path: key === 'home' ? '/' : `/${key}` },
+    ...{ title: both('A page', 'صفحة'), description: both('Of a site', 'من موقع') },
+    ...{ noindex: false, sections },
+    ...change,
+  });
+  const text = (variant: string, id = 'l1') => ({
+    ...{ id, part: 'legal', variant, content: nothing, facts: [] },
+  });
+  const form = (variant = 'simple') => ({
+    ...{ id: 'f1', part: 'form', variant, content: SAMPLES.form?.[0], facts: [] },
+  });
+  const siteOf = (pages: SitePage[], change: Partial<SiteDoc> = {}): SiteDoc => ({
+    ...(EXAMPLE_SITES[0] as (typeof EXAMPLE_SITES)[number]).doc,
+    ...{ languages: LANGUAGES, legal: FULL_LEGAL, nav: [], footer: [], pages },
+    ...change,
+  });
+  const show = (doc: SiteDoc, pageKey: string, language: string) => {
+    const data = { f1: { 'site.mode': 'open' } };
+    return read(renderPage({ doc, pageKey, language, data, base: testBase() }));
+  };
+  const check = (doc: SiteDoc) =>
+    checkSite(doc, { features: ['sites.forms'], entitlements: [], imageIds: new Set() });
+  const said = (doc: SiteDoc, pageKey: string, language: string) =>
+    all('p', byClass('part-legal', show(doc, pageKey, language))[0] as Section).map(words);
+
+  const variants = PARTS.find(({ key }) => key === 'form')?.variants ?? [];
+  const places: [string, SiteDoc][] = [
+    ...variants.map((variant): [string, SiteDoc] => [
+      `on the same page, ${variant}`,
+      siteOf([page('home', [form(variant), text('full')])]),
+    ]),
+    ['below the text', siteOf([page('home', [text('full'), form()])])],
+    [
+      'on a page before',
+      siteOf([page('ask', [form()]), page('home', [text('privacy'), text('imprint', 'l2')])]),
+    ],
+    [
+      'on the last of several pages',
+      siteOf([page('home', [text('full')]), page('about', []), page('ask', [form()])]),
+    ],
+  ];
+
+  it.each(places)('says every topic when the form is %s', (_name, doc) => {
+    expect(variants.length).toBeGreaterThan(0);
+    expect(check(doc).ok).toBe(true);
+    for (const language of LANGUAGES) {
+      expect(said(doc, 'home', language)).toEqual(filled(paragraphs, language));
+    }
+  });
+
+  it('says what has no gap when the company has no address for mail', () => {
+    const doc = siteOf([page('home', [text('privacy'), form()])], { legal: EMPTY });
+    const whole = paragraphs.filter(({ needs }) => needs === undefined);
+    for (const language of LANGUAGES) {
+      expect(said(doc, 'home', language)).toEqual(filled(whole, language));
+    }
+  });
+
+  // No page of a document is a draft: one that is in no menu, or not for search engines, is served
+  // to everybody who has its address. So its form counts like any other.
+  it.each<[string, Partial<SitePage>, Partial<SiteDoc>]>([
+    ['in no menu and linked from nowhere', {}, {}],
+    ['kept from search engines', { noindex: true }, { nav: ['home', 'ask'] }],
+    ['both', { noindex: true }, {}],
+  ])('speaks of a form whose page is %s', (_name, change, menus) => {
+    const doc = siteOf([page('home', [text('full')]), page('ask', [form()], change)], menus);
+    const result = check(doc);
+    expect(result.ok).toBe(true);
+    const unlinked = { path: 'pages.1', code: 'page_not_linked' };
+    if (result.ok && menus.nav === undefined) expect(result.notes).toContainEqual(unlinked);
+    for (const language of LANGUAGES) {
+      // The visitor who comes there can send it.
+      expect(one('form', show(doc, 'ask', language)).attribs.action).toBe('/_s/form');
+      expect(said(doc, 'home', language)).toEqual(filled(paragraphs, language));
+    }
+  });
+});
+
 describe('the paragraphs', () => {
   const names = (text = '') => (text.match(/\{[^{}]*\}/g) ?? []).sort();
 
   it('are the same in the three languages, with the same placeholders', () => {
-    const keys = Object.keys(en).filter((key) => key.startsWith('legal.base.'));
-    const base = PRIVACY_TOPICS.find((topic) => topic.key === 'base');
-    expect(base?.paragraphs.map(({ text }) => text as string).sort()).toEqual(keys);
-    for (const catalog of Object.values(catalogs)) {
-      expect(Object.keys(catalog).filter((key) => key.startsWith('legal.base.'))).toEqual(keys);
+    expect(PRIVACY_TOPICS.map(({ key }) => key)).toEqual(expect.arrayContaining(['base', 'form']));
+    for (const topic of PRIVACY_TOPICS) {
+      const of = (catalog: object) =>
+        Object.keys(catalog).filter((key) => key.startsWith(`legal.${topic.key}.`));
+      const keys = of(en);
+      expect(topic.paragraphs.map(({ text }) => text as string).sort()).toEqual(keys);
+      for (const catalog of Object.values(catalogs)) expect(of(catalog)).toEqual(keys);
     }
     for (const { text, needs } of paragraphs) {
       for (const catalog of Object.values(catalogs)) {
@@ -154,7 +258,7 @@ describe('full', () => {
     const root = section('full', FULL_LEGAL, 'en', { ...nothing, extra });
     expect(headings(root)).toEqual(['h2 Company details', 'h2 Privacy', 'h2 More']);
     expect(details(root)).toHaveLength(7);
-    expect(all('p', root)).toHaveLength(paragraphs.length + 1);
+    expect(all('p', root)).toHaveLength(withoutForm.length + 1);
     expect(words(root).endsWith('Last words.')).toBe(true);
     const titled = { title: both('About us', 'من نحن'), extra };
     expect(headings(section('full', FULL_LEGAL, 'en', titled))).toEqual([

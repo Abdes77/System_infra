@@ -11324,7 +11324,7 @@ plain copy: show, store and hash that one. The codes are `SITE_PROBLEM_CODES`: `
 `unknown_member`, `missing`, `too_many`, `bad_text`, `bad_color`, `bad_language`, `bad_value`, `unknown_part`,
 `unknown_variant`, `feature_missing`, `entitlement_missing`, `duplicate_key`, `duplicate_id`, `path_duplicate`, `path_invalid`,
 `path_reserved`, `page_unknown`, `address_unsafe`, `image_unknown`, `image_alt_missing`, `contrast_low`, `legal_missing`,
-`legal_page_missing`, `privacy_missing`, `text_too_long`, `language_missing`, `language_unknown`. Three stand apart:
+`legal_page_missing`, `privacy_missing`, `text_too_long`, `language_missing`, `language_unknown`, `form_question_forbidden`. Three stand apart:
 `legal_missing`, `legal_page_missing` and `privacy_missing` say that the site is unfinished, not broken or unsafe (a tenant may
 see it, but it may not go online); with any other code nobody is shown the document. `notes` refuse nothing
 (`translation_missing`, `front_page_missing`, `page_not_linked`, `quotes_without_fact`). An address is judged by `readAddress`
