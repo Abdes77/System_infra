@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T14:22:11.279Z",
+   "beat": "2027-01-01T14:22:14.562Z",
    "slots": 27,
-   "read": 1496
+   "read": 1497
   }
  },
  "homes": {
@@ -12487,6 +12487,14 @@
    "scope": "owner",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER (erasing a person, not urgent): a customer is erased. What happens to the texts of their conversations with the company? People often write their name, address or illness into a message. DEFAULT until the owner says otherwise: the texts are emptied, and only the fact and the dates of the conversation stay. The other choice: keep the texts without name and address."
+  },
+  {
+   "n": 1497,
+   "at": "2027-01-01T14:22:14.562Z",
+   "by": "f",
+   "scope": "owner",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (erasing a person, not urgent): a colleague who left is erased. What happens to the comments they wrote on customers and orders? DEFAULT until the owner says otherwise: the text stays, because it belongs to the company's work, and the author is shown as 'Erased person'. The other choice: empty the text too."
   }
  ],
  "parts": {
