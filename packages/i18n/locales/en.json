@@ -4607,6 +4607,7 @@
           "not_readable": "Stripe has a price under the plan's key, {{key}}, that cannot be shown here, for example one charged by use or with parts of the smallest unit. It cannot be taken over. To put another price in use, archive it at Stripe first."
         },
         "noneInUse": "No price is in use: this plan cannot be bought. Companies that have a price keep it.",
+        "severalInUse": "Several prices are in use. New customers and companies that change to this plan get this one: {{price}}.",
         "unnoted_one": "The column “Companies” leaves out {{count}} more company on this plan, whose price is noted at its next payment.",
         "unnoted_other": "The column “Companies” leaves out {{count}} more companies on this plan, whose price is noted at their next payment.",
         "emptyTitle": "No price is stored here yet",
@@ -4638,10 +4639,13 @@
           "new": "New: {{price}}.",
           "kept_one": "{{count}} company keeps its price.",
           "kept_other": "{{count}} companies keep their price.",
-          "unnoted_one": "So does {{count}} more company, whose price is noted at its next payment.",
-          "unnoted_other": "So do {{count}} more companies, whose price is noted at their next payment.",
+          "unnoted_one": "For {{count}} of them it is noted here at the next payment.",
+          "unnoted_other": "For {{count}} of them it is noted here at their next payment.",
           "who": "New customers and companies that change to this plan get the new one.",
+          "soFar": "So far they get {{price}}.",
+          "whoOther": "New customers and companies that change to this plan do not get it. They get {{price}}, which stays in use: a plan is sold in one currency, and per month before per year.",
           "stopOne": "This price can then not be bought. Companies that have it keep it.",
+          "stopThen": "New customers and companies that change to this plan then get {{price}}.",
           "stopLast": "This plan can then not be bought. Companies that have it keep it."
         },
         "issue": {

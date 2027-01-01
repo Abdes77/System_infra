@@ -66,6 +66,35 @@ const presentLines = (data: PlanPrices): PlanPriceLine[] =>
 const everInUse = (data: PlanPrices): boolean =>
   presentLines(data).some((line) => line.usedFrom !== null);
 
+/** Of one seller, currency and interval one line is in use at most: one put in use takes its place. */
+const samePlace = (a: PlanPriceLine, b: PlanPriceLine): boolean =>
+  a.seller.key === b.seller.key && a.currency === b.currency && a.interval === b.interval;
+
+/**
+ * Of these lines the one a new customer gets, by the rule of the server (`salePrice` in
+ * packages/server/src/billing/prices.ts): in the plan's sale currency, else in the currency of the line
+ * put in use first; by the month before by the year.
+ */
+function soldTo(
+  lines: readonly PlanPriceLine[],
+  saleCurrency: string | null,
+): PlanPriceLine | undefined {
+  const inUse = lines
+    .filter((l) => l.state === 'in_use')
+    .sort((a, b) => (a.usedFrom ?? '').localeCompare(b.usedFrom ?? '') || (a.id < b.id ? -1 : 1));
+  const currency = inUse.some((l) => l.currency === saleCurrency)
+    ? saleCurrency
+    : inUse[0]?.currency;
+  const offered = inUse.filter((l) => l.currency === currency);
+  return offered.find((l) => l.interval === 'month') ?? offered[0];
+}
+
+/** The lines as they are once `line` is in use; the far year: it is the last that was put in use. */
+const withInUse = (lines: readonly PlanPriceLine[], line: PlanPriceLine): PlanPriceLine[] => [
+  ...lines.filter((l) => l.id !== line.id && !(l.state === 'in_use' && samePlace(l, line))),
+  { ...line, state: 'in_use', usedFrom: '9999' },
+];
+
 function useWords() {
   const { t, i18n } = useTranslation('admin');
   /** With the currency's code where its sign alone is written: "$" is many currencies. */
@@ -81,7 +110,19 @@ function useWords() {
     });
   const mode = (livemode: boolean): string =>
     t(livemode ? 'plansPage.prices.mode.live' : 'plansPage.prices.mode.test');
-  return { t, lang: i18n.language, money, price, mode };
+  /** What is known of the price by the lookup key; only while no line was ever in use. */
+  const todays = ({ key, today, todayProblem }: PlanPrices): string => {
+    if (!today) return t(`plansPage.prices.today.${todayProblem ?? 'none'}`, { key });
+    const short = {
+      amount: money(today),
+      interval: t(`plansPage.prices.interval.${today.interval}`),
+    };
+    const { tax } = today;
+    if (tax === 'unspecified') return t('plansPage.prices.today.unspecified', short);
+    if (today.amountMinor < 1) return t('plansPage.prices.today.zero', short);
+    return t('plansPage.prices.today.sold', { price: price({ ...today, tax }) });
+  };
+  return { t, lang: i18n.language, money, price, mode, todays };
 }
 
 export function PlanPriceSection({
@@ -113,10 +154,18 @@ export function PlanPriceSection({
   /** True from the click on: `isPending` is drawn a turn later, after a second click. */
   const sending = useRef(false);
 
+  /** A read that is under way may be from before the change, and would stand over what came after it. */
+  const dropReads = () =>
+    client.cancelQueries({ queryKey: pricesQuery(plan.key).queryKey, exact: true });
   /** The newest prices, which the page draws too; null when they cannot be read. */
-  const reread = () =>
-    client.fetchQuery({ ...pricesQuery(plan.key), staleTime: 0 }).catch(() => null);
-  const store = (answer: PlanPrices) => client.setQueryData(pricesQuery(plan.key).queryKey, answer);
+  const reread = async () => {
+    await dropReads();
+    return client.fetchQuery({ ...pricesQuery(plan.key), staleTime: 0 }).catch(() => null);
+  };
+  const store = async (answer: PlanPrices) => {
+    await dropReads();
+    client.setQueryData(pricesQuery(plan.key).queryKey, answer);
+  };
   const write = useMutation({
     scope: planScope(plan.key),
     mutationFn: async ({ run }: Write) => {
@@ -124,8 +173,8 @@ export function PlanPriceSection({
       return run();
     },
     onMutate: sameSession,
-    onSuccess: (answer, _write, isMine) => {
-      if (isMine()) store(answer);
+    onSuccess: async (answer, _write, isMine) => {
+      if (isMine()) await store(answer);
     },
   });
 
@@ -149,6 +198,8 @@ export function PlanPriceSection({
       // A line may have been written before the refusal.
       await reread();
       setFailed(why(error));
+      // The reason stands below the title, and the button may have gone with the newest prices.
+      heading.current?.focus();
     }
     sending.current = false;
   };
@@ -223,7 +274,6 @@ export function PlanPriceSection({
       >
         {(data) => (
           <Prices
-            planKey={plan.key}
             data={data}
             canWrite={canWrite}
             busy={write.isPending}
@@ -275,9 +325,9 @@ export function PlanPriceSection({
           planKey={plan.key}
           data={query.data}
           onClose={() => setDrawer((last) => ({ ...last, open: false }))}
-          onMade={(answer, mine) => {
+          onMade={async (answer, mine) => {
+            if (mine) await store(answer);
             setDrawer((last) => ({ ...last, open: false }));
-            if (mine) store(answer);
             onSaid(madeText(t, answer));
           }}
           reread={reread}
@@ -313,42 +363,54 @@ const madeText = (t: Words, answer: PlanPrices): string =>
 
 /** What the question says: the old amount, the new one, who keeps theirs and who gets the new one. */
 function QuestionText({ question: { kind, lineId, data } }: { question: Question }) {
-  const { t, price, mode } = useWords();
+  const { t, price, mode, todays } = useWords();
   const line = data.lines.find((l) => l.id === lineId);
   if (!line) return null;
   const lines = presentLines(data);
   const live = mode(line.livemode);
   if (kind === 'stop') {
-    const others = lines.some((l) => l.state === 'in_use' && l.id !== lineId);
+    const then = soldTo(
+      lines.filter((l) => l.id !== lineId),
+      data.saleCurrency,
+    );
     return (
       <>
         {live}: {price(line)}.{' '}
-        {t(others ? 'plansPage.prices.ask.stopOne' : 'plansPage.prices.ask.stopLast')}
+        {t(then ? 'plansPage.prices.ask.stopOne' : 'plansPage.prices.ask.stopLast')}
+        {then ? ` ${t('plansPage.prices.ask.stopThen', { price: price(then) })}` : ''}
       </>
     );
   }
-  const old = lines.find(
-    (l) =>
-      l.state === 'in_use' &&
-      l.seller.key === line.seller.key &&
-      l.currency === line.currency &&
-      l.interval === line.interval,
-  );
-  const kept = lines.reduce((sum, l) => sum + l.tenantCount, 0);
+  const old = lines.find((l) => l.state === 'in_use' && samePlace(l, line));
+  // Several can be in use, and a new customer gets one of them: not always the one asked about.
+  const now = soldTo(lines, data.saleCurrency);
+  const then = soldTo(withInUse(lines, line), data.saleCurrency);
+  const who =
+    then && then.id !== lineId
+      ? t('plansPage.prices.ask.whoOther', { price: price(then) })
+      : [
+          t('plansPage.prices.ask.who'),
+          now && now.id !== old?.id ? t('plansPage.prices.ask.soFar', { price: price(now) }) : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+  const kept = lines.reduce((sum, l) => sum + l.tenantCount, data.unnoted);
   return (
     <span className="flex flex-col gap-1">
       <span>{live}</span>
       <span data-slot="ask-old">
         {old
           ? t('plansPage.prices.ask.old', { price: price(old) })
-          : t('plansPage.prices.ask.noOld')}
+          : everInUse(data)
+            ? t('plansPage.prices.ask.noOld')
+            : todays(data)}
       </span>
       <span data-slot="ask-new">{t('plansPage.prices.ask.new', { price: price(line) })}</span>
       <span data-slot="ask-kept">
         {t('plansPage.prices.ask.kept', { count: kept })}
         {data.unnoted > 0 ? ` ${t('plansPage.prices.ask.unnoted', { count: data.unnoted })}` : ''}
       </span>
-      <span>{t('plansPage.prices.ask.who')}</span>
+      <span data-slot="ask-who">{who}</span>
     </span>
   );
 }
@@ -362,20 +424,19 @@ type Actions = {
 };
 
 function Prices({
-  planKey,
   data,
   onRetry,
   onTakeOver,
   ...actions
 }: Actions & {
-  planKey: string;
   data: PlanPrices;
   onRetry: () => void;
   onTakeOver: (today: Priced) => void;
 }) {
-  const { t, mode } = useWords();
+  const { t, mode, price } = useWords();
   const writes = actions.canWrite && data.mode !== null;
   const present = presentLines(data);
+  const sold = soldTo(present, data.saleCurrency);
   /** The modes whose lines are only read, the live one first. */
   const others = [true, false].filter(
     (livemode) =>
@@ -395,7 +456,6 @@ function Prices({
         >
           <h3 className="m-0 text-base font-bold">{mode(data.mode.livemode)}</h3>
           <Today
-            planKey={planKey}
             data={data}
             canWrite={writes}
             busy={actions.busy}
@@ -405,6 +465,11 @@ function Prices({
           {everInUse(data) && !present.some((l) => l.state === 'in_use') ? (
             <p data-slot="price-none-in-use" className="m-0 text-sm font-semibold">
               {t('plansPage.prices.noneInUse')}
+            </p>
+          ) : null}
+          {sold && present.filter((l) => l.state === 'in_use').length > 1 ? (
+            <p data-slot="price-sold" className="m-0 text-sm font-semibold">
+              {t('plansPage.prices.severalInUse', { price: price(sold) })}
             </p>
           ) : null}
           {data.unnoted > 0 ? (
@@ -450,7 +515,9 @@ function Prices({
           className="flex min-w-0 flex-col gap-3"
         >
           <h3 className="m-0 text-base font-bold">{mode(livemode)}</h3>
-          <p className="m-0 text-sm text-muted-foreground">{t('plansPage.prices.readOnly')}</p>
+          {data.mode === null ? null : (
+            <p className="m-0 text-sm text-muted-foreground">{t('plansPage.prices.readOnly')}</p>
+          )}
           <Lines
             label={`${t('plansPage.prices.title')}: ${mode(livemode)}`}
             lines={data.lines.filter((l) => l.livemode === livemode)}
@@ -465,21 +532,19 @@ function Prices({
 
 /** The price the plan is sold at by its lookup key, while no line was ever in use. */
 function Today({
-  planKey,
   data,
   canWrite,
   busy,
   onRetry,
   onTakeOver,
 }: {
-  planKey: string;
   data: PlanPrices;
   canWrite: boolean;
   busy: boolean;
   onRetry: () => void;
   onTakeOver: (today: Priced) => void;
 }) {
-  const { t, money, price } = useWords();
+  const { t, todays } = useWords();
   if (everInUse(data)) return null;
   const { today, todayProblem } = data;
   const box = (children: React.ReactNode) => (
@@ -490,12 +555,11 @@ function Today({
       {children}
     </div>
   );
-  if (!today) {
+  // Without a word about tax, or of nothing, it cannot be taken over: the sentence says so.
+  if (!today || today.tax === 'unspecified' || today.amountMinor < 1) {
     return box(
       <>
-        <p className="m-0">
-          {t(`plansPage.prices.today.${todayProblem ?? 'none'}`, { key: planKey })}
-        </p>
+        <p className="m-0">{todays(data)}</p>
         {todayProblem === 'not_answered' ? (
           <Button type="button" variant="outline" onClick={onRetry}>
             {t('pageParts.retry')}
@@ -504,23 +568,10 @@ function Today({
       </>,
     );
   }
-  const short = {
-    amount: money(today),
-    interval: t(`plansPage.prices.interval.${today.interval}`),
-  };
-  const { tax } = today;
-  if (tax === 'unspecified') {
-    return box(<p className="m-0">{t('plansPage.prices.today.unspecified', short)}</p>);
-  }
-  if (today.amountMinor < 1) {
-    return box(<p className="m-0">{t('plansPage.prices.today.zero', short)}</p>);
-  }
-  const priced = { ...today, tax };
+  const priced = { ...today, tax: today.tax };
   return box(
     <>
-      <p className="m-0 font-semibold">
-        {t('plansPage.prices.today.sold', { price: price(priced) })}
-      </p>
+      <p className="m-0 font-semibold">{todays(data)}</p>
       {canWrite ? (
         <>
           <p className="m-0 text-muted-foreground">{t('plansPage.prices.today.takeOverHelp')}</p>
@@ -630,11 +681,7 @@ type Values = { amount: string; currency: string; interval: string; tax: string 
 
 /** The currency the plan is sold in, as far as it is known; '' asks for a choice. */
 const currencyOf = (data: PlanPrices): string =>
-  presentLines(data).find((l) => l.state === 'in_use' && l.currency === data.saleCurrency)
-    ?.currency ??
-  presentLines(data).find((l) => l.state === 'in_use')?.currency ??
-  data.today?.currency ??
-  '';
+  soldTo(presentLines(data), data.saleCurrency)?.currency ?? data.today?.currency ?? '';
 
 /** The amount as typed in minor units of the currency, or the code of what is wrong with it. */
 function readAmount(text: string, currency: string, lang: string): number | string {
@@ -660,7 +707,7 @@ function PriceForm({
   data: PlanPrices;
   onClose: () => void;
   /** `mine`: the session is still the one that sent it, so the answer may be kept. */
-  onMade: (answer: PlanPrices, mine: boolean) => void;
+  onMade: (answer: PlanPrices, mine: boolean) => Promise<void>;
   reread: () => Promise<unknown>;
 }) {
   const { t, lang, money, mode } = useWords();
@@ -688,8 +735,13 @@ function PriceForm({
     },
   });
 
-  const set = (field: keyof Values, value: string) =>
+  const set = (field: keyof Values, value: string) => {
     setValues((last) => ({ ...last, [field]: value }));
+    // What was said of the amount was said in the old currency: in the new one it may be exact.
+    if (field === 'currency') {
+      setIssues(({ fields: { amountMinor: _gone, ...fields }, problem }) => ({ fields, problem }));
+    }
+  };
   const amount = values.currency ? readAmount(values.amount, values.currency, lang) : null;
   const errorOf = (field: string) => {
     const keys = issues.fields[field];

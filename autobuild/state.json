@@ -4,16 +4,7 @@
   "started_at": "2026-12-31T21:06:35Z",
   "runner": "01LiNex2i4r1x2pMGT5sV69A",
   "lean": false,
-  "current": {
-    "id": "TOF2S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "980d77db7a18021c8e325e4f475af30bb1dd0b7c",
-    "issued": false,
-    "issued_at": "2027-01-01T10:04:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TOF2S02": {
       "status": "todo",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TOF2S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T11:51:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TOF2S02a": {
       "status": "done",

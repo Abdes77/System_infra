@@ -277,6 +277,22 @@ describe('what stands on the page', () => {
     expect(slot('price-none-in-use')).toBe(p('noneInUse'));
   });
 
+  // As `salePrice` of @erp/server chooses: the sale currency, else that of the line used first; by month first.
+  const usd = line({ id: 'l2', currency: 'USD', usedFrom: '2026-11-05T10:00:00.000Z' });
+  const yearly = line({ id: 'l3', interval: 'year', usedFrom: '2026-11-01T10:00:00.000Z' });
+  it.each([
+    ['the sale currency', 'USD', [line(), usd], '$10.00 (USD)', 'month'],
+    ['the currency used first', 'GBP', [usd, line()], '€10.00 (EUR)', 'month'],
+    ['by month before by year', 'EUR', [yearly, line()], '€10.00 (EUR)', 'month'],
+  ])(
+    'of several prices in use says which one new customers get: %s',
+    async (_, saleCurrency, lines, amount, interval) => {
+      stored = answer({ saleCurrency, lines });
+      await draw();
+      expect(slot('price-sold')).toBe(p('severalInUse', { price: priceText(amount, interval) }));
+    },
+  );
+
   it.each(['ok', 'archived', 'differs', 'missing', 'not_answered'] as const)(
     'says what Stripe says: %s',
     async (check) => {
@@ -307,6 +323,8 @@ describe('what stands on the page', () => {
     await draw();
     expect(slot('price-no-key')).toBe(p('noKey'));
     expect(row('l1')).not.toBeNull();
+    // Without a mode there is no "other" one.
+    expect(page.host.textContent).not.toContain(p('readOnly'));
     expect(page.host.querySelectorAll('button')).toHaveLength(0);
   });
 
@@ -392,6 +410,39 @@ describe('taking over and finishing', () => {
     await click(action('l2'));
     expect(slot('price-problem')).toBe(p('issue.stripe_refused'));
   });
+
+  it('puts the focus at the reason when the button has gone with the newest prices', async () => {
+    stored = answer({ today: TODAY });
+    await draw();
+    fake.priceAdopt.mockImplementationOnce(async () => {
+      stored = answer({ version: 'v2', lines: [line()] });
+      throw refusal('CONFLICT', { reason: 'stale' });
+    });
+    await tabTo(button(page.host, p('today.takeOver')));
+    await press('Enter');
+    expect(buttonsIn(page.host, p('today.takeOver'))).toHaveLength(0);
+    expect(slot('price-problem')).toBe(p('issue.stale'));
+    expect(document.activeElement?.id).toBe('plan-prices-title');
+  });
+
+  it('an older read that answers late does not stand over the answer of a change', async () => {
+    stored = answer({ today: TODAY });
+    await draw();
+    let late: (old: PlanPrices) => void = () => {};
+    fake.prices.mockReturnValueOnce(
+      new Promise<PlanPrices>((resolve) => {
+        late = resolve;
+      }),
+    );
+    void page.client.invalidateQueries({ queryKey: ['plans', 'prices', 'standard'] });
+    await settle();
+    fake.priceAdopt.mockImplementation(becomes({ lines: [line()] }));
+    await click(button(page.host, p('today.takeOver')));
+    late(answer({ today: TODAY }));
+    await settle();
+    expect(row('l1')).not.toBeNull();
+    expect(slot('price-today')).toBeNull();
+  });
 });
 
 describe('the question before a price is put in use or stopped', () => {
@@ -404,10 +455,11 @@ describe('the question before a price is put in use or stopped', () => {
     expect(dialog().textContent).toContain(p('mode.test'));
     expect(slot('ask-old')).toBe(p('ask.old', { price: priceText('€10.00 (EUR)') }));
     expect(slot('ask-new')).toBe(p('ask.new', { price: priceText('€12.00 (EUR)') }));
+    // All seven keep theirs; three of them stand at no line yet.
     expect(slot('ask-kept')).toBe(
-      `${p('ask.kept', { count: 4 })} ${p('ask.unnoted', { count: 3 })}`,
+      `${p('ask.kept', { count: 7 })} ${p('ask.unnoted', { count: 3 })}`,
     );
-    expect(dialog().textContent).toContain(p('ask.who'));
+    expect(slot('ask-who')).toBe(p('ask.who'));
     expect(fake.priceUse).not.toHaveBeenCalled();
     fake.priceUse.mockImplementation(
       becomes({ lines: [line({ state: 'stopped' }), ready({ state: 'in_use' })] }),
@@ -424,6 +476,43 @@ describe('the question before a price is put in use or stopped', () => {
     await click(action('l2'));
     expect(slot('ask-old')).toBe(p('ask.noOld'));
     expect(slot('ask-new')).toContain('$12.00 (USD)');
+    // The plan goes on being sold in euros: the dollars reach nobody, and the question says so.
+    expect(slot('ask-who')).toBe(p('ask.whoOther', { price: priceText('€10.00 (EUR)') }));
+  });
+
+  it('a price per year beside one per month in use: nobody gets it', async () => {
+    stored = answer({ lines: [line(), ready({ interval: 'year' })] });
+    await draw();
+    await click(action('l2'));
+    expect(slot('ask-who')).toBe(p('ask.whoOther', { price: priceText('€10.00 (EUR)') }));
+  });
+
+  it('a price per month beside one per year in use: says what new customers get so far', async () => {
+    stored = answer({ lines: [line({ interval: 'year' }), ready()] });
+    await draw();
+    await click(action('l2'));
+    expect(slot('ask-old')).toBe(p('ask.noOld'));
+    expect(slot('ask-who')).toBe(
+      `${p('ask.who')} ${p('ask.soFar', { price: priceText('€10.00 (EUR)', 'year') })}`,
+    );
+  });
+
+  it('counts a company whose price is not noted yet among those that keep theirs', async () => {
+    stored = answer({ unnoted: 12, lines: [line({ tenantCount: 0 }), ready()] });
+    await draw();
+    await click(action('l2'));
+    expect(slot('ask-kept')).toContain(p('ask.kept', { count: 12 }));
+  });
+
+  it.each([
+    [{ today: TODAY }, 'today.sold', { price: priceText('€10.00 (EUR)') }],
+    [{ todayProblem: 'not_answered' as const }, 'today.not_answered', {}],
+    [{ todayProblem: 'not_readable' as const }, 'today.not_readable', { key: 'standard' }],
+  ])("while today's price holds it is the old one: %j", async (more, key, values) => {
+    stored = answer({ ...more, lines: [ready()] });
+    await draw();
+    await click(action('l2'));
+    expect(slot('ask-old')).toBe(p(key, values));
   });
 
   it('sends one request for two presses', async () => {
@@ -498,6 +587,9 @@ describe('the question before a price is put in use or stopped', () => {
     await draw();
     await click(action('l1'));
     expect(dialog().textContent).toContain(p('ask.stopOne'));
+    expect(dialog().textContent).toContain(
+      p('ask.stopThen', { price: priceText('€10.00 (EUR)', 'year') }),
+    );
     expect(dialog().textContent).not.toContain(p('ask.stopLast'));
   });
 
@@ -557,6 +649,10 @@ describe('making a price', () => {
       await save();
       expect(refusalAt(amountField())).toBe(p('issue.not_exact', { currency, digits }));
       expect(fake.priceMake).not.toHaveBeenCalled();
+      // The refusal is of the old currency: with another one it goes.
+      await choose(currencyField(), 'USD');
+      expect(refusalAt(amountField())).toBeUndefined();
+      await choose(currencyField(), currency);
       await type(amountField(), right);
       await save();
       expect(sent('priceMake')[0]).toMatchObject({ currency, amountMinor: minor });
