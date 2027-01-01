@@ -3394,11 +3394,8 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
 
 **"Report this site" (track TWS12, step S07a; `packages/server/src/sites/report.ts`, `report-page.tsx`).** Two public routes of the site app, `REPORT_ROUTES` in `apps/site/server/routes/index.ts`; no procedure and no script.
 
-| Route | What it does |
-| --- | --- |
-| `GET /_s/report?lang=<language>` | the form, in the site's style and the page's language; the page that is reported comes from a `Referer` of the same host, else it is the front page |
-| `POST /_s/report` | through the door (`{ name: 'report' }`: 10 an hour for an address, 500 for a site, a check above 30), asks once more, then stores |
-
+- `GET /_s/report?lang=<language>`: the form, in the site's style and the page's language; the page that is reported comes from a `Referer` of the same host, else it is the front page
+- `POST /_s/report`: through the door (`{ name: 'report' }`: 10 an hour for an address, 500 for a site, a check above 30), asks once more, then stores
 - The link stands in the footer of every page (`makePage` fills `footerSlot`). Behind a private link it carries `&version=<id>`, never the token.
 - Both ask the tenant's database itself which site answers: a live one always; another that is not stopped only for a version with a private link that has not run out; else the plain 404. The version, page and section of the ticket must be of that site.
 - States and statuses: form, question and thanks 200; a wrong field 422; refused 400, 403 or 413; too many 429; the door closed, the counters or the database away 503. What was typed stays in all but the refused ones, with the used ticket, so pressing again is the same sending. A page of a refusal and of "too many" carries the door's header `x-door` too: no script reads it there, but `measured` counts by it what programs sent and were refused.

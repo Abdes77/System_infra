@@ -1,6 +1,7 @@
 STATUS: DONE
 
-Package tests: owed, GitHub run 53112814102 on commit 1e66628abc8a123bda70c32965259a1590537cda goes on
+Package tests: exit 0 (one run for TWS12S07a, TWS12S07b, TWS12S10; GitHub run 53135157114, its second attempt, red in the first: tests (1), verify, commit 81603b4b1638b09ecebecb1e131850ff5feac10f; code 7c2e5271728d18d74b614871; autobuild/handoff/TWS12/runs/TWS12S10.verify.json)
+Verify: exit 0 (one run for TWS12S07a, TWS12S07b, TWS12S10; GitHub run 53135157114, its second attempt, red in the first: tests (1), verify, commit 81603b4b1638b09ecebecb1e131850ff5feac10f; code 7c2e5271728d18d74b614871; autobuild/handoff/TWS12/runs/TWS12S10.verify.json)
 
 Joined: built on the second machine, claude/final-build-tws12-b 212b55cbffbbb73b1424e48489ec2aa92fb3bfa0 (with the commits below it: 2fb4ea2bcc4831a9404fac699795ac9cd3168d69), session https://claude.ai/code/session_01LiNex2KWn21AjFsBhrmuy6; taken in on 0276e580fd7ab954ef97dc5568daf52595541945
 
