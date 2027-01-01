@@ -99,6 +99,9 @@ catalogs:
     '@react-pdf/renderer':
       specifier: 4.9.2
       version: 4.9.2
+    '@simplewebauthn/browser':
+      specifier: 13.3.0
+      version: 13.3.0
     '@simplewebauthn/server':
       specifier: 13.3.3
       version: 13.3.3
@@ -563,6 +566,9 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@simplewebauthn/browser':
+        specifier: 'catalog:'
+        version: 13.3.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
@@ -657,6 +663,9 @@ importers:
       '@orpc/contract':
         specifier: 'catalog:'
         version: 1.17.3(@opentelemetry/api@1.10.0)
+      '@simplewebauthn/browser':
+        specifier: 'catalog:'
+        version: 13.3.0
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
@@ -1038,6 +1047,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -1112,6 +1124,9 @@ importers:
       '@erp/money':
         specifier: workspace:*
         version: link:../money
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -1143,6 +1158,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
@@ -1195,6 +1213,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -1216,6 +1237,12 @@ importers:
       '@puckeditor/core':
         specifier: 'catalog:'
         version: 0.24.2(@floating-ui/dom@1.8.0)(@types/node@26.6.11)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(immer@11.2.14)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
+      '@tanstack/react-query':
+        specifier: 'catalog:'
+        version: 5.108.5(@types/react@19.3.3)(react@19.3.1)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1260,6 +1287,9 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
+      fast-check:
+        specifier: 'catalog:'
+        version: 5.0.1
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -1899,6 +1929,9 @@ importers:
       '@erp/module-registry':
         specifier: workspace:*
         version: link:../module-registry
+      '@erp/print':
+        specifier: workspace:*
+        version: link:../print
       '@erp/records':
         specifier: workspace:*
         version: link:../records
@@ -1921,6 +1954,9 @@ importers:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 1.17.3(@opentelemetry/api@1.10.0)
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.3
@@ -2173,9 +2209,21 @@ importers:
       '@better-auth/utils':
         specifier: 'catalog:'
         version: 0.5.1
+      '@erp/ads-wire-meta':
+        specifier: workspace:*
+        version: link:../ads-wire-meta
+      '@erp/ads-wire-tiktok':
+        specifier: workspace:*
+        version: link:../ads-wire-tiktok
+      '@erp/ai-evals':
+        specifier: workspace:*
+        version: link:../ai-evals
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client
+      '@erp/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.23)
@@ -2236,6 +2284,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/experiment-rules':
+        specifier: workspace:*
+        version: link:../experiment-rules
       '@erp/experiments':
         specifier: workspace:*
         version: link:../experiments
@@ -2245,6 +2296,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/module-registry':
+        specifier: workspace:*
+        version: link:../module-registry
       '@erp/permissions':
         specifier: workspace:*
         version: link:../permissions
@@ -2279,9 +2333,6 @@ importers:
         specifier: 'catalog:'
         version: 4.6.7
     devDependencies:
-      '@erp/experiment-rules':
-        specifier: workspace:*
-        version: link:../experiment-rules
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

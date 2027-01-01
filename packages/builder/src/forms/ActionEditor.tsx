@@ -1,11 +1,16 @@
-// The action editor: one of the actions of `@erp/config` with its parameters (the list offers
-// six; `runWorkflow` joins it with the workflow editor, track T08D). The values the action hands
-// on are operands: a value, a page variable or a field of the event.
+// The action editor: one of the actions of `@erp/config` with its parameters (`runWorkflow` is
+// offered only where a workflow can be run). The values the action hands on are operands: a
+// value, a page variable or a field of the event.
 import type { Action } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import type { Operand } from '@erp/records/expr';
 import { Input } from '@erp/ui';
-import { TypeScopeProvider, useLookups } from './context.tsx';
+import {
+  firstRunAction,
+  RunWorkflowFields,
+  useOfferedWorkflows,
+} from '../workflow-editor/RunWorkflowFields.tsx';
+import { TypeScopeProvider, useEventScope, useLookups } from './context.tsx';
 import { OperandEditor, type OperandKindOption } from './OperandEditor.tsx';
 import { ErrorList, Group, Row, SmallButton, selectClass } from './parts.tsx';
 import { FieldPicker, PagePicker, RecordTypePicker } from './pickers.tsx';
@@ -17,6 +22,7 @@ export const ACTION_DOS = [
   'createRecord',
   'updateRecord',
   'setVariable',
+  'runWorkflow',
 ] as const satisfies readonly Action['do'][];
 
 type OperandMap = Record<string, Operand>;
@@ -143,6 +149,8 @@ export interface ActionEditorProps {
 export function ActionEditor({ value, onChange, label, errors = [] }: ActionEditorProps) {
   const { t } = useTranslation('builder');
   const action = value ?? newAction('openPage');
+  const offered = useOfferedWorkflows();
+  const scope = useEventScope();
   return (
     <fieldset
       data-slot="action-editor"
@@ -154,9 +162,14 @@ export function ActionEditor({ value, onChange, label, errors = [] }: ActionEdit
           aria-label={t('forms.action.do')}
           className={selectClass}
           value={action.do}
-          onChange={(e) => onChange(newAction(e.target.value as Action['do']))}
+          onChange={(e) => {
+            const kind = e.target.value as Action['do'];
+            onChange(kind === 'runWorkflow' ? firstRunAction(offered, scope) : newAction(kind));
+          }}
         >
-          {ACTION_DOS.map((d) => (
+          {ACTION_DOS.filter(
+            (d) => d !== 'runWorkflow' || d === action.do || offered.length > 0,
+          ).map((d) => (
             <option key={d} value={d}>
               {t(`forms.action.${d}`)}
             </option>
@@ -227,6 +240,9 @@ export function ActionEditor({ value, onChange, label, errors = [] }: ActionEdit
             />
           </Row>
         </>
+      ) : null}
+      {action.do === 'runWorkflow' ? (
+        <RunWorkflowFields value={action} onChange={onChange} />
       ) : null}
       <ErrorList errors={errors} />
     </fieldset>

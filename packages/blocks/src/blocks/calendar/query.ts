@@ -1,9 +1,11 @@
 // Pure helpers of the calendar block: which sources the user can see, the range filter of a
 // source and what the block declares it reads (`BlockDefinition.data`). No React here; the shell
 // imports this file through the definition, so it stays small and does not import `model.ts`.
+
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { Expr, ExprNode, Scope } from '@erp/records/expr';
 import type { DataNeed, RecordsQuery } from '../../contract.ts';
+import { namesThings } from '../../fields/format.ts';
 import { andExpr, bindScope } from '../list/query.ts';
 import { utcMonthBounds } from './month.ts';
 import type { CalendarSettings, CalendarSource } from './settings.ts';
@@ -49,7 +51,10 @@ export function visibleSources(
       id === undefined ? undefined : type.fields.find((f) => f.id === id);
     const end = fieldOf(source.endFieldId);
     const color = fieldOf(source.colorFieldId);
-    const title = fieldOf(source.titleFieldId) ?? fieldOf(type.labelFieldId);
+    // A field that holds an id (a person, a record) names no entry: the type's label does.
+    const title = [source.titleFieldId, type.labelFieldId]
+      .map(fieldOf)
+      .find((f) => f !== undefined && namesThings(f.type));
     out.push({
       index,
       source,

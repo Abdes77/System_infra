@@ -66,7 +66,12 @@ export function printValue(
     }
     case 'legalEntity':
       return entityText(String(value), ctx.entity, () => ctx.t('money:unknownEntity'));
-    case 'user':
+    case 'user': {
+      // As `FieldValue` shows it, never the id.
+      if (!ctx.person) return empty;
+      const name = ctx.person(String(value));
+      return name === undefined ? ctx.t('user.unknown') : name || ctx.t('user.unnamed');
+    }
     case 'orgUnit':
       // The id, without a name lookup (part 12, 2.6).
       return String(value);

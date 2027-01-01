@@ -3,7 +3,7 @@
 // configuration, which it never changes, and nothing here is kept between two requests. The user is
 // the one `personalReader` answers. Whatever goes wrong, the app opens without the layer.
 import { type PersonalAnswer, personalSchema } from '@erp/api-contract';
-import { appIds, type PersonalOwn, type ResolvedConfig } from '@erp/config';
+import type { PersonalOwn, ResolvedConfig } from '@erp/config';
 import {
   ownRows,
   type PersonalPart,
@@ -14,11 +14,10 @@ import {
 import { reportableError, throttledReport } from '@erp/jobs';
 import { type RequestContext, type TenantContext, tenantContext } from '../middleware/context.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
-import { moduleSettingsFor } from '../settings-module/resolver.ts';
 import { type AllowedParts, allowedParts } from './caller.ts';
+import { stayingIds } from './keep.ts';
 import { personalReader } from './makers.ts';
 import { PERSONAL_PARTS, type PersonalPartEntry } from './parts.ts';
-import { PERSONAL_KEEP_VISIBLE, PERSONAL_MODULE } from './settings.ts';
 import { personalSwitch } from './switch.ts';
 
 export interface LoadPersonalOptions {
@@ -134,19 +133,6 @@ export async function loadOwn(
 }
 
 /**
- * The ids of the setting `keep_visible` that stand in `config`, the app this user gets. The others
- * are left out: the workspace's list names things of roles this user does not hold. The registry
- * keeps an id as it was sent; ids of a configuration are in lower case.
- */
-async function keptIds(ctx: TenantContext, config: ResolvedConfig): Promise<string[]> {
-  const reader = moduleSettingsFor(ctx);
-  const listed = await reader.value<readonly string[]>(PERSONAL_MODULE, PERSONAL_KEEP_VISIBLE);
-  if (listed.length === 0) return [];
-  const here = appIds(config);
-  return listed.map((id) => id.toLowerCase()).filter((id) => here.has(id));
-}
-
-/**
  * The member `personal` for the user of `ctx`, whose app is `config`; undefined when there is
  * nothing to say (`personalReader`: every feature off, then nothing is read; a preview; no member;
  * switched off) and when it cannot be read. It never throws: a failure is logged and reported with
@@ -160,15 +146,18 @@ export async function loadPersonal(
   const { parts = PERSONAL_PARTS, report = reportError } = options;
   const one = ctx.db ? oneTransaction(ctx.db) : null;
   try {
-    // The same request, but for the transaction it reads in. The parts get it too: its settings are
+    // The same request, but for the transaction it reads in and the app of this answer, which may be
+    // narrower than the request's own (`configForStage`). The parts get it too: its settings are
     // known, and what they read waits for no second connection while this one is held.
-    const asked = one ? { ...ctx, db: one.db } : ctx;
+    const asked = one ? { ...ctx, db: one.db, config } : ctx;
     const reader = await personalReader(asked);
     if (reader === null) return undefined;
     const { who, can } = reader;
     const member = tenantContext(asked);
     const { fields, pages, layouts } = await member.db.read(async (tx): Promise<Loaded> => {
-      const on = await partsToLoad(tx, who, can);
+      // What must stay is told in every answer. It reads nothing further, so it is made while the
+      // user's row is on its way (KUP4, TUP1S08).
+      const [on] = await Promise.all([partsToLoad(tx, who, can), stayingIds(member)]);
       if (on === null) return {};
       const { loaded, own } = await loadOwnParts(tx, who, member, on, parts);
       const layout = on.layout ? parts.find((p) => p.key === 'layout') : undefined;
@@ -178,7 +167,7 @@ export async function loadPersonal(
     return personalSchema.parse({
       can,
       layouts: layouts ?? {},
-      keep: await keptIds(member, config),
+      keep: [...(await stayingIds(member))],
       fields: fields ?? [],
       pages: pages ?? [],
     });

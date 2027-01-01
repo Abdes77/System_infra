@@ -214,7 +214,8 @@ const allowed = {
     T('module-registry'),
   ],
   'packages/builder': [
-    T('formula', browserFormula),
+    // The function list of the formula editor, nothing else of the language (TUI04S03b).
+    T('formula', { subs: ['functions'] }),
     T('runtime'),
     T('blocks'),
     T('ui'),
@@ -256,8 +257,8 @@ const allowed = {
     T('ads-text'),
     // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
     T('intake-files'),
-    T('experiments'),
     T('experiment-rules'),
+    T('experiments'),
     T('ads-signals'),
     T('site'),
     T('intake'),
@@ -281,6 +282,7 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiment-rules'),
     T('experiments'),
     T('knowledge'),
     T('module-registry'),

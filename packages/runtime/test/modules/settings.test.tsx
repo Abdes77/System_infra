@@ -2,7 +2,13 @@
 // by name and gets one shape for both ways of keeping, and the rules of writing (TUI08's page, whose
 // cases stand here by the same names). The server is a stand-in that counts its requests and keeps
 // versions; the catalogue and the declarations are made up, the declaring functions are the real ones.
-import { type SettingsAccess, useBlockRuntime, useModuleSettings } from '@erp/blocks';
+import {
+  type SettingsAccess,
+  useBlockRuntime,
+  useModuleRow,
+  useModuleRows,
+  useModuleSettings,
+} from '@erp/blocks';
 import type { QueryClient } from '@tanstack/react-query';
 import { act, type ReactNode, Suspense } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -1498,16 +1504,29 @@ describe('the member `modules`', () => {
     }) as unknown as RuntimeApi;
     expect(any.call).toBeTypeOf('function');
     expect(await memberOf(any)).toBeUndefined();
+    // Whether it is there holds for as long as a runtime lives: the other client gets its own.
+    await act(async () => root.render(null));
     expect(await memberOf(api)).toBeDefined();
   });
 
-  it('answers `unavailable` for views and operations while nobody gives them', async () => {
+  it('answers `unavailable` for a name of settings asked as a view, and for operations', async () => {
     const modules = await memberOf(api);
     expect(modules?.view('members.all')).toBeNull();
     expect(modules?.operation('members.remove')).toBeNull();
-    expect(modules?.useRows(null)).toMatchObject({ status: 'unavailable', rows: [] });
-    expect(modules?.useOne(null)).toMatchObject({ status: 'unavailable', row: null });
     expect(await modules?.run('members.remove', {})).toEqual({ status: 'unavailable' });
+    const answers: unknown[] = [];
+    function Views() {
+      for (const view of ['members.all', 'shell', 'desk']) {
+        answers.push([view, useModuleRows({ view }).status, useModuleRow({ view }).status]);
+      }
+      return null;
+    }
+    await draw(<Views />);
+    await vi.waitFor(() =>
+      expect(answers.slice(-3)).toEqual(
+        ['members.all', 'shell', 'desk'].map((view) => [view, 'unavailable', 'unavailable']),
+      ),
+    );
     expect(requests).toEqual([]);
   });
 
@@ -1527,7 +1546,6 @@ describe('the member `modules`', () => {
     const over = withModuleSettings(base, input);
     expect(over?.run).toBe((base as { run: unknown }).run);
     expect(over?.settings).not.toBe((base as { settings: unknown }).settings);
-    expect(withModuleSettings(base, { ...input, api: {} as RuntimeApi })).toBe(base);
   });
 
   it('a client without the settings of the registry has those of no module there', async () => {

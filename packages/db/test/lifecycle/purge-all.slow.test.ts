@@ -35,6 +35,7 @@ describe('the batch deletion on every tenant database (T11FS01)', () => {
         const order = await conn.query<{ name: string }>(
           'select t as name from tenant_fn.purge_order() t',
         );
+        await conn.query('select tenant_fn.close_tenant_writes($1::uuid)', [a]);
         const out: Record<string, number> = {};
         for (const { name } of order) {
           out[name] = 0;

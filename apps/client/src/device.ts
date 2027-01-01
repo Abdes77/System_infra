@@ -27,12 +27,17 @@ import {
   type DeviceMe,
   type DeviceOpenAnswer,
   hasOfflineGrant,
+  isResting,
   keepsProfile,
   landingPageOf,
   loadBootOffline,
+  loadPersonalCode,
   lockedPagesOf,
   pageIdOf,
+  personalLayer,
   refusesUser,
+  restedSince,
+  restMark,
   wipeAllDeviceCopies,
   wipeOnRefusal,
 } from '@erp/runtime';
@@ -212,7 +217,8 @@ const TIMED_OUT = Symbol('timed out');
  */
 export async function recheckDeviceMode(): Promise<void> {
   const boot = current;
-  if (!boot || boot.offline || rechecking) return;
+  if (!boot || boot.offline || rechecking || isResting()) return;
+  const mark = restMark();
   rechecking = true;
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -228,7 +234,8 @@ export async function recheckDeviceMode(): Promise<void> {
     ]).finally(() => clearTimeout(timer));
     if (outcome === TIMED_OUT || current !== boot) return;
     if ('error' in outcome) {
-      if (keepsProfile(outcome.error)) return;
+      // Between the two factors of a sign-in the server says nothing against the user.
+      if (keepsProfile(outcome.error) || restedSince(mark)) return;
     } else if (outcome.answer?.mode !== 'memory') {
       const { storeId, key, me } = outcome.answer ?? {};
       // The key of another session does not open this copy: the page that starts with it wraps it.
@@ -408,24 +415,60 @@ function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
  * its stored rows in the first render; one that is not shows a loading placeholder, and React then
  * holds the rows back until 300 ms after it appeared. So the first render waits for the code, but
  * never longer than `START_BLOCKS_WAIT_MS`, past which the placeholder costs no more than waiting.
+ * (Definitions that are not there by then are waited for by the signed-in area itself, router.tsx.)
  * Only code is loaded; nothing is read or asked for. Resolves at once without a boot, without a
- * stored configuration, or for an address that is no page; never rejects.
+ * stored configuration, or for an address that is no page; never rejects. With `definitions`, the
+ * promise of a registry that is still being filled, it waits for that first, within the same time.
  */
 export async function preloadStartScreen(
   registry: BlockRegistry,
   pathname = location.pathname,
+  definitions?: Promise<unknown>,
 ): Promise<void> {
+  // Whoever asked for them shows the failure.
+  definitions?.catch(() => {});
   const boot = current;
   if (!boot || boot.config === null) return;
+  askForOwnOrder(boot);
+  const code = definitions
+    ? definitions.then(
+        () => loadStartCode(boot, registry, pathname),
+        () => undefined,
+      )
+    : loadStartCode(boot, registry, pathname);
+  await within(code, START_BLOCKS_WAIT_MS, undefined);
+}
+
+/**
+ * Asks for the code that lays the user's own order (only for who has one), beside the definitions of
+ * the blocks and not behind them: the first drawing waits for both, whatever page it is.
+ */
+function askForOwnOrder(boot: DeviceBoot): void {
+  try {
+    if (personalLayer(boot.config as ResolvedAnswer, boot.me.features)) void loadPersonalCode();
+  } catch {
+    // The copy is an optimisation: the shell asks for it as it draws.
+  }
+}
+
+/** Loads the code of the blocks of the page at `pathname`; never rejects. */
+async function loadStartCode(
+  boot: DeviceBoot,
+  registry: BlockRegistry,
+  pathname: string,
+): Promise<void> {
   const loads: Promise<unknown>[] = [];
   try {
-    const { config } = boot.config as ResolvedAnswer;
+    const answer = boot.config as ResolvedAnswer;
+    const { config } = answer;
     const pageId =
       pathname === '/'
         ? landingPageOf(config, { locked: lockedPagesOf(boot.me.shell) })
         : pageIdOf(pathname);
     const page = config?.pages?.find((p) => p.id === pageId);
     if (!page) return;
+    // A page the user arranged is drawn in their order from the first render on.
+    if (personalLayer(answer, boot.me.features)) loads.push(loadPersonalCode());
     const view = { features: boot.me.features, recordTypes: config.recordTypes };
     for (const node of nodesOf(page.root)) {
       const def = registry.get(node.type);
@@ -441,8 +484,8 @@ export async function preloadStartScreen(
   }
   if (loads.length === 0) return;
   // A task later, so that `preloadBlock` has noted each loaded component.
-  const loaded = Promise.all(loads).then(() => new Promise((resolve) => setTimeout(resolve, 0)));
-  await within(loaded, START_BLOCKS_WAIT_MS, undefined);
+  await Promise.all(loads);
+  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** Puts the confirmed `me`, configuration and branding into `client` and keeps the boot. */

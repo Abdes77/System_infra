@@ -9,6 +9,7 @@ export {
   resolveOperand,
   runAction,
 } from './actions.ts';
+export type { AssistantApi, AssistantRunnerOptions } from './assistant/client.ts';
 export type {
   AssistantFilesClient,
   FileNotPreparedError,
@@ -26,6 +27,12 @@ export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
 /** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
 export const loadAssistantFiles = () => import('./assistant/files.ts');
+/**
+ * The turns with the assistant (`createAssistantRunner`, `speakable`, `createTypedParts`); their
+ * code is loaded only when used. Whoever uses the runner offers `goOn` or `cancel` for a turn that
+ * stays `working` after an error (see `createAssistantRunner`).
+ */
+export const loadAssistantRunner = () => import('./assistant/client.ts');
 export { navIcon } from './nav/icons.ts';
 export {
   type LandingOptions,
@@ -42,11 +49,21 @@ export {
   prefetchPage,
 } from './nav/prefetch.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
+export { detailHref } from './nav/record-href.ts';
 export { type ShellText, type ShellTexts, useShellTexts } from './nav/texts.ts';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
 export * from './offline-app/index.ts';
+export { type OwnPageEntry, ownPageHref, ownPageIdOf, withOwnPages } from './personal/pages.ts';
+export {
+  loadPersonalCode,
+  ownPagesOf,
+  type PersonalLayer,
+  personalLayer,
+  personalOf,
+  withPersonalLayout,
+} from './personal/usePersonal.ts';
 export * from './print/index.ts';
 /** Draws a screen of the assistant, showing only; its code is loaded with the first one drawn. */
 export const AnswerScreen = lazy(() => import('./render/AnswerScreen.tsx'));

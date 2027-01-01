@@ -13,9 +13,10 @@ import {
 } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import type { OwnCache } from './cache.ts';
-import { errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
+import { errorCodeOf, toDataError } from './errors.ts';
 import { timelineKey } from './keys.ts';
 import { later } from './live/later.ts';
+import { askFor } from './own.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
 /** The comment procedures the timeline calls. */
@@ -55,9 +56,10 @@ const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
 const isRefusal = (error: unknown) => UNREADABLE.has(errorCodeOf(error) ?? '');
 
 /**
- * Reads a page of a query that keeps its loaded pages. A refusal stands until a read succeeds: a
- * read that fails otherwise afterwards (the server is away for a moment) does not say that the
- * user may read the record again, so it fails with the refusal, and the pages stay hidden.
+ * Reads a page of the comments or the history. The pages leave the cache with a refusal
+ * (`followRefusals`), and the refusal stands until a read succeeds: a read that fails otherwise
+ * afterwards (the server is away for a moment) does not say that the user may read the record
+ * again, so it fails with the refusal, and the block goes on saying that.
  */
 export async function readAfterRefusal<T>(
   { client, queryKey }: { client: QueryClient; queryKey: QueryKey },
@@ -96,9 +98,9 @@ export const timelineOptions = (
   });
 
 /**
- * The state a block sees from the infinite query's result. The query keeps its pages when a later
- * read is refused: once the record is not the user's to read, its comments are not shown either.
- * After any other failure they stay.
+ * The state a block sees from the infinite query's result. A refusal takes the pages out of the
+ * cache (`followRefusals`): once the record is not the user's to read, its comments are not shown
+ * here either. After any other failure they stay.
  */
 export function timelineState(
   q: {
@@ -134,20 +136,21 @@ export function timelineState(
 export interface WriteRetry {
   shouldRetry(failureCount: number, error: unknown): boolean;
   delay(failureCount: number): number;
-  /** Asked right before each send: false once somebody else is signed in. */
+  /** Asked before each send and after its answer: false once somebody else is signed in. */
   maySend(): boolean;
 }
 
-/** Repeats `call` by `retry`; one that may not be sent any more ends in its last error. */
+/**
+ * Repeats `call` by `retry`. Once somebody else is signed in it is given up, as `askFor` does
+ * (`own.ts`): not sent, and neither its answer nor its refusal given to who called.
+ */
 export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
-  let last: unknown = new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+  const ask = askFor({ mine: retry.maySend });
   for (let failures = 0; ; failures += 1) {
-    if (!retry.maySend()) throw last;
     try {
-      return await call();
+      return await ask(call);
     } catch (error) {
-      if (!retry.shouldRetry(failures, error)) throw error;
-      last = error;
+      if (!retry.maySend() || !retry.shouldRetry(failures, error)) throw error;
       await new Promise<void>((resolve) => setTimeout(resolve, retry.delay(failures)));
     }
   }

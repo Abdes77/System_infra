@@ -9,10 +9,12 @@ import type { OwnCache } from '../cache.ts';
 import { errorCodeOf, RuntimeDataError, toDataError } from '../errors.ts';
 import { ME_KEY, moduleSettingsKey } from '../keys.ts';
 import type { ModuleSettingsInput } from '../module-settings.ts';
+import { holds } from '../modules/rights.ts';
+import type { ModuleNames } from '../modules.ts';
 import { askFor } from '../own.ts';
 import type { RuntimeApi } from '../RuntimeDataProvider.tsx';
 import { boundKeeping } from './bound.ts';
-import { holds, isReadOnly, knownOf, REGISTRY_RIGHTS } from './catalogue.ts';
+import { isReadOnly, knownOf, REGISTRY_RIGHTS } from './catalogue.ts';
 import type { Keeping, Press, Shown, Step } from './keeping.ts';
 import type { Problem } from './problems.ts';
 import { registryKeeping } from './registry.ts';
@@ -82,7 +84,7 @@ const onOwnPage = (module: string, page: string): Subject => {
   return { hash: module, access: () => access };
 };
 
-export function createModuleSettings(input: ModuleSettingsInput) {
+export function createModuleSettings(input: ModuleSettingsInput, names: ModuleNames) {
   const { api, client, cache, tenantId } = input;
   const ask = askFor(cache);
   /** As the newest answer has it, which the picture on screen may not show yet. */
@@ -252,7 +254,7 @@ export function createModuleSettings(input: ModuleSettingsInput) {
   }
 
   const makeSubject = (module: string, params: ModuleValues): Subject | null => {
-    const known = knownOf(module);
+    const known = knownOf(names, module);
     if (!known) return null;
     const { entry } = known;
     if (entry?.keeps === 'module') {

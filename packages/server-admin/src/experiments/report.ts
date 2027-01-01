@@ -23,7 +23,7 @@ import {
   type TotalRow,
   toldFigures,
 } from '@erp/server/experiments';
-import { findPlatformTest } from './store.ts';
+import { findPlatformTest, tickTransaction } from './store.ts';
 
 const SCOPE = 'platform';
 
@@ -73,6 +73,19 @@ export async function reportOf(
 ): Promise<TestReport> {
   const { now = new Date(), db = authDb('admin') } = opts;
   return storedReport(await figures(db, testId, now));
+}
+
+/**
+ * `reportOf` for whoever decides by it (verdict.ts): also with the split counts that no tick has kept yet, or a winner
+ * could come into use whose split broke since the last one. All is read over `conn`, which may be an open transaction.
+ */
+export async function reportToDecide(
+  conn: SqlRunner,
+  testId: string,
+  now: Date,
+): Promise<TestReport> {
+  const stored = await figures(conn, testId, now);
+  return storedReport(stored, await newCounts(conn, stored));
 }
 
 /** `reportOf` with the totals of the same reading, as staff read them. */
@@ -162,7 +175,7 @@ export async function keepVerdict(
 ): Promise<{ reading: Reading | null; kept: boolean }> {
   const { db = authDb('admin') } = opts;
   try {
-    return await db.transaction(async (tx) => {
+    return await tickTransaction(async (tx) => {
       await findPlatformTest(tx, testId, 'for update');
       // A statement of its own: it sees what the call it waited for has committed.
       const stored = await figures(tx, testId, now);
@@ -175,7 +188,7 @@ export async function keepVerdict(
         );
       }
       return { reading, kept: events.length > 0 };
-    });
+    }, db);
   } catch (error) {
     return refusedReading(error);
   }

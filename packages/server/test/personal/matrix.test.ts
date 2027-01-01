@@ -63,7 +63,7 @@ const group: PersonalProcedure[] = tenantProcedures
 /** What stands between the contract and the rows; empty when each procedure has its one row. */
 function mismatches(
   procedures: readonly PersonalProcedure[],
-  rows: Readonly<Record<string, Pick<PersonalRow, 'part' | 'kind' | 'differs'>>>,
+  rows: Readonly<Record<string, Pick<PersonalRow, 'part' | 'kind' | 'differs' | 'sameAnswer'>>>,
 ): string[] {
   const out: string[] = [];
   for (const { path, feature, effect } of procedures) {
@@ -77,6 +77,11 @@ function mismatches(
     if (row.kind !== (effect ?? 'change')) out.push(`${path}: the kind is not the effect`);
     for (const [who, right] of Object.entries(row.differs ?? {})) {
       if (right.why.trim().length < 20) out.push(`${path}: no reason why ${who} differs`);
+    }
+    if (row.sameAnswer !== undefined) {
+      if (row.sameAnswer.trim().length < 20) out.push(`${path}: no reason for the same answer`);
+      // Its proof is the state, which a procedure that only reads never changes.
+      if (row.kind !== 'change') out.push(`${path}: the same answer and no change to tell by`);
     }
   }
   const known = new Set(procedures.map(({ path }) => path));
@@ -121,6 +126,20 @@ async function ownerIsServed(t: Target, ids: PersonalIds): Promise<void> {
   }
 }
 
+/**
+ * The proof of a row whose answer is the same for everybody (`sameAnswer`), in place of a control
+ * that fails for a wrong id: the owner sends one and nothing of theirs changes. That their own call
+ * does change it is what `ownerIsServed` shows next.
+ */
+async function wrongIdChangesNothing(t: Target, ids: PersonalIds, answer: WireAnswer) {
+  const before = await t.row.state(w);
+  const own = await call(t, w.owner, t.row.wrongId(ids));
+  expect(own, `${t.name}: the same answer to everybody`).toEqual(answer);
+  expect(await t.row.state(w), `${t.name}: a wrong id of the owner changes nothing`).toEqual(
+    before,
+  );
+}
+
 /** Somebody else sends the owner's ids: they get what a wrong id gets, and change nothing. */
 async function attackedBy(t: Target, who: Person, as: 'colleague' | 'otherTenant'): Promise<void> {
   const { row, name } = t;
@@ -131,16 +150,28 @@ async function attackedBy(t: Target, who: Person, as: 'colleague' | 'otherTenant
   const right = row.differs?.[as];
   if (right === undefined) {
     expect(got, `${name}: as a wrong id`).toEqual(wrong);
-    expect(row.control(got, ids), `${name}: the owner's thing is not answered`).toBe(false);
+    if (row.sameAnswer === undefined) {
+      expect(row.control(got, ids), `${name}: the owner's thing is not answered`).toBe(false);
+    }
   } else {
     expect(right.holds(got, ids), `${name}: ${right.why} ${JSON.stringify(got)}`).toBe(true);
   }
   // Also with an exception: a control that is always true shows nothing of the owner.
-  expect(row.control(wrong, ids), `${name}: the control fails for a wrong id`).toBe(false);
+  if (row.sameAnswer === undefined) {
+    expect(row.control(wrong, ids), `${name}: the control fails for a wrong id`).toBe(false);
+  } else {
+    // Where a control can tell the two apart, it has to.
+    expect(row.control(wrong, ids), `${name}: no control can tell a wrong id`).toBe(true);
+  }
+  let served = ids;
   if (!(as === 'colleague' && row.differs?.colleague?.changesOwner)) {
     expect(await row.state(w), `${name}: the owner's rows are unchanged`).toEqual(before);
+  } else {
+    // What the colleague changed is made anew, so that the owner has a thing to be served.
+    served = await row.seed(w);
   }
-  await ownerIsServed(t, ids);
+  if (row.sameAnswer !== undefined) await wrongIdChangesNothing(t, served, wrong);
+  await ownerIsServed(t, served);
 }
 
 /** `who` gets the plain refusal `code`, for the owner's id and for a wrong one; nothing changes. */
@@ -394,6 +425,87 @@ describe('the rows', () => {
       await expect(attack({ seed, state, control: () => false })).rejects.toThrow(
         "the owner's rows are unchanged",
       );
+    },
+    CASE_MS,
+  );
+
+  it(
+    'matrix coverage: the same answer to everybody needs a reason and a state that tells: one that is short, on a reading, or whose state does not change is named',
+    async () => {
+      const why = 'it answers everybody the same, whatever was there';
+      const [change, read] = ['personalCaller change pages', 'personalCaller read pages'].map(
+        (name) => direct[name] as PersonalRow,
+      ) as [PersonalRow, PersonalRow];
+      const path = 'personal.pages.x';
+      const named = (row: PersonalRow, sameAnswer: string) =>
+        mismatches([{ path, feature: 'personal.pages', effect: row.kind }], {
+          [path]: { ...row, sameAnswer },
+        });
+      expect(named(change, why)).toEqual([]);
+      expect(named(change, ' too short          ')).toEqual([
+        `${path}: no reason for the same answer`,
+      ]);
+      expect(named(read, why)).toEqual([`${path}: the same answer and no change to tell by`]);
+
+      // The reset, spoiled in one way after the other.
+      const [reset, undo] = ['personal.layout.reset', 'personal.layout.undo'].map((procedure) => ({
+        name: 'spoiled',
+        procedure,
+        row: personalRows[procedure] as PersonalRow,
+      })) as [Target, Target];
+      const attack = ({ row, ...t }: Target, spoiled: Partial<PersonalRow>) =>
+        attackedBy({ ...t, row: { ...row, ...spoiled } }, w.colleague, 'colleague');
+      await attack(reset, {});
+      const { sameAnswer: _, ...without } = reset.row;
+      await expect(
+        attackedBy({ ...reset, row: without }, w.colleague, 'colleague'),
+      ).rejects.toThrow('is not answered');
+      await expect(attack(reset, { state: async () => 'the same' })).rejects.toThrow(
+        'the state sees',
+      );
+      // It deletes nothing, and is answered as ever.
+      await expect(attack(reset, { input: reset.row.wrongId })).rejects.toThrow('the state sees');
+      // A wrong id that takes the owner's thing.
+      await expect(attack(reset, { wrongId: reset.row.input })).rejects.toThrow(
+        'a wrong id of the owner',
+      );
+      // A row whose control can tell needs no such member, and may not have it.
+      await expect(attack(undo, { sameAnswer: why })).rejects.toThrow('no control can tell');
+    },
+    CASE_MS,
+  );
+
+  it(
+    'matrix coverage: what a colleague may change is made again before the owner is served',
+    async () => {
+      const honest = personalRows['personal.layout.reset'] as PersonalRow;
+      let seeds = 0;
+      // As the reset by an admin: whoever sends it, the owner's things are gone.
+      const seed = async (world: PersonalWorld) => {
+        seeds += 1;
+        return honest.seed(world);
+      };
+      const row: PersonalRow = {
+        ...honest,
+        seed,
+        differs: {
+          colleague: {
+            why: 'a colleague with the right may set it back',
+            changesOwner: true,
+            holds: ({ status }) => status === 200,
+          },
+        },
+      };
+      const target = { name: 'by an admin', procedure: 'personal.layout.reset', row };
+      const { call } = w;
+      // The colleague's call reaches the owner's things, as that of an admin will.
+      w.call = (who, ...rest) => call(who === w.colleague ? w.owner : who, ...rest);
+      try {
+        await attackedBy(target, w.colleague, 'colleague');
+      } finally {
+        w.call = call;
+      }
+      expect(seeds).toBe(2);
     },
     CASE_MS,
   );

@@ -55,10 +55,15 @@ async function dropWraps(tx: IDBTransaction, profile?: string): Promise<void> {
   }
 }
 
-/** Signed out: every store of the address is emptied. */
-export function wipeOnSignOut(): Promise<void> {
+/**
+ * Signed out: every store of the address is emptied; with `profile` only what is that one's, for a
+ * browser that holds another sign-in by then.
+ */
+export function wipeOnSignOut(profile?: string): Promise<void> {
   ended += 1;
-  return wipeStores(ALL, (tx) => clearStores(tx, ALL));
+  return wipeStores(ALL, (tx) =>
+    profile === undefined ? clearStores(tx, ALL) : drop(tx, ALL, profile),
+  );
 }
 
 /**

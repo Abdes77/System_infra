@@ -220,6 +220,7 @@ export function Preview({
               api={client}
               location={href === '/' ? home : href}
               navigate={openPage}
+              building={viewing.length === 0}
             />
           </InlineActions>
         </div>

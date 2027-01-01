@@ -85,9 +85,11 @@ describe('catalogueProcedures', () => {
     expect(catalogueProcedures(registry)).toEqual(new Set());
   });
 
-  it('names nothing in the whole file of today', () => {
+  it('names nothing of the settings in the whole file of today', () => {
     expect(BOUND_SETTINGS).toEqual([]);
-    expect(catalogueProcedures(entries)).toEqual(new Set());
+    expect(catalogueProcedures(ofSettings)).toEqual(new Set());
+    const others = entries.filter(({ kind }) => kind !== 'settings');
+    expect(catalogueProcedures(entries)).toEqual(catalogueProcedures(others));
   });
 
   it('names read and write of a module that keeps its own, unless it is retired', () => {

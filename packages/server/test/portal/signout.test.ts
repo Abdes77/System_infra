@@ -10,6 +10,7 @@ import {
   PORTAL_SIGNOUT_PATH,
   PORTAL_SIGNOUTS_PER_MINUTE,
 } from '../../src/portal/index.ts';
+import { newPortalToken } from '../../src/portal/session.ts';
 import { portalApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { lockTenant } from '../request-path/support.ts';
@@ -130,12 +131,81 @@ describe('a sign-out ends its session', () => {
     const from = (address: string) => ({ 'x-forwarded-for': address });
     vi.stubEnv('TRUSTED_PROXY_HOPS', '1');
     const codes: number[] = [];
+    const madeUp = () => `${PORTAL_COOKIE}=${newPortalToken()}`;
     for (let i = 0; i <= PORTAL_SIGNOUTS_PER_MINUTE; i += 1) {
-      codes.push((await app.fetch(signOut(t, undefined, from('203.0.113.7')))).status);
+      codes.push((await app.fetch(signOut(t, madeUp(), from('203.0.113.7')))).status);
     }
     expect(codes.at(-2)).toBe(200);
     expect(codes.at(-1)).toBe(429);
+    // Without a token there is nothing to end: the usual answer.
+    const none = await app.fetch(signOut(t, undefined, from('203.0.113.7')));
+    expect([none.status, await none.json()]).toEqual([200, { ok: true }]);
     expect((await app.fetch(signOut(t, cookieOf(t), from('203.0.113.8')))).status).toBe(200);
     expect((await app.fetch(signOut(u, cookieOf(u), from('203.0.113.7')))).status).toBe(200);
   });
+
+  it('whoever used the portal a moment ago gets out behind an address that is used up', async () => {
+    const t = await portalWith({}, 2);
+    const app = portalApp();
+    const behind = { 'x-forwarded-for': '203.0.113.9' };
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '1');
+    const madeUp = () => signOut(t, `${PORTAL_COOKIE}=${newPortalToken()}`, behind);
+    const all = await Promise.all(
+      Array.from({ length: PORTAL_SIGNOUTS_PER_MINUTE + 5 }, () => app.fetch(madeUp())),
+    );
+    expect(all.at(-1)?.status).toBe(429);
+    for (const [n, left] of [1, 0].entries()) {
+      expect((await app.fetch(portalCall(t.host, 'portal.me', cookieOf(t, n)))).status).toBe(200);
+      const out = await app.fetch(signOut(t, cookieOf(t, n), behind));
+      expect([out.status, await sessionsLeft(t)]).toEqual([200, left]);
+      // Ended, the same token is as good as any other.
+      expect((await app.fetch(signOut(t, cookieOf(t, n), behind))).status).toBe(429);
+    }
+  });
+
+  it('a session at another company, or read once, does not pass the count again and again', async () => {
+    const [t, other] = [await portalWith({}), await portalWith({})];
+    const app = portalApp();
+    const behind = { 'x-forwarded-for': '203.0.113.10' };
+    vi.stubEnv('TRUSTED_PROXY_HOPS', '1');
+    for (let i = 0; i < PORTAL_SIGNOUTS_PER_MINUTE; i += 1)
+      await app.fetch(signOut(t, undefined, behind));
+    const read = async (at: PortalFixture) =>
+      (await app.fetch(portalCall(at.host, 'portal.me', cookieOf(at)))).status;
+    expect(await read(other)).toBe(200);
+    // Proven at its own portal, a token is nobody's at this one.
+    expect((await app.fetch(signOut(t, cookieOf(other), behind))).status).toBe(429);
+    expect(await sessionsLeft(other)).toBe(1);
+    // One read, one try: of many at once with the same token one passes, and it ends the session.
+    expect(await read(t)).toBe(200);
+    const all = await Promise.all(
+      Array.from({ length: 20 }, () => app.fetch(signOut(t, cookieOf(t), behind))),
+    );
+    expect(all.filter((res) => res.status === 200)).toHaveLength(1);
+    expect(await sessionsLeft(t)).toBe(0);
+  });
+
+  it('a host without a portal answers as ever, without touching the cookie', async () => {
+    const t = await portalWith({});
+    const nobody = { ...t, host: t.host.replace(/^[^.]+/, 'nobody-here') };
+    const res = await portalApp().fetch(signOut(nobody as PortalFixture));
+    expect([res.status, res.headers.getSetCookie()]).toEqual([404, []]);
+  });
+});
+
+it('SR-7: a procedure of the portal answers POST only (see ../security/F-16-procedure-method.test.ts)', async () => {
+  const t = await portalWith({});
+  const app = portalApp();
+  const me = (method: string) =>
+    app.fetch(
+      new Request(`https://${t.host}/api/rpc/portal/me`, {
+        method,
+        headers: { cookie: cookieOf(t), 'content-type': 'application/json' },
+        ...(method === 'POST' ? { body: '{}' } : {}),
+      }),
+    );
+  expect((await me('POST')).status).toBe(200);
+  for (const method of ['HEAD', 'GET', 'OPTIONS', 'PUT', 'PATCH', 'DELETE']) {
+    expect([method, (await me(method)).status]).toEqual([method, 405]);
+  }
 });

@@ -16,6 +16,7 @@
     "@erp/config": "workspace:*",
     "@erp/intake": "workspace:*",
     "@erp/knowledge": "workspace:*",
+    "@erp/module-registry": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",
     "@orpc/contract": "catalog:",

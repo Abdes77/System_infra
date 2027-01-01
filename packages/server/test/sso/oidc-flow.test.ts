@@ -285,6 +285,24 @@ describe('signing in', () => {
     expect((await app.as({ cookie }, APP).call('tenants.mine')).status).toBe(401);
   });
 
+  it('a second sign-in in the same browser joins the first (SR-6)', async () => {
+    const who = person();
+    const first = await signIn(who);
+    const named = first.headers.getSetCookie().filter((c) => c.startsWith('erp.browser='));
+    expect(named).toHaveLength(1);
+    await next(who);
+    const { url, cookie } = await start();
+    const browser = named[0]?.split(';')[0];
+    await get(a.host, await authorize(url), `${cookie}; ${browser}`);
+    const user = await userOf(who.email);
+    const rows = await sql<{ browser_id: string }>(
+      'select browser_id from auth.session where user_id = $1::uuid',
+      [user?.id],
+    );
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.browser_id)).size).toBe(1);
+  });
+
   it('a known identity is the same person, whatever address the provider sends now', async () => {
     const who = person();
     expect(location(await signIn(who))).toBe('/');

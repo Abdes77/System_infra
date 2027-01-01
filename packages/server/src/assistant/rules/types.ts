@@ -63,6 +63,10 @@ export type IdKind =
   | 'picture'
   | 'entity'
   | 'registration'
+  /** An invoice or a credit note, a draft too. */
+  | 'invoice'
+  /** A payment of an invoice. */
+  | 'payment'
   | 'notification'
   | 'device'
   | 'portalUser'
@@ -92,6 +96,8 @@ export type IdKind =
   | 'draft'
   /** A screen the caller shared. */
   | 'share'
+  /** A page the caller made for themselves. */
+  | 'ownPage'
   /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
   | 'block'
   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
@@ -208,9 +214,13 @@ export type ActionRule =
       /**
        * The records the output holds. `none`: it can hold no record id and no record's value.
        * `overflow`: it holds values, or an id, of records it does not name with their type; a
-       * function answers it for one output of that kind.
+       * function answers it for one output of that kind. `told` holds the records the handler told
+       * (`RequestContext.tellRecords`); it is absent when it told nothing.
        */
-      grounds: 'none' | 'overflow' | ((output: unknown, input: unknown) => Grounds | 'overflow');
+      grounds:
+        | 'none'
+        | 'overflow'
+        | ((output: unknown, input: unknown, told?: Grounds) => Grounds | 'overflow');
     }
   | {
       class: 'write' | 'always';
@@ -221,6 +231,11 @@ export type ActionRule =
        */
       repeat: 'command' | 'safe' | 'once';
       words?: string[];
+      /**
+       * The members that the contract takes a call without and a proposal must hold, each with where
+       * a model gets its value.
+       */
+      needs?: Readonly<Record<string, string>>;
       /** What the ids of the input name; an id that is not told here hides the card. */
       ids?: IdMembers;
       card?: CardOf;

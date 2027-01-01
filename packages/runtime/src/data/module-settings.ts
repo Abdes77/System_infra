@@ -2,14 +2,18 @@
 // `settingsHref` of `BlockRuntime.modules`. This file is in the shell of the app and says which
 // members there are; what they do is `module-settings/access.ts`, loaded with the catalogue of
 // names when a block first uses one.
-import { MODULE_ROW_UNAVAILABLE, MODULE_ROWS_UNAVAILABLE, type ModulesAccess } from '@erp/blocks';
+import type { ModulesAccess } from '@erp/blocks';
 import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import type { OwnCache } from './cache.ts';
 import { later } from './live/later.ts';
+import { loadNames, type ModuleNames } from './modules.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
 
-type Layer = typeof import('./module-settings/access.ts');
+interface Layer {
+  readonly names: ModuleNames;
+  readonly code: typeof import('./module-settings/access.ts');
+}
 
 export interface ModuleSettingsInput {
   api: RuntimeApi;
@@ -31,7 +35,8 @@ export interface ModuleSettingsInput {
 let arrived: Layer | undefined;
 const waiting = new Set<() => void>();
 const layer = later(async () => {
-  arrived = await import('./module-settings/access.ts');
+  const [code, names] = await Promise.all([import('./module-settings/access.ts'), loadNames()]);
+  arrived = { code, names };
   for (const tell of [...waiting]) tell();
   return arrived;
 });
@@ -44,30 +49,20 @@ const onArrival = (tell: () => void): (() => void) => {
 export const useSettingsLayer = (): Layer | undefined =>
   useSyncExternalStore(onArrival, () => arrived);
 
-/** A runtime that has no views and no operations: what is asked of them is `unavailable`. */
-const NO_MODULES: Omit<ModulesAccess, 'settings' | 'settingsHref'> = {
-  view: () => null,
-  useRows: () => MODULE_ROWS_UNAVAILABLE,
-  useOne: () => MODULE_ROW_UNAVAILABLE,
-  operation: () => null,
-  run: async () => ({ status: 'unavailable' }),
-};
-
-/**
- * `base` with the settings of modules; `base` itself for a client without `call`. On an oRPC client
- * every name exists, so only a property of its own counts.
- */
-export function withModuleSettings(
-  base: ModulesAccess | undefined,
-  input: ModuleSettingsInput,
-): ModulesAccess | undefined {
-  if (!Object.hasOwn(input.api, 'call')) return base;
-  const { hook } = layer((module) => module.createModuleSettings(input), input.cache.mine);
+/** `base`, the member with the views and the operations, with the settings of modules over it. */
+export function withModuleSettings(base: ModulesAccess, input: ModuleSettingsInput): ModulesAccess {
+  const { hook } = layer(
+    ({ code, names }) => code.createModuleSettings(input, names),
+    input.cache.mine,
+  );
   return {
-    ...(base ?? NO_MODULES),
+    ...base,
     settings: hook('settings'),
     settingsHref: (module) => {
-      if (input.layer) return input.layer.settingsHref(input.menu, module);
+      if (input.layer) {
+        const { code, names } = input.layer;
+        return code.settingsHref(names, input.menu, module);
+      }
       // A new `modules` follows when it is there; one that could not be loaded is tried again later.
       layer.load().catch(() => {});
       return null;

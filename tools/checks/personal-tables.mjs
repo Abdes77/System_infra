@@ -79,10 +79,11 @@ const NAMING_FOLDERS = ['packages/db/migrations/', 'tools/kpi/personal/'];
 
 /** Which file may import which maker. A new maker or importer is a line here, and is reviewed. */
 const MAKER_IMPORTERS = {
+  personalSelf: ['packages/server/src/personal/name-ask.ts'],
   sweepUser: ['packages/server/src/personal/sweep.ts'],
   forgetUser: ['packages/server/src/personal/forget.ts'],
   sharedPageOwner: [],
-  resetUser: [],
+  resetUser: ['packages/server/src/procedures/personal/admin.ts'],
   exportUser: [],
 };
 /** The other functions makers.ts may export: the two judging makers and its statements. */
@@ -104,7 +105,7 @@ const ACCESS_CODE = [
   // nine since TUP5S09, `finance` and `intake` since the merge of main 5067f0a71 (stored document
   // files, staged rows), `activity`, `middleware` (it builds the context every access decision reads)
   // and `notifications` (record text in mails) since the review of TUP5S09: none of them imported
-  // personal code, and none has a reason to.
+  // personal code, and none has a reason to. `invoicing` since track T15I (invoices and payments).
   ...[
     'activity',
     'ai',
@@ -118,6 +119,7 @@ const ACCESS_CODE = [
     'import-schedules',
     'imports',
     'intake',
+    'invoicing',
     'jobs',
     'knowledge',
     'middleware',

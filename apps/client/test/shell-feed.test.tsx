@@ -86,6 +86,8 @@ async function mountApp() {
   const { createRoot } = await import('react-dom/client');
   const { queryClient } = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
+  // `Root` loads it once it is there.
+  await import('../src/session-signal.ts');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   // Fake time from here: the modules are loaded with real timers.
   vi.useFakeTimers();
@@ -142,6 +144,30 @@ afterEach(async () => {
 });
 
 const TEN_MINUTES = 600_000;
+
+describe("the shell's me on focus", () => {
+  const focus = () => window.dispatchEvent(new Event('focus'));
+
+  it.each([
+    ['with', ['core', 'changes.feed']],
+    ['without', ['core']],
+  ])('%s the feed key: read when the user comes back, at most once in 5 seconds', async (_, on) => {
+    fake.api.me.get.mockReset().mockResolvedValue(meWith(on));
+    const app = await mountApp();
+    const drawn = app.shell();
+    expect(app.shellReads()).toBe(1);
+    focus();
+    await tick(100);
+    expect(app.shellReads()).toBe(2);
+    focus();
+    await tick(4_000);
+    expect(app.shellReads()).toBe(2);
+    await tick(1_000);
+    expect(app.shellReads()).toBe(3);
+    // The same person: the shell stands as it stood.
+    expect(app.shell()).toBe(drawn);
+  });
+});
 
 describe("the shell's me polling", () => {
   it('without the feed key asks me.get every 30 seconds, as before', async () => {

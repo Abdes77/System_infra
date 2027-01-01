@@ -3,6 +3,8 @@ export type WidgetErrorCode =
   | 'not_started'
   | 'limited'
   | 'refused'
+  /** The chat takes nobody for now, whatever the visitor does. */
+  | 'closed'
   | 'unreachable'
   | 'server'
   | 'stopped'

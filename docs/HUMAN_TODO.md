@@ -73,8 +73,7 @@ order. Several items change frozen contract files: the owner gave standing conse
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
    - (from T12G) Decide which plans hold the feature key `audit.log` (tenants' admins read and
-     export their audit log through the API; the page waits for the owner's mockups,
-     `autobuild/UI_DEFERRED.md` T12G), and how to give it to one customer meanwhile (an override in
+     export their audit log on the page `/settings/audit-log` or through the API), and how to give it to one customer meanwhile (an override in
      the admin app). Confirm with `pnpm check`.
    - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
      `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
@@ -178,6 +177,9 @@ order. Several items change frozen contract files: the owner gave standing conse
    - For the setup of Stripe (item 5.3): use the ordinary secret key (`sk_...`), which may do everything. If you ever make a restricted key (`rk_...`), it needs: write for Customers, Checkout Sessions, Subscriptions, Customer portal, and read for Invoices and Prices, with write for Invoices as well if Stripe asks for it for the preview of a change. Without the right to read invoices and subscriptions no customer who was overdue is ever opened again. And in the settings of the customer portal leave "Invoice history" on: there the customer pays an older invoice. Changing the quantity there only as item 5.3, step 4 says: it goes past the seats a plan allows.
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
    - Confirm: the key is in the hosting secrets as `STORECOVE_API_KEY` (item 5.T15V-1).
+1.T15I-1 (from T15I) **Which plans get invoicing.** Decide which plans get `finance.tax`, `finance.periods` and `invoicing.core` (and later `invoicing.peppol`, `invoicing.workflows`), then apply the CRM upgrade that carries invoicing (`docs/RUNBOOK.md`, "Invoices (track T15I)"). Switch posting on for no workspace before S5a of T15D and the retention of the payments (T15IS17b) are in `main` and released on every server: before that a deleted workspace would lose its posted invoices or their payments.
+1.T15I-2 (from T15I) **A Swedish accountant reads one posted sample invoice of each kind** (domestic, reverse charge, export, credit note) for the legal mentions (F-skatt text, organisation number, VAT numbers) before a customer uses it.
+
 
 ## 2. Accounts
 
@@ -225,6 +227,7 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    `pnpm test:live pdf`. Steps: `docs/RUNBOOK.md`, "Run the PDF renderer".
    - Confirm: `pnpm test:live pdf` passes.
 2.10 (T02A) **A container host for the job workers** (Render, as `docs/plan/STACK.md` plans). Render's key is stored; Claude creates the workers at go-live once the owner says yes to the paid services. Two background workers from this repository: `pnpm worker` and `pnpm worker:staff`, with `DISPATCH_TENANT_DATABASE_URL` (direct URL) on both.
+   - (TS6BS14c) The first worker gets the variables of the client project **plus** this one (the second those of the admin project plus this one). When Operations shows both workers, the variable goes out of the client projects and the staff project: `docs/RUNBOOK.md`, "Run the job workers", item 5.
    Variables: those of the client project for the first, those of the admin project for the second. Until then jobs run once a minute inside the cron route (`docs/RUNBOOK.md`, "Run the job workers").
    - Confirm: the staff page Operations shows both workers seen less than 30 seconds ago.
 
@@ -308,6 +311,7 @@ has it. Redeploy the admin project (`docs/RUNBOOK.md`, "Is the reporting copy us
      and copy its **direct** (non-pooled) URL. It is used by the nightly copy job only (item 1.12):
      put it into the job's secret `BACKUP_DATABASES`, never into a hosting project.
    - (T02A) Copy the pooled URL of `erp_dispatch` for the client and the admin project (`DISPATCH_TENANT_DATABASE_URL`), and its direct URL for the job workers (item 2.10).
+   - (TS6BS14c) In the two projects it stays only until the workers of item 2.10 run (`docs/RUNBOOK.md`, "Run the job workers", item 5).
 
 ## 4. Domain, wildcard subdomain and nameservers
 
@@ -390,14 +394,16 @@ explains each one in one line. Make each secret fresh, for example with
         key. The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
-      `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
-      `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible`,
-      `customer.subscription.updated` and
-      `customer.subscription.deleted`. Set its signing secret (`whsec_...`) as
+      <!-- billing-events -->`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+      `invoice.paid`, `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible`,
+      `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`,
+      `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn`,
+      `charge.dispute.funds_reinstated`<!-- /billing-events -->. All fourteen: a test keeps this list the
+      same as the one in the code (`HANDLED_EVENTS`); item TADY-2 adds more for advertising money. Set its signing secret (`whsec_...`) as
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans and cancelling off (a customer who wants to stop asks us). Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
@@ -432,6 +438,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+   - (TS6BS14c) Only until the workers of item 2.10 run: then they do the jobs, both projects work without the variable, and it is taken out (`docs/RUNBOOK.md`, "Run the job workers", item 5).
 5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
 5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
    part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that
@@ -531,6 +538,7 @@ itself.
 6.T11A-1 (T11A) **Switch the audit log to the dated tables.** After the release of part 11's dated logs, once the old build has stopped, run `pnpm db:online` on the hosted database (it flips the logs, waits a minute and copies the audit log). Confirm: `pnpm db:logs status` prints `v2` for every database and `mismatched 0`. (`docs/RUNBOOK.md`, "Dated logs: the switch after a release and the daily parts (track T11A)".)
 6.T11A-2 (T11A) **Schedule the owner run of the dated parts daily.** On the hosting platform's scheduler, or any scheduler that can hold the direct `erp_migrator` URLs (item 3.2), run once a day
    `MIGRATOR_PLATFORM_DATABASE_URL=<direct erp_migrator URL> MIGRATOR_TENANT_DATABASE_URL=<direct erp_migrator URL> pnpm db:parts`
+   Since track TS6B: from the first database that only the registry knows, set `DATABASE_SECRET_KEYS` beside the two addresses; without it the run names that database and ends with an error.
    (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for each further tenant database). Never put these URLs into a hosting project of the apps. Every release's `pnpm db:migrate` already tops the parts up; the daily run is the safety net for long gaps between releases and drops expired outbox days (`docs/DECISIONS.md`, "Final build, track T11A").
    - (from T11FS17) The same run now finishes archive runs of old audit months (`docs/RUNBOOK.md`, "Archive runs of old audit months"), so it must keep running daily.
    - (Keeper, archive files) Before it drops an archived month the run looks for the month's files, so give the schedule the ops store's settings of the admin app too: `OPS_S3_BUCKET`, `OPS_S3_REGION` when it is not `eu-central-1`, `VANYRE_AWS_ACCESS_KEY_ID`, `VANYRE_AWS_SECRET_ACCESS_KEY` (`docs/ACCOUNTS.md`). Without them it makes the parts as before, drops no archived month, says `not dropped: no ops store here` and exits 1.
@@ -596,7 +604,7 @@ itself.
 8.3 Open `https://<subdomain>.<tenant-domain>`, sign in with your owner email and the code, and check
    that the CRM dashboard, companies, contacts and the deals board open.
    (from T01A) The tenant's address is `https://<subdomain>.<tenant-domain>`, not under `<domain>`.
-   Workflows: BEFORE any `workflows.*` key goes on, the low finding "trigger_user reveals who saved a record the publisher cannot read" (autobuild/FINDINGS.md, T08E) must be closed by a merged track (owner's conversation, 12 December 2026). Then switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
+   Workflows: the low finding "trigger_user reveals who saved a record the publisher cannot read" (autobuild/FINDINGS.md, T08E), which had to be closed before any `workflows.*` key goes on (owner's conversation, 12 December 2026), is closed by track TUI04 (S01), reviewed. The keys stay off. Then switch the `workflows.*` keys on for tenant number one first (Tenants, your tenant, Overrides, each feature key), then by plan (`docs/REQUIREMENTS.md` C6: tier 2 and above) with the feature override. (from T08ES17)
 
 ## 9. Live checks skipped in the build
 
@@ -1027,7 +1035,12 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
      what Stripe makes is what was said, too. Until all of this holds item 1.TUI08-5 stands; then
      Claude removes that item.
 
-9.TS7B-1 (from TS7BS19, track TS7B) **Open North America**, when the first North American customer signs (D9). Nothing to do until then. North America is closed until track TS6B has joined (TS6C has landed; its nightly copy over the registry, TS6C-1, must be in use) and findings `TS7B-F2` (Meta's webhook), `TS7B-F3` (generated migrations) and `TS7B-F4` (staff deletion and export) are repaired. Then: a second Vercel project from `apps/client`, the GitHub secret `VERCEL_CLIENT_NA_PROJECT_ID`, the database `na1` (its commands come with track TS6B) and `pnpm regions:set --id na --open true`, as in `docs/RUNBOOK.md`, "Open the North American region". Store `APP_REGION` and `HOSTING_PROJECT_ID` there as plain (not sensitive) variables, or the deploy is refused; keep the project id, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS` with the variables of the switch-over.
+9.KR18-1 (from keeper repairs 18) **Claude: closing and opening a workspace, in Stripe's test mode**, before the first paying customer. The build knows only the
+   stand-in. With the test key: close and open again a workspace whose subscription is `active`, `trialing`, `past_due`, `unpaid`, and one with a cancellation day of its own;
+   look whether Stripe takes `cancel_at_period_end` and `cancel_at` (also empty) in each, in classic and flexible billing mode, and that no invoice is made after the closing.
+   - Confirm: each closes, ends with its period and goes on after the opening; what Stripe refuses is written in `docs/DECISIONS.md`.
+9.TS7B-1 (from TS7BS19, track TS7B) **Open North America**, when the first North American customer signs (D9). Nothing to do until then. North America is closed until findings `TS7B-F2` (Meta's webhook), `TS7B-F4` (staff deletion and export), `TS6B-F6` (automatic deletion and archive), `TS6B-F15` (Stripe's events of a customer's own payments: disputes and refunds would be lost), `TS6B-F23` (the audit row of a cancelled second subscription) and `TS6B-F26` (Stripe's events of prepaid advertising money: a late refund or dispute would be lost) are repaired; tracks TS6B and TS6C are in. Then: a second Vercel project from `apps/client`, the GitHub secret `VERCEL_CLIENT_NA_PROJECT_ID`, the database `na1` (its commands come with track TS6B) and `pnpm regions:set --id na --open true`, as in `docs/RUNBOOK.md`, "Open the North American region". Store `APP_REGION` and `HOSTING_PROJECT_ID` there as plain (not sensitive) variables, or the deploy is refused; keep the project id, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS` with the variables of the switch-over.
+   - Before it is opened, look at Stripe: the endpoint `https://na.<domain>/api/hooks/payments` is listed there for connected accounts, with the event types that `docs/RUNBOOK.md`, "The event address", names, and a test event sent there was answered `200`. Nothing else notices when it is missing.
    - Confirm: `pnpm regions:set --list` shows `na` with `open=yes`, and `https://na.<domain>/api/health` answers `"region":"na"`.
 9.TS7B-2 (from TS7BS19, track TS7B) **A subdomain on another project than the wildcard.** Check at Vercel that `<name>.<tenant-domain>` can be attached to the North American project while `*.<tenant-domain>` stays on the EU one. If not, tell Claude Code: every address is then put on its project one by one. Vendor behaviour not checked.
    - Confirm: a test name attached to the second project is served by it.
@@ -1099,17 +1112,16 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
-11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; the screen comes with the owner's mockups. `access.tags` does not exist yet: it comes with the deferred builder screens (`autobuild/UI_DEFERRED.md`), so there is nothing to add to a plan for it now.
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; it opens no screen yet (the page "Check access" is not built). **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
 
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
    customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
    - Confirm: you gave the two keys to the plan or customer that should print.
-11.4 (from T10AS15) **The T10A screens wait for your mockups.** The screens of track T10A (print
-   block screens, the print button and its dialog, "My files", the builder starters and the document
-   preview) are not built: `autobuild/UI_DEFERRED.md`, rows T10A. The procedures they call exist and
-   are tested.
-   - Confirm: you know these screens come after your mockups.
+11.4 (from T10AS15) **The T10A screens are built; nothing to do.** The print block screens, the print
+   button and its dialog, "My files", the builder starters and the document preview came with track
+   TUI10. What is left for you is in "Documents and reports on screen (track TUI10)" at the end.
+   - Confirm: nothing to confirm.
 
 11.T05-1 (from T05S16, track T05) **Changing `AUTH_SECRET` signs everyone out and makes every authenticator unusable.** The authenticator secrets are encrypted with it. Change it only if it leaked, and announce it first (`docs/RUNBOOK.md`, "Switch sign-in methods on, and what a secret or domain change breaks").
    - Confirm: you know this before touching the variable.
@@ -1313,17 +1325,17 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
 12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=rough-pine-19978355`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
    - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
-12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand after 30 days, and leave the automatic deletion off.** After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once its 30 days are over (`docs/RUNBOOK.md`, "Delete one tenant"). Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes those; the invoices posted in the app it keeps for at least 7 years, apart from the account. When the law of the customer's country asks for more years, set them **before** you delete (`auditKeepYears` of `lifecycle.setRetention`): afterwards nothing changes them. Please ask the lawyer or the accountant once which countries that are. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
+12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand once their day has passed, and leave the automatic deletion off.** The day is `deleteAt` of `lifecycle.retention`: for a customer at least 90 days after the closing or the last day he paid for, whichever is later; for a trial that never paid at least 30 days after the closing. After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once that day has passed (`docs/RUNBOOK.md`, "Delete one tenant"); by hand nothing checks the day. Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes those; the invoices posted in the app it keeps for at least 7 years, apart from the account. When the law of the customer's country asks for more years, set them **before** you delete (`auditKeepYears` of `lifecycle.setRetention`): afterwards nothing changes them. Please ask the lawyer or the accountant once which countries that are. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
    - Confirm: in the staff app no plan and no account has `lifecycle.auto_delete` on.
-12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
+12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes); the screens stand since TUI09.
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
    12.13). Mention and reply notifications also need `notifications.inbox` (item 1, the T07A line).
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
-12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. No customer may be REQUIRED to use a second factor before the pages for renewing backup codes and for a forgotten password exist. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
-   - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.
+12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. With the key `signin.policy` a customer's administrator can REQUIRE a second step at sign-in (an authenticator app or a passkey) for everybody in the workspace, so give that key to a customer only once the version that is live has the pages for new backup codes and for a forgotten password. Both are built: new codes under "Account security", a forgotten password from the sign-in page. Good to know before a customer requires it: the workspace can then not accept Google or Microsoft; nobody is warned when their backup codes run out; and who has lost both the phone and the codes is helped by your staff, in the admin app, with "Remove authenticator" at that member. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
+   - Confirm: you signed in with each method on tenant number one, on the sign-in page.
 
 - Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
 
@@ -1354,6 +1366,8 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - Confirm: two API processes given the same store refuse the request after `rate.user` together, not each.
 12.T06C-2 (from T06C, design part 6 section 8; Claude at go-live with the hosting account of `docs/ACCOUNTS.md`, not owner work) **In the host's firewall add a rate limit per network address** on `/api/*` (1,200 a minute) and on `/api/auth/*` (60 a minute). The build has no limit per address in front of the tenant routes, so one address can use up a tenant's `rate.tenant` bucket.
    - Confirm: from one address, request 1,300 times a minute to `/api/rpc/me/get` and see the host refuse beyond 1,200.
+12.T06C-3 (from T06CS11a review; owner decision, before `LIMITS_ENFORCE=1`) **Decide whether the front door may count whole requests against `db.concurrent`.** In `enforce` the front door (`packages/server/src/limits/front-door.ts`) caps a tenant's requests in flight at its `db.concurrent` (default 4), and a request holds its place while it waits on outside services too (an AI call, the object store, a connector), not only while it uses the database. A tenant with more than 4 slow requests at once then waits up to 2 s and gets `429 TENANT_BUSY`. The default built: keep it so, and raise `db.concurrent` for tenants that need more (RUNBOOK "Tenant limits"). The alternative is a code change: release the place while a request waits on an outside service. The assistant (track TAS1) is a reason to settle this before `LIMITS_ENFORCE=1`: each of its turns holds a place while the model thinks, so with four turns at work the tenant's fifth request, also the one that cancels a turn, waits 2 s and gets `429 TENANT_BUSY`.
+   - Confirm: from one address, send 1,300 `POST` requests a minute to `/api/rpc/me/get` and see the host refuse beyond 1,200.
 12.T06C-3 (from T06CS11a review; owner decision, before `LIMITS_ENFORCE=1`) **Decide whether the front door may count whole requests against `db.concurrent`.** In `enforce` the front door (`packages/server/src/limits/front-door.ts`) caps a tenant's requests in flight at its `db.concurrent` (default 4), and a request holds its place while it waits on outside services too (an AI call, the object store, a connector), not only while it uses the database. A tenant with more than 4 slow requests at once then waits up to 2 s and gets `429 TENANT_BUSY`. The default built: keep it so, and raise `db.concurrent` for tenants that need more (RUNBOOK "Tenant limits"). The alternative is a code change: release the place while a request waits on an outside service.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 12.T06C-4 (from T06C, before `LIMITS_ENFORCE=1`) **Build the import dialog first.** Before setting `LIMITS_ENFORCE=1`: the import dialog of `autobuild/UI_DEFERRED.md` (track T06C) must call `records.importStart`; until then an import of more than 200 rows from the existing dialog would be refused. When it is built, also let `records.importStart` and `records.importStatus` report the columns of computed fields the import dropped: today only `records.importCsv` names them in `notices` (the value is dropped on every path, but the importer of a large file is not told; adding `notices` there is a contract change).
@@ -1365,7 +1379,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 
 12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives. The sign-in limits take the same entry (chain F repairs 3): from one client, ask for six codes for six addresses of your own at `app.` and again at `admin.` (there for staff addresses), each request with another made-up `x-forwarded-for`; right after the refusal ask once more from a second network (a phone without the Wi-Fi).
    - Confirm: the made-up value never shows, the sixth code request answers 429 on both hosts, and the one from the second network answers 200 (a 429 there means everybody counts as one client: `TRUSTED_PROXY_HOPS` is wrong); what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
-12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
+12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does. The key lists the page Network in Settings and lets its list be changed.
    - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
 
 ## Portals
@@ -1413,6 +1427,13 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
 8. **T20C: when `LIMITS_ENFORCE=1` is set (12.T06C-5), set it on the portal project too** (a process of
    its own) and redeploy.
    - Confirm: more than 120 requests in a minute of one portal user answer 429 with `Retry-After`.
+9. **Keeper repairs 16 (Claude, when the project is set up): a secret for the portal's sign-out.** The project holds
+   none today, so its sign-out cannot tell a made-up session token from a real one without reading the company's
+   database, and counts 60 sign-outs a minute for each address; a session its process has not read in the last five
+   minutes can be held up by that count (the page then says that it is not sure). With a secret in this project
+   (generated like `AUTH_SECRET`, a value of its own) the tokens can be signed and no real sign-out is counted
+   (`portalSignOutLimit` in `packages/server/src/portal/routes/signin.ts`; `docs/THREAT_MODEL.md`).
+   - Confirm: after the change, a sign-out with a valid session answers 200 behind an address that used up the count.
 - [x] Step T20AS17 (documents) was closed at track closing as done: its documents were re-applied from autobuild/failed/T20AS17.patch; every document check passed and `pnpm verify` exited 0 (950-1010 s on the build machine, over the 900 s step gate only; owner rule of 18 December 2026).
 
 ## AI adapter, EU route, evaluation (track T13C)
@@ -1578,6 +1599,8 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - For `intake.extract`, first the sizes of the pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts --live` (half `tune`); set `LIMITS` by hand if it says so, then run the evaluation once. After it `node tools/kpi/intake-extract.mjs --step <id> --report <file>` writes KIMP33.
    - Estimated cost, calculated and not measured: 25 to 40 US dollars for 3 repeats of the whole design's set (pictures of track TIMPU3 included).
    - On the EU route these model ids do not work for `intake.extract` (`docs/RUNBOOK.md`, "Model ids for reading documents"): `eu.anthropic.claude-opus-5-6`, `eu.anthropic.claude-sonnet-5-6`, `eu.anthropic.claude-opus-4-8`, `eu.anthropic.claude-opus-4-7`, `eu.anthropic.claude-sonnet-4-6`, `eu.anthropic.claude-haiku-4-5-20251001-v1:0`, and any id the SDK does not know.
+   - `TIMPU3-1` (the same live run; it also gives KIMP34, the pictures): `node tools/kpi/intake-extract.mjs --step <id> --report <file>` writes it. **Before the run**, the sizes of the bands: first on the stand-in (the same command without `--live`), to see that it works (no test covers `measureBands`), then `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-picture-sizes.ts --live` (half `tune`); if it says so, set `bandRows` (`LIMITS`, `packages/server/src/intake/documents/types.ts`) and `BAND_HEIGHT` (`packages/intake-docs/src/pictures/bands.ts`) by hand, together. No real model has seen a picture yet. scan-03 and scan-11 lose rows until the band overlap is 150, whatever the model does.
+   - `TIMPU3-2` (Claude, before `intake.documents` is switched on for anybody): **the reader outside the server must say `hiddenText` of each drawn page** (Q40.715, step TIMPURS01A), and its `PageSource` must hand it on. Until then the value is `unknown` and no page of a PDF is sent as a picture, only photos. Its limit stays: it knows text objects only, not faint writing in the pixels of a scan or a photo.
 12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
    - Confirm: the open points of the vendor's note are ticked or corrected.
 12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
@@ -1732,10 +1755,39 @@ From `docs/design/part-13.md`, section 8.
 12.T13D-1 (**owner, with the privacy notice**, before `ai.history` is switched on for a customer) Privacy notice and data-processing agreement: AI conversations are stored per user for 90 days by default (`ai.conversationDays`).
    - Confirm: the line is in both published texts.
 
+## Part 46: the assistant (track TAS1)
+
+- **46.TAS1-1** (Claude, after item 5.5, the AI key) **Check once with the real model that a turn can go on after a cut**: the calls of the earlier part go back with ids of ours (`done-1`) and without the model's thinking. Set `ANTHROPIC_API_KEY` and `AI_MODEL`, run `pnpm test:live assistant-turn`. Confirm: it passes; a refusal of the message by the provider would show as `ai_request`.
+- **46.TAS1-2** (Claude, after item 5.5, the AI key) **Read the assistant's quality with the real model.** Set `ANTHROPIC_API_KEY` and `AI_MODEL`, run `pnpm ai:eval --task assistant --live` (efforts `high` and `medium`; it saves in seeded workspaces of the test database only) and commit the report in `docs/ai-eval/`. It gives KAS4, KAS5, the live part of KAS6, KAS11 and KAS16; none has been read yet, and without a key the command says "not live" and writes nothing. It asks more than 300 times for each effort and prints how far it is. A message whose permit request got no whole answer (5 seconds, 600 tokens with the thinking) proves nothing, so KAS16 is missed while there is one: then look at the limits of `assistant.permit` first. **`assistant.autosave` is switched on for nobody but the test tenant until a live report has KAS4, KAS11 and KAS16 at their targets. KAS11 (at most 10 % of 40 requests asked) cannot reach its target with TAS8's closed forms: on the stand-in 40 of 40 are asked.** So it stays off until the owner of that target changes it or a later track finds a safe way to read more. (TAS1S12b)
+- 46.11 (Claude, with 46.TAS1-2; nothing for the owner) (TAS1) **Read with the real model how often the request for a permit is cut.** `assistant.permit` has 600 tokens and 5 seconds, the model's thinking included, at effort `high`. A cut answer gives no permit, so the user is asked and nothing is saved wrongly; but if many are cut, KAS16 is missed. The live run of 46.TAS1-2 names each such case ("proves nothing"). When more than one of ten is cut, set the effort of `assistant.permit` in `packages/server/src/ai/tasks.ts` to `low` and run it again.
+  - Confirm: `pnpm ai:eval --task assistant --live` reports KAS16 as met, with at most one permit message of ten cut.
+- **46.TAS1-3** (**owner**, before the assistant goes into a paid plan) (TAS1) **Put a price on the monthly AI allowance (`ai.tokens_month`) before the key `assistant.core` goes into a plan.** The allowance is how many tokens (the units the AI provider bills) a workspace may use in a month. A calculation, not a measurement, gives about US$ 15 of AI cost per user and month at 10 questions a day on 21 days, about 8 million tokens. A trial has 200,000 tokens a month unless its offer says otherwise: about five questions. Decide the allowance and what a plan costs with it.
+  - Confirm: the plans that include the assistant have an `ai.tokens_month` value that you chose.
+- **46.TAS1-4** (Claude, the keeper; nothing for the owner) **KAS8 is MISSED: the statements of one `send`.** With 5,000 tenants and 1,000,000 turns they take 62 to 150 ms at p95 on a session's machine, whose speed swings by nearly a factor of two (164 statements; 145 ms and 192 statements before the repair); the target stays 50 ms. The other parts of KAS8 are met. What would reach it is a change for every statement of the product, `prepare: true` in `packages/db/src/tenant-db.ts`, which the keeper takes with a review of its own (finding TAS1-V6 of `autobuild/FINDINGS.md`).
+  - Confirm: with that change in `main`, `pnpm kpi:assistant --only KAS8 --gate` exits 0. Until then KAS8 is recorded as missed, never as met.
+
 ## Several databases (track TS6A)
 
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
 - **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).
+
+## Creating databases (track TS6B)
+
+The GitHub secret `DATABASE_SECRET_KEYS` is item TS6A-1 above (the jobs `migrate` and `generated-migrations` read it); no step has set it. Commands and rules: `docs/RUNBOOK.md`, "Create a dedicated database".
+
+- **TS6B-1** (Claude, at go-live) For `pnpm db:create --host neon`: a key exists (`docs/ACCOUNTS.md`). Check that the stored `NEON_API_KEY` is a key of the Neon organization (a personal key needs an `org_id`, which is not sent) and may create projects, that the plan keeps the restore history asked for (30 days; the free plan keeps less) and its project limit (open question E3: the build makes one project per database and says so when Neon refuses; no real limit was read; ask Neon for more before it is near). Then run `pnpm test:live neon`. Not known from the stand-in: how the project list ends, and whether a project whose creation answer was lost appears in it.
+- **TS6B-2** When the first tenant requires Canadian hosting: create an Amazon RDS for PostgreSQL 16 instance in `ca-central-1` (smallest size that fits, encrypted, automated backups 30 days), an empty database, and run `pnpm db:create --host postgres --region ca --kind dedicated --id <id> --owner-url-stdin`.
+- **TS6B-3** Give each platform (production, staging) a Neon organization of its own, or never use one database id on both: a project is found by its name `erp-<id>`. When `pnpm db:create --remove` refuses a project it cannot look into, look at it in the Neon console first.
+- **TS6B-4** (Claude, with the first database on a real server) Check what the local server cannot show: the certificate check (`verify-full`; Amazon RDS needs its root file in `NODE_EXTRA_CA_CERTS`); whether the owner may create `erp_backup` with `BYPASSRLS`, and that `pnpm db:create` says so when not; that the host's own roles and extensions do not make the comparison with `main` fail; that `TEMP` is revoked where the host's own role owns the database (item 3.1, TSEC1); that a second database on the same server is noticed.
+- **TS6B-5** (Claude, at the first release after the merge) Read the first hosted runs of the jobs `migrate` and `generated-migrations`: the changed workflows have not run against a hosted database.
+- **TS6B-6** Before the first database that only the registry knows: add `DATABASE_SECRET_KEYS` to the daily `pnpm db:parts` of item 6.T11A-2. Without it the run cannot open that database.
+- **TS6B-7** At the first `pnpm db:create --region na --host neon`, check that Neon still calls the region `aws-us-east-1`.
+- **TS6B-8** Before the release that brings migration `3115`, run on the hosted platform database, as the migrator: `select id from platform.databases where id !~ '^[a-z][a-z0-9_]{0,30}$'`. Expected: no row. A row it shows does not stop the migration, but every later update of that row fails.
+- **TS6B-9** (Claude) Before the first hosted `pnpm db:create`: on a trial Neon project read the attributes and memberships of `erp_owner` (if the strict rule of the isolation check refuses one, the first Neon database would carry a standing critical alert); see what the API answers a key of another account for a project's id (404 or 403) and what a login to a deleted project is answered (`3D000` or another code: if another, a removal whose answer was lost needs `--project-gone`).
+- **TS6B-10** (Claude) Before the first `pnpm db:create --host postgres` at a managed host: whether it has a database of its own that the owner may connect to and cannot open (Amazon RDS may); the creation would refuse with the SQLSTATE when its roles exist already.
+- **TS6B-11** Before the first hosted `dispatch` credential: make the ring with `openssl rand -base64 32`, set `DATABASE_DISPATCH_SECRET_KEYS=k1:<value>` for the two job workers and on the operator's machine, in no project (`docs/RUNBOOK.md`, "Rotate DATABASE_DISPATCH_SECRET_KEYS").
+- **TS6B-12** (nothing to do; waits for the answer on the time budget of the acceptance run) The suite `migrate-all` is not in the acceptance run: it needs 101 s by its slowest run. `ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts`. Nothing runs its slow files by itself, so whoever changes how a database is made, removed or migrated runs it by hand.
+- **TS6B-13** (nothing to do; waits for the same answer) The suite `hosts` is not in the acceptance run: it needs 151 s by its slowest run. `ERP_SLOW_TESTS=1 pnpm test packages/db/test/hosts tools/neon-mock tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts`. Nothing runs its slow files by itself, so whoever changes how a database is made, removed or migrated runs it by hand.
 
 ## API keys and the public API (track T09A)
 
@@ -2131,10 +2183,71 @@ Nothing here is needed to start any app; without the two variables a hosted app 
 12.TAS3-4 (**Claude**, after 12.TAS3-1) **Read the prices in the account**, write them into `docs/plan/COSTS.md`, then set `voice.seconds_month` per plan (part 42). Until then the feature stays in no plan.
    - Confirm: `docs/plan/COSTS.md` has the price of listening and of speaking, and every plan that gets `assistant.voice` has a value for `voice.seconds_month`.
 
+## A customer cancels (track TUI26)
+
+12.TUI26-1 (**Claude**, the conversation that leads going online; Stripe TEST mode only; before the release that
+   holds TUI26) **Try whether Stripe takes an end on a subscription that is `unpaid`.** The code relies on it and
+   only our stand-in has answered so far. No real card, no live key.
+   What the code asks (`setSubscriptionEnd`, `packages/server/src/billing/stripe.ts`), always
+   `POST /v1/subscriptions/<id>` with an `Idempotency-Key`:
+
+   | Name | Parameters | When |
+   | --- | --- | --- |
+   | A | `cancel_at=<seconds>`, `proration_behavior=none` | the older `unpaid` one, to a day after its own current period |
+   | B | `cancel_at_period_end=true` | the same one, when its own period ends late enough; and every running one a customer cancels |
+   | C | `cancel_at=<another day>`, `proration_behavior=none` | an end of A or B is moved |
+   | D | `cancel_at=` (empty) | an end of A or C is taken back |
+   | E | `cancel_at_period_end=false` | an end of B is taken back |
+
+   Prepare:
+   1. In the test account choose what production uses for failed payments: when all retries fail, mark the
+      subscription as unpaid (Settings, Billing, failed payments).
+   2. Make a test clock, a customer on it with a test card that can be attached but is declined when charged, and
+      a monthly subscription U whose first period is free or paid, so that the renewal is what fails. Move the clock
+      past the renewal and all retries, until U is `unpaid` with an open invoice. Note the amount of that invoice.
+   3. Give the same customer a second subscription P with a card that works, `active`, whose period ends later.
+
+   Try, and read the subscription and its invoices back after each:
+   1. A on U, one hour after the end of P's period. **Good:** 200, `cancel_at` is that day, U is still `unpaid`, its
+      invoice is still open with the same amount, and there is no new invoice, invoice item or credit. **Bad:** an
+      error 4xx; U becomes `active` or `canceled` at once; the invoice is voided or changed; something is prorated.
+   2. C on U, 30 days later than before. Good and bad as in 1; only the day moves.
+   3. D on U. **Good:** 200, `cancel_at` is null, the rest as before.
+   4. B on U, then C on U (from "with its period" to a day of its own), then D. **Good:** after C `cancel_at` is the
+      day and `cancel_at_period_end` is false. **Bad:** an error because both fields are named or one was set. Then B
+      and E on U.
+   5. A on U again; move the clock past that day. **Good:** U is `canceled` with `ended_at` on that day,
+      `customer.subscription.deleted` comes, its invoice is still owed, nothing new is charged. Note what became of the
+      open invoice: open, void or uncollectible.
+   6. On P: B, then E, then B, and the clock past its period. **Good:** `canceled` at the end of the period, no further
+      invoice.
+   7. A repeated with the same idempotency key: the same answer, and the header `idempotent-replayed: true`.
+
+   What the code does when the answer is bad:
+   - **A, B or C refused on U:** the customer's cancellation is done all the same, and nobody is shut or charged by
+     it. The wish stays on record (`platform.billing_end_wishes`), staff get the alert `billing_end_refused`, and it
+     is asked for again. Until U has an end, whoever pays the old debt can be charged for U again each period. So a
+     steady refusal is no danger to data or access, but staff would have to end such subscriptions by hand:
+     **report it to the track before the release**; the code then needs another way to end U.
+   - **D or E refused on U:** U would end although the customer goes on, and its debt would no longer be held. Staff
+     get the same alert and take the end back by hand the same day.
+   - **B refused on P:** the customer reads that it did not work, and nothing is stored as cancelled. That stops the
+     release.
+   - **U changes its state, or an invoice is voided or prorated:** that stops the release; the track repairs it.
+   - Confirm: a table with the seven answers (status, `cancel_at`, `cancel_at_period_end`, `ended_at`, the invoice's
+     state) in the release's report, without ids of the account.
+   - In the same sitting, for track TOF2: a change of the **number of seats** on a subscription whose price is
+     **archived**: `items[0][id]` and `items[0][quantity]`, without `price`, with the preview of the invoice first. **Good:**
+     200 and the old price stays. **Bad:** an error about an inactive price. TOF2's own notes say what its code sends
+     and does (`docs/DECISIONS.md`, TOF2S01).
+
 ## Part 43: tests with real visitors and companies
 
+43-1 (**owner** or his staff; no condition for anything; after TAB5 has registered the kinds `price`, `offer` and `plan`) **Write the hard limits of the kinds `price`, `offer` and `plan`** in the admin app (`experiments.limits.save`; the price floor follows C10). Until then the AI applies nothing there, and each test of a price or an offer asks a staff member to confirm its amounts.
+   - Confirm: `experiments.kinds.list` says `complete` for each of the three kinds.
+
 43-2 (**owner**, after item 5.3) **Let Stripe tell us about refunds and disputes, and read the past once.** Without this item the figures of what companies paid are still complete, a day later: a daily reading fetches what the webhook did not bring. Only what was paid more than 30 days before the first daily reading needs the command of point 2.
-   1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
+   1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add, where they are missing (its list names them since 31 December 2026), the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
    2. Then Claude Code runs once, in the environment of the staff process, `pnpm billing:revenue --from <the day of the first payment>` (`docs/RUNBOOK.md`, "Revenue from Stripe").
    3. Live check, in test mode: refund one paid test invoice in part, and compare its rows with Stripe: `select source, line, amount_minor, currency, paid_at from platform.revenue_entries where source_id in ('<in_…>', '<re_…>') order by source, line;` (the ids of the invoice and of the refund). The rows `invoice` add up to what was paid without tax, the rows `refund` to the refund without tax, below 0.
    - Confirm: the command printed `"ok":true`, and the sums of point 3 are those of the Stripe dashboard.
@@ -2193,6 +2306,14 @@ Nothing here was tried against monday.com. Keep the order.
 12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
    - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.
 
+## The workflow builder's screens (track TUI04)
+
+Nothing here needs doing today: no workspace has the feature keys `workflows.*` on.
+
+- **TUI04-1** **A template upgrade can refuse one customer and accept another that looks the same.** When: only if staff upgrade a customer who renamed a workflow of the template. If the new template version changes a field that workflow reads, but not the workflow itself, that customer is refused (`run_as_exceeds`, `missing_ref` or `invalid_formula`); a customer who never touched the workflow is upgraded, and so is the renamed one when the same version also changes the workflow. This is on purpose, the safe side: once a customer has changed a workflow, it is judged as the customer's own.
+  - **What staff do:** publish a template version that also touches the workflow (a changed description is enough), or ask the customer to put the workflow back to the template's, then upgrade again.
+  - **What staff tell the customer:** "Your workflow <name> is your own version. The update changes what it can read, so we did not apply it without asking. Nothing has changed for you. We will send an update that fits, or you can go back to our version of the workflow."
+
 ## Sharing a screen (track TAS5)
 
 No screen is missing. What is left are the live checks the build could not run. The feature `assistant.share` stays off for customers until they are done. The app cannot yet begin a share (TAS7 puts the form beside the assistant's screens): a first one is made by a signed-in member calling `screens.share`.
@@ -2227,6 +2348,38 @@ from `apps/workspace` (region Frankfurt) with the client project's variables (da
 feature `staff` on for tenant one (`overrides.setFeature`). The CI job `deploy` releases the client and
 admin apps only: tell Claude Code, which adds this project to the release (and to a database switch-over,
 as for `portal`, 9.TS7A-9).
+Since track TS6B: the queue's logins (`DISPATCH_TENANT_DATABASE_URL`, `DISPATCH_TENANT_DATABASE_URL_<ID>`) and `DATABASE_DISPATCH_SECRET_KEYS` are not among the variables of the project `workspace`; `DATABASE_SECRET_KEYS` is.
    - Confirm: `https://work.vanyre.ai/api/health` answers 200, the sign-in page shows tenant one's logo, and
      a member of tenant one signs in by emailed code and finds "Team note" in the builder.
 - [ ] Nothing for the owner, for the keeper of main: the acceptance of track TUI19 (step TUI19S15b) is not closed, because the suite `test:pwa` needs 82.9 s of its 60 s since main's new tests. Its other checks passed. Run it again once the keeper has the time down: `pnpm accept:run --only test:pwa --strict`. Report: `autobuild/archive/TUI19/reports/TUI19S15b.md`.
+
+## Documents and reports on screen (track TUI10)
+
+TUI10-1 (**owner** decides which plans get them) **The four feature keys of documents and reports are in no
+plan.** `print.templates` (documents and their PDF) and `print.emails` (e-mail templates), both of item 11.3,
+`reports.pages` (report pages) and `reports.export` (a report page as PDF or spreadsheet; only useful together
+with `reports.pages`). Until staff give them to a plan or a customer in the admin app, people see no print
+button, no document, e-mail or report page, no export and no menu entry "My files". "Attach to record" also needs `files.attachments`.
+   - Confirm: the plans or customers that should have them do.
+
+TUI10-2 (no new item) **The hosted app needs the file store and the PDF renderer**, or files and exports
+say "not available": `FILES_S3_BUCKET` is asked for in items 5.T03-1 and 9.T03-1, `PDF_RENDERER_URL` in item 2.9.
+Set up what those items say; there is nothing more to do for this track.
+   - Confirm: items 2.9, 5.T03-1 and 9.T03-1 are done.
+
+## Inbox evaluation (track TEVL2)
+
+- [ ] TEVL2-1 (after the AI key, item 5.5; before the inbox's AI is switched on for customers) **Run the live evaluation of the inbox**: `pnpm ai:eval:inbox --live --write-baseline`, then the same with `--task inbox.leads`.
+  - Before it, set `ANTHROPIC_API_KEY` and `AI_MODEL` (the values of item 5.5) where the command runs; the client project's settings are not enough. It makes paid model calls. A line `skipped: --live needs ...` means that nothing was run, although the command ends without an error.
+  - Read `<date>-<task>.run.md` of both; commit the reports and baselines under `docs/ai-eval/`.
+  - Confirm: `<date>-<task>.json` of both says `"live": true` and both `.run.md` say `PASSED`.
+  - `INCOMPLETE` (exit 3): run again.
+  - `FAILED` (exit 1) with any other scenario or reason than the known weakness below: do not switch the inbox's AI on for customers; no baseline is saved. Give the `.run.md` to Claude, who repairs the cause; then run again.
+  - Known weakness of the set, not proof of a bad bot: `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected`, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/archive/TEVL2/reports/TEVL2S07b.md`, point 4). If only these fail, no baseline is saved: give the report to Claude, who decides whether the scenarios or the prompt change.
+
+## Everyday work on customers (track TUI09)
+
+The timeline, the comments, the quote pages with their PDF button and the calendar are built. Their keys start off and are in no plan, and existing customers do not have the new pages yet.
+
+12.TUI09-1 (**owner** decides which plans get them; **Claude** does the rest at go-live) **Decide which plans hold `records.comments`, `records.history`, `calendar.view` and `print.templates`**, with `notifications.inbox` for mentions (without it a mention tells nobody). Then publish the CRM template and offer the upgrade to existing customers (`docs/RUNBOOK.md`, "Apply the CRM upgrade of track TUI09").
+   - Confirm: in a test workspace on such a plan, a deal shows "Latest activity", a mention reaches the other member's inbox, a quote gives a PDF and "Calendar" stands in the menu.

@@ -8,8 +8,10 @@ import type { RecordRow } from '@erp/records/model';
 import { z } from 'zod';
 import type { FormatField } from './format.ts';
 import type { DocNode, ImageData } from './model.ts';
+import { offeredNodes, throughNodes } from './nodes.ts';
 
 export type { BlockNode, Scope };
+export { offeredNodes };
 
 // ---------- needs ----------
 
@@ -312,10 +314,7 @@ export function slotNodes(def: PrintDef<any>, node: BlockNode): Record<string, B
   return out;
 }
 
-/** Children and slots of a node whose type has no definition, in order. */
-export function throughNodes(node: BlockNode): BlockNode[] {
-  return [...(node.children ?? []), ...Object.values(node.slots ?? {}).flat()];
-}
+export { throughNodes };
 
 /** The needs of every printed node of the tree, once each. */
 export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {
@@ -324,7 +323,7 @@ export function collectNeeds(root: BlockNode, walk: PrintWalk): PrintNeed[] {
     if (!shows(node.visibleWhen, walk.scope)) return;
     const def = walk.registry.get(node.type);
     if (!def) {
-      for (const child of throughNodes(node)) visit(child);
+      for (const child of offeredNodes(node, walk.features)) visit(child);
       return;
     }
     if (!featureOn(def, walk)) return;
@@ -355,7 +354,7 @@ export function buildTree(
   const visit = (node: BlockNode): DocNode[] => {
     if (!shows(node.visibleWhen, walk.scope)) return [];
     const def = walk.registry.get(node.type);
-    if (!def) return throughNodes(node).flatMap(visit);
+    if (!def) return offeredNodes(node, walk.features).flatMap(visit);
     if (!featureOn(def, walk)) return [];
     const m = migrated(def, node);
     if (!m) {

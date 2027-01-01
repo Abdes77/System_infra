@@ -127,6 +127,10 @@ describe('list block', () => {
         expect.arrayContaining(['uppercase', 'text-xs', 'font-bold', 'text-muted-foreground']),
       );
     }
+    // On a phone the button that sorts by a column fills its head: 36 px.
+    const sorts = all('thead th button');
+    expect(sorts.length).toBeGreaterThan(0);
+    for (const sort of sorts) expect(sort.className.split(' ')).toContain('max-sm:min-h-9');
     for (const name of ['Filter', 'New record', 'Load more']) {
       expect(button(name)?.dataset.size, name).toBe('default');
       expect(button(name)?.className, name).toContain('max-md:min-h-[2.75rem]');

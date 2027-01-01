@@ -16,6 +16,7 @@ import { resendIndexStep } from '../../src/experiments/steps/resend-index.ts';
 import { tenantTick } from '../../src/experiments/tenant-tick.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { dbFaults } from './faulty-db.ts';
+import { jobContext } from './job-context.ts';
 import {
   asTenantOwner,
   copyTest,
@@ -28,7 +29,6 @@ import {
   plantUnits,
   unitCounts,
 } from './planted-tests.ts';
-import { tickContext } from './tick-context.ts';
 
 vi.mock('@erp/db', async (importOriginal) => {
   const { faultyDb } = await import('./faulty-db.ts');
@@ -64,7 +64,7 @@ afterAll(async () => {
   for (const id of ids) await purgeTenant(id);
 });
 
-const context = (over: Partial<JobContext> = {}) => tickContext(t.tenantId, over);
+const context = (over?: Partial<JobContext>) => jobContext(t.tenantId, over);
 
 const purges = (tenant: TestTenant) =>
   asTenantOwner<{ detail: { deleted: number } }>(
@@ -91,9 +91,12 @@ describe('the job', () => {
     ]);
     resetJobs();
     expect(TENANT_TICK_STEPS.map(({ name }) => name)).toEqual([
+      'returns',
+      'figures',
+      'recheck',
+      'watch',
       'resend-index',
       'purge-units',
-      'figures',
     ]);
   });
 

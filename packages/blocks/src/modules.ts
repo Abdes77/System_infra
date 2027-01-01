@@ -116,6 +116,8 @@ export interface ModuleRowsState {
   error: BlockDataError | null;
   /** True when a further page exists. */
   hasMore: boolean;
+  /** Present when the view looked at its first rows only: there are more than it can page to. */
+  truncated?: true;
   /** Loads the next page; does nothing when there is none. */
   loadMore(): void;
   refetch(): void;
@@ -340,7 +342,7 @@ export interface ModulesAccess {
 
 const nothing = () => {};
 
-/** What a view answers where there is none. */
+/** The state of a view this person is not given, or of a runtime without modules. */
 export const MODULE_ROWS_UNAVAILABLE: ModuleRowsState = Object.freeze({
   status: 'unavailable',
   rows: [],

@@ -3,7 +3,7 @@
 // field; `limited`'s role hides the deal's AMOUNT. The page's blocks print whatever report
 // features the tenant has, because the caller has checked the right to export; a page by id is
 // built as before and does not know the screen's two blocks.
-import type { ResolvedPage } from '@erp/config';
+import type { BlockNode, ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { QueryLimitError } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -167,7 +167,8 @@ describe('a given page', () => {
     const printed = html + JSON.stringify(built.parts.body);
     for (const amount of AMOUNTS) expect(printed, amount).not.toContain(amount);
     expect(built.hiddenFieldIds).toEqual([AMOUNT]);
-    expect(built.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
+    // The document does not say that something is hidden.
+    expect(built.notices).toEqual([]);
   });
 
   it('asks the store of the person for exact totals only', async () => {
@@ -177,6 +178,72 @@ describe('a given page', () => {
     expect(totals).toHaveLength(3);
     for (const query of totals) expect(query.exactCount).toBe(true);
   });
+
+  it.each(['pdf', 'xlsx'] as const)(
+    'as %s is the page without the tab whose feature is off',
+    async (format) => {
+      // Each table asks something of its own: the same question is asked once.
+      const table = (title: string, measure: object = { fn: 'count' }) =>
+        block('report.table', {
+          typeId: DEAL,
+          title: { en: title },
+          filter: mine,
+          groupBy: { field: STAGE },
+          measures: [{ key: 'n', ...measure }],
+        });
+      const whenSet: BlockNode = {
+        ...table('A period is set', { fn: 'avg', field: AMOUNT }),
+        visibleWhen: {
+          v: 1,
+          root: { op: 'not', arg: { op: 'empty', arg: { var: 'vars.from' } } },
+        } as never,
+      };
+      const off = [
+        block('report.params', {
+          items: [
+            {
+              kind: 'period',
+              label: { en: 'P' },
+              fromVar: 'from',
+              toVar: 'to',
+              initial: 'thisYear',
+            },
+            { kind: 'user', label: { en: 'Who' }, var: 'who' },
+          ],
+        }),
+        block('report.export', { formats: ['pdf', 'xlsx'], orientation: 'landscape' }),
+        table('Switched off', { fn: 'sum', field: AMOUNT }),
+        block('kanban', {}),
+      ];
+      const made = async (feature: string | null) => {
+        const list = [
+          { id: 'on', label: { en: 'On' } },
+          ...(feature === null ? [] : [{ id: 'off', label: { en: 'Off' }, feature }]),
+        ];
+        const slots = { on: [table('By stage'), whenSet], ...(feature === null ? {} : { off }) };
+        const vars = ['from', 'to', 'who'].map((name) => ({ name, initial: null }));
+        const root = block('stack', {}, [{ ...block('tabs', { tabs: list }), slots }]);
+        const spied = spyStore(admin.store);
+        const built = await build(admin, {
+          page: { ...givenPage(), vars: vars as never, root },
+          store: spied.store,
+          format,
+        });
+        const said = JSON.stringify([built.document?.html, built.sheets]);
+        return { built, asked: totalsCalls(spied.calls).length, said };
+      };
+      const without = await made(null);
+      expect(without).toMatchObject({ asked: 1, built: { notices: [] } });
+      expect(await made('not.a.feature')).toEqual(without);
+      // With the feature all of it is there.
+      const on = await made('reports.pages');
+      expect(on.asked).toBe(3);
+      expect(on.said).toContain('Switched off');
+      expect(on.said).toContain('A period is set');
+      expect(on.built.parts.settings).toMatchObject({ orientation: 'landscape' });
+      expect(on.built.notices).toEqual([{ key: 'reports:notice.leftOut', count: 1 }]);
+    },
+  );
 
   it('is the same document for a tenant without reports.pages', async () => {
     const page = givenPage();

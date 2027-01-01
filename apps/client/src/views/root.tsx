@@ -1,5 +1,5 @@
 // The outermost layout: the tenant's colours and design pack, the refresh prompt and the way back
-// to sign-in.
+// to sign-in, and the window that asks to sign in again over the page.
 import { appliedDesign, DEFAULT_DESIGN_PACK_KEY, designPack } from '@erp/config/design';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -12,52 +12,30 @@ import {
   toast,
   useIsMobile,
 } from '@erp/ui';
+import { SignOutGuard } from '@erp/ui/sign-out';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   brandingQuery,
   designDefaultQuery,
   emitAppEvent,
-  forgetSignup,
+  forgetFetched,
+  forgetSession,
+  keepWanted,
   type LimitsRefusal,
   limitsTextKey,
   onAppEvent,
   queryClient,
+  sessionSignal,
+  signsInThere,
 } from '../api';
 import { isAppHost } from '../host';
-import { loginHref, SECOND_FACTOR_PATH, sharedNext } from '../next-path';
+import { PASSWORD_PATH, SECOND_FACTOR_PATH } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
 import { billingStatusQuery } from './billing/billing';
 import { READ_ONLY_TEXT, type ReadOnlyStatus, readOnlyReasonOf } from './billing/read-only-reason';
-
-/** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
-export function forgetFetched(): void {
-  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
-}
-
-/** Everything fetched or kept for a user is dropped. */
-export function forgetSession(): void {
-  forgetSignup();
-  forgetFetched();
-}
-
-/**
- * The visitor signs in on these pages themselves and goes on there. `/login` leads to the picker,
- * which knows nothing of a signup until its workspace is made, also when it is paid. What the form
- * kept stays for the user it names.
- */
-const SIGN_IN_THERE = ['/signup', '/signup/done'];
-
-/**
- * Signed in, and on to `next`: everything of the person before is dropped. On the way back to one of
- * the pages above the kept entries stay, as they do for who signs in there in one step.
- */
-export function forgetBefore(next: string | undefined): void {
-  const { pathname } = new URL(next ?? '/', window.location.origin);
-  if (isAppHost() && SIGN_IN_THERE.includes(pathname)) forgetFetched();
-  else forgetSession();
-}
 
 /** Under a notch, with the distance sonner keeps from the edge of a narrow window. */
 const BELOW_NOTCH = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
@@ -113,11 +91,14 @@ async function fileMissing(): Promise<void> {
 }
 
 export function Root() {
-  const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
+  const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common', 'auth']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
   const phone = useIsMobile();
   const appHost = isAppHost();
+  /** Grows when all below is drawn anew, at once: what was on screen is another person's. */
+  const [drawn, setDrawn] = useState(0);
+  const drawAnew = () => flushSync(() => setDrawn((n) => n + 1));
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
   // The app host shows no workspace's branding: its design pack is the platform default. So does
   // a workspace whose branding cannot be read (a shut workspace's payment page, where
@@ -148,12 +129,44 @@ export function Root() {
   useEffect(
     () =>
       onAppEvent('unauthenticated', () => {
-        const { pathname } = router.state.location;
-        if (appHost && SIGN_IN_THERE.includes(pathname)) return forgetFetched();
-        forgetSession();
-        if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
         // The address asked for, also while its route still loads (`authRoute` goes there too).
-        void router.navigate({ href: loginHref(sharedNext(pathname)) });
+        const { location } = router.state;
+        if (signsInThere(location.pathname)) return forgetFetched();
+        forgetSession();
+        // The pages of the sign-in need no session: what is typed there stays.
+        if (['/login', SECOND_FACTOR_PATH, PASSWORD_PATH].includes(location.pathname)) return;
+        void router.navigate({ to: '/login', state: keepWanted(location) });
+        if (appHost) drawAnew();
+      }),
+    [router, appHost],
+  );
+
+  /** The window that asks to sign in again, once something was refused for want of it. */
+  const [over, setOver] = useState<ReactNode>();
+  // Another tab told of a sign-in or sign-out, or the user came back to the window.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    // A chunk that cannot be loaded raises the refresh prompt by itself (`vite:preloadError`).
+    void sessionSignal().then(
+      ({ followSession }) => {
+        if (!gone) stop = followSession(() => router.state.location.pathname, { router, setOver });
+      },
+      () => {},
+    );
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, [router]);
+
+  // On the platform address nothing below keeps to its person by itself, as `TenantShell` does.
+  useEffect(
+    () =>
+      onAppEvent('other-person', () => {
+        drawAnew();
+        // The guards and loaders of the open page, for the person now signed in.
+        void router.invalidate();
       }),
     [router, appHost],
   );
@@ -193,12 +206,26 @@ export function Root() {
     [t],
   );
 
+  // Signed out after all: to the sign-in, but for the pages that have one of their own. The sign-in
+  // page itself keeps its address, which names where its person wanted to go; drawn again, it asks
+  // anew who is signed in.
+  function leftAtLast() {
+    const { pathname } = router.state.location;
+    if (pathname === '/login' || signsInThere(pathname)) return;
+    return router.navigate({ to: '/login' });
+  }
+
   if (awaited.isPending && !brandingSettled) return null;
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
       <Toaster {...toastPlacement(i18n.language, phone)} onMissing={fileMissing} />
-      <Outlet />
+      <SignOutGuard text={(key) => t(`auth:left.${key}`)} onLeft={leftAtLast}>
+        <Fragment key={drawn}>
+          <Outlet />
+        </Fragment>
+        {over}
+      </SignOutGuard>
     </ThemeProvider>
   );
 }

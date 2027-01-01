@@ -23,6 +23,9 @@ export const CHECK_REASONS: readonly string[] = [
   'errors',
 ] satisfies NonNullable<Wave['gate']>['reasons'];
 
+/** The server's word for a pause because its person is no longer staff; staff may not give it either. */
+export const STARTER_GONE = 'starter_gone';
+
 /**
  * The wave whose check stopped the waves, while they are stopped there; else null. After staff went
  * on from the last wave and paused again, the same wave still has its failed check, but the reason
@@ -107,6 +110,9 @@ function statusOf(rollout: RolloutDetail, words: Words): PhaseProgressProps['sta
       if (stopped) {
         const found = foundTexts(stopped, words);
         return { tone: 'waiting', text: t('wavesRun.status.stopped', { wave: name, found }) };
+      }
+      if (pauseReason === STARTER_GONE) {
+        return { tone: 'waiting', text: t('wavesRun.status.starterGone') };
       }
       return {
         tone: 'waiting',
