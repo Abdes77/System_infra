@@ -65,6 +65,11 @@ describe('readFields', () => {
     ['an e-mail too long', { email: `${'x'.repeat(240)}@home.example.test` }, ['email too_long']],
     ['an e-mail without a domain', { email: 'alva@home' }, ['email bad_email']],
     ['two e-mails', { email: 'a@b.test, c@d.test' }, ['email bad_email']],
+    [
+      'an e-mail too long in lower case',
+      { email: `${'\u0130'.repeat(247)}@b.test` },
+      ['email bad_email'],
+    ],
     ['an e-mail with a line', { email: 'a@b.test\nx' }, ['email bad_text']],
     ['an e-mail that turns', { email: `a${OVERRIDE}@b.test` }, ['email bad_text']],
     ['a phone too long', { phone: '1'.repeat(41) }, ['phone too_long']],

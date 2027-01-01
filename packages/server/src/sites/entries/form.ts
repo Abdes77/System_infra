@@ -56,6 +56,12 @@ const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 /** The same words came before with this ticket; the change rolls back. */
 class SentBefore extends Error {}
 
+/**
+ * The ticket stored an entry so long ago that the log of commands forgot with which words (it is
+ * swept after days, a ticket that ran out is carried on for ever); the change rolls back.
+ */
+class WordsForgotten extends Error {}
+
 const refOf = ({ tenantId, siteId, host }: LiveSite): SiteRef => ({ tenantId, siteId, host });
 
 interface Sending {
@@ -68,7 +74,10 @@ interface Sending {
   landingUrl: string | null;
 }
 
-/** Stores the sending once. False: other words came with this ticket before, nothing was stored. */
+/**
+ * Stores the sending once. False: other words came with this ticket before, or nobody knows any more
+ * which did; nothing was stored.
+ */
 async function stored(sending: Sending): Promise<boolean> {
   const { site, ticket, suspect, person, answers, visitor, landingUrl } = sending;
   const ref = refOf(site);
@@ -88,7 +97,7 @@ async function stored(sending: Sending): Promise<boolean> {
     },
     validate: async () => {},
     apply: async (tx) => {
-      const { entryId } = await storeEntry(tx, {
+      const { entryId, repeated } = await storeEntry(tx, {
         site: ref,
         ticket,
         kind: 'form',
@@ -101,6 +110,8 @@ async function stored(sending: Sending): Promise<boolean> {
         landingUrl,
         consent: visitor === null ? 'unknown' : visitor.marketing ? 'granted' : 'denied',
       });
+      // Never "sent" for words that may be new: they would be lost without a word.
+      if (repeated) throw new WordsForgotten();
       await completeCommand(tx, ticket.command, {
         typeId: site.siteId,
         id: entryId,
@@ -116,6 +127,7 @@ async function stored(sending: Sending): Promise<boolean> {
     return true;
   } catch (error) {
     if (error instanceof SentBefore) return true;
+    if (error instanceof WordsForgotten) return false;
     if (error instanceof ValidationError && error.issues.some((i) => i.code === 'key_reused')) {
       return false;
     }

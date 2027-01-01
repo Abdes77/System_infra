@@ -14,6 +14,7 @@ import {
   isBlank,
   isCleanText,
 } from '@erp/site';
+import { normalizeEmailKey } from '../../inbox/leads-resolve.ts';
 import type { FormValues } from '../door/index.ts';
 import type { EntryAnswer, EntryPerson } from './answers.ts';
 import { phoneForms } from './keys.ts';
@@ -53,7 +54,13 @@ function wrongIn(field: FormField, value: string): FormErrorCode | null {
     return 'bad_text';
   }
   if (value.length > FORM_LIMITS[field]) return 'too_long';
-  if (field === 'email' && !normalizeValue(EMAIL, value).ok) return 'bad_email';
+  // By the key too, which the entry asks for: in lower case an address can be longer than typed.
+  if (
+    field === 'email' &&
+    (!normalizeValue(EMAIL, value).ok || normalizeEmailKey(value) === null)
+  ) {
+    return 'bad_email';
+  }
   if (field === 'phone' && phoneForms(value) === null) return 'bad_phone';
   return null;
 }

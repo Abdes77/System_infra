@@ -5,7 +5,7 @@
 // stored where nothing may be; and what a person wrote stands in the entry and on the page that
 // answers that person, nowhere else. The door counts in memory here: its tables are the business of
 // ../door/ (the driver of this form in drivers.ts). Tenants of this file only.
-import { getTenantDb, registerPreCommitCheck, TENANT_TABLES } from '@erp/db';
+import { getTenantDb, registerPreCommitCheck, sweepCommands, TENANT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
 import { createRecordStore } from '@erp/records';
@@ -461,6 +461,29 @@ describe('once', () => {
     expect(items).toEqual([
       [{ label: 'message', kind: 'message', value: ALVA.message }],
       [{ label: 'message', kind: 'message', value: corrected }],
+    ]);
+  });
+
+  it('corrected words with a ticket the log of commands forgot: asked about, never lost', async () => {
+    const at = await site();
+    const fields = { ...placed(placeOf(at)), ...ALVA, _ticket: ticket(at) };
+    await isSent(await post(at, fields));
+    // The sweep of the log, which comes long after a page was left open.
+    await sweepCommands(getTenantDb(at.t.tenantId), 0);
+    const message = 'Weeks later: the cellar too.';
+    clock.ahead = 25 * 60 * 60 * 1000;
+    const late = await pageOf(await post(at, { ...fields, message }));
+    const pressed = await press(at, late);
+    expect(pressed.status).toBe(200);
+    const question = await pageOf(pressed);
+    expect(question.text).toContain('Nothing has been sent yet');
+    expect(question.form?.fields).toMatchObject({ ...ALVA, message });
+    expect(await entriesOf(at)).toHaveLength(1);
+    clock.ahead += 3_000;
+    await isSent(await press(at, question));
+    expect((await entriesOf(at)).map(({ answers }) => answers.items)).toMatchObject([
+      [{ value: ALVA.message }],
+      [{ value: message }],
     ]);
   });
 
