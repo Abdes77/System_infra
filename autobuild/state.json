@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T22:08:29Z",
   "runner": "01LiNex2YrTRXXim2RY6dgzk",
   "lean": true,
-  "current": {
-    "id": "TWS3S14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e18d9059386de534f4c7d8c159ca9a1b22914355",
-    "issued": false,
-    "issued_at": "2027-01-01T20:49:01Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS3S01": {
       "status": "done",
@@ -112,15 +103,25 @@
       "attempts": 0
     },
     "TWS3S14": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "gate": {
         "build": {
           "ran": "whole",
-          "tests_passed_on": "the commit that carries this line",
+          "tests_passed_on": "f39721759612933e708af26bb9e0302fd7656b7a",
           "at": "2027-01-01T21:58:49Z"
+        },
+        "review": {
+          "ran": "whole",
+          "tests_passed_on": "the commit that carries this line",
+          "because": "this step runs the whole verify, or closes or accepts",
+          "at": "2027-01-01T22:38:06Z"
         }
-      }
+      },
+      "done_at": "2027-01-01T22:38:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS3S15": {
       "status": "todo",
@@ -175,5 +176,6 @@
     "TWS3S21"
   ],
   "watchdog": "trig_01K9D46acrLDAFWpXrqy6hKo",
-  "runner_started_at": "2026-12-31T22:08:35Z"
+  "runner_started_at": "2026-12-31T22:08:35Z",
+  "reason": "plan changes of S14"
 }
