@@ -641,6 +641,8 @@ describe('a table or a column nobody has named', () => {
       'ads_funds.note', // the reason staff wrote for a correction, for our own books
       'files.bytes', // the bytes are entries of their own
       'payments.session_url', // the address of an open payment page: who knows it can open it
+      'site_entries.command_id', // the id in the ticket of a sending
+      'site_entries.person_keys', // hashes of what stands in `answers`
     ]);
   });
 

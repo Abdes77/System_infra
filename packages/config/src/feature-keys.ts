@@ -127,6 +127,7 @@ const KEYS = [
   'sites.core',
   'sites.domains',
   'sites.edit',
+  'sites.forms',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];

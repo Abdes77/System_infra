@@ -8,17 +8,20 @@ import { limitOr } from './limits.ts';
 export const SITE_LIMIT_DEFAULTS = {
   /** Websites of the tenant, whatever their state: a site is never deleted. */
   'sites.max': 3,
+  /** Entries of the tenant's forms in one UTC day; above it a sending is harder, never refused. */
+  'sites.entries_day': 1_000,
 } as const;
 
 export interface SiteLimits {
   /** Websites of the tenant. */
   max: number;
+  /** Entries in one UTC day. */
+  entriesDay: number;
 }
 
 /** The limits of a tenant: a key's value when it counts (`isLimitValue`: 0 allows none), else its default. */
 export function siteLimitsOf(limits: Readonly<Record<string, number>>): SiteLimits {
-  const value = Object.hasOwn(limits, 'sites.max') ? limits['sites.max'] : undefined;
-  return {
-    max: limitOr(value, SITE_LIMIT_DEFAULTS['sites.max']),
-  };
+  const of = (key: keyof typeof SITE_LIMIT_DEFAULTS): number =>
+    limitOr(Object.hasOwn(limits, key) ? limits[key] : undefined, SITE_LIMIT_DEFAULTS[key]);
+  return { max: of('sites.max'), entriesDay: of('sites.entries_day') };
 }

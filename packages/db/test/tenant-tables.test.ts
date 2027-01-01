@@ -150,6 +150,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // TSI1S04 adds `automation_units` as `keep`: evidence of what each version did.
   // TUP5S02 adds `personal_users` as `restore`: it goes back with the personal rows it speaks of.
   // TWS1S02 adds the websites: six keep tables and the transient `site_previews`.
+  // TWS8S01a adds `site_entries` as `keep`: an erased person must not come back with a restore.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TWS9S02b: money that moved at the provider is never rewound.
   const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
@@ -159,17 +160,17 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 86 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TWS1)', () => {
+  it('keeps the change log and the feed epoch, 87 keep in all (T06A, T11A, T19A, T20A, T20D, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5, TSI1, TADY, TWS1, TWS8)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(86);
+    expect(of('keep')).toHaveLength(87);
   });
 
-  it('has 66 restore, 81 keep, two counters, ten transient and seven guard', () => {
+  it('has 66 restore, 82 keep, two counters, ten transient and seven guard', () => {
     expect(of('restore')).toHaveLength(66);
     expect(TENANT_TABLES.personal_users).toEqual({ restore: 'restore' });
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(81);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(82);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');

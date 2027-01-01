@@ -5567,7 +5567,8 @@
       "intake_projects": "Open import projects",
       "intake_file_bytes": "Bytes of one import file",
       "intake_staged_bytes": "Bytes of the staged data of one import project",
-      "sites_max": "Websites"
+      "sites_max": "Websites",
+      "sites_entries_day": "Website form entries per day"
     },
     "limitZero": {
       "noLimit": "No limit",

@@ -225,12 +225,14 @@ describe('createSite', () => {
 
 describe('siteLimitsOf', () => {
   it('takes a whole number of 0 or more, else the default; 0 allows none', () => {
-    expect(SITE_LIMIT_DEFAULTS).toEqual({ 'sites.max': 3 });
+    expect(SITE_LIMIT_DEFAULTS).toEqual({ 'sites.max': 3, 'sites.entries_day': 1_000 });
     expect(siteLimitsOf({ 'sites.max': 0 }).max).toBe(0);
     for (const value of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(siteLimitsOf({ 'sites.max': value }).max, String(value)).toBe(3);
     }
     expect(siteLimitsOf({ 'sites.max': 50, 'other.max': 7 }).max).toBe(50);
+    expect(siteLimitsOf({ 'sites.max': 0 }).entriesDay).toBe(1_000);
+    expect(siteLimitsOf({ 'sites.entries_day': 0 })).toEqual({ max: 3, entriesDay: 0 });
   });
 });
 

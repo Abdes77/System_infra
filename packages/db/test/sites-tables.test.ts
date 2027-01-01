@@ -1,8 +1,9 @@
-// The tables of the websites (migrations 4502 to 4508, step TWS1S02; docs/design/part-45.md section
+// The tables of the websites (migrations 4502 to 4508, step TWS1S02, and 4510, step TWS8S01a; docs/design/part-45.md section
 // 4), written as erp_client inside a tenant context: each takes its factory row, each check, unique
 // rule and foreign key refuses a bad value, two tenants never reach each other's rows, and
 // `tenant_fn.purge_tenant` deletes a tenant with a live website whole and nothing of its neighbour.
-// What the triggers refuse is in sites-yes.test.ts.
+// What the triggers refuse is in sites-yes.test.ts, and for the entries in
+// packages/server/test/sites/entries/store.test.ts.
 import { afterAll, describe, expect, it } from 'vitest';
 import type { DbTarget, JsonObject, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
@@ -23,6 +24,7 @@ const TABLES = [
   'site_outcomes',
   'site_images',
   'site_flags',
+  'site_entries',
 ];
 const HEX = 'a'.repeat(64);
 
@@ -155,12 +157,56 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
     ['site_flags', 'a code that is null', { codes: ['asks_card_number', null] }],
     ['site_flags', 'codes of 4001 bytes', { codes: ['c'.repeat(4001)] }],
     ['site_flags', 'an unknown source', { source: 'person' }],
+    ['site_entries', 'an empty page_key', { page_key: '' }],
+    ['site_entries', 'a section_id of 101 characters', { section_id: 's'.repeat(101) }],
+    ['site_entries', 'an unknown kind', { kind: 'chat' }],
+    ['site_entries', 'an empty reference', { reference: '' }],
+    ['site_entries', 'a reference of 101 characters', { reference: 'r'.repeat(101) }],
+    ['site_entries', 'answers that are a list', { answers: [] }],
+    ['site_entries', 'answers over 64 kB', { answers: { items: 'a'.repeat(65_536) } }],
+    ['site_entries', 'an unknown state', { state: 'new' }],
+    ['site_entries', 'three person keys', { person_keys: [HEX, HEX, HEX] }],
+    ['site_entries', 'a person key that is not hex', { person_keys: ['g'.repeat(64)] }],
+    ['site_entries', 'a person key of 63 characters', { person_keys: [HEX, 'a'.repeat(63)] }],
+    ['site_entries', 'a person key that is null', { person_keys: [HEX, null] }],
+    ['site_entries', 'two keys in one element', { person_keys: [`${HEX},${HEX}`] }],
+    ['site_entries', 'a person key without answers', { answers: null, person_keys: [HEX] }],
+    ['site_entries', 'a landing of 2001 characters', { landing: 'l'.repeat(2001) }],
+    ['site_entries', 'an unknown consent', { consent: 'yes' }],
+    ['site_entries', 'a type without a record', { type_id: newId() }],
+    ['site_entries', 'a record without a type', { record_id: newId() }],
+    ['site_entries', 'an outcome while it is held', { state: 'held', outcome_id: newId() }],
+    ['site_entries', 'an error_code that is a text', { error_code: 'No lead' }],
+    ['site_entries', 'an error_code of 41 characters', { error_code: 'e'.repeat(41) }],
+    ['site_entries', 'a failed one that says granted', { state: 'failed', consent: 'granted' }],
+    ['site_entries', 'a failed one that says unknown', { state: 'failed' }],
+    [
+      'site_entries',
+      'a failed one with a visitor',
+      { state: 'failed', consent: 'denied', visitor_id: newId() },
+    ],
+    [
+      'site_entries',
+      'a failed one with a landing',
+      { state: 'failed', consent: 'denied', landing: '/offer' },
+    ],
   ];
   it.each(bad)('%s refuses %s', async (table, _what, over) => {
     const tenant = newTenantId();
     expect(await inTenant('migrator', target, tenant, (c) => put(c, table, tenant, over))).toBe(
       CHECK,
     );
+  });
+
+  // Their guard lets an insert through, so the checks answer the app's own roles too.
+  it.each(['client', 'admin'] as const)('refuse the same of an entry to erp_%s', async (role) => {
+    const tenant = newTenantId();
+    await inTenant(role, target, tenant, async (c) => {
+      for (const [table, what, over] of bad) {
+        if (table !== 'site_entries') continue;
+        expect(await put(c, table, tenant, over), what).toBe(CHECK);
+      }
+    });
   });
 
   it('refuse a row without a required value', async () => {
@@ -187,6 +233,22 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
       ],
       ['site_images', ['site_id', 'sha256', 'width', 'height', 'sizes', 'source']],
       ['site_flags', ['site_id', 'version_id', 'codes', 'source', 'at']],
+      [
+        'site_entries',
+        [
+          'site_id',
+          'version_id',
+          'page_key',
+          'section_id',
+          'kind',
+          'command_id',
+          'state',
+          'suspect',
+          'person_keys',
+          'consent',
+          'created_at',
+        ],
+      ],
     ];
     await inTenant('migrator', target, tenant, async (c) => {
       for (const [table, columns] of required) {
@@ -238,6 +300,25 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
       ],
       ['site_images', { source: 's'.repeat(40), source_url: 'u'.repeat(2000), sizes: [] }],
       ['site_flags', { codes: ['asks_card_number', 'known_bank'], source: 'nightly' }],
+      ...['form', 'booking', 'order'].map((kind): [string, JsonObject] => [
+        'site_entries',
+        { kind, reference: 'r'.repeat(100), landing: 'l'.repeat(2000), visitor_id: newId() },
+      ]),
+      // `{"i": "…"}` is 9 characters around the text.
+      ['site_entries', { answers: { i: 'a'.repeat(65_536 - 9) }, person_keys: [HEX, HEX] }],
+      ['site_entries', { answers: null, person_keys: [], state: 'done', consent: 'granted' }],
+      ['site_entries', { state: 'held', suspect: true, error_code: 'e'.repeat(40) }],
+      ['site_entries', { state: 'failed', consent: 'denied', error_code: 'person_erased' }],
+      [
+        'site_entries',
+        {
+          type_id: newId(),
+          record_id: newId(),
+          lead_command_id: newId(),
+          outcome_id: newId(),
+          told_at: '2026-12-01T00:00:00Z',
+        },
+      ],
     ];
     await inTenant('migrator', target, tenant, async (c) => {
       for (const [table, over] of good) {
@@ -250,6 +331,7 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
     const [a, b] = [newTenantId(), newTenantId()];
     const token = { token_hash: HEX };
     const outcome = { via: 'form', source_id: newId() };
+    const command = { command_id: newId() };
     const own = await inTenant('client', target, a, async (c) => {
       const version = make('site_versions', a).row;
       const image = make('site_images', a).row;
@@ -282,6 +364,10 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
           await put(c, 'site_previews', a, token),
           await put(c, 'site_previews', a, token),
         ],
+        entries: [
+          await put(c, 'site_entries', a, command),
+          await put(c, 'site_entries', a, command),
+        ],
       };
     });
     expect(own).toEqual({
@@ -289,12 +375,14 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
       images: [1, UNIQUE, 1],
       outcomes: [1, UNIQUE, 1],
       previews: [1, UNIQUE],
+      entries: [1, UNIQUE],
     });
     const theirs = await inTenant('client', target, b, async (c) => [
       await put(c, 'site_outcomes', b, outcome),
       await put(c, 'site_previews', b, token),
+      await put(c, 'site_entries', b, command),
     ]);
-    expect(theirs).toEqual([1, 1]);
+    expect(theirs).toEqual([1, 1, 1]);
   });
 
   it('name a site and a version that exist, except based_on and a preview', async () => {
@@ -308,6 +396,7 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
         ['site_images', 'site_id'],
         ['site_flags', 'site_id'],
         ['site_flags', 'version_id'],
+        ['site_entries', 'site_id'],
       ];
       for (const [table, column] of nowhere) {
         const got = await put(c, table, tenant, { [column]: newId() });
@@ -324,7 +413,7 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
     });
   });
 
-  /** Every column of every row of `tenant` in the seven tables, as the owner reads them. */
+  /** Every column of every row of `tenant` in the tables, as the owner reads them. */
   const rowsOf = (tenant: string) =>
     inTenant('migrator', target, tenant, async (c) => {
       const out: Record<string, unknown[]> = {};
@@ -364,6 +453,7 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
       ['site_previews', { ...make('site_previews', tenant).row, version_id: next.id }],
       ['site_outcomes', of('site_outcomes', { version_id: versionId })],
       ['site_images', of('site_images')],
+      ['site_entries', of('site_entries', { version_id: versionId })],
     ];
     await inTenant(
       'client',
@@ -419,7 +509,7 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
     );
     await inTenant('client', target, a, async (c) => {
       const site = { site_id: theirs?.site as string };
-      for (const table of ['site_versions', 'site_outcomes', 'site_images']) {
+      for (const table of ['site_versions', 'site_outcomes', 'site_images', 'site_entries']) {
         expect(await put(c, table, a, site), table).toBe(FOREIGN_KEY);
       }
       const both = { ...site, version_id: theirs?.version as string };
