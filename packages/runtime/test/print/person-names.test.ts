@@ -52,7 +52,7 @@ const names = () =>
     ],
   }));
 
-function env(lead: string | null, people?: { list: unknown }): PrintEnv {
+function env(lead: string, people?: { list: unknown }): PrintEnv {
   const record: RecordRow = {
     ...row(7),
     ownerId: null,
@@ -93,7 +93,6 @@ describe('loadPrintContext: names of people', () => {
     expect(list.mock.calls).toEqual([[{ ids: [NAMELESS, ANNA] }]]);
     expect(printValue(userField, ANNA, ctx)).toBe('Anna');
     expect(printValue(userField, NAMELESS, ctx)).toBe('A member without a name');
-    expect(printValue(userField, GONE, ctx)).toBe('Former member');
     expect(printValue(userField, null, ctx)).toBe('—');
 
     const block = registry.get('detail');
@@ -107,6 +106,12 @@ describe('loadPrintContext: names of people', () => {
     expect(node).toContain('Anna');
     expect(node).not.toContain(NAMELESS);
     expect(node).not.toContain(ANNA);
+  });
+
+  it('calls one the lookup leaves out a former member, and nobody it was not asked for', async () => {
+    const ctx = await loadPrintContext(env(GONE, { list: names() }));
+    expect(printValue(userField, GONE, ctx)).toBe('Former member');
+    expect(printValue(userField, NAMELESS, ctx)).toBe('Name not available');
   });
 
   it('says that a name could not be loaded when the lookup fails, and goes on', async () => {

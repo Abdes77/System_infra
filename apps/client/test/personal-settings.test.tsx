@@ -1097,6 +1097,6 @@ describe('the members with a navigation of their own', () => {
   it('are not called former members while their names are unknown', async () => {
     server.refuse['members/list'] = 'INTERNAL_SERVER_ERROR';
     const shown = await openNavigation();
-    await until(() => expect(shown()).toEqual(Array(3).fill('Name not available')));
+    await until(() => expect(shown()).toEqual([1, 2, 3].map((n) => `Name not available (${n})`)));
   });
 });

@@ -198,7 +198,7 @@ function People({
         : name === ''
           ? tr('user.unnamed')
           : tr(canSearch && !namesFailed ? 'user.loading' : 'user.unavailable');
-    return { shown, spoken: t('recipients.numbered', { name: shown, n: index + 1 }) };
+    return { shown, spoken: tr('user.numbered', { name: shown, n: index + 1 }) };
   };
 
   return (

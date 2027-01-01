@@ -337,6 +337,26 @@ describe('lookups', () => {
     expect(last()?.status).toBe('incomplete');
   });
 
+  it('several nobody can name are told apart by number', async () => {
+    shown = await show({
+      value: {
+        v: 1,
+        root: {
+          op: 'in',
+          left: { field: LEAD },
+          right: [{ value: PERSON_A }, { value: PERSON_B }],
+        },
+      } as unknown as Expr,
+      lookups: {
+        people: { search: async () => [], names: async () => ({ [PERSON_A]: '', [PERSON_B]: '' }) },
+      },
+    });
+    await settle();
+    for (const n of [1, 2]) {
+      expect(byLabel(shown.view.host, `Remove A member without a name (${n})`)).toBeTruthy();
+    }
+  });
+
   it('shows loading, empty and failed searches, and tries again', async () => {
     let answer: 'never' | 'none' | 'fail' = 'never';
     await line(LEAD, 'eq', {

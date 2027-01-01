@@ -120,7 +120,8 @@ async function loadPersonNames(
       }
     }),
   );
-  return (id) => names.get(id);
+  // One nobody was asked for (it stands in a list) is not called a former member.
+  return (id) => (wanted.has(id) ? names.get(id) : env.t('user.unavailable'));
 }
 
 /** The print context: the records the blocks need, and the labels of the records they point to. */

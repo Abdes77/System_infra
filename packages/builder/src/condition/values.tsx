@@ -471,16 +471,23 @@ function Several(props: ValueProps) {
       if (!unit) return t('condition.gone.unit');
       return unit.archived ? t('condition.archived', { name: unit.label }) : unit.label;
     };
+    // Two nobody can name are told apart by their number.
+    const names = literals.map(nameFor);
+    const spoken = (index: number): string => {
+      const name = names[index] ?? '';
+      const alone = names.filter((other) => other === name).length === 1;
+      return alone ? name : tr('user.numbered', { name, n: index + 1 });
+    };
     control = (
       <>
-        {literals.map((id) => (
+        {literals.map((id, index) => (
           <span key={id} className="flex items-center gap-1 text-sm" data-slot="condition-chosen">
-            {nameFor(id)}
+            {names[index]}
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              aria-label={t('condition.removeChosen', { name: nameFor(id) })}
+              aria-label={t('condition.removeChosen', { name: spoken(index) })}
               onClick={() => set(entries.filter((e) => e !== id))}
             >
               ×
