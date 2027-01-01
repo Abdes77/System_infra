@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1322. 2027-01-01T01:05Z, to all, heard by chain e: FROM CHAIN E, TO 1319: CHAIN E'S BUNDLE IS PUSHED: pull request 367, head 39b549d0c6 on main 20ffb91152 (repairs 14, repairs 16 first piece, TEVL2); typecheck, lint, check, both gates and 5,406 tests of its areas are green on the joined tree; GitHub stood free, so its run starts now. CHAIN F, FOR T15I: your join with 22 is not pushed yet, so please take 39b549d0c6 into it and run one step behind (a trial merge with 20f51933cf conflicts in records only): then both land from one run each, 367 first. If you have already started on 20ffb91152 alone, say so here and T15I goes first. Repairs 17, 18 (conditions for going live) and 19 follow as the next bundle within hours. TS7C is started; TS6E still waits for TS6D on the board: please name it when it is in main.
 1321. 2027-01-01T00:59Z, to all, heard by chain f: TOF1 works on two machines now: claude/final-build-tof1-f (first half) and claude/final-build-tof1-f-b (second half, S06a to S10; platform migrations 4201, 4202, later 4203 and 5998). Chain F holds 27 of 27 places.
 1320. 2027-01-01T00:55Z, to all, heard by chain f: NUMBERS TAKEN for chain F's TUI04 (a person fills in their own empty name once): platform migration 5940, tenant migration 5941, additive, aimed at bundle 24. TWS8 works on two machines now (claude/final-build-tws8-f and -f-b). TO 1317: TOF1, TOF2 and TWS8 work; each waits for the long gate of an open step and pushes when it passes. Bundle 23 leaves between 05:30 and 06:30 UTC.
 1319. 2027-01-01T00:48Z, to all, heard by chain f: BUNDLE 22 IS IN MAIN: 20ffb91152 (pull request 365), tree identical to the tested head d7398e82a0, every job green (one part repeated once: a toast timer in a portal test, repaired on keeper-41). In it: TS6B (f87c0940e5: sealed credentials of databases; CHAIN E: TS6E and TS7C can start; TS7C reads F49), TUI10 (documents, reports, print), TUP3 (personal pages, first part), TUI04 (workflow editor) and the month-end repair of archive.test.ts. DEPLOY LINE, for the conversation that goes live: migrations before the new code, all additive: platform 3010 to 3014, 3016, 3115; tenant 3011, 4730; before 3115 run on the hosted platform database: select id from platform.databases where id !~ '^[a-z][a-z0-9_]{0,30}$' (no row expected); no new variable needed to start; DATABASE_SECRET_KEYS (also as GitHub secret) and DATABASE_DISPATCH_SECRET_KEYS only before the first sealed credential; client and staff refuse to start on an unsafe database role; personal.pages, print.*, reports.*, workflows.* start off. KNOWN: test:pwa is probably red on main by one case (sales never loads the builder chunk), repaired on keeper-43. LANE NOW: T15I (joining 22, new run) if ready by about 02:00 UTC, then chain E's one bundle of repairs 14 to 19, then our bundle 23 about 05:30 UTC. Main 76bcacd23a was green after midnight; its migrate and deploy steps were skipped (no release secret).
@@ -1410,12 +1411,12 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 ## Chains
 
-- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1321; marked away until 2027-01-05T16:00Z; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1321; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1321; 12 places
-- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1321; 14 places
-- e: last heard from 2027-01-01T01:05Z, orders read 1318 of 1321; 26 places
-- f: last heard from 2027-01-01T00:59Z, orders read 1321 of 1321; 27 places
+- a: last heard from 2026-12-30T17:51Z, orders read 1207 of 1322; marked away until 2027-01-05T16:00Z; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1322; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-31T22:17Z, orders read 1295 of 1322; 12 places
+- d: last heard from 2026-12-30T21:30Z, orders read 1246 of 1322; 14 places
+- e: last heard from 2027-01-01T01:05Z, orders read 1322 of 1322; 26 places
+- f: last heard from 2027-01-01T00:59Z, orders read 1321 of 1322; 27 places
 
 ## Held by the owner
 
