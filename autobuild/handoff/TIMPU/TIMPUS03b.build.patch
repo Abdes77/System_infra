@@ -1,0 +1,1708 @@
+diff --git a/autobuild/reports/TIMPUS03b.md b/autobuild/reports/TIMPUS03b.md
+new file mode 100644
+index 0000000000..6f310974d4
+--- /dev/null
++++ b/autobuild/reports/TIMPUS03b.md
+@@ -0,0 +1,57 @@
++STATUS: DONE
++
++# TIMPUS03b · Pasted text, the same file twice, attachments
++
++**The package run is DUE and was not started**: `timpu-gate.mjs start TIMPUS03b` was left out because the track session parks the track.
++The gate's check `verify TIMPUS03b packages` (and `added`) cannot pass before that run was made. Nothing else of the brief is unfinished.
++
++## What was built
++
++- **Text.** A source with `read_as` goes to the reader of documents with that hint, never to the tables reader. A `.txt` goes to the tables reader, and on to
++  the reader of documents only with `intake.documents` on and when it was refused or no table has a second column.
++- **The same file again.** After the scan, a source whose bytes the project was read from ends `staged` with the notice `already_read`. `removeSource` of the one
++  that was read puts the others back to `uploaded`.
++- **Attachments** of an e-mail: `csv`, `tsv`, `xlsx`, `vcf` by the cleaned name become sources through `addSource` before anything of the e-mail is written. The
++  others, and those without room, count in `attachment_skipped`. Bytes already in the project are not added, which is also how a cut slice goes on.
++
++## Done when
++
++1. `node autobuild/steps/timpu-gate.mjs tests packages/server-admin/test/restore/intake.test.ts packages/server/test/intake/document-sources.test.ts`,
++   three times in a row on the final code: each `Test Files 2 passed (2)`, `Tests 47 passed (47)`, `timpu-gate tests: ok` (21 and 26 tests).
++   This covers the first two items of the brief.
++2. `node autobuild/steps/timpu-gate.mjs tests` with `packages/server/test/intake/{collect,uploads,no-values}.test.ts` and
++   `packages/server/test/isolation/{intake,jobs}.test.ts`: `Test Files 5 passed (5)`, `Tests 262 passed (262)`, `timpu-gate tests: ok`.
++   After it only the two test files of point 1 changed, no production code.
++3. `timpu-gate phases: ok`, `timpu-gate outside: ok`, `timpu-gate fences: ok`, on the final code.
++
++Also run, before the same two test files were last edited: `tests packages/server/test/intake`, the isolation files `intake`, `jobs`, `procedures` and the restore
++file: `Test Files 134 passed (134)`, `Tests 8293 passed (8293)`.
++
++The new restore test failed in 5 later runs (`404` from `addText`): the API had kept the features of D from before the test granted `intake.documents`. The feature
++is now granted in `beforeAll`. `document-sources.test.ts` could have met the same, so it pastes through `addText` of `uploads.ts`, not through the API.
++
++Deviations:
++- Outside "Owns": `store.ts`, where `nextSource` also answers `read_as`; `docs/ARCHITECTURE.md` (one paragraph) and `docs/DECISIONS.md` (seven lines).
++- `document-store.ts` needed no change.
++- Two existing tests in `collect.test.ts` sent the same bytes twice and expected a second reading, which this brief ends. They now send other rows; what they
++  check about replaced tables is the same.
++- A file whose only table another file replaced is read again, although nothing of it is `stale`. Of a workbook of which only some tables were replaced this
++  cannot be told: it counts as read.
++- At most 50 table files of one e-mail are looked at, and 1,000 characters from either end of a name over 2,000.
++- A `.txt` begun as a document when the feature goes off is read as a table from its start.
++- The restore test calls the hook `intake.stop` itself, not a whole restore.
++
++Reuse: nothing was searched for (rule 14: the platform's own upload and collect path). Used: `addSource`, `cleanFileName`, `sourceStaged`, `scanSource`, `noticesOf`.
++
++Skipped: no live check belongs to this step.
++
++What later steps should know:
++- An `already_read` source has no row in `intake_documents`.
++- Prose whose first line holds commas or other separators can be a table of several columns to the tables reader, so such a `.txt` stays a table. Pasted, it is a document.
++
++Deploy: nothing to run. `already_read` holds for every import file, also with `intake.documents` off.
++
++Not verified:
++- The package run (due, see above), so no test outside the files named here was run.
++- A process that dies between the row of an attachment and its bytes: the row stays `uploading` until the sweep takes it after a day, and the attachment is added anew. Read from the code, not tested.
++- The storage quota is asked for each attachment against the same measured use, as for uploads, so several together can pass it.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index e91fb0c7b5..c41aa55f36 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3290,6 +3290,16 @@ is `later`: the source stays `uploaded` with the code and its file, the run goes
+ asked again five times, 60 s apart), `reader_no_time` (six slices in a row with under 18 s, so always in a drain without
+ a worker), `documents_off`. When nothing was read the run ends `failed` with the first of them.
+ 
++What becomes a source, and who reads it (TIMPUS03b, Q40.471). A pasted text (`intake_sources.read_as`) goes to
++the reader of documents, always. A `.txt` goes to the reader of tables; with `intake.documents` on, one that it
++refuses or in which no table has a second column goes on to the reader of documents. A file whose bytes (`sha256`)
++another source of the project was read from is, once scanned, `staged` with the notice `already_read` and not read,
++as long as what was read stands there (`isRead` in `uploads.ts`: tables `ready`, or the document). `files.remove` of the
++one that was read puts the others back to `uploaded`. Of the attachments of an e-mail those called `.csv`, `.tsv`,
++`.xlsx` or `.vcf` once the name is cleaned become sources through `addSource`, before anything of the e-mail is
++written; the same run scans and reads them. Bytes that are in the project already are not added (`unlessThere`), which is
++also how a slice cut off in between goes on. The others, and those without room, count in `attachment_skipped`.
++
+ What leaves the intake about a failure (TIMPS1S10c, Q40.113): a job's error goes through
+ `withholdJobMessage` and `reportableError` as every job's, and an error of a call that is none of the
+ contract's through `answered` in `packages/server/src/procedures/intake/projects.ts`, which gives on its
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index eeb0857aa4..3ba151114c 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -19651,3 +19651,10 @@ that track follow word for word; where they stand twice after TS10B merged `main
+ - TINB4 (31 December 2026), review before the merge: a mark that ends is kept as `lifted` in `not_a_fit_code` until a run has taken back its status, so a run that fails in between loses nothing; the column's own rule lets the word in, so no migration.
+ - TINB4 (31 December 2026), review before the merge: an automatic merge needs a key verified on both sides at that moment (`verifiedKeySql`, instead of `unprovenPairSql`, which was silent when the two shared no key at all); a `shared_channel_key` suggestion without one becomes `unverified_channel_key` and waits for a member.
+ - TINB4 (31 December 2026), review before the merge: strangers are two leads with a proven person each and no key verified on both sides, judged by the people on them. This replaces what TINB4S08b read from the suggestions: a direct merge of a pair without a suggestion, and a suggestion a member asked for, now need `strangersConfirmed` and `peopleKey` too. The contract keeps its shape; the refusal carries the key. The refusal's text says "nothing proven links them".
++- TIMPUS03b: `already_read` goes by the bytes alone: a text that was read as a table and is then pasted counts as read, and so the other way round. Why: the brief names the hash and nothing else; removing the first one has the other read.
++- TIMPUS03b: a source counts as read while none of its tables is out of date and a table or the document of it is there. A file whose only table another file replaced is therefore read again. Why: the November file sent once more after December's is meant to bring November back. Of a file of several tables of which only some were replaced this cannot be told: it counts as read.
++- TIMPUS03b: when the source that was read is removed while another one of the same bytes was read too, the `already_read` ones stay. Why: what they rely on is still there.
++- TIMPUS03b: attachments are added before the first commit of the e-mail, and not when its own rows are over the limit. Why: once the e-mail is written nobody asks the reader for the bytes again, so a cut after that would lose them.
++- TIMPUS03b: an attachment is in the project already also when a source of its bytes failed; not when that upload was never completed or brought other bytes (`file_content`). Why: else an e-mail that is read again would add a refused file again, and an abandoned upload would keep an attachment out.
++- TIMPUS03b: at most 50 table files of one e-mail are looked at, the number the real reader hands on, and of a name over 2,000 characters only 1,000 from either end. Why: a reader that lies could keep a slice at work for ever, and `cleanFileName` takes the square of the length of a name of spaces.
++- TIMPUS03b: a `.txt` that the reader of documents had begun when the workspace lost `intake.documents` is read as a table from its start; what was read of the document goes. Why: with the feature off nothing changes for a `.txt`.
+diff --git a/packages/server-admin/test/restore/intake.test.ts b/packages/server-admin/test/restore/intake.test.ts
+index f6d0a628b9..8647cdc6ef 100644
+--- a/packages/server-admin/test/restore/intake.test.ts
++++ b/packages/server-admin/test/restore/intake.test.ts
+@@ -28,6 +28,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { main } from '../../../../tools/tenant-restore/cli.ts';
+ import { insertSql } from '../../../db/test/contract/support.ts';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
++import { setOutsideReader } from '../../../server/src/intake/document-reader.ts';
+ import { registerIntakeJobs } from '../../../server/src/intake/jobs.ts';
+ import {
+   AI_SENDS_KEY,
+@@ -43,6 +44,7 @@ import {
+   setTenantValue,
+ } from '../../../server/src/settings-module/index.ts';
+ import { bytesOf, useLocalStore } from '../../../server/test/files/support.ts';
++import { scriptedReader } from '../../../server/test/intake/document-stand-in.ts';
+ import {
+   call,
+   inChange,
+@@ -692,7 +694,7 @@ beforeAll(async () => {
+   await Promise.all([setSends(c, 'names'), setSends(e, 'rows'), setSends(f, 'rows')]);
+   await setSends(c, 'text', DOCUMENTS);
+   useLocalStore();
+-  for (const feature of ['tenant_restore', 'core', 'intake.core'])
++  for (const feature of ['tenant_restore', 'core', 'intake.core', 'intake.documents'])
+     await grantTenantFeature(d.tenantId, feature);
+   owner = await signInAs(d.ownerEmail, d.host);
+   resetJobs();
+@@ -1244,6 +1246,57 @@ it('the hook moves links of the tenant it is told to, not of whoever the transac
+   expect(seen).toEqual([1, 9]);
+ });
+ 
++it('a text pasted before the restore is still read as a document after the hook', async () => {
++  const pasted = scriptedReader([
++    {
++      gives: {
++        ok: true,
++        resume: null,
++        document: {
++          format: 'text',
++          pages: [{ page: 1, kind: 'text', width: 0, height: 0 }],
++          lines: [{ line: 1, page: 1, text: 'Name\tCity', role: 'text' }],
++          tables: [],
++          attachments: [],
++          notices: [],
++        },
++      },
++    },
++  ]);
++  const undo = setOutsideReader(pasted);
++  try {
++    await asClient(async () => {
++      const made = okOf(await call(d, owner, 'intake.projects.create', { name: 'Pasted' }));
++      const at = { projectId: made.projectId };
++      // To the reader of tables it would be a table of two columns.
++      const text = { format: 'text', content: 'Name\tCity\nAda\tLondon\nBo\tOslo\n', name: 'List' };
++      const { sourceId } = await ok('documents.addText', { ...at, ...text });
++      const read = async () => {
++        await ok('collect.start', at);
++        await jobsOfD();
++        const { sources, objects } = await ok('projects.get', at);
++        return [sources[0].name, sources[0].state, objects.length];
++      };
++      const documents = async () => Object.keys((await rowsOf(d)).intake_documents);
++      const AS_DOCUMENT = ['List.txt', 'staged', 0];
++      expect(await read()).toEqual(AS_DOCUMENT);
++      expect(await documents()).toEqual([sourceId]);
++
++      await inChange(d, async (tx) => {
++        const context = { runId: newId(), tenantId: d.tenantId, at: new Date() };
++        await intakeStop.run(tx, context, await intakeStop.before(tx));
++      });
++      expect(await documents()).toEqual([]);
++      expect((await rowsOf(d)).intake_sources[sourceId]?.state).toBe('uploaded');
++      expect(await read()).toEqual(AS_DOCUMENT);
++      expect(await documents()).toEqual([sourceId]);
++      expect(pasted.reads.map(({ hint }) => hint)).toEqual(['text', 'text']);
++    });
++  } finally {
++    undo();
++  }
++});
++
+ it('the restore loads single entries of the server, never the whole of it', () => {
+   // The restore command would load it all too: slower, and a package of it writes to stderr by itself.
+   const folder = new URL('../../src/restore/', import.meta.url);
+diff --git a/packages/server/src/intake/collect.ts b/packages/server/src/intake/collect.ts
+index e883b0edad..ef1ae088bd 100644
+--- a/packages/server/src/intake/collect.ts
++++ b/packages/server/src/intake/collect.ts
+@@ -30,7 +30,7 @@ import { cannotBeScanned, scanFile } from '../adapters/scan.ts';
+ import { extensionOf } from '../files/detect.ts';
+ import { SCAN_GIVE_UP_SECONDS, scanDelaySeconds } from '../jobs/file-jobs.ts';
+ import { restore } from '../procedures/csv-import.ts';
+-import { deleteDocuments, documentTables } from './document-store.ts';
++import { deleteDocuments, documentOf, documentTables } from './document-store.ts';
+ import {
+   beginObject,
+   cleanText,
+@@ -57,13 +57,16 @@ import {
+   runAtWork,
+   runChanged,
+   type SourceFile,
++  type SourceToRead,
+   saveCursor,
+   saveProgress,
+   touch,
+   withRowsAfter,
+ } from './store.ts';
+ import {
++  ALREADY_READ,
+   dropSourceFile,
++  isRead,
+   removeSourceBytes,
+   SOURCE_FILE_KIND,
+   SOURCE_TYPES,
+@@ -167,6 +170,21 @@ const writeSource = (
+     events: () => [projectChanged(source.projectId)],
+   });
+ 
++/**
++ * Takes away what a reading made of the source: its tables become `stale`, whose numbers are the
++ * answer, and its document goes.
++ */
++async function forgetReading(tx: TenantWriteTx, source: Source): Promise<number[]> {
++  const stale = await tx.query<{ no: number }>(
++    `update tenant.intake_objects set state = 'stale'
++      where tenant_id = $1::uuid and project_id = $2::uuid and source_id = $3::uuid
++      returning object_no as no`,
++    [tx.tenantId, source.projectId, source.id],
++  );
++  await deleteDocuments(tx, { projectId: source.projectId, sourceId: source.id });
++  return stale.map(({ no }) => no);
++}
++
+ /**
+  * Ends a source that cannot be read; its file goes too, since nothing reads it any more, and what
+  * was read of its document. Tables that were read from it already, in an earlier slice, count no more.
+@@ -183,20 +201,13 @@ async function failSource(ctx: JobContext, source: Source, code: string): Promis
+         [tx.tenantId, source.id, code],
+       );
+       if (failed.length === 0) throw new NotFoundError();
+-      const stale = await tx.query<{ no: number }>(
+-        `update tenant.intake_objects set state = 'stale'
+-          where tenant_id = $1::uuid and project_id = $2::uuid and source_id = $3::uuid
+-          returning object_no as no`,
+-        [tx.tenantId, source.projectId, source.id],
+-      );
++      const stale = await forgetReading(tx, source);
+       const run = stale.length > 0 && (await activeRunOf(tx, source.projectId));
+       if (run) {
+         // What they replaced is gone all the same, and nothing stands in its place.
+-        const numbers = stale.map(({ no }) => no);
+-        const progress = withRowsAfter(await progressOf(tx, run.id), numbers, 0);
++        const progress = withRowsAfter(await progressOf(tx, run.id), stale, 0);
+         await saveProgress(tx, { projectId: source.projectId, runId: run.id, progress });
+       }
+-      await deleteDocuments(tx, { projectId: source.projectId, sourceId: source.id });
+       await dropSourceFile(tx, source.fileId, code === 'infected' ? 'infected' : 'failed');
+     },
+     code,
+@@ -271,7 +282,7 @@ export async function scanSource(ctx: JobContext, source: Source): Promise<Sourc
+ 
+ /** An uploaded file whose turn has come; the scanner called it clean. */
+ export interface SourceRead extends CollectSlice {
+-  source: SourceFile & { name: string };
++  source: SourceToRead;
+   /** The milliseconds of this slice that are over, the reading of files included. */
+   passed: () => number;
+   /** Whether the slice has done nothing yet. */
+@@ -288,7 +299,9 @@ export type ReadAnswer =
+   /** Who reads it cannot be had now: the others first, then it is asked again (`AWAY_TRIES`). */
+   | { state: 'away' }
+   /** Too little is left of this run of the job: the next slice (`SHORT_TRIES`). */
+-  | { state: 'short' };
++  | { state: 'short' }
++  /** A text in which the reader of tables finds none: the reader of documents is asked. */
++  | { state: 'document' };
+ export type SourceReader = (read: SourceRead) => Promise<ReadAnswer>;
+ 
+ const readers = new Map<SourceType['reader'], SourceReader>();
+@@ -405,6 +418,46 @@ const askAgain = (ctx: JobContext, run: IntakeRun): Promise<void> =>
+     events: () => [runChanged(run.projectId, run.id, 'running')],
+   });
+ 
++/**
++ * Ends a source whose bytes were read already, from another source of the project, without reading
++ * it; false when there is none. The scanner was asked before, as for any file.
++ */
++async function endAsRead(ctx: JobContext, run: IntakeRun, source: SourceToRead): Promise<boolean> {
++  const { projectId, sha256 } = source;
++  if (!sha256 || !(await ctx.db.read((tx) => isRead(tx, projectId, sha256)))) return false;
++  await writeSource(ctx, source, 'file.already_read', async (tx) => {
++    // An erasure came in between: the queue tries again, and the file is read.
++    if (!(await isRead(tx, projectId, sha256))) throw new IntakeConflictError('object_stale');
++    await forgetReading(tx, source);
++    await waitsNoMore(tx, { run, source });
++    const notices = [{ code: ALREADY_READ }];
++    await sourceStaged(tx, { run, source }, await progressOf(tx, run.id), notices);
++  });
++  return true;
++}
++
++/** Whether a `.txt` may be a document: what the reader of tables finds in it decides. */
++const mayBeDocument = ({ features, source }: Pick<SourceRead, 'features' | 'source'>): boolean =>
++  extensionOf(source.name) === 'txt' && features.includes('intake.documents');
++
++/**
++ * Who reads the source: for a pasted text the reader of documents, else the one its extension names.
++ * A `.txt` goes to the reader of tables first, unless the reader of documents has begun it or had to
++ * put it off (`noted`): then that was decided in an earlier slice.
++ */
++async function readerNameOf(
++  at: Pick<SourceRead, 'ctx' | 'features' | 'source'>,
++  noted: Waiting | undefined,
++): Promise<SourceType['reader'] | undefined> {
++  const { ctx, source } = at;
++  if (source.readAs) return 'documents';
++  if (mayBeDocument(at)) {
++    const ids = { projectId: source.projectId, sourceId: source.id };
++    if (noted || (await ctx.db.read((tx) => documentOf(tx, ids)))) return 'documents';
++  }
++  return SOURCE_TYPES[extensionOf(source.name)]?.reader;
++}
++
+ /**
+  * The collector of `files`: one uploaded file after the other, the oldest first, each asked of the
+  * scanner before anything reads it. A file that cannot be read ends `failed` and the others go on, as
+@@ -439,11 +492,12 @@ const collectFiles: Collector = async (slice) => {
+     const scan = await scanSource(ctx, source);
+     if (scan.state === 'pending') return { state: 'again', afterSeconds: scan.afterSeconds };
+     if (scan.state === 'failed') continue;
+-    const type = SOURCE_TYPES[extensionOf(source.name)];
+-    const reader = type && readers.get(type.reader);
+-    const answer: ReadAnswer = reader
+-      ? await reader({ ...slice, progress, cursor, source, passed, isFirst })
+-      : { state: 'failed', code: 'reader_missing' };
++    if (await endAsRead(ctx, run, source)) continue;
++    const at: SourceRead = { ...slice, progress, cursor, source, passed, isFirst };
++    const ask = async (name: SourceType['reader'] | undefined): Promise<ReadAnswer> =>
++      (await (name && readers.get(name))?.(at)) ?? { state: 'failed', code: 'reader_missing' };
++    let answer = await ask(await readerNameOf(at, waiting[source.id]));
++    if (answer.state === 'document') answer = await ask('documents');
+     const { away = 0, short = 0 } = waiting[source.id] ?? {};
+     switch (answer.state) {
+       case 'again':
+@@ -642,14 +696,17 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
+   const { ctx, run, source, progress, passed, sliceMs } = at;
+   const ids = { projectId: run.projectId, runId: run.id };
+   const again: ReadAnswer = { state: 'again', afterSeconds: 0 };
++  // The reader of documents leaves a cursor without a table.
++  const isNew = at.cursor.sourceId !== source.id || at.cursor.table === undefined;
+   const result = await read(at);
+   if (!result) return { state: 'failed', code: 'file_gone' };
++  const isTable = result.ok && result.bundle.tables.some(({ columns }) => columns.length > 1);
++  if (isNew && !isTable && mayBeDocument(at)) return { state: 'document' };
+   if (!result.ok) return { state: 'failed', code: result.code };
+   const tables = result.bundle.tables.map(tableOf);
+ 
+   const limits = intakeLimitsOf(at.limits);
+   const written = Array.isArray(progress.tables) ? (progress.tables as number[]) : [];
+-  const isNew = at.cursor.sourceId !== source.id;
+   const done = numberIn(at.cursor, 'done');
+   let place: Place = isNew
+     ? {
+@@ -665,6 +722,14 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
+       }
+     : (at.cursor as unknown as Place);
+ 
++  // Begun by the reader of documents, before the workspace lost that feature.
++  const document = { projectId: source.projectId, sourceId: source.id };
++  if (isNew && (await ctx.db.read((tx) => documentOf(tx, document)))) {
++    await writeSource(ctx, source, 'document.drop', async (tx) => {
++      await forgetReading(tx, source);
++    });
++  }
++
+   // The keys this collect has taken, and what each table still to be begun replaces.
+   const next = place.table + (place.objectKey === null ? 0 : 1);
+   const { taken, held, replaced } = await ctx.db.read(async (tx) => {
+diff --git a/packages/server/src/intake/document-collect.ts b/packages/server/src/intake/document-collect.ts
+index 9983d3181d..6455d222cb 100644
+--- a/packages/server/src/intake/document-collect.ts
++++ b/packages/server/src/intake/document-collect.ts
+@@ -12,16 +12,19 @@
+ //   written, and the next slice looks anew.
+ // - Nothing the reader says is believed: the port checked each answer by itself, `follows` checks it
+ //   against what the calls before gave.
++// - A table file attached to an e-mail becomes a source of its own, before anything of the e-mail is
++//   written: a slice cut off in between reads the e-mail again, and finds those that are in by their
++//   bytes.
+ // - No text of the document and no name goes into an audit entry, an event, an error, `cursor` or
+ //   `progress`: ids, numbers and codes only.
+ import { createHash } from 'node:crypto';
+ import { INTAKE_LIMITS, intakeLimitsOf } from '@erp/config';
+-import type { Row, TenantReadTx, TenantWriteTx } from '@erp/db';
++import { type Row, type TenantReadTx, type TenantWriteTx, ValidationError } from '@erp/db';
+ import type { Cell } from '@erp/intake';
+-import type { FoundTable, Place, ReadDocument } from '@erp/intake-docs';
++import type { DocAttachment, FoundTable, Place, ReadDocument } from '@erp/intake-docs';
+ import type { JobContext } from '@erp/jobs';
+ import { objectStore } from '../adapters/object-store.ts';
+-import { extensionOf } from '../files/detect.ts';
++import { cleanFileName, extensionOf } from '../files/detect.ts';
+ import {
+   commitInSlice,
+   noticesOf,
+@@ -61,6 +64,7 @@ import {
+   saveCursor,
+   touchStaging,
+ } from './store.ts';
++import { ALREADY_THERE, addSource } from './uploads.ts';
+ 
+ /** What a slice must have left to call the reader: 14 s for the call, 4 s to fetch and to write. */
+ export const READER_NEEDS_MS = 18_000;
+@@ -76,6 +80,13 @@ const OVER_ALL = { items: 2 * READER_FIGURES.maxItems, names: 2 * READER_FIGURES
+ /** The most characters of the name of a table or a column that are kept. */
+ const NAME_MAX = 200;
+ 
++/** The attachments of an e-mail that go on, by the ending of their name. */
++const ATTACHED: ReadonlySet<string> = new Set(['csv', 'tsv', 'xlsx', 'vcf']);
++/** The most of them that are looked at: as many as the real reader hands on. */
++const ATTACHED_MAX = 50;
++/** Of a longer name only this many characters of either end count. */
++const ATTACHED_NAME_ENDS = 1000;
++
+ const AGAIN: ReadAnswer = { state: 'again', afterSeconds: 0 };
+ const CORRUPT: ReadAnswer = { state: 'failed', code: 'corrupt' };
+ 
+@@ -297,7 +308,8 @@ async function readOn(
+   // `resume` is of no use for other bytes.
+   const before = soFar?.document.sha256 === sha256 ? soFar : null;
+   const extension = extensionOf(source.name);
+-  const hint = extension === 'eml' ? 'eml' : /^html?$/.test(extension) ? 'html' : undefined;
++  const hint =
++    source.readAs ?? (extension === 'eml' ? 'eml' : /^html?$/.test(extension) ? 'html' : undefined);
+   const answer = await untilCut(
+     ctx,
+     readWithReader({
+@@ -365,6 +377,12 @@ async function writeAnswer(
+   if (held + toCome > DOCUMENT_MAX.rows) return { state: 'failed', code: 'too_many_rows' };
+   writer.total = writer.done + toCome;
+ 
++  if (!before && read.format === 'eml') {
++    const skipped = await addAttachments(at, writer, read.attachments);
++    if (skipped === null) return AGAIN;
++    if (skipped > 0) parts[0]?.notices.push({ code: 'attachment_skipped', count: skipped });
++  }
++
+   // The parts of this answer that are not written yet; the first one of all begins the document.
+   for (let i = (before?.parts.length ?? 0) + 1 - start.part; i < parts.length; i++) {
+     await writer.commit('document.part', async (tx) => {
+@@ -430,6 +448,52 @@ async function writeAnswer(
+   return resume ? AGAIN : endSource(at, writer);
+ }
+ 
++/**
++ * The name of an attachment as that of an upload. A stranger wrote it, of any length, and
++ * `cleanFileName` takes the square of a long one's length.
++ */
++function attachedName(name: string): string {
++  const isLong = name.length > 2 * ATTACHED_NAME_ENDS;
++  const ends = [name.slice(0, ATTACHED_NAME_ENDS), name.slice(-ATTACHED_NAME_ENDS)];
++  return cleanFileName(cleanText(isLong ? ends.join('') : name));
++}
++
++/**
++ * Adds the table files of an e-mail to the project, as if they had been uploaded: this run scans and
++ * reads them after the e-mail. Answers how many attachments were left out, for their kind or for a
++ * limit; null when the slice is over first. Each slice adds at least one that is not in yet.
++ */
++async function addAttachments(
++  { ctx, source, limits }: SourceRead,
++  writer: Writer,
++  attachments: readonly DocAttachment[],
++): Promise<number | null> {
++  const files = attachments
++    .map(({ name, bytes }) => ({ name: attachedName(name), bytes }))
++    .filter(({ name }) => ATTACHED.has(extensionOf(name)))
++    .slice(0, ATTACHED_MAX);
++  let skipped = attachments.length - files.length;
++  let hasAdded = false;
++  for (const file of files) {
++    if (hasAdded && writer.isOver) return null;
++    refuseCutOff(ctx);
++    try {
++      const { projectId } = source;
++      await addSource(ctx.db, ctx.actor, { projectId, ...file, limits, unlessThere: true });
++      hasAdded = true;
++    } catch (error) {
++      if (!isLimit(error)) throw error;
++      if (!isThere(error)) skipped++;
++    }
++  }
++  return hasAdded && writer.isOver ? null : skipped;
++}
++const isThere = (error: unknown): boolean =>
++  error instanceof ValidationError && error.issues.some(({ code }) => code === ALREADY_THERE);
++/** Refused for what the file is or for the room there is: trying again changes nothing. */
++const isLimit = (error: unknown): boolean =>
++  error instanceof ValidationError || (error as { code?: unknown })?.code === 'QUOTA_EXCEEDED';
++
+ /** Begins the document, and with it all that an earlier reading of the source left. */
+ async function beginAnew(
+   tx: TenantWriteTx,
+diff --git a/packages/server/src/intake/store.ts b/packages/server/src/intake/store.ts
+index 2731175786..303872403d 100644
+--- a/packages/server/src/intake/store.ts
++++ b/packages/server/src/intake/store.ts
+@@ -484,6 +484,13 @@ export interface SourceFile {
+   sha256: string | null;
+ }
+ 
++/** A source whose turn to be read has come. */
++export interface SourceToRead extends SourceFile {
++  name: string;
++  /** What a pasted text is read as, whichever reader its ending names; null for a file. */
++  readAs: 'text' | 'html' | null;
++}
++
+ /** A source of the project; one of any other project is as unknown as none. */
+ export async function sourceOfProject(
+   tx: SqlRunner & { tenantId: string },
+@@ -512,11 +519,12 @@ export async function nextSource(
+   projectId: string,
+   goOn: string | null,
+   passBy: readonly string[] = [],
+-): Promise<(SourceFile & { name: string }) | undefined> {
++): Promise<SourceToRead | undefined> {
+   const [row] = await db.read((tx) =>
+-    tx.query<Row & SourceFile & { name: string }>(
++    tx.query<Row & SourceToRead>(
+       `select s.id::text as id, s.project_id::text as "projectId", s.file_id::text as "fileId",
+-              s.size::float8 as size, s.state, f.sha256, s.name
++              s.size::float8 as size, s.state, f.sha256, s.name,
++              s.read_as as "readAs"
+          from tenant.intake_sources s
+          left join tenant.file_objects f on f.tenant_id = s.tenant_id and f.id = s.file_id
+         where s.tenant_id = $1::uuid and s.project_id = $2::uuid and s.state = 'uploaded'
+diff --git a/packages/server/src/intake/uploads.ts b/packages/server/src/intake/uploads.ts
+index 3137b33106..094b672893 100644
+--- a/packages/server/src/intake/uploads.ts
++++ b/packages/server/src/intake/uploads.ts
+@@ -18,6 +18,7 @@ import { intakeLimitsOf } from '@erp/config';
+ import {
+   type Actor,
+   commitChange,
++  type SqlRunner,
+   type TenantDb,
+   type TenantWriteTx,
+   ValidationError,
+@@ -41,6 +42,7 @@ import {
+   refuseActiveRun,
+   refuseUnlessOpen,
+   type SourceFile,
++  type SourceToRead,
+   sourceOfProject,
+   touch,
+ } from './store.ts';
+@@ -116,8 +118,28 @@ interface Takes {
+   /** The feature `intake.documents` is on. */
+   documents?: boolean;
+ }
+-/** What a pasted text is read as (`intake_sources.read_as`), whichever reader its ending names. */
+-type ReadAs = 'text' | 'html';
++type ReadAs = NonNullable<SourceToRead['readAs']>;
++
++/** The code of a refusal: the bytes are in the project already (`unlessThere`). */
++export const ALREADY_THERE = 'already_there';
++/**
++ * Refuses bytes the project has, read, refused or still to be read. Not by an upload that brought
++ * none: one that is open, or that ended with other bytes than it announced.
++ */
++async function refuseThere(
++  tx: SqlRunner & { tenantId: string },
++  projectId: string,
++  sha256: string,
++): Promise<void> {
++  const there = await tx.query(
++    `select 1 from tenant.intake_sources s
++       join tenant.file_objects f on f.tenant_id = s.tenant_id and f.id = s.file_id
++      where s.tenant_id = $1::uuid and s.project_id = $2::uuid and f.sha256 = $3
++        and s.state <> 'uploading' and s.error_code is distinct from 'file_content' limit 1`,
++    [tx.tenantId, projectId, sha256],
++  );
++  if (there.length > 0) throw refuse('bytes', ALREADY_THERE);
++}
+ 
+ /** The checks that need no database: type, size, a store. */
+ function announced(
+@@ -145,7 +167,7 @@ async function insertSource(
+   userId: string,
+   projectId: string,
+   file: Announced,
+-  readAs: ReadAs | null = null,
++  { readAs = null, unlessThere = false }: { readAs?: ReadAs | null; unlessThere?: boolean } = {},
+ ): Promise<SourceFile> {
+   const { size, sha256 } = file;
+   const id = newId();
+@@ -157,6 +179,7 @@ async function insertSource(
+       // The project's row is locked, so of two starts at once the second counts the first.
+       const project = await ownProjectForUpdate(tx, userId, projectId);
+       refuseUnlessOpen(project);
++      if (unlessThere) await refuseThere(tx, project.id, sha256);
+       const [present] = await tx.query<{ n: number }>(
+         `select count(*)::int as n from tenant.intake_sources
+           where tenant_id = $1::uuid and project_id = $2::uuid`,
+@@ -329,20 +352,22 @@ export async function addSource(
+     usage?: QuotaContext['usage'];
+     /** Set in the commit that writes the source. */
+     readAs?: ReadAs;
++    /** Refuses bytes that are in the project already, before any limit: `ALREADY_THERE`. */
++    unlessThere?: boolean;
+   } & Takes,
+ ): Promise<{ sourceId: string }> {
+-  const { bytes, limits, usage, documents, readAs } = input;
++  const { bytes, limits, usage, documents, readAs, unlessThere } = input;
+   const userId = actor.userId ?? (await projectOwner(db, input.projectId));
+   const project = await ownProject(db, userId, input.projectId);
+   refuseUnlessOpen(project);
+-  const { file, store } = announced(
+-    { name: input.name, size: bytes.byteLength, sha256: hashOf(bytes) },
+-    limits,
+-    { documents },
+-  );
++  const sha256 = hashOf(bytes);
++  if (unlessThere) await db.read((tx) => refuseThere(tx, project.id, sha256));
++  const { file, store } = announced({ name: input.name, size: bytes.byteLength, sha256 }, limits, {
++    documents,
++  });
+   await checkQuota({ tenantId: db.tenantId, limits, usage }, STORAGE_BYTES.key, file.size);
+   // The rows first: bytes without a row would be found by nobody when the process dies here.
+-  const source = await insertSource(db, actor, userId, project.id, file, readAs);
++  const source = await insertSource(db, actor, userId, project.id, file, { readAs, unlessThere });
+   try {
+     await store.write({
+       tenantId: db.tenantId,
+@@ -393,6 +418,49 @@ export async function addText(
+   });
+ }
+ 
++// ---------- the same bytes again ----------
++
++/** The notice of a source that was not read, because the project holds what its bytes say. */
++export const ALREADY_READ = 'already_read';
++const NOT_READ_ITSELF = `s.notices @> '[{"code": "${ALREADY_READ}"}]'`;
++
++/**
++ * Whether what these bytes were read into stands in the project: a source of the same bytes was
++ * read, and its tables, or the document it is, are still there. Not when a table of it was marked out
++ * of date, nor when another file took the place of all of them.
++ */
++export async function isRead(
++  tx: SqlRunner & { tenantId: string },
++  projectId: string,
++  sha256: string,
++): Promise<boolean> {
++  const tables = `select 1 from tenant.intake_objects o
++    where o.tenant_id = s.tenant_id and o.project_id = s.project_id and o.source_id = s.id`;
++  const read = await tx.query(
++    `select 1 from tenant.intake_sources s
++       join tenant.file_objects f on f.tenant_id = s.tenant_id and f.id = s.file_id
++      where s.tenant_id = $1::uuid and s.project_id = $2::uuid and f.sha256 = $3
++        and s.state = 'staged' and not ${NOT_READ_ITSELF}
++        and not exists (${tables} and o.state <> 'ready')
++        and (exists (${tables})
++             or exists (select 1 from tenant.intake_documents d
++                         where d.tenant_id = s.tenant_id and d.source_id = s.id)) limit 1`,
++    [tx.tenantId, projectId, sha256],
++  );
++  return read.length > 0;
++}
++
++/** Lets the next collect read one of the sources that were `ALREADY_READ`: what they relied on goes. */
++const readAgain = (tx: TenantWriteTx, projectId: string, sha256: string) =>
++  tx.query(
++    `update tenant.intake_sources s set state = 'uploaded', notices = '[]'
++       from tenant.file_objects f
++      where s.tenant_id = $1::uuid and s.project_id = $2::uuid and s.state = 'staged'
++        and ${NOT_READ_ITSELF}
++        and f.tenant_id = s.tenant_id and f.id = s.file_id and f.sha256 = $3`,
++    [tx.tenantId, projectId, sha256],
++  );
++
+ // ---------- the way out ----------
+ 
+ /**
+@@ -432,7 +500,10 @@ async function discard(db: TenantDb, actor: Actor, source: SourceFile): Promise<
+   await removeSourceBytes(db, actor, source.fileId);
+ }
+ 
+-/** `intake.files.remove`: the source goes with its bytes, and its tables become `stale`. */
++/**
++ * `intake.files.remove`: the source goes with its bytes, and its tables become `stale`. Those of the
++ * same bytes that were not read because of it are to be read now.
++ */
+ export async function removeSource(
+   db: TenantDb,
+   actor: Actor,
+@@ -450,12 +521,22 @@ export async function removeSource(
+       // A closed project may still lose a file; one on its way out is the sweep's.
+       if (project.state === 'removing') throw new IntakeConflictError('project_removing');
+       await refuseActiveRun(tx, project.id);
++      const wasRead = await tx.query(
++        `select 1 from tenant.intake_sources s
++          where s.tenant_id = $1::uuid and s.id = $2::uuid and s.state = 'staged'
++            and not ${NOT_READ_ITSELF}`,
++        [tx.tenantId, source.id],
++      );
+       await deleteSource(tx, source);
+       await tx.query(
+         `update tenant.intake_objects set state = 'stale'
+           where tenant_id = $1::uuid and project_id = $2::uuid and source_id = $3::uuid`,
+         [tx.tenantId, project.id, source.id],
+       );
++      const { sha256 } = source;
++      if (wasRead.length > 0 && sha256 && !(await isRead(tx, project.id, sha256))) {
++        await readAgain(tx, project.id, sha256);
++      }
+       await tx.query(
+         `update tenant.intake_projects set preview_run_id = null, touched_at = now()
+           where tenant_id = $1::uuid and id = $2::uuid`,
+diff --git a/packages/server/test/intake/collect.test.ts b/packages/server/test/intake/collect.test.ts
+index 3501bf9ca6..08de87a55f 100644
+--- a/packages/server/test/intake/collect.test.ts
++++ b/packages/server/test/intake/collect.test.ts
+@@ -793,6 +793,61 @@ async function saidOf(projectId: string) {
+   return replaced.tables;
+ }
+ 
++describe('the same bytes again', () => {
++  /** The state of each source, and whether it says that it was not read. */
++  const statesOf = async (projectId: string) =>
++    (await sourcesOf(projectId)).map(({ state, notices }) =>
++      notices.some(({ code }) => code === 'already_read') ? `${state}, already read` : state,
++    );
++
++  it('are not read, whatever the file is called, and the run is done', async () => {
++    const projectId = await project([
++      ['a.csv', csv(2)],
++      ['b.csv', csv(2)],
++    ]);
++    expect(await collect(projectId)).toMatchObject(DONE);
++    expect(reader.asked).toHaveLength(1);
++    expect(await statesOf(projectId)).toEqual(['staged', 'staged, already read']);
++    await add(projectId, ['c.csv', csv(2)]);
++    expect(await collect(projectId)).toMatchObject(DONE);
++    expect(reader.asked).toHaveLength(1);
++    expect(Object.keys(await rowsByKey(projectId))).toEqual(['a']);
++    expect(await saidOf(projectId)).toEqual([]);
++  });
++
++  it('are read when what they said is no longer there: replaced, or out of date', async () => {
++    const projectId = await project([['november.csv', csv(2)]]);
++    await collect(projectId);
++    await add(projectId, ['december.csv', csv(1, 20)]);
++    await collect(projectId);
++    await add(projectId, ['november.csv', csv(2)]);
++    await collect(projectId);
++    expect(Object.values(await rowsByKey(projectId))).toEqual([
++      [
++        ['1', 'Person 1'],
++        ['2', 'Person 2'],
++      ],
++    ]);
++    await inChange(ws, markStagingStale);
++    await add(projectId, ['november.csv', csv(2)]);
++    await collect(projectId);
++    expect(reader.asked).toHaveLength(4);
++    expect(await statesOf(projectId)).toEqual(Array(4).fill('staged'));
++    expect((await tablesOf(projectId)).map(({ state }) => state)).toEqual(['ready']);
++  });
++
++  it('of a file that failed are read too, and fail as it did', async () => {
++    const projectId = await project([
++      ['a.csv', '%PDF-1.7\n'],
++      ['b.csv', '%PDF-1.7\n'],
++    ]);
++    await collect(projectId);
++    expect((await endsOf(projectId)).map(([, end]) => end)).toEqual(
++      Array(2).fill('unknown_format'),
++    );
++  });
++});
++
+ describe('two tables of one name', () => {
+   const CONTACTS = ['Id', 'Name', 'Phone', 'Mail'];
+   const COMPANIES = ['Id', 'Company', 'City', 'Tax no'];
+@@ -848,9 +903,10 @@ describe('two tables of one name', () => {
+     ]);
+     expect(await rowsByKey(projectId)).toEqual({ Sheet1: contacts, Sheet1_2: wider });
+     expect((await tablesOf(projectId)).map(({ name }) => name)).toEqual(['Sheet1', 'Sheet1_2']);
+-    // Found by its columns, whatever the file is called; the same file again is said too.
+-    for (const file of ['people.xlsx', 'people.xlsx']) {
+-      expect(await collectBook(projectId, file, CONTACTS, contacts)).toEqual([
++    // Found by its columns, whatever the file is called; a file of the same name again is said too.
++    for (const what of ['person', 'people']) {
++      const people = cells(what, CONTACTS, 3);
++      expect(await collectBook(projectId, 'people.xlsx', CONTACTS, people)).toEqual([
+         { table: 'Sheet1', by: 'signature', rowsBefore: 3, rowsAfter: 3 },
+       ]);
+     }
+@@ -902,12 +958,13 @@ describe('two tables of one name', () => {
+     await collectBook(projectId, 'contacts.xlsx', CONTACTS, cells('contact', CONTACTS, 1));
+     const companies = cells('company', COMPANIES, 2);
+     expect(await collectBook(projectId, 'companies.xlsx', COMPANIES, companies)).toEqual([]);
+-    expect(await collectBook(projectId, 'companies.xlsx', COMPANIES, companies)).toMatchObject([
++    const others = cells('other company', COMPANIES, 2);
++    expect(await collectBook(projectId, 'companies.xlsx', COMPANIES, others)).toMatchObject([
+       { table: 'Sheet1_3', rowsBefore: 2 },
+     ]);
+     const all = await rowsByKey(projectId);
+     expect(Object.keys(all)).toEqual(['Sheet1_2', 'Sheet1', 'Sheet1_3']);
+-    expect([all.Sheet1_2, all.Sheet1_3]).toEqual([[['o']], companies]);
++    expect([all.Sheet1_2, all.Sheet1_3]).toEqual([[['o']], others]);
+   });
+ 
+   it('a table of a removed file has no file name, but still its columns', async () => {
+diff --git a/packages/server/test/intake/document-sources.test.ts b/packages/server/test/intake/document-sources.test.ts
+new file mode 100644
+index 0000000000..0d0fad15a8
+--- /dev/null
++++ b/packages/server/test/intake/document-sources.test.ts
+@@ -0,0 +1,785 @@
++// What becomes a source and who reads it (track TIMPU, TIMPUS03b; autobuild/SPEC.md Q40.471,
++// autobuild/CORRECTIONS.md 5 and 11): a pasted text, a `.txt` with a table and without one, the same
++// bytes twice, and the table files attached to an e-mail, whose names a stranger wrote.
++//
++// The reader is the stand-in: the real parsers where they decide, else a script. Slices are run by
++// hand, with a clock of the test's own where time counts.
++import {
++  AUDIT_LOG_SOURCE,
++  commitChange,
++  getTenantDb,
++  OUTBOX_SOURCE,
++  registerPreCommitCheck,
++} from '@erp/db';
++import { newId } from '@erp/db/id';
++import { closeConnections, withConn } from '@erp/db/testing';
++import type { DocAttachment, DocResult, ReadDocument } from '@erp/intake-docs';
++import type { JobResult } from '@erp/jobs';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
++import type * as ScanModule from '../../src/adapters/scan.ts';
++import { EICAR_TEST_STRING } from '../../src/adapters/scan.ts';
++import { registerDocumentReader } from '../../src/intake/document-collect.ts';
++import { type ReadInput, setOutsideReader } from '../../src/intake/document-reader.ts';
++import { COLLECT_JOB, markStagingStale } from '../../src/intake/store.ts';
++import { addSource, addText, MAX_SOURCES } from '../../src/intake/uploads.ts';
++import { type IntakeCollectOptions, runIntakeCollect } from '../../src/jobs/intake-collect.ts';
++import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
++import { bytesOf, useLocalStore } from '../files/support.ts';
++import type { Workspace } from '../procedures/support.ts';
++import { PICTURE, realReader, type Scripted, scriptedReader } from './document-stand-in.ts';
++import { book, call, inChange, intakeWorkspace, okOf, sql } from './support.ts';
++
++/** How often the bytes of a file were fetched to be read, and whether the scanner has an answer. */
++const outside = vi.hoisted(() => ({ reads: 0, isPending: false }));
++vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof ObjectStoreModule>();
++  return {
++    ...real,
++    objectStore: () => {
++      const local = real.objectStore();
++      if (!local) return local;
++      const read: typeof local.read = (ref) => {
++        outside.reads++;
++        return local.read(ref);
++      };
++      return { ...local, read };
++    },
++  };
++});
++vi.mock('../../src/adapters/scan.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof ScanModule>();
++  const scanFile: typeof real.scanFile = async (ref, deps) => {
++    if (outside.isPending) return { verdict: 'pending' };
++    const before = outside.reads;
++    const result = await real.scanFile(ref, deps);
++    outside.reads = before;
++    return result;
++  };
++  return { ...real, scanFile };
++});
++
++/** The start of the reading process while the whole suite runs (docs/DECISIONS.md). */
++const SPAWN_TIMEOUT = 70_000;
++const ACTOR = { userId: null, staffId: null, requestId: 'document-sources-test' };
++/** Stands in the names of attachments, so that it can be looked for where no name may be. */
++const SECRET = `Zebra${newId().slice(-8)}`;
++const lines: string[] = [];
++let ws: Workspace;
++
++/** The workspace's own features and limits. */
++const override = (documents: boolean, limits: Record<string, number> = {}) =>
++  withConn('migrator', 'platform', (c) =>
++    c.query(
++      `update platform.tenant_overrides set features = features || $2::jsonb, limits = $3::jsonb
++        where tenant_id = $1::uuid`,
++      [
++        ws.tenantId,
++        JSON.stringify({ 'intake.documents': documents }),
++        JSON.stringify({ 'intake.projects': 1000, ...limits }),
++      ],
++    ),
++  );
++
++beforeAll(async () => {
++  useLocalStore();
++  registerDocumentReader();
++  for (const level of ['log', 'info', 'warn', 'error'] as const) {
++    vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
++      lines.push(args.map((a) => (a instanceof Error ? String(a.stack) : String(a))).join(' '));
++    });
++  }
++  ws = await intakeWorkspace(['intake.documents']);
++}, 240_000);
++beforeEach(async () => {
++  Object.assign(outside, { reads: 0, isPending: false });
++  await override(true);
++});
++afterEach(() => {
++  setOutsideReader(null);
++});
++afterAll(async () => {
++  vi.unstubAllEnvs();
++  vi.restoreAllMocks();
++  await closeConnections();
++}, 30_000);
++
++// ---------- a project and its run ----------
++
++const as = (path: string, input: object) =>
++  call(ws, ws.members.admin.session, `intake.${path}`, input);
++type File = [name: string, content: string | Uint8Array];
++const toBytes = (content: string | Uint8Array) =>
++  typeof content === 'string' ? bytesOf(content) : content;
++async function add(projectId: string, [name, content]: File): Promise<string> {
++  const given = { projectId, name, bytes: toBytes(content), limits: {}, documents: true };
++  return (await addSource(getTenantDb(ws.tenantId), ACTOR, given)).sourceId;
++}
++async function project(...files: File[]): Promise<string> {
++  const { projectId } = okOf(await as('projects.create', { name: 'Move' }));
++  for (const file of files) await add(projectId, file);
++  return projectId;
++}
++/** Without the API: it may keep for a while that a test before had the feature off. */
++async function paste(
++  projectId: string,
++  content: string,
++  format: 'text' | 'html' = 'text',
++): Promise<string> {
++  const { userId } = ws.members.admin.session;
++  const given = { projectId, format, content, name: 'Pasted' };
++  const on = { limits: {}, unnamed: async () => 'Text' };
++  const actor = { ...ACTOR, userId };
++  return (await addText(getTenantDb(ws.tenantId), actor, userId, given, on)).sourceId;
++}
++const start = async (projectId: string): Promise<string> =>
++  okOf(await as('collect.start', { projectId })).runId;
++
++function slice(runId: string, options: IntakeCollectOptions = {}): Promise<JobResult> {
++  const db = getTenantDb(ws.tenantId);
++  const id = newId();
++  return runIntakeCollect(
++    {
++      job: COLLECT_JOB,
++      tenantId: ws.tenantId,
++      attempt: 1,
++      lastAttempt: false,
++      signal: new AbortController().signal,
++      db,
++      actor: { userId: null, staffId: null, requestId: `job:${id}` },
++      event: { id, topic: `job.${COLLECT_JOB}`, payload: { runId }, createdAt: new Date() },
++      idempotencyKey: `${COLLECT_JOB}:${id}`,
++      commit: (change) => commitChange(db, change),
++    },
++    options,
++  );
++}
++async function drive(runId: string, options: IntakeCollectOptions = {}): Promise<number> {
++  for (let n = 1; ; n++) {
++    if (!(await slice(runId, options))) return n;
++    if (n > 200) throw new Error('the collect does not come to an end');
++  }
++}
++async function collect(projectId: string, options: IntakeCollectOptions = {}) {
++  const runId = await start(projectId);
++  await drive(runId, options);
++  const [run] = await sql(
++    ws,
++    `select state, error_code as error from tenant.intake_runs
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [runId],
++  );
++  return run;
++}
++const DONE = { state: 'done', error: null };
++
++interface SourceNow {
++  id: string;
++  name: string;
++  state: string;
++  error: string | null;
++  notices: { code: string; count?: number }[];
++  file: string | null;
++}
++const sourcesOf = (projectId: string) =>
++  sql<SourceNow>(
++    ws,
++    `select s.id::text as id, s.name, s.state, s.error_code as error, s.notices, f.status as file
++       from tenant.intake_sources s
++       join tenant.file_objects f on f.tenant_id = s.tenant_id and f.id = s.file_id
++      where s.tenant_id = $1::uuid and s.project_id = $2::uuid order by s.created_at, s.id`,
++    [projectId],
++  );
++/** Each source: its name, its state or code, its notices. */
++const endsOf = async (projectId: string) =>
++  (await sourcesOf(projectId)).map(({ name, state, error, notices }) => [
++    name,
++    error ?? state,
++    ...notices
++      // Said of every short text, whoever reads it.
++      .filter(({ code }) => code !== 'encoding_guessed')
++      .map(({ code, count }) => (count === undefined ? code : `${code} ${count}`)),
++  ]);
++interface TableNow {
++  key: string;
++  columns: string[];
++  rows: (string | null)[][];
++}
++/** The tables that count, with their rows. */
++const tablesOf = (projectId: string) =>
++  sql<TableNow>(
++    ws,
++    `select o.object_key as key, o.columns,
++            coalesce((select jsonb_agg(r.cells order by r.row_no) from tenant.intake_rows r
++              where r.tenant_id = o.tenant_id and r.project_id = o.project_id
++                and r.object_no = o.object_no), '[]') as rows
++       from tenant.intake_objects o
++      where o.tenant_id = $1::uuid and o.project_id = $2::uuid and o.state = 'ready'
++      order by o.object_no`,
++    [projectId],
++  );
++const keysOf = async (projectId: string) => (await tablesOf(projectId)).map(({ key }) => key);
++const documentsOf = async (projectId: string) =>
++  (
++    await sql<{ format: string; lines: string[] }>(
++      ws,
++      `select d.format, (select coalesce(jsonb_agg(l->>'text'), '[]')
++                from tenant.intake_document_parts p, jsonb_array_elements(p.lines) l
++               where p.tenant_id = d.tenant_id and p.source_id = d.source_id) as lines
++         from tenant.intake_documents d
++        where d.tenant_id = $1::uuid and d.project_id = $2::uuid order by d.source_id`,
++      [projectId],
++    )
++  ).map(({ format, lines: text }) => [format, ...text]);
++
++// ---------- the readers ----------
++
++/** The real parsers, with what they were asked. */
++function useReal(): ReadInput[] {
++  const asked: ReadInput[] = [];
++  const real = realReader();
++  setOutsideReader({
++    ...real,
++    read(input) {
++      asked.push(input);
++      return real.read(input);
++    },
++  });
++  return asked;
++}
++function use(...reads: Scripted<DocResult>[]) {
++  const reader = scriptedReader(reads);
++  setOutsideReader(reader);
++  return reader;
++}
++const gives = (over: Partial<ReadDocument> = {}): { gives: DocResult } => ({
++  gives: {
++    ok: true,
++    resume: null,
++    document: {
++      format: 'text',
++      pages: [{ page: 1, kind: 'text', width: 0, height: 0 }],
++      lines: [{ line: 1, page: 1, text: 'Hello', role: 'text' }],
++      tables: [],
++      attachments: [],
++      notices: [],
++      ...over,
++    },
++  },
++});
++const attached = (
++  name: string,
++  content: string | Uint8Array,
++  mediaType = 'application/octet-stream',
++): DocAttachment => ({ name, mediaType, bytes: toBytes(content) });
++const mail = (...attachments: DocAttachment[]) => gives({ format: 'eml', attachments });
++const MAIL: File = ['mail.eml', 'From: a@example.com\n\nHello'];
++/** Columns no other number has, so that none takes the place of another. */
++const csv = (n: number, rows = 1): string =>
++  `Key${n},Town${n}\n${Array.from({ length: rows }, (_, i) => `${i},Oslo\n`).join('')}`;
++
++// ---------- text ----------
++
++const SEPARATED = 'Name\tCity\nAda\tLondon\nBo\tOslo\nCy\tRome\n';
++const ROWS = [
++  ['Ada', 'London'],
++  ['Bo', 'Oslo'],
++  ['Cy', 'Rome'],
++];
++
++describe('a pasted text', () => {
++  it(
++    'is read as a document, as what it was pasted, while the same as a file is a table',
++    async () => {
++      const asked = useReal();
++      const projectId = await project();
++      await paste(projectId, SEPARATED);
++      // Begins as a web page does, and is a text all the same.
++      await paste(projectId, '<p> is a tag\nand this a line\n');
++      await paste(projectId, '<h1>Title</h1><p>Seen<i hidden>not seen</i>', 'html');
++      expect(await collect(projectId)).toEqual(DONE);
++      expect(asked.map(({ hint }) => hint)).toEqual(['text', 'text', 'html']);
++      expect(outside.reads, 'the reader of tables had none of them').toBe(3);
++      const [table, ...others] = await tablesOf(projectId);
++      expect(others).toEqual([]);
++      expect(table).toMatchObject({ columns: ['Name', 'City'], rows: ROWS });
++      expect(table?.key).toMatch(/^Pasted\.txt: /);
++      expect((await documentsOf(projectId)).sort()).toEqual(
++        [
++          ['html', 'Title', 'Seen'],
++          ['text', '<p> is a tag', 'and this a line'],
++          // Nothing but its table was in it.
++          ['text'],
++        ].sort(),
++      );
++
++      const file = await project(['Pasted.txt', SEPARATED]);
++      expect(await collect(file)).toEqual(DONE);
++      expect(asked).toHaveLength(3);
++      expect(await tablesOf(file)).toEqual([
++        { key: 'Pasted', columns: ['Name', 'City'], rows: ROWS },
++      ]);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it('waits when the feature is off or nobody can read it: it is never read as a table', async () => {
++    const projectId = await project();
++    await paste(projectId, SEPARATED);
++    expect(await collect(projectId)).toEqual({ state: 'failed', error: 'reader_unavailable' });
++    await override(false);
++    expect(await collect(projectId)).toEqual({ state: 'failed', error: 'documents_off' });
++    expect(await endsOf(projectId)).toEqual([['Pasted.txt', 'documents_off']]);
++    expect(await tablesOf(projectId)).toEqual([]);
++  });
++});
++
++describe('a .txt', () => {
++  const ONE = 'Notes\nCall Ada back\nBo is away\n';
++  const THREE = 'Id,Name,City\n1,Ada,London\n2,Bo,Oslo\n';
++  /** No table to the reader of tables: it refuses a web page. */
++  const REFUSED = '<p>Call Ada back</p>';
++  const table = (key: string, columns: string[], rows: string[][]) => ({ key, columns, rows });
++  const OF_THREE = table(
++    'three',
++    ['Id', 'Name', 'City'],
++    [
++      ['1', 'Ada', 'London'],
++      ['2', 'Bo', 'Oslo'],
++    ],
++  );
++  const FILES: File[] = [
++    ['one.txt', ONE],
++    ['three.txt', THREE],
++    ['refused.TXT', REFUSED],
++  ];
++
++  it(
++    'of several columns is a table, of one or none a document',
++    async () => {
++      const asked = useReal();
++      const projectId = await project(...FILES);
++      expect(await collect(projectId)).toEqual(DONE);
++      expect(asked.map(({ hint }) => hint)).toEqual([undefined, undefined]);
++      expect(await endsOf(projectId)).toEqual(FILES.map(([name]) => [name, 'staged']));
++      expect(await tablesOf(projectId)).toEqual([OF_THREE]);
++      expect((await documentsOf(projectId)).sort()).toEqual([
++        ['html', 'Call Ada back'],
++        ['text', 'Notes', 'Call Ada back', 'Bo is away'],
++      ]);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it('with the feature off stays what it was: a table of one column, or a failed file', async () => {
++    const asked = useReal();
++    await override(false);
++    const projectId = await project(...FILES);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(asked).toEqual([]);
++    expect(await endsOf(projectId)).toEqual([
++      ['one.txt', 'staged'],
++      ['three.txt', 'staged'],
++      ['refused.TXT', 'unknown_format'],
++    ]);
++    expect(await tablesOf(projectId)).toEqual([
++      table('one', ['Notes'], [['Call Ada back'], ['Bo is away']]),
++      OF_THREE,
++    ]);
++    expect(await documentsOf(projectId)).toEqual([]);
++  });
++
++  it('only a .txt: a CSV of one column is a table', async () => {
++    const reader = use(gives());
++    const projectId = await project(['one.csv', ONE]);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(reader.reads).toEqual([]);
++    expect(await keysOf(projectId)).toEqual(['one']);
++  });
++
++  it('that took too long to look at goes to the reader of documents straight away', async () => {
++    const reader = use(gives());
++    const projectId = await project(['one.txt', ONE]);
++    const runId = await start(projectId);
++    // Each fetch of the bytes takes 3 s of the 20 s, and the reader needs 18 s.
++    const clock = () => outside.reads * 3000;
++    expect(await slice(runId, { clock })).toEqual({ again: { afterSeconds: 0 } });
++    expect([reader.reads.length, outside.reads]).toEqual([0, 1]);
++    await drive(runId, { clock });
++    expect([reader.reads.length, outside.reads]).toEqual([1, 2]);
++    expect(await endsOf(projectId)).toEqual([['one.txt', 'staged']]);
++  });
++
++  it('read halfway as a document when the feature goes: a table, with nothing left of the other', async () => {
++    use(
++      gives({
++        lines: [],
++        tables: [1, 2].map((number) => ({
++          number,
++          page: 1,
++          table: { name: `T${number}`, columns: ['A', 'B'], rows: [['1', '2']] },
++          places: [[{ page: 1 }, { page: 1 }]],
++        })),
++      }),
++    );
++    const projectId = await project(['one.txt', ONE]);
++    const runId = await start(projectId);
++    // The part, then the first table.
++    for (let n = 0; n < 2; n++) await slice(runId, { sliceMs: 0 });
++    expect(await documentsOf(projectId)).toHaveLength(1);
++    await override(false);
++    await drive(runId, { sliceMs: 0 });
++    expect(await endsOf(projectId)).toEqual([['one.txt', 'staged']]);
++    expect(await documentsOf(projectId)).toEqual([]);
++    expect(await keysOf(projectId)).toEqual(['one']);
++    const left = await sql(
++      ws,
++      `select 1 from tenant.intake_objects
++        where tenant_id = $1::uuid and project_id = $2::uuid and state = 'staging'`,
++      [projectId],
++    );
++    expect(left).toEqual([]);
++  });
++});
++
++// ---------- the same bytes ----------
++
++describe('the same document twice', () => {
++  const PDF = '%PDF-one';
++
++  it('is read once; when that one is removed the next collect reads one of the others', async () => {
++    const reader = use(gives({ format: 'pdf' }));
++    const projectId = await project(['a.pdf', PDF], ['b.pdf', PDF], ['c.pdf', PDF]);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(reader.reads).toHaveLength(1);
++    expect(await endsOf(projectId)).toEqual([
++      ['a.pdf', 'staged'],
++      ['b.pdf', 'staged', 'already_read'],
++      ['c.pdf', 'staged', 'already_read'],
++    ]);
++    const [a, b] = await sourcesOf(projectId);
++    okOf(await as('files.remove', { projectId, sourceId: a?.id }));
++    expect(await endsOf(projectId)).toEqual([
++      ['b.pdf', 'uploaded'],
++      ['c.pdf', 'uploaded'],
++    ]);
++    expect(await documentsOf(projectId)).toEqual([]);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(reader.reads).toHaveLength(2);
++    const AFTER = [
++      ['b.pdf', 'staged'],
++      ['c.pdf', 'staged', 'already_read'],
++    ];
++    expect(await endsOf(projectId)).toEqual(AFTER);
++    expect(await documentsOf(projectId)).toHaveLength(1);
++
++    // One that was not read takes nothing along.
++    await add(projectId, ['d.pdf', PDF]);
++    expect(await collect(projectId)).toEqual(DONE);
++    const last = (await sourcesOf(projectId)).at(-1);
++    okOf(await as('files.remove', { projectId, sourceId: last?.id }));
++    expect(await endsOf(projectId)).toEqual(AFTER);
++    expect(b?.file).toBe('clean');
++  });
++
++  it('is read again after an erasure, and in another project', async () => {
++    const reader = use(gives({ format: 'pdf' }));
++    const projectId = await project(['a.pdf', PDF]);
++    await collect(projectId);
++    await inChange(ws, markStagingStale);
++    await add(projectId, ['b.pdf', PDF]);
++    await collect(projectId);
++    await collect(await project(['a.pdf', PDF]));
++    expect(reader.reads).toHaveLength(3);
++    expect(await endsOf(projectId)).toEqual([
++      ['a.pdf', 'staged'],
++      ['b.pdf', 'staged'],
++    ]);
++  });
++
++  it('a copy is read while the first one waits, and an infected one is never called read', async () => {
++    const reader = use({ rejects: new Error('no machine') }, gives({ format: 'pdf' }));
++    const projectId = await project(['a.pdf', PDF], ['b.pdf', PDF]);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(reader.reads).toHaveLength(2);
++    expect(await endsOf(projectId)).toEqual([
++      ['a.pdf', 'staged', 'already_read'],
++      ['b.pdf', 'staged'],
++    ]);
++  });
++});
++
++describe('before the scanner has called a file clean', () => {
++  it('nothing reads it, not an infected one either, pasted or attached', async () => {
++    const reader = use(gives());
++    const projectId = await project(
++      ['a.pdf', `%PDF- ${EICAR_TEST_STRING}`],
++      ['a.txt', EICAR_TEST_STRING],
++    );
++    await paste(projectId, `Text ${EICAR_TEST_STRING}`);
++    outside.isPending = true;
++    const runId = await start(projectId);
++    expect(await slice(runId)).toMatchObject({ again: {} });
++    expect([reader.reads.length, outside.reads]).toEqual([0, 0]);
++    outside.isPending = false;
++    await drive(runId);
++    expect([reader.reads.length, outside.reads]).toEqual([0, 0]);
++    expect((await endsOf(projectId)).map(([, end]) => end)).toEqual(Array(3).fill('infected'));
++  });
++});
++
++// ---------- attachments ----------
++
++/** An e-mail with files, as a mail program writes it. */
++function message(...files: [name: string, type: string, bytes: Uint8Array][]): string {
++  const part = (head: string[], body: string) => ['--mark', ...head, '', body].join('\r\n');
++  return [
++    'From: ada@example.com',
++    'Subject: Lists',
++    'MIME-Version: 1.0',
++    'Content-Type: multipart/mixed; boundary="mark"',
++    '',
++    part(['Content-Type: text/plain; charset=utf-8'], 'Here they are.'),
++    ...files.map(([name, type, bytes]) =>
++      part(
++        [
++          `Content-Type: ${type}; name="${name}"`,
++          `Content-Disposition: attachment; filename="${name}"`,
++          'Content-Transfer-Encoding: base64',
++        ],
++        Buffer.from(bytes).toString('base64'),
++      ),
++    ),
++    '--mark--',
++    '',
++  ].join('\r\n');
++}
++
++describe('the attachments of an e-mail', () => {
++  it(
++    'two tables and a picture, read for real: the tables come in beside it, whatever type is stated',
++    async () => {
++      useReal();
++      const sheet = book(['People', ['Name', 'Mail'], ['Ada', 'ada@example.com']]);
++      const projectId = await project([
++        'mail.eml',
++        message(
++          ['towns.csv', 'image/png', bytesOf(csv(1, 2))],
++          ['logo.png', 'text/csv', PICTURE.jpeg],
++          ['people.xlsx', 'application/octet-stream', sheet],
++        ),
++      ]);
++      expect(await collect(projectId)).toEqual(DONE);
++      expect(await endsOf(projectId)).toEqual([
++        ['mail.eml', 'staged', 'attachment_skipped 1'],
++        ['towns.csv', 'staged'],
++        ['people.xlsx', 'staged'],
++      ]);
++      expect(await tablesOf(projectId)).toEqual([
++        {
++          key: 'towns',
++          columns: ['Key1', 'Town1'],
++          rows: [
++            ['0', 'Oslo'],
++            ['1', 'Oslo'],
++          ],
++        },
++        { key: 'People', columns: ['Name', 'Mail'], rows: [['Ada', 'ada@example.com']] },
++      ]);
++      expect(await documentsOf(projectId)).toEqual([['eml', 'Lists', 'Here they are.']]);
++    },
++    SPAWN_TIMEOUT,
++  );
++
++  it('names a stranger wrote: cleaned first, then judged by their ending', async () => {
++    const long = 1_000_000;
++    const names: [given: string, kept: string | null][] = [
++      ['../../x.csv', 'x.csv'],
++      ['C:\\temp\\y.TSV', 'y.TSV'],
++      ['x.csv.exe', null],
++      // Shown as `evilexe.csv`, and one that hides its ending behind marks.
++      ['evil\u202evsc.exe', null],
++      ['z\u202e.\u2066csv\u200f', 'z.csv'],
++      [`${'a'.repeat(long)}.csv`, `${'a'.repeat(251)}.csv`],
++      [`b${' '.repeat(long)}c.csv`, 'b.csv'],
++      [`${'d'.repeat(long)}/e.csv`, 'e.csv'],
++      [' .csv', null],
++      ['', null],
++      ['mail.eml', null],
++      ['all.zip', null],
++      ['list.txt', null],
++      ['page.html', null],
++      ['\0\ud800.csv', '\ufffd.csv'],
++    ];
++    use(mail(...names.map(([name], n) => attached(name, csv(n), 'text/csv'))));
++    const projectId = await project(MAIL);
++    const before = Date.now();
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(Date.now() - before).toBeLessThan(15_000);
++    const [email, ...others] = await endsOf(projectId);
++    const kept = names.flatMap(([, name]) => name ?? []);
++    expect(others).toEqual(kept.map((name) => [name, 'staged']));
++    expect(email).toEqual([
++      ...['mail.eml', 'staged'],
++      `attachment_skipped ${names.length - kept.length}`,
++    ]);
++  });
++
++  it('a file that is a table by its name only fails as such a file does; the others go on', async () => {
++    use(
++      mail(
++        attached('a.csv', '%PDF-1.7\n'),
++        attached('b.xlsx', 'no workbook\0'),
++        attached('c.csv', csv(1)),
++        attached('d.csv', `Id\n${EICAR_TEST_STRING}\n`),
++        // Judged by its bytes, as an upload of that name.
++        attached('e.csv', book(['Sheet', ['P', 'Q'], ['1', '2']])),
++        attached('f.csv', ''),
++      ),
++    );
++    const projectId = await project(MAIL);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(await endsOf(projectId)).toEqual([
++      ['mail.eml', 'staged', 'attachment_skipped 1'],
++      ['a.csv', 'unknown_format'],
++      ['b.xlsx', 'unknown_format'],
++      ['c.csv', 'staged'],
++      ['d.csv', 'infected'],
++      ['e.csv', 'staged'],
++    ]);
++  });
++
++  it('30 of them: as many as the project has room for, the others are counted', async () => {
++    const reader = use(
++      gives({
++        format: 'eml',
++        attachments: Array.from({ length: 30 }, (_, n) => attached(`${n}.csv`, csv(n))),
++        notices: [{ code: 'attachment_skipped', page: 1, count: 2, detail: 'more.csv' }],
++      }),
++    );
++    const projectId = await project(MAIL);
++    // One of them a slice: those that are in already do not count as left out.
++    expect(await collect(projectId, { sliceMs: 0 })).toEqual(DONE);
++    const [email, ...others] = await endsOf(projectId);
++    expect(others).toEqual(
++      Array.from({ length: MAX_SOURCES - 1 }, (_, n) => [`${n}.csv`, 'staged']),
++    );
++    expect(email).toEqual(['mail.eml', 'staged', `attachment_skipped ${2 + 30 - others.length}`]);
++    expect(reader.reads.length).toBeGreaterThan(others.length);
++  });
++
++  it('100,000 of them from a reader that lies end in one slice', async () => {
++    const many = Array.from({ length: 100_000 }, () => attached('a.csv', ''));
++    use(mail(...many, attached('b.csv', csv(1))));
++    const projectId = await project(MAIL);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(await endsOf(projectId)).toEqual([['mail.eml', 'staged', 'attachment_skipped 100001']]);
++  });
++
++  it('past the size or the storage they are left out, and the e-mail is read', async () => {
++    const small = attached('small.csv', csv(1));
++    const large = attached('large.csv', csv(2, 200));
++    const limits = { 'storage.bytes': 1000, 'limits.enforce': 1 };
++    const latestDay = new Date().toISOString().slice(0, 10);
++    const usage = (latest: number) =>
++      quotaUsageCache({
++        read: async () => [{ metric: 'storage_bytes', latest, latestDay, monthSum: 0 }],
++      });
++    for (const [lower, used, left] of [
++      [{ 'intake.file_bytes': 500 }, 0, ['small.csv']],
++      [limits, 500, ['small.csv']],
++      [limits, 1000, []],
++    ] as const) {
++      use(mail(large, small));
++      const projectId = await project(MAIL);
++      await override(true, lower);
++      const was = setQuotaUsage(usage(used));
++      try {
++        expect(await collect(projectId)).toEqual(DONE);
++      } finally {
++        setQuotaUsage(was);
++      }
++      expect(await endsOf(projectId)).toEqual([
++        ['mail.eml', 'staged', `attachment_skipped ${2 - left.length}`],
++        ...left.map((name) => [name, 'staged']),
++      ]);
++    }
++  });
++
++  it('one the project has already is not added, nor twice from one e-mail or from two', async () => {
++    use(
++      mail(attached('new name.csv', csv(1)), attached('b.csv', csv(2)), attached('c.csv', csv(2))),
++    );
++    const projectId = await project(['own.csv', csv(1)], MAIL, [
++      'again.eml',
++      'From: b@x.example\n\nHi',
++    ]);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(await endsOf(projectId)).toEqual([
++      ['own.csv', 'staged'],
++      ['mail.eml', 'staged'],
++      ['again.eml', 'staged'],
++      ['b.csv', 'staged'],
++    ]);
++  });
++
++  it('only of an e-mail', async () => {
++    use(gives({ format: 'html', attachments: [attached('a.csv', csv(1))] }));
++    const projectId = await project(['a.html', '<p>a']);
++    expect(await collect(projectId)).toEqual(DONE);
++    expect(await endsOf(projectId)).toEqual([['a.html', 'staged']]);
++  });
++
++  it('a cut anywhere, between two of them too, adds none twice and leaves none out', async () => {
++    const files = [1, 2, 3].map((n) => attached(`${n} ${SECRET}.csv`, csv(n)));
++    use(mail(...files, attached(`${SECRET}.png`, 'x')));
++    const expected = [
++      ['mail.eml', 'staged', 'attachment_skipped 1'],
++      ...[1, 2, 3].map((n) => [`${n} ${SECRET}.csv`, 'staged']),
++    ];
++    let commits = 0;
++    let dies = 0;
++    const killed = new Set<string>();
++    const undo = registerPreCommitCheck(async (change) => {
++      if (!change.actor.requestId.startsWith('job:') || ++commits !== dies) return;
++      killed.add(change.action);
++      throw new Error('killed');
++    });
++    try {
++      for (let n = 1; ; n++) {
++        const projectId = await project(MAIL);
++        const runId = await start(projectId);
++        commits = 0;
++        dies = n;
++        await drive(runId).catch((error) => {
++          expect(error).toMatchObject({ message: 'killed' });
++          return drive(runId);
++        });
++        expect(await endsOf(projectId), `the commit ${n}`).toEqual(expected);
++        expect(await keysOf(projectId)).toHaveLength(3);
++        if (commits < dies) break;
++      }
++    } finally {
++      undo();
++    }
++    for (const action of ['intake.file.start', 'intake.file.complete', 'intake.document.part'])
++      expect(killed).toContain(action);
++  }, 240_000);
++
++  it('their names stand in no audit entry, event or log line', async () => {
++    const [found] = await sql(
++      ws,
++      `select (select count(*)::int from ${AUDIT_LOG_SOURCE} a
++                where a.tenant_id = $1::uuid and to_jsonb(a)::text like $2) as audit,
++              (select count(*)::int from ${OUTBOX_SOURCE} o
++                where o.tenant_id = $1::uuid and to_jsonb(o)::text like $2) as events,
++              (select count(*)::int from tenant.intake_runs r
++                where r.tenant_id = $1::uuid and (r.cursor || r.progress)::text like $2) as runs,
++              (select count(*)::int from tenant.intake_sources s
++                where s.tenant_id = $1::uuid and s.name like $2) > 0 as sources`,
++      [`%${SECRET}%`],
++    );
++    expect(found).toEqual({ audit: 0, events: 0, runs: 0, sources: true });
++    expect(lines.filter((line) => line.includes(SECRET))).toEqual([]);
++  });
++});
+diff --git a/packages/server/test/intake/uploads.test.ts b/packages/server/test/intake/uploads.test.ts
+index ddfb134306..4ab2cbe02d 100644
+--- a/packages/server/test/intake/uploads.test.ts
++++ b/packages/server/test/intake/uploads.test.ts
+@@ -508,6 +508,59 @@ describe('intake.files.remove', () => {
+     ok(await on('remove', kept));
+   });
+ 
++  it('lets those of the same bytes be read that were not read because of it', async () => {
++    const [projectId, other] = [await project(), await project()];
++    const settled = async (
++      id: string,
++      { bytes = DATA, notices = [] as object[], state = 'staged' } = {},
++    ) => {
++      const source = await start(id, bytes);
++      await sql(
++        ws,
++        `update tenant.intake_sources set state = $3, notices = $4::jsonb
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [source.sourceId, state, JSON.stringify(notices)],
++      );
++      return source;
++    };
++    let no = 0;
++    const table = (source: Source, state = 'ready') =>
++      sql(
++        ws,
++        `insert into tenant.intake_objects
++           (tenant_id, project_id, object_no, object_key, source_id, name, columns, signature, profiles, state)
++         values ($1::uuid, $2::uuid, $3::int, 'T' || $3, $4::uuid, 'T', '[]', 's', '[]', $5)`,
++        [source.projectId, ++no, source.sourceId, state],
++      );
++    const already = { notices: [{ code: 'already_read' }] };
++    const [read, later] = [await settled(projectId), await settled(projectId)];
++    await table(read);
++    await table(later);
++    const waiting = [await settled(projectId, already), await settled(projectId, already)] as const;
++    const different = await settled(projectId, { ...already, bytes: bytesOf('Id\n9\n') });
++    const elsewhere = await settled(other, already);
++    const failed = await settled(projectId, { state: 'failed' });
++    const states = async () =>
++      Promise.all(
++        [...waiting, different, elsewhere].map(async ({ sourceId }) => {
++          const row = await sql<{ state: string; n: number }>(
++            ws,
++            `select state, jsonb_array_length(notices) as n from tenant.intake_sources
++              where tenant_id = $1::uuid and id = $2::uuid`,
++            [sourceId],
++          );
++          return row[0] && `${row[0].state} ${row[0].n}`;
++        }),
++      );
++    const AS_BEFORE = Array(4).fill('staged 1');
++    // Another one that was read is still there, and one that never was read takes nothing with it.
++    ok(await on('remove', read));
++    ok(await on('remove', failed));
++    expect(await states()).toEqual(AS_BEFORE);
++    ok(await on('remove', later));
++    expect(await states()).toEqual(['uploaded 0', 'uploaded 0', 'staged 1', 'staged 1']);
++  });
++
+   it('sets deleted_at last: not within the hour of the announcement, nor when the store fails', async () => {
+     const projectId = await project();
+     const db = getTenantDb(ws.tenantId);
+@@ -696,6 +749,34 @@ describe('addSource', () => {
+     expect(await counts(projectId)).toEqual(before);
+   });
+ 
++  it('unlessThere: bytes of the project are refused before any limit, whatever became of them', async () => {
++    const projectId = await project();
++    const once = { unlessThere: true };
++    const { sourceId } = await add(projectId, once);
++    const limits = { 'intake.file_bytes': 0 };
++    const again = () => why(add(projectId, { ...once, name: 'b.csv', limits }));
++    for (const [state, code, answer] of [
++      ['uploaded', null, 'bytes:already_there'],
++      ['staged', null, 'bytes:already_there'],
++      ['failed', 'infected', 'bytes:already_there'],
++      // No such bytes ever came: the limit answers.
++      ['failed', 'file_content', 'size:file_size'],
++      ['uploading', null, 'size:file_size'],
++    ]) {
++      await sql(
++        ws,
++        `update tenant.intake_sources set state = $3, error_code = $4
++          where tenant_id = $1::uuid and id = $2::uuid`,
++        [sourceId, state, code],
++      );
++      expect(await again(), `${state} ${code}`).toBe(answer);
++    }
++    expect(await why(add(await project(), once)), 'another project').toBe('answered');
++    // An upload nobody completed keeps them from nowhere.
++    expect(await why(add(projectId, once))).toBe('answered');
++    expect((await counts(projectId))?.sources).toBe(2);
++  });
++
+   it('keeps the source when its person completes it before the server does', async () => {
+     const projectId = await project();
+     const states: unknown[] = [];

@@ -4,7 +4,14 @@
   "started_at": "2026-12-29T22:06:22Z",
   "runner": "01LiNex34fqoVzPPdwPSkc7p",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPUS03b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "19c479fa7cccf46e792b2827b74ae1290f5894ee",
+    "issued": true,
+    "issued_at": "2027-01-01T01:59:23Z"
+  },
   "steps": {
     "TIMPUS01a": {
       "status": "done",
@@ -40,7 +47,7 @@
     },
     "TIMPUS03b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPUS04": {
       "status": "todo",
@@ -108,5 +115,5 @@
   "watchdog": "trig_01JqLUieW1Gp8pL66sffWM9K",
   "runner_started_at": "2026-12-29T22:06:25Z",
   "taken_over_at": "2026-12-31T21:40:27Z",
-  "reason": "correct two briefs and the verify cadence at the boundary after TIMPUS03a"
+  "reason": "parked by chain E (board order 1343) until 5 January 2027"
 }
