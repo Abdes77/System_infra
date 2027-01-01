@@ -3,10 +3,10 @@
 // here are this file's own.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BILLING_TAKE_OFFER_REFUSALS } from '@erp/api-contract';
 import { followOwner } from '@erp/runtime';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BILLING_TAKE_OFFER_REFUSALS } from '../../../packages/api-contract/src/contract/billing.ts';
 import { BillingPage } from '../src/views/billing/billing-page';
 import { ReadOnlyBanner } from '../src/views/billing/read-only-banner';
 import { accessProblems, en, i18n, mount, settle } from './plan-page';
@@ -258,7 +258,7 @@ describe('going on', () => {
     await click(goOn());
     expect(points()).toEqual([
       'Everything in the workspace stays.',
-      'No more than 2 users and 50 records: above that, nobody can be invited and nothing added.',
+      'Users: at most 2. Records: at most 50. Above that, nobody can be invited and nothing added.',
       'Only these kinds of record can be added and changed: Contacts. All others stay readable.',
       'You can buy a paid plan at any time.',
     ]);

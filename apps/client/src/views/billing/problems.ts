@@ -1,7 +1,7 @@
 // The words for a refused payment call (TUI08, QU08.9): every refusal of `billing.checkout`,
 // `billing.preview` and `billing.change`, as a catalog key of the `billing` namespace and the
 // numbers its text takes.
-import type { BillingCancelRefusal, BillingTakeOfferRefusal } from '@erp/api-contract';
+import type { BillingCancelRefusal } from '@erp/api-contract';
 import { errorCode } from '../../api';
 
 export interface BillingProblem {
@@ -60,8 +60,8 @@ export function cancelProblem(error: unknown): BillingProblem {
   return billingProblem(error);
 }
 
-/** A refused next offer; what is not here means the same as for a payment. */
-const OFFER_REFUSALS: Readonly<Partial<Record<BillingTakeOfferRefusal, string>>> = {
+/** A refused next offer, by the code of `billing.takeOffer`; what is not here means the same as for a payment. */
+const OFFER_REFUSALS: Readonly<Record<string, string | undefined>> = {
   not_open: 'problems.offerNotOpen',
   no_offer: 'problems.offerNone',
   offer_changed: 'problems.offerChanged',
@@ -72,7 +72,7 @@ const OFFER_REFUSALS: Readonly<Partial<Record<BillingTakeOfferRefusal, string>>>
 export function offerProblem(error: unknown): BillingProblem {
   const code = errorCode(error);
   const data = (error as { data?: ErrorData & { limit?: number } } | null)?.data;
-  const refusal = data?.issues?.[0]?.code as BillingTakeOfferRefusal | undefined;
+  const refusal = data?.issues?.[0]?.code;
   const key = code === 'VALIDATION' && refusal ? OFFER_REFUSALS[refusal] : undefined;
   if (key) return { key };
   if (code === 'NOT_FOUND') return { key: 'problems.offerNone' };
