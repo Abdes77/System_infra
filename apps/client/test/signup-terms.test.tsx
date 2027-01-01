@@ -306,9 +306,12 @@ describe('what the terms say', () => {
     const held = () => awaited.filter((said) => text().toLowerCase().includes(said));
     expect(held()).toEqual([]);
     expect(input('offer').readOnly).toBe(false);
+    expect(input('seats').readOnly).toBe(false);
     await send();
     expect(held()).toEqual([]);
     expect(input('offer').readOnly).toBe(true);
+    // A new code is a new `start` with the seats of the form: those of the terms shown.
+    expect(input('seats').readOnly).toBe(true);
     started.give(startCode);
     await settle();
     expect(held()).toEqual(awaited);
@@ -435,7 +438,9 @@ describe('when the terms are asked', () => {
     expect(accessProblems(host)).toEqual([]);
     await send();
     expect(stub.start).not.toHaveBeenCalled();
+    act(() => button(tx('tryAgain')).focus());
     await press(button(tx('tryAgain')));
+    expect(document.activeElement).toBe(section());
     expect(alerts()).toEqual([]);
     expect(terms()).toContain('Plan: Standard');
     expect(unavailable()).toBe(false);
@@ -456,6 +461,8 @@ describe('when the terms are asked', () => {
     expect(alerts()).toEqual([tx('seatsTooFew', { limit: '3' })]);
     expect(input('seats').getAttribute('aria-invalid')).toBe('true');
     expect(unavailable()).toBe(true);
+    // The reason stands at the field, and the button names it.
+    expect(submit().getAttribute('aria-describedby')).toBe('seats-error');
     expect(accessProblems(host)).toEqual([]);
   });
 
@@ -527,6 +534,28 @@ describe('when the terms are asked', () => {
   });
 });
 
+describe('back at the form from a later step', () => {
+  it('the terms are read anew, once, and those of before are not there to agree to', async () => {
+    const again = later<Terms>();
+    stub.terms.mockResolvedValueOnce(withCard()).mockReturnValueOnce(again.promise);
+    stub.start.mockResolvedValue(startCard);
+    await open();
+    await send();
+    await press(button(tx('changeEntries')));
+    expect(stub.terms).toHaveBeenCalledTimes(2);
+    expect(terms()).toContain(tx('termsLoading'));
+    expect(terms()).not.toContain('Plan: Standard');
+    expect(unavailable()).toBe(true);
+    await press(submit());
+    expect(stub.start).toHaveBeenCalledTimes(1);
+    again.give(withCard({}, { price: { ...PRICE, amount: 1100 } }));
+    await settle();
+    expect(terms()).toContain('€11.00 per seat and month');
+    await press(submit());
+    expect(stub.start.mock.calls[1]?.[0].seen.amount).toBe(1100);
+  });
+});
+
 describe('terms that changed', () => {
   it('from the form: the new terms are shown and have the focus, and nothing is sent', async () => {
     stub.terms
@@ -552,6 +581,24 @@ describe('terms that changed', () => {
     expect(assign).toHaveBeenCalledWith(PAY);
   });
 
+  it('and cannot be read: the focus is at the message, then at the new terms', async () => {
+    stub.terms
+      .mockResolvedValueOnce(answer())
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValue(answer({ price: { ...PRICE, amount: 1100 } }));
+    stub.start.mockRejectedValueOnce(CHANGED());
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('termsChanged'), tx('termsFailed')]);
+    expect(document.activeElement).toBe(section());
+    expect(unavailable()).toBe(true);
+    await press(button(tx('tryAgain')));
+    expect(alerts()).toEqual([tx('termsChanged')]);
+    expect(terms()).toContain('€11.00 per seat and month');
+    expect(document.activeElement).toBe(section());
+    expect(stub.start).toHaveBeenCalledTimes(1);
+  });
+
   it('from the step of the code: back at the form, the same', async () => {
     let now = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -572,6 +619,8 @@ describe('terms that changed', () => {
     expect(document.activeElement).toBe(section());
     expect(input('workspace-name').value).toBe('Acme Ltd');
     expect(stub.start).toHaveBeenCalledTimes(2);
+    // Read once more, not twice: a question with a code counts as a try.
+    expect(stub.terms).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -593,6 +642,18 @@ describe('an answer of start that differs from the terms shown', () => {
       expect(assign).toHaveBeenCalledWith(PAY);
     },
   );
+
+  it('the offer is lost and no price was read: said that payment begins and where it is shown', async () => {
+    stub.terms.mockResolvedValue(cardless({}, { price: null, priceUnknown: true }));
+    stub.start.mockResolvedValue(paid);
+    await open();
+    await send();
+    expect(alerts()).toEqual([tx('offerGone')]);
+    expect(text()).toContain(tx('trialRefused'));
+    expect(text()).not.toContain(tx('priceUnknown'));
+    expect(assign).not.toHaveBeenCalled();
+    expect(accessProblems(host)).toEqual([]);
+  });
 
   it.each([
     ['a card that was not shown', cardless(), startCard],

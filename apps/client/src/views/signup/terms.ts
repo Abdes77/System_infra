@@ -66,7 +66,11 @@ export function useTerms(input: TermsInput | null, active: boolean) {
 
   useEffect(() => {
     if (!active) {
+      // The form was left: back in it the terms are read anew, and until then those of before are
+      // neither shown nor agreed to, nor is an answer that is still on its way.
       entered.current = false;
+      asked.current = { ...asked.current, number: asked.current.number + 1 };
+      setAnswer(null);
       return;
     }
     if (key === null) return;
@@ -91,11 +95,12 @@ export function useTerms(input: TermsInput | null, active: boolean) {
     if (now && JSON.stringify(now) !== asked.current.key) ask();
   }, [ask]);
 
-  /** Read again, and nothing of before is shown meanwhile. */
+  /** Read again, and nothing of before is shown meanwhile. On the way into the form that asks. */
   const reload = useCallback(() => {
+    if (!active) return;
     setAnswer(null);
     ask();
-  }, [ask]);
+  }, [active, ask]);
 
   /** Another user: their terms are others. */
   const reset = useCallback(() => {

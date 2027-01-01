@@ -339,8 +339,10 @@ export function SignupPage({
     }
   }, [read.error, router]);
 
-  // New terms after a refusal take the focus, so they are read before the next decision.
-  const changedTerms = changed && terms !== undefined && !busy && step === 'workspace' && !after;
+  // New terms after a refusal take the focus, so they are read before the next decision; so does
+  // the message that they could not be read, for the button lost the focus while `start` ran.
+  const answered = terms !== undefined || read.error !== undefined;
+  const changedTerms = changed && answered && !busy && step === 'workspace' && !after;
   useEffect(() => {
     if (!changedTerms || !focusTerms.current) return;
     focusTerms.current = false;
@@ -561,13 +563,15 @@ export function SignupPage({
                 <p role="alert" className="text-sm text-destructive">
                   {t('billing:signup.offerGone')}
                 </p>
-                {/* What is paid without the offer; without a price read, the payment page says it. */}
+                {/* What is paid without the offer; with no price read, that the next page says it. */}
                 {shown.price ? (
                   <TermsView
                     id="signup-terms-without"
                     terms={{ ...shown, offer: null, after: null }}
                   />
-                ) : null}
+                ) : (
+                  <p className="text-sm">{t('billing:signup.trialRefused')}</p>
+                )}
               </>
             )}
           </div>
@@ -676,6 +680,8 @@ export function SignupPage({
               step={1}
               required
               value={seats}
+              // Not while `start` runs: a new code is asked for with the seats of the terms shown.
+              readOnly={busy}
               aria-invalid={invalid('seats')}
               aria-describedby={invalid('seats') ? 'seats-error' : undefined}
               onChange={(e) => {
@@ -717,7 +723,11 @@ export function SignupPage({
           invalidSeats={!validSeats}
           changed={changed}
           codeGivesNothing={wantedOffer !== '' && terms !== undefined && terms.offer === null}
-          onRetry={read.reload}
+          onRetry={() => {
+            // The button goes away while they are read: the focus stays in the section.
+            termsSection.current?.focus();
+            read.reload();
+          }}
         />
         {message}
         {planRefused ? (
@@ -742,7 +752,9 @@ export function SignupPage({
           className="aria-disabled:opacity-50 max-md:h-11"
           disabled={busy || off}
           aria-disabled={unavailable || undefined}
-          aria-describedby={unavailable ? 'signup-terms' : undefined}
+          aria-describedby={
+            unavailable ? (invalid('seats') ? 'seats-error' : 'signup-terms') : undefined
+          }
         >
           {/* With a code the server says next whether anything is paid. */}
           {t(
