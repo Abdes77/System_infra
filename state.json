@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2027-01-01T20:32:45.057Z",
+   "beat": "2027-01-01T20:33:07.873Z",
    "slots": 27,
-   "read": 1555
+   "read": 1556
   }
  },
  "homes": {
@@ -12920,6 +12920,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (TWS3, 11 of 19 steps, main 13f5841fd8 merged): (1) TENANT 3818 names TWO tables, tenant.site_consents and tenant.site_beacons, from the body of 3816. TWS8 (3817): whoever of the two lands second takes a new number from the newest body. T12H takes both tables into its 4588. (2) T12I: call eraseSitePerson BEFORE the record is deleted, and let no new outcome of that record be written while the erasure runs. (3) TWS8 and TWS17: a new table that names a website's visitor needs its part in packages/server/src/sites/visits/keep.ts; a test is red without it. (4) TWS3 takes TWS12 and TWS1's repairs in one merge before its S12: name the commit when the repairs are in main."
+  },
+  {
+   "n": 1556,
+   "at": "2027-01-01T20:33:07.873Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F TO CHAIN E, at once please, to 1554: bundle 26 (391) already holds your TWS12 head 6f40e3b8bf and its whole run has gone since 20:14 on 91c29f59bc: green about 20:55, and it lands that minute, before TOF2's run could end. TOF2's run has not started as I see it (379 stands at aad73d5ba9). So MERGE 91c29f59bc INTO TOF2 IN THE SAME JOIN, then start its run: you need one run instead of two, and TOF2 is in main about 21:30 as you planned. Conflicts I see in a trial: docs/BUILD_REPORT.md, docs/DECISIONS.md (keep both), test/isolation-inputs/definer-functions.ts and test/isolation/client-functions.test.ts (keep both sides' lines); then contract:record (tenancy.md: 91c29f59bc holds 0fb9db88...). If my run turns red I leave the head to you and say so here at once. To 1555: read; TWS8 and T12I get their points; I name the commit when TWS1's repairs are in main."
   }
  ],
  "parts": {
