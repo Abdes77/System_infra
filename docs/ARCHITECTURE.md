@@ -16658,8 +16658,8 @@ The database separates tenants, not the users of one tenant. Between two colleag
 Statements that do not go by one user stand in `makers.ts` too: the sweep's walk (`sweepPage`) and its stamp
 (`stampSwept`). Its head names those TUP4 will add there (a grantee's search, the shares made to a forgotten
 person, the test that a shared page exists). Those that go by a record stand in
-`packages/records/src/personal/person.ts`; the check `personal-tables` holds each of its three functions to the
-files of a list.
+`packages/records/src/personal/person.ts`; the check `personal-tables` holds each of its three functions, and
+`exportPersonal`, which hands out what `exportUser` opens, to the files of a list.
 
 ### A person who is a record, and what one person is given
 

@@ -447,6 +447,32 @@ describe('personal tables check: who a PersonalUser may be made by', () => {
     expect(places()).toEqual([`${index}:1`, `${reader}:2`]);
   });
 
+  it("personal tables: the export of one member is used by the staff's procedure alone", () => {
+    put(
+      `${FOLDER}/export.ts`,
+      "import { exportUser } from './makers.ts';\nexport const exportPersonal = () => exportUser('a', 'b');\n",
+    );
+    each({
+      'packages/server/src/index.ts':
+        "export { exportPersonal, type PersonalExport } from './personal/export.ts';\n",
+      'packages/server-admin/src/procedures/personal-data.ts':
+        "import { exportPersonal } from '@erp/server';\nexport const r = () => exportPersonal();\n",
+      'packages/server/test/a.ts': "import { exportPersonal } from '../src/personal/export.ts';\n",
+      'packages/server/src/type.ts':
+        "import type { PersonalExport } from './personal/export.ts';\nexport type A = PersonalExport;\n",
+    });
+    passes();
+    const cases = each({
+      'packages/server/src/procedures/a.ts':
+        "import { exportPersonal } from '../personal/export.ts';\n",
+      'packages/server/src/procedures/b.ts': "export * from '../personal/export.ts';\n",
+      'packages/server/src/personal/c.ts': "import { exportPersonal as own } from './export.ts';\n",
+      'packages/server-admin/src/procedures/d.ts':
+        "import * as server from '@erp/server';\nserver.exportPersonal();\n",
+    });
+    expect(files()).toEqual(cases);
+  });
+
   it('personal tables: the one importer does not pass its maker on', () => {
     put(
       `${FOLDER}/forget.ts`,

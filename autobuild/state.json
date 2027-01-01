@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-31T13:50:52Z",
   "runner": "016RdqYjt2vHSekhMn2ZYt3L",
   "lean": true,
-  "current": {
-    "id": "TUP2S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "367781122630571a0f856f269bf300ebd4c1f1ca",
-    "issued": false,
-    "issued_at": "2027-01-01T00:36:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUP2S01": {
       "status": "done",
@@ -61,8 +52,12 @@
       "review": "applied"
     },
     "TUP2S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2027-01-01T01:26:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP2S07": {
       "status": "todo",
@@ -103,5 +98,6 @@
     "TUP2S10"
   ],
   "watchdog": "trig_016izmm377Asfz9MqCFQZdcw",
-  "runner_started_at": "2026-12-31T13:50:55Z"
+  "runner_started_at": "2026-12-31T13:50:55Z",
+  "reason": "points of the TUP2S06 review for TUP2S09"
 }

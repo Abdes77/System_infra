@@ -879,6 +879,56 @@ describe('what one member is given', () => {
     ]);
   });
 
+  it('person 30: rows that grow while a page is read end it earlier, and none is passed over', async () => {
+    const small = { [newId()]: 'small' };
+    const large = JSON.stringify({ [newId()]: 'x'.repeat(60_000) });
+    /** Once: between the sizes and the contents every row of `where` is written anew, larger. */
+    const grown = (where: string, id: string): TenantDb => {
+      let grows = true;
+      return {
+        ...t.db,
+        tenantId: t.tenantId,
+        read: (fn) =>
+          t.db.read((tx) =>
+            fn({
+              ...tx,
+              tenantId: tx.tenantId,
+              storage: tx.storage,
+              query: async (text: string, params: unknown[] = []) => {
+                const rows = await tx.query(text, params);
+                if (grows && text.includes('personal_values') && text.includes('octet_length')) {
+                  grows = false;
+                  await sql(
+                    t,
+                    `update tenant.personal_values set data = $3::jsonb
+                      where tenant_id = $1::uuid and ${where} = $2::uuid`,
+                    [t.tenantId, id, large],
+                  );
+                }
+                return rows;
+              },
+            } as unknown as TenantReadTx),
+          ),
+      };
+    };
+    const id = newId();
+    const users = people(20);
+    await plant(t, id, users, small);
+    const byRecord = grown('record_id', id);
+    const pages = await pagesOf((cursor) => personalOnRecord(byRecord, TYPE, id, { cursor }));
+    expect(pages.map((page) => page.values.length)).toEqual([16, 4]);
+    expect(pages.flatMap((page) => usersOf(page.values))).toEqual(users);
+    const me = member(t);
+    const ids = await plantRecords(me, 20, small);
+    const byMember = grown('user_id', me.userId);
+    const own = await pagesOf((cursor) => exportPersonal(byMember, me.userId, { cursor }));
+    expect(own.map((page) => fieldsOf(page).values.length)).toEqual([16, 4]);
+    expect(own.flatMap((page) => fieldsOf(page).values.map((row) => row.recordId))).toEqual(ids);
+    for (const page of [...pages, ...own]) {
+      expect(bytesOf(page)).toBeLessThanOrEqual(PERSONAL_PAGE_BYTES);
+    }
+  });
+
   it('person 29: a place of another form is refused, and one of another member only begins elsewhere', async () => {
     const me = member(t);
     const ids = await plantRecords(me, 3, { [newId()]: 'x' });

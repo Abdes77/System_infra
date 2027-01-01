@@ -11,7 +11,8 @@
 //    lists): they are no place for a statement that goes by nobody (TUP5S09);
 // 3. `personalUser` is used outside makers.ts, @erp/db and tests, or a maker of makers.ts outside
 //    the one file its map names, or makers.ts exports a function no list names; and when one of the
-//    three functions of person.ts, which go by a record, is used outside the files of its list;
+//    three functions of person.ts, which go by a record, or `exportPersonal`, which goes by the
+//    member it is given, is used outside the files of its list;
 // 4. a file that calls `defineWebhookEvent` holds a topic `personal.` or takes a name of personal
 //    code;
 // 5. access code (permissions, the resolver, the record store, the request context and the
@@ -90,15 +91,31 @@ const MAKER_IMPORTERS = {
 /** The other functions makers.ts may export: the two judging makers and its statements. */
 const MAKERS_OTHER = ['personalCaller', 'personalReader', 'sweepPage', 'stampSwept'];
 
-/** The one file that passes the three on, each by its own name. */
-const PERSON_INDEX = 'packages/records/src/index.ts';
-/** Which file may use which function of person.ts. A new one is a line here, and is reviewed. */
-const PERSON_IMPORTERS = {
-  personalOnRecord: ['packages/server-admin/src/procedures/personal-data.ts'],
-  // Nobody yet: T12I's erasure of a record, and its list that is run again after a restore.
-  erasePersonalOnRecord: [],
-  erasePersonalOnRecordIn: [],
-};
+/**
+ * Functions that hand out or delete the own things of whoever is named, without asking anybody's
+ * access: the file they stand in, the one index that passes them on, each by its own name, and which
+ * file may use which. A new one is a line here, and is reviewed.
+ */
+const LISTED_FUNCTIONS = [
+  {
+    file: PERSON,
+    index: 'packages/records/src/index.ts',
+    importers: {
+      personalOnRecord: ['packages/server-admin/src/procedures/personal-data.ts'],
+      // Nobody yet: T12I's erasure of a record, and its list that is run again after a restore.
+      erasePersonalOnRecord: [],
+      erasePersonalOnRecordIn: [],
+    },
+  },
+  {
+    // It wraps the maker `exportUser`: free for all, it would open what that maker's list closes.
+    file: 'packages/server/src/personal/export.ts',
+    index: 'packages/server/src/index.ts',
+    importers: { exportPersonal: ['packages/server-admin/src/procedures/personal-data.ts'] },
+    // A parameter of the same name, about the rule `export`; @erp/config cannot import @erp/server.
+    others: ['packages/config/src/resolve.ts'],
+  },
+];
 
 // Personal code: these places of the four packages.
 const PERSONAL_CODE =
@@ -581,32 +598,36 @@ function checkImporters(rel, tokens, uses, add) {
   }
 }
 
-/** The functions of person.ts go by a record and ask nobody's access: each has its own few files. */
-function checkPersonImporters(rel, tokens, uses, add) {
-  if (rel === PERSON) return;
-  const isPerson = (spec) =>
-    spec !== null && /(^|\/)personal\/person(\.[cm]?[jt]s)?$/.test(target(rel, spec) ?? spec);
+/** The functions of a list ask nobody's access: each has its own few files. */
+function checkListedFunctions({ file, index, importers, others = [] }, rel, tokens, uses, add) {
+  if (rel === file || others.includes(rel)) return;
+  const ending = file.slice(file.indexOf('/personal/') + 1).replace(/\.ts$/, '');
+  const isFile = (spec) => {
+    if (spec === null) return false;
+    const path = (target(rel, spec) ?? spec).replace(/\.[cm]?[jt]s$/, '');
+    return path === ending || path.endsWith(`/${ending}`);
+  };
   const types = new Set(
     uses.flatMap((u) => u.names.filter((n) => u.type || n.type).map((n) => n.token)),
   );
   for (const use of uses) {
-    if (isPerson(use.spec) && (use.form === 'dynamic' || use.star)) {
-      add(use.at, `takes ${PERSON} whole; import the one function by its name`);
+    if (isFile(use.spec) && (use.form === 'dynamic' || use.star)) {
+      add(use.at, `takes ${file} whole; import the one function by its name`);
     }
     for (const n of use.names) {
       if (use.form !== 'export' || types.has(n.token)) continue;
-      if (!Object.hasOwn(PERSON_IMPORTERS, n.name)) continue;
-      if (rel !== PERSON_INDEX || n.as !== n.name) {
-        add(n.token.at, `passes ${n.name} on; ${PERSON_INDEX} alone does, by its own name`);
+      if (!Object.hasOwn(importers, n.name)) continue;
+      if (rel !== index || n.as !== n.name) {
+        add(n.token.at, `passes ${n.name} on; ${index} alone does, by its own name`);
       }
     }
   }
-  if (rel === PERSON_INDEX) return;
+  if (rel === index) return;
   // In any form: imported, renamed, or read from a namespace.
   for (const [i, t] of tokens.entries()) {
     const used = t.t === 'id' || tokens[i - 1]?.v === '[';
-    if (!used || types.has(t) || !Object.hasOwn(PERSON_IMPORTERS, t.v)) continue;
-    const may = PERSON_IMPORTERS[t.v];
+    if (!used || types.has(t) || !Object.hasOwn(importers, t.v)) continue;
+    const may = importers[t.v];
     if (may.includes(rel)) continue;
     add(
       t.at,
@@ -671,7 +692,7 @@ function checkCode(rel, text, exported, add) {
 
   if (rel === MAKERS) checkMakersExports(tokens, add);
   checkImporters(rel, tokens, uses, add);
-  checkPersonImporters(rel, tokens, uses, add);
+  for (const list of LISTED_FUNCTIONS) checkListedFunctions(list, rel, tokens, uses, add);
 
   const webhook = tokens.some((t) => t.t === 'id' && t.v === 'defineWebhookEvent');
   const barred = isBarred(rel);
