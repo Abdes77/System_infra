@@ -156,6 +156,30 @@ function withoutGone(role: RoleDef, after: SchemaView): RoleDef {
   return { ...role, rules: Object.fromEntries(rules) };
 }
 
+/** The fields of each record type of `after` that `before` does not have. */
+function arrivingFields(before: SchemaView, after: SchemaView): Map<string, string[]> {
+  const live = new Map(before.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
+  return new Map(
+    after.types.map((t) => [
+      t.id,
+      t.fields.map((f) => f.id).filter((id) => !live.get(t.id)?.has(id)),
+    ]),
+  );
+}
+
+/** `role` with each of `fields` marked as `like` marks it; without `like`, all of them hidden. */
+function withMarks(role: RoleDef, fields: Map<string, string[]>, like?: RoleDef): RoleDef {
+  const rules = Object.entries(role.rules).map(([typeId, rule]) => {
+    const marks = (fields.get(typeId) ?? []).flatMap((id) => {
+      const mark = like ? like.rules[typeId]?.fields?.[id] : ('hidden' as const);
+      return mark === undefined ? [] : [[id, mark] as const];
+    });
+    if (marks.length === 0) return [typeId, rule] as const;
+    return [typeId, { ...rule, fields: { ...rule.fields, ...Object.fromEntries(marks) } }] as const;
+  });
+  return { ...role, rules: Object.fromEntries(rules) };
+}
+
 /** A rule of a live role that a change of another object can alter: one with a condition or links. */
 const hasCondition = (rule: unknown): boolean =>
   typeof rule === 'object' && rule !== null && ('when' in rule || 'via' in rule);
@@ -380,6 +404,16 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       return !coversPlacedChange(held, was && withoutGone(was, schemaAfter()), now, true);
     };
     opens = (sets) => {
+      // A field the write brings was shown by nobody before, and is kept from the publisher where
+      // their own roles keep it back then: it may hold values of a time when it was live.
+      const arriving = arrivingFields(schemaBefore(), schemaAfter());
+      const actor = held.map((role) => {
+        const then = expandedRoleDef(after, role.id, schemaAfter);
+        return then ? withMarks(role, arriving, then) : role;
+      });
+      const judge = (audience: 'members' | 'portal') =>
+        openedBeyond(actor, { linked: audience === 'portal', applied: onBoth });
+      const judges = { members: judge('members'), portal: judge('portal') };
       const asRoles = (side: EffectiveConfig, schemaOf: () => SchemaView) => {
         const known = new Map<string, RoleDef[]>();
         return (audience: 'members' | 'portal', ids: readonly string[]): RoleDef[] =>
@@ -389,7 +423,8 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
               known.get(id) ??
               [expandedRoleDef(side, id, schemaOf) ?? []]
                 .flat()
-                .map((role) => withoutGone(role, schemaAfter()));
+                .map((role) => withoutGone(role, schemaAfter()))
+                .map((role) => (side === before ? withMarks(role, arriving) : role));
             known.set(id, roles);
             return roles;
           });
@@ -397,9 +432,7 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       const [was, now] = [asRoles(before, schemaBefore), asRoles(after, schemaAfter)];
       return sets.flatMap((ids) =>
         (['members', 'portal'] as const).flatMap((audience) =>
-          openedBeyond(held, was(audience, ids), now(audience, ids), 'anywhere', {
-            linked: audience === 'portal',
-          }),
+          judges[audience](was(audience, ids), now(audience, ids), 'anywhere'),
         ),
       );
     };

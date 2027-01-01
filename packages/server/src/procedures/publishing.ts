@@ -144,7 +144,10 @@ export async function rolesHeldTogether(
 /** Some rule of the role hides a field or keeps it from being written, itself or by a tag. */
 const keepsFields = (role: { tagRules?: unknown; rules: Record<string, unknown> }): boolean =>
   role.tagRules !== undefined ||
-  Object.values(role.rules).some((rule) => (rule as { fields?: unknown } | null)?.fields != null);
+  Object.values(role.rules).some((rule) => {
+    const { fields, tags } = (rule ?? {}) as { fields?: unknown; tags?: unknown };
+    return fields != null || tags != null;
+  });
 
 /** The members of a configuration that say what a field is and who sees it. */
 const fieldsAndRoles = (side: EffectiveConfig): string =>

@@ -25,7 +25,8 @@ afterAll(async () => {
 });
 
 const actor = { userId: null, staffId: null, requestId: 'opened-fields-doors' };
-const [LESSER, FULL, KEEPS, SHOWS, PAY] = [newId(), newId(), newId(), newId(), newId()];
+const [LESSER, FULL, BLIND, KEEPS, SHOWS] = [newId(), newId(), newId(), newId(), newId()];
+const PAY = newId();
 const NAME = objectOf('field', 'name', DEAL).id;
 const en = (text: string) => ({ en: text });
 const all = { allow: true };
@@ -52,6 +53,7 @@ const objects = [
   } as ConfigObject,
   role(LESSER, 'x_lesser', { read: some }, GRANTS),
   role(FULL, 'x_full', { read: all }, GRANTS),
+  role(BLIND, 'x_blind', { read: all, ...hidden }, GRANTS),
   role(KEEPS, 'x_keeps', { read: all, ...hidden }),
   role(SHOWS, 'x_shows', { read: some }),
 ];
@@ -112,6 +114,19 @@ describe('a field that a role opens on the records of another', () => {
     expect(await setRoles(SHOWS)).toEqual(DONE);
     await give(friend, KEEPS, FULL);
     expect(await setRoles(KEEPS, FULL, SHOWS)).toEqual(DONE);
+  });
+
+  it('the other order: who does not see the field is refused, and not told which it is', async () => {
+    await give(giver, BLIND);
+    await give(friend, SHOWS);
+    expect(await setRoles(SHOWS, KEEPS)).toEqual(refused('roleIds', KEEPS, false));
+    // Who holds it alone sees no field that they did not see.
+    expect(await setRoles()).toEqual([
+      422,
+      [{ path: `roleIds.${SHOWS}`, code: 'exceeds_own_rights' }],
+    ]);
+    await give(friend);
+    expect(await setRoles(KEEPS)).toEqual(DONE);
   });
 
   it('a sign-on connection and the map of the directory: both roles together', async () => {

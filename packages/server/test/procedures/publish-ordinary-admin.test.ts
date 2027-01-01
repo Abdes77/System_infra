@@ -218,8 +218,7 @@ describe('the administrator of a company on the CRM template', () => {
     const schema = toSchemaView(live);
     const roles = new Map(rolesOf(live, ids, () => schema, 'any').map((r) => [r.id, r]));
     const give = (actor: string, held: string, given: string) =>
-      openedBeyond(
-        [...(roles.has(actor) ? [roles.get(actor) as RoleDef] : [])],
+      openedBeyond([...(roles.has(actor) ? [roles.get(actor) as RoleDef] : [])])(
         [roles.get(held) as RoleDef],
         [roles.get(held) as RoleDef, roles.get(given) as RoleDef],
         'anywhere',

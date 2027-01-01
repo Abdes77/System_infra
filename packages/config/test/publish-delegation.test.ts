@@ -1179,14 +1179,19 @@ describe('a field that a role opens beside the other roles of its holders (permi
   };
   const hidden = { fields: { [NOTE]: 'hidden' } };
   const mine = { rules: { [T1]: { read: some } } };
-  const world = (opener: object | null, held: object = mine, note: object | null = {}) =>
+  const world = (
+    opener: object | null,
+    held: object = mine,
+    note: object | null = {},
+    marks: object = hidden,
+  ) =>
     stackOf(
       docOf([
         type(T1, 'x_one'),
         field(NAME, T1, 'x_name', 1),
         ...(note ? [field(NOTE, T1, 'x_note', 2, note)] : []),
         role(P, 'x_publisher', held as Record<string, unknown>),
-        role(KEEPS, 'x_keeps', { rules: { [T1]: { ...READ, ...hidden } } }),
+        role(KEEPS, 'x_keeps', { rules: { [T1]: { ...READ, ...marks } } }),
         ...(opener ? [role(R, 'x_r', opener as Record<string, unknown>)] : []),
       ]),
     );
@@ -1219,6 +1224,16 @@ describe('a field that a role opens beside the other roles of its holders (permi
     expect(judged(world(shut), world(mine), [[P, R]])).toEqual([]);
     const all = { rules: { [T1]: READ } };
     expect(judged(world(shut, all), world(mine, all))).toEqual([]);
+  });
+
+  it('a field that comes back was shown by nobody meanwhile, and is not named to whom it is hidden', () => {
+    // Without the field no role names it; with it, the roles are what they were.
+    const gone = world(mine, { rules: { [T1]: READ } }, null, {});
+    const back = (held: object) => world(mine, { rules: { [T1]: held } });
+    expect(judged(gone, back({ ...READ, ...hidden }))).toEqual([
+      { path: `objects.${R}`, code: 'exceeds_own_rights', message: 'field_opened' },
+    ]);
+    expect(judged(gone, back(READ))).toEqual([]);
   });
 
   it('is not for closing it, for a role that stays, or for a field that goes', () => {
