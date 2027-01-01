@@ -20,8 +20,8 @@ import { generatedDatabases } from '../../packages/db/src/generated/apply.ts';
 import { assertDirectUrl, connect } from '../../packages/db/src/migrate.ts';
 import {
   codeSuffix,
-  migrationTarget,
   registryEnv,
+  sealedUrl,
   TARGET_PROBLEMS,
 } from '../../packages/db/src/migrate-targets.ts';
 import { DatabasesError } from '../../packages/db/src/registry-write.ts';
@@ -304,24 +304,22 @@ async function statusLines(env) {
 }
 
 /** The codes of a connection refused or lost: such an error names the host, which can be a sealed one. */
-const CONNECTION_CODE = /^(E[A-Z]+|CONNECT(ION)?_[A-Z_]+)$/;
+const CONNECTION_CODE = /^(E[A-Z_]+|CONNECT(ION)?_[A-Z_]+)$/;
+
+/** `error`, or for one of a connection a fixed sentence with its code. */
+export const withoutHost = (error) =>
+  CONNECTION_CODE.test(error?.code)
+    ? new DatabasesError(`a database does not answer${codeSuffix(error)}; run the command again`)
+    : error;
 
 /**
  * Throws with the reason when the tenant lives in a database the environment does not name and the
- * registry has no direct URL of it for the migrator. An unknown tenant is left to `revertType`.
+ * registry has no direct URL of that very database. An unknown tenant is left to `revertType`.
  */
 async function assertSealedHome(tenantId, { platformUrl, tenantUrls }, env) {
   const tenants = await readTenants(platformUrl, env);
   const id = tenants.find((t) => t.id === tenantId)?.databaseId.toLowerCase();
-  if (id === undefined || Object.hasOwn(tenantUrls, id)) return;
-  const target = await migrationTarget(id, env);
-  let why = target ? TARGET_PROBLEMS[target.problem] : 'the registry does not hold it';
-  try {
-    if (target?.url) assertDirectUrl(target.url);
-  } catch {
-    why = 'its migrator URL is not a direct database URL';
-  }
-  if (why) throw new DatabasesError(`database ${id}: ${why}`);
+  if (id !== undefined && !Object.hasOwn(tenantUrls, id)) await sealedUrl(id, env);
 }
 
 /** `revert`: the store and the write path read the process environment only, so it is set first. */
@@ -333,8 +331,7 @@ async function revert({ tenantId, typeId }, env, out) {
   try {
     await revertType({ tenantId, typeId, log: out });
   } catch (e) {
-    if (!CONNECTION_CODE.test(e?.code)) throw e;
-    throw new DatabasesError(`a database does not answer${codeSuffix(e)}; run the command again`);
+    throw withoutHost(e);
   } finally {
     await endTenantPools();
   }

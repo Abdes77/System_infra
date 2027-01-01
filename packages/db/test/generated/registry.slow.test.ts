@@ -446,6 +446,52 @@ describe('the generated-migrations phase on a database only the registry knows',
   );
 });
 
+describe('the vacuum in a database only the registry knows', () => {
+  it(
+    'vacuums the table of a type that is past its check there, and not while the database holds another id',
+    async () => {
+      const there = await move('far', far);
+      await phase();
+      await on(far).begin(async (tx) => {
+        await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [there.tenantId]);
+        // As the jobs leave it while the check waits for the vacuum, without the whole way there.
+        await tx.unsafe(
+          `update tenant.record_type_placements
+              set state = 'copying', copy_started_at = now(),
+                  progress = jsonb_build_object('vacuumAskedAt', now()::text)
+            where type_id = $1`,
+          [there.typeId],
+        );
+      });
+      const analyzed = async (): Promise<boolean> => {
+        const [row] = await on(far).unsafe(
+          `select last_analyze is not null as done from pg_stat_all_tables where relid = $1::regclass`,
+          [`tenant.${there.table}`],
+        );
+        return row?.done === true;
+      };
+      const setId = (value: string) =>
+        on(far).unsafe(`update hosting.settings set value = $1 where key = 'database_id'`, [value]);
+      await setId('another');
+      try {
+        const refused = await phase();
+        expect(refused.result).toEqual({
+          applied: [],
+          failed: [{ name: 'far', error: NOT_REACHED }],
+        });
+        expect(await analyzed()).toBe(false);
+      } finally {
+        await setId('far');
+      }
+      const { result, lines } = await phase();
+      expect(result).toEqual({ applied: [], failed: [] });
+      expect(lines).toContain(`migrate: generated vacuumed ${there.table}`);
+      expect(await analyzed()).toBe(true);
+    },
+    RUN_MS,
+  );
+});
+
 describe('a database that is not reached', () => {
   it(
     'fails the moves without a credential and with one that does not open; main goes on',

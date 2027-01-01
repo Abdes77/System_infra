@@ -4,11 +4,11 @@
 // owner commands of this track walk its list, and part 31's standby adds its databases here.
 //
 // Owner code on the migrator's connections: nothing here is exported from the package entry. A
-// target's `url` is a secret and leaves this file in that field only; every error is a fixed
+// target's `url` is a secret and leaves this file in that field and by `sealedUrl` only; every error is a fixed
 // sentence (`DatabasesError`) with ids, role names and an error code at most, without a cause.
 import type { DatabaseKind, DatabaseState } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
-import { connect } from './migrate.ts';
+import { assertDirectUrl, connect, ownDatabaseId } from './migrate.ts';
 import { DatabasesError, openCredential } from './registry-write.ts';
 import { loadSecretKeys, type RingKey } from './seal.ts';
 
@@ -188,6 +188,37 @@ export async function migrationTarget(id: string, env: Env): Promise<MigrationTa
     (row) => row.id === id && row.state !== 'retired',
   );
   return [...named, ...others].find((t) => t.id === id) ?? null;
+}
+
+/**
+ * The migrator's URL of the database `id`, which `env` does not name, for a command that writes there
+ * at once: only after the database behind it said that it is `id`, for a sealed URL can be replaced by
+ * one of another database. Throws `DatabasesError` with the id and the reason when there is none.
+ */
+export async function sealedUrl(id: string, env: Env): Promise<string> {
+  const refused = (why: string) => new DatabasesError(`database ${id}: ${why}`);
+  const target = await migrationTarget(id, env);
+  if (target === null) throw refused('the registry does not hold it, or it is retired');
+  if (target.url === null) throw refused(TARGET_PROBLEMS[target.problem ?? 'no_credential']);
+  try {
+    assertDirectUrl(target.url);
+  } catch {
+    throw refused('its migrator URL is not a direct database URL');
+  }
+  const sql = connect(target.url);
+  let own: string | null;
+  try {
+    own = await ownDatabaseId(sql);
+  } catch (e) {
+    throw refused(`it could not be opened as the migrator${codeSuffix(e)}`);
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  if (own !== id) {
+    const holds = own === null ? 'no id of its own' : 'the id of another database';
+    throw refused(`the database its URL reaches holds ${holds}`);
+  }
+  return target.url;
 }
 
 /**

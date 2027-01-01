@@ -700,6 +700,7 @@ describe('attach to record', () => {
     [invalid('fieldId', 'not_attachment'), files.refusal.not_attachment],
     [new ApiError('FORBIDDEN'), files.refusal.forbidden],
     [new ApiError('NOT_FOUND'), files.refusal.notFound],
+    [new ApiError('RECORD_TYPE_MOVING'), files.refusal.moving],
     [new ApiError('INTERNAL_SERVER_ERROR'), files.refusal.failed],
   ])('says the refusal by its code and stays open (%#)', async (error, words) => {
     attach.mockImplementation(async () => {

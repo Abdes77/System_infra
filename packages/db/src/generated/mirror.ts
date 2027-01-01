@@ -22,7 +22,7 @@ import {
 } from '../contract.ts';
 import { type Env, loadDbEnv, tenantUrl } from '../env.ts';
 import { connect } from '../migrate.ts';
-import { migrationTarget, registryEnv } from '../migrate-targets.ts';
+import { registryEnv, sealedUrl } from '../migrate-targets.ts';
 import { platformApi } from '../platform-api.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -274,10 +274,7 @@ export async function mirrorAsMigrator(options: {
     );
     if (!home) throw new Error(`mirrorAsMigrator: no tenant ${tenantId}`);
     const databaseId = String(home.database_id);
-    const url = tenantUrl(tenantUrls, databaseId) ?? (await migrationTarget(databaseId, env))?.url;
-    if (!url) {
-      throw new Error(`mirrorAsMigrator: no migrator URL for database ${databaseId}`);
-    }
+    const url = tenantUrl(tenantUrls, databaseId) ?? (await sealedUrl(databaseId, env));
     const tenant = connect(url);
     try {
       return (await tenant.begin('read only', async (tx) => {

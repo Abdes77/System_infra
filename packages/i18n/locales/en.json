@@ -8270,6 +8270,7 @@
         "read_only": "You may not change this field.",
         "unknown_field": "This field is not available.",
         "not_attachment": "This field does not hold files.",
+        "moving": "Saving is paused for a few seconds. Try again in a moment.",
         "failed": "The file could not be attached. Try again."
       }
     }

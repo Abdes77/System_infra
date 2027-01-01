@@ -55,6 +55,7 @@ function refusalKey(code: string, issue: string | undefined): string {
   if (code === 'CONFLICT') return 'files.refusal.conflict';
   if (code === 'FORBIDDEN') return 'files.refusal.forbidden';
   if (code === 'NOT_FOUND') return 'files.refusal.notFound';
+  if (code === 'RECORD_TYPE_MOVING') return 'files.refusal.moving';
   return (issue === undefined ? undefined : ISSUES[issue]) ?? 'files.refusal.failed';
 }
 

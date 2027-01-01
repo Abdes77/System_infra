@@ -11,7 +11,7 @@ import {
   movedTenant,
   scratchTenantDatabase,
 } from '../../packages/db/test/generated/support.ts';
-import { formatTypemovesStatus, main, parseTypemovesArgs } from './typemoves.mjs';
+import { formatTypemovesStatus, main, parseTypemovesArgs, withoutHost } from './typemoves.mjs';
 
 async function run(
   argv: string[],
@@ -116,6 +116,27 @@ describe('db:typemoves revert command line', () => {
     expect(pooled.err[0]).toContain('-pooler');
     expect(pooled.err.join()).not.toMatch(/postgres:|secret/);
     expect(process.env.MIGRATOR_PLATFORM_DATABASE_URL).not.toBe(url);
+  });
+});
+
+describe('db:typemoves revert, an error of a connection', () => {
+  it('is a fixed sentence with its code: what the driver says names the host', () => {
+    const host = 'db.hidden.example';
+    for (const code of [
+      'ENOTFOUND',
+      'EAI_AGAIN',
+      'ECONNREFUSED',
+      'CONNECT_TIMEOUT',
+      'CONNECTION_CLOSED',
+      'ERR_TLS_CERT_ALTNAME_INVALID',
+    ]) {
+      const said = withoutHost(Object.assign(new Error(`${code} ${host}`), { code }));
+      expect((said as Error).message, code).toBe(
+        `a database does not answer (${code}); run the command again`,
+      );
+    }
+    const own = Object.assign(new Error('it never moved'), { code: 'MOVE_NOT_REVERTIBLE' });
+    expect(withoutHost(own)).toBe(own);
   });
 });
 
