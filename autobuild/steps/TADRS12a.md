@@ -6,6 +6,7 @@ Staff get one warning for a platform when our own requests used, over 50 minutes
 
 ## Read
 
+- **The work of the first attempt is in the working tree** (uncommitted; `apart`, `free`, `scope` and `types` were green). Judge it against this brief; what is missing is the lifecycle test under "Owns". Its report stands too: bring it up to date, first line `STATUS: DONE`.
 - `autobuild/steps/TADR-common.md`; `C req Q41.2213 Q41.2214`; `docs/HOWTO.md` "Add an alert rule" (`grep -n`)
 - `packages/server-admin/src/fleet/ads-rules.ts`, its test, `packages/server-admin/src/fleet/alert-rules.ts` (the list), `packages/server-admin/test/fleet/alert-rules.test.ts` (the exact list), `packages/server-admin/src/fleet/locales/en.json`
 - `packages/server/src/advertising/transport/pacing.ts` lines 20 to 50; `packages/db/migrations/platform/4100_ads_pace.sql` (table `ads_pace`, the clean-up in `ads_pace_take`)
@@ -14,6 +15,7 @@ Staff get one warning for a platform when our own requests used, over 50 minutes
 
 - `packages/server-admin/src/fleet/ads-capacity-rules.ts`, `packages/server-admin/test/fleet/ads-capacity-rules.test.ts`
 - `packages/server-admin/src/fleet/alert-rules.ts`, `packages/server-admin/test/fleet/alert-rules.test.ts`, `packages/server-admin/src/fleet/locales/en.json` (one entry each)
+- `packages/server-admin/test/lifecycle/alert-rules.test.ts` (only the number of rules the fleet tick runs, 28 to 29, and the list of rules in the comment above it)
 - `docs/RUNBOOK.md`
 
 ## Interfaces and what is settled
@@ -28,7 +30,7 @@ Staff get one warning for a platform when our own requests used, over 50 minutes
 ## Done when
 
 - `ads-capacity-rules.test.ts`: for each platform one request below, at and above the threshold; minutes just outside both ends; the present minute not counted; another bucket and a prefixed one not counted; two platforms, two alerts; it resolves; the text has no unfilled placeholder; one mail; the plan of the statement uses the primary key
-- `alert-rules.test.ts` has the added entry and nothing else changed; `docs/RUNBOOK.md` has its line in the list of alerts
+- `packages/server-admin/test/fleet/alert-rules.test.ts` has the added entry and its number of rules one higher (17 to 18), the lifecycle test its number one higher (28 to 29) and the rule's name in the comment; nothing else in either changed; `docs/RUNBOOK.md` has its line in the list of alerts
 - `C apart packages/server-admin/test/fleet packages/server/test/advertising/transport/importers.test.ts`, `C free`, `C scope TADRS12a` pass; the run of the packages (`C start TADRS12a packages`; TADR-common, section 3) ended with exit 0
 - the report has `Packages: exit 0`, `Rule 14:`, `Provides:`, `For the screens:`
 

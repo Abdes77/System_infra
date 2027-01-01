@@ -13,6 +13,7 @@ Staff hear of a platform that fills up at 80 %, and one command proves the capac
 
 ## Owns
 
+- `packages/server-admin/test/lifecycle/alert-rules.test.ts` (only the number of rules the fleet tick runs and the list in the comment above it, when this step adds a fleet rule)
 - `packages/server-admin/src/fleet/ads-capacity-rules.ts`, `packages/server-admin/src/fleet/alert-rules.ts`, `packages/server-admin/src/fleet/locales/en.json`, `packages/server-admin/test/fleet/ads-capacity-rules.test.ts`, `packages/server-admin/test/fleet/alert-rules.test.ts`
 - `KB/kad48.mjs`, `KB/run/*.ts`, `tools/kpi/test/ads-bindings-capacity.test.ts`
 - `packages/server/src/index.ts` (one line), `docs/RUNBOOK.md`, `docs/KPI_LOG.md`, `autobuild/kpi.json`

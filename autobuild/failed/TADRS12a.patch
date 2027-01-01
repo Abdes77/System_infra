@@ -1,0 +1,364 @@
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 240f8a9b63..17e7a21627 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -2599,6 +2599,12 @@ app (track TUI19), where it is read, acknowledged and, for a payment, closed wit
+   per connector. Look at the vendor's status page; if it works for others, look whether its token address moved
+   (`tokenUrl` of the connector) or our outgoing calls are blocked. No customer signs in again. It resolves with the
+   first renewal that works.
++- `ads_pace_near` (warning): in the last 50 full minutes our requests to one advertising platform used at
++  least 80 % of what requests that are not for safety may use (64 % of `ADS_APP_RATE` over 3,000 seconds).
++  It is our own pace, not the platform's limit for a day. Look which platform it names, ask that platform
++  for a higher limit, and raise `ADS_APP_RATE` (`packages/server/src/advertising/transport/pacing.ts`) by a
++  commit. Until then changes and pauses go first and readings come later. It resolves when the share is
++  below that again.
+ - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
+   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
+   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or
+diff --git a/packages/server-admin/src/fleet/ads-capacity-rules.ts b/packages/server-admin/src/fleet/ads-capacity-rules.ts
+new file mode 100644
+index 0000000000..3390f9c2ac
+--- /dev/null
++++ b/packages/server-admin/src/fleet/ads-capacity-rules.ts
+@@ -0,0 +1,61 @@
++// The staff alarm of our pace at an advertising platform (autobuild/SPEC.md Q41.2213, step
++// TADRS12a):
++//
++//   ads_pace_near  warning, platform  300 s  80 % of what requests without `safety` may use is used
++//
++// It reads `platform.ads_pace`, the requests our whole app sent in windows of one second: the bucket
++// `app` over the last 50 full minutes. Requests without `safety` may use four fifths of
++// `ADS_APP_RATE`, so 80 % of that is 64 % of rate x 3,000 seconds. It is our own pace, not the
++// platform's limit for a day. No tenant is in it.
++import { authDb } from '@erp/db';
++import { ADS_APP_RATE } from '@erp/server';
++import { type AlertCondition, type AlertRule, defineAlertRule } from './alerts.ts';
++
++const PLATFORMS = Object.keys(ADS_APP_RATE) as (keyof typeof ADS_APP_RATE)[];
++const MINUTE_MS = 60_000;
++const WINDOW_MINUTES = 50;
++const WINDOW_SECONDS = WINDOW_MINUTES * 60;
++/** 80 % of the four fifths that requests without `safety` may use, in percent of the whole rate. */
++const NEAR_PERCENT = 64;
++
++/** One statement by the primary key: at most 3,000 rows a platform. */
++export const ADS_PACE_USED_SQL = `select b.platform, sum(b.used) as used
++    from platform.ads_pace b
++   where b.platform = any($1::text[]) and b.bucket = 'app'
++     and b.window_start >= $2::timestamptz and b.window_start < $3::timestamptz
++   group by b.platform
++   order by b.platform`;
++
++export const ADS_PACE_NEAR_RULE: AlertRule = defineAlertRule({
++  code: 'ads_pace_near',
++  severity: 'warning',
++  subjectKind: 'platform',
++  everySeconds: 300,
++  params: { platform: PLATFORMS, percent: 'count', tenantRequests: 'count' },
++  async evaluate(ctx) {
++    // The present minute is not full: the window ends where it starts.
++    const end = Math.floor(ctx.now.getTime() / MINUTE_MS) * MINUTE_MS;
++    const start = end - WINDOW_MINUTES * MINUTE_MS;
++    const rows = await authDb('admin').query<{
++      platform: keyof typeof ADS_APP_RATE;
++      used: string | number;
++    }>(ADS_PACE_USED_SQL, [PLATFORMS, new Date(start).toISOString(), new Date(end).toISOString()]);
++    return rows.flatMap((row): AlertCondition[] => {
++      const used = Number(row.used);
++      const whole = ADS_APP_RATE[row.platform] * WINDOW_SECONDS;
++      // In whole numbers, so that the threshold itself is exact.
++      if (used * 100 < NEAR_PERCENT * whole) return [];
++      return [
++        {
++          key: `ads_pace_near:${row.platform}`,
++          subjectId: null,
++          params: {
++            platform: row.platform,
++            percent: Math.floor((used * 100) / whole),
++            tenantRequests: used,
++          },
++        },
++      ];
++    });
++  },
++});
+diff --git a/packages/server-admin/src/fleet/alert-rules.ts b/packages/server-admin/src/fleet/alert-rules.ts
+index d82bc3cdf1..184db48b52 100644
+--- a/packages/server-admin/src/fleet/alert-rules.ts
++++ b/packages/server-admin/src/fleet/alert-rules.ts
+@@ -15,6 +15,7 @@
+ // `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
+ // `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s),
+ // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
++// `ads_pace_near` of track TADR (`ads-capacity-rules.ts`, warning, platform, 300 s),
+ // `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
+ // `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), and one of track
+ // TAB2 (`../experiments/figures.ts`):
+@@ -60,6 +61,7 @@ import {
+ } from '../databases/capacity.ts';
+ import { figuresMissingRule } from '../experiments/figures.ts';
+ import { closeRefusedQueue, closeUnservedQueues, jobsQueueOf } from '../procedures/jobs.ts';
++import { ADS_PACE_NEAR_RULE } from './ads-capacity-rules.ts';
+ import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
+ import {
+   type AlertCondition,
+@@ -527,6 +529,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
+   figuresMissingRule,
+   ADS_FUNDS_ALARM_RULE,
+   ADS_FUNDS_STRANGER_RULE,
++  ADS_PACE_NEAR_RULE,
+   ADS_WRONG_ACCOUNT_RULE,
+ ]);
+ 
+diff --git a/packages/server-admin/src/fleet/locales/en.json b/packages/server-admin/src/fleet/locales/en.json
+index fd9e260c7f..9f591f6bd4 100644
+--- a/packages/server-admin/src/fleet/locales/en.json
++++ b/packages/server-admin/src/fleet/locales/en.json
+@@ -76,6 +76,10 @@
+       "title": "A request for a foreign advertising account was refused",
+       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
+     },
++    "ads_pace_near": {
++      "title": "Our pace at {{platform}} is nearing its end",
++      "body": "In the last 50 full minutes our requests to {{platform}} used {{percent}} % of our whole rate ({{tenantRequests}} requests counted). That is at least 80 % of what requests may use that are not for safety. This is our own pace, not the platform's limit for a day. Ask {{platform}} for a higher limit and then raise ADS_APP_RATE by a commit. Until then changes and pauses go first and readings come later."
++    },
+     "ads_funds_alarm": {
+       "title": "Prepaid advertising money needs a person: {{code}}",
+       "body": "Tenant {{tenantId}}, code {{code}}: {{count}} times today and yesterday (UTC). Open the money of this workspace in the staff app; the log lines advertising.funds.alarm of this tenant name the invoice, refund or dispute. invoice_mismatch: an advertising invoice does not fit its charge, so nothing was booked. paid_without_money: an invoice counts as paid, but no money for it is in Stripe. refund_failed: money we paid back did not arrive. dispute: the customer had their bank take a payment back, and the answer has a deadline at Stripe. fee_missing: no fee is set, so the next month cannot be charged. share_open: lead finding did not finish, so the rest is not paid back. A second one of the same code sends no new mail while this alert is open (refund_failed and dispute: on the same day): look for all of them. What to do for each code: docs/RUNBOOK.md, \"Alarms of prepaid advertising money\"."
+diff --git a/packages/server-admin/test/fleet/ads-capacity-rules.test.ts b/packages/server-admin/test/fleet/ads-capacity-rules.test.ts
+new file mode 100644
+index 0000000000..0dba59f0c4
+--- /dev/null
++++ b/packages/server-admin/test/fleet/ads-capacity-rules.test.ts
+@@ -0,0 +1,200 @@
++// The staff alarm `ads_pace_near` (autobuild/SPEC.md Q41.2213, step TADRS12a): what its rule opens
++// and resolves from `platform.ads_pace`. Everything is the file's own: windows and evaluations in a
++// year no other file uses, its own rule code for the alerts it stores (so that another file's run of
++// the fleet's rules resolves none of them), its own alert address.
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { ADS_APP_RATE } from '@erp/server';
++import { readFakeInboxSince } from '@erp/server/adapters';
++import { afterAll, beforeEach, describe, expect, it } from 'vitest';
++import { ADS_PACE_NEAR_RULE, ADS_PACE_USED_SQL } from '../../src/fleet/ads-capacity-rules.ts';
++import { ADS_WRONG_ACCOUNT_RULE } from '../../src/fleet/ads-rules.ts';
++import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
++import { type AlertRule, evaluateRules } from '../../src/fleet/alerts.ts';
++import { alertText } from '../../src/fleet/text.ts';
++
++const SUFFIX = newId().replaceAll('-', '').slice(-10);
++const YEAR = 5000 + (Number.parseInt(SUFFIX.slice(0, 6), 16) % 700);
++const NOW = new Date(`${YEAR}-03-10T12:30:42.500Z`);
++// The 50 full minutes before the minute of NOW: from 11:40:00 up to, and without, 12:30:00.
++const FIRST = `${YEAR}-03-10T11:40:00Z`;
++const LAST = `${YEAR}-03-10T12:29:59Z`;
++const BEFORE = `${YEAR}-03-10T11:39:59Z`;
++const PRESENT = `${YEAR}-03-10T12:30:00Z`;
++const INSIDE = `${YEAR}-03-10T12:00:00Z`;
++const MAIL = `ads-capacity-${SUFFIX}@example.test`;
++const CODE = `ads_pace_near_${SUFFIX}`;
++
++type Platform = keyof typeof ADS_APP_RATE;
++
++const THRESHOLDS: readonly [Platform, number][] = [
++  ['google', 15_360],
++  ['tiktok', 15_360],
++  ['meta', 38_400],
++  ['microsoft', 9_600],
++  ['linkedin', 9_600],
++];
++
++const sql = (text: string, params: unknown[] = []) =>
++  withConn('migrator', 'platform', (c) => c.query(text, params));
++const plant = (platform: Platform, at: string, used: number, bucket = 'app') =>
++  sql(
++    `insert into platform.ads_pace (platform, bucket, window_start, used)
++     values ($1, $2, $3::timestamptz, $4)
++     on conflict (platform, bucket, window_start) do update set used = excluded.used`,
++    [platform, bucket, at, used],
++  );
++const clearPace = () =>
++  sql(
++    `delete from platform.ads_pace
++      where window_start >= $1::timestamptz and window_start < $2::timestamptz`,
++    [`${YEAR}-01-01T00:00:00Z`, `${YEAR + 1}-01-01T00:00:00Z`],
++  );
++const conditions = () => ADS_PACE_NEAR_RULE.evaluate({ now: NOW });
++const condition = (platform: Platform, percent: number, tenantRequests: number) => ({
++  key: `ads_pace_near:${platform}`,
++  subjectId: null,
++  params: { platform, percent, tenantRequests },
++});
++
++beforeEach(async () => {
++  await clearPace();
++});
++
++afterAll(async () => {
++  await clearPace();
++  await sql('delete from platform.alerts where rule = $1', [CODE]);
++});
++
++describe('ads_pace_near', () => {
++  it('is a warning of the platform every 300 seconds, directly before ads_wrong_account', () => {
++    expect(ADS_PACE_NEAR_RULE).toMatchObject({
++      code: 'ads_pace_near',
++      severity: 'warning',
++      subjectKind: 'platform',
++      everySeconds: 300,
++    });
++    expect(FLEET_RULES.indexOf(ADS_PACE_NEAR_RULE)).toBe(
++      FLEET_RULES.indexOf(ADS_WRONG_ACCOUNT_RULE) - 1,
++    );
++    expect(THRESHOLDS.map(([p]) => p).sort()).toEqual(Object.keys(ADS_APP_RATE).sort());
++  });
++
++  it.each(THRESHOLDS)('%s: nothing below %i requests, an alert from there on', async (p, at) => {
++    await plant(p, INSIDE, at - 1);
++    expect(await conditions()).toEqual([]);
++    await plant(p, INSIDE, at);
++    expect(await conditions()).toEqual([condition(p, 64, at)]);
++    await plant(p, INSIDE, at + 1);
++    expect(await conditions()).toEqual([condition(p, 64, at + 1)]);
++    // The percent is of our whole rate, rounded down.
++    const whole = ADS_APP_RATE[p] * 3_000;
++    await plant(p, INSIDE, whole - 1);
++    expect(await conditions()).toEqual([condition(p, 99, whole - 1)]);
++  });
++
++  it('counts the 50 full minutes before the present one, and nothing outside them', async () => {
++    await plant('google', BEFORE, 20_000);
++    await plant('google', PRESENT, 20_000);
++    expect(await conditions()).toEqual([]);
++    await plant('google', FIRST, 15_000);
++    await plant('google', LAST, 359);
++    expect(await conditions()).toEqual([]);
++    await plant('google', LAST, 360);
++    expect(await conditions()).toEqual([condition('google', 64, 15_360)]);
++  });
++
++  it('counts the bucket app only, not another bucket and not a prefixed one', async () => {
++    await plant('meta', INSIDE, 50_000, 'object:1');
++    await plant('meta', INSIDE, 50_000, `${SUFFIX}:app`);
++    expect(await conditions()).toEqual([]);
++    await plant('meta', INSIDE, 38_400);
++    expect(await conditions()).toEqual([condition('meta', 64, 38_400)]);
++  });
++
++  it('opens one alert for each platform with one mail each, and resolves them', async () => {
++    // The rule under the file's own code, which its keys start with.
++    const rule: AlertRule = {
++      ...ADS_PACE_NEAR_RULE,
++      code: CODE,
++      evaluate: async (ctx) =>
++        (await ADS_PACE_NEAR_RULE.evaluate(ctx)).map((found) => ({
++          ...found,
++          key: found.key.replace(ADS_PACE_NEAR_RULE.code, CODE),
++        })),
++    };
++    const run = (now: Date) =>
++      evaluateRules({ rules: [rule], now, deps: { env: { ALERT_EMAILS: MAIL } } });
++    const open = () =>
++      sql(
++        `select key, severity, subject_id, params from platform.alerts
++          where rule = $1 and resolved_at is null order by key`,
++        [CODE],
++      );
++    await plant('linkedin', INSIDE, 9_600);
++    const since = Date.now();
++
++    expect(await run(NOW)).toEqual({ opened: 1, updated: 0, resolved: 0, emailed: 1 });
++    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(1);
++    // Still true at the next look: no second mail.
++    expect(await run(NOW)).toMatchObject({ updated: 1, emailed: 0 });
++    expect(await readFakeInboxSince(MAIL, since)).toHaveLength(1);
++
++    await plant('microsoft', INSIDE, 12_000);
++    expect(await run(NOW)).toMatchObject({ opened: 1, updated: 1, emailed: 1 });
++    expect(await open()).toEqual([
++      {
++        key: `${CODE}:linkedin`,
++        severity: 'warning',
++        subject_id: null,
++        params: { platform: 'linkedin', percent: 64, tenantRequests: 9_600 },
++      },
++      {
++        key: `${CODE}:microsoft`,
++        severity: 'warning',
++        subject_id: null,
++        params: { platform: 'microsoft', percent: 80, tenantRequests: 12_000 },
++      },
++    ]);
++
++    // An hour later the windows lie behind the 50 minutes.
++    expect(await run(new Date(NOW.getTime() + 60 * 60_000))).toMatchObject({ resolved: 2 });
++    expect(await open()).toEqual([]);
++  });
++
++  it('has a text with every placeholder filled that says whose limit it is', () => {
++    const { title, body } = alertText('ads_pace_near', {
++      platform: 'meta',
++      percent: 71,
++      tenantRequests: 42_600,
++    });
++    expect(`${title} ${body}`).not.toMatch(/\{\{/);
++    for (const part of ['meta', '71 %', '42600', 'our own', 'ADS_APP_RATE', 'commit']) {
++      expect(`${title} ${body}`).toContain(part);
++    }
++  });
++
++  it('reads by the primary key', async () => {
++    await withConn('admin', 'platform', async (c) => {
++      await c.query('begin');
++      try {
++        // The table is small here, so that a scan of all of it would look cheaper.
++        await c.query('set local enable_seqscan = off');
++        const plan = JSON.stringify(
++          await c.query(`explain (format json) ${ADS_PACE_USED_SQL}`, [
++            Object.keys(ADS_APP_RATE),
++            FIRST,
++            PRESENT,
++          ]),
++        );
++        expect(plan).toContain('ads_pace_pkey');
++        expect(plan).not.toContain('ads_pace_window_idx');
++        expect(plan).not.toContain('Seq Scan');
++        // The three columns of the key bound the scan, none of them is only filtered.
++        expect(plan).toMatch(/"Index Cond":"[^"]*platform[^"]*bucket[^"]*window_start/);
++      } finally {
++        await c.query('rollback');
++      }
++    });
++  });
++});
+diff --git a/packages/server-admin/test/fleet/alert-rules.test.ts b/packages/server-admin/test/fleet/alert-rules.test.ts
+index 0defe1eb4d..c1db358891 100644
+--- a/packages/server-admin/test/fleet/alert-rules.test.ts
++++ b/packages/server-admin/test/fleet/alert-rules.test.ts
+@@ -375,6 +375,17 @@ describe('the rules', () => {
+         },
+       ],
+       ['ads_funds_stranger', 'critical', 'platform', 300, { count: 'count' }],
++      [
++        'ads_pace_near',
++        'warning',
++        'platform',
++        300,
++        {
++          platform: ['tiktok', 'google', 'microsoft', 'linkedin', 'meta'],
++          percent: 'count',
++          tenantRequests: 'count',
++        },
++      ],
+       [
+         'ads_wrong_account',
+         'critical',
+@@ -596,7 +607,7 @@ describe('rulesPart', () => {
+       parts: [part],
+     });
+     expect(summary.errors).toEqual([]);
+-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 17 });
++    expect(summary.parts.rules).toMatchObject({ ran: true, units: 18 });
+     const rows = await withConn('admin', 'platform', (c) =>
+       c.query<{ key: string; severity: string }>(
+         `select key, severity from platform.alerts
