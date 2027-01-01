@@ -1,11 +1,10 @@
-STATUS: BLOCKED
+STATUS: DONE
 
 Merge of `origin/main` 20ffb91152 (bundle 22, with track TS6B) into the track at 56ce363388, on 1 January 2027 (UTC).
 Three commits: `TS6D: merge main 20ffb91152` (fa70be6e80) holds only the merge; `TS6D: what main 20ffb91152 needs beside a move` (3bfb9825a9) holds the rest; `TS6D: what the review of the merge asked for` holds the
 repairs of the independent reading (approved without a MUST: S1, N1 to N4 and its open question) and this report.
 
-**Blocked only by the machine.** Everything is written and nothing has run: no test, typecheck, lint, check, migration or KPI of the three commits, because another run on this machine counts. Where this report
-says that something holds, it was read, not measured. The status becomes DONE when the commands at the end have passed.
+**Measured on 1 January 2027 (UTC)**, together with TS6DS14L, on 74001feaed; the numbers are under "Commands". What was red on the way, and the one change of product code after the readings, stand in `autobuild/reports/TS6DS14L.md`.
 
 ## First commit: conflicts (31 files)
 
@@ -131,11 +130,11 @@ Isolation entries of the new procedures, jobs and the table come from main. No n
 | `packages/server-admin/test/databases.test.ts`, "disables a database that an open move names, on either side" | red with `disabled` in the trigger's list |
 | `archive-beside-move.test.ts`, N6 (2) | none: they hold down what the code does |
 
-"Red without" is by reading; to be tried when the machine is free. No older test was changed in the second or third commit.
+"Red without" was tried for each, see "Commands". No older test was changed in the second or third commit.
 
 ## Main 07ecfa14fa
 
-Merged after TS6DS14L, in two commits: `fe7b5a9f46` the merge alone, then what it needs beside a move. Nothing has run.
+Merged after TS6DS14L, in two commits: `fe7b5a9f46` the merge alone, then what it needs beside a move. Measured, see "Commands".
 
 **Conflicts (5 files).** FINDINGS, DECISIONS and KPI_LOG: main's lines first, this track's last, no line lost on either side.
 `lifecycle/alert-rules.test.ts`: 31 fleet rules (28 before; main adds `staff_not_enrolled`, this track its two). `inbox/ai/cannot-answer.test.ts`:
@@ -159,68 +158,61 @@ Merged after TS6DS14L, in two commits: `fe7b5a9f46` the merge alone, then what i
 was not refused: it used its attempts, and the last one could leave the address out for good. Now it asks `assertTenantWritable` first, and the runner lets it wait without an attempt.
 Still open: a step that had already come to its last attempt before the window can run again right after it, before the mail is taken in, and then leaves the address out, as it does without a move.
 
-**New test.** "in the window of a move a mail that is being taken in is waited for, on the last attempt too" (`packages/server/test/workflows/email-unconfirmed.test.ts`). Red without the question (by reading): `SenderPendingError` and `done`
+**New test.** "in the window of a move a mail that is being taken in is waited for, on the last attempt too" (`packages/server/test/workflows/email-unconfirmed.test.ts`). Red without the question (seen, M17): `SenderPendingError` and `done`
 instead of two `TenantMovingError`.
-
-**To run in addition** (not run yet):
-
-- `vitest run packages/server/test/workflows/email-unconfirmed.test.ts packages/server/test/inbox/ai/cannot-answer.test.ts packages/server/test/inbox/leads/job.test.ts packages/server/test/auth packages/server/test/hosting`
-- `vitest run packages/server-admin/test/{auth,fleet,lifecycle,staff-roles,databases}`
-- `vitest run packages/server/test/inbox-eval packages/server/test/advertising/transport packages/ai-evals packages/config packages/workflow tools/staff`
-- `playwright test e2e/admin/signin.spec.ts`
-- red, the line with `assertTenantWritable` taken out of `unconfirmed.ts`: the new case
-- `pnpm install` first: `packages/server` has three new workspace packages (dev)
-- a scratch template or a database made before this merge lacks `1290`: `pnpm db:migrate` or make it anew
 
 ## Commands
 
-None has run yet. To run, in this order:
+GitHub's run 53077208348 on 127ce7441a held the normal suite: static, browser, e2e, portal and second-factor green, and of the eight shards four green; the red cases of the other four (1, 3, 21 and 9) are repaired and green here. The whole suite was
+not run again on the last commit: that is the coordinator's.
 
 | Command | Result |
 | --- | --- |
-| `pnpm db:setup`, `pnpm db:migrate` | not run yet |
-| `vitest run packages/db/test/copy/target-in-service.test.ts packages/db/test/copy/archive-beside-move.test.ts packages/server-admin/test/databases.test.ts`; `ERP_SLOW_TESTS=1` `packages/db/test/hosts/remove.slow.test.ts` | not run yet |
-| red, `join platform.databases d ... takesTenantSql` and `for share of d` taken out of `move-schedule.ts`: "the schedule of a move" | not run yet |
-| red, only `for share of d` taken out: "that is not committed yet holds a retiring of the target back" | not run yet |
-| red, `whileActive` taken out of `copy/rows.ts`: "a change of state" (16 refusals, 4 waits) | not run yet |
-| red, `targetAway` taken out of `copy/move.ts`: "begins no copy …"; `putOff` without `TARGET_NOT_ACTIVE` in `copy/window.ts`: "opens no window" | not run yet |
-| red, `stateForMoveSql` replaced by the bare state in `preflight.ts` and in `move-schedule.ts`: the marked and the removed target of "copies nothing in a later run" and of "writes no move" | not run yet |
-| red, `askWhyToStop` without its `away`: "ends a copy that runs" | not run yet |
-| red, `set_config('lock_timeout', …)` taken out of `setState`: "gives its window up after 5 s" | not run yet |
-| red, the trigger of `3032` taken out: "a database that a move names"; `disabled` put back into its list: "can leave the work", and the case of `databases.test.ts` | not run yet |
-| red, the look for an open move taken out of `removeDatabase`: the 3 cases of `remove.slow.test.ts` | not run yet |
-| red, the restart of an archive run keeps `cursor.tenant`: the first case of N6 | not run yet |
-| `vitest run packages/db` | not run yet |
-| `vitest run packages/server-admin packages/api-contract-admin packages/jobs` | not run yet |
-| `vitest run packages/server/test/{inbox,schedule,hosting,portal,scim,sso,images,online,limits,jobs,assistant,notifications,share,csv,billing-stage}` | not run yet |
-| `vitest run packages/server/test/isolation` | not run yet |
-| `vitest run packages/server/test/{procedures,files,request-path,workflows,workspace,ai,export,advertising}` | not run yet |
-| `vitest run` on every other folder of `packages/server/test` (with `personal`, `print`, `reports`) | not run yet |
-| `vitest run tools apps/admin packages/{i18n,module-registry,permissions,config,scheduling}` | not run yet |
-| `vitest run packages/{records,blocks,ui,runtime} apps/client` | not run yet |
-| `vitest run` on every other package | not run yet |
-| slow, one at a time: `delete-all`, `logs-switch`, `archive-drop`, `stack` | not run yet |
-| slow: `packages/db/test/{dated,lifecycle}`, `dated-parts`, `purge-all`, `tenant-work`, `export-full`, `packages/server-admin/test/lifecycle/archive.slow.test.ts` | not run yet |
-| slow, new from main: `packages/db/test/hosts`, `packages/db/test/migrate`, `packages/db/test/regions`, `packages/db/test/registry`, `packages/db/test/generated/registry.slow.test.ts`, `packages/server-admin/test/fleet/registry-rows.slow.test.ts`, `tools/db/create.slow.test.ts`, `tools/neon-mock`, `tools/standby/test/migrate-all.slow.test.ts` | not run yet |
-| `ERP_CONTRACT=1 vitest run` on the contract folders of `db`, `records`, `permissions`, `server`, `api-contract-admin`, and `isolation/{inbox,hosting-move,tenant-restore}` | not run yet |
-| `playwright test e2e/a11y/{client,scan}.spec.ts`; `e2e/admin/tenants.spec.ts` | not run yet |
-| `pnpm kpi:k1 --gate` | not run yet |
-| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | not run yet |
-| `node tools/checks/frozen.mjs --reviewed`; `node tools/checks/findings.mjs --report --write` | not run yet |
-| `pnpm kpi:move` (`KDB5` to `KDB7`) | not run yet |
+| `pnpm db:setup`, `pnpm db:migrate` | exit 0, 12 files applied |
+| `packages/db`, `tools/db`, `tools/neon-mock`, `tools/standby` with the slow files (holds `target-in-service`, `archive-beside-move`, `hosts`, `migrate`, `regions`, `registry`, `generated`, `dated`, `lifecycle`, `dated-parts`, `purge-all`, `tenant-work`, `create.slow`, `migrate-all.slow`) | 344 files, 7,620 cases, 0 red |
+| slow, one at a time: `delete-all` 1, `logs-switch` 5, `archive-drop` 13, `stack` 5, 3 and 14 cases | 0 red |
+| slow: `dated`, `lifecycle`, `dated-parts`, `tenant-work`, `export-full`, `server-admin/test/lifecycle/archive.slow` | 24 files, 137 cases, 0 red |
+| `server-admin/test/fleet/registry-rows.slow` | 3 red at first (our `databaseId` in the source of an export), green after the expectation names it |
+| `server-admin/test/{auth,fleet,staff-roles,databases}`, `databases`, `moves`, `coverage`, `api-contract-admin`, `tools/seed/platform` | 21 red in `alert-rules`, green after the repair; the rest green at once |
+| `server/test/{auth,hosting}`, `isolation/hosting-move`, `workflows/email-unconfirmed`, `inbox/ai/cannot-answer`, `inbox/leads/job`, `server-admin/test/lifecycle` | 85 files, 1,688 green, 1 red (`email-unconfirmed`), green after the repair |
+| contract folders and `isolation/{inbox,hosting-move,tenant-restore}` (`ERP_CONTRACT=1`) | 46 files, 4,126 cases, 0 red |
+| `packages/server`, the other packages, `apps/**`, browser suites | GitHub, as above; `e2e/a11y`, `e2e/admin` in its jobs `browser` and `e2e` |
+| `pnpm kpi:k1 --gate` | exit 0: 0 leaks in 5,063 cases; 168 of 168 tenant tables, 375 of 375 procedures, 86 of 86 jobs |
+| `pnpm kpi:move --gate --records 20000` | exit 0: KDB5 0 differing of 181,116 rows, 0 of 2,308 stored writes lost or wrong; KDB6 read-only for 1.2 s of at most 60 s; KDB7 0 failed of 5,080 requests of the other tenants; `autobuild/kpi.json` put back after it |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+| `node tools/checks/frozen.mjs`, `--reviewed` | exit 0 each |
 
-Done by reading or a small script, without the project's tools: no conflict marker, `git diff --check` clean, both locale files are the union of the two sides, each frozen hash equals its file, every named import of a changed file exists, the edited files parse.
+Red runs, one guard out at a time, each put back; "run, red" counts the cases of the names that were run:
+
+| | Taken out | Cases run, red | The named case red |
+| --- | --- | --- | --- |
+| M01 | the join of the target and `for share of d` in `move-schedule.ts` | 6, 6 | yes |
+| M02 | only `for share of d` | 6, 2 | yes |
+| M03 | `whileActive` in `copy/rows.ts` | 20, 20 | yes |
+| M04 | `targetAway` in `copy/move.ts` | 10, 1 | yes |
+| M05 | `TARGET_NOT_ACTIVE` in `putOff` (`window.ts`) | 10, 1 | yes |
+| M06 | `stateForMoveSql` in `preflight.ts` | 16, 2 | yes |
+| M07 | `stateForMoveSql` in `move-schedule.ts` | 6, 2 | yes |
+| M08 | `away` in `askWhyToStop` | 10, 2 | yes |
+| M09 | `set_config('lock_timeout', …)` in `setState` | 1, 1 | yes |
+| M10 | the mapping of `55P03` in `setState` | 1, 1 | yes |
+| M11 | `closed` in `run` | 10, 2 | yes |
+| M12 | the trigger of 3032 | 20, 16 | yes |
+| M13 | `disabled` back in the list of 3032 | 20, 8 | yes |
+| M14 | the same, staff procedure | 1, 1 | yes |
+| M15 | the look for an open move in `removeDatabase` | 3, 3 | yes |
+| M16 | the restart of an archive run keeps `cursor.tenant` (`archive.ts`) | 2, 1 | yes |
+| M17 | `assertTenantWritable` in `unconfirmed.ts` | 13, 1 | yes |
+
+`IN_MOVE` in the staff procedure is gone since the staff page offers neither state, so it has no red run of its own; M14 is its successor.
 
 ## Deviations
 
-- The status line is `BLOCKED`, not `DONE`: no command has run.
 - `preparing` is refused beside `retired`, more than F45 asks: that state says nobody has used the database yet.
 - A copy that runs is ended when its target is closed, for `draining` as for `disabled`: the next run would be refused anyway.
 - The removal is refused and does not wait: a cleaning may be seven days away.
 
 ## Unproven
 
-- All of the above until the commands have run.
-- The third commit was not reviewed. `setState` and `askWhyToStop` should be read first.
-- Why no command ends the move of a lost database: TS6D-F5, open.
+- The whole suite on the last commit: the coordinator's run.
 - The part of F45 about a restore is for TS6E.

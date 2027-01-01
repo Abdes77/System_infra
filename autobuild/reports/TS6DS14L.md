@@ -1,11 +1,10 @@
-STATUS: BLOCKED
+STATUS: DONE
 
 The end of a move whose database is lost for good (finding TS6D-F5), on top of 1f05fa8f7e (the merge of main 20ffb91152 and its repairs), on 1 January 2027 (UTC). It answers R1, R2, S2 and N5 to N9 of the
 independent reading of that commit, and, in a second commit on top of f3ac2768c4, R3 and N1 to N5 of the independent reading of that one (approved, no MUST); in a third, on top of d128878430, R4 and N6 to N8 of the reading of that one (approved, no MUST).
 
-**Blocked only by the machine.** Everything is written and nothing has run: no test, typecheck, lint, check, migration or KPI. Only the syntax of the changed files was parsed by Node. Where this report says
-that something holds, it was read, not measured. The status becomes DONE when the run list below has passed and the cases have been seen red as named. It changes tenant isolation, so it also needs its own
-independent reading.
+**Measured on 1 January 2027 (UTC), on 74001feaed and the two reports after it.** Every case of the run list is green, every named guard was taken out alone and made its case red, and is back. The numbers are under
+"Results". It changes tenant isolation: the code of this step was read three times; what changed after the readings stands under "Changed after the readings" and still needs its reading.
 
 ## What was built
 
@@ -101,7 +100,7 @@ again from the new version.
 | --- | --- |
 | `and d.state = 'disabled'` in `PROOF` | `lost.test.ts`: "when the database is enabled in the last moment" (the trigger of 3033 refuses it too, with another error) |
 | `t.database_id = m.from_database_id` in `PROOF` | "when the tenant is sent there in the last moment", "the last statement too ..." |
-| `m.state = $2` in `PROOF` | "when the move is switched in the last moment" |
+| `m.state = $2` in `PROOF` | "when the move is given up and ended in the last moment" (written for it; the switched one is refused by the route as well) |
 | `refuseUnlessLost` | "a database that is ...", "when the route names the target already" |
 | `refuseUnfit`, each `throw` by itself | "a move in ... that nobody has given up", "a move that is ...", "the database the tenant lives in ..." |
 | the trigger of 3033 (drop `databases_lost_guard`) | `staysLost` in every case before, in and after the switch; "platform.databases_lost_guard"; `packages/server-admin/test/databases.test.ts`, "never opens a database again that was lost" |
@@ -142,20 +141,89 @@ The reading of f3ac2768c4 has its own list of reds ("To be seen green, and red")
 Asked for and covered: two runners (a waiting run, and a second command at each point); a process killed between any two statements of the switch (`SWITCH_POINTS`: the next run with the target there, the next
 run with it away, and `end-lost` after each), and between any two of the command; a target that returns; a second move of the same tenant, to a third database and never to the lost one.
 
-## Run list, when the machine is free
+## Results
 
-1. `pnpm db:setup`, then the tests by path, one Vitest at a time (`pnpm test <path>`):
-   - `packages/db/test/copy/lost.test.ts` first, whole; then `switch.test.ts`, `away.test.ts`, `clean.test.ts`, `window.test.ts`, `rows.test.ts`, `target-in-service.test.ts`; then the rest of `packages/db/test/copy`
-   - `packages/db/test/registry` (`functions.test.ts` compares the drizzle schema with the catalog: `lost_at` is in both), `packages/db/test/migrate`
-   - `tools/db/test/move.test.ts`, `tools/db/databases.test.ts`
-   - `packages/server-admin/test/databases.test.ts`, `packages/server-admin/test/databases/alert-rules.test.ts` and the staff tests of `moves`
-   - `packages/server/test/isolation/hosting-move.test.ts`
-   - with `ERP_SLOW_TESTS=1`: `packages/db/test/hosts/remove.slow.test.ts`, `packages/db/test/hosts/create.slow.test.ts`, `packages/db/test/migrate/versions.slow.test.ts`
-2. `pnpm typecheck`; `pnpm lint` (everything was formatted by hand, so the formatter may move lines); `pnpm check` (migrations, findings, frozen, claude-md); `node tools/checks/frozen.mjs --reviewed`.
-3. K1, for isolation changed; `pnpm kpi:move` with its gate and log, for `packages/db/src/copy/**` changed (one small update more in the switch).
-4. `pnpm verify`.
-5. The red runs of the table above, and those the readings of f3ac2768c4 and d128878430 name.
-6. An independent reading of the third commit: it changes tenant isolation too (`goOn`). The first two are read.
+| Command | Result |
+| --- | --- |
+| `pnpm db:setup`, `pnpm db:migrate`, a scratch template made anew | exit 0, 12 files applied |
+| `packages/db`, `tools/db`, `tools/neon-mock`, `tools/standby`, slow files included (`ERP_SLOW_TESTS=1`) | 344 files, 7,620 cases, 0 red, 496 s |
+| `packages/i18n tools/checks tools/test`, `server-admin/test/coverage`, `databases`, `moves`, `isolation/hosting-move`, `workflows/email-unconfirmed` | 49 files, 1,337 cases, 0 red |
+| contract folders and `packages/db/test/write-path` (`ERP_CONTRACT=1`) | 46 files, 4,126 cases, 0 red |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+| `node tools/checks/frozen.mjs`, `--reviewed` | exit 0 each, 54 files |
+| `pnpm kpi:k1 --gate` | exit 0: 0 leaks in 5,063 cases; 168 of 168 tenant tables, 375 of 375 procedures, 86 of 86 jobs |
+| `pnpm kpi:move --gate --records 20000` | exit 0: KDB5 0 differing of 181,116 rows, 0 of 2,308 stored writes lost or wrong; KDB6 read-only for 1.2 s of at most 60 s; KDB7 0 failed of 5,080 requests of the other tenants; `autobuild/kpi.json` put back after it |
+
+The guards, one at a time; "run, red" counts the cases of the files or names that were run:
+
+| | Taken out | Cases run, red | The named case red |
+| --- | --- | --- | --- |
+| L01 | `and d.state = 'disabled'` in PROOF, with the first branch of the trigger | 24, 1 | yes |
+| L02 | `t.database_id = m.from_database_id` in PROOF | 24, 2 | yes |
+| L03 | `m.state = $2` in PROOF | 25, 1 | yes |
+| L04 | `refuseUnlessLost` | 25, 4 | yes |
+| L05a | `refuseUnfit`: the throw `not_given_up` | 24, 5 | yes |
+| L05b | `refuseUnfit`: the throw `move_over` | 25, 4 | yes |
+| L05c | `refuseUnfit`: the throws `wrong_database` | 24, 1 | yes |
+| L06 | the trigger `databases_lost_guard` of 3033 | 55, 24 | yes |
+| L07 | the same trigger, staff procedure | 1, 1 | yes |
+| L08 | the mapping of `DATABASE_LOST` in `procedures/databases.ts` | 1, 1 | yes |
+| L09 | `markLost` behind `letWrite` | 13, 5 | yes |
+| L10 | the try of the lock in `runOn` | 2, 2 | yes |
+| L11 | `letWrite` in `beforeSwitch` | 20, 10 | yes |
+| L12 | `readOnlyStartedAt !== null` there | 7, 1 | yes |
+| L13 | `finish(move, { sourceLost: true })` | 8, 5 | yes |
+| L14 | `there?.state !== 'active'` in `afterSwitch` | 8, 1 | yes |
+| L15 | `isNew` around the audit line | 13, 2 | yes |
+| L16 | `markOpening` in `switchOver` | 13, 4 | yes |
+| L17 | `=== windowOf(row)` in `mayBeOpen` | 13, 1 | yes |
+| L18 | the `catch` of `switchOver` | 13, 2 | yes |
+| L19 | `goBack` in the catch of `goOn` | 34, 6 | yes |
+| L20 | the look at the route in `refusedByPlatform` | 101, 5 | yes |
+| L21 | the look at the state in `refusedByPlatform` | 101, 4 | yes |
+| L22 | `markOpening` in `goOn` | 23, 1 | yes |
+| L23 | `shutTarget` in `goOn` | 22, 9 | yes |
+| L24 | `active` in `goOn` goes forward as before R4 | 24, 13 | yes |
+| L25 | `targetToo` in the call of `refusedByPlatform` in `goOn` | 3, 2 | yes |
+| L26 | `refusedByPlatform` before `shutTarget` (the shut first) | 21, 1 | yes |
+| L27 | `refusedByPlatform` in `goOn` | 21, 3 | yes |
+| L28 | a shut target goes forward as before R3 | 24, 16 | yes |
+| L29 | the branch of `target_restored` | 35, 3 | yes |
+| L30 | `targetToo` in that branch | 35, 3 | yes |
+| L31 | `readSettledHosting` for the target | 21, 1 | yes |
+| L32 | `refuseIfItAnswers` | 3, 3 | yes |
+| L33 | `isLost(error)` in it: every error is silence | 5, 5 | yes |
+| L34 | `startsWith('5')` in it | 3, 3 | yes |
+| L35 | `isMarked` in `endLost` | 24, 1 | yes |
+| L36 | `requireRoleUrls` in the command | 7, 1 | yes |
+| L37 | `target_restored` in `MOVE_ERROR_CODES` | 21, 2 | yes |
+| L38 | the look at the target behind `advance(cleaning)` | 14, 4 | yes |
+| L39 | `look()` in `beating` | 10, 1 | yes |
+| L40 | `askIfGivenUp` back in `look` | 10, 2 | yes |
+| L41 | N2: `lost=` in the list | 1, 1 | yes |
+| P01 | the optional group `mayJoin` of the migrator | 35, 3 | yes |
+| P02 | `mayBeIn` takes every group of a role that has `mayJoin` | 19, 1 | yes |
+
+Three guards had no red case at first and have one now: `m.state = $2` (L03: "when the move is given up and ended in the last moment"; a move that is switched meanwhile is refused by the rest of `PROOF` as well), `look()` in
+`beating` (L39: the target is in service again before the run reads anything else, so only a beat can have seen it), and the part of `refuseUnlessLost` that looks at the route (L04: the sentence; the code was the same without it).
+
+## What was red in the first run, and why
+
+| Case | Cause | Repair |
+| --- | --- | --- |
+| `hosts/create.slow`, `like-main.slow`, `remove.slow`, `roles.slow`, `registry-write.slow`, `registry/no-leak-commands.slow` | **product**: main's check of an existing login refuses each membership it does not name, and this track's `db:setup` puts `erp_migrator` in `pg_read_all_stats` | see below |
+| `copy/tools-lock`, `copy/moves-table`: `db:logs switch` | set-up: main's command begins nothing while a database in use has no address. The tenant's lock was not lost in the merge (`commandLogsSwitchOptions` still writes each tenant under `withToolLocks`) | the second database has an address |
+| `copy/lost`, "answers 53300" | the driver tries a full server again until `connect_timeout` is over | the case asks with a short one; no limit changed |
+| `databases/alert-rules` (21) | set-up: `erp_admin` may not write all columns of `platform.databases` since main's 3013 | planted as the migrator; no grant widened |
+| `workflows/email-unconfirmed`, the window | the case counted the steps of other runs of the same pass; the step itself waits as it should | the case follows its own run |
+| `tools/db/test/migrator-writers` | 11 files of main's track TS6B not in the list, or with another count | each place read: none writes rows of a tenant; listed with the reason |
+| `fleet/registry-rows.slow` (3) | this track added `databaseId` to the source of an export | the expectation names it |
+
+## Changed after the readings
+
+- **Product code, one place** (01b5fe98d6): `packages/db/src/hosts/database-roles.ts` and `roles.ts`. The migrator's line names `pg_read_all_stats` as a role it may be a member of (`mayJoin`); `checkExisting` and `loginProblem` take it.
+  `db:create` does not grant it. Every other membership, of this role and of the others, is refused as before (P01, P02; "takes a migrator that may read the statistics, as a move needs it, and grants that to nobody").
+- Everything else is in tests, this report and `docs/DECISIONS.md`. No limit or timeout was loosened.
 
 ## Deviations
 
@@ -186,3 +254,19 @@ run with it away, and `end-lost` after each), and between any two of the command
 - A move that an engine from before this commit left in `switching` has no mark. No move ran on a production platform.
 
 Searched (rule 14): nothing generic in this piece; no package and no foreign file was used. No screen: the brief asks for none.
+
+## For the one who goes on
+
+- A server that is full (53300) is tried again by the driver for as long as `connect_timeout` says (30 s by default). A test that plants such an answer gives the address `?connect_timeout=0.3`.
+- Since TS6B a command that changes every database begins nothing while one in use has no address. A row in `platform.databases` that a test adds needs `MIGRATOR_TENANT_DATABASE_URL_<ID>` or a sealed migrator credential, or is `disabled`
+  (and then no move fills it).
+- `erp_admin` may not write every column of `platform.databases` (3013): plant such rows as the migrator. Never widen the grant.
+- A case that holds a transaction open must let go before its own limit: `setB` of `target-in-service.test.ts` is a process that blocks the event loop, so a late rollback never comes and the file hangs instead of going red.
+- A guard that stands in a trigger is taken out in the scratch template (`erp_tpl_<hash>`, which takes no connection until `allow_connections` is set) and put back from the migration file; the staff tests use `erp_test`.
+- A new place that opens a tenant as the migrator belongs in `tools/db/test/migrator-writers.test.ts`, after it was read.
+
+What TS6DS15a must watch:
+
+- The full reading of `kpi:move` (1,000,000 records) is still to be made; the one here has 20,000 and was not kept in `autobuild/kpi.json`. Nothing else may run on the machine, and it drops and makes the three `erp_multi_*` databases anew.
+- The switch writes one small update more than at the last full reading (`targetOpening`), and the change into `switching` is a transaction now: look at the length of the window.
+- Without `pg_read_all_stats` on the source a move is refused with `stats_refused`. `db:create` does not grant it, so a database made by it needs the statement once; on a hosted server it is the operator's.
