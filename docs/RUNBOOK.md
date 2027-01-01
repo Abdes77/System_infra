@@ -660,6 +660,8 @@ select id as signup, created_at from platform.signups where status = 'paid' orde
 select s.id as signup, s.tenant_id as workspace
   from platform.signups s join platform.tenant_billing b on b.tenant_id = s.tenant_id
  where s.status = 'provisioned' and b.trial_ends_at is null
+   -- On an offer without an end nobody pays.
+   and not exists (select 1 from platform.trial_offers o where o.id = b.trial_offer_id and o.days is null)
    and not exists (select 1 from auth.subscription a where a.reference_id = s.tenant_id);
 ```
 
@@ -3494,12 +3496,15 @@ only;` and `rollback;`.
      left join platform.tenant_billing b on b.tenant_id = t.id
     where s.status = 'provisioned' and t.status = 'active'
       and b.trial_ends_at is null
+      and not exists (select 1 from platform.trial_offers o
+                       where o.id = b.trial_offer_id and o.days is null)
       and not exists (select 1 from auth.subscription a where a.reference_id = t.id)
     order by s.created_at;
    ```
 
    A tenant with a `trial_ends_at` began as a card-less trial and has no subscription by design,
-   so it is left out here. One of them that paid since is on list 4.
+   so it is left out here, and so is one on an offer without an end. One of them that paid since is
+   on list 4.
 
 2. **A paid signup without a workspace.** `signup.status` finishes it only while the owner has
    the signup page open.

@@ -376,7 +376,7 @@ async function contentIssues(
     else if (!next) issues.push({ path: 'nextFamily', code: 'unknown_offer' });
   }
   if (issues.length > 0) return issues;
-  // Nothing enforces these two yet. TOF1S07a removes the first line, TOF1S09a the second.
+  // No offer of these two is released yet: TOF1S09ab removes both lines.
   if (content.recordTypes) issues.push({ path: 'recordTypes', code: 'not_yet' });
   if (content.days === undefined) issues.push({ path: 'days', code: 'not_yet' });
   return issues;

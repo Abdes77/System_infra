@@ -1880,7 +1880,7 @@ export const trialOfferSaveInputSchema = z.object({
   email: z.string().nullable().optional(),
   /**
    * Null: no end, only without a card and on a plan whose records can be exported (`no_export`).
-   * Refused (`not_yet`) until TOF1S09a.
+   * Refused (`not_yet`) until TOF1S09ab.
    */
   days: z.number().int().nullable(),
   cardRequired: z.boolean(),
@@ -1898,7 +1898,7 @@ export const trialOfferSaveInputSchema = z.object({
   status: trialOfferStatusSchema.optional(),
   /**
    * The next five omitted: none, all kinds and one workspace for a new offer, unchanged for an edit.
-   * At most 50 kinds, each once; refused (`not_yet`) until TOF1S07a.
+   * At most 50 kinds, each once; refused (`not_yet`) until TOF1S09ab.
    */
   recordTypes: z.array(z.string()).nullable().optional(),
   /** The `family` of another offer that is published and not ended. */

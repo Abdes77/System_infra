@@ -106,7 +106,7 @@ const ON = { 'sites.core': true, 'sites.domains': true };
 
 const tenants: string[] = [];
 const policy = `sites-${run}`;
-let offerId = '';
+const offers: string[] = [];
 
 beforeAll(async () => {
   await platformSql(
@@ -122,13 +122,11 @@ afterAll(async () => {
     [policy],
   );
   await platformSql('delete from platform.billing_policy where key = $1', [policy]);
-  if (offerId) {
-    await platformSql(
-      'update platform.tenant_billing set trial_offer_id = null, trial_ends_at = null where trial_offer_id = $1::uuid',
-      [offerId],
-    );
-    await platformSql('delete from platform.trial_offers where id = $1::uuid', [offerId]);
-  }
+  await platformSql(
+    'update platform.tenant_billing set trial_offer_id = null, trial_ends_at = null where trial_offer_id = any($1::uuid[])',
+    [offers],
+  );
+  await platformSql('delete from platform.trial_offers where id = any($1::uuid[])', [offers]);
   for (const id of tenants) await purgeTenant(id);
 });
 afterEach(() => {
@@ -416,21 +414,25 @@ describe('the billing state', () => {
     expect(await verdict(m.free)).toBe('feature');
   });
 
-  it("a trial offer that leaves sites.core out switches the tenant's sites off", async () => {
+  it.each([
+    ['a trial', 10],
+    ['an offer without an end', null],
+  ])("%s that leaves sites.core out switches the tenant's sites off", async (_, days) => {
     const m = await live();
-    offerId = newId();
+    const offerId = newId();
+    offers.push(offerId);
     await platformSql(
       `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required,
          features_off, limits, created_by)
-       select $1::uuid, 'campaign', $2, t.plan_key, 14, false, $3, '{}'::jsonb, $4::uuid
+       select $1::uuid, 'campaign', $2, t.plan_key, $6::int, false, $3, '{}'::jsonb, $4::uuid
          from platform.tenants t where t.id = $5::uuid`,
-      [offerId, `tws1-${offerId.slice(-12)}`, ['sites.core'], newId(), m.t.tenantId],
+      [offerId, `tws1-${offerId.slice(-12)}`, ['sites.core'], newId(), m.t.tenantId, days],
     );
     expect(await verdict(m.free)).toBe('open');
     await platformSql(
       `insert into platform.tenant_billing (tenant_id, trial_ends_at, trial_offer_id, updated_at)
-       values ($1::uuid, now() + interval '10 days', $2::uuid, now())`,
-      [m.t.tenantId, offerId],
+       values ($1::uuid, now() + $3::int * interval '1 day', $2::uuid, now())`,
+      [m.t.tenantId, offerId, days],
     );
     expect(await verdict(m.free)).toBe('feature');
   });

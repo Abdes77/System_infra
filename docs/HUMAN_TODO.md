@@ -617,7 +617,7 @@ itself.
    **Look at the offers that ask for a card.** From that release on, such an offer never allows more
    people than the seats the customer pays for. An offer that allows more refuses whoever signs up
    with fewer seats, so it needs a lower number of users first. This lists them; it changes nothing:
-   `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
+   `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and coalesce((to_jsonb(o) ->> 'offered')::boolean, true) and (o.limits ->> 'seats')::numeric > p.seat_min;`
    - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
      `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
      the offer allows users.
