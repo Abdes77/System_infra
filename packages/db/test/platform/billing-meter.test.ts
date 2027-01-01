@@ -14,6 +14,9 @@ import { feedCopies } from '../feed-copy.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
+// On GitHub everything here stands still for about 5 s in some runs, each time in another case (F-KEEPER55-1,
+// its cause is not known). No case measures time, so that pause is no verdict on one.
+vi.setConfig({ testTimeout: 30_000 });
 const copies = feedCopies('erp_meter_');
 beforeAll(async () => {
   (await copies.make()).stubOnly();
@@ -22,6 +25,7 @@ afterAll(async () => {
   vi.unstubAllEnvs();
   await closeConnections();
   vi.resetModules();
+  vi.resetConfig();
 });
 
 const BIG = 1_000_000;
