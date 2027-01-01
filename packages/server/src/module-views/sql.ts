@@ -12,7 +12,7 @@ import {
 } from '@erp/module-registry';
 import { FIELD_TYPES, type FieldClass, type FieldDef, type FieldTypeKey } from '@erp/records';
 import type { Expr, ExprNode } from '@erp/records/expr';
-import { type Atom, afterSql, compileExpr, utcText } from '@erp/records/query';
+import { type Atom, afterSql, compileExpr, invalidCursor, utcText } from '@erp/records/query';
 import type { TenantContext } from '../middleware/context.ts';
 import { unstorableText } from '../storable-text.ts';
 import {
@@ -93,6 +93,12 @@ export interface SqlColumn {
   order?: SqlFragment;
 }
 
+/** One value of a view's own order: a whole number (`int`) the database allows no null for. */
+export interface SqlOrderKey {
+  sql: SqlFragment;
+  dir: 'asc' | 'desc';
+}
+
 /** Where the value of a column that `finish` adds stands, for a filter. */
 export interface SqlLookup {
   value: SqlFragment;
@@ -123,6 +129,11 @@ export interface SqlViewOptions<
   idType?: 'uuid' | 'text';
   /** The version a change of the row names. */
   version?: SqlFragment;
+  /**
+   * For a view without `defaultSort`: what makes its order where nobody names a sort; the id comes
+   * after it, in the direction of the last. The cursor carries these values and anybody can read it.
+   */
+  order?: readonly SqlOrderKey[];
   /** Narrows the rows for this person and these params; null: not at all. */
   where?: (ctx: C, params: PartValues<S['params']>, bind: Bind) => SqlFragment | null;
   hidden?: HiddenColumns<S, C>;
@@ -230,9 +241,11 @@ function jsonSql({ type, currency }: Column, value: string, precision: 'MS' | 'U
 
 // ---------- the order ----------
 
-/** One sort column in a statement. */
+/** One sort column in a statement, or one value of the view's own order. */
 interface SortKey {
-  column: Column;
+  /** What an error calls it. */
+  name: string;
+  notNull: boolean;
   atoms: Atom[];
   /** What the cursor carries, as JSON. */
   key: string;
@@ -241,7 +254,7 @@ interface SortKey {
 }
 
 function sortKey(column: Column, dir: 'asc' | 'desc', bind: Bind): SortKey {
-  const { type, value, currency, notNull, order, field } = column;
+  const { name, type, value, currency, notNull, order, field } = column;
   const { class: cls } = FIELD_TYPES[type];
   const atom = (text: string, cast = CAST[cls] as string): Atom => ({
     sql: text,
@@ -250,7 +263,8 @@ function sortKey(column: Column, dir: 'asc' | 'desc', bind: Bind): SortKey {
     ...(notNull && { notNull }),
   });
   const plain = (sorted: string, carried = value): SortKey => ({
-    column,
+    name,
+    notNull,
     atoms: [atom(sorted)],
     key: jsonSql(column, carried, 'US'),
     at: (k) => [k],
@@ -288,6 +302,25 @@ function sortKey(column: Column, dir: 'asc' | 'desc', bind: Bind): SortKey {
     default:
       return plain(value);
   }
+}
+
+const isInt = (k: unknown): boolean =>
+  Number.isInteger(k) && (k as number) >= -(2 ** 31) && (k as number) < 2 ** 31;
+
+/** A value of the view's own order. What a cursor carries was changed where it is no `int`. */
+function ownKey({ sql: given, dir }: SqlOrderKey): SortKey {
+  const text = `(${textOf(given)})`;
+  return {
+    name: 'order',
+    notNull: true,
+    atoms: [{ sql: text, cast: 'int', dir, notNull: true }],
+    key: `to_jsonb(${text})`,
+    at: (k) => {
+      // Null is a row without a value, which is a fault of the code and no cursor.
+      if (k !== null && !isInt(k)) throw invalidCursor();
+      return [k];
+    },
+  };
 }
 
 // ---------- the filter ----------
@@ -354,7 +387,11 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
   const idSql = `(${textOf(options.id)})`;
   const idCast = options.idType ?? 'uuid';
   const version = options.version && textOf(options.version);
-  const { where, finish } = options;
+  const { where, finish, order: own } = options;
+  if (own && (own.length === 0 || spec.defaultSort)) {
+    throw new Error(`view ${spec.fullName}: an order of its own has a value and no defaultSort`);
+  }
+  const ownKeys = own?.map(ownKey) ?? [];
   const lookups = new Map(
     Object.entries(options.lookups ?? {}).map(([name, lookup]) => {
       const { value, from: table, where: which } = lookup as SqlLookup;
@@ -413,13 +450,14 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
       conditions.push(inside ? `exists (select 1 ${inside.rest} and ${condition})` : condition);
     }
 
-    const keys = query.sort.map(({ column, dir }) =>
-      sortKey(columns.get(column) as Column, dir, bind),
-    );
+    const keys = query.ownOrder
+      ? ownKeys
+      : query.sort.map(({ column, dir }) => sortKey(columns.get(column) as Column, dir, bind));
     const atoms = keys.flatMap((key) => key.atoms);
-    const idDir = query.sort.at(-1)?.dir ?? 'asc';
+    const idDir = atoms.at(-1)?.dir ?? 'asc';
     if (query.after) {
       const { k, id } = query.after;
+      if (k.length !== keys.length) throw invalidCursor();
       const at = keys.flatMap((key, i) => key.at(k[i]));
       conditions.push(afterSql(atoms, at, id, values, { idSql, idCast, idDir }));
     }
@@ -447,9 +485,9 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
     const missing = (name: string) =>
       new Error(`view ${spec.fullName}: "${name}" is notNull and has a row without a value`);
     const rows = raw.map((row): ViewRow<S> => {
-      for (const [i, { column }] of keys.entries()) {
-        if (column.notNull && keys[i]?.at(row[`view_key_${i}`] ?? null).includes(null)) {
-          throw missing(column.name);
+      for (const [i, { name, notNull, at }] of keys.entries()) {
+        if (notNull && at(row[`view_key_${i}`] ?? null).includes(null)) {
+          throw missing(name);
         }
       }
       const own = shown.map(({ name, notNull }, i) => {
@@ -497,6 +535,7 @@ export function sqlViewFor<S extends ModuleViewSpec, X, C, T extends SqlRunner>(
       can: options.can,
       // The order by a hidden column would tell of its values.
       hiddenDefault: 'id',
+      ownOrder: own !== undefined,
       ...(idCast === 'text' && { id: viewId }),
     },
     (call) => open(call, (tx, reach) => read(tx, reach, call)),

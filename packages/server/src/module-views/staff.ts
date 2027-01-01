@@ -21,6 +21,7 @@ export {
   type SqlColumn,
   type SqlFragment,
   type SqlLookup,
+  type SqlOrderKey,
   type SqlViewOptions,
   sql,
   sqlViewFor,

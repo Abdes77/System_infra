@@ -384,6 +384,81 @@ describe(`the order and the pages, seed ${SEED}`, () => {
   });
 });
 
+describe('an order of its own', () => {
+  const rev = sql`t.rev`;
+  const size = sql`length(t.nick)`;
+  const sizes = sqlView(labels, {
+    from,
+    id,
+    columns: { label },
+    order: [
+      { sql: rev, dir: 'desc' },
+      { sql: size, dir: 'asc' },
+    ],
+  });
+  const down = sqlView(labels, {
+    from,
+    id,
+    columns: { label },
+    order: [{ sql: rev, dir: 'desc' }],
+  });
+  const rows = [
+    { id: uuid(1), rev: 1, nick: 'aa', label: 'b' },
+    { id: uuid(2), rev: -(2 ** 31), nick: '', label: 'd' },
+    { id: uuid(3), rev: 2, nick: 'aaa', label: 'a' },
+    { id: uuid(4), rev: 2, nick: 'b', label: 'c' },
+    { id: uuid(5), rev: 2, nick: 'z', label: 'e' },
+    { id: uuid(6), rev: 2 ** 31 - 1, nick: 'z', label: 'f' },
+  ];
+
+  it('stands where nobody names a sort, with the id after it in the direction of its last', async () => {
+    await insert(rows);
+    for (const limit of [1, 2, 4, 9]) {
+      expect(await walk(as(sizes), {}, limit)).toEqual([6, 4, 5, 3, 1, 2].map(uuid));
+      expect(await walk(as(down), {}, limit)).toEqual([6, 5, 4, 3, 1, 2].map(uuid));
+      const sort = [{ column: 'label', dir: 'asc' }];
+      expect(await walk(as(sizes), { sort }, limit)).toEqual([3, 1, 4, 2, 5, 6].map(uuid));
+    }
+    // One direction: the page starts in an index over the same columns.
+    await walk(as(down), {}, 3);
+    expect(statements[0]?.text).toContain('((t.rev), (t.id)) < (');
+  });
+
+  it('goes on after a row that is gone', async () => {
+    await insert(rows);
+    const { nextCursor } = await ask(as(sizes), { limit: 3 });
+    await table.query('delete from demo_things where id = $1::uuid', [uuid(5)]);
+    await insert([
+      { id: uuid(7), rev: 2, nick: 'zz' },
+      { id: uuid(8), rev: 3 },
+    ]);
+    const rest = await ask(as(sizes), { cursor: nextCursor });
+    expect(idsOf(rest)).toEqual([7, 3, 1, 2].map(uuid));
+  });
+
+  it('is an error at start without a value, and beside a defaultSort', () => {
+    const options = { from, id, columns: { label } };
+    expect(() => sqlView(labels, { ...options, order: [] })).toThrow('an order of its own');
+    const sorted = defineView({
+      ...base,
+      name: 'sorted',
+      columns: labelColumn,
+      title: 'label',
+      defaultSort: { column: 'label', dir: 'asc' },
+    });
+    expect(() => sqlView(sorted, { ...options, order: [{ sql: rev, dir: 'asc' }] })).toThrow(
+      'an order of its own',
+    );
+  });
+
+  it('by a value that is null is a fault of the code', async () => {
+    await insert(rows);
+    const order = [{ sql: sql`nullif(t.rev, 1)`, dir: 'asc' }] as const;
+    const wrong = sqlView(labels, { from, id, columns: { label }, order });
+    await expect(ask(as(wrong), {})).rejects.toThrow('"order" is notNull and has a row without');
+  });
+});
+
 // ---------- the values ----------
 
 describe('a row', () => {

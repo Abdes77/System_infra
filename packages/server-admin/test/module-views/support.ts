@@ -22,9 +22,10 @@ export const ROLES: Readonly<Record<string, readonly string[]>> = {
 
 /**
  * Registers the end of the database: call it once at the top of a file, then what it returns in
- * `beforeAll`. Every connection of the process goes to the new database from then on.
+ * `beforeAll`. Every connection of the process goes to the new database from then on. `language`: see
+ * `create` of `scratchDatabases`; such a database is migrated from empty, which takes longer.
  */
-export function ownDatabase(prefix: string): () => Promise<ScratchDb> {
+export function ownDatabase(prefix: string, language?: string): () => Promise<ScratchDb> {
   const scratch = scratchDatabases(prefix);
   // Registered after the drop of `scratchDatabases`, so it runs before it.
   afterAll(async () => {
@@ -33,7 +34,8 @@ export function ownDatabase(prefix: string): () => Promise<ScratchDb> {
     await closeConnections();
   });
   return async () => {
-    const db = await scratch.createMigrated();
+    const db = language ? scratch.create(language) : await scratch.createMigrated();
+    if (language) await db.migrate();
     for (const [name, url] of Object.entries(db.env)) vi.stubEnv(name, url);
     clearStaffRoleCache();
     for (const [key, permissions] of Object.entries(ROLES)) {

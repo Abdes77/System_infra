@@ -41,9 +41,10 @@ export interface ListViewOptions<S extends ModuleViewSpec, R extends ViewRow<S>,
   extends PersonOptions<S, C> {
   /**
    * For a view without `defaultSort`: the values that make its order, the same number and types for
-   * every row; the id comes after them. The row has only the values this person sees. The cursor
-   * carries these values and anybody can read it: never one this person gets from neither the view
-   * nor its twin.
+   * every row; the id comes after them. Not for a twin whose database sorts by a text: that order is
+   * the collation's, which no code here knows (`order` of `sqlView` leaves it to the database). The
+   * row has only the values this person sees. The cursor carries these values and anybody can read
+   * it: never one this person gets from neither the view nor its twin.
    */
   order?: (row: R) => readonly OrderKey[];
   /**
