@@ -368,6 +368,43 @@ describe('device-mode', () => {
     expect((await rawRows()).profiles).toHaveLength(1);
   });
 
+  it('leaves the copy alone when the save is refused or gets no answer', async () => {
+    const { app, device } = loaded;
+    await startWithCopy();
+    const boot = device.currentDeviceBoot();
+    for (const code of ['FORBIDDEN', 'NOT_FOUND', 'TENANT_READ_ONLY', 'SERVICE_UNAVAILABLE']) {
+      server.handlers.set('device.settingsSet', refuse(code));
+      await expect(app.api.device.settingsSet({ mode: 'memory' })).rejects.toMatchObject({ code });
+      await turns();
+    }
+    expect(device.currentDeviceBoot()).toBe(boot);
+    expect((await rawRows()).profiles).toHaveLength(1);
+  });
+
+  it('empties this browser for a slow answer too, also when somebody else signed in', async () => {
+    const { app, device } = loaded;
+    await startWithCopy();
+    let answerSet: () => void = () => {};
+    server.handlers.set(
+      'device.settingsSet',
+      () => new Promise((resolve) => (answerSet = () => resolve({ mode: 'memory' }))),
+    );
+    const saving = app.api.device.settingsSet({ mode: 'memory' });
+    await eventually(() => asked('device.settingsSet') === 1);
+    const next = { ...ME, user: { id: 'u2', email: 'b@b.c', name: 'B' } };
+    server.handlers.set('me.get', () => next);
+    server.handlers.set('device.open', () => ({ ...opened(), me: next }));
+    await app.queryClient.refetchQueries({ queryKey: ['me'] });
+    await eventually(() => device.currentDeviceBoot()?.me.user.id === 'u2');
+    await turns();
+    expect((await rawRows()).profiles).toHaveLength(1);
+    answerSet();
+    await saving;
+    await turns();
+    expect(device.currentDeviceBoot()).toBeNull();
+    expect(await rawRows()).toEqual(empty);
+  });
+
   it('keeps nothing when memory is saved while an open is on its way', async () => {
     const { app, device } = loaded;
     await startWithCopy();
