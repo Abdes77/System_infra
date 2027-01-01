@@ -33,6 +33,9 @@ export class RestoreRefusal extends Error {
   }
 }
 
+/** The run row changed under the worker: ended, or its lease taken after it ran out. */
+export class LeaseLost extends Error {}
+
 /** A guard's code: a name, optionally `:` and one id (`changed_since:records`). */
 export const REFUSAL_CODE = /^[a-z][a-z0-9_]{0,62}(?::[A-Za-z0-9_.-]{1,120})?$/;
 
@@ -41,6 +44,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set([
   // The sources (source.ts) and the snapshot reads (@erp/db).
   'source_unavailable',
   'source_failed',
+  'source_refused',
   'snapshot_invalid_override',
   'snapshot_host_refused',
   'snapshot_no_database',

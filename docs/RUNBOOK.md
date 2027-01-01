@@ -2526,6 +2526,41 @@ beforehand, and what was deleted has to be answered before anything is sent:
    line per phase and a last line `tenant:restore <run id>: <state> ...`. It exits 0 when the run
    ends `done`. The same command can run a whole restore (`preview`, `start`) when the admin app
    is not available.
+
+   **One worker at a time for a restore.** Before you run `resume`, see that no other command works on the
+   same run and that the staff job has stopped with it (the state is `needs_command`, or nothing of the
+   run has moved for some minutes). Do not stop a command that is replacing the rows; when one was stopped or
+   lost its connection, run `resume` once more: the rows may be replaced already, and only the phases after
+   that narrow the access and sign everyone out. Have no restore open while a release is rolled out: two versions of
+   the program should not work on one run. `swap_running` means that another worker is at it: wait a
+   minute.
+
+   **After a run that ended `failed` while it replaced the rows** (its report has a duration for
+   `swapping`), look in the company's own log before you start again, whatever the run says:
+
+   ```
+   begin read only;
+   select hosting.enter('<tenant id>', '<database_id>', false);
+   select count(*) as entries_of_the_run from
+     (select object_id from tenant.audit_log_v2 union all select object_id from tenant.audit_log) l
+    where object_id = '<run id>';
+   select at, action from
+     (select at, action, object_id from tenant.audit_log_v2
+      union all select at, action, object_id from tenant.audit_log) l
+    where object_id = '<run id>' and action = 'tenant.restore.applied';
+   rollback;
+   ```
+
+   Run the lines together as `erp_admin` on the company's own database (`<database_id>` is `database_id` in
+   `platform.tenants`); an error in the second line means the wrong database. The first number must not be 0 (every
+   run writes its request there): with 0 you are on the wrong database or the company is not set, and the
+   second answer says nothing. No row in the second: nothing was replaced so far. First make
+   sure that no worker of the run is still at work (no `pnpm tenant:restore` runs anywhere, and ten minutes have
+   passed), ask once more, and with no row then a restore can be started again. A row: the rows **were** replaced at
+   that time. Do not start another restore from the same preview: it would throw away what people did since. The
+   access may not have been narrowed: make a new preview of the same moment, take from its `access` part the
+   members, roles and invitations that came after that moment, remove or lower those by hand, and
+   have the company's sessions ended. Tell a developer, with the id of the run.
 8. **Undo.** When the run is `done`, its report carries `undoAt`, the second before the swap
    replaced the rows. A second restore (preview, then start) of the same tenant to `undoAt` brings the tenant
    back to just before the first one, while the host's history window still reaches `undoAt`.
@@ -2602,6 +2637,20 @@ automatic pair) or a member merges them again; a suggestion written after that t
 The people (`inbox_identities`, `keep`) stay with the kept lead and the bookings (`schedule_holds`, `restore`) go
 back to the merged one, so until that second merge the AI neither names nor cancels those meetings; a member does,
 in the schedule. Open: F-TINB4-mergemain-6 (restore, merge suggestions; low).
+
+### A restore that names a copy that is not its own
+
+The critical alert `restore_source_refused`, or a run that ended with the code `source_refused`: the row of the
+run (`platform.tenant_restore_runs`, `source_ref`) names a copy, a project or a connection point that the run
+did not make. Nothing of it was read and nothing of it was deleted. The program writes only what it made, so:
+
+1. Do not start the restore again yet. Compare `source_ref` with the run's id: the copy of a run is the
+   branch `erp-restore-<run id>` in one of the configured projects (`NEON_PROJECT_ID`, `NEON_PROJECT_ID_<ID>`).
+   When a project was taken out of the configuration since the run began, that is the reason: put it back.
+2. Otherwise find out who or what wrote to the platform database, and treat it as a security incident.
+3. The run's own copy may still be there. `pnpm tenant:restore sweep` removes the copies of restores older than a day;
+   it goes by their names, not by the row.
+4. Then make a new preview. A run whose rows were replaced has gone on to its end; only its copy was left.
 
 ## Passkeys and the platform domain (track T05)
 

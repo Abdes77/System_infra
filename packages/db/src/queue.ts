@@ -82,9 +82,9 @@
 //                                   Resolves to the job id, or null when a job of that key waits
 //                                   or runs. Data other than QueueJobData throws QueueDataError.
 //   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit and
-//                                   resolves to them, oldest first (to the millisecond). A
-//                                   job of `dead` carries `failed`: the failed job's id, queue,
-//                                   runs and stored `{ code, message }` (null after an expiry).
+//                                   resolves to them, oldest first, those of one millisecond in the
+//                                   order of their events. A job of `dead` carries `failed`: the
+//                                   failed job's id, queue, runs and stored `{ code, message }` (null after an expiry).
 //                                   With `tenantIds` it claims only jobs whose data names one of
 //                                   those tenants: the condition is part of pg-boss's own claim
 //                                   statement, so no other tenant's job is claimed or locked.
@@ -1229,6 +1229,18 @@ function toQueueJob(queue: QueueName, job: JobWithMetadata<unknown>): QueueJob {
   return out;
 }
 
+/** The event a job is of, whose id (`newId`) grows with the order the events were written in; else ''. */
+const refOf = (job: QueueJob): string => {
+  const ref = (job.data as { ref?: unknown } | null)?.ref;
+  return typeof ref === 'string' ? ref : '';
+};
+
+/** Oldest first. A `Date` tells no less than a millisecond, and two sends fit into one: then by event. */
+const olderFirst = (a: QueueJob, b: QueueJob): number => {
+  const [x, y] = [refOf(a), refOf(b)];
+  return a.createdOn.getTime() - b.createdOn.getTime() || (x < y ? -1 : x > y ? 1 : 0);
+};
+
 interface DueRow {
   seq: string;
   tenant_id: string;
@@ -1484,9 +1496,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
             }),
       });
       // The claim picks the oldest jobs, but its `update ... returning` gives them in the order of its plan.
-      return jobs
-        .map((j) => toQueueJob(name, j))
-        .sort((a, b) => a.createdOn.getTime() - b.createdOn.getTime());
+      return jobs.map((j) => toQueueJob(name, j)).sort(olderFirst);
     },
 
     async complete(name, id) {

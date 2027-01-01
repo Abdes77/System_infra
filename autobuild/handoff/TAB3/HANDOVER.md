@@ -42,5 +42,5 @@ TAB3-F1 to F9, R1 to R4, R7, R10, R11, GATE-1; GATE-2 is a fault of `main`. Two 
 
 ## Traps
 
-- Counts by hand at a merge: alert rules 25 (fleet) and 38 (with the data lifecycle); tables a restore keeps 82 (77 in the second count), restored 70.
+- Counts by hand at a merge: alert rules 25 (fleet) and 39 (with the data lifecycle); tables a restore keeps 82 (77 in the second count), restored 70.
 - KTB4-tick has little room under its 2,000 ms: read it again after anything is added to the tick.
