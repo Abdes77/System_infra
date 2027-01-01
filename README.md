@@ -1495,6 +1495,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 
 1. Pull request 331, TIMPUR, chain d. Deploy: nothing
 2. Pull request 346, TUI26, chain f. Deploy: platform 5999 before the servers; lifecycle.auto_delete stays off
+3. Pull request 359, TWS1, chain f. Deploy: platform 4500-4503 and 6001, tenant 4502-4508, before the servers, additive; no new project or variable needed while sites.core is off (apps/site is not deployed); brings keeper 59 and 60
 
 ## Who builds what
 
@@ -1551,7 +1552,7 @@ RULES: running work of other tracks is not stopped or thrown away: it goes on in
 - c: last heard from 2027-01-01T10:17Z, orders read 1449 of 1467; 12 places
 - d: last heard from 2027-01-01T07:31Z, orders read 1397 of 1467; 14 places
 - e: last heard from 2027-01-01T11:35Z, orders read 1466 of 1467; 10 places
-- f: last heard from 2027-01-01T11:42Z, orders read 1467 of 1467; 27 places
+- f: last heard from 2027-01-01T11:43Z, orders read 1467 of 1467; 27 places
 
 ## Held by the owner
 
