@@ -110,7 +110,7 @@ describe('the line for one’s own name', () => {
       return path === 'me.get' ? me : { ok: true };
     };
     await press('Save');
-    expect(sent()).toEqual([['me.setName', { name: 'Ana Lopez' }]]);
+    expect(sent()).toEqual([['me.setName', { userId: USER, name: 'Ana Lopez' }]]);
     expect(line()).toBeNull();
     expect(document.activeElement).toBe(host.querySelector('h1'));
     expect(toast.success).toHaveBeenCalledWith('Your name is saved.');
@@ -123,7 +123,7 @@ describe('the line for one’s own name', () => {
       return path === 'me.get' ? me : { ok: true };
     };
     await press('Later');
-    expect(sent()).toEqual([['me.nameLater', undefined]]);
+    expect(sent()).toEqual([['me.nameLater', { userId: USER }]]);
     expect(line()).toBeNull();
     expect(document.activeElement).toBe(host.querySelector('h1'));
   });
@@ -168,11 +168,16 @@ describe('the line for one’s own name', () => {
     expect(queryClient.getQueryData(meQuery().queryKey)?.user.name).toBe('Bea');
   });
 
-  it('somebody else signed in in another tab: nothing is sent', async () => {
+  it('somebody else signed in in another tab: refused by the server, and the page learns who it is', async () => {
     input().value = 'Ana';
-    me = meOf({}, { id: 'u2' });
+    link.answer = async (path) => {
+      if (path === 'me.get') return meOf({ askName: undefined }, { id: 'u2', name: 'Bea' });
+      throw refusal('FORBIDDEN', {});
+    };
     await press('Save');
-    await press('Later').catch(() => {});
-    expect(sent()).toEqual([]);
+    expect(sent()).toEqual([['me.setName', { userId: USER, name: 'Ana' }]]);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(queryClient.getQueryData(meQuery().queryKey)?.user.id).toBe('u2');
+    expect(line()).toBeNull();
   });
 });

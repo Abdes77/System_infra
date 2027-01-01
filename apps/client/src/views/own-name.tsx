@@ -7,7 +7,7 @@ import { Button, Input, Label, toast } from '@erp/ui';
 import { conflictReason, errorCode, type ProblemMap, problemOf } from '@erp/ui/problem';
 import { type FormEvent, type ReactElement, useId, useRef, useState } from 'react';
 import { meQuery, queryClient } from '../api';
-import { ownWork, sameUser } from '../own-api';
+import { ownWork } from '../own-api';
 
 const SAVE_PROBLEMS: ProblemMap = {
   'VALIDATION:required': 'ownName.required',
@@ -50,10 +50,13 @@ export default function OwnName({ userId }: { userId: string }): ReactElement | 
     setBusy(true);
     setProblem(null);
     try {
-      // Somebody else who signed in in another tab is not given this person's name.
-      if (await sameUser(work, userId)) await send();
+      await send();
     } catch (error) {
       if (!work.cache.mine()) return;
+      // Somebody else may have signed in in another tab: the server refuses, and the page learns it.
+      if (errorCode(error) === 'FORBIDDEN') {
+        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+      }
       setProblem(failed(error));
       field.current?.focus();
     } finally {
@@ -72,7 +75,7 @@ export default function OwnName({ userId }: { userId: string }): ReactElement | 
     void run(
       async () => {
         try {
-          await work.api.me.setName({ name });
+          await work.api.me.setName({ userId, name });
         } catch (error) {
           if (errorCode(error) !== 'CONFLICT' || conflictReason(error) !== 'named') throw error;
           // Given meanwhile, in another tab or workspace: that name stands.
@@ -90,7 +93,7 @@ export default function OwnName({ userId }: { userId: string }): ReactElement | 
   const later = () =>
     void run(
       async () => {
-        await work.api.me.nameLater();
+        await work.api.me.nameLater({ userId });
         done();
       },
       () => 'ownName.failed',

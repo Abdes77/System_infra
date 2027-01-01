@@ -130,14 +130,15 @@ export const me = {
    * The signed-in member gives their account its first name, which then stands in every workspace of
    * theirs. `VALIDATION` on `name` with `required`, `too_long` (80 characters), `characters`
    * (control characters, marks that turn the direction) or `address` (an e-mail or web address);
-   * `CONFLICT` with the reason `named` when the account has a name; `FORBIDDEN` for a preview and a
-   * support session.
+   * `CONFLICT` with the reason `named` when the account has a name; `FORBIDDEN` for a preview, a
+   * support session, and when `userId`, the person the screen asked, is not who is signed in now
+   * (somebody else signed in in another tab). It names nobody else: it is only compared.
    */
   setName: procedure({ feature: 'core', scope: 'tenant', effect: 'change' })
-    .input(z.object({ name: z.string().max(1000) }))
+    .input(z.object({ userId: z.uuid(), name: z.string().max(1000) }))
     .output(z.object({ ok: z.literal(true) })),
-  /** "Later": the member is not asked for their name again in this workspace. */
-  nameLater: procedure({ feature: 'core', scope: 'tenant', effect: 'change' }).output(
-    z.object({ ok: z.literal(true) }),
-  ),
+  /** "Later": the member is not asked for their name again in this workspace; `userId` as above. */
+  nameLater: procedure({ feature: 'core', scope: 'tenant', effect: 'change' })
+    .input(z.object({ userId: z.uuid() }))
+    .output(z.object({ ok: z.literal(true) })),
 };

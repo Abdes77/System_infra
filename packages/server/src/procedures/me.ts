@@ -157,7 +157,7 @@ export const me = {
   setName: impl.me.setName.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       try {
-        await giveOwnName(tenantContext(context), input.name);
+        await giveOwnName(tenantContext(context), input.userId, input.name);
       } catch (error) {
         if (error instanceof AlreadyNamedError)
           throw errors.CONFLICT({ data: { reason: 'named' } });
@@ -167,9 +167,9 @@ export const me = {
     }),
   ),
 
-  nameLater: impl.me.nameLater.handler(({ context, errors }) =>
+  nameLater: impl.me.nameLater.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      await askNameNoMore(tenantContext(context));
+      await askNameNoMore(tenantContext(context), input.userId);
       return { ok: true as const };
     }),
   ),

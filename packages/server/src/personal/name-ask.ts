@@ -10,6 +10,7 @@ import {
   ForbiddenError,
   markNameLater,
   ownRows,
+  type PersonalUser,
   platformApi,
   ValidationError,
 } from '@erp/db';
@@ -55,10 +56,19 @@ export async function asksName(ctx: TenantContext): Promise<boolean> {
   }
 }
 
-/** "Later": the member is not asked again in this workspace. The workspace's log does not show it. */
-export async function askNameNoMore(ctx: TenantContext): Promise<void> {
+/**
+ * The signed-in member, when they are the person the screen asked (`userId`): in a browser where
+ * somebody else signed in meanwhile the answer is not theirs. The id is compared and nothing more.
+ */
+function askedSelf(ctx: TenantContext, userId: string): PersonalUser {
   const who = personalSelf(ctx);
-  if (who === null) throw new ForbiddenError();
+  if (who === null || who.userId !== userId.toLowerCase()) throw new ForbiddenError();
+  return who;
+}
+
+/** "Later": the member is not asked again in this workspace. The workspace's log does not show it. */
+export async function askNameNoMore(ctx: TenantContext, userId: string): Promise<void> {
+  const who = askedSelf(ctx, userId);
   await commitChange(ctx.db, {
     actor: ctx.actor,
     action: 'personal.changed',
@@ -74,13 +84,15 @@ export async function askNameNoMore(ctx: TenantContext): Promise<void> {
 /**
  * Gives the member's account its first name. It is set only while the name is still the empty one
  * this request read: of two calls at once one sets it and the other throws `AlreadyNamedError`, as
- * every later call does. The name is written last, so a refused audit row leaves no name; a commit
- * that fails after it leaves the name without its audit row, as with every change of a member
- * (`../auth/changes.ts`), for the two stand in two databases.
+ * every later call does. The name is written before its audit row, in another database: what fails
+ * after it leaves a name without that row, as with every change of a member (`../auth/changes.ts`).
  */
-export async function giveOwnName(ctx: TenantContext, typed: string): Promise<void> {
-  const who = personalSelf(ctx);
-  if (who === null) throw new ForbiddenError();
+export async function giveOwnName(
+  ctx: TenantContext,
+  userId: string,
+  typed: string,
+): Promise<void> {
+  const who = askedSelf(ctx, userId);
   const given = ownNameOf(typed);
   const was = ctx.user.name;
   await commitChange(ctx.db, {

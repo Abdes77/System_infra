@@ -145,7 +145,7 @@
     "ask": "Ask",
     "ownName": {
       "label": "What is your name?",
-      "help": "So that your colleagues know who you are. It applies in all your workspaces, and you cannot change it here later.",
+      "help": "So that your colleagues know who you are. It applies in all your workspaces, and you cannot change it here afterwards. If you choose Later, you are not asked again in this workspace.",
       "later": "Later",
       "saved": "Your name is saved.",
       "already": "Your account has a name already.",
