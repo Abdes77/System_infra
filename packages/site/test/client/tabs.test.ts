@@ -246,6 +246,28 @@ describe('"not asked" in a country that asks', () => {
     await pass(2_100);
     expect([browser.answer, tab.visible]).toEqual([YES, null]);
     expect(browser.events).toEqual(['view', 'view']);
+    // The server kept nothing of the first one, so the second says the source again.
+    expect(browser.told.map((body) => new URLSearchParams(body).get('from'))).toEqual(['/', '/']);
+  });
+
+  it.each([
+    [NO, 1],
+    [YES, 2],
+  ])('that the server finds out after %s in the other tab: no question', async (answer, views) => {
+    const browser = new Browser({ cookie: `1.${TODAY}.all.unasked`, where: 'track' });
+    let late = (_answer: Response): void => {};
+    browser.instead = ({ address }) => {
+      if (address !== '/_s/v') return undefined;
+      browser.instead = undefined;
+      return new Promise((done) => {
+        late = done;
+      });
+    };
+    const tab = await open(browser);
+    browser.hold(answer);
+    late(Response.json({ do: 'ask' }));
+    await pass(5_000);
+    expect([tab.visible, browser.told.length]).toEqual([null, views]);
   });
 });
 
@@ -330,6 +352,32 @@ describe('a page from the memory of the browser', () => {
     tab.comeBack();
     await pass(2_000);
     expect([browser.answer, tab.visible, browser.told]).toEqual([NO, null, []]);
+  });
+
+  it('with the question open, answered on the page after it, is one new view', async () => {
+    const browser = new Browser();
+    const tab = await open(browser);
+    tab.fire(tab.view, 'pagehide');
+    tab.hide();
+    browser.hold(YES);
+    // A browser shows the page first, and then says that it came back.
+    tab.hide(false);
+    tab.comeBack();
+    await settle();
+    expect([browser.events, tab.visible]).toEqual([['view'], null]);
+    // From now on it is looked at as before.
+    tab.fire(tab.view, 'pagehide');
+    browser.hold(NO);
+    tab.comeBack();
+    browser.cookies.clear();
+    tab.comeBack();
+    await settle();
+    expect(tab.visible).toEqual([]);
+    tab.hide();
+    browser.hold(NO);
+    tab.hide(false);
+    await settle();
+    expect(tab.visible).toBeNull();
   });
 
   it('that was not put there (an ordinary load) changes nothing', async () => {

@@ -19485,3 +19485,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TWS3S08: a yes is dropped, and the person told that it was not saved, when the cookie became a refusal after the sending began. A yes pressed after a refusal is a new decision and is sent.
 - TWS3S08: a page that comes back from the browser's memory is a new view without a source, and where nobody was asked it asks `where` again: it may have been away for days, in another country.
 - TWS3S08: a page the browser makes ready in advance (`document.prerendering`) asks and tells nothing until it is shown.
+- TWS3S08: a yes by hand that the page may not go by afterwards (the script sees the browser's signal and the server got no header for it, or the clock of the device is wrong by a year) is told as not saved, although the server noted it: nothing is told of the visit, and with the signal the next page takes it back.

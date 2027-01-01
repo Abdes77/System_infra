@@ -28,3 +28,5 @@ No frozen contract file and no path under "Do not change" was touched.
 - back.test.ts against the builder's routes.ts: 1 failed, 20 passed (the new case).
 
 Only read: the migrations 4506 and 4520 to 4525, the door, `claimCommand`, the page `/_s/c`, the gate of the sites. Not run, as the brief says: `pnpm verify` and the list under "After the review". The builder's 17 deliberate breakages and the KWS9 run were not repeated.
+
+Verify: exit 0, code f53b2dc05e857281, 5600 s, 2027-01-01 13:36 UTC, 1 commands of the brief

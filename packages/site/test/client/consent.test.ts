@@ -413,6 +413,20 @@ describe('an answer that was not saved', () => {
     expect(browser.events[0]).toBe('view');
   });
 
+  it('a yes this browser does not go by, because only the script sees its signal, is not called saved', async () => {
+    const browser = new Browser({ signal: true });
+    browser.instead = ({ address }) => {
+      if (address !== '/_s/c') return undefined;
+      browser.hold(`1.${TODAY}.all.yes`);
+      return json({ do: 'track' });
+    };
+    const tab = await open(browser);
+    tab.openByLink();
+    tab.press('all');
+    await pass(2_100);
+    expect([tab.visible, browser.told]).toEqual([['signal', 'later'], []]);
+  });
+
   it('less than before that was not saved: nothing more is told', async () => {
     const browser = new Browser({ cookie: `1.${TODAY}.all.yes` });
     const tab = await open(browser);
@@ -472,6 +486,29 @@ describe('two presses', () => {
     expect(browser.answer).toBe(`1.${TODAY}.${second === 'all' ? 'all.yes' : 'none.no'}`);
     expect(browser.told.length).toBe(second === 'all' ? 1 : 0);
     expect(tab.visible).toBeNull();
+  });
+
+  it('a yes after a no that had already left is a new visitor, whose view is told', async () => {
+    const browser = new Browser({ cookie: `1.${TODAY}.all.yes` });
+    const tab = await open(browser);
+    let arrive = (): void => {};
+    browser.instead = async ({ address }) => {
+      if (address !== '/_s/c') return undefined;
+      browser.instead = undefined;
+      await new Promise<void>((done) => {
+        arrive = done;
+      });
+      return undefined;
+    };
+    tab.openByLink();
+    tab.press('none');
+    await pass(2_100);
+    tab.press('all');
+    await settle();
+    arrive();
+    await pass(6_000);
+    expect([browser.answer, browser.visitors.size]).toEqual([`1.${TODAY}.all.yes`, 1]);
+    expect(browser.events).toEqual(['view', 'view']);
   });
 });
 
@@ -642,6 +679,21 @@ describe('a change of an answer', () => {
     expect(browser.asked).toEqual(['GET /_s/ticket?for=consent-back', 'POST /_s/c']);
     expect([browser.answer, tab.visible]).toEqual([`1.${TODAY}.stats.yes`, null]);
     await tab.scrollTo(1_000);
+    tab.hide();
+    expect(browser.events).toEqual(['view', 'depth:25']);
+  });
+
+  it('what waited when less was allowed is told in the same view', async () => {
+    const browser = new Browser({ cookie: `1.${TODAY}.all.yes` });
+    const tab = await open(browser);
+    await tab.scrollTo(1_000);
+    tab.openByLink();
+    tab.tick('ads', false);
+    tab.press('chosen');
+    tab.hide();
+    tab.hide(false);
+    expect(browser.events).toEqual(['view']);
+    await pass(2_100);
     tab.hide();
     expect(browser.events).toEqual(['view', 'depth:25']);
   });

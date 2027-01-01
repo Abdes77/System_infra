@@ -97,7 +97,8 @@ export function teller(
     const was = active;
     active = false;
     run += 1;
-    waiting.length = 0;
+    // Never told, so it may be told when the same view goes on.
+    for (const event of waiting.splice(0)) told.delete(event);
     unwatchAll();
     clearTimeout(measuring);
     measuring = undefined;
@@ -132,7 +133,8 @@ export function teller(
   const tellView = async (answer: Answer): Promise<void> => {
     const mine = run;
     const body = message(['view']);
-    if (arrived) {
+    const source = arrived;
+    if (source) {
       for (const [name, value] of sourceOf(view, answer.what === 'all')) body.append(name, value);
     }
     arrived = false;
@@ -143,6 +145,8 @@ export function teller(
       return;
     }
     stop();
+    // Nothing was kept of this view: after a yes the next one says where the visitor came from.
+    arrived = source;
     options.asked();
   };
 

@@ -300,13 +300,13 @@
   "KWS1": {
     "value": {
       "score": 100,
-      "lcpMs": 1652,
-      "bytes": 14657,
-      "scriptBytes": 6841
+      "lcpMs": 1651,
+      "bytes": 14715,
+      "scriptBytes": 6900
     },
     "target": "every measured page at least 95 points and its largest content after at most 1,800 ms; every page at most 60,000 bytes gzip of HTML, style sheet and script, the script at most 15,000",
     "pass": true,
-    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 14657 bytes, of them script 6841; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/privacy 100 points, 0.76 s, no picture; /consultancy/ 100 points, 0.76 s, no picture; /consultancy/legal 100 points, 0.76 s, no picture"
+    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 14715 bytes, of them script 6900; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/privacy 100 points, 0.75 s, no picture; /consultancy/ 100 points, 0.75 s, no picture; /consultancy/legal 100 points, 0.75 s, no picture"
   },
   "KWS3": {
     "value": {

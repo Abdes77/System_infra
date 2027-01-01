@@ -74,7 +74,8 @@ export function visits(section: HTMLElement): void {
     allowed,
     asked: () => {
       here = 'ask';
-      show();
+      // Another tab may have answered since the view was told.
+      void go();
     },
   });
 
@@ -265,6 +266,8 @@ export function visits(section: HTMLElement): void {
           return mine === turn && (wish === 'none' || refused === null || refused === before);
         };
         if (!holds()) return;
+        // A yes after a refusal that went through first is a new visitor, and so a new view.
+        if (before !== null) paused = false;
         const door = doorNow();
         let got = await clientOf(door).send(values);
         // Without locks another tab may have changed the door meanwhile: then the other one.
@@ -289,8 +292,10 @@ export function visits(section: HTMLElement): void {
       button.remove();
       return;
     }
-    // Only what the browser now holds was saved.
-    const saved = readAnswer(page.cookie)?.what === wish;
+    // Only what the browser now holds was saved; and a yes only when this page may go by it: the
+    // server may not have heard of the signal, and the next page would take it back.
+    const { answer: kept, now } = read();
+    const saved = kept?.what === wish && (wish === 'none' || now === 'track');
     if (!saved || said !== (wish === 'none' ? 'quiet' : 'track')) {
       show(shown ?? 'opened');
       say('later');
@@ -361,11 +366,17 @@ export function visits(section: HTMLElement): void {
     else if (here === 'track' && now === 'none') await sendUnasked();
   };
 
+  /** The page was left. Should it come back, `pageshow` says so, after it is visible again. */
+  let left = false;
+  view.addEventListener('pagehide', () => {
+    left = true;
+  });
   page.addEventListener('visibilitychange', () => {
     // Another tab may have answered meanwhile.
-    if (!page.hidden && shown === 'asked' && saving === undefined) void go();
+    if (!left && !page.hidden && shown === 'asked' && saving === undefined) void go();
   });
   view.addEventListener('pageshow', ({ persisted }) => {
+    left = false;
     // An answer that is still on its way ends as it would have.
     if (!persisted || saving !== undefined) return;
     turn += 1;
