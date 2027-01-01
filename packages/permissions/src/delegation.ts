@@ -11,7 +11,13 @@
 // which records the target then shows would tell them the hidden value. `conditionIssues` of
 // `@erp/server` (design part 8, 2.26) is the same rule for a service role.
 import type { AccessPolicy, AccessRule } from '@erp/records/model';
-import { EXPORT_ACTION, type RoleDef, RULE_ACTIONS, type TypeRule } from './contract.ts';
+import {
+  EXPORT_ACTION,
+  type RoleDef,
+  RULE_ACTIONS,
+  type RuleAction,
+  type TypeRule,
+} from './contract.ts';
 import { ORG_ATTRIBUTES_CAP, type UserAttributes } from './org.ts';
 import { actionMap, buildAccessPolicy, grantsOf, namedRule } from './policy.ts';
 import {
@@ -561,6 +567,217 @@ function placedRuleHeld(
     });
   });
 }
+
+/** How much of a field an entry of `fields` keeps from the holder of the role. */
+const keptBack = (entry: unknown): number =>
+  entry === 'hidden' ? 2 : entry === 'readonly' ? 1 : 0;
+
+/** Some field that `was` kept from its holders, all or its writing, and `now` keeps less. */
+function opensField(was: unknown, now: unknown): boolean {
+  const [before, after] = [was, now].map((rule) => {
+    const fields = isObject(rule) ? rule.fields : undefined;
+    return isObject(fields) ? fields : {};
+  }) as [Record<string, unknown>, Record<string, unknown>];
+  return Object.keys(before).some(
+    (id) => keptBack(before[id]) > keptBack(Object.hasOwn(after, id) ? after[id] : undefined),
+  );
+}
+
+/**
+ * permissions.md §2.15, beside `covers`, for a role of members that others hold and whose body a
+ * write changes from `before` to `after` (undefined: no such role on that side). Its holders are
+ * anywhere, now and later, so each rule over "my units", groups or colleagues that the write gives
+ * them or takes from them must be the actor's without `when` and without `via`. What stays as it was
+ * is not judged: an action counts when its own rule is written otherwise on the other side, when the
+ * `read` of its type is (one reads a record before one does anything else to it), or when the write
+ * opens a field of the type that the role kept from them. `links`: some role of members names a
+ * variable of a member's place, so a rule with `via`, which leads where the other roles of its
+ * reader read, counts as one that does.
+ */
+export function coversPlacedChange(
+  actorRoles: readonly RoleDef[],
+  before: RoleDef | undefined,
+  after: RoleDef | undefined,
+  links: boolean,
+): boolean {
+  const actors = uniqueById(actorRoles);
+  const rulesOf = (role: RoleDef | undefined): Record<string, unknown> =>
+    role !== undefined && isObject(role.rules) ? role.rules : {};
+  const own = (rules: Record<string, unknown>, typeId: string): TypeRule =>
+    (Object.hasOwn(rules, typeId) && isObject(rules[typeId]) ? rules[typeId] : {}) as TypeRule;
+  const [was, now] = [rulesOf(before), rulesOf(after)];
+  /** Whether what `side` has on the type and `other` has not is the actor's everywhere. */
+  const covered = (typeId: string, side: TypeRule, other: TypeRule, opens: boolean): boolean => {
+    const mine = actorRulesFor(actors, typeId);
+    const differs = (pick: (r: TypeRule) => unknown): boolean => {
+      const [here, there] = [written(pick(side)), written(pick(other))];
+      return here === null || here !== there;
+    };
+    const readDiffers = differs((r) => ownAction(r, 'read'));
+    return actionsOf(side).every(({ action, pick }) => {
+      const rule = pick(side);
+      if (!allowsRaw(rule) || !isObject(rule)) return true;
+      if (!opens && !differs(pick) && !(readDiffers && action !== 'create')) return true;
+      if (!namesPlace([rule.when, rule.via]) && !(links && has(rule, 'via'))) return true;
+      return mine.some((r) => unconditional(pick(r)));
+    });
+  };
+  return [...new Set([...Object.keys(was), ...Object.keys(now)])].every((typeId) => {
+    const [old, next] = [own(was, typeId), own(now, typeId)];
+    return covered(typeId, next, old, opensField(old, next)) && covered(typeId, old, next, false);
+  });
+}
+
+/** A role that, with another one of its holder, shows a field on records where the giver does not see it. */
+export interface OpenedField {
+  /** The role that is given, or changed, and does it. */
+  roleId: string;
+  typeId: string;
+  /** Absent: the giver does not see the field, so it is not named to them. */
+  fieldId?: string;
+}
+
+/** A role that allows something on a side of a type, as `openedBeyond` reads it. */
+interface OpeningRow {
+  id: string;
+  rule: TypeRule;
+  /** The actions of the side that it allows. */
+  allowed: readonly RuleAction[];
+  /** The fields that it keeps back on the side. */
+  kept: ReadonlySet<string>;
+}
+
+/**
+ * permissions.md §2.17, beside `covers`. What a holder of roles sees of a type is decided by all of
+ * them together (§2.3, §2.4): a field that one role shows is shown on the records of the other too.
+ * So a field on the records of a role that keeps it back is a new right of the holder where, of the
+ * roles `after`, another one shows it, and it was none with the roles `before`. The holder of
+ * `actorRoles` must then see the field and have the reading rule of the role that keeps it back,
+ * without a condition or as written; the same of writing, with what is kept from being written. As
+ * written counts for no rule with a link, which leads where the holder's other roles read; for a rule
+ * over the holder's place by `places`; and with `linked`, for a portal role, for no rule with a
+ * variable. Which of the two roles comes first makes no difference. The answer names the roles that
+ * are new or changed. Empty for whoever reads and writes every record of the type and sees all its
+ * fields.
+ *
+ * The result judges any number of changes for the same actor: what the actor sees is read once.
+ */
+export function openedBeyond(
+  actorRoles: readonly RoleDef[],
+  options: CoverOptions = {},
+): (before: readonly RoleDef[], after: readonly RoleDef[], places: RolePlaces) => OpenedField[] {
+  const actors = uniqueById(actorRoles);
+  let policy: AccessPolicy | undefined;
+  let hiddenField: HiddenField | undefined;
+  const hidden = (typeId: string, fieldId: string): boolean => {
+    policy ??= buildServicePolicy(actors);
+    hiddenField ??= hiddenFrom(policy, options.applied);
+    return !Object.hasOwn(policy.types, typeId) || hiddenField(typeId, fieldId);
+  };
+  const locked = (typeId: string, fieldId: string): boolean =>
+    hidden(typeId, fieldId) || policy?.types[typeId]?.readonly.includes(fieldId) === true;
+  const held = (typeId: string, rule: unknown, action: string, places: RolePlaces): boolean => {
+    const mine = actorRulesFor(actors, typeId).map((r) => ownAction(r, action));
+    if (mine.some(unconditional)) return true;
+    const want = written(rule);
+    if (want === null || !isObject(rule) || !mine.some((r) => written(r) === want)) return false;
+    if (has(rule, 'via') || namesVar(rule, PORTAL_RECORD_VARIABLE)) return false;
+    if (options.linked && namesVar(rule)) return false;
+    return !namesPlace(rule.when) || (places !== 'anywhere' && fitsPlaces(rule.when, places));
+  };
+  const known = new WeakMap<RoleDef, Map<string, OpeningRow | null>>();
+  /** The roles that allow something on the side, and the fields that each keeps back there. */
+  const rowsOf = (roles: readonly RoleDef[], typeId: string, side: FieldSide): OpeningRow[] =>
+    roles.flatMap((role) => {
+      const rows = known.get(role) ?? new Map<string, OpeningRow | null>();
+      known.set(role, rows);
+      const key = `${side.key} ${typeId}`;
+      let row = rows.get(key);
+      if (row === undefined) {
+        const [rule] = actorRulesFor([role], typeId);
+        const allowed = rule ? side.actions.filter((a) => allowsRaw(ownAction(rule, a))) : [];
+        const fields: Record<string, unknown> = isObject(rule?.fields) ? rule.fields : {};
+        const kept = Object.keys(fields).filter((id) => side.marks.includes(String(fields[id])));
+        row =
+          rule && allowed.length > 0 ? { id: role.id, rule, allowed, kept: new Set(kept) } : null;
+        rows.set(key, row);
+      }
+      return row ?? [];
+    });
+  return (before, after, places) => {
+    const keeps = (role: RoleDef): boolean =>
+      isObject(role.rules) &&
+      Object.values(role.rules).some((r: unknown) => isObject(r) && isObject(r.fields));
+    if (after.length < 2 || !after.some(keeps)) return [];
+    const [had, have] = [uniqueById(before), uniqueById(after)];
+    const found = new Map<string, OpenedField>();
+    const typeIds = new Set(have.flatMap((r) => (isObject(r.rules) ? Object.keys(r.rules) : [])));
+    for (const typeId of [...typeIds].sort(byCode)) {
+      const ruleIn = (roles: readonly RoleDef[], id: string): string =>
+        JSON.stringify(
+          actorRulesFor(
+            roles.filter((r) => r.id === id),
+            typeId,
+          ),
+        );
+      for (const side of FIELD_SIDES) {
+        const [was, now] = [rowsOf(had, typeId, side), rowsOf(have, typeId, side)];
+        // A field that no role of the holder shows is not written either (§2.4).
+        const unread = (roles: readonly RoleDef[]) => {
+          const readers = side === READING ? [] : rowsOf(roles, typeId, READING);
+          return (fieldId: string) =>
+            readers.length > 0 && readers.every((r) => r.kept.has(fieldId));
+        };
+        const [unreadBefore, unreadAfter] = [unread(had), unread(have)];
+        for (const { id, rule, allowed, kept } of now) {
+          /** Every record of it was the holder's before. */
+          const stays = allowed.every((action) => {
+            const want = written(ownAction(rule, action));
+            return was.some(({ rule: old }) => {
+              const given = ownAction(old, action);
+              return unconditional(given) || (want !== null && written(given) === want);
+            });
+          });
+          const mine = allowed.every((a) => held(typeId, ownAction(rule, a), a, places));
+          for (const fieldId of [...kept].sort(byCode)) {
+            const shows = now.filter((r) => !r.kept.has(fieldId));
+            if (shows.length === 0 || unreadAfter(fieldId)) continue;
+            const showed = (r: OpeningRow) => !unreadBefore(fieldId) && !r.kept.has(fieldId);
+            if (stays && was.some(showed)) continue;
+            const keptFromActor = side === READING ? hidden : locked;
+            if (mine && !keptFromActor(typeId, fieldId)) continue;
+            // The role that shows it now; else the one that keeps it back, or whatever else changed.
+            const changed = have.map((r) => r.id).filter((r) => ruleIn(had, r) !== ruleIn(have, r));
+            const openers = shows
+              .map((s) => s.id)
+              .filter((s) => changed.includes(s) && !was.some((r) => r.id === s && showed(r)));
+            const named = openers.length > 0 ? openers : changed.includes(id) ? [id] : changed;
+            for (const roleId of named) {
+              found.set(`${roleId} ${fieldId}`, {
+                roleId,
+                typeId,
+                ...(hidden(typeId, fieldId) ? {} : { fieldId }),
+              });
+            }
+          }
+        }
+      }
+    }
+    return [...found.values()];
+  };
+}
+
+/** What `fields` keeps back from whom (§2.3, §2.4). */
+interface FieldSide {
+  key: string;
+  actions: readonly RuleAction[];
+  marks: readonly string[];
+}
+const READING: FieldSide = { key: 'read', actions: ['read'], marks: ['hidden'] };
+const FIELD_SIDES: readonly FieldSide[] = [
+  READING,
+  { key: 'write', actions: ['create', 'update'], marks: ['hidden', 'readonly'] },
+];
 
 /**
  * permissions.md §2.15: whether the holder of `actorRoles` may make `changes` to the place in the

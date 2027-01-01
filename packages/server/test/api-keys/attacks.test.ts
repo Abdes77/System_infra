@@ -615,7 +615,12 @@ describe('T09A case 4: the cookie and the key each open their own surface only',
       contentType: 'image/png',
       bytes: png,
     });
-    const hook = await createHook(a.db, actor, { id: newId(), workflowId: WORKFLOW });
+    const hook = await createHook(
+      a.db,
+      actor,
+      { id: newId(), workflowId: WORKFLOW },
+      async () => {},
+    );
     const send = async (method: string, path: string, headers: Record<string, string>) => {
       const res = await app.fetch(
         new Request(`https://${a.host}${path}`, {

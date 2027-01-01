@@ -111,6 +111,7 @@ import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { createShare } from '../../src/share/store.ts';
+import { approveVersion, saveVersion } from '../../src/sites/index.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
@@ -122,9 +123,11 @@ import {
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { pngOfRaster, quarters } from '../images/files.ts';
 import { plantPaidPayment } from '../isolation-inputs/payments.ts';
 import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
+import { siteDocOf } from '../isolation-inputs/sites.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 import { seedRecording } from '../voice/recordings-support.ts';
@@ -904,6 +907,8 @@ async function buildTenant(
   const { sentinel } = plan;
   const email = (who: string) => `${who}.${sentinel}@example.test`;
   const ownerEmail = email('owner');
+  const siteHost = `site.${sentinel}.example.test`;
+  const siteId = newId();
   const seeded = await seedTenant({
     subdomain: sentinel,
     plan: PLAN,
@@ -1053,6 +1058,7 @@ async function buildTenant(
     bytes: keptBytes,
   });
   const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
+  const site = await seedSite(seeded.tenantId, siteId, sentinel, user(ownerEmail));
   const platform = platformApi('client');
   const signup = await platform.signup_create({
     id: newId(),
@@ -1321,6 +1327,12 @@ async function buildTenant(
       `insert into platform.automation_switches (scope, key, tenant_id)
        values ('tenant', 'isolation.world', $1::uuid)`,
       [seeded.tenantId],
+    );
+    // A name of the tenant's website (TWS1S01): active, a domain of its own, named after the tenant.
+    await c.query(
+      `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, verified_at)
+       values ($1, $2::uuid, $3::uuid, 'custom', 'active', now())`,
+      [siteHost, seeded.tenantId, siteId],
     );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
@@ -1989,6 +2001,9 @@ async function buildTenant(
     tenantId: seeded.tenantId,
     host: seeded.host,
     subdomain: sentinel,
+    siteHost,
+    siteId,
+    ...site,
     ownerId: user(ownerEmail),
     memberId: user(email('member')),
     spareId: user(email('spare')),
@@ -2800,7 +2815,7 @@ async function seedInbox(
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
  * record, the inbox channel, the inbox conversation, the schedule settings, the scheduled import,
- * the org unit, the group and the legal entity.
+ * the website, the org unit, the group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
   // Separate reads that depend on nothing of each other, so they run at the same time.
@@ -2833,6 +2848,7 @@ export async function refresh(t: Tenant): Promise<void> {
               (select version from tenant.inbox_channels where id = $7::uuid) as "widgetVersion",
               (select version from tenant.import_schedules where id = $8::uuid)
                 as "importScheduleVersion",
+              (select rev from tenant.sites where id = $9::uuid) as "siteRev",
               (select draft_rev from tenant.config_state where tenant_id = $4::uuid) as "draftRev"
          from ${records} r where r.id = $1::uuid`,
       [
@@ -2844,6 +2860,7 @@ export async function refresh(t: Tenant): Promise<void> {
         t.ids.knowledgeItemId,
         t.ids.inboxWidgetChannelId,
         t.ids.importScheduleId,
+        t.ids.siteId,
       ],
     );
     await c.query('commit');
@@ -2863,6 +2880,7 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
   t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
+  t.ids.siteRev = Number(row.siteRev ?? 1);
   const unit = units.find((u) => u.id === t.ids.orgUnitId);
   const group = groups.find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
@@ -2902,10 +2920,79 @@ function configurePush(): void {
   setPushLookup(async () => [{ address: '142.250.74.10', family: 4 }]);
 }
 
+/**
+ * The tenant's website (TWS1S09), named after it: live, with a version before the live one, and a
+ * third that is only approved for a test, which a call can withdraw, comment on or show. Beside it a
+ * clean picture of the owner that no record and no website holds. The pointers are written as the
+ * migrator: nobody looks at suspicious websites in the suite, so no yes puts anything online.
+ */
+async function seedSite(
+  tenantId: string,
+  siteId: string,
+  sentinel: string,
+  ownerId: string,
+): Promise<Pick<TenantIds, 'siteVersionId' | 'siteVersionSha' | 'siteRev' | 'siteFileId'>> {
+  const db = getTenantDb(tenantId);
+  const actor = { userId: ownerId, staffId: null, requestId: `k1-site-${newId()}` };
+  await asBuildOwner(
+    tenantId,
+    'insert into tenant.sites (tenant_id, id, name) values ($1::uuid, $2::uuid, $3)',
+    [tenantId, siteId, `${sentinel} website`],
+  );
+  const agreed = async (n: number) => {
+    const doc = siteDocOf(`${sentinel} ${n}`);
+    const saved = await saveVersion(
+      db,
+      actor,
+      { siteId, doc, origin: 'person', basedOn: null },
+      FEATURE_KEYS,
+    );
+    const { versionId, sha256 } = saved;
+    const yes = { siteId, versionId, sha256, purpose: 'test', expectedRev: 1 } as const;
+    return { ...saved, ...(await approveVersion(db, actor, yes)) };
+  };
+  const [previous, live, spare] = [await agreed(1), await agreed(2), await agreed(3)];
+  await asBuildOwner(
+    tenantId,
+    `update tenant.sites
+        set status = 'live', live_approval_id = $3::uuid, previous_approval_id = $4::uuid
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tenantId, siteId, live.approvalId, previous.approvalId],
+  );
+
+  const siteFileId = newId();
+  const bytes = pngOfRaster(quarters(64, 48));
+  await asBuildOwner(
+    tenantId,
+    `insert into tenant.file_objects
+       (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by, scanned_at)
+     values ($1::uuid, $2::uuid, 'attachment', $3, 'image/png', $4, $5, 'clean', $6::uuid, now())`,
+    [
+      tenantId,
+      siteFileId,
+      `${sentinel} picture.png`,
+      bytes.byteLength,
+      createHash('sha256').update(bytes).digest('hex'),
+      ownerId,
+    ],
+  );
+  const store = objectStore();
+  if (!store) throw new Error('world: no object store');
+  await store.write({ tenantId, fileId: siteFileId, contentType: 'image/png', bytes });
+  return {
+    siteVersionId: spare.versionId,
+    siteVersionSha: spare.sha256,
+    siteRev: 1,
+    siteFileId,
+  };
+}
+
 /** Builds the world: A with one published version, B with three, both with an open draft. */
 export async function createWorld(app: TestApp): Promise<World> {
   configurePush();
   configureOAuth();
+  // Where a new website gets its free address (`sites.create`).
+  process.env.SITES_DOMAIN = 'sites.k1.example.test';
   await ensurePlan();
   const run = hex(10);
   const shared = {
@@ -3138,6 +3225,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
     ],
+    'platform.site_domains': ['x::text', 'platform.site_domains x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',

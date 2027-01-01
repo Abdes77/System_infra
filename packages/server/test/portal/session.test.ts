@@ -20,7 +20,7 @@ import { portalDomain } from '../../src/portal/domain.ts';
 import {
   expirePortalCookie,
   isLocalPlainHttp,
-  PORTAL_COOKIE,
+  portalCookieName,
   readPortalSession,
   setPortalCookie,
 } from '../../src/portal/session.ts';
@@ -99,7 +99,9 @@ async function signIn(
   );
   expect(res.status).toBe(200);
   const [setCookie] = res.headers.getSetCookie() as [string];
-  const token = (setCookie.split(';')[0] as string).slice(PORTAL_COOKIE.length + 1);
+  const token = (setCookie.split(';')[0] as string).slice(
+    portalCookieName('https://portal.test/').length + 1,
+  );
   return { res, setCookie, token };
 }
 
@@ -201,7 +203,7 @@ describe('portal sessions', () => {
     const { res, setCookie } = await signIn(plain, portalUserId);
     expect(res.headers.getSetCookie()).toHaveLength(1);
     const parts = setCookie.split('; ');
-    expect(parts[0]).toMatch(/^erp_portal=[A-Za-z0-9_-]{43}$/);
+    expect(parts[0]).toMatch(/^__Host-erp_portal=[A-Za-z0-9_-]{43}$/);
     expect(parts.slice(1).sort()).toEqual(['HttpOnly', 'Path=/', 'SameSite=Lax', 'Secure']);
   });
 
@@ -399,12 +401,12 @@ describe('portal sessions', () => {
     const { portalUserId } = await user(plain, 'signout');
     const { token } = await signIn(plain, portalUserId);
     const keep = await signIn(plain, portalUserId);
-    const cookie = `${PORTAL_COOKIE}=${token}`;
+    const cookie = `${portalCookieName('https://portal.test/')}=${token}`;
     const res = await app.as({ cookie }, hostOf(plain)).post(SIGNOUT, {});
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
     const [cleared] = res.headers.getSetCookie() as [string];
-    expect(cleared).toMatch(/^erp_portal=;/);
+    expect(cleared).toMatch(/^__Host-erp_portal=;/);
     expect(cleared.split('; ')).toContain('Max-Age=0');
     expect(cleared.split('; ')).toContain('HttpOnly');
     expect(cleared.split('; ')).toContain('Secure');
@@ -432,11 +434,15 @@ describe('portal sessions', () => {
 
     // Again with the ended cookie, with a bogus one and with none: 200, cleared, nothing written.
     const before = { audits: (await audits(plain)).length, outbox: (await outbox(plain)).length };
-    for (const session of [{ cookie }, { cookie: `${PORTAL_COOKIE}=nonsense` }, null]) {
+    for (const session of [
+      { cookie },
+      { cookie: `${portalCookieName('https://portal.test/')}=nonsense` },
+      null,
+    ]) {
       const again = await app.as(session, hostOf(plain)).post(SIGNOUT, {});
       expect(again.status).toBe(200);
       expect(await again.json()).toEqual({ ok: true });
-      expect(again.headers.getSetCookie()[0]).toMatch(/^erp_portal=;.*Max-Age=0/);
+      expect(again.headers.getSetCookie()[0]).toMatch(/^__Host-erp_portal=;.*Max-Age=0/);
     }
     expect({ audits: (await audits(plain)).length, outbox: (await outbox(plain)).length }).toEqual(
       before,
@@ -448,7 +454,7 @@ describe('portal sessions', () => {
     const { portalUserId } = await user(plain, 'signout-cross');
     const { token } = await signIn(plain, portalUserId);
     const res = await app
-      .as({ cookie: `${PORTAL_COOKIE}=${token}` }, hostOf(other))
+      .as({ cookie: `${portalCookieName('https://portal.test/')}=${token}` }, hostOf(other))
       .post(SIGNOUT, {});
     expect(res.status).toBe(200);
     expect(await sessionsOf(plain, portalUserId)).toHaveLength(1);
@@ -458,8 +464,8 @@ describe('portal sessions', () => {
     const { portalUserId, email } = await user(plain, 'helper');
     const session = await portalSignIn(email, hostOf(plain));
     expect(session.portalUserId).toBe(portalUserId);
-    expect(session.cookie).toMatch(/^erp_portal=[A-Za-z0-9_-]{43}$/);
-    const token = session.cookie.slice(PORTAL_COOKIE.length + 1);
+    expect(session.cookie).toMatch(/^__Host-erp_portal=[A-Za-z0-9_-]{43}$/);
+    const token = session.cookie.slice(portalCookieName('https://portal.test/').length + 1);
     expect((await readPortalSession(getTenantDb(plain.tenantId), token))?.id).toBe(portalUserId);
     const rows = await sessionsOf(plain, portalUserId);
     expect(rows.map((r) => r.token_hash)).toEqual([sha256(token)]);

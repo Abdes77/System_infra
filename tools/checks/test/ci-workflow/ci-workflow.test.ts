@@ -596,7 +596,7 @@ const CI_REVIEWED: Tree = {
     },
     tests: {
       ...MACHINE,
-      'timeout-minutes': '30',
+      'timeout-minutes': '40',
       strategy: { 'fail-fast': 'false', matrix: { shard: '[1, 2, 3, 4, 5, 6, 7, 8]' } },
       services: SERVICES,
       env: PG_ENV,

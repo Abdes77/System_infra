@@ -550,7 +550,8 @@ describe('a workspace that still does not open', () => {
     fake.errorData['tenants.handoff'] = { reason: 'policy', methods: ['password'] };
     await app.press('Continue to Acme');
     await until(() => expect(app.router.state.location.pathname).toBe('/'));
-    expectText(app, 'Acme accepts:', en.auth.with.password);
+    // The address is there before the page is drawn.
+    await until(() => expectText(app, 'Acme accepts:', en.auth.with.password));
     expect(app.router.state.location.state.signinRefused).toMatchObject({
       is: 'methods',
       host: 'acme.ws.localhost',

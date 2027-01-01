@@ -24,10 +24,9 @@ import {
 import { useReturnFocus } from '@erp/ui/page-parts';
 import { issuesOf } from '@erp/ui/problem';
 import { type QueryClient, queryOptions, useMutation, useQuery } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
 import { XIcon } from 'lucide-react';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { api, errorCode, meQuery, queryClient, signOut } from '../api';
+import { api, errorCode, meQuery, queryClient } from '../api';
 import { chunkPending, type PageMe } from '../page-chunk';
 import { loadFresh } from '../page-data';
 import { NotFound } from '../views/not-found';
@@ -153,7 +152,6 @@ function Networks({
   reread: () => Promise<{ data: List | undefined; error: unknown }>;
 }) {
   const { t } = useTranslation(['access', 'common', 'auth']);
-  const router = useRouter();
   const nextId = useRef(0);
   const rowsOf = (cidrs: readonly string[]): Row[] =>
     cidrs.map((text) => ({ id: nextId.current++, text }));
@@ -319,13 +317,10 @@ function Networks({
     setDone(null);
   };
 
-  const signInAgain = async () => {
-    if (await signOut()) await router.navigate({ to: '/login' });
-  };
-
   const addressUnknown = base.address === null && filled.length > 0;
   const problemText = (problem: Problem) => {
-    if (problem === 'signIn') return t('network.problem.signIn');
+    // The window to sign in again stands over the page; support has none.
+    if (problem === 'signIn') return t(`network.problem.${support ? 'signInSupport' : 'signIn'}`);
     if (problem === 'would_lock_out' && base.address === null) return t('network.noAddress');
     return t(`network.problem.${problem}`, { address: base.address ?? '' });
   };
@@ -497,11 +492,6 @@ function Networks({
                   onClick={() => (changed ? ask('discard') : void reload())}
                 >
                   {t('network.load')}
-                </Button>
-              ) : null}
-              {refusal.problem === 'signIn' ? (
-                <Button type="button" variant="outline" onClick={() => void signInAgain()}>
-                  {t('network.signInAgain')}
                 </Button>
               ) : null}
             </AlertDescription>

@@ -281,17 +281,34 @@ describe('what a file becomes', () => {
     const own = [
       ['=1+1', '+46 70'],
       ["'quoted'", '-'],
+      // CSV: cells that look like formulas behind a blank, and quotes that are the customer's own.
+      ['\u200b=1', '\uff0b46'],
+      ["\u200b'=1", "'\uff0b46"],
+      ["'\u200b=1", 'x; =1'],
     ];
     const head = ['Name', '+Phone'].map(neutralise).join(',');
     const lines = own.map((row) => `${row.map(neutralise).join(',')},required`);
     const { projectId } = await collected([
       ['skipped.csv', `${[`${head},${PROBLEM_COLUMN}`, ...lines].join('\n')}\n`],
       // Without that column a quote is the customer's own.
-      ['plain.csv', "Id,Note\n1,'=x\n"],
+      ['plain.csv', "Id,Note\n1,'=x\n2,\u200b'=x\n3,'\uff1dx\n"],
+      // Written before this rule: the quotes are the same.
+      [
+        'before.csv',
+        `Name,${PROBLEM_COLUMN}\n'=1+1,required\na;'=1,required\n'\u200b=1,required\n`,
+      ],
     ]);
     expect(await tablesOf(projectId)).toMatchObject([
       { columns: ['Name', '+Phone'], rows: own },
-      { columns: ['Id', 'Note'], rows: [['1', "'=x"]] },
+      {
+        columns: ['Id', 'Note'],
+        rows: [
+          ['1', "'=x"],
+          ['2', "\u200b'=x"],
+          ['3', "'\uff1dx"],
+        ],
+      },
+      { columns: ['Name'], rows: [['=1+1'], ['a;=1'], ["'\u200b=1"]] },
     ]);
   });
 

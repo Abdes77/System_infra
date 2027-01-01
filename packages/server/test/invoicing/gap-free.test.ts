@@ -18,7 +18,6 @@ import {
   postByCall,
   SEK,
   sql,
-  storedInvoice,
   templateRole,
 } from './support.ts';
 
@@ -72,8 +71,33 @@ const draftOf = async (cause: Cause | null, legalEntity = seller): Promise<strin
   }
   return id;
 };
-const call = async (id: string, cause: Cause | null = null) => {
-  const { version } = await storedInvoice(tenantId, id);
+/**
+ * What is stored of `ids`, in their order, by one question: each question has a connection of its
+ * own, and 200 at once are more than the server takes from all test files together.
+ */
+const storedOf = async (ids: string[]) => {
+  const rows = await sql<{ id: string; version: string; status: string; number: string | null }>(
+    tenantId,
+    `select r.id::text as id, r.version::text as version, r.status, r.number
+       from tenant.rt_invoice r where r.id = any($1::uuid[])`,
+    [ids],
+  );
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.map((id) => {
+    const row = byId.get(id);
+    if (!row) throw new Error(`no invoice ${id}`);
+    return row;
+  });
+};
+const callsOf = async (drafts: { id: string; cause: Cause | null }[]) => {
+  const stored = await storedOf(drafts.map(({ id }) => id));
+  return drafts.map(({ id, cause }, i) => ({ cause, send: sendOf(id, cause, stored[i]?.version) }));
+};
+const call = async (id: string) => {
+  const [stored] = await storedOf([id]);
+  return sendOf(id, null, stored?.version);
+};
+const sendOf = (id: string, cause: Cause | null, version: string | undefined) => {
   const member = cause === 'no right' ? w.ws.members.sales : w.ws.members.admin;
   return () =>
     postByCall(tenantId, testApp().as(member.session, w.ws.host), {
@@ -82,12 +106,12 @@ const call = async (id: string, cause: Cause | null = null) => {
       expectedVersion: Number(version) + (cause === 'stale version' ? 1 : 0),
     } as { id: string });
 };
-/** The number of a posted invoice; a draft has none, or it is shown here. */
-const numberOf = async (id: string) => {
-  const { number, status } = await storedInvoice(tenantId, id);
-  if (status !== 'draft') return number;
-  return number === null ? null : `draft with ${number}`;
-};
+/** The numbers of posted invoices; a draft has none, or it is shown here. */
+const numbersOf = async (ids: string[]) =>
+  (await storedOf(ids)).map(({ number, status }) => {
+    if (status !== 'draft') return number;
+    return number === null ? null : `draft with ${number}`;
+  });
 const nth = (n: number) => `INV-2026-${String(n).padStart(6, '0')}`;
 /** The next number of the scope of each company that has one. */
 const counters = async () => {
@@ -144,9 +168,7 @@ describe('200 postings of one company at once, 20 of them refused', () => {
       }
       if (cause === 'fault') throw new ValidationError([{ path: 'id', code: 'planted' }]);
     });
-    const calls = await Promise.all(
-      made.map(async ({ id, cause }) => ({ cause, send: await call(id, cause) })),
-    );
+    const calls = await callsOf(made);
     const answers = await Promise.all(calls.map(({ cause, send }) => running.run(cause, send)));
     usePostingFaultForTests(null);
 
@@ -182,7 +204,7 @@ describe('200 postings of one company at once, 20 of them refused', () => {
       ...Array.from({ length: 3 }, () => 'fault'),
     ]);
 
-    const numbers = await Promise.all(made.map(({ id }) => numberOf(id)));
+    const numbers = await numbersOf(made.map(({ id }) => id));
     const given = numbers.filter((n) => n !== null).map(String);
     expect(given.sort()).toEqual(Array.from({ length: 180 }, (_, i) => nth(i + 1)));
     expect(made.filter((_, i) => numbers[i] === null)).toEqual(refused);
@@ -200,7 +222,7 @@ describe('200 postings of one company at once, 20 of them refused', () => {
         await to.change('line', String(line?.id), { unit_price: SEK(100) });
       }
       expect((await (await call(id))()).status).toBe(200);
-      return numberOf(id);
+      return (await numbersOf([id]))[0];
     };
     expect(await again('cut off')).toBe(nth(181));
     // A later posting got every number that was lost: 181 when none of the 200 came after it.

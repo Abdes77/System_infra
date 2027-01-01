@@ -241,8 +241,9 @@ async function updateRow(
     `update ${tableOf(type)} as r set ${sets.join(', ')}
       where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
         and r.deleted_at is null and r.version = $${base + 3}::int
+        and r.tenant_id = $${base + 4}::uuid
       returning ${rowColumns(type)}`,
-    [...params, type.id, raw.id, Number(raw.version)],
+    [...params, type.id, raw.id, Number(raw.version), c.tx.tenantId],
   );
   if (!after) throw new Error(`a locked row of ${type.key} was not updated`);
   return after;

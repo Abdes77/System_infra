@@ -138,6 +138,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:e2e | `pnpm test:e2e` | fail | 2400 | the entry of `docs/acceptance/suites.json` (2026-12-31T15:41:14Z, track TINB4, TINB4S10): stopped at its limit of 2,400 s, no result. Run once to its end in 2,544 s: 274 passed, 1 failed (`e2e/admin/tenants.spec.ts:65`, main's own, board order 1255). GitHub on the same commit: 275 passed in three parts; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 2105.7 | main's entry of `docs/acceptance/suites.json` (2026-12-30T00:19:52Z): 237 passed, none failed, flaky or skipped. Before it: main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
+| test:e2e | `pnpm test:e2e` | pass | 2105.7 | main's entry of `docs/acceptance/suites.json` (2026-12-30T00:19:52Z, the closing measurements of track TSI1): 237 passed, 0 failed, 0 flaky, 0 skipped; row added at the sixth merge of main into track TWS1, which ran no browser suite itself. The older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 1963.8 | quoted from `docs/acceptance/suites.json` (2026-12-29T20:50:27Z, track TUI18, TUI18S24): 240 passed, 0 failed; the older rows of this id below stay |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
@@ -11145,3 +11146,132 @@ Deploy: nothing beyond the normal release. Before customers see these screens a 
 (`docs/HUMAN_TODO.md`, 11.T12D-1).
 
 Not in this part: the page "Check access", the list "Who can see this?" and its button on a record. They come with the second pull request.
+
+## Final build, track TOF1
+
+First half of part 42: a signup says what it gives before anybody confirms, and the first trial can be seeded. Requirements Q42.101 to Q42.106 of `autobuild/SPEC.md`; it goes into `main` as a pull request of its own.
+
+| Step | What it built |
+| --- | --- |
+| TOF1S01a | `signup.terms`, `seen` in `signup.start`, `salePriceOf`, `platform_api.offer_get` (migration `4200`), the shared limits of tries |
+| TOF1S02 | The terms on the signup page, before any button that confirms |
+| TOF1S03 | `pnpm seed:platform --start-values`: the first trial offer (start values that staff change) |
+| TOF1S03b | One number of users for inviting and joining (`seatsInForce`); a joining that fails half-way can be repeated |
+| TOF1S04 | `e2e/signup-trial.spec.ts`: a trial without a card in the browser, with no object at the payment service |
+| TOF1S05 | Acceptance and documents |
+
+Reports and reviews: `autobuild/archive/TOF1A/reports/`.
+
+**Measurements** (on this branch with main 4321c84b0e, 1 January 2027):
+
+| What | Reading |
+| --- | --- |
+| `pnpm verify` | exit 0 in 5,805 s; 4,109 test files and 184,060 tests passed, 43 files and 90 tests skipped |
+| K4, upgrade under load | 0 failed of 5,107 requests; 1,532 jobs events, 0 lost, 0 run twice |
+| K5, signup to a workspace | signup 9.77 s, provisioning 1.62 s |
+| K6, client size and navigation | navigation p95 94.9 ms; shell 349.92 kB gzip (target at most 350) |
+| `e2e/signup-trial.spec.ts` | 15.3 s, the slowest of three runs (step TOF1S04; target at most 25 s) |
+
+K1 and K2 are read by the step's gate.
+
+**Open:**
+
+- K6's shell size is 0.08 kB under its target; whatever adds to the client's shell next has no room to spare.
+- The whole browser suite is GitHub's run on the pull request. The recorded local run, from which the floor of the browser tests is raised, is owed at the close of the track.
+- Once after the release, by hand: the first trial offer (`docs/HUMAN_TODO.md`, item 7.TOF1-1).
+- A live call at the payment service: only the stand-in was used.
+- `seen` does not carry the card rule, the limits or what an offer leaves out; a change of those under the same offer id is not noticed until the second half gives every change a new id.
+
+**Second half: S06 to S10, not built** (versions of offers, kinds of record and enforced amounts, the staff's offer page and the free version, signup without an end, the next offer). Its plan is under `autobuild/handoff/TOF1/second/`.
+
+## Final build, track TUI02, second part
+
+The second part of track TUI02 adds the answer to two questions of an admin: what may this person see and do, and who can
+see this record. How it works: `docs/ARCHITECTURE.md`, "Who may see and do what, on screen (track TUI02)". No migration, no
+online step, no new variable, no new feature key, no new dependency.
+
+**What people get in addition.** Both need the key `access.explain`, which starts off, and the right to manage members.
+
+- **Check access**: from a person on the members page. For a record type, or one record: what they may do, in words, and
+  which role gives it; the fields they do not see, and why; their rights in the workspace; each role's rules.
+- **"Who can see this?"**: a button at the details of a record. The members one by one, with yes, no, or "Depends on something you
+  cannot see", the roles that give it and those roles' rules.
+
+And, without the key:
+
+- Rolling back the configuration no longer takes away a version that somebody else published meanwhile.
+- Whoever takes a tag off a field is told which calculated fields a role sees again with it.
+- The actions on invoices have names in the role editor; 27 more kinds of entries have words in the audit log.
+
+**KPIs** (`docs/KPI_LOG.md`, rows of TUI02S18; 1 January 2027, code a4c44b41c, but for KU2d; those not named keep the
+reading of the first part):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 leaks, 5407 cases, 0 failed | met |
+| K2 permission matrix | 100 % | 100 %, 28214 of 28214 | met |
+| K6 first load and navigation | at most 350 kB and 3 kB over main; p95 at most 150 ms | 328.07 kB (main 327.83 kB); navigation p95 78.5 ms | met |
+| KU2c nothing given away, the five client screens | 0 | 0: `e2e/access-closed.spec.ts`, 3 tests passed (run in the review of TUI02S17) | met |
+| KU2d browser time | the track's nine spec files at most 220 s; `test:e2e` and `test:a11y` inside their limits | 202 s and 210 s (two runs of TUI02S16, before the last repairs); `test:e2e` not read again, `test:a11y` stopped at 566 s | files met; the two suites: missed |
+| KU2e accessibility | 0 serious or critical findings | 0: 92 of 92 tests passed on this machine, not inside the suite's 566 s | met; the time: missed |
+| KU2g one page of "who can see" (server) | p95 at most 2 s | p95 595.3 ms, p50 551.1 ms | met |
+
+**Independent review:** TUI02S17, reviewed on Fable (`autobuild/archive/TUI02/reports/TUI02S17.review.md`): nothing was
+found by which anybody sees or does more than permitted, and nothing by which an admin learns of what is hidden from them.
+Every step had a review of its own beside it; those of TUI02S11a and S17 found sentences that said something else than
+the engine does. They are repaired, with a test where more than a word changed; what stays open is listed below.
+
+**Not met:** `test:a11y` in its 566 s on one machine: it was stopped with 91 of 92 tests passed and none failed; the last
+file passed by itself. Without this part it took 565.6 s with 91 tests (chain F's reading on main a41261b5da,
+`autobuild/FINDINGS.md`, TUI02-P2-1), so `main` alone fills the limit; this part adds one test. No limit was raised. The
+time of the whole `test:e2e` on one machine is missed since the first part and was not read again. `pnpm kpi:k1` took 283 s,
+over its 240 s, with every case passed. `node tools/accept/run.mjs --floor` is red: the readings main keeps of `test:e2e` and
+`test:a11y` have fewer tests than it asks for.
+
+**What the page does not say, or not yet** (none gives access):
+
+- It does not answer what a role opens by its id: pages, data sources, workflows, approvals. Nor does the list name
+  customers of the portal, people with a public link or staff in a support session. The page says the first, and the
+  list names customers and links.
+- A PDF also follows the export rule of a linked record type; "Export" on the page is answered as a list is.
+- A changed role, unit or group counts after at most 30 s. The list of people may show its last answer for 30 s more.
+- A field that one of several roles hides stands in that role's card; that another role shows it is not said there.
+- An amount that can be read two ways counts as finished after a change of language makes it readable one way.
+
+**Not verified:** the whole run on GitHub of the final code was still to come when this was written. The last one,
+53104742588 on 1de4a5b71f, is of the code before TUI02S17 and was green on its second attempt. No real
+screen reader was used; the times of answers were not compared for what they might tell; nothing was deployed.
+
+**Pictures** (1440 and 390 px) in `autobuild/archive/TUI02/reports/TUI02-screens/`: `check-access`, `check-access-record`,
+`who-can-see`, `record-button`.
+
+**Screens that are code, and why** (rule 17; `tools/checks/blocks-first-allow.json` has the line, TBLK12 converts it):
+
+- NOT FROM BLOCKS: /settings/access-explain: it draws the answer of access.explain, which no block can read before part 60
+- NOT FROM BLOCKS: /settings/access-explain, list of people: its rows are answers of access.viewers, no records; list over a module view comes with part 60
+
+The button is part of the existing block `detail`.
+
+Deploy: nothing beyond the normal release. To show the two to customers a plan needs `access.explain`
+(`docs/HUMAN_TODO.md`, 11.T12D-1).
+
+## Final build, track TIMPS
+
+Built: preview, load and report of an import, on the core of TIMPS1: the procedures `intake.preview.start` and `get`, `intake.load.start`, `intake.report.get` and `skipped`, the jobs `intake.preview` and `intake.load`, and `webhooks.fanout` asking the import mark. A person can import files of many record types with references, see the result before anything is written, and get the skipped rows back. No migration, table, feature key, package or screen. Nothing changes while `intake.core` is off. Undo is not part of it (TIMPS2). Described in `docs/ARCHITECTURE.md`, "Import: preview, load and report (track TIMPS)", and `docs/HOWTO.md`, "Load many records from the server".
+
+Steps: TIMPSS01 (what exists), S02 (attack cases and matrix first), S03 (the row step), S07a (silence), S06 (hand-over), S07 (settling), S04 and S05 (preview), S08b, S08a, S09, S08 (load and its ends), S09b (load and report from outside), S10b (file to report in one test), S10 (exactly once, speed), S12a (independent review), a small repair after it (a load waits for room), S13a (this section), S13 (acceptance). S11 (with undo) went to TIMPS2's closing.
+
+| Measure | Reading | Where from |
+| --- | --- | --- |
+| KIMP1b every row ends | every fixture file, sums agree | `report.test.ts`, run again by S13a |
+| KIMP4 exactly once | 0 twice, 0 lost in three seeds of 100 stops | S13a, on the final code of the load; S10 read the same |
+| KIMP5 speed | load of 100,000 records 19.3 min (86.5 a second), preview 12.6 s, on PostgreSQL with `fsync` off; target met | S13a, on the final code of the load (4 CPUs at 2.1 GHz); S10, before S12a's repairs and at 2.3 GHz, read 15.9 min and 10.4 s |
+| KIMP7 effort, KIMP17 silence | 3 decisions; nothing set off | `load-path.test.ts`, run again by S13a |
+| K1, K2 | 0 leaks in 5,476 cases; 28,434 of 28,434 | measured on the final code at the close of S13, 1 January 2027 |
+| whole `pnpm verify` | exit 0, 172,743 tests | S09b's run, of the code as it was then. The final code has no whole green run yet: GitHub's run 53125293797 had 12 of 14 jobs green and three red tests, none of this track (`TIMPSS13.md`, "Whole run:"); the run of bundle 7 is to be it |
+
+**Independent review:** S12a, by an agent that did not see the work, with a second one on Fable; the repairs were reviewed again. No MUST is open. Open findings are in `autobuild/FINDINGS.md`.
+
+**Not verified:** a whole green run on the final code (the three browser jobs of GitHub's run were green); speed with `fsync` on, with a database across a network, beside other workspaces, and of an import that updates records; two workers on one load; any screen (there is none); K6 (no client code).
+
+**Screens owed** (no row in `autobuild/UI_DEFERRED.md`): the import page of TIMPSB (preview, confirm, progress, report); and, which TIMPSC builds, "start a new import", Files, Mapping (with the sentences on a column that waits for the person, `column_not_used`, and on `replaced`, in both locales), "What the AI may see", and Undo.

@@ -615,7 +615,9 @@ describe('every read row against a network that lets nothing out', () => {
         return (connect as (...a: unknown[]) => net.Socket).apply(this, args);
       }
       note(`connect ${first?.host}:${first?.port}`);
-      return this.destroy(new Error('no network'));
+      // As a real one fails: later. At once, an HTTP client does not listen yet and waits for ever.
+      setImmediate(() => this.destroy(new Error('no network')));
+      return this;
     } as never);
     const ofDatabases = new Set(urls.map(({ hostname }) => hostname));
     const unwatch = watchDns(ofDatabases, note);

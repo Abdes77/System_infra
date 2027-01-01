@@ -12,7 +12,6 @@
 import { customerFeatures } from '@erp/config';
 import { commitChange, platformApi } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
-import { fromStripe, StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { countSeats, findMember } from '../auth/index.ts';
 import {
   applyPlanChange,
@@ -34,6 +33,7 @@ import {
   type PlanChangeRefusal,
   previewPlanChange,
   priceObjectOf,
+  priceView,
   type RecordEnd,
   resumeWorkspace,
   sameCurrency,
@@ -41,6 +41,7 @@ import {
   subscriptionSeats,
   TenantCheckoutError,
   type TenantCheckoutRefusal,
+  WorkspaceClosedError,
   workspaceEndOf,
 } from '../billing/index.ts';
 import { planName } from '../billing/plan-names.ts';
@@ -65,33 +66,6 @@ registerShellEntries({
 export function billingUserOnly(t: TenantContext, forbidden: () => Error): void {
   if (t.runtime.billingUserId !== t.user.id) throw forbidden();
   if (t.actor.staffId) throw forbidden();
-}
-
-const INTERVALS = ['month', 'year'] as const;
-
-/**
- * The price of a plan as `billing.plans` gives it, in the minor units of `@erp/money`; null
- * without a monthly or yearly price, or in a currency of which the amount cannot be said (logged
- * with the plan's key, so staff can tell it from a plan without a price).
- */
-export function priceView(
-  planKey: string,
-  price: Awaited<ReturnType<typeof priceObjectOf>>,
-): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
-  const recurring = price?.recurring;
-  if (!price || price.unit_amount === null || !recurring || recurring.interval_count !== 1) {
-    return null;
-  }
-  const interval = INTERVALS.find((i) => i === recurring.interval);
-  if (!interval) return null;
-  try {
-    const unitAmount = fromStripe(price.unit_amount, price.currency, 'up');
-    return { unitAmount, currency: price.currency, interval };
-  } catch (error) {
-    if (!(error instanceof StripeCurrencyError)) throw error;
-    console.error(`billing: the plan ${planKey} is shown without a price: ${error.message}`);
-    return null;
-  }
 }
 
 /**
@@ -215,6 +189,8 @@ export const billing = {
       });
       return { url: session.url };
     } catch (error) {
+      // As every route answers for a closed workspace, which this one was not yet when the request came.
+      if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();
       throw refusalOf(error, errors);
     }
   }),

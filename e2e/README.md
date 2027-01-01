@@ -21,7 +21,8 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
   the borders, so read the rule above, do not trust the run.
 - A test that creates or changes data uses `unique()` names, and for signups `unique()` subdomains.
 - Requests from Node use `api(host, path)`; `*.localhost` only resolves in the browser. It
-  sends the `Host` header through `node:http` (Node's `fetch` drops it); bodies are strings.
+  sends the `Host` header through `node:http` (Node's `fetch` drops it); bodies are strings
+  or bytes. A website of `sites.create` is asked at `siteHost(site.freeAddress)`, by `api` and in the browser.
 - `apiSignIn(email, host)` signs a user in from Node and returns `call(procedure, input)`:
   "another user" changing data while the browser watches (`live-data.spec.ts`).
 - Data on screen refreshes every 30 s; wait for another user's change with a 35 s timeout,

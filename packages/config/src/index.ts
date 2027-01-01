@@ -92,7 +92,7 @@ export {
 } from './merge.ts';
 export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { hasNewSteps, withNewSteps } from './new-step-ops.ts';
-export { applyOps, rebaseDraft } from './ops.ts';
+export { applyOps, rebaseDraft, same as sameJson } from './ops.ts';
 export { applyPersonalNav, applyPersonalPage } from './personal/apply.ts';
 export { appIds } from './personal/ids.ts';
 export {
@@ -138,6 +138,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { SITE_LIMIT_DEFAULTS, type SiteLimits, siteLimitsOf } from './site-limits.ts';
 export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
 export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {

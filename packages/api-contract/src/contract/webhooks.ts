@@ -1,8 +1,8 @@
 // `webhooks`: the addresses a workspace sends its events to (docs/design/part-09.md 2.16 to 2.22,
 // 4.3). An administrator lists, adds, changes, tests and removes endpoints, reads their deliveries
 // and sends one again. A call holds what the endpoint's role may see, so adding an endpoint, or
-// changing what it sends or where to, needs all rights of that role (`run_as_exceeds`), and a
-// support session may do neither (`FORBIDDEN`). The signing secret is shown exactly once, by
+// changing what it sends or where to, or renewing its secret, needs all rights of that role (`run_as_exceeds`), and a
+// support session may do none of it (`FORBIDDEN`). The signing secret is shown exactly once, by
 // `create` and by `rotateSecret`; no other answer holds it. Needs the feature `webhooks.core` and
 // the grant `manageMembers`.
 import { z } from 'zod';
@@ -120,7 +120,10 @@ export const webhooks = {
       }),
     )
     .output(z.object({ version: z.number().int() })),
-  /** A new secret, answered here only; the old one signs too for 24 hours. Fresh sign-in. */
+  /**
+   * A new secret, answered here only; the old one signs too for 24 hours. Needs a fresh sign-in and
+   * all rights of the endpoint's role (`run_as_exceeds`, `role_not_found`).
+   */
   rotateSecret: procedure({ ...manage, effect: 'change' })
     .input(z.object({ id: idSchema }))
     .output(z.object({ secret: z.string() })),

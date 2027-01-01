@@ -14,6 +14,8 @@ import { newId } from '@erp/db/id';
 import {
   closeConnections,
   createTestTenant,
+  HORIZON_CASE_MS,
+  HORIZON_MS,
   pollUntil,
   purgeTenant,
   tenantDatabases,
@@ -62,6 +64,8 @@ afterAll(async () => {
 
 // ---------- the counting wrapper ----------
 
+/** A case waits for the horizon twice at most. */
+const CASE_MS = HORIZON_MS + HORIZON_CASE_MS;
 const counted = vi.hoisted(() => ({
   /** Statements (and read transactions) on a tenant database, by tenant id. */
   tenants: new Map<string, number>(),
@@ -122,8 +126,6 @@ vi.mock('@erp/db', async (importOriginal) => {
 
 // ---------- the workspace and the calls ----------
 
-const CASE_MS = 15_000;
-const KPI_MS = 18_000;
 const POLLS = 1_000;
 const PARALLEL = 10;
 const actor = { userId: null, staffId: null, requestId: 'feed-memory-test' };
@@ -186,7 +188,10 @@ async function costed(
   return { answer, cost: tenantStatements(ws.tenantId) - before };
 }
 
-/** Polls from `cursor` on until one poll costs no statement; resolves to that memory answer. */
+/**
+ * Polls from `cursor` on until one poll costs no statement; resolves to that memory answer. There is none
+ * before the horizon passed what the tenant wrote last.
+ */
 async function untilMemory(app: App, m: Member, cursor: string, tick = () => {}) {
   let at = cursor;
   return pollUntil(async () => {
@@ -195,7 +200,7 @@ async function untilMemory(app: App, m: Member, cursor: string, tick = () => {})
     if (cost === 0) return answer;
     at = answer.cursor;
     return null;
-  });
+  }, HORIZON_MS);
 }
 
 const me = async (app: App, m: Member) =>
@@ -244,8 +249,10 @@ function clockedApp() {
 /**
  * A clocked app whose remembered versions are settled: the heads are read first, the first poll
  * comes `FEED_VERSIONS_SETTLE_MS` later, then polls a second apart until one is a memory answer.
+ * What the tenant wrote before is below the horizon by then: seen later, it would end the memory answer.
  */
 async function settledClockedApp(m: Member) {
+  await settledDatabase();
   const c = clockedApp();
   await c.heads.fresh(databaseId);
   c.state.clock += FEED_VERSIONS_SETTLE_MS;
@@ -301,7 +308,7 @@ describe('changes.since from memory', () => {
       const head = feedHeads.headOf(ws.tenantId);
       expect(head === null || head < (parseCursor(memory.cursor)?.txid ?? 0n)).toBe(true);
     },
-    KPI_MS,
+    CASE_MS,
   );
 
   it(
@@ -320,7 +327,7 @@ describe('changes.since from memory', () => {
           return null;
         }
         return answer.types.find((t) => t.typeId === DEAL)?.ids.includes(id) ? answer : null;
-      });
+      }, HORIZON_MS);
       expect(named.reset).toBe(false);
       expect(named.cursor).not.toBe(memory.cursor);
     },
@@ -347,7 +354,7 @@ describe('changes.since from memory', () => {
       const moved = await pollUntil(async () => {
         const { answer } = await costed(app, mover, memory.cursor);
         return answer.permissionsVersion === after.permissionsVersion ? answer : null;
-      });
+      }, HORIZON_MS);
       // The next memory answer carries the new version too.
       const again = await untilMemory(app, mover, moved.cursor);
       expect(again.permissionsVersion).toBe(after.permissionsVersion);
@@ -424,7 +431,7 @@ describe('changes.since from memory', () => {
         state.clock += FEED_HEADS_MS;
         expect(await costed(app, admin, answer.cursor)).toEqual({ answer, cost: 0 });
         return heads.headOf(other.tenantId) !== null;
-      });
+      }, HORIZON_MS);
       // The other tenant's head is above this cursor; this tenant's answer is the same.
       expect((heads.headOf(other.tenantId) ?? 0n) >= (parseCursor(answer.cursor)?.txid ?? 0n)).toBe(
         true,

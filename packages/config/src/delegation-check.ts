@@ -7,9 +7,13 @@ import {
   conditionNames,
   covers,
   coversChangedConditions,
+  coversPlacedChange,
   grantsOf,
+  type OpenedField,
+  openedBeyond,
   type RoleDef,
   type TypeRule,
+  usesRoleVars,
 } from '@erp/permissions';
 import {
   type AccessPolicy,
@@ -20,7 +24,7 @@ import {
 import { canonicalJson } from '@erp/workflow/canonical';
 import type { EffectiveConfig } from './contract.ts';
 import { effectiveConfig, rolesOf, toSchemaView } from './format/stack.ts';
-import { isPortalRole } from './portal.ts';
+import { isMemberRole, isPortalRole } from './portal.ts';
 import {
   expandedRoleDef,
   type RoleSource,
@@ -32,6 +36,9 @@ import {
 export interface RoleDelegationIssue {
   path: string;
   code: 'exceeds_own_rights';
+  /** Refused for a field that the role opens on records which its holders' other roles give. */
+  message?: 'field_opened';
+  fieldId?: string;
 }
 
 export interface RoleDelegationInput {
@@ -57,6 +64,17 @@ export interface RoleDelegationInput {
    * allows widens no other role. Absent: none, and every arriving role counts as held.
    */
   unheldRoleIds?: readonly string[] | undefined;
+  /**
+   * The roles that somebody other than the publisher has, as the caller read it: a changed one is
+   * judged by where its holders may be as well (permissions.md §2.15). Absent: every role is.
+   */
+  heldByOthers?: readonly string[] | undefined;
+  /**
+   * The sets of roles that somebody other than the publisher has together, as the caller read them:
+   * what a changed role opens is judged beside the others of a set (permissions.md §2.17). Absent:
+   * every two roles are together.
+   */
+  heldTogether?: readonly (readonly string[])[] | undefined;
 }
 
 const effectiveOf = (source: RoleSource): EffectiveConfig =>
@@ -123,6 +141,43 @@ function withNewTypes(
       return { ...o, body: { ...o.body, rules: { ...added, ...rules } } };
     }),
   };
+}
+
+/**
+ * `role` without the entries of fields that are gone in `after`: nothing of theirs is opened by it.
+ */
+function withoutGone(role: RoleDef, after: SchemaView): RoleDef {
+  const live = new Map(after.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
+  const rules = Object.entries(role.rules).map(([typeId, rule]) => {
+    if (!rule.fields) return [typeId, rule] as const;
+    const fields = Object.entries(rule.fields).filter(([id]) => live.get(typeId)?.has(id));
+    return [typeId, { ...rule, fields: Object.fromEntries(fields) }] as const;
+  });
+  return { ...role, rules: Object.fromEntries(rules) };
+}
+
+/** The fields of each record type of `after` that `before` does not have. */
+function arrivingFields(before: SchemaView, after: SchemaView): Map<string, string[]> {
+  const live = new Map(before.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
+  return new Map(
+    after.types.map((t) => [
+      t.id,
+      t.fields.map((f) => f.id).filter((id) => !live.get(t.id)?.has(id)),
+    ]),
+  );
+}
+
+/** `role` with each of `fields` marked as `like` marks it; without `like`, all of them hidden. */
+function withMarks(role: RoleDef, fields: Map<string, string[]>, like?: RoleDef): RoleDef {
+  const rules = Object.entries(role.rules).map(([typeId, rule]) => {
+    const marks = (fields.get(typeId) ?? []).flatMap((id) => {
+      const mark = like ? like.rules[typeId]?.fields?.[id] : ('hidden' as const);
+      return mark === undefined ? [] : [[id, mark] as const];
+    });
+    if (marks.length === 0) return [typeId, rule] as const;
+    return [typeId, { ...rule, fields: { ...rule.fields, ...Object.fromEntries(marks) } }] as const;
+  });
+  return { ...role, rules: Object.fromEntries(rules) };
 }
 
 /** A rule of a live role that a change of another object can alter: one with a condition or links. */
@@ -258,6 +313,15 @@ function changedConditions(
  *   that action on the type without a condition (`coversChangedConditions`): the body reads the
  *   same and allows other records. Holding the role itself does not count here.
  *
+ * A changed role of members that others hold (`heldByOthers`) is refused as well when the write gives
+ * them, or takes from them, a rule over their own units, groups or colleagues that the publisher does
+ * not hold without a condition (`coversPlacedChange`): as written it is the same rule, and for each of
+ * them another one.
+ *
+ * A changed role that, with another role of its holders (`heldTogether`), shows a field on records
+ * where the publisher does not see it is refused (`openedBeyond`), with the field in the issue when
+ * the publisher sees it elsewhere.
+ *
  * A body that is a portal role's is covered with `linked` (permissions.md §2.14): a link rule of it
  * is held only by an unconditional rule of the publisher.
  *
@@ -265,7 +329,7 @@ function changedConditions(
  * they hold it as written; hidden is what their roles hide and what the record store hides with it
  * (permissions.md §3.10), by the schema of either side.
  *
- * One issue per refused role, sorted by path.
+ * One issue per refused role, or one per field it opens, sorted by path.
  *
  * A record type the write itself creates (`newTypeIds`) holds no record of anyone else, and without
  * an exception nobody could publish a role on it, their own included: a held role that grants
@@ -300,6 +364,8 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
   const { heldRoleIds } = input;
   /** A changed role that the publisher does not cover. */
   let exceeds: (id: string) => boolean = () => true;
+  /** The fields that changed roles open beyond the publisher's rights on what such sets give. */
+  let opens: (sets: readonly (readonly string[])[]) => OpenedField[] = () => [];
   /** Whether they may change what the write changes beneath the conditions of a role. */
   let mayChange = (target: RoleDef, beneath: ChangedConditions) =>
     coversChangedConditions([], target, beneath).ok;
@@ -320,7 +386,58 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       );
     const portalBefore = portalIn(before);
     const portalAfter = portalIn(after);
+    const others = input.heldByOthers === undefined ? null : new Set(input.heldByOthers);
+    const memberRole = (side: EffectiveConfig, schemaOf: () => SchemaView, id: string) =>
+      side.objects.some((o) => o.id === id && o.kind === 'role' && isMemberRole(o.body))
+        ? expandedRoleDef(side, id, schemaOf)
+        : undefined;
+    const placed = [before, after].some((side) =>
+      side.objects.some(
+        (o) => o.kind === 'role' && isMemberRole(o.body) && usesRoleVars(o.body.rules),
+      ),
+    );
+    /** Whether its other holders get or lose records by where they are that the publisher has not. */
+    const reachesFurther = (id: string): boolean => {
+      if (!placed || (others !== null && !others.has(id))) return false;
+      const was = memberRole(before, schemaBefore, id);
+      const now = memberRole(after, schemaAfter, id);
+      return !coversPlacedChange(held, was && withoutGone(was, schemaAfter()), now, true);
+    };
+    opens = (sets) => {
+      // A field the write brings was shown by nobody before, and is kept from the publisher where
+      // their own roles keep it back then: it may hold values of a time when it was live.
+      const arriving = arrivingFields(schemaBefore(), schemaAfter());
+      const actor = held.map((role) => {
+        const then = expandedRoleDef(after, role.id, schemaAfter);
+        return then ? withMarks(role, arriving, then) : role;
+      });
+      const judge = (audience: 'members' | 'portal') =>
+        openedBeyond(actor, { linked: audience === 'portal', applied: onBoth });
+      const judges = { members: judge('members'), portal: judge('portal') };
+      const asRoles = (side: EffectiveConfig, schemaOf: () => SchemaView) => {
+        const known = new Map<string, RoleDef[]>();
+        return (audience: 'members' | 'portal', ids: readonly string[]): RoleDef[] =>
+          ids.flatMap((id) => {
+            if (roleAudienceIn(side, id) !== audience) return [];
+            const roles =
+              known.get(id) ??
+              [expandedRoleDef(side, id, schemaOf) ?? []]
+                .flat()
+                .map((role) => withoutGone(role, schemaAfter()))
+                .map((role) => (side === before ? withMarks(role, arriving) : role));
+            known.set(id, roles);
+            return roles;
+          });
+      };
+      const [was, now] = [asRoles(before, schemaBefore), asRoles(after, schemaAfter)];
+      return sets.flatMap((ids) =>
+        (['members', 'portal'] as const).flatMap((audience) =>
+          judges[audience](was(audience, ids), now(audience, ids), 'anywhere'),
+        ),
+      );
+    };
     exceeds = (id) => {
+      if (reachesFurther(id)) return true;
       const prior = expandedRoleDef(before, id, schemaBefore);
       const linkedBefore = { linked: portalBefore.has(id), applied: onBefore };
       if (prior !== undefined && !covers(heldBefore, prior, linkedBefore).ok) return true;
@@ -347,7 +464,25 @@ export function roleDelegationIssues(input: RoleDelegationInput): RoleDelegation
       if (target !== undefined && !mayChange(target, beneath)) refused.add(id);
     }
   }
-  return live
-    .filter((id) => refused.has(id))
-    .map((id) => ({ path: `objects.${id}`, code: 'exceeds_own_rights' as const }));
+  // A field is named once for each role that opens it, and not for one that is refused anyway.
+  const opened = new Map<string, OpenedField>();
+  const pairs = () => live.flatMap((a, i) => live.slice(i + 1).map((b) => [a, b]));
+  const sets = input.heldTogether ?? pairs();
+  for (const o of opens(sets.filter((ids) => ids.some((id) => changed.has(id))))) {
+    if (!refused.has(o.roleId)) opened.set(`${o.roleId} ${o.fieldId}`, o);
+  }
+  const code = 'exceeds_own_rights' as const;
+  return live.flatMap((id): RoleDelegationIssue[] => {
+    const path = `objects.${id}`;
+    if (refused.has(id)) return [{ path, code }];
+    return [...opened.values()]
+      .filter((o) => o.roleId === id)
+      .sort((a, b) => byCodeUnit(a.fieldId ?? '', b.fieldId ?? ''))
+      .map(({ fieldId }) => ({
+        path,
+        code,
+        message: 'field_opened' as const,
+        ...(fieldId === undefined ? {} : { fieldId }),
+      }));
+  });
 }

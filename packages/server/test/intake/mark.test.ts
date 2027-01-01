@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { importMarkOf, isQuiet, type NoiseKind } from '../../src/intake/mark.ts';
 import { linkOf } from '../../src/intake/store.ts';
 import { WORKFLOWS_TRIGGER_JOB } from '../../src/jobs/workflows-trigger.ts';
+import { principalOf } from '../../src/workflows/principal.ts';
 import { COMPANY, DEAL, NAME, objectOf } from '../procedures/support.ts';
 import {
   addLoad,
@@ -185,6 +186,79 @@ describe('which row of the ledger counts', () => {
     await ledger(other, [{ run_id: other.quiet.runId, command_id: commandId, record_id: id }]);
     expect(await importMarkOf(ws.db, at(1))).toBeNull();
     expect(await importMarkOf(other.db, at(1))).toBeNull();
+  });
+
+  it('TIMPS1-F3: a row without its version marks the first write of the owner with its id, no later one', async () => {
+    const [of, x, undo] = [newId(), newId(), newId()];
+    const change = (expectedVersion: number, commandId: string) =>
+      ws.store.update(DEAL, of, { expectedVersion, commandId, values: values(newId()) });
+    const quiet = async () => {
+      const found: number[] = [];
+      for (let version = 1; version <= 6; version += 1) {
+        const write = { typeId: DEAL, id: of, version };
+        if (await isQuiet(ws.db, write, 'workflows')) found.push(version);
+      }
+      return found;
+    };
+    // 2 an import wrote, 3 its undo; the command log forgets the ids and a person uses each again.
+    await createDeal(ws, { id: of });
+    await change(1, x);
+    await change(2, undo);
+    await sql(ws, 'delete from tenant.command_log where tenant_id = $1::uuid', []);
+    await change(3, x);
+    await change(4, undo);
+    await only({ command_id: x, record_id: of, written_version: null });
+    expect(await quiet()).toEqual([2]);
+    await only({ command_id: x, record_id: of, written_version: null, undo_command_id: undo });
+    expect(await quiet()).toEqual([2, 3]);
+  });
+
+  it('TIMPS1-F3: the write of somebody else with the id of a row that was never written is not marked', async () => {
+    const [of, x, undo] = [newId(), newId(), newId()];
+    const principal = { kind: 'user', userId: ws.members.sales.userId, roleId: null } as const;
+    const { store } = await principalOf(ws.db, principal, 'import-mark-test');
+    await createDeal({ ...ws, store }, { id: of });
+    await store.update(DEAL, of, { expectedVersion: 1, commandId: x, values: values('theirs') });
+    await store.update(DEAL, of, { expectedVersion: 2, commandId: undo, values: values('more') });
+    await only({ command_id: x, record_id: of, written_version: null, undo_command_id: undo });
+    for (const version of [2, 3]) {
+      expect(await importMarkOf(ws.db, { typeId: DEAL, id: of, version })).toBeNull();
+    }
+    // Nor once the settling took the first of them for the import's.
+    await setLedger(x, 'written', 2);
+    expect(await importMarkOf(ws.db, { typeId: DEAL, id: of, version: 2 })).toBeNull();
+  });
+
+  it('TIMPS1-F3: a delete is never the write of a row handed over, only of an undo', async () => {
+    const [of, x] = [newId(), newId()];
+    await createDeal(ws, { id: of });
+    await ws.store.remove(DEAL, of, { expectedVersion: 1, commandId: x });
+    const removed = { typeId: DEAL, id: of, version: 2 };
+    await only({ command_id: x, record_id: of, written_version: null });
+    expect(await importMarkOf(ws.db, removed)).toBeNull();
+    await only({ command_id: newId(), record_id: of, undo_command_id: x });
+    expect(await importMarkOf(ws.db, removed)).toEqual(mark());
+  });
+
+  it('TIMPS1-F3: what a batch of new rows handed over marks version 1 alone, a batch of updates any', async () => {
+    const importId = newId();
+    await only({ import_id: importId });
+    await sql(
+      ws,
+      `insert into tenant.imports (tenant_id, id, type_id, mode, header, rows, created_by)
+       values ($1::uuid, $2::uuid, $3::uuid, 'create', '[]', 1, $4::uuid)`,
+      [importId, DEAL, ws.members.admin.userId],
+    );
+    expect(await importMarkOf(ws.db, at(1))).toEqual(mark());
+    // The id at version 2: the record was there before, so this is no row the batch made.
+    await only({ command_id: undoId, import_id: importId, written_version: null });
+    expect(await importMarkOf(ws.db, at(2))).toBeNull();
+    await sql(
+      ws,
+      "update tenant.imports set mode = 'upsert' where tenant_id = $1::uuid and id = $2::uuid",
+      [importId],
+    );
+    expect(await importMarkOf(ws.db, at(2))).toEqual(mark());
   });
 
   it('the four passes count alike, 3 and 4 without an import and without staging', async () => {

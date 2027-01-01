@@ -436,6 +436,11 @@ async function plantPlatform(t: Subject, both: string): Promise<void> {
       [t.id, `portal.${t.marker}.example.test`],
     );
     await c.query(
+      `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status)
+       values ($2, $1::uuid, $3::uuid, 'custom', 'pending')`,
+      [t.id, `site.${t.marker}.example.test`, newId()],
+    );
+    await c.query(
       `insert into platform.tenant_overrides (tenant_id, features)
        values ($1::uuid, jsonb_build_object($2::text, true))
        on conflict (tenant_id) do update set features = excluded.features`,
@@ -717,6 +722,7 @@ async function exportOfA(snapshot: 'live' | 'branch', source?: ExportSource): Pr
       'platform/tenants.jsonl',
       'platform/tenant_domains.jsonl',
       'platform/portal_domains.jsonl',
+      'platform/site_domains.jsonl',
       'platform/tenant_overrides.jsonl',
       'platform/usage_daily.jsonl',
       'auth/organization.jsonl',

@@ -1,148 +1,195 @@
-# TUI02: who may see and do what
+# Spec of track TWS1: the server of sites
 
-Part 59, priority 1, branch `claude/final-build-tui02`. Sources, in this order: the owner's words in
-`docs/REQUIREMENTS.md` sections 4.1, 12, 21 and 23; `autobuild/designs/vanyre/BRIEF.md` and its mock-ups
-`NavSettingsV2` (21 v2), `DesignClient` (28), `ShellDesktop` (13), `BlockForm` (25); `docs/design/part-12.md` (2.6 to 2.15, 4.1,
-4.3, 4.5); `docs/design/part-59-screens-first-cut.md`, section "TUI02"; rows 85 to 90 and 94 to 96 of
-`autobuild/UI_DEFERRED.md`. First written on 23 December 2026 from the first cut; **compared with the code of main
-84d043c3e and corrected the same day by the track's planner** (what was corrected: section "Corrections"). The findings
-of three independent reviewers of the plan are worked in; `autobuild/PLAN_REVIEW.md` answers each.
+Part 45 (`docs/design/part-45.md`, sections 2, 4, 5, 11, 13). Stores sites and their versions, puts one online after the tenant's yes and only then, and serves it fast on a subdomain or an own domain from an app of its own, `apps/site`.
 
-## What people get
+Step ids are `TWS1S01` and so on; requirement ids `Q45.<n>`. Migrations 4500 to 4509. Feature keys `sites.core`, `sites.domains`, `sites.edit`. Branch `claude/final-build-tws1-f`.
+Needs: TWS7 and TWS18, both in `main` and in the branch. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
-A company's admin decides, in words, which records a role reaches, which fields and actions it has, and checks for any
-person and any record what that means. They say from which networks people may work, and read and export the log of who did what.
+## Where the track started
+
+How it was on 22 December 2026; what the track built since stands in the requirements.
+
+- Domains: `packages/server/src/custom-domains.ts` has `DomainSurface` with two surfaces, `WORKSPACE_DOMAINS` and `PORTAL_DOMAINS`; `requestDomainOn`,
+  `verifyDomainOn`, `removeDomainOn` and `domainRecheckJob` work for any surface. `platform.portal_domains` (`2002_portal_domains.sql`) and its functions are the pattern.
+- Host: `resolvePortalHost` (`packages/server/src/portal/host.ts`) is the pattern; `isReservedSubdomain` (`packages/db/src/reserved-subdomains.ts`).
+- App: `apps/portal` is the smallest hosted app: Hono, built by `tools/build/functions.mjs` from `server/hosted.ts`, headers in `vercel.json`. `apps/site` (package `@erp/site-app`) is made the same way since S08b.
+- Tokens: `newPortalToken`, `isPortalToken`, `portalTokenHash` (`packages/server/src/portal/session.ts`): 32 random bytes, SHA-256. Files: `objectStore()`.
+- App configuration has one draft and one published pointer per tenant and parses only `ConfigDoc`: not usable for sites.
+- Vercel's documents (read 22 December 2026): `Vercel-CDN-Cache-Control` is honoured, answers with `Set-Cookie` are not kept, the key holds the host, `stale-if-error` works.
+- There is no switch for all tenants in the feature keys; one tenant's change takes effect within 30 s (`RUNTIME_TTL_MS`).
+
+`packages/server/src/sites/outcomes.ts` (TWS1), the one way to say what a visit led to:
+
+```ts
+export interface SiteOutcome {
+  siteId: string; versionId: string; pageKey: string; sectionId: string;
+  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // the id of the entry, booking, order or chat
+  kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
+  visitorId: string | null; amount: { minor: number; currency: string } | null;
+  landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
+}   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
+export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
+// one row per (via, sourceId), so a second form by the same lead is a second outcome with its own campaign and consent; event site.outcome.recorded { id }
+// The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
+// or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null; consent?: 'denied';
+  customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
+```
+
+`packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
+
+```ts
+export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
+export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
+export function setVisitorReader(read: typeof visitorOf): void;
+// Every change that WRITES a visitor's id, landing address or consent (an entry, an outcome, a chat) passes the three through this first, inside its own
+// transaction. It locks the visitor's row (for share) and gives back what still holds. No visitorId: as given (path and utm values only), never 'granted'.
+// A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
+export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
+export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId; should one come all the same, the answer is 'denied'
+// A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
+// all: everything was taken back; false: only advertising.
+export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
+export function consentTakenBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<void>;   // runs the whole list; TWS3 calls it
+// Each line sets consent to 'denied' and cuts the landing address to path and utm values; with all it empties landing and visitorId.
+// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors(), a stand-in of the visitor's row with lock, consent and withdrawal, so that
+// TWS8, TWS2, TWS10 and TWS17 can prove their consent cases before TWS3 is there.
+```
+
+`packages/server/src/sites/pick.ts` (until TWS6 sets a picker: the live version, `keep: true`):
+
+```ts
+export type VersionPicker = (site: LiveSite, page: string, visitor: SiteVisitor | null) => Promise<{ versionId: string; keep: boolean }>;
+export function setVersionPicker(pick: VersionPicker): void;
+```
+
+## Rules that hold for every step
+
+- The tenant comes from the host, the handle or the job, never from an input. Tenant rows only through
+  `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`;
+  ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
+  `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
+- Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
+  killed at any point and may run twice.
+- Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
+- A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
+- `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`. A whole verify at exit 0 stays required for every step (order 1031): a local `pnpm verify`, or GitHub's run with every job green on the pushed head of the
+  track's draft pull request; steps of the track that stand on each other may share one on the last commit that holds them, each with its own review and its own green checks (order 1214). A builder starts it detached and ends, the orchestrator waits, a reviewer never runs one (order 1007).
+- Screens: this track builds none and adds no row to `autobuild/UI_DEFERRED.md` (order 79); a report names the screen that is owed, its procedures and the existing blocks that could draw it (blocks first, order 935, `autobuild/RULES.md` rule 17). A choice for staff or a tenant is a setting of `@erp/settings-registry`, never a table or form of its own.
+- A new procedure has its row for the assistant (`packages/server/src/assistant/rules/`), its row in `docs/ARCHITECTURE.md` section 10 and its isolation input; a new feature key its line in `packages/config/src/feature-keys.ts`; a new tenant table or column its line in `packages/server-admin/src/lifecycle/export-columns.ts` and its kind for the restore.
+- Nothing is deployed, bought or changed at a DNS by a step of this track. `SITES_DOMAIN` is `vanyresites.com` (order 990); the workspaces live on `vanyre.app` (973), the platform on `vanyre.ai` (979): three domains apart from each other.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1, K2 and K4, on the branch with the current `main` merged in. A local `test:e2e` that is stopped by its 2,400 s with nothing failed is written down as missed on time and proven by GitHub's three parts on the same head (order 1186); no limit is raised.
 
 ## Requirements
 
-- **QU02.1 Unit field.** A field of type `orgUnit` is chosen from the tree of units (searchable, indented by depth, archived ones
-  not offered but still named where a record holds one) and shown by the unit's name in lists, details, forms and the list's
-  filter. It works whatever `access.rules` is, because a template may bring such a field.
-- **QU02.2 Which records a role reaches.** Per record type and action: not allowed (a rule that is stored as such stays stored), every record, own records, records of my units, my
-  units and those below (the branch), records owned by colleagues, records linked through a field, records that match a condition. Written in words
-  an admin understands, with what is missing said (a type without a unit field, an empty list of units).
-- **QU02.3 Condition editor.** One component with a written interface (`autobuild/steps/TUI02-CONDITION.md`), used here for roles and
-  by TUI04 and TUI05 for theirs; it takes the variables its caller names, here the role variables. A condition it cannot show is shown as such, in words, and kept unchanged by every save.
-  A condition that is not complete is never stored as a wider one, and one that reaches everybody without a unit says so. The field editor offers the unit field and its default ("the creator's unit").
-- **QU02.4 Proof.** A browser test of a branch manager's view: the records of their branch and no other, a contact through its account. The staff plan
-  tab shows the number of roles per user (default 200) and lets staff raise it.
-- **QU02.5 Field tags.** Tags in the field editor (`personal`, `financial`, `secret` and the company's own); tag rules in the role editor (hidden or
-  read-only, for every record type or one). Feature key `access.tags`, new, starting off.
-- **QU02.6 Named actions.** Per record type in the role editor, `export` first: as reading, not allowed, or a reach of its own. A refusal
-  (`exceeds_own_rights`, `last_admin`, `out_of_range`) is shown at the role it is about: on publishing, on rolling back to an
-  earlier version, and where a member gets roles. Whoever may not export is offered neither the Export nor the PDF button.
-- **QU02.7 "Check access" of a member.** Per record type, and for one record when given: what this person may see and do, which role
-  gives it, which fields are hidden and why; and their rights in the workspace with the role that gives them.
-- **QU02.8 "Who can see this?" on a record.** For admins only: the members who can see it and through which role, the condition in words, and for one
-  member the whole answer of QU02.7. "It depends on something you cannot see" is an answer of its own.
-- **QU02.9 Settings, Network.** The allowed ranges, the address the admin uses now, a warning before a list takes effect, and the server's
-  refusal (`would_lock_out`) in words. The server's guard is the one that counts.
-- **QU02.10 Settings, Audit log.** Filters, pages, export; what is masked in the list is masked in the export.
-- **QU02.11 Every screen.** Loading, empty, error and no-permission states; phone width without sideways scroll, keyboard, screen reader;
-  catalog texts, `start/end`, tokens; a browser test and `pnpm test:a11y` in English and `ar-XB`; the server refuses again when a page is opened by its address;
-  what a member may not see is not named, not counted and not hinted at in an error or an empty state. Pictures at desktop and phone width.
-- **QU02.12 Closing.** The track lands in two parts (order 1264, 31 December 2026): first S01 to S10 and S13a, then the pages "Check access" and "Who can see this?" (S11a, S12c). For each part one independent review on Fable (TUI02S13c, TUI02S17: Opus at high reviews and repairs, Fable at high then reviews the whole part, those repairs included), the acceptance run (S13d, S18), the documents (S13d, S19). Where this file names S16 to S18 for a page of the first part, S13b to S13d do it for that part.
+- **Q45.101 Platform tables.** 4500 `platform.site_domains`: `hostname` primary key, `tenant_id`, `site_id`, `kind` (`subdomain`, `custom`), `status` (`pending`, `active`),
+  `requested_at`, `verified_at`, `checked_at`, `failing_since`; functions `platform_api.site_domain_list|request|activate|deactivate` and `platform_api.site_host(hostname)` →
+  tenant, site, tenant status, or nothing. A name active on another surface is refused, on all three, in the functions. 4501 `platform.site_switch` (one row) and `platform_api.site_switch()`. 4502 (platform) `platform_api.provision_tenant` with both halves, the region of main's 3111 and the look at `site_domains` of 4500: whoever replaces it next starts from this body.
+- **Q45.102 Tenant tables** 4502 to 4508 as in design section 4: `sites`, `site_versions`, `site_approvals`, `site_previews`, `site_outcomes`, `site_images`, `site_flags` (`id`, `site_id`, `version_id`, `codes`, `source` (`saved`, `nightly`), `at`; insert only). Triggers refuse every
+  update of `site_versions`, `site_approvals` and `site_flags`, and the deletion of a site, an approval, a flag, or a version that has an approval, **except when `current_user` is `erp_migrator`** (as `0250` does): `tenant_fn.purge_tenant` runs as it, and a closed account must be deleted whole. A job deletes versions without an approval after 180 days. **Until tenant migrations 3811 to 3814 (track TS10B) are in `main` together, `tenant_fn.restore_swap` lets the database role of staff write a yes nobody gave: `sites.core` stays off for everybody (order 259).** On 31 December 2026 none of the four was in main ac70546eec.
+- **Q45.103 The yes.** A row of `site_approvals`: `decision` (`yes`, `feedback`, `withdrawn`, `staff_cleared`), `purpose` (`go_live`, `test`), version, `sha256`, person. A trigger before insert and update on `tenant.sites` refuses a new `live_approval_id` or `previous_approval_id` unless the row is a `yes` of
+  the same tenant, site and version, its `sha256` equals the version's, no later `withdrawn` exists for that version, the site is not `stopped`, and the version has no row in `site_flags` without a later `staff_cleared` of that version. **Who staff is, the database knows by its role**: a row `staff_cleared`, and the change of a `stopped` site to any other state, are refused unless `current_user` is `erp_admin`; the staff procedures write through `getTenantDb(tenantId, 'admin')`, which no public app holds. The trigger functions are `security invoker`, else they would see their owner. So the database proves that a yes row exists; **that a person of the tenant
+  gave it is proven in code**: `sites.approve` refuses support staff, an API key, a job and a person without the grant `customize`. With purpose `go_live` it puts the version online in the same change; with `test` it only allows showing it in a test (and becoming the site if it wins). `sites.withdraw` adds `withdrawn` (not for the live version: pause instead). `back` uses the previous approval.
+  `back` and `resume` put something online too: they are refused to a support session and a role preview, as `approve` is. A yes or a withdrawal that changes nothing writes nothing, and each has a limit for a site and hour (S09).
+- **Q45.104 Server module** `packages/server/src/sites/`: `store.ts` (`createSite`, `saveVersion({ siteId, doc, origin, basedOn })` which runs `checkSite` and hashes `canonicalSite(doc)`,
+  `approveVersion`, `giveFeedback` with event `site.feedback.given`, `pauseSite`, `resumeSite`, `goBack`, `stopSite` for staff), `preview.ts`, `images.ts`, and the seams `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` below. `setRiskCheck(check)`: `saveVersion` asks it and writes a `site_flags` row for what it finds. **Until one is registered (TWS12) `approve` with `go_live` refuses with `site_check_missing`**, so no site goes online unlooked at; tests, the browser suite and the KPIs register a stand-in that passes everything, which a hosted production app refuses to load. `flagVersion(tx, versionId, codes, 'nightly')` is there for the job of TWS12.
+  Changes of a site's state or flags give the event `site.state.changed { siteId }`.
+- **Q45.105 Domains.** A third surface `SITE_DOMAINS`, hosting project `site`, feature `sites.domains`, at most 3 a site; a free subdomain on creation, look-alikes and reserved names refused.
+  `reserved()` of all three surfaces also names `SITES_DOMAIN`.
+- **Q45.106 `apps/site`.** `GET` and `HEAD` for pages, `/_s/*` (`GET /_s/ticket` answers `makeTicket` of TWS18), `robots.txt`, `sitemap.xml`. Order: host, switch, region, feature, a closed company, billing stage (`shut` does not serve and `restricted` serves, unless staff chose otherwise, see Q45.115), status, version, page. A site of a tenant another region serves is an unknown host. Unknown host or
+  page: a plain 404. **Every deliberate "off"** (switch, feature, shut, paused, stopped) is a 404 page kept 60 s, never a 5xx: the network would answer an error with the old page for the ten minutes of `stale-if-error`. The live version is read joined with its approval (`yes`, equal hash, not withdrawn). Other tracks add routes in `server/routes/index.ts`.
+  `robots.txt` allows `/_s/style/`, `/_s/script/`, `/_s/i/` and `/_s/preview/`, so that a search engine sees a page as people do and sees the `noindex` of a private link; the rest of `/_s/` is disallowed.
+  The style and script address of the release before answers with today's file, kept 60 s: a page the network still keeps never shows without style.
+- **Q45.116 One order for everything.** Every `/_s/` address, reading or writing, passes the same order as a page (host, switch, feature, billing stage, status) before its own code runs, by one function in `serve.ts` that `server/routes/index.ts` puts around each route; a route cannot be added without it, and a test lists the routes and asks each one with every "off". Only the withdrawal function goes on when the shop is off (TWS10, Q45.1007).
+  **A part's own key switched off** while its page is live: the part is left out when the page is rendered, the rest stays (within 90 s, as every "off"), and its endpoint answers 404. The yes still holds: less is shown than was agreed, never more. Switched on again, the part is back.
+- **Q45.107 What is kept.** Host 30 s, switch 10 s, live pointer 10 s. Rendered pages in memory under tenant, site, version, page, language, `siteMode` (three values) and the parts switched on, for as long as the version if no loader is named, else for at most 60 s: what a loader gives (`profile.current`, TWS4) changes without a new version. `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`; browsers `Cache-Control: public, max-age=0, must-revalidate` with `ETag` (never `private`, `no-cache` or `no-store` on a page that is to be kept: the network then keeps nothing; a page never depends on a cookie). `no-store` for
+  previews, `/_s/` answers except style, script and pictures, pages with live data and pages the picker marks. Unknown query values change nothing.
+- **Q45.108 Headers** word for word: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, `nosniff`,
+  `Referrer-Policy: strict-origin-when-cross-origin`, HSTS (without sub-domains on own domains). A part may add one source from a fixed list in code (Stripe's payment page, the app's API), only on its page.
+- **Q45.109 Previews.** `/_s/preview/<token>`: 7 days, `noindex`, forms and outcomes off, only that version. Every answer below `/_s/preview/`, a 404 and an error among them, has `X-Robots-Tag: noindex, nofollow` and `no-store`. A flagged version gets no link (`site_waits_for_staff`), and a link made before is a 404 until staff have cleared it: a private link is enough for a false bank page.
+- **Q45.110 Pictures.** `addSiteImage(tx, siteId, picture, source)` stores what `safePicture` (TWS18) returned, under its hash; served at `/_s/i/<id>/<width>.webp`, unchangeable; an id is looked up inside the host's site only. Only the widths 480, 960, 1440 and 1920 (`SITE_IMAGE_WIDTHS`) are answered, and only an address without a query; anything else is a 404 that asks no store.
+  **Only pictures a version that may be shown names** (S08c, finding TWS1-F1): the live one (also with an open flag, as its page is shown), the previous one and the newest with a yes that holds and no open flag, 20 at most; what is read of them is kept 20 s, so a picture taken back is gone within 90 s. A picture only a version without a yes names is seen below its private link and nowhere else.
+- **Q45.111 Procedures** (feature `sites.core`, grant `customize`): `sites.list|get|create|rename|versions|previewLink|approve|withdraw|feedback|pause|resume|back`, `siteDomains.list|request|verify|remove`; with `sites.edit` also `sites.saveVersion` and `siteImages.add`.
+  `approve` takes `{ siteId, versionId, sha256, purpose, expectedRev }`: the person says yes to exactly what was shown.
+- **Q45.112 The site app and the database.** It runs with the role `client`, as `apps/portal` does, because forms, consent, bookings and orders are written through `commitChange` with its audit, outbox and job rows. Pool of 5, statement limit 2 s. It holds one key of ours, `SITES_SIGNING_KEY` (tickets, the basket, the addresses that lead to a payment, each under its own label; with TWS15 also `VISITOR_TOKEN_KEY`), and no key of a payment provider, a model, a connector or the sign-in; `/api/health` answers 503 and names each foreign key that is set (the list is `packages/server/src/sites/secrets.json`, the addresses of foreign databases `foreignDbUrls` of `@erp/db`); the process starts all the same. It also answers 503 for an unsafe database role, and then so does every page; a new process holds its pages until the role is known, 1 s at most.
+- **Q45.114 Is this one of our sites?** `isOwnSite(hostname): Promise<boolean>` in `sites/host.ts`, by `site_host` and `SITES_DOMAIN`, for others to ask. The crawler asks it (TWS11, Q45.1114); this track changes nothing in `knowledge/` or `packages/egress`.
+- **Q45.115 A tenant in `restricted`** (from the failed payment's day 14 to 30). `middleware/stage.ts` then refuses every procedure that is not a read, so the site must not take what its owner cannot serve. `siteMode(site): 'open' | 'presentation' | 'pages'` (`serve.ts`) is `presentation` while the tenant is restricted; pages get it as `data[sectionId]['site.mode']`, routes ask it.
+  Presentation and forms go on. **The parts shop and booking take nothing new**: the shop shows its products without a basket, the booking part shows the contact details, and their endpoints answer `site_presentation_only` with a sentence. What was begun before goes on: an order being paid, a booking being cancelled by the visitor, a withdrawal.
+  These procedures stay allowed, by the existing mark `lockExempt: true`, because each only ends, gives back or hands over something: `sites.get`, `sites.pause`, `sites.withdraw` (here), `sites.entries.accept|discard` (TWS8), `sites.orders.list|get|sent|accept|cancel|refund` and `sites.withdrawals.list|answer` (TWS10), and `schedule.cancel` of the calendar (TWS2), so that the company can cancel bookings made before. The mark holds in `shut` too, where an order already paid can still be sent or paid back.
+  Everything else of the sites stays refused, `approve` and `resume` first of all. No change to `stage.ts`.
+  **What staff may choose** (order 977, S08d): the setting `sites.unpaid.website`, for staff alone, on a plan's preset or a company's: `until_shut` (the default, as above), `keep` (online after access was shut, in the mode `pages`: it is only looked at; whatever is sent is refused in one place, but for a route marked `goesOn`, which only ends or gives back), `until_restricted` (offline from day 14). A company that is closed or deleted, a paused or stopped site and every switch win over it.
+  **A company that cancelled** (ruling of 30 December 2026, orders 974 and 976) keeps status `active` and stage `shut` for 90 days; its website is offline from the end of its paid time with every choice. Only where the stage is `shut` and the choice is `keep`, `serve.ts` asks `platform_api.workspace_end(tenant).cancelled` (boolean, never null; track TUI26, platform migration 5990, not in main ac70546eec): true is offline, why `closed`; false leaves the choice in force. Whichever of TWS1 and TUI26 lands second adds it there with its test; the function is not copied.
+- **Q45.113 The walking skeleton**: a site made by a procedure, previewed, approved, served, paused, switched off, in `e2e/`.
 
-## What stands in main, and what each screen calls
+## KPIs of this track
 
-| Id | Server procedure (contract file) | Right and key | Screen or block it extends |
-| --- | --- | --- | --- |
-| QU02.1 | `org.unitsList` → `{ units: { id, parentId, kind, code, name, archived, version }[] }` (`contract/org.ts`) | any member, `org.units` | `packages/blocks/src/fields/{FieldInput,FieldValue}.tsx` (today the unit's id as text), `blocks/list/FilterEditor.tsx` (id as text) |
-| QU02.2, 3, 5, 6 | `builder.draftGet`, `builder.draftApply { expectedRev, ops }`, `builder.publish { baseVersion, expectedRev, note? }` (`contract/builder.ts`); `VALIDATION` `{ issues: { path, code }[] }`: `feature_off` at `ops.<i>`, `exceeds_own_rights` and `last_admin` at `objects.<role id>` | `config.edit.roles`, `config.edit.data`, `config.publish`; `builder`, `access.rules` | `packages/builder/src/roles-editor/`, `schema-editor/`, `forms/ExprEditor.tsx`, `store.ts` |
-| QU02.6 | `members.setRoles { userId, roleIds }`: `exceeds_own_rights` at `roleIds.<id>`, `last_admin`, `out_of_range` | `manageMembers`, `core` | `apps/client/src/views/settings/members.tsx` |
-| QU02.4 | `overrides.setLimit { tenantId, key, value }`, key `roles.perUser` (`ROLES_PER_USER_KEY`, `ROLES_PER_USER_DEFAULT` = 200 in `@erp/permissions`) | staff `plans.write` | `apps/admin/src/views/tenants/plan.tsx` |
-| QU02.7, 8 | `access.explain { userId, typeId, recordId?, fieldId? }` → `{ roles, total, record? }`, `holds` and `visible` true, false or `null` (`contract/access.ts`); `members.list` | `manageMembers`, `access.explain` | members page (a button per member); block `detail` (a button) |
-| QU02.9 | `signin.networkGet` → `{ cidrs, version, active, address }`; `signin.networkSet { cidrs, version? }`: `too_many_ranges`, `invalid_cidr` at `cidrs.<i>`, `would_lock_out`, `CONFLICT`, `SIGNIN_REQUIRED` reason `fresh`; `signin.account` → `fresh` | `manageMembers`; key `core`, the handler asks for `signin.network` or a kept list | new page |
-| QU02.10 | `audit.list { cursor?, limit?, from?, to?, actorUserId?, action?, objectKind?, staffOnly? }` → `{ items, nextCursor }`; `GET /api/audit/export?from=&to=&format=csv\|jsonl` with the same filters, at most 366 days, itself logged | `manageMembers`, `audit.log` | new page |
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KWS4 the yes | 10,000 random histories (save, yes, feedback, back, pause, two at once): 0 pages served without a yes for exactly their content | `node tools/kpi/sites.mjs --only KWS4 --gate` |
+| KWS5 speed at 5,000 tenants | 10,000 sites, 500 requests a second, 5 % new: p95 at most 50 ms from memory, 250 ms otherwise, 0 errors | `… --only KWS5 --gate` |
+| KWS6 off | 0 pages later than 90 s after switching off one tenant, one site, all, measured behind a stand-in of the hosting network's cache that follows `max-age` and `stale-if-error` (`tools/kpi/sites/cache.mjs`) | `… --only KWS6 --gate` |
+| KWS7 the app's pages | p95 of `records.list` and the home page at most 1.05 times, with KWS5 running; `apps/client` built without the feature keys this track registered has the same text in every file but the text catalogs as at the merge base, names of files apart, and nothing of `packages/site`; the bytes with the keys and those of the English catalog are told | `… --only KWS7 --gate` |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
-**The rule format** (`docs/contracts/permissions.md` 1.3 to 1.5, `packages/permissions/src/contract.ts`): a role body holds
-`rules[typeId][action] = { allow, when?, via?: { field }[] }`, `rules[typeId].fields`, `.tags`, `.actions[key]`, and `tagRules`. `when` is
-an expression of version 1 whose operands may name `user.id`, `now` and the five role variables. A list variable stands **only in the right side of
-`in`** (not in `hasAny`, `hasAll` or a comparison); `user.primaryOrgUnit` is a value. For somebody without a unit `ne user.primaryOrgUnit` and a negated group over `user.orgUnits` are true, which is every record. With `when` and `via` together both must hold.
-Reaches: not allowed is no entry or a stored `{ allow: false }` (for `export` always the stored one); own `ownerId eq user.id`; my units `<unit field> in [user.orgUnits]`; with those below `… in [user.orgUnitsBelow]`; colleagues
-`ownerId in [user.colleagues]`; linked `via` without `when`.
+## What changes for people using the app
 
-**How screens are added today.** A page is a chunk (`pageChunk`, `apps/client/src/page-chunk.tsx`) with a route in `apps/client/src/router.tsx` and an entry in the
-user menu in `views/shell.tsx`; a page decides itself (`NotFound`) and its `loadData` fetches only for whom it lets in. All texts are in
-`packages/i18n/locales/en.json`, `ar-XB.json` is generated (`pnpm i18n:test-language`). Browser tests run one after another on seeded workspaces; a11y scans use `scanBoth` (`e2e/a11y/scan.ts`).
+Nothing until staff switch `sites.core` on. Then an admin can approve and pause a site through the API; the two screens this track owes (*your website*, *address*) are placed by the chain session. Staff can choose in the presets of the admin app what becomes of the website of a company that does not pay.
 
-## Corrections
+## Independent review
 
-What the first version of this file did not know, found in the code:
+**Fable, high, once and before the merge** (tenant isolation and permissions; the chain session arranges it; until then it is a row of `autobuild/FABLE_OWED.md`, which S12 writes with the files to read, `health.ts` among them; S12 itself runs on the model of the plan and does not replace it): host to tenant, a name on two surfaces, the triggers behind the yes (insert, update, two at once), who may say yes, the preview token, what a kept answer depends on, what the marks `lockExempt` open to a tenant that is shut, the staff's setting, the role check.
 
-1. **Nothing of the ten screens exists.** The role editor shows a rule with a role variable or a link as JSON and keeps it; the unit field shows ids.
-2. **The role editor of today can widen a role by accident.** `queryToExpr` leaves out lines that are not complete and answers `undefined` when none is left; `setActionWhen(…, undefined)`
-   then writes `{ allow: true }`, which is every record. Choosing "Records that match a condition" does the same at once. Repaired in TUI02S03 and S07a: an incomplete condition is not sent and holds publishing back, also after a refused page save (`dropEdits` forgets the hold today).
-3. **Missing in the server:** (a) nothing answers "who can see this record": `access.explain` answers for one member, so a list would cost one heavy
-   call per member from the browser; (b) `access.explain` does not say which role gives a right in the workspace (`manageMembers`, the five `config.*`, `customize`), so "what may this person do" is half
-   answered, and it answers a condition without any comparison (an empty `or`) as if there were none, which a page would show as "Yes"; (c) the key `access.tags` does not exist. Built in TUI02S10 (a, b, and the mark `condition`) and TUI02S05 (c), before the screens that need them.
-4. **"My groups" cannot be a reach.** The variable `user.groups` exists, but no field type holds a group, so no record could match. The editor does not
-   offer it; a stored condition that names it is shown in words and kept. "Colleagues" already counts the members of one's groups.
-5. **The app does not answer `SIGNIN_REQUIRED` (fresh)** anywhere yet; TUI01 part B builds the general answer. The network page says it itself until then.
-6. **The list's Export button** stands there for a role that may not export, and its refusal says "You may not import into this list". Repaired in TUI02S08b with the export switch. **The PDF button** fails
-   the same way: `printPage` logs `export_refused` and says nothing. The runtime then offers no `printPage` for a type that may not be exported, and says a refusal in a toast; the detail block stays as it is.
-7. **Waits in the browser suite.** The three tests of `org-units.spec.ts` and `a11y/org-units.spec.ts` that change a plan take 60, 59 and 59 s (measured 23 December), nearly all of it waiting for the 30 s
-   plan cache. A seeded workspace that has the keys frees about 140 s, most of what this track's own tests need.
-8. **A refused rollback** answers `exceeds_own_rights` and `last_admin` like publishing, and the version history shows none of it as words. Repaired in TUI02S08b.
-9. **A page that opens for nobody.** In TUI01's shell a page file without a registered entry or `export const entry` opens for nobody. TUI02S15a joins the three pages of this track to that shell when main has it, and otherwise leaves a test that fails at the closing merge and the moves written out.
+## Frozen clauses changed
 
-## Decided by default
+Section 3 of `docs/contracts/tenancy.md`: **`domain_request` and `portal_domain_request` change.** Today each refuses with `HOSTNAME_TAKEN` a name the other holds; from 4500 on both also refuse one that `platform.site_domains` holds, and
+`site_domain_request` refuses what either of them holds; all three take the same lock on the hostname first. Without it one name could lead to a workspace and to a public site. New lines there: `site_domain_*`, `site_host`, `site_switch`.
+The change gets its line in `docs/DECISIONS.md` (clause and reason, the owner's standing consent) and is part of the independent review of S12. Nothing else is expected; if more is needed, the same way.
 
-Copied as lines into `docs/DECISIONS.md`, "Final build, track TUI02".
+## Owns
 
-- "Who can see this?" is for admins only: grant `manageMembers` and the key `access.explain` (default of the cut's question 10).
-- `access.viewers` is a new procedure beside `access.explain`, same grant and key, built on the same engine; pages of at most 20 members.
-- `access.tags` is enforced by `builder.draftApply` as `access.rules` is: without the key an operation may not change tags or tag rules, an unchanged one passes. What is published applies whatever the key.
-- One access page, `/settings/access-explain`, opened from a member and from a record; no entry of its own in a menu.
-- `ConditionEditor` is the one component. `ExprEditor` keeps its name, properties and tests as its thin form for block filters, where leaving an unfinished line out only shows more to people who may see it anyway.
-- Editing a condition as JSON stays possible behind "Edit as text" where it is possible today; the default view is lines or words.
-- A tag rule and a tag are removed only after the editor names the roles or fields that change.
-- A bare address typed into the network list is not completed silently: the page offers "/32" (or "/128") as a suggestion; the server judges.
-- The warning on the network page is shown when a list begins to apply or a range is taken out; the page does not work out itself whether the admin's address is in the list, the server's `would_lock_out` does.
-- Audit actions and objects show a catalog text where there is one, else their code; dates in the reader's language, days in the reader's time zone, sent as UTC.
-- A seeded workspace `nordic` (development and browser tests only) has the keys of this track by override. No plan gets a key.
-- Printed pages, CSV files and charts grouped by a unit keep showing the unit's id: they read on the server without the unit lookup (`packages/print`, `procedures/csv.ts`). Told to the chain session.
+`apps/site/**` and its entries in `.dependency-cruiser.cjs`, `tools/build/functions.mjs` and the deployment check; `packages/server/src/adapters/hosting.ts` (`HostingProject` has `site` since S04); `packages/server/src/sites/**` without `door/` (TWS18), migrations 4500 to 4509 (platform and tenant), `packages/api-contract/src/contract/sites.ts` and `site-domains.ts`, `packages/server/src/procedures/sites.ts` and `site-domains.ts`, the assistant's rows of both, `tools/kpi/sites/kws4.mjs` to `kws7.mjs`. In `custom-domains.ts` only the third surface and the names it reserves.
 
 ## Out of scope
 
-The shell, navigation and tokens (TUI01); the look of the blocks `form` and `detail` (TUI09); formulas, rule messages (TUI05); workflow editors (TUI04); company sign-on, directory groups, privacy,
-retention, staff approval (TUI03); a user's own fields and pages (part 47); deny rules, a second step along links, sharing of single records; changing what the audit log masks; a filter "in this unit or below" in lists; deciding which plan holds a key.
-No migration is planned; one that proves unavoidable is additive, numbered 59xx, and gets a `docs/DECISIONS.md` line.
+Forms, bookings, shop, chat, consent, visits, tests, the automation, staff procedures (TWS12). A deployment or a change of DNS: `docs/HUMAN_TODO.md` 12.TWS1-1 and 12.TWS1-2.
 
-## KPIs
+## Decisions taken by default
 
-| Id | What | Target | Measured by |
-| --- | --- | --- | --- |
-| K1 | Isolation | 0 leaks, `access.viewers` covered; a time over 240 s alone is reported with its reading and holds nothing up | `pnpm kpi:k1 --gate`, S10 and S18 |
-| K2 | Permission matrix | 100 % | `pnpm kpi:k2 --gate`, S18 |
-| K6 | First load and navigation | shell ≤ 350 kB and at most 3 kB over the reading of main at the track's merge base (319.73 kB at the start); navigation p95 ≤ 150 ms | `pnpm kpi:k6 --gate`, S18; `pnpm bundle:report` with `tui02-checks shell` in each step that changes what the app loads first |
-| KU2a | Stored rules kept | 100 % of at least 40 stored conditions and 12 whole rules leave the editors unchanged (deep equal) after opening and saving something else | `packages/builder/test/condition/{cases.ts,kept.test.tsx}`, `test/roles-editor/{reach.test.ts,kept-rules.test.tsx}`, S02a, S03, S07a |
-| KU2b | Nothing widens while typing | 0 of at least 25 unfinished edits reach the draft | `test/condition/incomplete.test.tsx`, `test/roles-editor/unfinished.test.tsx`, S03, S07a |
-| KU2c | Nothing given away | 0 names, counts or hints for a member without the right, on each of the five client screens, by address and by call | `e2e/access-closed.spec.ts`, S16 |
-| KU2d | Browser time | the seven spec files of this track and the two moved ones together at most 220 s, where the moved ones took 182 s before (measured on 23 December: 60 + 59 + 58.8 + 1.6 + 2.4); `test:e2e` inside its 2,400 s, `test:a11y` inside its 600 s | `tui02-checks budget` on Playwright's own JSON report in the gates of S01, S09, S16; `tui02-checks seconds` in S18 |
-| KU2e | Accessibility | 0 serious or critical findings on every new screen in English and `ar-XB` | `e2e/a11y/access.spec.ts`, every gate that adds a screen, S16, S18 |
-| KU2f | A branch rule in few acts | from an open role: at most 3 acts to limit reading of one type to "my units and those below" | asserted in `e2e/access-scopes.spec.ts`, S09 |
-| KU2g | "Who can see this?" | one page of 20 members with 5 roles: p95 of 20 calls ≤ 2 s on the build machine, reported | `tools/perf/access-viewers.ts`, in the gate of S10 and again in S18; rows in `docs/KPI_LOG.md` |
+- `SITES_DOMAIN` missing: no site can be made (`SiteDomainMissingError`, a fault of the settings and not of the person), `apps/site` answers 503 and `/api/health` says why. The local stack sets `sites.localhost:3103`.
+- A paused site is a 404: search engines may forget it after weeks. A 503 would keep the address, but also keep the old page visible.
+- 60 seconds in the network instead of purging by tag: nothing to go wrong when a site is stopped; an approval shows within a minute.
+- 3 sites a tenant (`sites.max`) until staff raise it; the owner's company gets 50.
 
-**Room for the browser tests.** `test:e2e` took 2,103 s of 2,400 s, `test:a11y` 371.5 s of 600 s, and the sum of all suite limits is nearly used up, so this track adds no suite entry and raises no limit.
-S01 makes the room first: the two moved files go from 182 s to at most 44 s. Then, in seconds: `access-rules` 35, `access-scopes` 28, `access-explain` 24, `access-closed` 12, `network` 12, `audit-log` 12, `a11y/access` 50, together 173;
-with the 44 s of the moved files 217 of 220. The whole suite rises by at most 38 s, plus about 5 s on the staff plan tab: about 2,146 s of 2,400 s; `test:a11y` stays about where it is: about 50 s come and about 45 s go. The gates add up what Playwright itself measured. Over the budget flows are merged; no assertion is
-dropped and no limit raised. The specs make their data through the API, sign in once per test, wait for no thirty-second cache, scan each screen once in both languages, and restore what they published.
+## Step outline
 
-## Requests to other tracks
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
 
-- **TUI01 (shell, sign-in).** (1) TUI02S15a moves three things in one line each when part A is in main by then; else its report `autobuild/reports/TUI02-shell-moves.md` holds the moves for the builder of the closing merge, and `apps/client/test/access-pages-open.test.tsx` fails until they are made: the entries `network` (label `access:network.menu`, feature `signin.network`, right `manageMembers`) and `audit-log` (label
-  `access:audit.menu`, feature `audit.log`, right `manageMembers`), both place `settings`, opening `/settings/network` and `/settings/audit-log`; and the page `/settings/access-explain`, which follows the entry `members` (`entry = 'members'`). The pages already lie in
-  `apps/client/src/screens/` as your files want them. (2) The namespace `access` is new. (3) `e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` move from `globex` with a plan change to the seeded workspace `nordic`: titles and assertions stay. (4) Part B: please give `SIGNIN_REQUIRED` (`fresh`)
-  one answer for every page that keeps what was typed; then the network page drops its own. (5) Part B: a person outside the allowed networks gets `NETWORK_NOT_ALLOWED`; the sign-in page says today that the code is wrong. It should say that sign-in is not allowed from this network. (6) A link to `/settings/network` from your sign-in policy page.
-- **TUI09 (detail).** One element in `packages/blocks/src/blocks/detail/Component.tsx`: `<RecordAccessButton typeId recordId />` at the end of the row of buttons, from its own file `packages/blocks/src/record-access.tsx`. If your new detail lands first we put it there; else please keep it.
-- **TUI04 and TUI05 (editors).** `ConditionEditor`, `ConditionWords` and their types come from the package entries `@erp/builder/condition` (editor) and `@erp/builder/condition/words` (words alone, for pages outside the builder) from TUI02S03 on; interface in `autobuild/steps/TUI02-CONDITION.md`. Please pass your own variables and lookups and do not copy the component.
-- **TUI06 and TUI08 (staff plan tab).** This track adds one limit row (`roles.perUser`) to `apps/admin/src/views/tenants/plan.tsx`. If TUI08 rebuilds the page first, include it with the name "Roles per user" and tell us.
-- **TUI10 (documents).** Printed pages and CSV files show a unit's id instead of its name.
-- **Whoever sets plans.** Before customers see these screens a plan needs `org.units`, `access.rules`, `access.tags`, `access.explain`, `signin.network`, `audit.log`. All start off.
-
-## Closing
-
-Verify, the browser suites, a11y, K1, K2, K6 and the track's own KPIs, pictures of each screen for the owner's page in `autobuild/reports/TUI02-screens/`. One independent review on Fable of each of the two parts before it
-is ready: these are the screens on which a company gives away access. They are the reviews of TUI02S13c and TUI02S17 (built on Opus at high, reviewed on Fable at high over the whole part). With the week's Fable usage at 70 % or more such a review runs on Opus and a line in `autobuild/FABLE_OWED.md` keeps it owed;
-the gates of TUI02S13d and TUI02S18 check that one of the two holds. An engine fault found on the way is repaired in TUI02S10, S13c or S17 by cause, never worked around on a screen, and read first by that review.
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TWS1S01 | Platform tables and functions | build | 4500, 4501, a name on one surface only | opus, high | opus, high | Q45.101 |
+| TWS1S02 | Tenant tables, the triggers of the yes | build | 4502 to 4508; attack cases, among them `staff_cleared` and leaving `stopped` as `erp_client`, and a purge of a tenant with approvals | opus, high | opus, high | Q45.102, Q45.103 |
+| TWS1S03, S03b | Host, switch, limits of the database | build | `host.ts`, `site_switch`, pool and limits, `isOwnSite`, `siteMode` | opus, high | opus, high | Q45.106, Q45.112, Q45.114, Q45.115 |
+| TWS1S04 | Domains | build | the third surface | sonnet, medium | opus, high | Q45.105 |
+| TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts` with `visitorNow` and the list `onConsentBack` (its line for outcomes), `consentTakenBack`, the stand-in `fakeVisitors`, and one file `sites/register.ts` that every app and job runner loads (setters and list lines; a test compares the keys in every process), `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
+| TWS1S06 | Pictures | build | `addSiteImage`, serving | sonnet, medium | opus, high | Q45.110 |
+| TWS1S07 | The store with the check of `@erp/site` | build | `store.ts`, `preview.ts` | opus, high | opus, high | Q45.103, Q45.104, Q45.109 |
+| TWS1S08a1, S08a2, S08a3 | The server of the pages | build | the order, headers, keeping, robots and sitemap, private links, style and script after a release, four widths | opus, high | opus, high | Q45.106 to Q45.110, Q45.116 |
+| TWS1S08c | Pictures only of versions that may be shown | build | `shown-pictures.ts`; TWS1-F1 closed | opus, high | opus, high | Q45.110 |
+| TWS1S08d | The website of a company that does not pay | build | the staff's setting, `pages`, the payments' question about an address | opus, high | opus, high | Q45.115 |
+| TWS1S08b | The app `apps/site` | build | entry, build, health, local stack | opus, high | opus, high | Q45.106, Q45.112 |
+| TWS1S09 | Procedures | build | the contract, its permissions, what stays allowed in `restricted`, the assistant's rows, the limit of the yes | opus, high | opus, high | Q45.111, Q45.115 |
+| TWS1S10 | The skeleton end to end | integrate | the browser test; seams fixed | opus, high | opus, high | Q45.113 |
+| TWS1S11a | Measuring the yes and the "off" | test | KWS4, KWS6 | opus, high | opus, high | KPIs |
+| TWS1S11b | Measuring speed | test | KWS5, KWS7 | opus, high | opus, high | KPIs |
+| TWS1S12 | Independent review as an attacker, hardening | harden | the list above; each finding repaired with a case; the row for the review on Fable | opus, high | opus, high | Q45.101 to Q45.116 |
+| TWS1S13a | Acceptance: the suites, once | test | the readings | sonnet, medium | none: commands only | KPIs |
+| TWS1S13b | The documents | accept | `docs/ARCHITECTURE.md` "Websites (track TWS1)", `docs/HOWTO.md` "Add an address to sites", `docs/HUMAN_TODO.md` | sonnet, medium | opus, high | all |

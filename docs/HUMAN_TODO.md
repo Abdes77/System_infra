@@ -583,6 +583,14 @@ itself.
    It prints the new staff user's id and the database host it wrote to, and leaves a `staff:owner`
    row in `platform.staff_audit`. It refuses when an owner exists already (`--another` adds one;
    `docs/RUNBOOK.md`). It was not run against a hosted database in the build.
+7.TOF1-1 (Claude Code, once, after 7.1, because the offer needs a staff owner) **Add the first
+   trial offer**, with the two variables of 6.2 and the tenant database's (the command stops
+   without it):
+   `PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_PLATFORM_DATABASE_URL=<erp_admin URL> ADMIN_TENANT_DATABASE_URL=<erp_admin URL> pnpm seed:platform --start-values`
+   Whoever signs up without a code then gets 14 days without a card, with 10 users and 10,000
+   records. It adds only what is missing, so running it again changes nothing.
+   - Confirm: it prints `seed:platform start values: trial of plan standard added`, and the admin
+     app shows the offer on `/trials`; staff change the values there.
 7.2 Enrol your authenticator: open `https://admin.<domain>`, enter your email, then the six-digit
    code from the email. A staff user without an authenticator is asked to enrol one at the first
    sign-in: scan the code with an authenticator app (for example Google Authenticator, 1Password)
@@ -1112,7 +1120,7 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
-11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; it opens no screen yet (the page "Check access" is not built). **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer "Check access" and "Who can see this?": the key starts off; it opens the page `/settings/access-explain`, its link on the members page and the button on a record, each for whoever may manage members. **Put `access.tags` in the plans** that should offer tags on fields and tag rules in roles: it exists since TUI02S05 and starts off; what is published applies whatever the key. Before customers see the screens of track TUI02 a plan needs `org.units` (unit fields), `access.rules` (reaches by unit, colleague and link), `access.tags` (tags), `signin.network` (the page Network) and `audit.log` (the page Audit log).
 
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
@@ -1702,10 +1710,13 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
 
 From `docs/design/part-45.md`, section 17. Nothing is switched on before these are done; the build runs against stand-ins.
 
-12.TWS1-1 (**owner**, before the first site is online) **Buy a separate domain for the websites** (question C45-1), at least two years ahead, and set `SITES_DOMAIN` in the hosting projects `client`, `admin` and `site`.
+12.TWS1-1 (**owner**, before the first site is online) **Buy a separate domain for the websites**: `vanyresites.com`, the owner's answer to C45-1 (26 December 2026), at least two years ahead, and set `SITES_DOMAIN` in the hosting projects `client`, `admin` and `site`.
    - Confirm: the name is not the app's domain nor under it.
-12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.<sites-domain>`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes), with TWS15 also `VISITOR_TOKEN_KEY` (32 random bytes, the same in the project `client`; it signs only the link from the owner's price page to signup), and no payment, sign-in, model or connection key in this project.
+12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.vanyresites.com`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes), with TWS15 also `VISITOR_TOKEN_KEY` (32 random bytes, the same in the project `client`; it signs only the link from the owner's price page to signup), and no payment, sign-in, model or connection key in this project.
    - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
+12.TWS1-3 (Claude, after 12.TWS1-2 and **before `sites.core` is switched on for any company**) **Measure again whether the websites slow the app down**, with the database on a machine of its own, as it is on the hosting. On the build machine, where the database shares the processors with the app, this target was missed on 1 January 2027: the record list took 1.20 times as long with the websites beside it (1.38 in the run before), the home page 1.03 (1.27); allowed is 1.05 (`docs/KPI_LOG.md`, KWS7). Until it is met, `sites.core` stays off and is in no plan.
+   - Command: `node tools/kpi/sites.mjs --only KWS7 --part timing --gate`. It makes its database on the PostgreSQL server of the machine it runs on, so it has to be given one on another machine first; that is part of this work.
+   - Confirm: the record list and the home page at most 1.05 times, in a reading that counts.
 12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The lawyer must also know this: when somebody sends a form, books or buys, the campaign's name in the page's own address (its `utm` values) is kept with the enquiry **also after a refusal** or without an answer; click ids, the landing address and the referring page are not. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
    - Confirm: the texts' version is noted as `wording` 1.
 12.TWS9-1 (**owner**, before `payments.tenant` is switched on) **Switch on Stripe Connect** in the Stripe account: fill in the platform profile; choose accounts whose fees and losses Stripe handles; add the webhook for connected accounts; set `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET` in the project `client`, and `STRIPE_CONNECT_SECRET_KEY` also in the worker (it looks again at payments); neither ever in `site`.
@@ -1714,7 +1725,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - (from TWS9) The webhook for connected accounts: address `https://app.<domain>/api/hooks/payments`, "events on connected accounts", with exactly these types: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated`, `account.application.deauthorized`. Its signing secret is `STRIPE_CONNECT_WEBHOOK_SECRET`. Add no other type: each one about a payment of ours leaves an audit row that is kept.
    - (from TWS9) Where the two values are, in Stripe's dashboard (from memory; the menus may have moved): the key under Developers, API keys, "Secret key" (`sk_live_...`; for the live check that of test mode, `sk_test_...`); the signing secret (`whsec_...`) on the page of the webhook just made. Test mode and live mode each have their own key and their own webhook. Set them as variables of the hosting project and the worker, never in a document, a mail or a chat.
    - (from TWS9) The notices to a tenant's admins are mails from the platform unless the tenant has the notification centre: set `RESEND_API_KEY` and `EMAIL_FROM` in the worker too.
-   - (from TWS9) `payments.tenant` stays **off for every tenant** until both functions in `packages/server/src/tenant-payments/seams.ts` are the real ones and that change had its independent review. `countStranger` is filled; `isActiveSiteAddress` is not (track TWS1), so no payment can start yet.
+   - (from TWS9) `payments.tenant` stays **off for every tenant** until both functions in `packages/server/src/tenant-payments/seams.ts` are the real ones and that change had its independent review. Both are filled now (`isActiveSiteAddress` by step TWS1S08d), and that change had its independent review (`autobuild/reports/TWS1S08d.review.md`). The review itself changed how the site is read (in the caller's open transaction: `live` in `sites/serve.ts`, `checkOwnAddresses` in `prepare.ts`); somebody other than its author still has to read that part.
    - (from TWS9) The hosting company's own request log shows paths, and the token of a pay address is part of the path. Check who may read the logs of the project `client`, and give it to nobody who does not need it.
    - (from TWS9) Set `STRIPE_CONNECT_SECRET_KEY` in the project `admin` too: staff who cancel a refund of a closed workspace have Stripe asked first (`docs/RUNBOOK.md`, "A deletion waits for refunds"). A deletion waits for open refunds by itself, so workspaces with payments may be deleted, by hand or automatically. What still holds for `lifecycle.auto_delete`: 12.T11F-2, about invoices and other documents.
    - (from TWS9) The live check is `pnpm test:live payments` with `LIVE_STRIPE_CONNECT_ACCOUNT`, and a second run with `LIVE_STRIPE_CONNECT_SESSIONS` (the line "from TWS9S01b" above says how). Nothing was compared with the real Stripe. Tick each when seen:
@@ -2169,6 +2180,17 @@ Nothing here is needed to start any app: the import core has no new required var
 - **TIMPS1-2** (before the first customer imports) **Tell a customer whose roles see "own records only" that the importer owns every imported record** (design C13).
 - **TIMPS1-3** (once, when the screens and the load exist) **Switch `intake.core` (with `records.csv`) on for tenant number one and import a real file of the company, then undo it.**
 - **TIMPS1-4** (before `intake.core` is switched on for customers) **Say in the privacy text:** rows of an imported file are kept at most 30 days after the last activity on the import; and what the setting `ai.sends` sends to the AI provider (nothing, names, examples, or whole rows).
+
+## Loading imports (track TIMPS)
+
+Nothing here is needed to start any app: no new variable, migration or account (`KIMP4_SEED` is for one test only). `intake.core` stays off, and there is no import screen yet.
+
+- **TIMPS-1** (before the first customer imports) **Tell a customer whose roles see "own records only" that those roles see none of the imported records until they are handed over:** the person who imports owns every one.
+  - Confirm: the customer was told, and knows who imports.
+- **TIMPS-2** (once, when an import can be started by a person; adds to TIMPS1-3) **Switch `intake.core` and `records.csv` on for tenant number one and import a real file of the company.** Compare the report with the file. "Then undo it" (also in TIMPS1-3) waits for undo and its own key: `docs/RUNBOOK.md`, "The key `intake.core`".
+  - Confirm: the report says done, its counts and sums agree with the file.
+- **TIMPS-3** (before `intake.core` is switched on for customers; with TIMPS1-4) **Say in the privacy text** that the rows of an imported file are kept at most 30 days after the last activity on the import, and what the setting `ai.sends` sends to the AI provider.
+  - Confirm: the published text says both.
 
 ## Part 46: the assistant, voice (track TAS3)
 

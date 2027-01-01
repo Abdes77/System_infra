@@ -438,6 +438,28 @@
         "people": {
           "all": "Find people, as a view"
         }
+      },
+      "siteDomains": {
+        "list": "List website domains",
+        "remove": "Remove a website domain",
+        "request": "Add a website domain",
+        "verify": "Verify a website domain"
+      },
+      "siteImages": {
+        "add": "Add a picture to a website"
+      },
+      "sites": {
+        "back": "Put the previous version of a website online",
+        "create": "Create a website",
+        "feedback": "Comment on a version of a website",
+        "get": "Show a website",
+        "list": "List websites",
+        "pause": "Take a website offline",
+        "rename": "Rename a website",
+        "resume": "Put a website online again",
+        "saveVersion": "Save a version of a website",
+        "versions": "List the versions of a website",
+        "withdraw": "Take back an approval of a website"
       }
     },
     "card": {
@@ -748,7 +770,13 @@
       "footer": "Text at the foot",
       "builtInPage": "the built-in page",
       "ownPage": "Your own page",
-      "map": "Fields"
+      "map": "Fields",
+      "site": "Website",
+      "siteVersion": "Version of the website",
+      "siteRev": "Revision of the website",
+      "file": "File",
+      "doc": "Content of the website",
+      "basedOn": "Made from version"
     },
     "statement": {
       "create": "To be created: {{what}}.",

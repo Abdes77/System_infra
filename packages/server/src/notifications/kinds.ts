@@ -141,6 +141,28 @@ export const WORKFLOW_APPROVAL_ESCALATED = defineNotificationKind({
   link: approvalLink,
 });
 
+/** Where the notice of an ended approval leads: the run it was part of. */
+const runLink = (n: NotificationLinkInput): string | null => {
+  const id = (n.subject as { runId?: unknown } | null)?.runId;
+  return typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)
+    ? `/settings/workflows/runs?run=${id}`
+    : null;
+};
+
+/**
+ * An approval counts as rejected because everybody who was asked has left the workspace: raised by
+ * `settleLeft` (`workflows/approvals.ts`) in the change that rejects it, for the workflow's owner (who
+ * published it, else the administrators). The subject holds the ids of the approval and the run only.
+ */
+export const WORKFLOW_APPROVAL_ENDED = defineNotificationKind({
+  key: 'workflow.approval_ended',
+  feature: 'workflows.approvals',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'workflow.approval_ended.title',
+  bodyKey: 'workflow.approval_ended.body',
+  link: runLink,
+});
+
 /**
  * An inbox channel stopped working (docs/design/part-36.md D14; QINB.16): a mailbox refused its
  * sign-in or its server could not be reached. Raised for the tenant's administrators by the
@@ -442,4 +464,26 @@ export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
   titleKey: 'screens.share.not_sent.title',
   bodyKey: 'screens.share.not_sent.body',
   link: sharedLink,
+});
+
+// How a load or an undo of the intake ended (docs/design/part-40-core.md 4.4): one notice a run to
+// the person whose project it is (`loadNotice` of `intake/report.ts`). They hold ids only. No link:
+// the page of an import is still to come (track TIMPSB).
+
+/** A load or an undo came to its end. */
+export const INTAKE_FINISHED = defineNotificationKind({
+  key: 'intake.finished',
+  feature: 'intake.core',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'intake.finished.title',
+  bodyKey: 'intake.finished.body',
+});
+
+/** A load or an undo ended before it was through; what it did until then stays. */
+export const INTAKE_FAILED = defineNotificationKind({
+  key: 'intake.failed',
+  feature: 'intake.core',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'intake.failed.title',
+  bodyKey: 'intake.failed.body',
 });

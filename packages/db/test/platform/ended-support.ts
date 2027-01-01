@@ -4,7 +4,9 @@
 // rule stands here. Times are whole seconds from the `now()` of the transaction; `null`: none; `Infinity`
 // as in the database. Each file has a scratch database of its own: thousands of workspaces in one
 // transaction would hold up every file that locks one of these tables, and the cursor of the pass over
-// Stripe's list is one for all.
+// Stripe's list is one for all. That does not make a long transaction harmless: the horizon of the change
+// feed is the oldest open one of the whole server, so the files that read the feed wait for it. A case with
+// many workspaces takes them in parts, each in a transaction of a few seconds, or stores them (`storedFor`).
 import { readFileSync } from 'node:fs';
 import { beforeAll } from 'vitest';
 import type { SqlRunner } from '../../src/contract.ts';
@@ -84,6 +86,11 @@ export interface World {
   floor: Time;
   /** `tenant_retention.closed_keep_days`. */
   keep: number | null;
+  /**
+   * A deletion of it, by its days: since when it is under way, and when it ended (null: it has not). Made by
+   * the hourly part on its day, or `byStaff` on any.
+   */
+  deletion: { started: number; finished: Time; byStaff?: true } | null;
   subs: Sub[];
 }
 
@@ -119,6 +126,7 @@ export const world = (subs: Sub[] = [], more: Partial<World> = {}): World => ({
   shut: null,
   floor: null,
   keep: null,
+  deletion: null,
   subs,
   ...more,
 });
@@ -133,6 +141,33 @@ export async function rolledBack<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T
       await c.query('rollback');
     }
   });
+}
+
+/**
+ * `fn` with what it writes stored, for a case that takes long over many workspaces; then all of it is
+ * removed. What has to be undone in between goes into `undone`.
+ */
+export async function storedFor<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T> {
+  return onDatabase(async (c) => {
+    await c.query(`set timezone = 'UTC'`);
+    try {
+      return await fn(c);
+    } finally {
+      await c.query('truncate platform.tenants, auth.organization, auth.subscription cascade');
+      await c.query('truncate platform.billing_end_checks, platform.billing_notices');
+      await c.query('drop schema if exists ended_cost cascade');
+      await c.query('reset timezone');
+    }
+  });
+}
+/** `fn` in a transaction of its own that is rolled back. */
+export async function undone<T>(c: SqlRunner, fn: () => Promise<T>): Promise<T> {
+  await c.query('begin');
+  try {
+    return await fn();
+  } finally {
+    await c.query('rollback');
+  }
 }
 
 /** A time as text the database reads (`secs` below). */
@@ -167,6 +202,9 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
     shut: text(w.shut),
     floor: text(w.floor),
     keep: w.keep === null ? null : String(w.keep),
+    started: text(w.deletion?.started ?? null),
+    finished: text(w.deletion?.finished ?? null),
+    staff: w.deletion?.byStaff ? 'yes' : null,
   }));
   const given = [JSON.stringify(tenants)];
   const x = rowsOf(Object.keys(tenants[0] ?? { id: '' }));
@@ -192,6 +230,15 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
   await c.query(
     `insert into platform.tenant_retention (tenant_id, closed_keep_days, reason, updated_by)
      select x.id::uuid, x.keep::int, 'test', x.id::uuid from ${x} where x.keep is not null`,
+    given,
+  );
+  await c.query(
+    `insert into platform.tenant_operations (id, tenant_id, kind, state, started_at, finished_at,
+                                             requested_by)
+     select gen_random_uuid(), x.id::uuid, 'delete',
+            case when x.finished is null then 'running' else 'cancelled' end,
+            ${secs('x.started')}, ${secs('x.finished')},
+            case when x.staff is not null then gen_random_uuid() end from ${x} where x.started is not null`,
     given,
   );
   await c.query(
