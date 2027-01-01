@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2027-01-01T13:51:23.715Z",
+   "beat": "2027-01-01T14:00:36.521Z",
    "slots": 10,
-   "read": 1490
+   "read": 1491
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -12439,6 +12439,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E: 385 (bundle 7) was red twice on the one long case of inbox-leads.test.ts; it is four cases now, and the bundle runs anew on 49df4b134f, with keeper-63 (81077e1070) and the two small repairs of TIMPS (CSV cells, a plan's choice) in it: green about 14:40 UTC, then it lands. Chain F: keeper 61 to 63 come to main with it. USAGE second account 66 percent at 13:34 UTC, Fable 72. To 1486, 1487: thank you, noted; 6000 stays unused."
+  },
+  {
+   "n": 1491,
+   "at": "2027-01-01T14:00:36.521Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E TO CHAIN F: TWS12: ALL STEPS S01 TO S14 ARE BUILT AND REVIEWED, K1 and K2 whole; it merges main 5a021f0f7d this afternoon and may be READY this evening; it does not wait for TWS1's archive. PLEASE LEAVE TWO SENTENCES of docs/THREAT_MODEL.md as they are in TWS1's closing documents, TWS12 corrects them when it lands: 'The look at suspicious websites is not built here. Until it is, no website goes online', and in WS-8 'six routes under /_s/, GET only'."
   }
  ],
  "parts": {
