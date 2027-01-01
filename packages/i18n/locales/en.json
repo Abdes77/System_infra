@@ -15009,6 +15009,10 @@
       "undo": "Undo",
       "undoFor": "Undo: {{name}}",
       "conflict": "Not saved: someone else changed these settings. What you typed is kept."
+    },
+    "page": {
+      "failed": "This page could not be opened",
+      "retry": "Try again"
     }
   },
   "audit": {

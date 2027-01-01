@@ -10,6 +10,9 @@ export interface RuntimeLocation {
   query: URLSearchParams;
 }
 
+/** Parameters as a route has them; one it knows and has no value for counts as null. */
+export type RouteParams = Readonly<Record<string, string | undefined>>;
+
 /** The query parameter that names the page shown in the drawer. */
 export const DRAWER_PARAM = 'drawer';
 /** The prefix of the drawer page's parameters in the query string. */
@@ -71,14 +74,21 @@ export function coerceParam(type: ParamType, raw: string | null): ScopeValue {
   }
 }
 
-/** The declared parameters of a page, read from the query string (`prefix` for the drawer). */
+/**
+ * The declared parameters of a page, read from the query string (`prefix` for the drawer). A name in
+ * `given` (what the route gives) is read from there alone, whatever the query says.
+ */
 export function readParams(
   params: readonly PageParam[],
   query: URLSearchParams,
   prefix = '',
+  given: RouteParams = {},
 ): Record<string, ScopeValue> {
   const out: Record<string, ScopeValue> = {};
-  for (const p of params) out[p.name] = coerceParam(p.type, query.get(prefix + p.name));
+  for (const p of params) {
+    const raw = Object.hasOwn(given, p.name) ? given[p.name] : query.get(prefix + p.name);
+    out[p.name] = coerceParam(p.type, raw ?? null);
+  }
   return out;
 }
 

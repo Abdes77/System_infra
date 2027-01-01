@@ -176,6 +176,42 @@ describe('personalRoot', () => {
     expect(columnsWith(TYPE)).toEqual([{ field: OWN }, { field: TITLE }]);
     expect(columnsWith('another-type')).toEqual([{ field: TITLE }]);
   });
+
+  // `RuntimeShared.ours` counts on it: an arrangement is drawn inside a page that ships with the app.
+  it('root 6: a layer holds no action: whatever stands in it, an event does what the page says', () => {
+    const OWN = '0190a2c4-0000-7000-8000-0000000000e1';
+    const evil = { press: { do: 'openPage', pageId: 'evil' } };
+    const press = { press: { do: 'openPage', pageId: 'home' } } as never;
+    const home = page(
+      'home',
+      'Home',
+      node(
+        'stack',
+        { testId: 's' },
+        {
+          id: 'top',
+          children: [
+            node('button', { label: 'Go' }, { id: 'go', on: press }),
+            node('list', { typeId: TYPE, columns: [{ field: TITLE }] }, { id: 'l' }),
+          ],
+        },
+      ),
+    );
+    const said = (order: string[]) => ({ ...entry(order), on: evil });
+    const layouts = {
+      home: {
+        'top/children': said(['l', 'go']),
+        'l#columns': said([OWN]),
+        'go#on': said(['press']),
+      },
+    };
+    const own = { fields: [{ id: OWN, typeId: TYPE, on: evil } as never] };
+    const root = personalOf(layer({ ...layouts, on: evil } as never, own)).personalRoot(home);
+    expect(idsOf(root)).toEqual(['l', 'go']);
+    expect(root.children?.[1]?.on).toBe(press);
+    expect(JSON.stringify(root)).toContain(OWN);
+    expect(JSON.stringify(root)).not.toContain('evil');
+  });
 });
 
 // ---------- the menu ----------

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 
 /** Marks the content of the modal window. */
-const WINDOW = '[data-modal-host]';
+export const WINDOW = '[data-modal-host]';
 
 /** What an element is found in again, and the name of one. */
 const HOLDER = '[data-block-id], [data-action-place]';
