@@ -125,7 +125,7 @@ async function lockedPrices(errors: unknown, tx: SqlRunner, key: string): Promis
 // ---- the answer ----
 
 /** What `work` says within the time an answer waits for Stripe, else `late`. */
-async function inTime<T>(work: Promise<T>, late: T): Promise<T> {
+export async function inTime<T>(work: Promise<T>, late: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const wait = new Promise<T>((resolve) => {
     timer = setTimeout(() => resolve(late), STRIPE_WAIT_MS);
@@ -197,6 +197,21 @@ const stateOf = (line: StoredLine): PlanPriceLine['state'] => {
   return line.usedFrom === null ? 'ready' : 'stopped';
 };
 
+/**
+ * How many published offers of the plan name each line, by the line's id: one version of an offer is the
+ * offered one, so each counts once. An earlier version sells to nobody new.
+ */
+async function offersOf(conn: SqlRunner, key: string): Promise<ReadonlyMap<string, number>> {
+  const rows = await conn.query<{ id: string; offers: number }>(
+    `select price_id::text as id, count(*)::int as offers
+       from platform.trial_offers
+      where plan_key = $1::text and status = 'active' and offered and price_id is not null
+      group by price_id`,
+    [key],
+  );
+  return new Map(rows.map((row) => [row.id, row.offers]));
+}
+
 /** The prices of the plan as they are now: what `plans.prices` and every write answer. */
 async function pricesOf(errors: unknown, key: string): Promise<PlanPrices> {
   const db = authDb('admin');
@@ -205,8 +220,9 @@ async function pricesOf(errors: unknown, key: string): Promise<PlanPrices> {
   if (!stored) refuse(errors, [{ path: 'key', code: 'unknown_plan' }]);
   const { saleCurrency, lines, version } = stored as StoredPrices;
   const asksToday = mode !== null && !everInUse(lines, mode);
-  const [tenants, checks, today] = await Promise.all([
+  const [tenants, offers, checks, today] = await Promise.all([
     tenantsOfPlan(db, key),
+    offersOf(db, key),
     checksOf(lines, mode),
     asksToday
       ? inTime<Today>(todayOf(key), { today: null, todayProblem: 'not_answered' })
@@ -232,6 +248,7 @@ async function pricesOf(errors: unknown, key: string): Promise<PlanPrices> {
       usedFrom: line.usedFrom?.toISOString() ?? null,
       usedUntil: line.usedUntil?.toISOString() ?? null,
       tenantCount: tenants.on.get(line.id) ?? 0,
+      offers: offers.get(line.id) ?? 0,
       check: checks.get(line.id) ?? null,
     })),
   };

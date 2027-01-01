@@ -1,8 +1,8 @@
 // The Stripe stand-in and the credits command are plain JavaScript; the credit tests use these
-// parts of them, `lifecycle/settles.test.ts` those of the connected accounts, `prices/` its
-// products and prices, with what the plans of `packages/server/test/billing/price-lines.ts` take,
-// and `lifecycle/ended-walk.test.ts` those of the server's own billing tests, whose helpers it
-// shares.
+// parts of them, `lifecycle/settles.test.ts` those of the connected accounts,
+// `lifecycle/ended-walk.test.ts` those of the server's own billing tests, whose helpers it shares,
+// and `prices/` its products and prices, with what the plans of
+// `packages/server/test/billing/price-lines.ts` take.
 declare module '*/stripe-mock/server.mjs' {
   type Step = (...args: string[]) => Promise<unknown>;
   export interface ConnectStandIn {
@@ -24,6 +24,12 @@ declare module '*/stripe-mock/server.mjs' {
       refunds: { object: { id: string; amount: number; status: string; payment_intent: string } }[];
     };
   }
+  interface SubscriptionStandIn extends Record<string, unknown> {
+    items: { data: { current_period_start: number; current_period_end: number }[] };
+  }
+  interface InvoiceStandIn extends Record<string, unknown> {
+    lines: { data: { period: { start: number; end: number } }[] };
+  }
   export interface StandInPrice {
     id: string;
     product: string;
@@ -38,12 +44,6 @@ declare module '*/stripe-mock/server.mjs' {
     fail(part: string, when?: 'before' | 'after', times?: number): void;
     answerAmount(amount: number): void;
     makeUnlike(fields: Record<string, unknown>): void;
-  }
-  interface SubscriptionStandIn extends Record<string, unknown> {
-    items: { data: { current_period_start: number; current_period_end: number }[] };
-  }
-  interface InvoiceStandIn extends Record<string, unknown> {
-    lines: { data: { period: { start: number; end: number } }[] };
   }
   export interface StripeMock {
     /** The address the Stripe client is pointed at. */

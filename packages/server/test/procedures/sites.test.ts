@@ -403,13 +403,13 @@ describe('a website from its creation to a yes taken back', () => {
     expect(await main()).toBe(freeAddress);
   });
 
-  it('the state of the bill: a read-only policy moves no address, a trial without own names does', async () => {
+  it('the state of the bill: a read-only policy moves no address, an offer without own names does', async () => {
     const poor = await crmWorkspace();
     await setFeatures(poor.tenantId, { ...ALL_ON, 'sites.domains': true });
     const { id: siteId, freeAddress } = await make(poor);
     const own = await nameSite(poor.tenantId, siteId, `own.${DOMAIN}`, 'custom');
     const policy = `${run}-only-core`;
-    const offerId = newId();
+    const offers = [newId(), newId()] as const;
     await platformSql(
       'insert into platform.billing_policy (key, name, readonly_features) values ($1, $1, $2)',
       [policy, ['core']],
@@ -433,32 +433,39 @@ describe('a website from its creation to a yes taken back', () => {
       app = testApp();
       expect(await ledTo(freeAddress)).toBe(freeAddress);
       expect(await ok('sites.get', { siteId }, poor)).toMatchObject({ mainAddress: freeAddress });
-      // A trial whose offer leaves own names out: the free one too.
-      await setFeatures(poor.tenantId, { 'sites.domains': true });
       await setOverdue(poor.tenantId, null);
-      await platformSql(
-        `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required,
-           features_off, limits, created_by)
-         select $1::uuid, 'campaign', $2, t.plan_key, 14, false, $3, '{}'::jsonb, $4::uuid
-           from platform.tenants t where t.id = $5::uuid`,
-        [offerId, policy, ['sites.domains'], newId(), poor.tenantId],
-      );
-      await platformSql(
-        `update platform.tenant_billing
-            set trial_ends_at = now() + interval '10 days', trial_offer_id = $2::uuid
-          where tenant_id = $1::uuid`,
-        [poor.tenantId, offerId],
-      );
+      await setFeatures(poor.tenantId, { 'sites.domains': true });
       app = testApp();
-      expect(await ledTo(freeAddress)).toBe(freeAddress);
-      expect(await ok('sites.get', { siteId }, poor)).toMatchObject({ mainAddress: freeAddress });
+      expect(await ledTo(freeAddress)).toBe(own);
+      // A trial whose offer leaves own names out, and such an offer without an end: the free one too.
+      for (const [offerId, days] of [
+        [offers[0], 10],
+        [offers[1], null],
+      ] as const) {
+        await platformSql(
+          `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required,
+             features_off, limits, created_by)
+           select $1::uuid, 'campaign', $2, t.plan_key, $6::int, false, $3, '{}'::jsonb, $4::uuid
+             from platform.tenants t where t.id = $5::uuid`,
+          [offerId, `${policy}-${days}`, ['sites.domains'], newId(), poor.tenantId, days],
+        );
+        await platformSql(
+          `update platform.tenant_billing
+              set trial_ends_at = now() + $3::int * interval '1 day', trial_offer_id = $2::uuid
+            where tenant_id = $1::uuid`,
+          [poor.tenantId, offerId, days],
+        );
+        app = testApp();
+        expect(await ledTo(freeAddress)).toBe(freeAddress);
+        expect(await ok('sites.get', { siteId }, poor)).toMatchObject({ mainAddress: freeAddress });
+      }
     } finally {
       await platformSql(
         `update platform.tenant_billing set trial_offer_id = null, trial_ends_at = null
-          where trial_offer_id = $1::uuid`,
-        [offerId],
+          where trial_offer_id = any($1::uuid[])`,
+        [offers],
       );
-      await platformSql('delete from platform.trial_offers where id = $1::uuid', [offerId]);
+      await platformSql('delete from platform.trial_offers where id = any($1::uuid[])', [offers]);
       await setPolicy(null);
       await platformSql('delete from platform.billing_policy where key = $1', [policy]);
       app = testApp();

@@ -1,195 +1,195 @@
-# Spec of track TWS1: the server of sites
+# Spec of track TOF3: running trials, an offer's own price, a price for one company, an offer after a cancelled plan
 
-Part 45 (`docs/design/part-45.md`, sections 2, 4, 5, 11, 13). Stores sites and their versions, puts one online after the tenant's yes and only then, and serves it fast on a subdomain or an own domain from an app of its own, `apps/site`.
+Part 42, plans, prices and offers (`docs/REQUIREMENTS.md` sections 1, 9, 17; board orders 974, 977, 1264, 1270 to 1272; the owner's answers C10 and C15). Design: `docs/design/part-42.md`; **read sections 3.2, 3.5, 3.6, 4.3, 5, 7, 8 (TOF3) and 9 (TOF3) of it**, and finding M1 of `docs/design/part-42-review.md`.
 
-Step ids are `TWS1S01` and so on; requirement ids `Q45.<n>`. Migrations 4500 to 4509. Feature keys `sites.core`, `sites.domains`, `sites.edit`. Branch `claude/final-build-tws1-f`.
-Needs: TWS7 and TWS18, both in `main` and in the branch. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
-sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Step ids `TOF3S01` to `TOF3S12`. Branch `claude/final-build-tof3-e` (taken over from `claude/final-build-tof3-f` at `abf9c8081d` on 1 January 2027; started from TOF1S06aa, `fcc87d3c56`). Written on 31 December 2026 from the specs of TOF1 and TOF2, from what of them is built (`claude/final-build-tof1-f` at `30f73f70c9`, `claude/final-build-tof2-f` at `4636fc74e5`) and from `claude/final-build-tui26-f` at `d92b137a27`.
 
-## Where the track started
+**What each step waits for**
 
-How it was on 22 December 2026; what the track built since stands in the requirements.
+| Steps | Wait for, in `main` |
+| --- | --- |
+| S01 | TOF1S06 (versions, the column `family`) |
+| S02 | also TOF1S08 (staff's page of offers with versions and drafts) |
+| S03 | TOF1S06, TOF1S09a and TOF2S06 (the order of `signup.start`) |
+| S04 to S08 | the whole of TOF1 and TOF2 |
+| S09 to S11 | also the second part of TUI26 (its deletion, S04b, and its staff page, S06), and TOF1's `5998` |
+| S12 | all of them |
 
-- Domains: `packages/server/src/custom-domains.ts` has `DomainSurface` with two surfaces, `WORKSPACE_DOMAINS` and `PORTAL_DOMAINS`; `requestDomainOn`,
-  `verifyDomainOn`, `removeDomainOn` and `domainRecheckJob` work for any surface. `platform.portal_domains` (`2002_portal_domains.sql`) and its functions are the pattern.
-- Host: `resolvePortalHost` (`packages/server/src/portal/host.ts`) is the pattern; `isReservedSubdomain` (`packages/db/src/reserved-subdomains.ts`).
-- App: `apps/portal` is the smallest hosted app: Hono, built by `tools/build/functions.mjs` from `server/hosted.ts`, headers in `vercel.json`. `apps/site` (package `@erp/site-app`) is made the same way since S08b.
-- Tokens: `newPortalToken`, `isPortalToken`, `portalTokenHash` (`packages/server/src/portal/session.ts`): 32 random bytes, SHA-256. Files: `objectStore()`.
-- App configuration has one draft and one published pointer per tenant and parses only `ConfigDoc`: not usable for sites.
-- Vercel's documents (read 22 December 2026): `Vercel-CDN-Cache-Control` is honoured, answers with `Set-Cookie` are not kept, the key holds the host, `stale-if-error` works.
-- There is no switch for all tenants in the feature keys; one tenant's change takes effect within 30 s (`RUNTIME_TTL_MS`).
+**The briefs are checked once more against the merged code before the plan starts**: names of TOF1S06 to S10 and TOF2S02 to S10 are those of their specs and briefs, not of code. Lines are not named for that reason, functions are.
 
-`packages/server/src/sites/outcomes.ts` (TWS1), the one way to say what a visit led to:
+## The numbers of the migrations
 
-```ts
-export interface SiteOutcome {
-  siteId: string; versionId: string; pageKey: string; sectionId: string;
-  via: 'form' | 'booking' | 'shop' | 'chat'; sourceId: string;   // the id of the entry, booking, order or chat
-  kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
-  visitorId: string | null; amount: { minor: number; currency: string } | null;
-  landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
-}   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
-export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
-// one row per (via, sourceId), so a second form by the same lead is a second outcome with its own campaign and consent; event site.outcome.recorded { id }
-// The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
-// or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null; consent?: 'denied';
-  customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
-```
+Looked up on 31 December 2026 on this branch, on the two branches above and on every other branch of the remote.
 
-`packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
+| File | Step | What |
+| --- | --- | --- |
+| `4240_offer_price.sql` | S04 | the number the design names for `price_id` |
+| `4241_offer_figures_idx.sql` | S01 | indexes only |
+| `4242_offer_places.sql` | S03 | places of an offer |
+| `4245_price_for_one.sql` | S06 | another price for one company |
+| `4247_plan_next_offer.sql` | S09 | two columns |
+| `6190_offer_after_plan.sql` | S09 | `billing_state`, `workspace_end`, `tenant_take_offer`, `tenant_held_price` |
 
-```ts
-export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
-export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
-export function setVisitorReader(read: typeof visitorOf): void;
-// Every change that WRITES a visitor's id, landing address or consent (an entry, an outcome, a chat) passes the three through this first, inside its own
-// transaction. It locks the visitor's row (for share) and gives back what still holds. No visitorId: as given (path and utm values only), never 'granted'.
-// A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
-export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
-export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
-export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId; should one come all the same, the answer is 'denied'
-// A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
-// all: everything was taken back; false: only advertising.
-export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
-export function consentTakenBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<void>;   // runs the whole list; TWS3 calls it
-// Each line sets consent to 'denied' and cuts the landing address to path and utm values; with all it empties landing and visitorId.
-// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors(), a stand-in of the visitor's row with lock, consent and withdrawal, so that
-// TWS8, TWS2, TWS10 and TWS17 can prove their consent cases before TWS3 is there.
-```
+- **`4240` to `4259` is the block of TOF3** (design 3.6) and is free on every branch: the only 42xx file anywhere is `4200_offer_get.sql` of TOF1. `4243` and `4244` went to S03b, so S06 and S09 moved to `4245` and `4247`; `4248` to `4259` stay free.
+- **There is no free number in the block for S09's functions.** The first two replace bodies of 5990, 5996 and 5998, so they must run after them on a new database. TUI26 keeps 5996, 5997 and 5999 for itself, 5998 is TOF1's, and 6000 to 6099 is reserved by part 60. **Proposed: `6190` to `6199`**, which no track file, no design and no branch names. The chain session confirms it on the board before S09; whoever makes a part 61 leaves these ten out.
+- 42xx runs before 59xx on a new database: no 42xx file here uses a table or replaces a function of 59xx. The order among 4240 to 4247 does not matter, except that `tenant_held_price` is replaced by 4240, then 4245, then 6190, each with the body before it and one case more; so is `tenant_take_offer` by 4242 and 6190.
 
-`packages/server/src/sites/pick.ts` (until TWS6 sets a picker: the live version, `keep: true`):
+## Where the track starts
 
-```ts
-export type VersionPicker = (site: LiveSite, page: string, visitor: SiteVisitor | null) => Promise<{ versionId: string; keep: boolean }>;
-export function setVersionPicker(pick: VersionPicker): void;
-```
+- The staff's page of offers exists (TUI08): list, make, change, end, extend a trial, the trial on a customer's billing tab. TOF1 adds versions, "no end", kinds, what follows, draft, the link. **None of it is built again.**
+- **How uses are counted.** `trial_offers.uses` and `max_uses`; TOF1 makes them the same on every row of a family, in one statement under a lock on the family's first row. A place is counted in two moments: without a card in `signup_mark_trial` (under a lock, so two at once are told apart there), with a card in `provision_tenant` after the payment. `trial_offer_resolve` and `signup_set_offer` read the count and take no place. So with a card everybody whose payment page is open has the offer (`docs/HUMAN_TODO.md` 1.TUI08-7).
+- A payment page lives 60 to 70 minutes (`PAGE_LIFE_SECONDS`, `PAGE_STEP_SECONDS` in `packages/server/src/billing/open-checkout.ts`); one address per signup is payable at a time.
+- `platform.trial_uses` has one row per trial started and per offer taken, with the company; `signups.trial_offer_id` the version a signup was shown.
+- **Prices** (TOF2): `plan_prices`, `signup_set_price` (only a line in use), `tenant_held_price`, `tenant_price_note`; in `packages/server/src/billing/`: `prices.ts` (`billingMode`, `priceFor`, `storedPrice`, `shownPrice`, `chargedPrice`, `checkLine`), `sale-price.ts` (`saleOf`). `priceFor` has three rules; the first is the price on the subscription.
+- `billing_state` (5990, then TOF1's `5998`) and `workspace_end` (5990, then TUI26's 5996) both ask `platform.subscription_end`. A debt is decided before an end. `billing.takeOffer` refuses whoever ever had a subscription.
+- The sweep `billing-advance` (`packages/server/src/billing/advance-job.ts`) runs every ten minutes and starts the mails by one `commitChange` on the company. TUI26 changes that file.
+- The staff server may read sign-in tables only in `packages/server-admin/src/auth/`, the client server only in `src/auth/` and `src/billing/` (`tools/checks/auth-imports.mjs`).
 
 ## Rules that hold for every step
 
-- The tenant comes from the host, the handle or the job, never from an input. Tenant rows only through
-  `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`;
-  ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
-- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
-  `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
-  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
-  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
-  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
-- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
-  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
-- Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
-  killed at any point and may run twice.
-- Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
-- A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
-- `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
-- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`. A whole verify at exit 0 stays required for every step (order 1031): a local `pnpm verify`, or GitHub's run with every job green on the pushed head of the
-  track's draft pull request; steps of the track that stand on each other may share one on the last commit that holds them, each with its own review and its own green checks (order 1214). A builder starts it detached and ends, the orchestrator waits, a reviewer never runs one (order 1007).
-- Screens: this track builds none and adds no row to `autobuild/UI_DEFERRED.md` (order 79); a report names the screen that is owed, its procedures and the existing blocks that could draw it (blocks first, order 935, `autobuild/RULES.md` rule 17). A choice for staff or a tenant is a setting of `@erp/settings-registry`, never a table or form of its own.
-- A new procedure has its row for the assistant (`packages/server/src/assistant/rules/`), its row in `docs/ARCHITECTURE.md` section 10 and its isolation input; a new feature key its line in `packages/config/src/feature-keys.ts`; a new tenant table or column its line in `packages/server-admin/src/lifecycle/export-columns.ts` and its kind for the restore.
-- Nothing is deployed, bought or changed at a DNS by a step of this track. `SITES_DOMAIN` is `vanyresites.com` (order 990); the workspaces live on `vanyre.app` (973), the platform on `vanyre.ai` (979): three domains apart from each other.
-- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1, K2 and K4, on the branch with the current `main` merged in. A local `test:e2e` that is stopped by its 2,400 s with nothing failed is written down as missed on time and proven by GitHub's three parts on the same head (order 1186); no limit is raised.
+- **The owner's decisions, kept:** the seller is a value of the price line, today Vanyre Group LLC; the first trial is 14 days without a card; the free version has 2 users, 500 records, contacts and tasks, no AI; both are offers to test, so no code, text or test outside the seed knows them by name or number; prices and offers are shown to staff first, so everything made here starts as a draft or needs a press; cancelling is at the end of the period.
+- **Nobody moves a lookup key or changes a price before TOF2 is in `main`.** This track moves none afterwards either, archives no Stripe price and makes none: a price is made on TOF2's page.
+- **The price shown is the price charged.** No procedure takes an amount. Staff name a line by its id; the client names none.
+- **Never by itself.** No company gets an offer or a plan because time passed.
+- **No new feature key.** `billing.offers` (TOF1, off) also covers an offer after a cancelled plan. Should a step need one after all, it starts off.
+- **Nothing goes online. Stripe is only the stand-in** (`tools/stripe-mock`). What only the real test mode can show is an item of `docs/HUMAN_TODO.md` for the release list (S12).
+- Platform tables are reached by the client only through `platform_api.*`: `security definer`, `set search_path = pg_catalog, platform, pg_temp`, revoked from public, granted by name; rows in `packages/server/test/isolation-inputs/platform-api.ts`, `packages/db/test/client-role.extras.json`, `packages/db/src/{platform-api,contract}.ts`. A replaced function keeps name, arguments, columns, `stable`, `rows 1` and grants, said again.
+- Locks in the order of TUI26 (head of 5990): `tenants`, `auth.subscription`, `tenant_billing`; for offers the signup, then the family's first row.
+- No new block, no settings table, no tenant table, no CRM word. Money in minor units with a currency, times in UTC, ids from `newId()` (in SQL as the function beside it does).
+- Texts from the catalogue, `start` and `end`, 360 px, keyboard and screen reader, loading, empty and error states.
+- **The first load has almost no room left** (K6 read 343.94 kB on 31 December): a screen loads with its own page. Nothing of this track is imported by a shell.
+- Tests come first and are seen to fail; the report says so (`Red first: `). Code is fixed, a test or check never weakened.
+- The repository is public: no secret, no person's address, no description of how a limit could be passed, in code, tests, reports or commit messages.
+- **Gates.** A step: its own checks, typecheck, lint, check, and the tests of the packages it touches (`autobuild/steps/tof3-gate.mjs`). **The whole `pnpm verify` after every third step (S03, S06, S09, S12), at the acceptance (S12) and at closing** (GitHub's run on the last head). A brief's step is built in under three hours; one that is not is split by the track session, not stretched.
 
 ## Requirements
 
-- **Q45.101 Platform tables.** 4500 `platform.site_domains`: `hostname` primary key, `tenant_id`, `site_id`, `kind` (`subdomain`, `custom`), `status` (`pending`, `active`),
-  `requested_at`, `verified_at`, `checked_at`, `failing_since`; functions `platform_api.site_domain_list|request|activate|deactivate` and `platform_api.site_host(hostname)` →
-  tenant, site, tenant status, or nothing. A name active on another surface is refused, on all three, in the functions. 4501 `platform.site_switch` (one row) and `platform_api.site_switch()`. 4502 (platform) `platform_api.provision_tenant` with both halves, the region of main's 3111 and the look at `site_domains` of 4500: whoever replaces it next starts from this body.
-- **Q45.102 Tenant tables** 4502 to 4508 as in design section 4: `sites`, `site_versions`, `site_approvals`, `site_previews`, `site_outcomes`, `site_images`, `site_flags` (`id`, `site_id`, `version_id`, `codes`, `source` (`saved`, `nightly`), `at`; insert only). Triggers refuse every
-  update of `site_versions`, `site_approvals` and `site_flags`, and the deletion of a site, an approval, a flag, or a version that has an approval, **except when `current_user` is `erp_migrator`** (as `0250` does): `tenant_fn.purge_tenant` runs as it, and a closed account must be deleted whole. A job deletes versions without an approval after 180 days. **Until tenant migrations 3811 to 3814 (track TS10B) are in `main` together, `tenant_fn.restore_swap` lets the database role of staff write a yes nobody gave: `sites.core` stays off for everybody (order 259).** On 31 December 2026 none of the four was in main ac70546eec.
-- **Q45.103 The yes.** A row of `site_approvals`: `decision` (`yes`, `feedback`, `withdrawn`, `staff_cleared`), `purpose` (`go_live`, `test`), version, `sha256`, person. A trigger before insert and update on `tenant.sites` refuses a new `live_approval_id` or `previous_approval_id` unless the row is a `yes` of
-  the same tenant, site and version, its `sha256` equals the version's, no later `withdrawn` exists for that version, the site is not `stopped`, and the version has no row in `site_flags` without a later `staff_cleared` of that version. **Who staff is, the database knows by its role**: a row `staff_cleared`, and the change of a `stopped` site to any other state, are refused unless `current_user` is `erp_admin`; the staff procedures write through `getTenantDb(tenantId, 'admin')`, which no public app holds. The trigger functions are `security invoker`, else they would see their owner. So the database proves that a yes row exists; **that a person of the tenant
-  gave it is proven in code**: `sites.approve` refuses support staff, an API key, a job and a person without the grant `customize`. With purpose `go_live` it puts the version online in the same change; with `test` it only allows showing it in a test (and becoming the site if it wins). `sites.withdraw` adds `withdrawn` (not for the live version: pause instead). `back` uses the previous approval.
-  `back` and `resume` put something online too: they are refused to a support session and a role preview, as `approve` is. A yes or a withdrawal that changes nothing writes nothing, and each has a limit for a site and hour (S09).
-- **Q45.104 Server module** `packages/server/src/sites/`: `store.ts` (`createSite`, `saveVersion({ siteId, doc, origin, basedOn })` which runs `checkSite` and hashes `canonicalSite(doc)`,
-  `approveVersion`, `giveFeedback` with event `site.feedback.given`, `pauseSite`, `resumeSite`, `goBack`, `stopSite` for staff), `preview.ts`, `images.ts`, and the seams `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` below. `setRiskCheck(check)`: `saveVersion` asks it and writes a `site_flags` row for what it finds. **Until one is registered (TWS12) `approve` with `go_live` refuses with `site_check_missing`**, so no site goes online unlooked at; tests, the browser suite and the KPIs register a stand-in that passes everything, which a hosted production app refuses to load. `flagVersion(tx, versionId, codes, 'nightly')` is there for the job of TWS12.
-  Changes of a site's state or flags give the event `site.state.changed { siteId }`.
-- **Q45.105 Domains.** A third surface `SITE_DOMAINS`, hosting project `site`, feature `sites.domains`, at most 3 a site; a free subdomain on creation, look-alikes and reserved names refused.
-  `reserved()` of all three surfaces also names `SITES_DOMAIN`.
-- **Q45.106 `apps/site`.** `GET` and `HEAD` for pages, `/_s/*` (`GET /_s/ticket` answers `makeTicket` of TWS18), `robots.txt`, `sitemap.xml`. Order: host, switch, region, feature, a closed company, billing stage (`shut` does not serve and `restricted` serves, unless staff chose otherwise, see Q45.115), status, version, page. A site of a tenant another region serves is an unknown host. Unknown host or
-  page: a plain 404. **Every deliberate "off"** (switch, feature, shut, paused, stopped) is a 404 page kept 60 s, never a 5xx: the network would answer an error with the old page for the ten minutes of `stale-if-error`. The live version is read joined with its approval (`yes`, equal hash, not withdrawn). Other tracks add routes in `server/routes/index.ts`.
-  `robots.txt` allows `/_s/style/`, `/_s/script/`, `/_s/i/` and `/_s/preview/`, so that a search engine sees a page as people do and sees the `noindex` of a private link; the rest of `/_s/` is disallowed.
-  The style and script address of the release before answers with today's file, kept 60 s: a page the network still keeps never shows without style.
-- **Q45.116 One order for everything.** Every `/_s/` address, reading or writing, passes the same order as a page (host, switch, feature, billing stage, status) before its own code runs, by one function in `serve.ts` that `server/routes/index.ts` puts around each route; a route cannot be added without it, and a test lists the routes and asks each one with every "off". Only the withdrawal function goes on when the shop is off (TWS10, Q45.1007).
-  **A part's own key switched off** while its page is live: the part is left out when the page is rendered, the rest stays (within 90 s, as every "off"), and its endpoint answers 404. The yes still holds: less is shown than was agreed, never more. Switched on again, the part is back.
-- **Q45.107 What is kept.** Host 30 s, switch 10 s, live pointer 10 s. Rendered pages in memory under tenant, site, version, page, language, `siteMode` (three values) and the parts switched on, for as long as the version if no loader is named, else for at most 60 s: what a loader gives (`profile.current`, TWS4) changes without a new version. `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`; browsers `Cache-Control: public, max-age=0, must-revalidate` with `ETag` (never `private`, `no-cache` or `no-store` on a page that is to be kept: the network then keeps nothing; a page never depends on a cookie). `no-store` for
-  previews, `/_s/` answers except style, script and pictures, pages with live data and pages the picker marks. Unknown query values change nothing.
-- **Q45.108 Headers** word for word: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, `nosniff`,
-  `Referrer-Policy: strict-origin-when-cross-origin`, HSTS (without sub-domains on own domains). A part may add one source from a fixed list in code (Stripe's payment page, the app's API), only on its page.
-- **Q45.109 Previews.** `/_s/preview/<token>`: 7 days, `noindex`, forms and outcomes off, only that version. Every answer below `/_s/preview/`, a 404 and an error among them, has `X-Robots-Tag: noindex, nofollow` and `no-store`. A flagged version gets no link (`site_waits_for_staff`), and a link made before is a 404 until staff have cleared it: a private link is enough for a false bank page.
-- **Q45.110 Pictures.** `addSiteImage(tx, siteId, picture, source)` stores what `safePicture` (TWS18) returned, under its hash; served at `/_s/i/<id>/<width>.webp`, unchangeable; an id is looked up inside the host's site only. Only the widths 480, 960, 1440 and 1920 (`SITE_IMAGE_WIDTHS`) are answered, and only an address without a query; anything else is a 404 that asks no store.
-  **Only pictures a version that may be shown names** (S08c, finding TWS1-F1): the live one (also with an open flag, as its page is shown), the previous one and the newest with a yes that holds and no open flag, 20 at most; what is read of them is kept 20 s, so a picture taken back is gone within 90 s. A picture only a version without a yes names is seen below its private link and nowhere else.
-- **Q45.111 Procedures** (feature `sites.core`, grant `customize`): `sites.list|get|create|rename|versions|previewLink|approve|withdraw|feedback|pause|resume|back`, `siteDomains.list|request|verify|remove`; with `sites.edit` also `sites.saveVersion` and `siteImages.add`.
-  `approve` takes `{ siteId, versionId, sha256, purpose, expectedRev }`: the person says yes to exactly what was shown.
-- **Q45.112 The site app and the database.** It runs with the role `client`, as `apps/portal` does, because forms, consent, bookings and orders are written through `commitChange` with its audit, outbox and job rows. Pool of 5, statement limit 2 s. It holds one key of ours, `SITES_SIGNING_KEY` (tickets, the basket, the addresses that lead to a payment, each under its own label; with TWS15 also `VISITOR_TOKEN_KEY`), and no key of a payment provider, a model, a connector or the sign-in; `/api/health` answers 503 and names each foreign key that is set (the list is `packages/server/src/sites/secrets.json`, the addresses of foreign databases `foreignDbUrls` of `@erp/db`); the process starts all the same. It also answers 503 for an unsafe database role, and then so does every page; a new process holds its pages until the role is known, 1 s at most.
-- **Q45.114 Is this one of our sites?** `isOwnSite(hostname): Promise<boolean>` in `sites/host.ts`, by `site_host` and `SITES_DOMAIN`, for others to ask. The crawler asks it (TWS11, Q45.1114); this track changes nothing in `knowledge/` or `packages/egress`.
-- **Q45.115 A tenant in `restricted`** (from the failed payment's day 14 to 30). `middleware/stage.ts` then refuses every procedure that is not a read, so the site must not take what its owner cannot serve. `siteMode(site): 'open' | 'presentation' | 'pages'` (`serve.ts`) is `presentation` while the tenant is restricted; pages get it as `data[sectionId]['site.mode']`, routes ask it.
-  Presentation and forms go on. **The parts shop and booking take nothing new**: the shop shows its products without a basket, the booking part shows the contact details, and their endpoints answer `site_presentation_only` with a sentence. What was begun before goes on: an order being paid, a booking being cancelled by the visitor, a withdrawal.
-  These procedures stay allowed, by the existing mark `lockExempt: true`, because each only ends, gives back or hands over something: `sites.get`, `sites.pause`, `sites.withdraw` (here), `sites.entries.accept|discard` (TWS8), `sites.orders.list|get|sent|accept|cancel|refund` and `sites.withdrawals.list|answer` (TWS10), and `schedule.cancel` of the calendar (TWS2), so that the company can cancel bookings made before. The mark holds in `shut` too, where an order already paid can still be sent or paid back.
-  Everything else of the sites stays refused, `approve` and `resume` first of all. No change to `stage.ts`.
-  **What staff may choose** (order 977, S08d): the setting `sites.unpaid.website`, for staff alone, on a plan's preset or a company's: `until_shut` (the default, as above), `keep` (online after access was shut, in the mode `pages`: it is only looked at; whatever is sent is refused in one place, but for a route marked `goesOn`, which only ends or gives back), `until_restricted` (offline from day 14). A company that is closed or deleted, a paused or stopped site and every switch win over it.
-  **A company that cancelled** (ruling of 30 December 2026, orders 974 and 976) keeps status `active` and stage `shut` for 90 days; its website is offline from the end of its paid time with every choice. Only where the stage is `shut` and the choice is `keep`, `serve.ts` asks `platform_api.workspace_end(tenant).cancelled` (boolean, never null; track TUI26, platform migration 5990, not in main ac70546eec): true is offline, why `closed`; false leaves the choice in force. Whichever of TWS1 and TUI26 lands second adds it there with its test; the function is not copied.
-- **Q45.113 The walking skeleton**: a site made by a procedure, previewed, approved, served, paused, switched off, in `e2e/`.
+- **Q42.301 Running trials** (S01, S02). `trials.running` (`tenants.read`): companies whose trial runs, those without a card and those with one, by their last day, the nearest first, then by company; 50 in a page by a cursor; filter by offer and by "with a card". Each row: company, plan, offer (title or code) and version, last day, card or not. It holds exactly the companies `billing_state` calls `trialing`; an offer without an end has no last day and is not in it.
+- **Q42.302 Figures per offer** (S01, S02). `trials.offers.figures` (`tenants.read`), per version and for the family:
+  - `signups`: rows of `platform.signups` with this version;
+  - `workspaces`: companies that exist and have a row in `platform.trial_uses` with it: they began on it or took it later;
+  - `paying`: those of them with a subscription that is `active` or `past_due` now.
+  A company that went from one offer to another counts at both; a signup whose trial was refused is a signup and no workspace; a deleted company counts nowhere. The page says these three things. The numbers equal the rows, by a test that counts them another way.
+- **Q42.305 The last place** (S03; `docs/HUMAN_TODO.md` 1.TUI08-7). An offer with `max_uses` never has more takers than places through pages open at the same time:
+  - A signup on a version that needs a card **holds a place** from before its payment page is made until 30 minutes after the page can no longer be paid. `signups.offer_held_until` says until when. No new table.
+  - Free places of a family = `max_uses` minus `uses` minus the places held: by a signup that is `started`, until its time; by one that is `paid`, until its company is made, however long that takes. Counted under the lock on the family's first row, in `signup_set_offer`, `signup_mark_trial`, `tenant_take_offer` and, without the lock, `trial_offer_resolve`, which leaves out the caller's own.
+  - No free place: `terms` and `start` answer as for an offer that is gone; lost after `seen` was compared: `terms_changed`, and no page is made. A plan that is not public is then not shown or sold either, although `plan_by_offer` (5986) knows nothing of held places.
+  - One person holds one place of a family, however often they start: their earlier page is ended at Stripe first, then the place goes to the new signup. No page could be made: the place is given back at once. A page that was paid in that moment keeps its place.
+  - A family without `max_uses` takes no lock and holds nothing.
+  - An offer ended, or a plan retired, while a page is open: unchanged, at most 70 minutes. What was shown is kept.
+  - **What remains, and is written down:** a payment of which Stripe tells us more than 30 minutes after the page ended is honoured even when the place was given to somebody else.
+- **Q42.303 An offer with a price of its own** (S04, S05). `trial_offers.price_id`, null: the plan's price in use.
+  - It is part of what a version gives: another price is a new version, and the trigger of TOF1 refuses a change of it.
+  - `trials.offers.save` takes `priceId`: a line of the offer's plan, of the present mode, finished at Stripe. It need not be in use. Refused with a reason: `unknown_price`, `other_plan`, `other_mode`, `not_ready`, and `take_over_first` as `plans.priceUse` does while the plan is still sold by lookup key.
+  - Whoever comes by the offer is **shown, stores and pays** that price: `signup.terms`, `seen`, `signup.start`, the payment page, 14 days later the first payment of a trial without a card, and whoever takes the offer by `billing.takeOffer`. A line that went out of use in the plan stays the offer's.
+  - The price goes with the offer: a signup that loses the offer before its page is made gets `terms_changed`, never the offer's price without the offer. When a trial without a card is refused at `verify`, no payment page is made at the offer's price: the page shows the terms that hold without it, and the visitor can go on by them (`withoutOffer`), or whoever is refused once could never buy.
+  - A price of an offer ends with the offer: whoever goes on with another offer keeps the price of their signup only when it was the plan's.
+  - Without a price of its own everything is as before, to the last field.
+- **Q42.304 Another price for one company** (S06, S07, S08). `tenants.price.get` (`tenants.read`), `tenants.price.give` (`billing.override`, reason required).
+  - A line of the company's **present plan**, of the present mode, finished at Stripe, in the currency and interval of its subscription. Refused with a reason otherwise. In use or not.
+  - `tenant_held_price` answers it before the offer's and the signup's (design 3.1); `priceFor` keeps its rules. A company without a subscription is shown and pays it from then on.
+  - A company with a subscription pays it **from a next period on**, never in the middle of one: nothing is charged or credited for the present period. A lower or equal price: the period after the mail. **A higher price: the first period that begins at least 14 days after the mail.** The number is one constant.
+  - **The mail goes first**, to the person responsible for payment, else the admins: the price now, the new one, and from which bill on. No mail, no change at Stripe. A company without a subscription gets the mail too; it pays nothing yet and sees the price before it buys.
+  - A price given for a subscription counts for that subscription only: when it is over before the change, the company buys at the price of now.
+  - One open price per company: giving another replaces it, giving the price held takes it back. A change of plan ends it. After a subscription that ended, the company buys at the price of now (design, point 10), unless staff gave it one afterwards or it is on an offer that names one (Q42.306).
+  - Staff's log: who, why, before, after, from when. The company's own log has the change when it happens. `/billing` says it from the mail on.
+- **Q42.306 An offer after a cancelled plan** (S09, S10, S11). `plans.next_family`, null: none, the start for every plan.
+  - It names a family whose offered version has **no end and needs no card**; others are refused at `plans.save`. Set by staff on `/plans/$planKey`, "After a cancellation".
+  - It is a choice of the billing user, once the last paid day is over and until the deletion of the data has begun: `billing.takeOffer`, with every other check as TOF1 has them. Refused: `not_ended`, `has_subscription`, `has_debt`, `deletion_started`.
+  - **The rule, without a clock.** When the offer is taken, the ids of the company's subscriptions are stored (`tenant_billing.left_subscriptions`). The company is on an offer after its plan while every subscription it has is among them and is over. A new one, or one that comes back, ends that by itself, for good: the write of a subscription that is current clears the list.
+  - While it holds and nothing is owed: `billing_state` answers `active` with the offer's features and limits, `workspace_end` answers no end, no day and no deletion. A debt keeps its stages, and while one runs nothing is counted towards the deletion. Here a debt is any running clock (`past_due_since`), also one TUI26 leaves to the rule of the end because it began after the last paid day. For every other company every column of both functions is what it was.
+  - The company is shown and pays, when it buys again on that plan, the price the offer names; without one the price of now.
+  - Bought again and cancelled again: it ends as TUI26 decided, and may take an offer again.
+  - Who cancels reads before confirming that they can go on with it afterwards; so do the mails about the end.
+
+## The clauses of the design, and their steps
+
+| Clause | Where it stands | Step |
+| --- | --- | --- |
+| Running trials with their last day, sorted, 5,000 in pages | design 2, 5, 8 (Q42.301), 9 | S01 server, S02 page |
+| Signups, workspaces, paying per offer; the same as the rows | design 2, 5, 8 (Q42.302), 9 | S01 server, S02 page |
+| A version names a price of its plan; `price_id`, `4240` | design 8 (Q42.303), 9 | S04 |
+| `signup.terms` and storing the price take it before the price in use (stored by a function of its own; `signup_set_price` keeps its rule) | design 9 | S04 |
+| Whoever comes by the offer is shown, stores and pays it | design 8 (Q42.303) | S04; in the browser S05 |
+| Admin `/trials`: an offer's price | design 5 | S05 |
+| `tenant_held_price`: a price staff gave comes first | design 3.1 | S06 |
+| Another price of its plan for one company, from the next period on | design 8 (Q42.304), 9 | S06, S07 |
+| The customer is told by mail before | design 8 (Q42.304), 9 | S07 |
+| The log has who and why | design 8 (Q42.304) | S06 |
+| Admin, a customer: the price it holds, "Give another price" | design 5 | S08 |
+| A customer on an old price wants the new, lower one: staff | design 10, point 11 | S06, S08 |
+| An offer after a cancelled plan, designed with `workspace_end` | design 3.5, 10 (5a); review M1 | S09, S10 |
+| `plans.next_family` | design 9; review M1 | S09 |
+| Admin `/plans/$planKey`: "After a cancellation" | design 5 | S11 |
+| Going on is a choice, never by itself; cancelled later, no falling back by itself | design 4.3, 8 (Q42.110) | S10 |
+| Acceptance | design 9 | S12 |
+| The last place of an offer | `docs/HUMAN_TODO.md` 1.TUI08-7 | S03 |
+| What staff pages of TUI08 did not need: running trials, figures | `autobuild/archive/TUI08/SPEC.md` | S01, S02 |
+
+**One clause has no place here.** `docs/design/part-48.md` (section on the tracks, point 4): "If TOF3 is built later, its list of offers shows the links that use one." The links are TIP5's (`platform.signup_links`), and TIP5 is not built. Whoever comes second adds the column: TOF3S02 when TIP5 is in `main` by then, else TIP5. The chain session writes it into TIP5's spec.
+
+## Taken where the design says nothing
+
+Each is a constant or a refusal, and cheap to change.
+
+1. 14 days between the mail and a higher price; 0 for a lower one (Q42.304).
+2. Within the 48 hours before a period ends, the sweep puts the higher price on the subscription. Should it miss that, the price comes a period later, never in the middle of one. What a user costs who is added after the price is on the subscription follows the new price for the rest of the period, and the preview says that amount before anybody confirms.
+3. Month to year is no "other price": it would begin a new period at once. The company does that itself by changing its plan.
+4. An offer after a cancelled plan has no end and needs no card: one with days would need a trial for somebody who was a customer, which `billing_state` does not know.
+5. A held place outlives the page by 30 minutes (Q42.305).
+6. What a mail or page says about a price names no reason; the reason is staff's.
 
 ## KPIs of this track
 
-| KPI | Target | How it is measured |
+| KPI | Target | Command |
 | --- | --- | --- |
-| KWS4 the yes | 10,000 random histories (save, yes, feedback, back, pause, two at once): 0 pages served without a yes for exactly their content | `node tools/kpi/sites.mjs --only KWS4 --gate` |
-| KWS5 speed at 5,000 tenants | 10,000 sites, 500 requests a second, 5 % new: p95 at most 50 ms from memory, 250 ms otherwise, 0 errors | `… --only KWS5 --gate` |
-| KWS6 off | 0 pages later than 90 s after switching off one tenant, one site, all, measured behind a stand-in of the hosting network's cache that follows `max-age` and `stale-if-error` (`tools/kpi/sites/cache.mjs`) | `… --only KWS6 --gate` |
-| KWS7 the app's pages | p95 of `records.list` and the home page at most 1.05 times, with KWS5 running; `apps/client` built without the feature keys this track registered has the same text in every file but the text catalogs as at the merge base, names of files apart, and nothing of `packages/site`; the bytes with the keys and those of the English catalog are told | `… --only KWS7 --gate` |
-| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| KOF4: 5,000 companies on trials, 50 offers: p95 of a page of `trials.running`, first and last; p95 of the figures of all offers | at most 50 ms; at most 150 ms | `node tools/kpi/plans.mjs --only KOF4 --gate` |
+| KOF5: 50 people at once at the last place, 20 rounds, with and without a card: takers | exactly 1 in 20 of 20 rounds | `node tools/kpi/plans.mjs --only KOF5 --gate` |
+| KOF6: 200 companies with another price, the sweep stopped at every point and run again: amount charged at the next period, charges in between | 200 of 200 right; 0 | `node tools/kpi/plans.mjs --only KOF6 --gate` |
+
+## Scale and switching off (`autobuild/COORDINATION.md`, section 15)
+
+5,000 companies: KOF4; a normal request asks nothing new (`billing_state` reads one more column of a row it reads already). A job killed or run twice: KOF6. Off for one company: take `billing.offers` away; give the price held. Off for all, without a deployment: end the offer, set "After a cancellation" to none; an offer's earlier version offered again.
 
 ## What changes for people using the app
 
-Nothing until staff switch `sites.core` on. Then an admin can approve and pause a site through the API; the two screens this track owes (*your website*, *address*) are placed by the chain session. Staff can choose in the presets of the admin app what becomes of the website of a company that does not pay.
-
-## Independent review
-
-**Fable, high, once and before the merge** (tenant isolation and permissions; the chain session arranges it; until then it is a row of `autobuild/FABLE_OWED.md`, which S12 writes with the files to read, `health.ts` among them; S12 itself runs on the model of the plan and does not replace it): host to tenant, a name on two surfaces, the triggers behind the yes (insert, update, two at once), who may say yes, the preview token, what a kept answer depends on, what the marks `lockExempt` open to a tenant that is shut, the staff's setting, the role check.
+Nothing, until staff give an offer a price, give a company another one, or name an offer for after a cancellation. Then: whoever comes by the offer sees its price; the company is told by mail and on `/billing`; whoever cancelled can go on with the offer.
 
 ## Frozen clauses changed
 
-Section 3 of `docs/contracts/tenancy.md`: **`domain_request` and `portal_domain_request` change.** Today each refuses with `HOSTNAME_TAKEN` a name the other holds; from 4500 on both also refuse one that `platform.site_domains` holds, and
-`site_domain_request` refuses what either of them holds; all three take the same lock on the hostname first. Without it one name could lead to a workspace and to a public site. New lines there: `site_domain_*`, `site_host`, `site_switch`.
-The change gets its line in `docs/DECISIONS.md` (clause and reason, the owner's standing consent) and is part of the independent review of S12. Nothing else is expected; if more is needed, the same way.
+The list of `platform_api` functions grows; `billing_state`, `workspace_end`, `tenant_take_offer` and `tenant_held_price` answer differently for one new case; the refusals of `billing.takeOffer` and `plans.save` grow. Each gets its line in `docs/DECISIONS.md` and an independent review.
 
-## Owns
+## Browser time
 
-`apps/site/**` and its entries in `.dependency-cruiser.cjs`, `tools/build/functions.mjs` and the deployment check; `packages/server/src/adapters/hosting.ts` (`HostingProject` has `site` since S04); `packages/server/src/sites/**` without `door/` (TWS18), migrations 4500 to 4509 (platform and tenant), `packages/api-contract/src/contract/sites.ts` and `site-domains.ts`, `packages/server/src/procedures/sites.ts` and `site-domains.ts`, the assistant's rows of both, `tools/kpi/sites/kws4.mjs` to `kws7.mjs`. In `custom-domains.ts` only the third surface and the names it reserves.
+At most 50 seconds: `e2e/admin/plans-offers.spec.ts` 10 s more, `e2e/offer-price.spec.ts` 20 s, `e2e/offer-after-plan.spec.ts` 20 s. All other states by component tests.
+
+## Owns, and shared files
+
+Owns `server-admin/src/auth/trial-figures.ts`, `server-admin/src/procedures/{trial-figures,tenant-price}.ts`, `server/src/billing/price-grant.ts`, `server/src/jobs/billing-price-notice.ts`, `apps/admin/src/routes/trials/{running,figures}.tsx`, `apps/admin/src/views/tenants/price.tsx`.
+
+**Neighbours.** TUI26 (second part) and chain E's repairs 18 change `packages/server/src/billing/events.ts` and `packages/server-admin/src/procedures/tenants.ts`. This track keeps out of both: `tenants.price.*` stands in a file of its own, and the end of a given price is found by `tenant_price_note` and the sweep, not in `events.ts`. Shared all the same, `main` merged first: `billing/advance-job.ts` (S07), `procedures/billing.ts` and `views/billing/**` (S08, S10, S11), `procedures/signup.ts` (S03, then S04), `procedures/trials.ts` (S04), `jobs/billing-notice.ts` (S10).
 
 ## Out of scope
 
-Forms, bookings, shop, chat, consent, visits, tests, the automation, staff procedures (TWS12). A deployment or a change of DNS: `docs/HUMAN_TODO.md` 12.TWS1-1 and 12.TWS1-2.
-
-## Decisions taken by default
-
-- `SITES_DOMAIN` missing: no site can be made (`SiteDomainMissingError`, a fault of the settings and not of the person), `apps/site` answers 503 and `/api/health` says why. The local stack sets `sites.localhost:3103`.
-- A paused site is a 404: search engines may forget it after weeks. A 503 would keep the address, but also keep the old page visible.
-- 60 seconds in the network instead of purging by tag: nothing to go wrong when a site is stopped; an approval shows within a minute.
-- 3 sites a tenant (`sites.max`) until staff raise it; the owner's company gets 50.
+Tests of offers and prices (TAB5), pages and websites for an offer (TIP5, TWS15), limits on what staff may set (TAB5), making a price (TOF2), discounts and vouchers, a second selling company, an offer with days after a cancelled plan, going on by itself, telling many companies of a new price at once.
 
 ## Step outline
 
-Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+"Fable" stands where money, sign-up or access is touched: the independent review `docs/REQUIREMENTS.md` section 12 and `autobuild/COORDINATION.md` section 13 ask for. Every review is done by an agent that did not see the work.
 
-| Step | Title | Kind | Produces | Build | Review | Covers |
-| --- | --- | --- | --- | --- | --- | --- |
-| TWS1S01 | Platform tables and functions | build | 4500, 4501, a name on one surface only | opus, high | opus, high | Q45.101 |
-| TWS1S02 | Tenant tables, the triggers of the yes | build | 4502 to 4508; attack cases, among them `staff_cleared` and leaving `stopped` as `erp_client`, and a purge of a tenant with approvals | opus, high | opus, high | Q45.102, Q45.103 |
-| TWS1S03, S03b | Host, switch, limits of the database | build | `host.ts`, `site_switch`, pool and limits, `isOwnSite`, `siteMode` | opus, high | opus, high | Q45.106, Q45.112, Q45.114, Q45.115 |
-| TWS1S04 | Domains | build | the third surface | sonnet, medium | opus, high | Q45.105 |
-| TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts` with `visitorNow` and the list `onConsentBack` (its line for outcomes), `consentTakenBack`, the stand-in `fakeVisitors`, and one file `sites/register.ts` that every app and job runner loads (setters and list lines; a test compares the keys in every process), `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
-| TWS1S06 | Pictures | build | `addSiteImage`, serving | sonnet, medium | opus, high | Q45.110 |
-| TWS1S07 | The store with the check of `@erp/site` | build | `store.ts`, `preview.ts` | opus, high | opus, high | Q45.103, Q45.104, Q45.109 |
-| TWS1S08a1, S08a2, S08a3 | The server of the pages | build | the order, headers, keeping, robots and sitemap, private links, style and script after a release, four widths | opus, high | opus, high | Q45.106 to Q45.110, Q45.116 |
-| TWS1S08c | Pictures only of versions that may be shown | build | `shown-pictures.ts`; TWS1-F1 closed | opus, high | opus, high | Q45.110 |
-| TWS1S08d | The website of a company that does not pay | build | the staff's setting, `pages`, the payments' question about an address | opus, high | opus, high | Q45.115 |
-| TWS1S08b | The app `apps/site` | build | entry, build, health, local stack | opus, high | opus, high | Q45.106, Q45.112 |
-| TWS1S09 | Procedures | build | the contract, its permissions, what stays allowed in `restricted`, the assistant's rows, the limit of the yes | opus, high | opus, high | Q45.111, Q45.115 |
-| TWS1S10 | The skeleton end to end | integrate | the browser test; seams fixed | opus, high | opus, high | Q45.113 |
-| TWS1S11a | Measuring the yes and the "off" | test | KWS4, KWS6 | opus, high | opus, high | KPIs |
-| TWS1S11b | Measuring speed | test | KWS5, KWS7 | opus, high | opus, high | KPIs |
-| TWS1S12 | Independent review as an attacker, hardening | harden | the list above; each finding repaired with a case; the row for the review on Fable | opus, high | opus, high | Q45.101 to Q45.116 |
-| TWS1S13a | Acceptance: the suites, once | test | the readings | sonnet, medium | none: commands only | KPIs |
-| TWS1S13b | The documents | accept | `docs/ARCHITECTURE.md` "Websites (track TWS1)", `docs/HOWTO.md` "Add an address to sites", `docs/HUMAN_TODO.md` | sonnet, medium | opus, high | all |
+| Step | Needs | Build | Review | Touches | Covers |
+| --- | --- | --- | --- | --- | --- |
+| TOF3S01 Running trials and figures, server | - | Opus, high | Opus, high | reads only | 301 302 |
+| TOF3S02 Their page | S01 | Sonnet, medium | Opus, high | nothing of these | 301 302 |
+| TOF3S03 The last place; **whole verify** | - | Opus, high | Fable, high | money, sign-up | 305 |
+| TOF3S04 An offer's price, server | S03 | Opus, high | Fable, high | money, sign-up | 303 |
+| TOF3S05 An offer's price, staff's page and the browser | S02, S04 | Sonnet, medium | Opus, high | shows money | 303 |
+| TOF3S06 A price for one company: given and held; **whole verify** | S04 | Opus, high | Fable, high | money | 304 |
+| TOF3S07 The mail, and the change at the next period | S06 | Opus, high | Fable, high | money | 304 |
+| TOF3S08 The customer's page for staff, one line on `/billing` | S07 | Sonnet, medium | Opus, high | shows money | 304 |
+| TOF3S09 After a cancelled plan: the database; **whole verify** | S04 | Opus, high | Fable, high | money, access to a workspace | 306 |
+| TOF3S10 Taking it: procedure and mails | S09 | Opus, high | Fable, high | money, access to a workspace | 306 |
+| TOF3S11 Its pages and the browser | S08, S10 | Sonnet, medium | Opus, high | shows money | 306 |
+| TOF3S12 Acceptance, documents, KPIs; **whole verify** | all | Sonnet, medium | Fable, high | the whole diff | all |
+
+No step changes a role, a grant or tenant isolation. A step that finds it must stops and says so. The track file estimates 8 steps; they are 12, because server and page, and the giving and the charging of a price, are each a sitting of their own.

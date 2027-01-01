@@ -445,15 +445,29 @@ describe('a plan that is not public, with an offer', () => {
     expect(stranger.status).toBe(401);
   });
 
-  it('the last place of a code, taken twice at the same moment: both start, for the plan itself', async () => {
+  it('the last place of a code, taken twice at the same moment: one starts, the other is told before any payment page', async () => {
     const planKey = await plan({ public: false });
     const { id, code } = await offer({ plan: planKey, maxUses: 1 });
     const people = [await visitor(), await visitor()];
-    const both = await Promise.all(people.map((p) => started(start(p, { planKey, offer: code }))));
-    // The place is taken by the payment, not by the start (docs/HUMAN_TODO.md).
+    const both = await Promise.all(people.map((p) => start(p, { planKey, offer: code })));
+    const winners = both.filter((res) => res.status === 200);
+    expect(winners).toHaveLength(1);
+    const loser = both.find((res) => res.status !== 200) as (typeof both)[number];
+    expect(await refusedWith(Promise.resolve(loser))).toEqual(UNKNOWN);
+    // Told before any payment page: of the two people's signups only the winner's has one.
+    const made = await sql(
+      'select id::text as id from platform.signups where email = any($1::text[])',
+      [people.map((p) => p.email)],
+    );
+    expect(made.flatMap((s) => sessionsOf(s.id as string))).toHaveLength(1);
+    // The place is held by the start and used by the payment (Q42.305, migration 4242).
     expect(await usesOf(id)).toBe(0);
-    for (const { signupId } of both) expect(sessionsOf(signupId)).toHaveLength(1);
-    await fetch(`${both[0]?.checkoutUrl}/pay`, { method: 'POST', redirect: 'manual' });
+    const { signupId, checkoutUrl } = await started(
+      Promise.resolve(winners[0] as (typeof both)[number]),
+    );
+    expect(sessionsOf(signupId)).toHaveLength(1);
+    expect(await refusedWith(start(await visitor(), { planKey, offer: code }))).toEqual(UNKNOWN);
+    await fetch(`${checkoutUrl}/pay`, { method: 'POST', redirect: 'manual' });
     expect(await usesOf(id)).toBe(1);
     expect(await refusedWith(start(await visitor(), { planKey, offer: code }))).toEqual(UNKNOWN);
   });

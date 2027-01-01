@@ -147,6 +147,17 @@ const SURFACE: Record<string, Surface> = {
   // code and address get; an offer stored on a started signup after it is checked again.
   trial_offer_resolve: at('CF-7'),
   signup_set_offer: at('CF-7', 'recommended'),
+  // CF-7 too: the places of an offer, of step TOF3S03 (migration 4242; pg_temp last): the ids of the same
+  // person's other signups that hold a place, and a place given back, both by signup id, which the row
+  // recommends narrowing.
+  signup_offer_mine: at('CF-7'),
+  signup_offer_release: at('CF-7', 'recommended'),
+  // CF-7 too: as many unpaid places as one person and one client address may hold, and whether a signup
+  // lost its place, or is closed while it holds one, of step TOF3S03b (migration 4243; pg_temp last).
+  signup_take_place: at('CF-7', 'recommended'),
+  signup_place_lost: at('CF-7'),
+  signup_offer_close: at('CF-7', 'recommended'),
+  signup_offer_undo: at('CF-7', 'recommended'),
   // CF-7 too: what a visitor may see of an offer, of step TOF1S01 (migration 4200; pg_temp last): by the
   // id of an active offer, its plan's name, text and two limits, what it leaves out and its own two;
   // since 4201 its own title, text and record types and the title of what follows.
@@ -176,6 +187,10 @@ const SURFACE: Record<string, Surface> = {
   plan_price_get: at('CF-7'),
   plan_price_by_stripe: at('CF-7'),
   signup_set_price: at('CF-7', 'recommended'),
+  // CF-7 too: the price of an offer, of step TOF3S04 (migration 4240; pg_temp last): the line a version
+  // names, by its id, and that line stored on a started signup, which the row recommends narrowing.
+  offer_price: at('CF-7'),
+  signup_set_offer_price: at('CF-7', 'recommended'),
   tenant_held_price: at('CF-7'),
   tenant_price_note: at('CF-7', 'recommended'),
   billing_price_differs: at('CF-7'),
@@ -1387,6 +1402,31 @@ describe('the chain, as erp_client, from no id at all', () => {
       ).toBeNull();
       expect(
         (await q(callText('signup_set_offer', ['uuid', 'uuid']), [signupId, newId()])).code,
+      ).toBe('P0001');
+      // The places of an offer (migration 4242): no other signup of this person holds one, nor does this.
+      expect(await rowsOf(q, 'signup_offer_mine', ['uuid', 'uuid'], [signupId, newId()])).toEqual(
+        [],
+      );
+      expect(await rowsOf(q, 'signup_offer_release', ['uuid'], [signupId])).toEqual([
+        { signup_offer_release: false },
+      ]);
+      expect(await rowsOf(q, 'signup_place_lost', ['uuid'], [signupId])).toEqual([
+        { signup_place_lost: false },
+      ]);
+      expect(await rowsOf(q, 'signup_offer_close', ['uuid'], [signupId])).toEqual([
+        { signup_offer_close: false },
+      ]);
+      expect(await rowsOf(q, 'signup_offer_undo', ['uuid'], [signupId])).toEqual([
+        { signup_offer_undo: false },
+      ]);
+      expect(
+        (
+          await q(callText('signup_take_place', ['uuid', 'uuid', 'text']), [
+            signupId,
+            newId(),
+            'cfip',
+          ])
+        ).code,
       ).toBe('P0001');
       // What a visitor may see of an offer (migration 4200): asked for any id; one that is no offer,
       // here B's signup, is null.

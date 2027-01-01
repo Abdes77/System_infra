@@ -140,7 +140,7 @@ const away = () =>
   } as never);
 
 describe('billing.plans', () => {
-  it('a company that pays sees its own amount after a price change, and pays it for one more user', async () => {
+  it('O7: a company that pays sees its own amount after a price change, and pays it for one more user', async () => {
     const p = await plan();
     const line = await p.sell({ amountMinor: 900 });
     const c = await company(p.key, line);

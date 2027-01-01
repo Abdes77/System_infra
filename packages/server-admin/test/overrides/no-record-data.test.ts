@@ -148,6 +148,13 @@ describe('no record data in a staff answer', () => {
       'tenants.list': { search: ws.host.split('.')[0] },
       'tenants.get': { tenantId },
       'tenants.plans': undefined,
+      'tenants.price.get': { tenantId },
+      'tenants.price.give': {
+        tenantId,
+        priceId: newId(),
+        reason: 'sentinel test',
+        expectedVersion: 'x',
+      },
       'tenants.create': { name: 'Other', planKey: 'standard', ...other },
       'tenants.close': { tenantId },
       // Called before the tenant is closed: refused, nothing is opened.
@@ -264,6 +271,8 @@ describe('no record data in a staff answer', () => {
       },
       'plans.setFeature': { key: 'nr-no-such-plan', feature: 'core', on: true },
       'plans.setLimit': { key: 'nr-no-such-plan', limitKey: 'projects', value: 1 },
+      'trials.running': {},
+      'trials.offers.figures': {},
       'plans.prices': { key: 'standard' },
       'plans.priceMake': {
         key: 'nr-no-such-plan',
@@ -557,6 +566,10 @@ describe('no record data in a staff answer', () => {
     expect(refusal('trials.extend')).toMatchObject({
       status: 422,
       data: issue('until', 'not_future'),
+    });
+    expect(refusal('tenants.price.give')).toMatchObject({
+      status: 422,
+      data: issue('priceId', 'unknown_price'),
     });
     expect(refusal('tenants.reopen')).toMatchObject({
       status: 409,

@@ -299,6 +299,50 @@ export const tenantBilling = platformSchema.table('tenant_billing', {
   endPressedAt: at('end_pressed_at'),
 });
 
+/**
+ * Another price of its plan that staff gave one company (migration 4245), at most one open per company. What
+ * was given never changes, and a row goes only with the company: the database refuses both.
+ */
+export const tenantPrices = platformSchema.table(
+  'tenant_prices',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    priceId: uuid('price_id')
+      .notNull()
+      .references(() => planPrices.id),
+    /** The line it held before; null: none, or a price that is no line of ours. */
+    wasPriceId: uuid('was_price_id').references(() => planPrices.id),
+    /** Null: the company had none that runs, and holds this price since it was given. */
+    stripeSubscriptionId: text('stripe_subscription_id'),
+    reason: text('reason').notNull(),
+    givenBy: uuid('given_by').notNull(),
+    givenAt: at('given_at').notNull().defaultNow(),
+    notBefore: at('not_before'),
+    toldAt: at('told_at'),
+    appliedAt: at('applied_at'),
+    endedAt: at('ended_at'),
+    endedWhy: text('ended_why', {
+      enum: ['replaced', 'taken_back', 'plan_changed', 'subscription_over'],
+    }),
+  },
+  (t) => [
+    uniqueIndex('tenant_prices_open_key')
+      .on(t.tenantId)
+      .where(sql`${t.appliedAt} is null and ${t.endedAt} is null`),
+    index('tenant_prices_tenant_idx').on(t.tenantId, t.givenAt),
+    check('tenant_prices_reason_check', sql`char_length(${t.reason}) between 1 and 500`),
+    check(
+      'tenant_prices_why_check',
+      sql`${t.endedWhy} in ('replaced', 'taken_back', 'plan_changed', 'subscription_over')`,
+    ),
+    check('tenant_prices_ended_check', sql`(${t.endedAt} is null) = (${t.endedWhy} is null)`),
+    check('tenant_prices_over_check', sql`${t.appliedAt} is null or ${t.endedAt} is null`),
+  ],
+);
+
 export const signups = platformSchema.table('signups', {
   id: uuid('id').primaryKey(),
   email: text('email').notNull(),

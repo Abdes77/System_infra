@@ -120,6 +120,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'SIGNUP_PROVISIONED',
   'REGION_CLOSED',
   'OFFER_NOT_VALID',
+  'OFFER_HOLDS_LIMIT',
   'HAS_SUBSCRIPTION',
   'NOT_OPEN',
   'NO_OFFER',
@@ -999,6 +1000,26 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
       ]);
       return (r as Row).stored as boolean;
     },
+    async offer_price(offerId) {
+      const r = await first('select * from platform_api.offer_price($1::uuid)', [offerId]);
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_offer_price(signupId) {
+      const r = await first(
+        `select g.* from platform_api.signup_get($1::uuid) s
+          cross join lateral platform_api.offer_price(s.trial_offer_id) g
+          where g.id = s.price_id`,
+        [signupId],
+      );
+      return r ? planPriceOf(r) : null;
+    },
+    async signup_set_offer_price(signupId, offerId, priceId) {
+      const r = await first(
+        'select platform_api.signup_set_offer_price($1::uuid, $2::uuid, $3::uuid) as stored',
+        [signupId, offerId, priceId],
+      );
+      return (r as Row).stored as boolean;
+    },
     async tenant_held_price(tenantId, livemode) {
       const r = await first('select * from platform_api.tenant_held_price($1::uuid, $2::bool)', [
         tenantId,
@@ -1297,6 +1318,42 @@ function apiOver(send: Send, alone: Alone, joined: Alone, platformUrl?: () => st
         offerId,
       ]);
       return signupOf(r as Row);
+    },
+    async signup_take_place(signupId, offerId, ipHash) {
+      const r = await first(
+        'select * from platform_api.signup_take_place($1::uuid, $2::uuid, $3::text)',
+        [signupId, offerId, ipHash],
+      );
+      return signupOf(r as Row);
+    },
+    async signup_place_lost(signupId) {
+      const r = await first('select platform_api.signup_place_lost($1::uuid) as lost', [signupId]);
+      return (r as Row).lost as boolean;
+    },
+    async signup_offer_undo(signupId) {
+      const r = await first('select platform_api.signup_offer_undo($1::uuid) as undone', [
+        signupId,
+      ]);
+      return (r as Row).undone as boolean;
+    },
+    async signup_offer_close(signupId) {
+      const r = await first('select platform_api.signup_offer_close($1::uuid) as closed', [
+        signupId,
+      ]);
+      return (r as Row).closed as boolean;
+    },
+    async signup_offer_mine(signupId, offerId) {
+      const found = await rows(
+        'select id from platform_api.signup_offer_mine($1::uuid, $2::uuid) as m (id)',
+        [signupId, offerId],
+      );
+      return found.map((r) => r.id as string);
+    },
+    async signup_offer_release(signupId) {
+      const r = await first('select platform_api.signup_offer_release($1::uuid) as released', [
+        signupId,
+      ]);
+      return (r as Row).released as boolean;
     },
     async regions_open() {
       const result = await rows('select id from platform_api.regions_open()');

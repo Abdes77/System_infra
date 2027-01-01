@@ -1,118 +1,81 @@
 {
   "version": 1,
-  "status": "paused",
-  "started_at": "2027-01-01T01:04:54Z",
-  "runner": "016RdqYjrBHux3v3sK7aJboG",
-  "lean": true,
+  "status": "running",
+  "started_at": "2026-12-31T23:49:53Z",
+  "runner": null,
+  "lean": false,
   "current": null,
   "steps": {
-    "TOF1S06a": {
-      "status": "todo",
-      "attempts": 2,
-      "rescued": true
-    },
-    "TOF1S06b": {
+    "TOF3S01": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T08:44:27Z",
-      "model": "opus",
+      "done_at": "2027-01-01T07:24:15Z",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S07a": {
+    "TOF3S03a": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T08:18:46Z",
-      "model": "opus",
+      "done_at": "2027-01-01T08:45:55Z",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S07b": {
+    "TOF3S04a": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T08:18:46Z",
-      "model": "opus",
+      "done_at": "2027-01-01T10:44:07Z",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S08a": {
+    "TOF3S04b": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T11:37:56Z",
-      "model": "opus",
+      "done_at": "2027-01-01T11:50:00Z",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S08b": {
+    "TOF3S04c": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T11:47:41Z",
-      "model": "opus",
+      "done_at": "2027-01-01T12:10:00Z",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S09a": {
+    "TOF3S02": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T14:45:00Z",
-      "model": "opus",
+      "done_at": "2027-01-01T13:40:00Z",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S09b": {
-      "status": "todo",
-      "attempts": 0
-    },
-    "TOF1S09c": {
-      "status": "todo",
-      "attempts": 0
-    },
-    "TOF1S10": {
-      "status": "todo",
-      "attempts": 0
-    },
-    "TOF1S06aa": {
+    "TOF3S03b": {
       "status": "done",
       "attempts": 1,
-      "rescue_child": true,
-      "flaky_checks": [
-        "node autobuild/steps/tof1-gate.mjs 2/6"
-      ],
-      "done_at": "2027-01-01T05:55:45Z",
-      "model": "opus",
+      "done_at": "2027-01-01T13:35:00Z",
       "effort": "high",
       "review": "applied"
     },
-    "TOF1S09ab": {
+    "TOF3S05": {
       "status": "done",
       "attempts": 1,
-      "done_at": "2027-01-01T14:56:00Z",
-      "model": "opus",
+      "done_at": "2027-01-01T17:06:00Z",
       "effort": "high",
       "review": "applied"
     }
   },
   "known": [
-    "TOF1S06aa",
-    "TOF1S06b",
-    "TOF1S07a",
-    "TOF1S07b",
-    "TOF1S08a",
-    "TOF1S08b",
-    "TOF1S09a",
-    "TOF1S09b",
-    "TOF1S09c",
-    "TOF1S10"
+    "TOF3S01",
+    "TOF3S02",
+    "TOF3S03",
+    "TOF3S04",
+    "TOF3S05",
+    "TOF3S06",
+    "TOF3S07",
+    "TOF3S08",
+    "TOF3S09",
+    "TOF3S10",
+    "TOF3S11",
+    "TOF3S12"
   ],
-  "watchdog": "trig_011gwtxvWECt17TXejnyJUgz",
-  "runner_started_at": "2027-01-01T01:05:05Z",
-  "last_failure": {
-    "id": "TOF1S06a",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TOF1S06a.md) says:\n# TOF1S06a · Offers with versions, in the database\n\nEverything of the step is built and passes, except one test of today that only a protected file can satisfy.\n\n## What blocks it\n\n- **Test:** `packages/server-admin/test/export-delete/export-delete.test.ts`, \"names every platform column it archives: a new column is left out until somebody decides\". It is red in `tof1-gate.mjs 4/6`, in attempt 1 and now.\n- **Why:** the brief asks for the column `tenant_billing.offer_taken_at`. The test asks that every column of that table is named in `packages/server-admin/src/lifecycle/export.ts`, in `PLATFORM_TABLES` or in `PLATFORM_COLUMNS_LEFT_OUT`.\n- **Why the builder cannot do it:** `autobuild/plan.json` protects `packages/server-admin/src` for this step. An edit there is undone and the attempt fails. The test is right and was not touched. The column was not moved or dropped either: the brief and `docs/design/part-42.md` (line 139) name it where it is.\n- **What is needed:** take `packages/server-admin/src/lifecycle/export.ts` out of this step's protection, or have the coordinator add this line to `columns` of the table `tenant_billing`:\n\n```ts\n      'trial_offer_id',\n      'offer_taken_at',\n  ",
-    "log": null,
-    "at": "2027-01-01T03:05:06Z"
-  },
-  "reason": "S07a to S08b are built by chain E; before S09a the first half and TUI26's first part are merged and the plan is changed (handoff/TOF1/second/NOTES.md)"
+  "watchdog": null
 }

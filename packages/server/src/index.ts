@@ -56,6 +56,7 @@ export {
   checkLine,
   compareWithLine,
   createStripeClient,
+  currentSubscription,
   customerOfTenant,
   type EndedCheckout,
   type EndedForClosing,

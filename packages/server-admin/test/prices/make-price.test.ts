@@ -1,6 +1,7 @@
 // Making a price: our line and the price at Stripe (TOF2S03b; Q42.204, Q42.205; O6 of
 // docs/design/part-43.md 10.2), on the real functions of migration 4220 and the stand-in of
 // tools/stripe-mock. What is proved is a count: wherever a try stopped, one line and one Stripe price.
+import { type AuthDb, authDb } from '@erp/db';
 import type { StripeClient } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adoptPrice, makePrice, type PriceToMake } from '../../src/prices/index.ts';
@@ -85,6 +86,35 @@ describe('a price that is made', () => {
       `Plan ${price.planKey}`,
     );
     expect(at.mock.state.idempotency.has(`price:${price.id}`)).toBe(true);
+  });
+
+  it('is sold by the one active seller of the database, never by one named in the code', async () => {
+    const price = toMake(await at.plan());
+    // All on one connection in a transaction that is undone: no other test sees the other seller.
+    const undone = new Error('undone');
+    const done = authDb('migrator').transaction(async (tx) => {
+      await tx.query(`update platform.sellers set active = false`);
+      await tx.query(
+        `insert into platform.sellers (key, name, country) values ('next', 'Next GmbH', 'DE')`,
+      );
+      const db: AuthDb = {
+        query: (text, params) => tx.query(text, params),
+        transaction: (fn) => fn(tx),
+      };
+      const line = await makePrice(db, at.stripe, price, writer().by);
+      expect([line.seller, line.sellerName]).toEqual(['next', 'Next GmbH']);
+      // With two active ones there is no choosing: nothing is written for a new price.
+      await tx.query(`update platform.sellers set active = true`);
+      const second = toMake(price.planKey, { amountMinor: 1200 });
+      await expect(makePrice(db, at.stripe, second, writer().by)).rejects.toThrow(
+        'not exactly one active seller',
+      );
+      // A line that is there keeps its seller, and is finished or answered all the same.
+      expect((await makePrice(db, at.stripe, price, writer().by)).seller).toBe('next');
+      throw undone;
+    });
+    await expect(done).rejects.toBe(undone);
+    expect(await linesOf(price.planKey)).toEqual([]);
   });
 
   it('a second one of the plan is on the same product; two plans never share one', async () => {

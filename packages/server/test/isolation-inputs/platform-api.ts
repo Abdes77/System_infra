@@ -48,6 +48,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
   plan_price_get:
     'one price line (migration 4220): takes the id of a line, which names no company and no person',
   plan_price_by_stripe: 'the same line by the id of its Stripe price (migration 4220)',
+  offer_price:
+    'the price line a version of an offer names (migration 4240): takes the id of a version, which names no company, and answers a line as plan_price_get does',
   billing_price_differs:
     'the alert that a price at Stripe is not what its line says (migration 4220): takes the id of a line and one of three reasons, writes the plan key and the reason, answers nothing',
 };
@@ -218,6 +220,45 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
+  // The places of an offer (migration 4242): B's signup, or B's ids of another kind, with an id that is no
+  // offer names no signup, and B's signup holds no place to give back (false); nothing changes. The client
+  // app passes signups of its own signed-in user.
+  signup_offer_mine: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  // What one person and one address may hold (TOF3S03b, 4243): as `signup_set_offer`; whether a place was lost
+  // is a yes or no of one signup, no for one that never held any.
+  signup_take_place: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+      { type: 'text', value: () => `k1ip${newId().slice(-12)}` },
+    ],
+  },
+  signup_place_lost: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
+  // No page is made any more for a signup that holds a place; B's signup holds none (false).
+  signup_offer_close: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
+  signup_offer_undo: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
+  signup_offer_release: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
   // The region of a signup (migration 3110): B's own signup is provisioned and refused
   // (`SIGNUP_PROVISIONED`), B's ids of another kind name no signup (`SIGNUP_NOT_FOUND`); nothing
   // changes. The region id names no tenant.
@@ -295,6 +336,7 @@ export const functions: PlatformInputs = {
   },
   plan_price_get: { args: [{ type: 'uuid', value: () => newId() }] },
   plan_price_by_stripe: { args: [{ type: 'text', value: () => 'price_k1_none' }] },
+  offer_price: { args: [{ type: 'uuid', value: () => newId() }] },
   billing_price_differs: {
     args: [
       { type: 'uuid', value: () => newId() },
@@ -310,15 +352,25 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
-  // B's own id answers at most a price line, which names no company (migration 4220); B's ids of
-  // another kind name no tenant: no row.
+  // The price of an offer on a signup (migration 4240): with an id that is no version the answer is false
+  // and nothing changes, whatever the signup; the client app passes the signup it just created.
+  signup_set_offer_price: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'uuid', value: () => newId() },
+      { type: 'uuid', value: () => newId() },
+    ],
+  },
+  // B's own id answers at most a price line, which names no company (migration 4220), also of a price staff
+  // gave B, and never that they did (4245); B's ids of another kind name no tenant: no row.
   tenant_held_price: {
     args: [
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
       { type: 'boolean', value: () => false },
     ],
   },
-  // The copy for staff's lists (migration 4220): the tenant id is the one the webhook passes, as for
+  // The copy for staff's lists (migration 4220), and what it means for a price staff gave that company
+  // (4245, its own case in platform-api.test.ts): the tenant id is the one the webhook passes, as for
   // `billing_set_past_due`; B's ids of another kind name no tenant (TENANT_NOT_FOUND).
   tenant_price_note: {
     args: [

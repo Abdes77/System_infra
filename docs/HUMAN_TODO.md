@@ -172,7 +172,7 @@ order. Several items change frozen contract files: the owner gave standing conse
 1.TUI08-4 (from TUI08S12c) **This refund is not automatic.** The platform never returns money by itself: when a customer paid and gets no workspace, a person cancels and refunds in Stripe (1.TUI08-3). Open point for the owner: keep it so, or let the platform do it.
 1.TUI08-5 (from TUI08S13a) **Do not publish a yearly plan beside a monthly one yet.** When a customer changes from paying by the month to paying by the year, or back, the amount we show has so far only been checked against Stripe's written rules, not against Stripe itself. Wait until check 9.TUI08-1 has passed; Claude does that check, there is nothing for you to do. Plans that are all paid by the month are not affected.
 1.TUI08-6 (from TUI08S14) **Known limit: the first payment page stays payable after a customer started his signup again.** Somebody who goes back, starts again and then pays on both pages has paid twice. With the same workspace address both times, the alert of 1.TUI08-3 shows it. With another address he gets two workspaces with a subscription each, and no alert comes: staff learn of it when he writes. In both cases staff cancel one subscription and refund it in Stripe. The first page also keeps the price it shows when you change the price, until it runs out (60 to 70 minutes after it was made). After that the page says that it has expired, and going back to our own page gives a new one with the price of now.
-1.TUI08-7 (from TUI08S14) **Known limit: two people can take the last place of an offer at the same moment.** The place is counted when somebody pays or starts the trial, not when he opens the payment page, so with a card everybody whose page is open gets the offer, and it can be used more often than you set. The same holds for an offer that you end, or a plan that you retire, while somebody has a payment page open: for at most 70 minutes he can still pay on it, with the plan, the price and the trial it shows. A page that was opened before the release of these changes can be paid for a day.
+1.TUI08-7 (from TUI08S14, rewritten by TOF3S03b) **How often an offer can be used, and what stays open for a while.** The last place of an offer goes to one person. Whoever opens the payment page with an offer that needs a card has its place from then on; the next person is told that the terms have changed before they enter a card. A place that is not paid is free again at most 1 hour and 40 minutes after that person last opened the payment page, so an offer can look used up for that long although fewer people have paid. The page "Trials" of the admin app says beside "Used" how many places are held that way, and how many people have paid and wait for their workspace. One person can have three such signups open at the same time, and one internet connection ten; and in a day one person can begin with the same offer six times, and one internet connection sixty times, without paying. Whoever is over such a number is told that there are too many unfinished signups, and the payment page they opened last stays good. Four things you may meet: an offer that you end, or a plan that you retire, can still be paid for at most 70 minutes by somebody whose page is open, with the plan, the price and the trial it shows. When you set a limit on an offer that had none, pages that were open before are counted only once they are paid. When you set a limit below the number of uses, nobody loses what they have; the offer is used up. And when the payment service tells us of a payment very late, more than half an hour after the page ended, that person still gets what they paid for, even if the place was given to somebody else by then; the offer is then used once more than you set.
 1.TUI08-8 (from TUI08S12c) **For staff: a customer says "I have paid" and is still read-only or shut.** The workspace opens by itself within a minute, once nothing is owed at Stripe. If it does not, open the customer in Stripe and look at the list of invoices. (a) An older invoice is still open or "past due": paying a newer one does not settle it. The customer pays it on the payment page, or, when it is no longer to be paid (paid by another invoice, a gift, a mistake), choose "Change invoice status" and "Void". Money that came by bank transfer: choose "Paid" there. (b) An invoice says "Uncollectible": when Stripe did that by itself after its last try, it is still a debt for us; to forgive it, choose "Void". One that you changed to "Uncollectible" by hand counts as forgiven. (c) The subscription says "Unpaid" and later invoices are drafts: finalize each, then have it paid or void it. Each of these opens the workspace by itself. (d) Everything is paid or void and it is still closed: give the customer a later lock date on the billing tab, so that they can work at once, and ask Claude Code to find the event that failed (`docs/RUNBOOK.md`, "A customer paid and is still read-only").
    - For the setup of Stripe (item 5.3): use the ordinary secret key (`sk_...`), which may do everything. If you ever make a restricted key (`rk_...`), it needs: write for Customers, Checkout Sessions, Subscriptions, Customer portal, and read for Invoices and Prices, with write for Invoices as well if Stripe asks for it for the preview of a change. Without the right to read invoices and subscriptions no customer who was overdue is ever opened again. And in the settings of the customer portal leave "Invoice history" on: there the customer pays an older invoice. Changing the quantity there only as item 5.3, step 4 says: it goes past the seats a plan allows.
 1.T15V-1 (from T15VS10, track T15V) **A Peppol access point.** Open an account with a Peppol access point (planned: Storecove), sign its contract and data-processing agreement, compare its price with `docs/plan/COSTS.md`, and put the API key in the hosting secrets. Until then invoices are sent by e-mail only. (Storecove is not among the accounts of `docs/ACCOUNTS.md`, so this one is the owner's; a sandbox key also serves item 9.T15V-2.)
@@ -386,12 +386,16 @@ explains each one in one line. Make each secret fresh, for example with
    2. Product and price: create the product "ERP workspace" with one recurring monthly price per
       unit (one unit = one seat, quantity is the seat count), and give that price the lookup key
       `standard` (Prices, the price, "Lookup key"). The server finds the price by that key,
-      because the client database role cannot read `platform.plans`. Store the same price id in
-      `platform.plans.stripe_price_id` of plan `standard` (staff database role) for the records.
-      - (from TOF2S01) Until TOF2S02 to S10 are in `main`, each plan has one price per user. Set its
-        tax behaviour before the first sale (below). From the first sale on, do not change that price,
-        do not archive it, do not make a second price per user for the plan, and do not move its lookup
-        key. The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
+      because the client database role cannot read `platform.plans`. (`platform.plans.stripe_price_id` is not used.)
+      - (from TOF2) This first price is the only one made by hand at Stripe. Set its tax behaviour before the
+        first sale (below). Every later change of a plan's price goes through the staff app, page
+        `/plans/<key>`, section "Prices": first "Take over this price" (it stores today's price; its tax
+        behaviour must be set at Stripe before), then "Make a price" and "Put in use"
+        (`docs/RUNBOOK.md`, "Change the price of a plan (track TOF2)"). Do this in test mode first and again
+        in live mode: a price of one mode does not exist in the other. The release with TOF2 (migration
+        `4220` before the code) comes first; until it is out, make no second price of a plan. At Stripe, do
+        not change, archive or move the lookup key of a price a plan was sold at: who holds it keeps it.
+        The metered price `<plan key>.ai` for AI use (below) is a price of its own and is not meant.
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       <!-- billing-events -->`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
@@ -403,7 +407,7 @@ explains each one in one line. Make each secret fresh, for example with
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow updating the payment
       method and leave "Invoice history" on (the button "Open the payment page" on `/billing` opens
-      it). Leave switching plans and cancelling off (a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
+      it). Leave switching plans and cancelling off (the portal offers no change of price or plan; those go through the app; a customer who wants to stop does it on `/billing`: there the last paid day is shown and kept right). Changing the quantity (the seats) there goes past our own
       checks: what the customer sets is taken over as it is, also outside the seats a plan allows or
       below the number of members, and is not in the workspace's audit log. So leave it off for every plan
       that has the feature `billing.self_service`: there the customer changes seats on `/billing`. For
@@ -526,8 +530,8 @@ itself.
    the plain `PLATFORM_DATABASE_URL` the commands fall back to the local database.
    - Confirm: the first prints `seed:platform ... features, plan standard, 2 staff roles`, the
      second `seed:templates crm: published version 1` (or `unchanged at` on a second run).
-6.3 Store the Stripe price id in `platform.plans.stripe_price_id` of plan `standard` (item 5.3,
-   step 2) in the Neon SQL editor as `erp_admin`.
+6.3 No longer needed (TOF2): `platform.plans.stripe_price_id` is not used. A plan's prices are lines of
+   `platform.plan_prices`, written by the staff app (item 5.3, step 2).
 6.4 **First deploy**: in Vercel, deploy both projects (Deployments, "Redeploy", or push to `main`).
    Each project reads its `vercel.json`: functions in Frankfurt (`fra1`), static build, one
    function for `/api/*`.
@@ -616,7 +620,7 @@ itself.
    **Look at the offers that ask for a card.** From that release on, such an offer never allows more
    people than the seats the customer pays for. An offer that allows more refuses whoever signs up
    with fewer seats, so it needs a lower number of users first. This lists them; it changes nothing:
-   `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and o.offered and (o.limits ->> 'seats')::numeric > p.seat_min;`
+   `select o.id, o.scope, o.code, o.plan_key, o.limits -> 'seats' as users, p.seat_min, p.seat_max from platform.trial_offers o join platform.plans p on p.key = o.plan_key where o.card_required and o.status = 'active' and coalesce((to_jsonb(o) ->> 'offered')::boolean, true) and (o.limits ->> 'seats')::numeric > p.seat_min;`
    - Confirm: the list is empty. For each line in it, staff make a new version of the offer on
      `/trials` with at most `seat_min` users, or accept that a signup on it must buy as many seats as
      the offer allows users. Where the offer allows more users than `seat_max`, only a new version

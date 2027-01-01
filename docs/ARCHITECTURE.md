@@ -3660,8 +3660,9 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 
 - `packages/server/src/billing`: Stripe through `@better-auth/stripe` on the client sign-in
   instance; subscriptions owned by the organization (`auth.subscription.reference_id` = tenant
-  id), quantity equal to seats, one plan `standard` whose Stripe price is found by the lookup key
-  `standard` (the client role cannot read `platform.plans`). With `STRIPE_SECRET_KEY` unset in a
+  id), quantity equal to seats. A plan's price is a line of `platform.plan_prices`, or, while none was ever in
+  use, the Stripe price whose lookup key is the plan's key ("Prices as lines (track TOF2)" below; the
+  client role cannot read `platform.plans`). With `STRIPE_SECRET_KEY` unset in a
   local environment (`APP_ENV` `development` or `test`) the Stripe client points at
   `tools/stripe-mock` (`STRIPE_MOCK_URL`, default `http://127.0.0.1:12111`: a fake Checkout page
   with "Pay" and "Fail", a fake billing portal, and webhooks built from recorded fixtures and
@@ -3934,6 +3935,92 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 
 Hosting projects per region: `hostingFor(region, project)` (`packages/server/src/adapters/hosting.ts`) reads `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`; the names without a region stand for `appRegion()` only. A request to the provider ends after 10 s.
 
+### Prices as lines (track TOF2)
+
+A price of a plan is a line of ours, and the price shown is the price charged. Design:
+`docs/design/part-42.md` 3.1 to 3.3; the decisions: `docs/DECISIONS.md`, lines `TOF2S01` to `TOF2S10`.
+
+**Tables** (migration `platform/4220_plan_prices.sql`). `platform.sellers` (key, name, country, active; one
+row) and `platform.plan_prices`: plan, seller, mode (`livemode`), currency, `amount_minor` per user and
+interval, `interval` (`month`, `year`), `tax` (`exclusive`, `inclusive`), `stripe_price_id`, `in_use`,
+`used_from`, `used_until`, `created_by` (null: taken over from Stripe). Added: `plans.sale_currency`,
+`signups.price_id`, `tenant_billing.price_id` (a copy for staff's lists, which decides no charge).
+**The database refuses**, to the owner of the tables too: a change of a line's plan, seller, mode,
+currency, amount, interval, tax, maker, time of making or of a Stripe price id that is set; every delete
+and truncate; a second line in use for the same plan, seller, mode, currency and interval; a line in use
+without a Stripe price. No role writes the tables: staff write through `plan_price_add`, `_ready`,
+`_use`, `_stop` and `_hold_started` (`erp_admin` alone), which commit nothing of their own. The client role
+reads and notes through `plan_prices_in_use`, `plan_price_get`, `plan_price_by_stripe`, `signup_set_price`,
+`tenant_held_price`, `tenant_price_note` and `billing_price_differs` (`docs/THREAT_MODEL.md`, CF-7).
+`standby:init` switches the truncate triggers of the tables it empties off for that one statement.
+
+**Which price** is answered by `packages/server/src/billing/prices.ts` alone. `priceFor` takes the first
+that fits:
+
+1. The company has a subscription and the plan is its own (the plan of our line of its price, else of the
+   price's lookup key, else `tenant_own_plan`): the price on the subscription, active or not.
+2. It has none, and the line it holds (`tenant_held_price`: the one given by staff, else that of its offer,
+   else the one its signup stored) is of this plan: that line, in use or not.
+3. Else the price of now (`salePrice`). No line of the plan was ever in use in this mode: the active
+   Stripe price whose lookup key is the plan's key, drafts or not. Else the line in use in the plan's sale
+   currency (else that of the line in use longest), per month before per year. None in use: the plan is
+   not sold; it never falls back to the lookup key.
+
+A signup's price is its stored line (`storedPrice`); one without gets the price of now. A failure is
+thrown, never taken for "no line".
+
+**Mode.** `billingMode()` reads `STRIPE_SECRET_KEY`: with `_test_` in it, test; another key, live; no key
+on a developer's machine or in CI, the stand-in, which counts as test; no key hosted, no price at all. A
+line of the other mode is not shown, sold, checked or changed. The staff app and the client app need keys
+of the same mode.
+
+**Making and taking over** (`packages/server-admin/src/prices/`, called only by the staff procedures
+`plans.prices`, `priceMake`, `priceAdopt`, `priceUse`, `priceStop`, `admin.core`; reading needs
+`tenants.read`, writing `plans.write` and the `version` the decision was made on). `makePrice` writes the
+line first (seller: the one active seller), then looks for a Stripe price that carries the line's id,
+else creates the plan's product (`erp_plan_<key>`, or that of its newest line) and the price with the
+idempotency key `price:<line id>`, compares what Stripe answers with the line and only then stores the
+Stripe id. Stopped anywhere, the same call ends it; run twice, it makes one. A made price is not in use.
+`adoptPrice` takes the price of the lookup key over as the plan's first line, in use, and gives it to the
+signups and trials begun at it. It is refused when a line was ever in use, when staff saw another price,
+and when Stripe's `tax_behavior` is unspecified. `priceUse` answers `take_over_first` while the plan is
+still sold by its lookup key. No lookup key is set or moved, and no Stripe price is changed or archived.
+
+**Before a sale** `chargedPrice` reads the line's Stripe price afresh: archived, gone, or another amount,
+currency, interval, tax or mode, a second currency, a price by use or one that divides the users is not
+sold (`no_price`), and the alert `billing_price_differs` opens (mailed to `ALERT_EMAILS`).
+
+**Plan by line.** `planOfPrice` says which plan a price is of: our line, else its lookup key. Events
+(`billing/events.ts`), the change of plan (`billing/change.ts`) and the judging of a payment use it. A
+payment is a signup's when it is for the line the signup stored.
+
+**Who asks `prices.ts`:** `signup.terms` and `signup.start` (through `billing/sale-price.ts`), which store
+the line with `signup_set_price` before anything that lasts; `billing/checkout.ts` (both payment pages);
+`billing/change.ts` (preview and change, which also compare the price the page sends back);
+`billing/events.ts`; `billing.plans`, `billing.status` (`toPay`) and `shell.module`; and `plans.prices`
+(`checkLine`). The price a company holds is also told as `held`.
+
+**Another price for one company** (track TOF3, Q42.304; migration `platform/4245_price_for_one.sql`).
+`platform.tenant_prices` has one row per price staff gave: the line, the line held before, reason, by whom,
+when. A company has at most one open row (neither applied nor ended). The database refuses a change of what
+was given, a line of another plan or an unfinished one, another company's subscription, and a delete in a
+transaction that leaves the company.
+
+- Without a subscription that runs the row counts at once: `tenant_held_price` answers it first, also for a
+  former customer, so `billing.status`, `billing.plans` and the payment page say and charge it.
+- With one (`stripe_subscription_id`) the row charges nothing: the company pays the price on its
+  subscription until that is changed at Stripe (TOF3S07). `not_before` is null when the new price is not
+  higher, else 14 days on (`platform.tenant_price_notice()`, the only place; `tenant_price_not_before`
+  compares, and takes what cannot be compared for higher). When that subscription is over the row is over,
+  also before it is noted (`tenant_price_over`), and is never answered as a price.
+- `tenant_price_note`, which every saved subscription calls, settles the open row: `applied_at` when the
+  company pays its price, `plan_changed` or `subscription_over` when it ends. A company that bought at
+  another price, on a page opened before, keeps its right to the one given: the row gets that
+  subscription's id, once. It takes the company's row lock, so a purchase beside a staff change is seen.
+- `tenants.price.get` and `give` (`packages/server-admin/src/procedures/tenant-price.ts`): `held` is the
+  answer of `priceFor`, `heldBy` comes from `platform.tenant_held_line`, the function `tenant_held_price`
+  itself reads. `give` asks Stripe before its transaction and compares `version` under the lock.
+
 ## 13. Admin boundary
 
 `apps/admin` serves `admin.<domain>`: a static app and its own Node entry
@@ -3956,6 +4043,8 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `tenantConfig.draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` | `config.edit` |
 | `overrides.setPlan`, `setFeature`, `setLimit` | `plans.write` |
 | `overrides.setGrace` | `billing.override` |
+| `tenants.price.get` (the price a company holds and those staff gave it; track TOF3) | `tenants.read` |
+| `tenants.price.give` (another price of its plan, with a reason; track TOF3) | `billing.override` and `plans.write` |
 | `support.start` | `support.signin` |
 | `audit.list` (one tenant's `audit_log`, keyset paging, record values removed) | `audit.read` |
 | `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |
@@ -10133,11 +10222,11 @@ Tests, one for each door: `packages/server/test/inbox/widget/closed.test.ts`, `t
 
 **Signup with an offer and the card-less trial.** `signup.start` (`packages/server/src/procedures/signup.ts`) always calls `trial_offer_resolve(plan, offer, email)` (`0642`: campaign by code, then prospect by address, then plan offer; active, within `valid_until`, uses left). A card offer is stored by `signup_set_offer` (re-checks offer, plan and address) and sent to Checkout as `subscription_data[trial_period_days]` (`createCheckout` of `billing/checkout.ts`, 1 to 730 days). A card-less offer creates no Checkout: the code store `packages/server/src/auth/signup-code.ts` stores a six-digit code in `auth.verification` (`signup-code:<signupId>`, SHA-256 and wrong attempts; 5 wrong codes end the signup; sends share the 5 an hour of `limitCodeRequests` through `countCodeRequest`) and `signup.verify` checks it, then calls `signup_mark_trial(signup, ip_hash)` (`0643`). The abuse rules, all in that function under locks: the offer must be card-less, active, in date and below `max_uses`; one card-less trial per address ever (`trial_uses`, prospect offers excepted); at most three from one network address (HMAC of the address our own proxies wrote, `clientIp`; an IPv6 address by its /64) in 24 hours; a refused trial writes the funnel event `trial_refused` (and a one-day marker the status reads) and `signup.status` then offers the normal Checkout. An accepted one writes `trial_started`, and `provision_tenant` (re-created for `paid` or `trial`) sets `trial_ends_at` and `trial_offer_id` without a payment. `payment_completed` is not recorded for it. A refused or card offer counts `uses` only when a tenant is made.
 
-**Which plan a signup may take** (TUI08S14). One rule, `judgeSale` (`packages/server/src/billing/sale.ts`), for `signup.start`, `billing.checkout`, `billing.preview` and `billing.change`: the plan is active and public (`plans_public`) and the seats are inside its bounds. Only a signup may also take an active plan that is not public, with an offer for exactly that plan bound to the code it names or to its own address (`plan_by_offer`, migration `5986`; it answers the key and the seat bounds, nothing else). A plan-wide offer opens nothing. A workspace may also take the plan it is on (`openOwnPlan`; `tenant_own_plan`, migration `5988`: key, active or not, seat bounds and feature keys, by the tenant id the server passes): `billing.checkout` while the plan is active, `billing.preview` and `billing.change` also once it is retired, as long as the subscription runs on it. `billing.plans` lists it first, with its key as its name and no description, exactly when it can be chosen. `signup.start` judges the plan, the seats and (unless the trial needs no card) the price before its first write, so a refusal leaves nothing. Its issues: `planKey/unknown` (does not exist, retired, not public, or the code does not open it: one answer), `planKey/standard_unavailable` (no plan named and `standard` is not sold; no other plan is taken, and an alert is opened), `planKey/no_price`, `seats/too_few` and `seats/too_many` with the bound as `message`. `signup.start` takes 60 calls a minute per user (`STARTS_PER_MINUTE`), 20 of them with an offer code (`OFFER_TRIES_PER_MINUTE`), and 60 tries with a code from one client address (`OFFER_TRIES_PER_ADDRESS`, by `clientAddressHash`), counted before anything is looked up, whatever plan is named; above that `signup/too_many_tries`. The plan and seats are judged again (`assertSignupSale`; for a stored offer that is still valid `signup_plan_by_offer`) right before a new payment page is made and before a trial's code is consumed, never for a signup that was paid. A signup's payment page is always made with the price Stripe has now (`priceObjectOf` with `fresh`); another price than the open session's expires that session. A payment page that is open when its plan is retired or gets a new price can still be paid at the price it shows, until it runs out: every payment page, of a signup and of a workspace, gets an `expires_at` 60 to 70 minutes ahead (`PAGE_LIFE_SECONDS` in `billing/open-checkout.ts`), and one with less than ten minutes left is replaced when it is asked for again.
+**Which plan a signup may take** (TUI08S14). One rule, `judgeSale` (`packages/server/src/billing/sale.ts`), for `signup.start`, `billing.checkout`, `billing.preview` and `billing.change`: the plan is active and public (`plans_public`) and the seats are inside its bounds. Only a signup may also take an active plan that is not public, with an offer for exactly that plan bound to the code it names or to its own address (`plan_by_offer`, migration `5986`; it answers the key and the seat bounds, nothing else). A plan-wide offer opens nothing. A workspace may also take the plan it is on (`openOwnPlan`; `tenant_own_plan`, migration `5988`: key, active or not, seat bounds and feature keys, by the tenant id the server passes): `billing.checkout` while the plan is active, `billing.preview` and `billing.change` also once it is retired, as long as the subscription runs on it. `billing.plans` lists it first, with its key as its name and no description, exactly when it can be chosen. `signup.start` judges the plan, the seats and (unless the trial needs no card) the price before its first write, so a refusal leaves nothing. Its issues: `planKey/unknown` (does not exist, retired, not public, or the code does not open it: one answer), `planKey/standard_unavailable` (no plan named and `standard` is not sold; no other plan is taken, and an alert is opened), `planKey/no_price`, `seats/too_few` and `seats/too_many` with the bound as `message`. `signup.start` takes 60 calls a minute per user (`STARTS_PER_MINUTE`), 20 of them with an offer code (`OFFER_TRIES_PER_MINUTE`), and 60 tries with a code from one client address (`OFFER_TRIES_PER_ADDRESS`, by `clientAddressHash`), counted before anything is looked up, whatever plan is named; above that `signup/too_many_tries`. The plan and seats are judged again (`assertSignupSale`; for a stored offer that is still valid `signup_plan_by_offer`) right before a new payment page is made and before a trial's code is consumed, never for a signup that was paid. A signup's payment page is made with the line the signup stored, else with the price of now, read afresh from Stripe (`chargedPrice`; "Prices as lines (track TOF2)"); another price than the open session's expires that session. A payment page that is open when its plan is retired or gets a new price can still be paid at the price it shows, until it runs out: every payment page, of a signup and of a workspace, gets an `expires_at` 60 to 70 minutes ahead (`PAGE_LIFE_SECONDS` in `billing/open-checkout.ts`), and one with less than ten minutes left is replaced when it is asked for again.
 
-**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` and the workspace's own plan with each plan's Stripe price found by lookup key = plan key), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase and for every change to a price of another interval, `create_prorations` for a decrease within the same interval; the preview is asked with the same parameters, `changeParams`; with the `dueNow` the customer saw, another amount is refused as `amount_changed`; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price`, `metered_interval`, then `plan_not_available` again for a price in another currency than the subscription's (`sameCurrency`; `billing.plans` marks such a plan `otherCurrency`) (`billing/change.ts`). **Which price** (TOF2S01): a company that stays on its own plan (`tenant_own_plan`; not asked when the lookup key of the price it holds is that plan's key) keeps the price on its subscription, active or not, with or without a lookup key, and the plan's price in use is not asked for, so `no_price` cannot stop a change of seats; another plan costs its price in use. When the price stays, preview and change leave `price` out and name the item and the quantity only, the save names no plan as bought, and the answer, the audit row and `billing.changed` say the plan the company is on after the save. The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
+**The billing user's procedures** (`packages/server/src/procedures/billing.ts`, feature key `billing.self_service`, off for every plan until the owner decides; all lock-exempt, so they work in `restricted` and `shut`). `billing.plans` (current plan, seats and state, and `plans_public()` and the workspace's own plan with each plan's price by `priceFor`), `billing.preview` (`previewChange`, Stripe `invoices.createPreview`), `billing.change` (`updateSubscription`, `always_invoice` for an increase and for every change to a price of another interval, `create_prorations` for a decrease within the same interval; the preview is asked with the same parameters, `changeParams`; with the `dueNow` the customer saw, another amount is refused as `amount_changed`; one `commitChange` with audit action `billing.change` and event `billing.changed`) and `billing.checkout` (`createTenantCheckout` for a tenant with no current subscription, e.g. after a card-less trial). Guard `billingUserOnly`: the billing user only, no support session; inputs are strict, so a body naming a subscription, customer or tenant is refused. Checks in order: `no_subscription`, `plan_not_available`, `seats_out_of_range`, `SEAT_LIMIT`, `no_price`, `metered_interval`, then `plan_not_available` again for a price in another currency than the subscription's (`sameCurrency`; `billing.plans` marks such a plan `otherCurrency`) (`billing/change.ts`). **Which price** (TOF2S01): a company that stays on its own plan (`tenant_own_plan`; not asked when the lookup key of the price it holds is that plan's key) keeps the price on its subscription, active or not, with or without a lookup key, and the plan's price in use is not asked for, so `no_price` cannot stop a change of seats; another plan costs its price of now (`priceFor`). When the price stays, preview and change leave `price` out and name the item and the quantity only, the save names no plan as bought, and the answer, the audit row and `billing.changed` say the plan the company is on after the save. The Stripe calls are in `billing/stripe.ts`; the stand-in `tools/stripe-mock` has the matching routes.
 
-**The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the price's lookup key through `tenant_set_plan` (an unknown key is ignored; when Stripe gave the key to a newer price since, the plan that was sold with this very price: `planKey` and `priceId` in the metadata of a tenant's session, or the change itself), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
+**The plan follows the subscription.** `keepSubscription` in `billing/events.ts` calls `followPlan`: the plan becomes the one of the price's line, else its lookup key (`planOfPrice`), through `tenant_set_plan` (an unknown key is ignored; when Stripe gave the key to a newer price since, the plan that was sold with this very price: `planKey` and `priceId` in the metadata of a tenant's session, or the change itself), for `billing.change`, the `customer.subscription.updated` webhook and `attachTenantCheckout` (a completed session that names a tenant and no signup; kept only when tenant, organization, customer and subscription all match and the tenant has no other current subscription, through `billing_subscription_attach`). The sign-in plugin reads its plans from `plans_public()` (5 minute cache). The plan lives only in `platform.tenants.plan_key`; KB1 measures the new features within 60 s.
 
 **A subscription that is over or set to end** (review E3, 25 December 2026; the end itself: track TUI26). Until the day the workspace is open until, state and stage are those of a paying workspace (`active`, `ok`) and only the pages tell them apart, from our own row and without a call to Stripe; from that day on one that was cancelled is `shut`. The webhook keeps `cancel_at_period_end` (also when Stripe gives the end of the period as `cancel_at`), `period_end` and `ended_at`. `billing.status` gives everyone `endsAt` while every current subscription is cancelled to a day, and while one that ended is still open (the day it is open until), and a member `subscribed: false` once a workspace with a payment customer pays for nothing any more. The staff's `tenants.get` and `overrides.get` give `billing.subscription` (`{ ended, at }`, `packages/server-admin/src/auth/subscription-end.ts`). Without these fields the pages say what they said before. Where a page cannot know of a subscription (a member's `/billing`, the staff's overview and billing tab) the words of a customer without a debt are "No payment is overdue", which is true of a free workspace and of one billed outside Stripe too. The reminder `trial_ending` has three texts, chosen when it is sent: a trial without a card is asked for a payment method; one with a card reads that it is charged (`trial_card`), or, when it was cancelled, that nothing is (`trial_cancelled`).
 
@@ -10187,11 +10276,11 @@ With many invoices it takes several calls: each begins nothing new after 14 seco
 
 ### Signup says what it gives (track TOF1)
 
-**`signup.terms`** (scope `app`, signed in, feature `core`, a read that writes nothing) takes `planKey?`, `offer?` and `seats?`, each as `signup.start` takes it, and answers the plan (key, name, description), the offer that applies (version id, days or null, `cardRequired`, the features of the plan it leaves out, the limits on users and records in force while it runs) or null, the price per user (`amount`, `currency`, `interval`, `tax`) or null, the seats, the total, and `after`: `charged` with a card, `read_only` without one, null without an offer. The plan, the seats and the offer are found by the functions `start` uses; the limits are put together by the ones a workspace is run by (`limitsWithSeats`, `applyTrial`). While the payment service does not answer, an offer without a card is answered with `priceUnknown` and no price; any other question ends in the error, never in "no price". The signup page shows all of it before any button that confirms. The contract's optional members `offer.title`, `offer.description`, `offer.kinds` and `seller` are not sent yet.
+**`signup.terms`** (scope `app`, signed in, feature `core`, a read that writes nothing) takes `planKey?`, `offer?` and `seats?`, each as `signup.start` takes it, and answers the plan (key, name, description), the offer that applies (version id, days or null, `cardRequired`, the features of the plan it leaves out, the limits on users and records in force while it runs) or null, the price per user (`amount`, `currency`, `interval`, `tax`) or null, the seats, the total, and `after`: `charged` with a card, `read_only` without one, null without an offer. The plan, the seats and the offer are found by the functions `start` uses; the limits are put together by the ones a workspace is run by (`limitsWithSeats`, `applyTrial`). While the payment service does not answer, an offer without a card is answered with `priceUnknown` and no price; any other question ends in the error, never in "no price". An offer whose own price cannot be charged at that moment is answered without a price and with `unsold`: `start` would refuse it, so the page lets nobody confirm it (TOF3S05). With `withoutOffer` no offer is looked up and only a public plan is sold: the page sends it when the trial of an offer with a price of its own was refused (`/signup?withoutOffer=true`). That was refused to one person: when another one signs in on the page, it goes from the address. The signup page shows all of it before any button that confirms. `offer.title`, `offer.description` and `offer.kinds` are sent when the offer has them, and `seller` when the price is one of our lines.
 
 **`seen`** (optional in `signup.start`): `offerId`, `days`, `amount`, `currency`, `interval` and `tax` as the page showed them. It is compared before the first write and never used: a difference is `VALIDATION` with `seen` / `terms_changed`, and nothing is started. While the price cannot be read and no card is needed, the offer and the days are compared only. Without `seen`, `start` does what it did. It does not carry the card rule, the limits or what is left out; a change of those under the same offer id is not noticed until every change of an offer gets a new id (second half of the track).
 
-**The price** comes from `salePriceOf(planKey)` (`packages/server/src/billing/sale-price.ts`), read fresh. Nothing of the payment service leaves it (no price id, lookup key or type), so the work on prices (TOF2S06) changes its inside and no caller.
+**The price** comes from `saleOf(planKey)` (`packages/server/src/billing/sale-price.ts`), which asks `prices.ts` and reads the Stripe price fresh. Nothing of the payment service leaves it (no price id, lookup key or type), so the work on prices (TOF2S06) changes its inside and no caller.
 
 **`platform_api.offer_get(offer_id)`** (migration `4200_offer_get.sql`, last replaced by `5998_offer_state.sql`; security definer, fixed `search_path`, revoked from public, granted to `erp_client` and `erp_admin`) answers, for an active offer only, the plan's name, description and two limits, the features of that plan the offer leaves out, the offer's own two limits, its title and text, the record types it is limited to, and the title of the offer a company can go on with after it, while that one can be taken; null for every other id. Never the code, the address, the uses, who made it or a date.
 

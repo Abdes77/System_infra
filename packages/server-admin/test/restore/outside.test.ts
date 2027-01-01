@@ -68,6 +68,7 @@ describe('RESTORE_OUTSIDE matches the catalog', () => {
     expect(RESTORE_OUTSIDE['jobs.failures']?.treatment).toBe('keep');
     expect(RESTORE_OUTSIDE['platform.tenant_restore_runs']?.treatment).toBe('keep');
     expect(RESTORE_OUTSIDE['platform.tenants']?.treatment).toBe('keep');
+    expect(RESTORE_OUTSIDE['platform.tenant_prices']?.treatment).toBe('keep');
     expect(RESTORE_OUTSIDE['auth.organization']?.treatment).toBe('keep');
   });
 });

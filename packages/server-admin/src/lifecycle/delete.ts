@@ -509,6 +509,9 @@ export async function deleteTenant(
     for (const table of ['handoffs', 'usage_daily', 'tenant_billing', 'tenant_overrides']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
+    // The prices staff gave it (TOF3S06): they reference platform.tenants without a cascade, and the
+    // database lets them go only in a transaction that removes the tenant too (4245).
+    await tx.query('delete from platform.tenant_prices where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.tenant_domains where tenant_id = $1::uuid', [tenantId]);
     // Tenant mail (T09CS01): these reference platform.tenants without a cascade.
     await tx.query('delete from platform.email_sends where tenant_id = $1::uuid', [tenantId]);

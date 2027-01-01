@@ -111,6 +111,7 @@ export {
   signupPayment,
   WorkspaceClosedError,
 } from './open-checkout.ts';
+export { type PlaceTaken, takePlace } from './places.ts';
 export {
   billingPlugin,
   PLAN_KEY,

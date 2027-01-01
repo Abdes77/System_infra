@@ -719,7 +719,7 @@ export interface PlatformApi {
    */
   tenant_take_offer(tenantId: string, versionId: string): Promise<TakenOffer>;
   /**
-   * The offer `tenant_take_offer` would give the tenant now, or null (migration 4203). It takes no lock.
+   * The offer `tenant_take_offer` would give the tenant now, or null (migrations 4203, 4248). It takes no lock.
    * `TENANT_NOT_FOUND`.
    */
   tenant_next_offer(tenantId: string): Promise<NextOffer | null>;
@@ -742,11 +742,35 @@ export interface PlatformApi {
    */
   signup_set_price(signupId: string, priceId: string): Promise<boolean>;
   /**
-   * The price of the signup the company came from, in use or not, while the company never had a
-   * subscription; only of its present plan and of this mode. Else null.
+   * The price a version of an offer names, in use or not (migration 4240); null: it names none, is a draft,
+   * or there is no such version.
+   */
+  offer_price(offerId: string): Promise<PlanPrice | null>;
+  /**
+   * The price a signup stored because the offer it stored names it; null: it has none, or one of the
+   * plan's own. Read from `signup_get` and `offer_price`.
+   */
+  signup_offer_price(signupId: string): Promise<PlanPrice | null>;
+  /**
+   * Stores the price an active version of an offer names, which is not out of time, on a `started` signup
+   * that has none. True: the signup has this price, now or since before. False: nothing was written. The
+   * offer itself is stored by `signup_set_offer`, which is given the same version: a signup that got the
+   * price and then not the offer is never charged.
+   */
+  signup_set_offer_price(signupId: string, offerId: string, priceId: string): Promise<boolean>;
+  /**
+   * The price a company without a subscription that runs holds: the one staff gave it while it had none
+   * (migration 4245), also when it was a customer before. Else, when it never had a subscription, that of
+   * the version of an offer it went on with, else that of the signup it came from, in use or not, unless
+   * that is the own price of the signup's version and the company is on another version by now. Only of its
+   * present plan and of this mode. Else null.
    */
   tenant_held_price(tenantId: string, livemode: boolean): Promise<PlanPrice | null>;
-  /** Keeps the price of a company for staff's lists. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`. */
+  /**
+   * Keeps the price a company now pays for staff's lists, and settles the price staff gave it (migration
+   * 4245): applied when it is its own, over when its plan or its subscription is, else still due. Called
+   * after the subscription was saved. `TENANT_NOT_FOUND`, `PRICE_NOT_FOUND`.
+   */
   tenant_price_note(tenantId: string, priceId: string | null): Promise<void>;
   /**
    * Opens the alert that the price at Stripe is not what the line says, one per line.
@@ -884,8 +908,9 @@ export interface PlatformApi {
   signup_get(id: string): Promise<Signup | null>;
   signup_mark_paid(id: string): Promise<Signup>;
   /**
-   * The first active offer with uses left for the plan, in the version that is offered: the campaign of
-   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial.
+   * The first active offer with a free place for the plan, in the version that is offered: the campaign of
+   * `code` (null skips it), the prospect offer of `email`, the plan's offer. Null: no trial. A place that
+   * a started signup of `email` itself holds does not count as taken (migration 4242).
    */
   trial_offer_resolve(
     planKey: string,
@@ -903,11 +928,40 @@ export interface PlatformApi {
   /** The active plan of a signup whose stored offer opened it and is still valid; else null. */
   signup_plan_by_offer(signupId: string): Promise<OfferedPlan | null>;
   /**
-   * Stores the offer on a started signup after checking it again (active, in time, uses left,
+   * Stores the offer on a started signup after checking it again (active, in time, a free place,
    * the signup's plan and, for a prospect offer, its address); an older version that is still active
-   * too. `SIGNUP_NOT_FOUND`, `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`.
+   * too. Of an offer with a card and a limit the signup holds a place from then on, for as long as its
+   * payment page can be paid and 30 minutes more, and once paid until its company is made (migration
+   * 4242). Call it outside a transaction, or in one that is read committed: any other finds no place. `SIGNUP_NOT_FOUND`,
+   * `SIGNUP_NOT_STARTED`, `OFFER_NOT_VALID`, also when `signup_offer_mine` names a signup.
    */
   signup_set_offer(signupId: string, offerId: string): Promise<Signup>;
+  /**
+   * `signup_set_offer` for a client address (`ipHash`: `clientAddressHash`; null: none is known): besides, one
+   * person and one address may hold only so many places at once, and take only so many in 24 hours, without
+   * having paid (migration 4243). Over that `OFFER_HOLDS_LIMIT`, and no place is taken; who holds a place of this
+   * offer with another signup hears it before `OFFER_NOT_VALID`, so that the other one is not ended for nothing.
+   */
+  signup_take_place(signupId: string, offerId: string, ipHash: string | null): Promise<Signup>;
+  /**
+   * Whether a started signup had a place of an offer and holds it no longer for as long as a payment page made
+   * now can be paid, or is closed (migration 4243). False for one that never held any.
+   */
+  signup_place_lost(signupId: string): Promise<boolean>;
+  /**
+   * Closes a started signup that holds a place: no payment page is made for it any more (`signup_place_lost`),
+   * and its place stays held until `signup_offer_release` (migration 4243). False: it holds none, or is paid.
+   */
+  signup_offer_close(signupId: string): Promise<boolean>;
+  /**
+   * Gives the place of a started signup back as if it had never been taken, because no payment page could be made
+   * for it: it does not count among those of a day (migration 4243). False: it holds none, or is paid.
+   */
+  signup_offer_undo(signupId: string): Promise<boolean>;
+  /** The other started signups of the same person that hold a place of this offer, in any version. */
+  signup_offer_mine(signupId: string, offerId: string): Promise<string[]>;
+  /** Gives the place of a started signup back; false: it held none, or it is paid and keeps it. */
+  signup_offer_release(signupId: string): Promise<boolean>;
   /** The regions a new workspace may choose (open and serving themselves), `eu` first, then by id. */
   regions_open(): Promise<string[]>;
   /**
@@ -2464,6 +2518,7 @@ export type PlatformErrorCode =
   | 'SIGNUP_PROVISIONED'
   | 'REGION_CLOSED'
   | 'OFFER_NOT_VALID'
+  | 'OFFER_HOLDS_LIMIT'
   /** `tenant_take_offer` and why it wrote nothing. */
   | 'HAS_SUBSCRIPTION'
   | 'NOT_OPEN'

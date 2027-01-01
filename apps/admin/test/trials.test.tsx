@@ -54,12 +54,13 @@ const fake = vi.hoisted(() => ({
   save: vi.fn(),
   end: vi.fn(),
   plans: vi.fn(),
+  figures: vi.fn(),
 }));
 
 vi.mock('../src/api', async (original) => ({
   ...(await original<typeof import('../src/api')>()),
   api: {
-    trials: { offers: { list: fake.list, save: fake.save, end: fake.end } },
+    trials: { offers: { list: fake.list, save: fake.save, end: fake.end, figures: fake.figures } },
     plans: { list: fake.plans },
   },
   meQuery: () => ({
@@ -144,6 +145,12 @@ const draw = async (url = '/trials') => {
 
 const label = (name: string) => tx(`trialsPage.${name}`);
 const named = (name: string) => tx(`trialsPage.field.${name}`);
+/** The numbers of every stored offer, each with one version and this many signups. */
+const counted = (signups: number) =>
+  stored.map(({ id, family }) => {
+    const all = { signups, workspaces: 0, paying: 0 };
+    return { family: family ?? id, versions: [{ id, ...all }], all };
+  });
 const row = (id: string) => page.host.querySelector<HTMLElement>(`tr[data-offer="${id}"]`);
 /** The names of the buttons in the rows of the table, in order. */
 const actions = () =>
@@ -163,8 +170,14 @@ const publish = async () => {
   await click(button(dialog(), label('publish')));
   if (dialogs() > 1) await click(button(dialog(), label('publish')));
 };
-/** What a save says of the fields of S06b that the offer does not use. */
-const PLAIN = { recordTypes: null, nextFamily: null, title: null, description: null };
+/** What a save says of the fields that the offer does not use (the price: offer-price.test.tsx). */
+const PLAIN = {
+  priceId: null,
+  recordTypes: null,
+  nextFamily: null,
+  title: null,
+  description: null,
+};
 const problem = () => dialog().querySelector('[data-slot="form-problem"]')?.textContent ?? null;
 const said = () => page.host.querySelector('[data-slot="page-said"]')?.textContent;
 const lastSaved = () => fake.save.mock.calls.at(-1)?.[0] as TrialOfferSaveInput;
@@ -189,6 +202,8 @@ beforeEach(() => {
   retired = [];
   fake.permissions = ['tenants.read', 'plans.write'];
   fake.staffId = 's1';
+  // As the server: it knows every version of every offer.
+  fake.figures.mockReset().mockImplementation(async () => ({ offers: counted(0) }));
   fake.plans.mockReset().mockImplementation(async () => structuredClone({ plans: PLANS }));
   fake.list
     .mockReset()
@@ -321,9 +336,12 @@ describe('the states of the trials page', () => {
     // Read and copy, nothing that changes or ends.
     expect(actions()).toEqual([
       tx('trialsPage.viewName', { who: 'spring-24' }),
+      tx('trialsPage.runningName', { who: 'spring-24' }),
       tx('trialsPage.copyName', { who: 'spring-24' }),
       tx('trialsPage.viewName', { who: 'ann@client.test' }),
+      tx('trialsPage.runningName', { who: 'ann@client.test' }),
       tx('trialsPage.viewName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
+      tx('trialsPage.runningName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
     ]);
     await click(button(page.host, tx('trialsPage.viewName', { who: 'spring-24' })));
     expect(dialog().textContent).toContain(label('readOnly'));
@@ -351,12 +369,74 @@ describe('the list', () => {
     // Only a running campaign has a link to copy.
     expect(actions()).toEqual([
       tx('trialsPage.changeName', { who: 'spring-24' }),
+      tx('trialsPage.runningName', { who: 'spring-24' }),
       tx('trialsPage.copyName', { who: 'spring-24' }),
       tx('trialsPage.endName', { who: 'spring-24' }),
       tx('trialsPage.changeName', { who: 'ann@client.test' }),
+      tx('trialsPage.runningName', { who: 'ann@client.test' }),
       tx('trialsPage.endName', { who: 'ann@client.test' }),
       tx('trialsPage.viewName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
+      tx('trialsPage.runningName', { who: tx('trialsPage.everyone', { plan: 'Standard' }) }),
     ]);
+  });
+
+  it('the numbers come after the list, a zero and a place while they are counted; asked for once', async () => {
+    let answer: (value: unknown) => void = () => {};
+    fake.figures.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await draw();
+    const numbers = (id: string) =>
+      [...(row(id)?.querySelectorAll('[data-figure]') ?? [])].map((cell) => cell.textContent);
+    expect(numbers('o1')).toEqual(Array(3).fill(`…${label('figuresLoading')}`));
+    answer({
+      offers: [
+        {
+          family: 'o1',
+          versions: [{ id: 'o1', signups: 1204, workspaces: 9, paying: 0 }],
+          all: { signups: 1204, workspaces: 9, paying: 0 },
+        },
+      ],
+    });
+    await settle();
+    expect(numbers('o1')).toEqual(['1,204', '9', '0']);
+    expect(page.host.textContent).toContain(label('figuresHelp'));
+    expect(fake.figures.mock.calls).toEqual([[{}]]);
+  });
+
+  it('numbers that fail take nothing away: a dash with the reason, and "Try again"', async () => {
+    fake.figures.mockRejectedValueOnce(new Error('down'));
+    await draw();
+    const cell = () => row('o1')?.querySelector('[data-figure="signups"]')?.textContent;
+    expect(cell()).toBe(`–${label('figuresFailed')}`);
+    expect(actions()).toContain(tx('trialsPage.changeName', { who: 'spring-24' }));
+    expect(accessProblems(page.host)).toEqual([]);
+    fake.figures.mockResolvedValue({ offers: counted(2) });
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(cell()).toBe('2');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    // A later question that fails leaves the numbers, and says that they may be old.
+    fake.figures.mockRejectedValueOnce(new Error('down'));
+    await act(async () => void page.client.invalidateQueries({ queryKey: ['trials', 'figures'] }));
+    await settle();
+    expect(cell()).toBe('2');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')?.textContent).toContain(
+      tx('pageParts.refreshFailed'),
+    );
+  });
+
+  it('an offer the numbers know nothing of is not "being counted" for ever', async () => {
+    fake.figures.mockResolvedValue({ offers: counted(1).filter((one) => one.family !== 'o1') });
+    await draw();
+    const cell = () => row('o1')?.querySelector('[data-figure="signups"]')?.textContent;
+    expect(cell()).toBe(`–${label('figuresFailed')}`);
+    fake.figures.mockResolvedValue({ offers: counted(3) });
+    await click(button(page.host, tx('pageParts.retry')));
+    expect(cell()).toBe('3');
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
   });
 
   it('expired or used up is shown as that, with no link to copy, also under "Active"', async () => {
@@ -374,6 +454,7 @@ describe('the list', () => {
     expect(actions()).toEqual(
       ['past', 'full'].flatMap((who) => [
         tx('trialsPage.changeName', { who }),
+        tx('trialsPage.runningName', { who }),
         tx('trialsPage.endName', { who }),
       ]),
     );
@@ -1121,6 +1202,9 @@ describe('without a pointer', () => {
     await type(field(dialog(), named('days')), '7');
     await press('Enter');
     madeFrom(opener);
+    // The answer of before knows nothing of the new offer: its numbers are asked for again.
+    expect(fake.figures).toHaveBeenCalledTimes(2);
+    expect(page.host.querySelector('[data-slot="figures-failed"]')).toBeNull();
   });
 
   // The way from the days to "Save" is long: Tab stops at every feature. So the features are walked
