@@ -2,7 +2,7 @@
 // name a column that is gone or that this person does not see, and the server refuses the whole
 // question for it. `useRows` leaves such a part out, and the reading ahead of a page
 // (`packages/runtime/src/nav/prefetch.ts`) asks the same, so both name one key. Apart from the hook:
-// this is in the first load of the client (K6), the hook only where a block uses it. No React here.
+// the reading ahead takes this without it, and the hook comes only where a block uses it. No React here.
 import type { Expr, ExprNode } from '@erp/records/expr';
 import type { RecordSort } from './contract.ts';
 import type { ModuleRowsQuery, ViewInfo } from './modules.ts';

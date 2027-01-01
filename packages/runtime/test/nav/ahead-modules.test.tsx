@@ -42,6 +42,8 @@ import {
 const catalogue = vi.hoisted(() => ({
   entries: [] as unknown[],
   loads: 0,
+  /** Loads of the code over it, a chunk of its own. */
+  code: 0,
   /** A load that has not come yet. */
   waits: undefined as Promise<void> | undefined,
 }));
@@ -49,6 +51,10 @@ vi.mock('../../../module-registry/src/catalogue.json', async () => {
   catalogue.loads += 1;
   await catalogue.waits;
   return { default: catalogue.entries };
+});
+vi.mock('../../src/data/modules/access.ts', (original) => {
+  catalogue.code += 1;
+  return original();
 });
 
 const VIEWS = [
@@ -233,6 +239,7 @@ describe('a page over a view', () => {
     await hover('home');
     expect(server.count()).toBe(0);
     expect(catalogue.loads).toBe(0);
+    expect(catalogue.code).toBe(0);
   });
 
   it('is read after the catalogue came, and a client given to somebody else meanwhile is left', async () => {

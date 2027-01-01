@@ -32,11 +32,17 @@ import {
 import { fakeApi, meOf, tick } from '../data/helpers.tsx';
 import { refusal, type ViewServer, viewEntry, viewRow, viewServer } from './stand-in.ts';
 
-const catalogue = vi.hoisted(() => ({ entries: [] as unknown[], loads: 0 }));
+const catalogue = vi.hoisted(() => ({ entries: [] as unknown[], loads: 0, code: 0 }));
 vi.mock('../../../module-registry/src/catalogue.json', () => {
   catalogue.loads += 1;
   return { default: catalogue.entries };
 });
+// The code over it, a chunk of its own beside the catalogue (`chunk.test.tsx`).
+vi.mock('../../src/data/modules/access.ts', (original) => {
+  catalogue.code += 1;
+  return original();
+});
+const code = () => import('../../src/data/modules/access.ts');
 
 const VIEWS = [
   viewEntry('people.list', {
@@ -186,8 +192,10 @@ describe('the catalogue', () => {
     await show(<Rows query={null} />);
     expect(rows()).toMatchObject({ status: 'success', rows: [], error: null, hasMore: false });
     expect(catalogue.loads).toBe(0);
+    expect(catalogue.code).toBe(0);
     await show(<Rows query={LIST} />);
     expect(catalogue.loads).toBe(1);
+    expect(catalogue.code).toBe(1);
     expect(ids()).toBe('abc');
   });
 
@@ -364,7 +372,11 @@ describe('a view', () => {
       grants: Object.fromEntries(ours.flatMap((e) => [e.grant ?? []].flat().map((g) => [g, true]))),
       client,
       cache: ownCache(client),
-      catalogue: { names: new Map(ours.map((e) => [e.name, e])), load() {} },
+      catalogue: {
+        names: new Map(ours.map((e) => [e.name, e])),
+        views: await code(),
+        load() {},
+      },
     });
     const views = ours.filter((e) => e.kind !== 'operation' && !e.retired);
     expect(views.map((e) => e.name)).toContain('members.all');
@@ -869,7 +881,11 @@ describe('another person or other rights', () => {
       grants: {},
       client,
       cache,
-      catalogue: { names: new Map(VIEWS.map((v) => [v.name, v])), load() {} },
+      catalogue: {
+        names: new Map(VIEWS.map((v) => [v.name, v])),
+        views: await code(),
+        load() {},
+      },
     });
     function Probe() {
       state = access.useRows(LIST);

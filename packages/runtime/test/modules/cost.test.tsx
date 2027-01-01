@@ -26,6 +26,11 @@ vi.mock('../../../api-contract-admin/src/modules/catalogue.json', () => {
   loaded.push('staff');
   return { default: [] };
 });
+// The code that reads a view, which comes with the catalogue.
+vi.mock('../../src/data/modules/access.ts', (original) => {
+  loaded.push('code');
+  return original();
+});
 
 const P = '0190f200-0000-7000-8000-';
 const COMPANY = `${P}0000000000c1`;
@@ -231,5 +236,7 @@ describe('a page of today', () => {
     await import('../../../module-registry/src/catalogue.json');
     await import('../../../api-contract-admin/src/modules/catalogue.json');
     expect(loaded).toEqual(['client', 'staff']);
+    await import('../../src/data/modules/access.ts');
+    expect(loaded).toEqual(['client', 'staff', 'code']);
   });
 });
