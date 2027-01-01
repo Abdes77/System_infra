@@ -21,6 +21,10 @@
 // that is mailed again with the same words under the same keys (its day is fixed in the notice,
 // `billing_notice_day`); one that dies after it, a notice that no longer holds: he was told.
 //
+// The mail before the end of a card-less offer and the one that says read-only also name the offer the
+// company can go on with (TOF1S09b), when staff named one that can be taken, it has a title, and the company
+// has the feature `billing.offers`. When that cannot be read, the mail goes without it.
+//
 // The link leads to the billing page on the tenant's host (`tenantLink`). A `closed` notice, and
 // any notice of a tenant whose status is not `active`, is mailed without the link; so is one of
 // a tenant whose host no longer resolves to it. The job queue skips the jobs of a closed tenant,
@@ -37,12 +41,16 @@ import {
 } from '@erp/db';
 import { defineJob, type JobContext, jobByName, onEvent } from '@erp/jobs';
 import { sendEmail } from '../adapters/email.ts';
+import { scrubError } from '../adapters/scrub.ts';
 import { createAuth, listTenantMembers } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
 import type { ClientAuth } from '../auth/types.ts';
+import { FEATURE_OFFERS } from '../billing/next-offer.ts';
 import { storedSubscription } from '../billing/store.ts';
 import type { BillingNoticeMailKind } from '../emails/billing-notice.tsx';
 import { billingNoticeMessage } from '../emails/index.ts';
+import { allowanceIn } from '../middleware/allowance.ts';
+import { pickText } from '../notifications/render.ts';
 import { type TenantAdmin, tenantAdmins } from '../tenant-admins.ts';
 import { TenantLinkError, tenantLink } from './tenant-link.ts';
 
@@ -256,6 +264,28 @@ async function recipientsOf(
   return (await tenantAdmins(tenantId, auth)).filter((a) => a.email);
 }
 
+/** The title of the offer the company can go on with, for the mails that name it; null: they do not. */
+async function nextOfferTitle(
+  tenantId: string,
+  kind: BillingNoticeMailKind,
+  runtime: TenantRuntime,
+  state: BillingState,
+  platform: PlatformApi,
+): Promise<string | null> {
+  if (kind !== 'trial_ending' && kind !== 'restricted') return null;
+  const { features, limits } = runtime;
+  if (!allowanceIn({ features: [...features], limits }, state).features.includes(FEATURE_OFFERS)) {
+    return null;
+  }
+  try {
+    const title = (await platform.tenant_next_offer(tenantId))?.title;
+    return (title && pickText(title, MAIL_LANG)) || null;
+  } catch (error) {
+    console.error('billing.notice: the next offer could not be read', scrubError(error));
+    return null;
+  }
+}
+
 /** The billing page on the tenant's host, or null for a mail without the link. */
 async function linkOf(
   tenantId: string,
@@ -339,6 +369,7 @@ export async function sendBillingNotice(
     notice.kind === 'ending' ? await tellsUntil(tenantId, notice, end, platform, now) : null;
   const date = until ?? dateFor(notice.kind, state);
   const kind = await mailKindOf(tenantId, notice, state, end, platform);
+  const nextOffer = await nextOfferTitle(tenantId, kind, runtime, state, platform);
 
   // Every recipient is tried; one failure does not keep the others from their mail.
   const failures: unknown[] = [];
@@ -351,6 +382,7 @@ export async function sendBillingNotice(
         date,
         keepUntil: keptUntil(end),
         payOpensDays: end.payOpensDays,
+        nextOffer,
         lang: MAIL_LANG,
       });
       // The owner's billing mail (docs/HOWTO.md "Send email"): platform mail from EMAIL_FROM,

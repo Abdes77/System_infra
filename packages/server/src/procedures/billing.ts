@@ -6,6 +6,8 @@
 // `plans`, `preview` and `change` need the feature `billing.self_service` (design 2.16).
 // `checkout` (feature `core`) lets a workspace without a current subscription pay through Stripe
 // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
+// `takeOffer` (feature `billing.offers`) goes on with the offer that follows the present one
+// (../billing/take-offer.ts); it is not about a payment, and only the billing user decides it too.
 // `cancel` and `resume` (feature `core`: leaving must not depend on a plan) end the subscription for its last
 // paid day and take that back (../billing/cancel.ts).
 
@@ -30,7 +32,9 @@ import {
   EndRefused,
   endFacts,
   endRecorder,
+  FEATURE_OFFERS,
   judgeSale,
+  nextOfferOf,
   openedAsOwn,
   openOwnPlan,
   PlanChangeError,
@@ -39,17 +43,21 @@ import {
   previewPlanChange,
   priceFor,
   type RecordEnd,
+  recordOffer,
   resumeWorkspace,
   type ShownPrice,
   shownPrice,
   stripeClient,
   subscriptionSeats,
+  TakeOfferError,
   TenantCheckoutError,
   type TenantCheckoutRefusal,
+  takeNextOffer,
   WorkspaceClosedError,
   workspaceEndOf,
 } from '../billing/index.ts';
 import { planName } from '../billing/plan-names.ts';
+import { forgetOfferKinds } from '../limits/offer-kinds.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { registerShellEntries } from '../shell/registry.ts';
 import { isBillingUser } from '../shell/rights.ts';
@@ -236,6 +244,21 @@ async function endStatus(tenantId: string, billingUser: boolean) {
   };
 }
 
+/**
+ * The offer the billing user can go on with, for `billing.status`. When it cannot be read, the page shows
+ * the rest without it.
+ */
+async function nextOffer(t: TenantContext, people: number) {
+  if (!t.features.includes(FEATURE_OFFERS)) return {};
+  try {
+    const offer = await nextOfferOf(t.tenant.id, people);
+    return offer ? { nextOffer: offer } : {};
+  } catch (error) {
+    console.error('billing: the next offer could not be read', scrubError(error));
+    return {};
+  }
+}
+
 export const billing = {
   status: impl.billing.status.handler(async ({ context }) => {
     const t = tenantContext(context);
@@ -268,7 +291,7 @@ export const billing = {
       // A member hears of a subscription only that it is over, so that the page does not call the
       // workspace paid up. Without a payment customer there never was one.
       ...(billingUser
-        ? { portal, subscribed }
+        ? { portal, subscribed, ...(await nextOffer(t, used)) }
         : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
       ...(offered ? { toPay: offered } : {}),
     };
@@ -321,6 +344,27 @@ export const billing = {
     billingUserOnly(t, () => errors.FORBIDDEN());
     await endOrRefuse(t, END_TAKEN_BACK, errors, (record) => resumeWorkspace(t.tenant.id, record));
     return {};
+  }),
+
+  takeOffer: impl.billing.takeOffer.handler(async ({ context, input, errors }) => {
+    const t = tenantContext(context);
+    billingUserOnly(t, () => errors.FORBIDDEN());
+    try {
+      const taken = await takeNextOffer(t.tenant.id, input.offerId);
+      // What this process keeps of the company is read anew at once; elsewhere it is 30 seconds old at most.
+      forgetOfferKinds(t.tenant.id);
+      await context.runtimeNow?.({ fresh: true });
+      await recordOffer(t.db, t.actor, taken.taken ? taken.beforePlan : null);
+      return { planKey: taken.planKey, offerId: taken.offerId };
+    } catch (error) {
+      if (error instanceof WorkspaceClosedError) throw errors.NOT_FOUND();
+      if (!(error instanceof TakeOfferError)) throw error;
+      const { refusal } = error;
+      if (refusal.kind === 'seat_limit') {
+        throw errors.SEAT_LIMIT({ data: { used: refusal.used, limit: refusal.limit } });
+      }
+      throw errors.VALIDATION({ data: { issues: [{ path: 'offerId', code: refusal.code }] } });
+    }
   }),
 
   plans: impl.billing.plans.handler(async ({ context, errors }) => {
