@@ -14,7 +14,7 @@ import {
 } from '../../../server/test/tenant-payments/payments-rig.ts';
 import type { Delivered } from '../../../server/test/tenant-payments/support.ts';
 import { createDeleteRunner, removalBegun } from '../../src/lifecycle/delete.ts';
-import { createOperation } from '../../src/lifecycle/operations.ts';
+import { createOperation, PHASES_BEFORE_REMOVAL } from '../../src/lifecycle/operations.ts';
 import {
   operationRow,
   quietly,
@@ -69,15 +69,18 @@ describe('tenant_settles and removalBegun', () => {
         for (const state of ['queued', 'running', 'done', 'failed', 'cancelled']) {
           for (const cursor of [
             {},
-            { phase: 'check' },
+            // Each phase the deletion counts as before its removal: migration 6005 names the same ones in SQL,
+            // and one that is missing there would have payments ignored while the deletion may still be given back.
+            ...PHASES_BEFORE_REMOVAL.map((phase) => ({ phase })),
             { phase: 'retain', removalStartedAt: null, filesRemoved: null },
-            { phase: 'objects' },
             { phase: 'objects', removalStartedAt: '2026-12-25T10:00:00.000Z' },
             { phase: 'objects', filesRemoved: 0 },
             { phase: 'purge' },
+            { phase: 'names' },
             { phase: 'platform' },
+            { phase: 'of a later release' },
           ]) {
-            const begun = await withConn('migrator', 'platform', async (c) => {
+            const [begun, forMails] = await withConn('migrator', 'platform', async (c) => {
               await c.query('delete from platform.tenant_operations where tenant_id = $1::uuid', [
                 tenantId,
               ]);
@@ -86,18 +89,24 @@ describe('tenant_settles and removalBegun', () => {
                  values ($1::uuid, $2::uuid, $3, $4, $5::text::jsonb)`,
                 [newId(), tenantId, kind, state, JSON.stringify(cursor)],
               );
-              return removalBegun(tenantId, c);
+              const [mails] = await c.query<{ begun: boolean }>(
+                'select platform.billing_deletion_begun($1::uuid) as begun',
+                [tenantId],
+              );
+              return [await removalBegun(tenantId, c), mails?.begun];
             });
             const marked = 'removalStartedAt' in cursor && cursor.removalStartedAt && begun;
             const over = begun && !marked;
             const what = `${kind} ${state} ${JSON.stringify(cursor)}`;
             expect([await settles(tenantId), await listed(tenantId)], what).toEqual([!over, !over]);
+            // The mails of its end count the mark too, as the deletion does (migrations 5991 and 6005).
+            expect(forMails, what).toBe(begun);
             seen[`${over}`] += 1;
           }
         }
       }
-      // 4 states of a deletion that was not cancelled, 3 places past the closing.
-      expect(seen).toEqual({ true: 12, false: 68 });
+      // 4 states of a deletion that was not cancelled, 5 places past the closing.
+      expect(seen).toEqual({ true: 20, false: 100 });
       // An open one is asked about by its status, and is on no list of closed ones.
       await setStatus(tenantId, 'active');
       expect(await listed(tenantId)).toBe(false);

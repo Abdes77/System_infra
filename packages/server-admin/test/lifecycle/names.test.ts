@@ -9,12 +9,18 @@ import {
   addDomain,
   type HostingProject,
   mockHostedDomains,
+  removeDomain,
   setMockDomains,
 } from '@erp/server/adapters';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
 import { hostnameHash } from '../../../server/src/domain-proof.ts';
-import { type DomainReleaseHosting, domainReleaseJob } from '../../../server/src/domain-release.ts';
+import {
+  DOMAIN_RELEASE_ASK_MS,
+  DOMAIN_RELEASE_LEASE_SECONDS,
+  type DomainReleaseHosting,
+  domainReleaseJob,
+} from '../../../server/src/domain-release.ts';
 import { endOf } from '../../src/auth/subscription-end.ts';
 import { DELETION_NAMES_RULE } from '../../src/lifecycle/alert-rules.ts';
 import { createDeleteRunner, removalBegun } from '../../src/lifecycle/delete.ts';
@@ -58,8 +64,8 @@ async function connect(
   project: HostingProject,
   status: 'active' | 'pending' = 'active',
   askedMs = HOUR,
+  hostname = `${unique(project)}.example.test`,
 ): Promise<string> {
-  const hostname = `${unique(project)}.example.test`;
   const asked = new Date(Date.now() - askedMs).toISOString();
   if (project === 'portal') {
     await rows(
@@ -83,6 +89,10 @@ async function connect(
   await addDomain(hostname, project);
   return hostname;
 }
+const rowsNamed = async (hostname: string) =>
+  (await platformCount('platform.tenant_domains where hostname = $1', hostname)) +
+  (await platformCount('platform.portal_domains where hostname = $1', hostname)) +
+  (await platformCount('platform.site_domains where hostname = $1', hostname));
 const hosted = () =>
   (['client', 'portal', 'site'] as const).flatMap((p) => [...mockHostedDomains(p)]).sort();
 const held = async (hostname: string) =>
@@ -110,12 +120,37 @@ const look = (id: string, releaseNames: boolean | 'default' = true) => {
     },
   });
 };
-const release = (tenantId: string, hosting?: DomainReleaseHosting) =>
+const TABLES = ['tenant_domains', 'portal_domains', 'site_domains'] as const;
+/** The leases of the tenant's names as they are `seconds` later. */
+const pass = async (tenantId: string, seconds: number) => {
+  for (const table of TABLES) {
+    await rows(
+      `update platform.${table} set release_until = release_until - make_interval(secs => $2::int)
+        where tenant_id = $1::uuid`,
+      [tenantId, seconds],
+    );
+  }
+};
+/** Something one side waits for and the other gives. */
+const signal = () => {
+  let give = () => {};
+  const given = new Promise<void>((resolve) => {
+    give = resolve;
+  });
+  return { given, give };
+};
+/** One run of a process, beside whatever another one has under way. */
+const runNow = (tenantId: string, hosting?: DomainReleaseHosting) =>
   domainReleaseJob({
     memory: { quietUntil: null },
     tenantIds: [tenantId],
     ...(hosting ? { hosting } : {}),
   }).run('', budget);
+/** One run some minutes after the last: what an earlier one leased and did not end is free again. */
+const release = async (tenantId: string, hosting?: DomainReleaseHosting) => {
+  await pass(tenantId, DOMAIN_RELEASE_LEASE_SECONDS);
+  await runNow(tenantId, hosting);
+};
 const progressOf = async (id: string) =>
   ((await operationRow(id)) as { progress: Record<string, unknown> }).progress;
 
@@ -132,17 +167,38 @@ describe('a deletion and the names the workspace connected', () => {
     expect(await progressOf(id)).toMatchObject({ phase: 'names' });
     expect(await endOf({ id: tenantId, status: 'closed' })).not.toHaveProperty('keep');
 
-    // One that failed is followed by another, whose day staff have to see; and the mark alone removed nothing.
+    // One that failed is followed by another, whose day staff have to see, but what is left is not kept whole:
+    // no day it is kept until. The mark alone removed nothing, in one that runs and in one that failed.
     const as = (state: string, cursor: Record<string, unknown>) =>
       rows(
         `update platform.tenant_operations set state = $2, cursor = $3::text::jsonb where id = $1::uuid`,
         [id, state, JSON.stringify(cursor)],
       );
     const removalStartedAt = new Date().toISOString();
-    await as('failed', { phase: 'objects', removalStartedAt, filesRemoved: 1 });
-    expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
-    await as('running', { phase: 'objects', removalStartedAt });
-    expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
+    for (const cursor of [{ phase: 'objects', filesRemoved: 1 }, { phase: 'purge' }]) {
+      await as('failed', { ...cursor, removalStartedAt });
+      expect((await endOf({ id: tenantId, status: 'closed' })).keep).toEqual({
+        ...said.keep,
+        until: null,
+        pending: null,
+      });
+    }
+    // The next one waits for its day, and that is said.
+    const next = await createOperation(tenantId, 'delete', {
+      requestedBy: crypto.randomUUID(),
+      notBefore: new Date(Date.now() + 86_400_000),
+    });
+    expect((await endOf({ id: tenantId, status: 'closed' })).keep).toMatchObject({
+      until: null,
+      pending: expect.any(String),
+    });
+    await rows(`delete from platform.tenant_operations where id = $1::uuid returning id`, [
+      next.id,
+    ]);
+    for (const state of ['failed', 'running']) {
+      await as(state, { phase: 'objects', removalStartedAt });
+      expect(await endOf({ id: tenantId, status: 'closed' })).toMatchObject(kept);
+    }
   });
 
   it('leaves no name at the hosting, and keeps the note of each connected one', async () => {
@@ -214,6 +270,188 @@ describe('a deletion and the names the workspace connected', () => {
     await release(tenantId);
     expect(await look(id)).toBe('done');
     expect(hosted()).toEqual([]);
+  });
+
+  it.each(['client', 'portal', 'site'] as const)(
+    "two runs at once (%s): a name that was ended is somebody else's, and no late removal takes it",
+    async (project) => {
+      const { tenantId } = await newTenant('names');
+      const name = await connect(tenantId, project);
+      const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+      await look(id);
+
+      // The first run stands before the hosting with its removal; the second one comes meanwhile.
+      const standing = signal();
+      const gate = signal();
+      const first = runNow(tenantId, async (hostname, of) => {
+        standing.give();
+        await gate.given;
+        await removeDomain(hostname, of);
+      });
+      await standing.given;
+      await runNow(tenantId);
+
+      // Whoever asks for the name once its row is gone has it at once.
+      const next = await newTenant('names', 'active');
+      const isFree = (await rowsNamed(name)) === 0;
+      if (isFree) await connect(next.tenantId, project, 'active', HOUR, name);
+      gate.give();
+      await first;
+      expect(hosted()).toEqual(isFree ? [name] : []);
+      expect(isFree).toBe(false);
+      expect(await rowsNamed(name)).toBe(0);
+      expect(await look(id)).toBe('done');
+    },
+  );
+
+  it('a name whose removal gave no clear answer stays leased: nobody asks again before its time', async () => {
+    const { tenantId } = await newTenant('names');
+    const name = await connect(tenantId, 'client');
+    const beside = await connect(tenantId, 'portal');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    const asked: string[] = [];
+    const late = async (hostname: string) => {
+      asked.push(hostname);
+      throw new Error('hosting: the provider did not answer in time');
+    };
+    await expect(quietly(() => runNow(tenantId, late))).rejects.toThrow('still at the hosting');
+    expect(asked).toEqual([name]);
+    await pass(tenantId, DOMAIN_RELEASE_LEASE_SECONDS - 10);
+    // The other name has its turn meanwhile.
+    await runNow(tenantId);
+    expect([await rowsNamed(name), await rowsNamed(beside)]).toEqual([1, 0]);
+    expect(hosted()).toEqual([name]);
+    await pass(tenantId, 10);
+    await runNow(tenantId);
+    expect([await rowsNamed(name), hosted()]).toEqual([0, []]);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('a run that had its name for too long before it asks the hosting does not ask', async () => {
+    const { tenantId } = await newTenant('names');
+    const name = await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    const asked: string[] = [];
+    const after = async (ms: number) => {
+      await pass(tenantId, DOMAIN_RELEASE_LEASE_SECONDS);
+      await domainReleaseJob({
+        memory: { quietUntil: null },
+        tenantIds: [tenantId],
+        watch: () => () => ms,
+        hosting: async (hostname) => void asked.push(hostname),
+      }).run('', budget);
+    };
+    await expect(quietly(() => after(DOMAIN_RELEASE_ASK_MS + 1))).rejects.toThrow();
+    expect([asked, await rowsNamed(name)]).toEqual([[], 1]);
+    await after(DOMAIN_RELEASE_ASK_MS);
+    expect([asked, await rowsNamed(name)]).toEqual([[name], 0]);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('a row that is gone when its removal comes back: an error that says so, and nothing else', async () => {
+    const { tenantId } = await newTenant('names');
+    const name = await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    // As a run of the release before, which knows no lease.
+    const gone = runNow(tenantId, async (hostname, of) => {
+      await removeDomain(hostname, of);
+      await platformApi('client').domain_deactivate(tenantId, hostname);
+    });
+    await expect(quietly(() => gone)).rejects.toMatchObject({
+      cause: {
+        message: 'domains: the name was no longer leased to this run when its removal came back',
+      },
+    });
+    expect(await rowsNamed(name)).toBe(0);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('a removal that took longer than its lease ends no row, also when another run has the name by then', async () => {
+    const { tenantId } = await newTenant('names');
+    const name = await connect(tenantId, 'client');
+    const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+    await look(id);
+    const slow =
+      (after: () => Promise<unknown>) => async (hostname: string, of: HostingProject) => {
+        await removeDomain(hostname, of);
+        await pass(tenantId, DOMAIN_RELEASE_LEASE_SECONDS);
+        await after();
+      };
+    await expect(
+      quietly(() =>
+        runNow(
+          tenantId,
+          slow(async () => {}),
+        ),
+      ),
+    ).rejects.toThrow();
+    expect(await rowsNamed(name)).toBe(1);
+
+    const api = platformApi('client');
+    const of = { tenantId, kind: 'workspace', hostname: name } as const;
+    const other = newId();
+    await expect(
+      quietly(() =>
+        runNow(
+          tenantId,
+          slow(async () => expect(await api.hostname_release_begin(of, other, 60)).toBe(true)),
+        ),
+      ),
+    ).rejects.toThrow();
+    expect(await rowsNamed(name)).toBe(1);
+    expect(await api.hostname_release_end(of, newId())).toBe(false);
+    expect(await api.hostname_release_end(of, other)).toBe(true);
+    expect(await rowsNamed(name)).toBe(0);
+    expect(await look(id)).toBe('done');
+  });
+
+  it('leases only a name its deletion waits for, of that workspace and kind, and to one at a time', async () => {
+    const api = platformApi('client');
+    const { tenantId } = await newTenant('names');
+    const other = await newTenant('names', 'active');
+    const theirs = await connect(other.tenantId, 'client');
+    for (const [project, kind] of [
+      ['client', 'workspace'],
+      ['portal', 'portal'],
+      ['site', 'site'],
+    ] as const) {
+      const hostname = await connect(tenantId, project);
+      const of = { tenantId, kind, hostname };
+      if (project === 'client') {
+        expect(await api.hostname_release_begin(of, newId(), 60)).toBe(false);
+        const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
+        expect(await api.hostname_release_begin(of, newId(), 60)).toBe(false);
+        await look(id);
+      }
+      const wrong = [
+        { ...of, kind: kind === 'portal' ? ('site' as const) : ('portal' as const) },
+        { ...of, tenantId: other.tenantId },
+        { ...of, hostname: theirs },
+        { ...of, tenantId: other.tenantId, hostname: theirs },
+      ];
+      for (const one of wrong)
+        expect(await api.hostname_release_begin(one, newId(), 60)).toBe(false);
+      const leases = Array.from({ length: 8 }, () => newId());
+      const got = await Promise.all(leases.map((l) => api.hostname_release_begin(of, l, 60)));
+      expect(got.filter(Boolean)).toHaveLength(1);
+      const lease = leases[got.indexOf(true)] as string;
+      for (const one of wrong) expect(await api.hostname_release_end(one, lease)).toBe(false);
+      expect(await rowsNamed(hostname)).toBe(1);
+      expect(await api.hostname_release_end(of, lease)).toBe(true);
+      expect(await rowsNamed(hostname)).toBe(0);
+      expect(await api.hostname_release_end(of, lease)).toBe(false);
+    }
+    expect(await rowsNamed(theirs)).toBe(1);
+    const any = { tenantId, kind: 'portal', hostname: theirs } as const;
+    for (const seconds of [0, 601])
+      await expect(api.hostname_release_begin(any, newId(), seconds)).rejects.toMatchObject({
+        code: 'INVALID_LEASE',
+      });
+    await expect(platformApi('admin').hostname_release_begin(any, newId(), 60)).rejects.toThrow();
+    await expect(platformApi('admin').hostname_release_end(any, newId())).rejects.toThrow();
   });
 
   it('cannot be cancelled, taken over or opened again while it holds', async () => {
@@ -320,7 +558,8 @@ describe('a deletion and the names the workspace connected', () => {
     await expect(quietly(() => job.run('', budget))).rejects.toThrow();
     await job.run('', budget);
     expect(hosting).toHaveBeenCalledTimes(1);
-    now += MINUTE;
+    now += DOMAIN_RELEASE_LEASE_SECONDS * 1000;
+    await pass(tenantId, DOMAIN_RELEASE_LEASE_SECONDS);
     await expect(quietly(() => job.run('', budget))).rejects.toThrow();
     expect(hosting).toHaveBeenCalledTimes(2);
     await release(tenantId);
@@ -455,12 +694,17 @@ describe('a deletion and the names the workspace connected', () => {
 
   it('two runs of the job at the same moment end a name once, without an error', async () => {
     const { tenantId } = await newTenant('names');
-    await connect(tenantId, 'client');
+    const name = await connect(tenantId, 'client');
     const { id } = await createOperation(tenantId, 'delete', { requestedBy: null });
     await look(id);
-    // The second run ends the name while the first waits for the hosting.
-    await release(tenantId, () => release(tenantId));
-    expect(hosted()).toEqual([]);
+    // The second run comes while the first waits for the hosting: it leaves the name to the first.
+    const asked: string[] = [];
+    await runNow(tenantId, async (hostname, of) => {
+      await runNow(tenantId, async (again) => void asked.push(again));
+      expect(await rowsNamed(name)).toBe(1);
+      await removeDomain(hostname, of);
+    });
+    expect([asked, hosted(), await rowsNamed(name)]).toEqual([[], [], 0]);
     expect(await look(id)).toBe('done');
   });
 
