@@ -37,6 +37,7 @@ const WHY: Readonly<Record<string, string>> = {
   wrong_tenant: 'fault',
   internal: 'fault',
   feature_off: 'feature_off',
+  preview_used: 'preview_used',
   deleted_review_required: 'deleted_review_required',
   delete_rules_waiting: 'delete_rules_waiting',
   lifecycle_operation_open: 'lifecycle_operation_open',

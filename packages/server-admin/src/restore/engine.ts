@@ -45,6 +45,7 @@ import {
   TENANT_TABLES,
   type TenantDb,
   TenantMovingError,
+  type TenantReadTx,
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -306,7 +307,8 @@ class AlreadyWritten extends Error {}
 
 /**
  * One entry of the tenant's audit log about the run (and its event of the same topic), with the
- * admin role and a staff member as actor; written once per run and action.
+ * admin role and a staff member as actor; written once per run and action. `check` runs in the same
+ * transaction before it: when it throws, nothing is written.
  */
 async function tenantEntry(
   run: Pick<RestoreRun, 'id' | 'tenantId'>,
@@ -314,6 +316,7 @@ async function tenantEntry(
   detail: JsonObject,
   actor: Actor,
   more: readonly OutboxEvent[] = [],
+  check?: (tx: TenantReadTx) => Promise<void>,
 ): Promise<void> {
   try {
     await commitChange(getTenantDb(run.tenantId, 'admin'), {
@@ -330,6 +333,7 @@ async function tenantEntry(
           [tx.tenantId, RUN_OBJECT, run.id, action],
         );
         if (rows.length > 0) throw new AlreadyWritten();
+        await check?.(tx);
       },
       apply: async () => null,
       audit: () => detail,
@@ -511,8 +515,6 @@ export async function requestRun(
   if (window === null) throw refuse('source_unavailable');
   if (at.getTime() < window.getTime()) throw refuse('at_too_old');
 
-  if (previewId !== null && (await appliedFrom(previewId, tenant.id))) throw refuse('preview_used');
-
   const runId = newId();
   const dryRun = previewId === null;
   try {
@@ -572,6 +574,7 @@ export async function requestRun(
       detail,
       { userId: null, staffId: actor.staffId, requestId: actor.requestId },
       more,
+      previewId === null ? undefined : await appliedCheck(previewId),
     );
   } catch (caught) {
     // The database takes no write any more because a deletion began to remove the tenant's data:
@@ -580,7 +583,7 @@ export async function requestRun(
       caught instanceof TenantMovingError && (await deletionBegun(tenant.id).catch(() => false))
         ? new RestoreError('CONFLICT', 'deletion_begun')
         : caught;
-    const code = error === caught ? 'internal' : 'deletion_begun';
+    const code = error instanceof RestoreError ? error.code : 'internal';
     // No run is left open without its entry.
     const [ended] = await platform().query(
       `update platform.tenant_restore_runs
@@ -606,29 +609,30 @@ export async function requestRun(
 }
 
 /**
- * Whether the tenant's own log holds the swap of a restore made from the preview, or of any since
- * the preview was made. The log is written with the swap, so it also tells of one whose run row
- * does not say so (one a version before ended `failed` while its swap was open).
+ * Refuses a start (`preview_used`) when the tenant's own log holds the swap of a restore made from the
+ * preview, or of any since the preview was made. The log is written with the swap, so it also
+ * tells of one whose run row does not say so (one a version before ended `failed` while its swap was
+ * open). Asked inside the change that writes the request into the same log.
  */
-async function appliedFrom(previewId: string, tenantId: string): Promise<boolean> {
-  const rows = await platform().query(
+async function appliedCheck(previewId: string): Promise<(tx: TenantReadTx) => Promise<void>> {
+  const [row] = await platform().query(
     `select p.created_at, array(
               select r.id::text from platform.tenant_restore_runs r where r.preview_id = p.id) as runs
        from platform.tenant_restore_runs p where p.id = $1::uuid`,
     [previewId],
   );
-  const made = asDate(rows[0]?.created_at);
-  if (made === null) return false;
-  const found = await getTenantDb(tenantId, 'admin').read((tx) =>
-    tx.query(
+  const made = asDate(row?.created_at);
+  if (made === null) throw refuse('preview_required');
+  return async (tx) => {
+    const found = await tx.query(
       `select 1 as one from ${AUDIT_LOG_SOURCE} a
         where a.tenant_id = $1::uuid and a.object_kind = $2 and a.action = $3
           and (a.at > $4::timestamptz or a.object_id = any($5::text[]))
         limit 1`,
-      [tenantId, RUN_OBJECT, APPLIED_ACTION, made.toISOString(), rows[0]?.runs as string[]],
-    ),
-  );
-  return found.length > 0;
+      [tx.tenantId, RUN_OBJECT, APPLIED_ACTION, made.toISOString(), row?.runs as string[]],
+    );
+    if (found.length > 0) throw refuse('preview_used');
+  };
 }
 
 /**

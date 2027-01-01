@@ -563,6 +563,14 @@ describe('a worker killed', () => {
         [runId],
       );
       await expect(start(c, preview)).rejects.toMatchObject({ code: 'preview_used' });
+      // The refused start is no open run, and both logs say what became of it.
+      const [refused] = await platform<{ id: string; state: string; error_code: string }>(
+        `select id, state, error_code from platform.tenant_restore_runs
+          where preview_id = $1::uuid and id <> $2::uuid`,
+        [preview, runId],
+      );
+      expect([refused?.state, refused?.error_code]).toEqual(['failed', 'preview_used']);
+      expect(await actions(c, String(refused?.id))).toEqual(['tenant.restore.failed']);
     },
     CASE_MS,
   );
