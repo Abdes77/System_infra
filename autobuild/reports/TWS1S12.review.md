@@ -48,3 +48,37 @@ Twelve changes were made one at a time and taken back; each made a case fail: th
 ## Only read
 
 Questions 2, 5 and 7 to 10 beyond the cases that ran, the documents, the KPI rows of the builder, `workspace_end` (not in the branch, as the report says). Not looked at, as ordered: the statement that is cancelled early, `siteDomains.list` and `remove` without the feature, the comment in `tenant-tables.ts`.
+
+## Second read: 166b0a16d3
+
+**This second read changed nothing outside `autobuild/` and `docs/`.** `siteDomains.list` and `siteDomains.remove` answer without the feature `sites.domains` (board order 1312, point 2). No fault found. No frozen file is changed.
+
+**The change.** Two procedures name the feature `core` in place of `sites.domains`; grant, scope and effect stay. It has the shape of `portalDomains.*` in the keeper's repairs 19, which was read beside it.
+
+**Who reads the feature of a procedure.**
+
+- The gate of the members asks stage, feature and grant in this order: only the second answer changes. Neither procedure is `lockExempt`, so the set of features a read-only workspace keeps is the same.
+- The path of the API keys knows public procedures only; neither is one (404).
+- The assistant finds its actions by the same gate. Both ask for a confirmation as before. With `sites.core` off its card cannot read the website's name, for that needs `sites.get`. Side effect, harmless: it may now find the two in a workspace without websites, for a person with the grant.
+- No screen of apps/client and nothing in packages/runtime uses `siteDomains`. The job that verifies waiting names asks for `sites.domains` itself.
+
+**Tried, in a workspace with `sites.core` and `sites.domains` off.**
+
+| Tried | Answer |
+| --- | --- |
+| remove the free address, a name of a sister site, the workspace's own name, the portal's name, a name of another company; by the id of each site | 404; the rows of the first four were looked at afterwards and stand |
+| remove seven odd names (empty, `*`, a zero byte, a longer name) | 404 |
+| no session; a viewer; an admin of another company, at either host | 401; 403; 401 |
+| list twice while the hosting says a waiting name is right | it stays waiting and leads nowhere |
+| request a new name, verify a waiting one | 404 |
+| two removals at once of one name, written in capitals with a dot | one 200, one 404 |
+
+Read-only and shut, the preview of a role and an API key are in the new case of the commit, which ran.
+
+**The older assertion.** One old case changed: it expected 404 of all four procedures without the feature. For `request` and `verify` it still does, now with names that exist; for `list` and `remove` the order asks for the opposite. No other old test is changed.
+
+**Do the new cases fail.** Six changes, one at a time, taken back after each; each made at least one case fail: `list` back to the feature; `remove` back; `request` without it; `verify` without it; the grant left out; `lockExempt` added.
+
+**Ran.** `packages/server/test/procedures/site-domains.test.ts`, `packages/server/test/isolation/sites.test.ts`, `packages/api-contract` and `packages/server/test/assistant`: 48 files, 1,964 passed. Typecheck, lint and check were not run: no code was changed.
+
+**Only read.** docs/ARCHITECTURE.md, docs/DECISIONS.md, `packages/server/test/billing-stage/matrix.test.ts`, the keeper's branch. The runs the builder names were not repeated.

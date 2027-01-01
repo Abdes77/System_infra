@@ -1,6 +1,6 @@
 STATUS: DONE
 
-TWS1S12 "Attacks and hardening of the website server". The work is in the working tree, not committed. Four small holes were found and repaired, the three points of health.ts are done, and three findings are open (TWS1-F4 to F6). Their details went to the main session, for this repository is public.
+TWS1S12 "Attacks and hardening of the website server". Commits: 26e8f8cf9c, 1dd6d6cbfa (review), 166b0a16d3 (`siteDomains` without the feature). Four small holes were found and repaired, the three points of health.ts are done, and three findings are open (TWS1-F4 to F6). Their details went to the main session, for this repository is public.
 
 ## Questions
 
@@ -39,7 +39,12 @@ TWS1-F2: links outlive a restore and show what they showed; the text becomes tru
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each, on the final code.
 - For `siteDomains.list` and `.remove`, done after the lines above: the tests of site-domains, sites, portal-domains, domains, isolation (sites, portal-domains, procedures), billing-stage, assistant, request-path, api-keys and packages/api-contract: 89 files, 3,954 passed, 1 skipped, 1 failed: `packages/api-contract/test/contract.test.ts` reads docs/ARCHITECTURE.md, which has one row for each feature. The row was split; then packages/api-contract and site-domains: exit 0, 15 files, 421 passed. typecheck, lint, check and `pnpm kpi:k2 --gate` (26541 of 26541): exit 0.
 - packages/api-contract is changed too, so its tests and those of its users belong to the package tests.
-- The tests of the whole packages are run by the main session: all tests of packages/server, packages/server-admin, packages/db and the packages and apps that use them (`git grep -l '"@erp/server"' -- '*/package.json'`, the same for `@erp/db`), never with `--project`.
+
+Package tests: exit 0
+
+On 166b0a16d3, 1 January 2027, 04:39 to 05:51 UTC, run by the orchestrator: `pnpm test <paths> --shard <n>/6`, n = 1 to 6, one after the other, each exit 0, no `--project`, nothing red and nothing repeated: 2,695 files passed and 40 skipped by themselves, 88,572 tests passed and 88 skipped. Paths: every package and app that is or uses `@erp/server`, `@erp/server-admin`, `@erp/db` or `@erp/api-contract`: apps/ admin, client, portal, site, worker, workspace; packages/ api-contract, api-contract-admin, blocks, builder, config, db, jobs, permissions, records, regions, runtime, server, server-admin; and the tools tests that read `.env.example` (tools/backup/cli, tools/build/test/chat-bytes, tools/db/local-env). After it only the two reports changed.
+
+`pnpm kpi:k1 --gate` again on 166b0a16d3: exit 0, 0 leaks in 5,169 cases, 387 of 387 tenant procedures covered.
 
 Used: the limiter of the request path (`createMemoryRateLimiter`, by `route.limit`) for both limits; the rule of `packages/script-sandbox/src/env.ts` for the stand-in; `ttlCache` with its clock; `@hono/node-server` in the test as apps/site uses it. No dependency and no copied file.
 
