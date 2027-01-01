@@ -176,8 +176,10 @@ function last() {
   if (!folder) fail('usage: last <board folder>');
   if (git(['rev-parse', '--abbrev-ref', 'HEAD']) !== BRANCH) fail(`this is not the branch ${BRANCH}`);
   if (git(['status', '--porcelain'])) fail('the tree is not clean: commit what belongs to the track first');
-  const state = json(join(root, STATE));
-  const plan = json(join(root, 'autobuild/plan.json'));
+  // Once archived, the run stands there; at its old paths main has the files of another track.
+  const at = existsSync(join(root, 'autobuild/archive/TWS12/plan.json')) ? 'autobuild/archive/TWS12' : 'autobuild';
+  const state = json(join(root, at, 'state.json'));
+  const plan = json(join(root, at, 'plan.json'));
   if (plan && (state?.status !== 'finished' || state.current)) fail('the run is not finished: ab.mjs finish, and the archive, come first');
   free(folder);
   const { pr, ref } = pullRequest();

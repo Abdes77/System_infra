@@ -424,7 +424,7 @@ function mergeProblem(commit) {
   const over = since('MT', ...OTHERS).filter((f) => !says('cat-file', '-e', `${parents[0]}:${f}`));
   if (over.length) return `${commit} wrote over ${over.length} run files of other tracks, as ${over[0]}: git checkout ${parents[1]} -- <file>`;
   // At the very end our plan is archived too.
-  if ((json('autobuild/plan.json') ?? json('autobuild/archive/TWS12/plan.json'))?.project !== 'erp-final-TWS12') return 'autobuild/plan.json is not the plan of TWS12';
+  if ((json('autobuild/archive/TWS12/plan.json') ?? json('autobuild/plan.json'))?.project !== 'erp-final-TWS12') return 'autobuild/plan.json is not the plan of TWS12';
   // The trap of the archive, once it is there: Git puts our files into it.
   if (there('autobuild/archive/TWS1') && json('autobuild/archive/TWS1/plan.json')?.project !== 'erp-final-TWS1') return "the archive of TWS1 does not hold TWS1's plan";
   return null;
