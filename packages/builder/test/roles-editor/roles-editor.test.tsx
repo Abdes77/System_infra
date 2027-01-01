@@ -4,17 +4,27 @@ import type { DraftOp } from '@erp/config';
 import { afterEach, describe, expect, it } from 'vitest';
 import { allGrants } from '../../src/index.tsx';
 import { OWN_RECORDS, ROLE_APPS_FEATURE } from '../../src/roles-editor/model.ts';
+import { COMPANY as COMPANY_FIELD, PERSON_A, TITLE, TYPE_ID } from '../condition/cases.ts';
+import { byText, choose, rules } from '../condition/kit.tsx';
 import { click, type Mounted, setValue } from '../forms/helpers.tsx';
 import {
   ADMIN,
+  actionOf,
   COMPANIES_PAGE,
   COMPANY,
+  chooseReach,
   HOME_PAGE,
+  inDraft,
   live,
+  mayPublish,
   memorySource,
   NAME_FIELD,
+  openRuleRole,
   openSection,
+  RULE_ROLE,
   roleButton,
+  ruleRoleIn,
+  ruleSource,
   SALES,
   select,
   settle,
@@ -96,17 +106,38 @@ describe('roles editor', () => {
     });
   });
 
-  it('edits a condition with the expression editor and keeps the grants', async () => {
+  it('edits a condition with the condition editor and keeps the grants', async () => {
     const { host, source } = await open();
     await click(roleButton(host, 'sales'));
     await setValue(select(host, 'Update: Companies'), 'condition');
     await settle();
-    expect(host.querySelector('[data-slot="expr-editor"]')).not.toBeNull();
+    const editor = host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
+    expect(editor).not.toBeNull();
+    // Nothing is stored before the condition is finished (it was "every record" before).
+    expect(source.calls).toHaveLength(0);
     const grants = host.querySelectorAll('[data-slot="role-grants"] input[type="checkbox"]');
     await click(grants[1]);
     await settle();
     expect(roleOf(source, SALES)).toMatchObject({
-      body: { grants: { manageMembers: true }, rules: { [COMPANY]: { update: { allow: true } } } },
+      body: { grants: { manageMembers: true }, rules: {} },
+    });
+    expect(roleOf(source, SALES)?.body).not.toHaveProperty(['rules', COMPANY]);
+    await click(named(editor, 'Add condition'));
+    await setValue(editor.querySelector('input.rule-value'), 'Nordic');
+    await settle();
+    expect(roleOf(source, SALES)?.body).toMatchObject({
+      grants: { manageMembers: true },
+      rules: {
+        [COMPANY]: {
+          update: {
+            allow: true,
+            when: {
+              v: 1,
+              root: { op: 'eq', left: { field: NAME_FIELD }, right: { value: 'Nordic' } },
+            },
+          },
+        },
+      },
     });
   });
 
@@ -118,6 +149,93 @@ describe('roles editor', () => {
     await settle();
     expect(select(host, 'Read: Companies').value).toBe('none');
     expect(host.querySelector('[data-slot="builder-error"]')).not.toBeNull();
+  });
+});
+
+describe('a condition beside links, and one that is "own records"', () => {
+  /** A role with this rule for changing deals, opened. */
+  async function openRule(update: unknown, features?: string[]) {
+    const source = await ruleSource({ update });
+    const opened = await openSection('Roles', source, features);
+    view = opened.view;
+    await openRuleRole(opened.host);
+    return { host: opened.host, source };
+  }
+  it('a finished condition chosen over links replaces them, and only once it is finished', async () => {
+    const via = [{ field: COMPANY_FIELD }];
+    const { host, source } = await openRule({ allow: true, via }, [
+      'core',
+      'builder',
+      'access.rules',
+    ]);
+    await chooseReach(host, 'update', 'condition');
+    await click(byText(actionOf(host, 'update'), 'Add condition'));
+    const row = rules(actionOf(host, 'update'))[0] as HTMLElement;
+    await choose(row, '.rule-fields', TITLE);
+    await settle();
+    expect(source.calls).toEqual([]);
+    expect(mayPublish(host)).toBe(false);
+    await setValue(row.querySelector('input.rule-value'), 'Roof');
+    await settle();
+    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } },
+    });
+  });
+
+  it('that is "own records" stays on screen as a condition while it is made', async () => {
+    const own = { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } } };
+    const { host, source } = await openRule({
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { value: PERSON_A } } },
+    });
+    await setValue(
+      actionOf(host, 'update').querySelector('select[aria-label="Compare with"]'),
+      'user.id',
+    );
+    await settle();
+    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({ allow: true, when: own });
+    expect(actionOf(host, 'update').querySelector('select')?.value).toBe('condition');
+    expect(rules(actionOf(host, 'update'))).toHaveLength(1);
+    expect(mayPublish(host)).toBe(true);
+  });
+});
+
+describe('a half-typed condition when another person changes the draft', () => {
+  const when = { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } };
+  const note = (host: ParentNode) => actionOf(host, 'update').textContent ?? '';
+
+  /** A second line is begun; meanwhile the draft gets `update`, which a refused change brings in. */
+  async function changedMeanwhile(update: unknown) {
+    const source = await ruleSource({ update: { allow: true, when } });
+    const opened = await openSection('Roles', source);
+    view = opened.view;
+    const { host } = opened;
+    await openRuleRole(host);
+    await click(byText(actionOf(host, 'update'), 'Add condition'));
+    expect(rules(actionOf(host, 'update'))).toHaveLength(2);
+    const body = { ...ruleRoleIn(source), rules: { [TYPE_ID]: { update } } };
+    await source.apply(source.state(), [{ op: 'update', id: RULE_ROLE, body } as DraftOp]);
+    await click(host.querySelector('[data-slot="role-grants"] input[type="checkbox"]'));
+    await settle();
+    expect(host.querySelector('[data-slot="builder-error"]')?.textContent).toContain('stale');
+    return host;
+  }
+
+  it('goes when only the links of the rule are others: never on screen without its hold', async () => {
+    const host = await changedMeanwhile({ allow: true, when, via: [{ field: COMPANY_FIELD }] });
+    // The rule is now one the choices do not stand for: words, no lines and no hold.
+    expect(rules(actionOf(host, 'update'))).toHaveLength(0);
+    expect(actionOf(host, 'update').querySelector('[data-slot="role-kept"]')).not.toBeNull();
+    expect(note(host)).not.toContain('Not stored yet');
+    expect(mayPublish(host)).toBe(true);
+  });
+
+  it('stays, with its hold, when the rule is the same in another order of members', async () => {
+    const host = await changedMeanwhile({ when: { root: when.root, v: 1 }, allow: true });
+    expect(rules(actionOf(host, 'update'))).toHaveLength(2);
+    expect(note(host)).toContain('Not stored yet');
+    expect(mayPublish(host)).toBe(false);
   });
 });
 
@@ -349,5 +467,83 @@ describe("Copy this role's app", () => {
     expect(dialog().textContent).toContain('You may not edit pages and navigation');
     await fillAndCopy('Sales Berlin');
     expect(source.calls.at(-1)).toHaveLength(1);
+  });
+
+  describe('of a role whose rules need a key', () => {
+    const UNITS = {
+      allow: true,
+      when: {
+        v: 1,
+        root: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.colleagues' }] },
+      },
+    };
+    const rules = { read: UNITS, tags: { personal: 'hidden' } };
+    async function openCopy(typeRule: unknown, features: string[], role = {}) {
+      const source = await ruleSource(typeRule);
+      await inDraft(source, { role });
+      const opened = await openSection('Roles', source, ['core', 'builder', ...features]);
+      view = opened.view;
+      await openRuleRole(opened.host);
+      const button = named(opened.host, "Copy this role's app") as HTMLButtonElement;
+      const why = opened.host.querySelector('[data-slot="role-copy-missing"]');
+      return { ...opened, button, why };
+    }
+
+    it('copies all of them with both keys', async () => {
+      const tagRules = { secret: 'readonly' };
+      const { source, button, why } = await openCopy(rules, ['access.rules', 'access.tags'], {
+        tagRules,
+      });
+      expect(why).toBeNull();
+      await click(button);
+      await fillAndCopy('Second');
+      const made = live(source).find((o) => o.kind === 'role' && o.key === 'x_second');
+      expect(made?.body).toMatchObject({ rules: { [TYPE_ID]: rules }, tagRules });
+    });
+
+    it.each([
+      ['access.tags', ['access.rules'], 'This role has tag rules', 'by unit'],
+      ['access.rules', ['access.tags'], 'This role has rules by unit', 'has tag rules'],
+    ])('is off without %s, and says why before the copy', async (_key, on, says, not) => {
+      const { source, button, why } = await openCopy(rules, on);
+      expect(button.disabled).toBe(true);
+      expect(button.getAttribute('aria-describedby')).toBe(why?.id);
+      expect(why?.textContent).toContain(says);
+      expect(why?.textContent).not.toContain(not);
+      await click(button);
+      expect(dialog()).toBeNull();
+      expect(source.calls).toEqual([]);
+    });
+
+    it('is off for tag rules of the whole role, and for a named action by unit', async () => {
+      const whole = await openCopy({ read: { allow: true } }, [], {
+        tagRules: { personal: 'hidden' },
+      });
+      expect(whole.button.disabled).toBe(true);
+      whole.view.unmount();
+      const action = await openCopy({ actions: { export: UNITS } }, []);
+      expect(action.why?.textContent).toContain('This role has rules by unit');
+    });
+
+    it('stays on without a key that the role does not need, and for a portal role', async () => {
+      const plain = await openCopy({ read: { allow: true, when: OWN_RECORDS } }, []);
+      expect(plain.button.disabled).toBe(false);
+      plain.view.unmount();
+      const portal = await openCopy({ read: UNITS }, ['portal'], { audience: 'portal' });
+      expect(portal.button.disabled).toBe(false);
+    });
+
+    it('says in words that a key went off while the dialog was open', async () => {
+      const { host, source, button } = await openCopy(rules, ['access.rules', 'access.tags']);
+      await click(button);
+      source.apply = async () => {
+        const issues = [{ path: 'ops.0', code: 'feature_off', message: 'access.tags' }];
+        throw Object.assign(new Error('refused'), { code: 'VALIDATION', data: { issues } });
+      };
+      await fillAndCopy('Second');
+      const stopped = dialog().querySelector('[data-slot="role-copy-stopped"]')?.textContent;
+      expect(stopped).toContain('Your plan no longer includes tag rules');
+      expect(`${stopped}${host.textContent}`).not.toContain('access.tags');
+    });
   });
 });

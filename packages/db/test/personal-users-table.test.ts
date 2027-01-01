@@ -3,7 +3,13 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import type { DbTarget, JsonObject, SqlRunner, TenantWriteTx } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { markPersonal, ownRows, type PersonalPart, personalUser } from '../src/personal.ts';
+import {
+  markNameLater,
+  markPersonal,
+  ownRows,
+  type PersonalPart,
+  personalUser,
+} from '../src/personal.ts';
 import { TENANT_TABLES } from '../src/tenant-tables.ts';
 import { newTenantId, pollUntil, purgeTenant, tenantDatabases, withConn } from '../src/testing.ts';
 import { countOrCode, DENIED, insertSql, inTenant } from './contract/support.ts';
@@ -12,7 +18,7 @@ import { tenantRows } from './tenant-rows.ts';
 const TABLE = 'personal_users';
 const UNIQUE = '23505';
 const NOT_NULL = '23502';
-const NO_MARKS = { has_layout: false, has_fields: false, has_pages: false };
+const NO_MARKS = { has_layout: false, has_fields: false, has_pages: false, name_later: false };
 
 const made: string[] = [];
 /** A tenant of one case, purged at the end. */
@@ -50,13 +56,22 @@ const put = (c: SqlRunner, row: JsonObject) => {
 const rowsOf = async (target: DbTarget, tenant: string) => {
   const rows = await inTenant('client', target, tenant, (c) =>
     c.query<{ user_id: string }>(
-      `select user_id::text, has_layout, has_fields, has_pages,
+      `select user_id::text, has_layout, has_fields, has_pages, name_later,
               gone_since is not null as gone, swept_at is not null as swept
          from tenant.personal_users`,
     ),
   );
   return Object.fromEntries(rows.map(({ user_id, ...rest }) => [user_id, rest]));
 };
+/** What the sweep notes: every user of `tenant` was seen, and seen to be gone. */
+const sweptAndGone = (target: DbTarget, tenant: string) =>
+  inTenant(
+    'client',
+    target,
+    tenant,
+    (c) => c.query('update tenant.personal_users set gone_since = now(), swept_at = now()'),
+    true,
+  );
 const seen = (over: object = {}) => ({ ...NO_MARKS, gone: false, swept: false, ...over });
 
 /** Runs `fn` for every tenant database, with two tenants and two users of its own. */
@@ -77,14 +92,14 @@ describe('tenant.personal_users', () => {
         a,
         async (c) => {
           const out = [await put(c, { tenant_id: a, user_id: u })];
-          for (const column of ['user_id', 'has_layout', 'has_fields', 'has_pages']) {
+          for (const column of ['user_id', 'has_layout', 'has_fields', 'has_pages', 'name_later']) {
             out.push(await put(c, { tenant_id: a, user_id: newId(), [column]: null }));
           }
           return out;
         },
         true,
       );
-      expect(answers, id).toEqual([1, NOT_NULL, NOT_NULL, NOT_NULL, NOT_NULL]);
+      expect(answers, id).toEqual([1, NOT_NULL, NOT_NULL, NOT_NULL, NOT_NULL, NOT_NULL]);
       expect(await rowsOf(target, a), id).toEqual({ [u]: seen() });
     });
   });
@@ -172,6 +187,31 @@ describe('tenant.personal_users', () => {
   });
 });
 
+describe('markNameLater', () => {
+  const later = (target: DbTarget, tenant: string, user: string) =>
+    inTenant(
+      'client',
+      target,
+      tenant,
+      (c) => markNameLater(txOf(tenant, c), personalUser(tenant, user)),
+      true,
+    );
+
+  it('personal_users name later: its own mark of that user alone, kept by the marks of the parts', async () => {
+    await each(async ({ id, target, a, u, v }) => {
+      await mark(target, a, u, 'pages', true);
+      await mark(target, a, v, 'pages', true);
+      await later(target, a, u);
+      await later(target, a, u);
+      await mark(target, a, u, 'pages', false);
+      expect(await rowsOf(target, a), id).toEqual({
+        [u]: seen({ name_later: true }),
+        [v]: seen({ has_pages: true }),
+      });
+    });
+  });
+});
+
 describe('markPersonal', () => {
   const parts = { layout: 'has_layout', fields: 'has_fields', pages: 'has_pages' } as const;
 
@@ -203,23 +243,53 @@ describe('markPersonal', () => {
     });
   });
 
-  it('personal_users two parts: each keeps the other, and gone_since and swept_at', async () => {
+  // It asserted that `gone_since` is kept too: who left, came back, arranged something and left
+  // again was then forgotten by the first date (TUP5-F6). A change says that they are back.
+  it('personal_users two parts: each keeps the other, and swept_at', async () => {
     await each(async ({ id, target, a, u }) => {
       await mark(target, a, u, 'layout', true);
-      await inTenant(
-        'client',
-        target,
-        a,
-        (c) => c.query('update tenant.personal_users set gone_since = now(), swept_at = now()'),
-        true,
-      );
-      const swept = { gone: true, swept: true };
+      await sweptAndGone(target, a);
       await mark(target, a, u, 'pages', true);
       expect(await rowsOf(target, a), id).toEqual({
-        [u]: seen({ ...swept, has_layout: true, has_pages: true }),
+        [u]: seen({ swept: true, has_layout: true, has_pages: true }),
       });
       await mark(target, a, u, 'layout', false);
-      expect(await rowsOf(target, a), id).toEqual({ [u]: seen({ ...swept, has_pages: true }) });
+      expect(await rowsOf(target, a), id).toEqual({ [u]: seen({ swept: true, has_pages: true }) });
+    });
+  });
+
+  it('back 1: the first write of somebody who was noted as gone takes the note off, for each part, on or off', async () => {
+    await each(async ({ id, target, a, u }) => {
+      for (const [part, column] of Object.entries(parts)) {
+        for (const on of [true, false]) {
+          await mark(target, a, u, part as PersonalPart, true);
+          await sweptAndGone(target, a);
+          expect((await rowsOf(target, a))[u], id).toMatchObject({ gone: true });
+          await mark(target, a, u, part as PersonalPart, on);
+          const now = (await rowsOf(target, a))[u];
+          expect(now, `${id} ${part} ${on}`).toMatchObject({
+            ...{ gone: false, swept: true, [column]: on },
+          });
+        }
+      }
+    });
+  });
+
+  it('back 2: a colleague who was noted as gone stays so, and the same user in another tenant', async () => {
+    await each(async ({ id, target, a, b, u, v }) => {
+      for (const [tenant, user] of [
+        [a, u],
+        [a, v],
+        [b, u],
+      ] as const) {
+        await mark(target, tenant, user, 'layout', true);
+      }
+      await sweptAndGone(target, a);
+      await sweptAndGone(target, b);
+      const gone = seen({ gone: true, swept: true, has_layout: true });
+      await mark(target, a, u, 'layout', true);
+      expect(await rowsOf(target, a), id).toEqual({ [u]: { ...gone, gone: false }, [v]: gone });
+      expect(await rowsOf(target, b), id).toEqual({ [u]: gone });
     });
   });
 

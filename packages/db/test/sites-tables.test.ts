@@ -538,6 +538,41 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
     expect(await rowsOf(b)).toEqual(before);
   });
 
+  /** As the deletion of a company does it before it removes anything. */
+  const closeForDeletion = (tenant: string) =>
+    withConn('admin', target, (c) =>
+      c.query('select tenant_fn.close_tenant_writes($1::uuid)', [tenant]),
+    );
+
+  it('keep their rows while the tenant is in use, and give them up in parts once it is being deleted', async () => {
+    const [gone, stays] = [await inUse(), await inUse()];
+    const before = await rowsOf(stays);
+    const all = await rowsOf(gone);
+    const batch = (table: string) =>
+      withConn('admin', target, async (c) => {
+        const [row] = await c.query<{ n: number }>(
+          'select tenant_fn.purge_tenant_batch($1::uuid, $2::text, 1) as n',
+          [gone, table],
+        );
+        return row?.n;
+      });
+    for (const table of TABLES) {
+      await expect(batch(table), table).rejects.toMatchObject({
+        message: 'not_closed_for_deletion',
+      });
+    }
+    expect(await rowsOf(gone)).toEqual(all);
+    await closeForDeletion(gone);
+    for (const table of ['site_flags', 'site_approvals']) {
+      // One more call than rows: the last finds none.
+      const rows = all[table]?.length ?? 0;
+      expect(rows, table).toBeGreaterThan(0);
+      for (let n = 0; n < rows; n += 1) expect(await batch(table), table).toBe(1);
+      expect(await batch(table), table).toBe(0);
+    }
+    expect(await rowsOf(stays)).toEqual(before);
+  });
+
   it('are emptied by purge_tenant for a tenant with a live, flagged site, and only for it', async () => {
     const [gone, stays] = [await inUse(), await inUse()];
     const before = await rowsOf(stays);
@@ -546,6 +581,7 @@ describe.each(tenantDatabases())('the tables of the websites, database $id', ({ 
     // Not a way round the triggers for the app: it may not call it.
     await expect(purge('client', target)).rejects.toMatchObject({ code: DENIED });
     expect((await rowsOf(gone)).sites).toHaveLength(1);
+    await closeForDeletion(gone);
     await purge('admin', target);
     expect(await rowsOf(gone)).toEqual(Object.fromEntries(TABLES.map((t) => [t, []])));
     expect(await rowsOf(stays)).toEqual(before);

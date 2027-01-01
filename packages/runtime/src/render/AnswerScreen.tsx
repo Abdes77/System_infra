@@ -73,6 +73,7 @@ function readingRuntime(rt: BlockRuntime): BlockRuntime {
     ...(rt.csv ? { csv: { exportCsv: rt.csv.exportCsv, importCsv: refuse } } : {}),
     ...(rt.useMoney ? { useMoney: rt.useMoney } : {}),
     ...(rt.people ? { people: rt.people } : {}),
+    ...(rt.orgUnits ? { orgUnits: rt.orgUnits } : {}),
     ...(rt.formulas ? { formulas: rt.formulas } : {}),
   };
 }

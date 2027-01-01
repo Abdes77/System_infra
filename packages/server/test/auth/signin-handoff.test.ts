@@ -432,7 +432,12 @@ describe('tenants.handoff', () => {
     expect(res.status).toBe(403);
     expect(res.data).toMatchObject({
       code: 'SIGNIN_REQUIRED',
-      data: { reason: 'second-factor', methods: ['email-code'], secondFactor: true },
+      data: {
+        reason: 'second-factor',
+        methods: ['email-code'],
+        secondFactor: true,
+        from: expect.any(String),
+      },
     });
   });
 
@@ -748,7 +753,13 @@ describe('an invited person and a workspace that accepts only passkeys (API leve
     const asked = await call(onApp, { tenantId: t.tenantId, host: t.host, next: '/welcome' });
     expect([asked.status, (asked.data as { data?: unknown }).data]).toEqual([
       403,
-      { reason: 'policy', methods: ['passkey'], secondFactor: false },
+      // `from`: the sign-in the workspace's own sign-in page joins (SR-6).
+      {
+        reason: 'policy',
+        methods: ['passkey'],
+        secondFactor: false,
+        from: expect.any(String),
+      },
     ]);
     // A platform session whose methods hold the passkey (T05S09 proves it with a registration).
     await sql(

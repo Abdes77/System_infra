@@ -39,6 +39,9 @@ afterAll(() => {
   configureJobs({});
 });
 
+/** The lead field `status` of the CRM template, which the inbox does not bind. */
+const LEAD_STATUS = '0190f200-0000-7000-8000-000000036315';
+
 const tenants: string[] = [];
 
 async function fresh(): Promise<InboxTenant> {
@@ -175,6 +178,8 @@ describe('inbox.ingest', () => {
     expect(fieldValue(t, 'lead', lead, 'channels')).toEqual(['test']);
     expect(fieldValue(t, 'lead', lead, 'last_channel')).toBe('test');
     expect(fieldValue(t, 'lead', lead, 'last_message_preview')).toBe('My roof leaks');
+    // The template's default: the ingest does not know the field `status` (TINB4S01, QINB.60).
+    expect(lead?.values[LEAD_STATUS]).toBe('new');
     expect(fieldValue(t, 'inbox_conversation', conversation, 'lead')).toBe(lead?.id);
     expect(fieldValue(t, 'inbox_conversation', conversation, 'subject')).toBe('My roof leaks');
     expect(fieldValue(t, 'inbox_conversation', conversation, 'status')).toBe('open');
@@ -291,7 +296,8 @@ describe('inbox.ingest', () => {
         await stage(t, email, emailMessage({ from: 'sam@example.test', thread: 'mid:<t1>' })),
         await stage(t, test, testMessage({ from: 'v-1', email: 'sam@example.test', text: 'two' })),
       ];
-      await Promise.all(ids.map((id) => ingestStaged(jobContext(t, id))));
+      // None waits for an earlier one here: the locks alone keep them apart.
+      await Promise.all(ids.map((id) => ingestStaged(jobContext(t, id), { turnWaitMs: 0 })));
 
       const leads = await recordsOf(t, 'lead');
       expect(leads).toHaveLength(1);
@@ -422,6 +428,40 @@ describe('inbox.ingest', () => {
     expect(c4).not.toBe(c3);
     expect((await messageRow(t, e5))?.conversation_id).toBe(c4);
     expect(await recordsOf(t, 'inbox_conversation')).toHaveLength(3);
+  }, 60_000);
+
+  it('a second email of a thread whose run is ahead of the first one waits for it: the first names the conversation', async () => {
+    const t = await fresh();
+    const email = await addChannel(t, 'email');
+    const from = 'kim@example.test';
+    const e1 = await stage(t, email, emailMessage({ from, thread: 'T1', subject: 'Roof' }));
+    const e2 = await stage(t, email, emailMessage({ from, thread: 'T1', subject: 'Re: Roof' }));
+    const second = ingestStaged(jobContext(t, e2), { turnWaitMs: 30_000 });
+    // The worker has two runs of a tenant at once; this one is well behind the other.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await ingestStaged(jobContext(t, e1));
+    await second;
+    const [conversation, ...more] = await recordsOf(t, 'inbox_conversation');
+    expect(more).toEqual([]);
+    expect(fieldValue(t, 'inbox_conversation', conversation, 'subject')).toBe('Roof');
+    const placed = await rows<{ message_id: string }>(
+      t,
+      'select message_id from tenant.inbox_messages where tenant_id = $1::uuid order by seq',
+    );
+    expect(placed.map((m) => m.message_id)).toEqual([e1, e2]);
+  }, 60_000);
+
+  it('a message does not wait for ever for an earlier one that is not taken in', async () => {
+    const t = await fresh();
+    const channel = await addChannel(t, 'test');
+    const first = await stage(t, channel, testMessage({ from: 'v-1', text: 'one' }));
+    const second = await stage(t, channel, testMessage({ from: 'v-1', text: 'two' }));
+    await ingestStaged(jobContext(t, second), { turnWaitMs: 200 });
+    expect((await messageRow(t, second))?.state).toBe('stored');
+    expect((await messageRow(t, first))?.state).toBe('staged');
+    await ingestStaged(jobContext(t, first));
+    expect((await messageRow(t, first))?.state).toBe('stored');
+    expect(await recordsOf(t, 'inbox_conversation')).toHaveLength(1);
   }, 60_000);
 
   it('the same phone number in two spellings is one lead; no key is a new lead named by the identity or the catalog', async () => {

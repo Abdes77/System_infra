@@ -61,7 +61,7 @@ const issuesOf = (data: unknown) =>
 const onA = (session: { cookie: string }, procedure: string, input?: unknown) =>
   testApp().as(session, w.a.ids.host).call(procedure, input);
 
-/** The four procedures of the billing user, each with a valid input for A. */
+/** The procedures of the billing user, each with a valid input for A. */
 const guarded = (): [string, unknown][] => [
   ['billing.plans', undefined],
   ['billing.preview', { planKey: plans.open, seats: SEATS }],
@@ -70,6 +70,8 @@ const guarded = (): [string, unknown][] => [
     { planKey: plans.open, seats: SEATS, prorationDate: Math.floor(Date.now() / 1000) },
   ],
   ['billing.checkout', { planKey: plans.open, seats: SEATS }],
+  ['billing.cancel', { endsAt: new Date(Date.now() + 30 * 86_400_000).toISOString() }],
+  ['billing.resume', undefined],
 ];
 
 /** A's subscription as the platform and the stand-in hold it, and B's rows: what must not move. */
@@ -81,7 +83,8 @@ async function subscriptions() {
   );
   const sub = await stripe.subscriptions.retrieve(stripeSubId);
   const item = sub.items.data[0];
-  return { rows, atStripe: [sub.status, item?.price.lookup_key, item?.quantity] };
+  const ends = [sub.cancel_at_period_end, sub.cancel_at];
+  return { rows, atStripe: [sub.status, item?.price.lookup_key, item?.quantity, ...ends] };
 }
 const updatesSent = () =>
   (mock.state.events as { type: string }[]).filter(
@@ -98,7 +101,7 @@ async function nothingMoves(attack: () => Promise<void>): Promise<void> {
   expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
 }
 
-/** Each of the four procedures answers FORBIDDEN to the session. */
+/** Each of these procedures answers FORBIDDEN to the session. */
 async function refusedAll(session: { cookie: string }, who: string): Promise<void> {
   await nothingMoves(async () => {
     for (const [procedure, input] of guarded()) {

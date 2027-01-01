@@ -438,7 +438,7 @@ describe('the secrets of a workspace and its export', () => {
 const withNews: ExportSource = {
   ...liveSource,
   tenantDb: (id, state) => {
-    const db = liveSource.tenantDb(id, state);
+    const db = liveSource.tenantDb(id, state, newId());
     return {
       read: (fn) =>
         db.read((tx) =>
@@ -601,6 +601,7 @@ describe('a table or a column nobody has named', () => {
     'computed_fields.formula_hash', // hashes of plain data or of a definition
     'email_messages.recipient_hash',
     'email_suppressions.address_hash',
+    'inbox_lead_assessments.assessment_hash', // of the last assessment, to tell whether it changed
     'inbox_widget_sessions.ip_hash',
     'intake_links.content_hash', // of an imported row
     'knowledge_crawl_pages.content_hash',

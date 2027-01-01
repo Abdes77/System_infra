@@ -22,6 +22,11 @@ export function setStepRuntime(reader: RuntimeReader | null): void {
   stepJobHooks.runtime = reader;
 }
 
+/** How long a step may take on its last attempt; null: the real time again. */
+export function setLastAttemptMs(ms: number | null): void {
+  stepJobHooks.lastAttemptMs = ms;
+}
+
 /** The reader of the tenant's state the trigger job uses; null: the shared one again. */
 export function setTriggerRuntime(reader: RuntimeReader | null): void {
   triggerJobHooks.runtime = reader;

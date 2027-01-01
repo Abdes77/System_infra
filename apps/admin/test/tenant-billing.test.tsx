@@ -325,7 +325,7 @@ describe('what the tab says', () => {
     const at = inDays(-3);
     server.subscription = { ended: true, at };
     await draw();
-    expect(slot('billing-state')).toBe(`No subscription any more (ended ${moment(at)})`);
+    expect(slot('billing-state')).toBe(`Ended on ${moment(at)}`);
     expect(slot('billing-stage')).toBe('Full use');
     expect(accessProblems(host())).toEqual([]);
   });
@@ -333,14 +333,14 @@ describe('what the tab says', () => {
   it('one that ended at an unknown time says no date', async () => {
     server.subscription = { ended: true, at: null };
     await draw();
-    expect(slot('billing-state')).toBe('No subscription any more');
+    expect(slot('billing-state')).toBe('Ended, day not known');
   });
 
   it('one that is cancelled says until when it is paid', async () => {
     const at = inDays(9);
     server.subscription = { ended: false, at };
     await draw();
-    expect(slot('billing-state')).toBe(`Paid, ends on ${moment(at)}`);
+    expect(slot('billing-state')).toBe(`Cancelled, open until ${moment(at)}`);
   });
 
   it('a trial with a card that was cancelled: the card is not charged', async () => {
@@ -353,22 +353,25 @@ describe('what the tab says', () => {
     const at = server.trialEndsAt as string;
     server.subscription = { ended: false, at };
     await draw();
-    expect(slot('billing-state')).toBe(`Trial cancelled, ends on ${moment(at)}`);
+    expect(slot('billing-state')).toBe(`Cancelled, open until ${moment(at)}`);
     expect(slot('billing-card-charge')).toBe(
       `The trial is cancelled: it ends on ${moment(at)} and the card is not charged. A trial with a card cannot be extended.`,
     );
   });
 
-  it('an overdue, read-only or shut customer keeps its state, whatever was cancelled', async () => {
+  it('an overdue customer keeps its state until the subscription is over, which then speaks', async () => {
     for (const [days, state] of [
       [3, 'past_due'],
       [20, 'restricted'],
       [40, 'shut'],
     ] as const) {
       overdue(days);
-      server.subscription = { ended: days === 40, at: inDays(4) };
+      const at = inDays(4);
+      server.subscription = { ended: days === 40, at };
       await draw();
-      expect(slot('billing-state')).toBe(tx(`billingTab.states.${state}`));
+      expect(slot('billing-state')).toBe(
+        days === 40 ? `Ended on ${moment(at)}` : tx(`billingTab.states.${state}`),
+      );
       await page?.unmount();
     }
     page = null;
@@ -1329,11 +1332,17 @@ describe('a trial', () => {
     expect(said()).toBe(tx('billingTab.issue.not_future'));
     link.answer = async (path, value) => {
       if (path !== 'trials.extend') return answer(path, value);
-      throw refusal('VALIDATION', { issues: [{ path: 'tenantId', code: 'no_trial' }] });
+      throw refusal('VALIDATION', { issues: [issue] });
     };
+    let issue = { path: 'tenantId', code: 'no_trial' };
     await fill('trialDays', '30');
     await click(button(dialog(), tx('billingTab.extendTrial')));
     expect(said()).toBe(tx('billingTab.issue.no_trial'));
+    for (const code of ['before_end', 'too_far']) {
+      issue = { path: 'until', code };
+      await click(button(dialog(), tx('billingTab.extendTrial')));
+      expect(said()).toBe(tx(`billingTab.issue.${code}`));
+    }
   });
 
   it('writes nothing over an end a colleague moved', async () => {

@@ -13,6 +13,9 @@ import {
   useAction,
   useAsk,
   useCsv,
+  useEmailTemplates,
+  useModuleRows,
+  useOutputs,
   usePrint,
   useRecordOpener,
   useRecordTypes,
@@ -50,6 +53,7 @@ const FEATURES = [
   'records.pdf',
   'records.comments',
   'print.templates',
+  'print.emails',
   'reports.export',
   'ai.chat',
 ];
@@ -62,6 +66,7 @@ const READS = new Set([
   'records.labels',
   'records.exportCsv',
   'people.list',
+  'org.unitsList',
 ]);
 
 function jobRow(): RecordRow {
@@ -86,9 +91,26 @@ function jobRow(): RecordRow {
   };
 }
 
-function standIn() {
+interface StandIn {
+  features?: string[];
+  /** More values of the one job. */
+  values?: Record<string, unknown>;
+}
+/** The one unit of the workspace. */
+const HARBOUR = {
+  id: '01a2a0eb-d988-7499-a30c-f8ad4a428266',
+  parentId: null,
+  kind: 'branch',
+  code: null,
+  name: { en: 'Harbour' },
+  archived: false,
+  version: 1,
+};
+
+function standIn({ features = FEATURES, values = {} }: StandIn = {}) {
   const calls: string[] = [];
   const row = jobRow();
+  Object.assign(row.values, values);
   const answer =
     <T,>(name: string, value: T) =>
     async () => {
@@ -96,7 +118,7 @@ function standIn() {
       return value;
     };
   const api = {
-    me: { get: answer('me.get', { ...meOf(), features: FEATURES }) },
+    me: { get: answer('me.get', { ...meOf(), features }) },
     records: {
       list: answer('records.list', { rows: [row], nextCursor: 'more' }),
       get: answer('records.get', row),
@@ -112,6 +134,7 @@ function standIn() {
       remove: answer('records.remove', { id: RECORD }),
     },
     people: { list: answer('people.list', { people: [] }) },
+    org: { unitsList: answer('org.unitsList', { units: [HARBOUR] }) },
     workflows: { start: answer('workflows.start', {}) },
     comments: {
       list: answer('comments.list', { entries: [], nextCursor: null }),
@@ -122,9 +145,12 @@ function standIn() {
     print: {
       templates: answer('print.templates', { templates: [] }),
       render: answer('print.render', { outputId: 'o1' }),
+      outputGet: answer('print.outputGet', null),
+      emailPreview: answer('print.emailPreview', null),
     },
     reports: { export: answer('reports.export', { outputId: 'o1' }) },
     ai: { ask: answer('ai.ask', { answer: '', stopped: 'done' }) },
+    call: answer('call', { rows: [], nextCursor: null, hidden: [] }),
   } as unknown as RuntimeApi;
   return { api, calls, acts: () => calls.filter((name) => !READS.has(name)) };
 }
@@ -201,6 +227,15 @@ const ACTING: Record<string, Record<string, unknown>> = {
   board: {},
   calendar: { view: 'month', allowMove: true },
   detail: { showPdf: true },
+};
+
+const drawer = { do: 'openDrawer', pageId: 'home' } as const;
+/** What a page binds to the events of these blocks: a control that leads nowhere is not drawn. */
+const BOUND: Record<string, NonNullable<BlockNode['on']>> = {
+  list: { rowClick: drawer, create: drawer },
+  board: { cardClick: drawer },
+  calendar: { open: drawer, create: drawer },
+  detail: { edit: drawer },
 };
 
 /** An action that saves, as a hostile document may bind it to an event. */
@@ -361,6 +396,9 @@ const HOSTILE = [
 
 beforeAll(async () => {
   await import('../../src/render/AnswerScreen.tsx');
+  // Loaded when something first uses one, which takes the machine's time.
+  await import('../../src/data/timeline/writes.ts');
+  await import('../../src/data/print/access.ts');
   await Promise.all(standard().list().map(loadBlock));
 }, 60_000);
 beforeEach(() => {
@@ -431,7 +469,8 @@ describe('AnswerScreen', () => {
     const onPage: Record<string, ReturnType<typeof offers>> = {};
     const onScreen: Record<string, ReturnType<typeof offers>> = {};
     for (const [type, change] of Object.entries(ACTING)) {
-      onPage[type] = offers(await drawPage(sample(type, change).root));
+      const { root } = sample(type, change);
+      onPage[type] = offers(await drawPage({ ...root, ...(BOUND[type] && { on: BOUND[type] }) }));
       await app?.unmount();
       onScreen[type] = offers(await draw(sample(type, change)));
       await app?.unmount();
@@ -493,6 +532,39 @@ describe('AnswerScreen', () => {
     expect(button('Filter')?.getAttribute('aria-expanded')).toBe('true');
     await click(host.querySelector('[data-slot="csv-export"]'));
     expect(count('records.exportCsv')).toBe(1);
+  });
+
+  describe('a unit field', () => {
+    const UNIT_FIELD = '01a2a0eb-d988-7498-a30c-f8ad4a428266';
+    const job = {
+      ...JOB,
+      fields: [
+        ...JOB.fields,
+        { ...field('title'), id: UNIT_FIELD, key: 'unit', type: 'orgUnit', name: { en: 'Unit' } },
+      ],
+    } as ResolvedRecordType;
+    const drawn = async (features: string[]) => {
+      stand = standIn({ features, values: { [UNIT_FIELD]: HARBOUR.id } });
+      const host = await draw(sample('list', { columns: [{ field: UNIT_FIELD }] }), {
+        config: cfg({ recordTypes: fixture.recordTypes.map((t) => (t === JOB ? job : t)) }),
+      });
+      await vi.waitFor(async () => {
+        await settle();
+        expect(words(host, `td[data-column="${UNIT_FIELD}"]`)).not.toEqual(['']);
+      });
+      return words(host, `td[data-column="${UNIT_FIELD}"]`);
+    };
+
+    it('shows the name of the unit where the workspace has units, by one read', async () => {
+      expect(await drawn([...FEATURES, 'org.units'])).toEqual(['Harbour']);
+      expect(stand.calls.filter((name) => name === 'org.unitsList')).toHaveLength(1);
+      expect(stand.acts()).toEqual([]);
+    });
+
+    it('says that units are switched off where they are, and asks for none', async () => {
+      expect(await drawn(FEATURES)).toEqual(['A unit (units are switched off)']);
+      expect(stand.calls).not.toContain('org.unitsList');
+    });
   });
 
   it('runs no event that was smuggled into a node', async () => {
@@ -597,8 +669,11 @@ describe('AnswerScreen', () => {
       const csv = useCsv();
       const timeline = useTimeline(JOB.id, RECORD);
       const print = usePrint();
+      const outputs = useOutputs();
+      const emails = useEmailTemplates();
       const reports = useReports();
       const ask = useAsk();
+      const view = useModuleRows({ view: 'people.all' });
       const flow = { do: 'runWorkflow', workflowId: newId() } as unknown as Parameters<
         typeof action.run
       >[0];
@@ -619,6 +694,11 @@ describe('AnswerScreen', () => {
         await note('report', reports?.exportPage({ format: 'pdf' }));
         await note('ask', ask?.ask([{ role: 'user', content: 'x' }]));
         results.push(`printPage: ${action.printPage ? 'there' : 'absent'}`);
+        // The made files and the e-mail previews (TUI10S06a review): a screen has neither, so no
+        // block in it follows or downloads a file, or reads a template's e-mail.
+        results.push(`outputs: ${outputs ? 'there' : 'absent'}`);
+        results.push(`emails: ${emails ? 'there' : 'absent'}`);
+        results.push(`view: ${view.status}`);
       };
       return (
         <button type="button" data-testid="probe" onClick={() => void run()}>
@@ -643,17 +723,31 @@ describe('AnswerScreen', () => {
       'report: absent',
       'ask: absent',
       'printPage: absent',
+      'outputs: absent',
+      'emails: absent',
+      'view: unavailable',
     ]);
     expect(stand.acts()).toEqual([]);
     await app?.unmount();
 
     // On a page the same probe reaches the stand-in with every call.
+    const before = results.length;
     const onPage = await drawPage(node('figure', {}), registry);
     await click(onPage.querySelector('[data-testid="probe"]'));
+    // `render` loads its code on the first call, which takes as long as the machine needs: the last
+    // line says that the probe is through.
+    for (let i = 0; i < 200 && !results.slice(before).some((x) => x.startsWith('view: ')); i += 1) {
+      await settle();
+    }
+    // Control: there the runtime has both, so "absent" above is the screen's doing.
+    expect(results.slice(before)).toEqual(
+      expect.arrayContaining(['outputs: there', 'emails: there']),
+    );
     await settle();
     expect(new Set(stand.acts())).toEqual(
       new Set([
         'workflows.start',
+        'call',
         'records.create',
         'records.update',
         'records.remove',

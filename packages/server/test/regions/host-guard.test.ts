@@ -152,7 +152,7 @@ async function world(region: Region): Promise<World> {
     'workflows.incoming': true,
     staff: true,
   });
-  const hook = await createHook(ws.db, seedActor, { id: newId(), workflowId });
+  const hook = await createHook(ws.db, seedActor, { id: newId(), workflowId }, async () => {});
   made.hook = { id: hook.id, secret: hook.secret };
   await withConn('migrator', target, async (c) => {
     await c.query('begin');

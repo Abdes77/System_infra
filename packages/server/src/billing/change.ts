@@ -84,13 +84,20 @@ export async function currentSubscription(
   return null;
 }
 
-/** What a checked change will do: the subscription, the plan and its price in the same currency, the seats. */
+/**
+ * What a checked change will do: the subscription, the plan, the seats, and the price: the one on the
+ * subscription when the company stays on its plan, else the plan's price in use, in the same currency.
+ */
 export interface CheckedChange {
   current: CurrentSubscription;
   plan: { key: string };
   price: Stripe.Price;
   seats: number;
 }
+
+/** True when the subscription stays on the price it has: nothing is bought, only the seats change. */
+const keepsPrice = ({ current, price }: CheckedChange): boolean =>
+  price.id === current.item.price.id;
 
 export interface PlanChangeRequest {
   tenantId: string;
@@ -114,7 +121,15 @@ const refuse = (refusal: PlanChangeRefusal): never => {
 export const sameCurrency = (a: Stripe.Price, b: Stripe.Price): boolean =>
   a.currency.toLowerCase() === b.currency.toLowerCase();
 
-/** Runs the checks of a change in the design's order; throws `PlanChangeError` on the first refusal. */
+/**
+ * Runs the checks of a change in the design's order; throws `PlanChangeError` on the first refusal.
+ *
+ * A company that stays on its plan keeps the price it pays (Q42.207), whatever the plan is sold at now
+ * and whether its own price is still active: the price in use is then not asked for. Its plan is the one
+ * the platform says (`tenant_own_plan`); a failure of that is thrown, never answered with the price in
+ * use. That the price held has no lookup key, or another one, decides nothing. Only a key that is
+ * `planKey` spares the question: such a price is already one of that plan.
+ */
 export async function checkPlanChange(
   request: PlanChangeRequest,
   deps: BillingDeps = {},
@@ -135,7 +150,11 @@ export async function checkPlanChange(
   const { plan } = judged;
   const used = await request.seatsInUse();
   if (seats < used) return refuse({ kind: 'seat_limit', used, limit: seats });
-  const price = await priceObjectOf(deps.stripe ?? stripeClient(), plan.key);
+  const stays =
+    runsOn === plan.key || (await api.tenant_own_plan(request.tenantId))?.key === plan.key;
+  const price = stays
+    ? current.item.price
+    : await priceObjectOf(deps.stripe ?? stripeClient(), plan.key);
   if (!price) return refuse({ kind: 'validation', path: 'planKey', code: 'no_price' });
   // For this subscription the plan cannot be chosen; amounts of two currencies are never compared.
   if (!sameCurrency(price, current.item.price)) {
@@ -143,10 +162,10 @@ export async function checkPlanChange(
   }
   // From a monthly plan to a yearly one, say, while a metered item stays behind: its interval would
   // no longer be the seats', which `ensureMeteredItem` refuses to make. Staff change both items.
-  const stays = current.subscription.items.data.some(
+  const metered = current.subscription.items.data.some(
     (i) => i.price.recurring?.usage_type === 'metered' && !sameInterval(i.price, price),
   );
-  if (stays && !sameInterval(current.item.price, price)) {
+  if (metered && !sameInterval(current.item.price, price)) {
     return refuse({ kind: 'validation', path: 'planKey', code: 'metered_interval' });
   }
   return { current, plan, price, seats };
@@ -172,7 +191,7 @@ const keepsPeriod = (change: CheckedChange): boolean =>
 const termsOf = (change: CheckedChange) => ({
   subscriptionId: change.current.subscription.id,
   itemId: change.current.item.id,
-  priceId: change.price.id,
+  ...(keepsPrice(change) ? {} : { priceId: change.price.id }),
   quantity: change.seats,
   prorationBehavior: prorationOf(change),
 });
@@ -339,13 +358,19 @@ async function lookIfAnswered(changing: Changing): Promise<Seen | null> {
 /**
  * Saves the subscription with its seats and its plan, in one step, unless its token is an old one. The
  * price of the change names its plan also when Stripe gave its lookup key to a newer price meanwhile
- * (`priceObjectOf` keeps a price for five minutes).
+ * (`priceObjectOf` keeps a price for five minutes). When the price stays, nothing was bought: the plan
+ * follows the lookup key of the price, or stays as the platform has it at the save. Named here, a change
+ * of seats decided on an older plan would write that plan over a newer one.
  */
 const keep = ({ api, deps, tenantId, change }: Changing, { sub, token }: Seen) =>
-  keepSubscription(api, deps, tenantId, sub, token, {
-    planKey: change.plan.key,
-    priceId: change.price.id,
-  });
+  keepSubscription(
+    api,
+    deps,
+    tenantId,
+    sub,
+    token,
+    keepsPrice(change) ? undefined : { planKey: change.plan.key, priceId: change.price.id },
+  );
 
 /**
  * Whether something changed the subscription since it was `checked`, at Stripe or here; what Stripe
@@ -428,6 +453,22 @@ async function follow(changing: Changing, made: Seen | null): Promise<boolean> {
 }
 
 /**
+ * The plan the company is on after the change. Where the price stayed and its lookup key does not name
+ * the plan, the save may have ended on another one than was asked for (`keep`), so the platform is asked.
+ * The change is made by then and has to reach the audit: a failure here is logged, not thrown.
+ */
+async function planAfter({ api, tenantId, change }: Changing): Promise<string> {
+  const { current, plan } = change;
+  if (!keepsPrice(change) || current.item.price.lookup_key === plan.key) return plan.key;
+  try {
+    return (await api.tenant_own_plan(tenantId))?.key ?? plan.key;
+  } catch (error) {
+    console.error('billing: the plan after a change could not be read', scrubError(error));
+    return plan.key;
+  }
+}
+
+/**
  * Makes the checked change (step TUI08S13c). What Stripe has decides: the platform follows it, and
  * nothing Stripe did is undone. In order:
  *  1. The token of the subscription (`tokenOf`: another one after every save and every event), then
@@ -490,7 +531,7 @@ export async function applyPlanChange(
   noteBillingChange();
   return {
     before: { planKey: planBefore, seats: change.current.item.quantity ?? 1 },
-    after: { planKey: change.plan.key, seats: change.seats },
+    after: { planKey: await planAfter(changing), seats: change.seats },
     proration: prorationOf(change),
     stands: applies,
   };

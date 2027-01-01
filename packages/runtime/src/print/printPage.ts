@@ -1,13 +1,13 @@
 // `printPage()` of the open page: loads what the printing blocks need through the record store's
 // API (so hidden fields stay removed), builds the print layout and downloads it as a PDF.
-import type { BlockRegistry, DataNeed, PrintContext, RecordsQuery, Scope } from '@erp/blocks';
+import type { BlockRegistry, PrintContext, RecordsQuery, Scope } from '@erp/blocks';
 import type { ResolvedPage, ResolvedRecordType } from '@erp/config';
 import { text as pickText } from '@erp/i18n';
 import { evaluate } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import type { RuntimeApi } from '../data/index.ts';
 import { renderPdf } from './pdf.tsx';
-import { printNeeds, printTree } from './tree.ts';
+import { type PrintableNeed, printNeeds, printTree } from './tree.ts';
 
 export interface PrintEnv {
   page: ResolvedPage;
@@ -25,6 +25,9 @@ export interface PrintEnv {
 /** The most ids one `records.labels` call takes (records.md, `LABEL_IDS_MAX`). */
 const LABEL_BATCH = 200;
 const recordKey = (typeId: string, id: string) => `${typeId}/${id}`;
+
+/** The most ids one `people.list` call takes (`PEOPLE_IDS_MAX`). */
+const PEOPLE_BATCH = 100;
 
 /** The message of the error `makePagePdf` rejects with when the page's own record may not be exported. */
 export const EXPORT_REFUSED = 'export_refused';
@@ -84,6 +87,43 @@ async function loadEntityNames(
   }
 }
 
+/**
+ * The names of the members the `user` values of these records name (system fields too), by the
+ * people lookup the screen uses. `undefined` without it (a customer in the portal): the values
+ * then print as empty. A name that could not be loaded prints as such, and the print goes on.
+ */
+async function loadPersonNames(
+  env: PrintEnv,
+  loaded: readonly RecordRow[],
+): Promise<((id: string) => string | undefined) | undefined> {
+  const { people } = env.api;
+  if (!people) return undefined;
+  const wanted = new Set<string>();
+  for (const row of loaded) {
+    const fields = env.recordTypes.find((x) => x.id === row.typeId)?.fields ?? [];
+    const held = fields.filter((f) => f.type === 'user').map((f) => row.values[f.id]);
+    for (const id of [...held, row.ownerId, row.createdBy, row.updatedBy]) {
+      if (typeof id === 'string' && id !== '') wanted.add(id);
+    }
+  }
+  const ids = [...wanted];
+  const names = new Map<string, string>();
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += PEOPLE_BATCH) batches.push(ids.slice(i, i + PEOPLE_BATCH));
+  await Promise.all(
+    batches.map(async (batch) => {
+      try {
+        const found = await people.list({ ids: batch });
+        for (const p of found.people) names.set(p.id, p.name);
+      } catch {
+        for (const id of batch) names.set(id, env.t('user.unavailable'));
+      }
+    }),
+  );
+  // One nobody was asked for (it stands in a list) is not called a former member.
+  return (id) => (wanted.has(id) ? names.get(id) : env.t('user.unavailable'));
+}
+
 /** The print context: the records the blocks need, and the labels of the records they point to. */
 export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
   const walk = {
@@ -94,10 +134,10 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
   };
   const allNeeds = printNeeds(env.page.root, walk);
   const needs = allNeeds.filter(
-    (n): n is Extract<DataNeed, { kind: 'record' }> => n.kind === 'record',
+    (n): n is Extract<PrintableNeed, { kind: 'record' }> => n.kind === 'record',
   );
   const listNeeds = allNeeds.filter(
-    (n): n is Extract<DataNeed, { kind: 'list' }> => n.kind === 'list',
+    (n): n is Extract<PrintableNeed, { kind: 'list' }> => n.kind === 'list',
   );
   const typeOf = (typeId: string) => env.recordTypes.find((x) => x.id === typeId);
   const lists = new Map<string, readonly RecordRow[]>();
@@ -173,8 +213,12 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
       for (const [id, label] of Object.entries(found)) labels.set(recordKey(typeId, id), label);
     }),
   );
-  const names = await loadEntityNames(env, [...rows.values(), ...[...lists.values()].flat()]);
+  const [names, person] = await Promise.all([
+    loadEntityNames(env, [...rows.values(), ...[...lists.values()].flat()]),
+    loadPersonNames(env, [...rows.values()]),
+  ]);
   return {
+    ...(person ? { person } : {}),
     ...(names ? { entity: (id: string) => names.get(id.toLowerCase()) } : {}),
     lang: env.lang,
     scope: env.scope,

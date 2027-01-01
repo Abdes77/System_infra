@@ -14,7 +14,8 @@ import { hiddenReads } from '../../packages/config/src/hidden-reads.ts';
 import { effectiveConfig } from '../../packages/config/src/index.ts';
 import { getPublished } from '../../packages/config/src/server/store.ts';
 import { layersOf } from '../../packages/config/src/server/tenant-store.ts';
-import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
+import { type Env, targetFromArgs } from '../../packages/db/src/env.ts';
+import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 import { reasonOf } from './online.ts';
 import { tenantsOf } from './storage.ts';
@@ -47,7 +48,7 @@ export function parseArgs(argv: string[]): HiddenReadsCommand {
 export async function runHiddenReads(
   command: HiddenReadsCommand,
   log: (line: string) => void = (line) => console.log(line),
-  env: Env = commandEnv(command.target),
+  env: Env = registryEnv(command.target),
 ): Promise<number> {
   const tenants = await tenantsOf(env, command.tenantId);
   let failed = 0;

@@ -15,10 +15,11 @@ export const SETTINGS = {
   fsync: 'off',
   synchronous_commit: 'off',
   full_page_writes: 'off',
-  // The next standstill names its cause: the server's log has each statement of 2 s or more and
-  // each wait for a lock of 1 s or more. Not the values given as parameters; what stands in the
-  // text of a statement itself is logged.
-  log_min_duration_statement: '2s',
+  // To find the cause of the next standstill: the server's log has each statement of 0.3 s or more
+  // and each wait for a lock of 1 s or more. (It was 2 s, and a pause of 5 s in
+  // `billing-meter.test.ts` left no line, F-KEEPER55-1.) Not the values given as parameters; what
+  // stands in the text of a statement itself is logged.
+  log_min_duration_statement: '300ms',
   log_lock_waits: 'on',
   log_parameter_max_length: '0',
   log_parameter_max_length_on_error: '0',

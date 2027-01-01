@@ -115,6 +115,39 @@ describe('list block: CSV entries', () => {
     expect(q('[data-slot="csv-import-open"]')).toBeNull();
   });
 
+  it.each([
+    [undefined, true],
+    [{ allow: true }, true],
+    [{ allow: true, opaque: true }, true],
+    [{ allow: false }, false],
+  ])('with the export answer %o it offers the export: %s', async (answer, offered) => {
+    const type = itemType();
+    if (answer) type.access.export = answer as typeof type.access.read;
+    await show(true, type);
+    expect(q('[data-slot="csv-export"]') !== null).toBe(offered);
+    // Importing is a right of its own.
+    expect(q('[data-slot="csv-import-open"]')).not.toBeNull();
+  });
+
+  it('leaves nothing of either behind for a user who may neither export nor write', async () => {
+    const type = itemType(false);
+    type.access.update = { allow: false };
+    type.access.export = { allow: false };
+    await show(true, type);
+    const toolbar = q('[data-slot="list-toolbar"]');
+    expect([...(toolbar?.children ?? [])].map((el) => el.textContent)).toEqual(['Filter']);
+  });
+
+  it('says a refused export in its own words', async () => {
+    exported.mockRejectedValueOnce(Object.assign(new Error('no'), { code: 'FORBIDDEN' }));
+    await show(true);
+    await click(q('[data-slot="csv-export"]'));
+    await wait(10);
+    expect(q('[data-slot="list-toolbar"] [role="alert"]')?.textContent).toBe(
+      'You may not export this list.',
+    );
+  });
+
   it('checks the file first and writes only after the confirmation', async () => {
     await show(true);
     await click(q('[data-slot="csv-import-open"]'));

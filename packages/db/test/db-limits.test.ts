@@ -324,6 +324,189 @@ describe('setDbLimits', () => {
   );
 
   it(
+    'a tenant database that goes silent takes nothing from the others, and is served again once it answers',
+    async () => {
+      const { answer } = await scenario('silent');
+      const told = JSON.stringify(answer);
+      expect(Object.keys(answer.others as object), told).toEqual(['ok']);
+      expect(answer.slowest, told).toBeLessThan(1000);
+      // Each of these is a 503 for a visitor, and most are told at once.
+      const codes = Object.keys(answer.silent as object);
+      const told503 = ['NO_ANSWER', 'CONNECT_TIMEOUT', 'TENANT_BUSY'];
+      expect(
+        codes.filter((code) => !told503.includes(code)),
+        told,
+      ).toEqual([]);
+      expect(answer.middle, told).toBeLessThan(200);
+      expect(answer.again, told).toBeGreaterThan(0);
+      expect(answer.again, told).toBeLessThan(5000);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'two silent tenant databases are asked one at a time, and the third keeps its connection',
+    async () => {
+      const { answer } = await scenario('twoSilent');
+      const told = JSON.stringify(answer);
+      expect(Object.keys(answer.others as object), told).toEqual(['ok']);
+      expect(answer.slowest, told).toBeLessThan(1000);
+      expect(answer.silent, told).not.toHaveProperty('ok');
+      // Of the transactions and of the statements outside one.
+      expect(answer.asked, told).toBeGreaterThan(1);
+      expect(answer.atOnce, told).toBe(1);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a tenant database that goes silent in the middle of its transactions gives the connections back',
+    async () => {
+      const { answer } = await scenario('midway');
+      const told = JSON.stringify(answer);
+      expect(Object.keys(answer.others as object), told).toEqual(['ok']);
+      // Each transaction ran once and is never "try again": what became of it is not known. The
+      // statement alone is.
+      expect(answer.silent, told).toEqual({ NO_ANSWER: 3, ETIMEDOUT: 1 });
+      expect(answer.retry, told).toBe(1);
+      expect(answer.longest, told).toBeLessThan(4000);
+      expect(answer.runs, told).toBe(3);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a tenant database that is slow but answers is never taken for a silent one',
+    async () => {
+      const { answer } = await scenario('slow');
+      const told = JSON.stringify(answer);
+      expect(answer.slow, told).toEqual({ ok: 6 });
+      expect(answer.runs, told).toBe(3);
+      expect(Object.keys(answer.others as object), told).toEqual(['ok']);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a dead connection to a database that answers is replaced, and nobody is refused',
+    async () => {
+      const { answer } = await scenario('oneDead');
+      expect(answer).toEqual({ ok: 100 });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'whoever is refused because a statement of another got no answer may try again',
+    async () => {
+      const { answer } = await scenario('deadStatement');
+      const told = JSON.stringify(answer);
+      expect(answer.first, told).toEqual({ code: 'ETIMEDOUT', unavailable: true });
+      // Nothing of theirs was sent, so for each of them it is a 503 and never a 500.
+      expect(answer.lost, told).toEqual([]);
+      expect(answer.next, told).toHaveProperty('NO_ANSWER');
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a platform database that went silent is asked anew within seconds once it answers',
+    async () => {
+      const { answer } = await scenario('platformBack');
+      const told = JSON.stringify(answer);
+      // Each of these is a 503 for a visitor.
+      const codes = Object.keys(answer.silent as object);
+      expect(
+        codes.filter((code) => !['ETIMEDOUT', 'CONNECT_TIMEOUT'].includes(code)),
+        told,
+      ).toEqual([]);
+      expect(answer.again, told).toBeGreaterThan(0);
+      expect(answer.again, told).toBeLessThan(8000);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a server that goes silent before it told the types of the parameters costs no connection',
+    async () => {
+      const { answer } = await scenario('untold');
+      const told = JSON.stringify(answer);
+      expect(answer.before, told).toEqual({ ok: 2 });
+      for (const { silent, ...back } of answer.rounds as Record<string, unknown>[]) {
+        expect(silent, told).not.toHaveProperty('ok');
+        expect(silent, told).not.toHaveProperty('HANGS');
+        // Two connections to the platform and three to the tenant's database, all of them at once.
+        for (const ms of [back.platformBack, back.tenantBack]) {
+          expect(ms, told).toBeGreaterThan(0);
+          expect(ms, told).toBeLessThan(12_000);
+        }
+      }
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the counts of the door leave a platform connection to the others, and still end in their time',
+    async () => {
+      const { answer, most } = await scenario('door');
+      const told = JSON.stringify(answer);
+      expect(Object.keys(answer.asked as object), told).toEqual(['ok']);
+      expect(answer.slowest, told).toBeLessThan(500);
+      expect(Object.keys(answer.counts as object), told).toEqual(['PLATFORM_TIMEOUT']);
+      expect(answer.longest, told).toBeLessThan(1900);
+      expect(answer.later, told).toEqual({ ok: 4 });
+      expect(answer.used, told).toBe(true);
+      expect(most.platform).toBe(2);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the checks of three reporting copies at once stay within the connections too',
+    async () => {
+      const { answer, most, tenant } = await scenario('copies');
+      expect(answer).toEqual({ checks: 123, usable: 123 });
+      // Two, and the one that asks for the role of a copy, which does not count.
+      expect(tenant).toBeLessThanOrEqual(3);
+      expect(Object.keys(most)).toEqual(expect.arrayContaining(['copy-la', 'copy-lb', 'copy-lc']));
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the check of the role looks at every database, and at no more of them at once than the limit',
+    async () => {
+      const { answer, tenant } = await scenario('roleCheck');
+      expect(answer).toEqual({ ok: true, asked: 8, atOnce: 2 });
+      expect(tenant).toBeLessThanOrEqual(2);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'the check of the role tells an unsafe role that waited for its turn behind silent databases',
+    async () => {
+      const { answer } = await scenario('roleCheckBehind');
+      expect(answer).toEqual({ ok: false, name: 'UnsafeDbRoleError', inTime: true });
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a check of a silent reporting copy that gave up while it waited keeps no connection',
+    async () => {
+      const { answer } = await scenario('givenUp');
+      expect(answer).toMatchObject({
+        usable: true,
+        reason: 'error',
+        later: 0,
+        after: { ok: true },
+      });
+    },
+    CASE_MS,
+  );
+
+  it(
     'a cancel that comes late never reaches the next statement of the connection',
     async () => {
       const { answer } = await scenario('cancels');
@@ -369,6 +552,25 @@ describe('setDbLimits', () => {
       });
       // Refused are only those inside an inner one, never an outer or an inner one.
       expect(Math.min(...(answer.refusedAt as number[]))).toBeGreaterThan(2);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'no slot is lost or given twice while databases fall silent and speak again',
+    async () => {
+      const { answer } = await scenario('silentSlots');
+      expect(answer).toEqual({
+        beside: 'nothing came',
+        wrong: [],
+        served: true,
+        told: true,
+        back: ['ok', 'ok', 'ok', 'ok'],
+        testing: null,
+        waiting: 0,
+        used: 0,
+        slots: 3,
+      });
     },
     CASE_MS,
   );

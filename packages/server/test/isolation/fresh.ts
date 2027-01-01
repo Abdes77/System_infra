@@ -4,6 +4,7 @@
 // PostgreSQL connections are closed and `process.env` is what it was. Vitest itself drops the
 // mocks and the spies of a file at its end. It imports nothing of the product: a module loaded here
 // would be loaded before the file's own mocks.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { Server, type Socket } from 'node:net';
 import { afterAll, vi } from 'vitest';
@@ -26,6 +27,24 @@ const noteSocket = (message: unknown): void => {
   socket.once('close', () => sockets.delete(socket));
 };
 subscribe('net.client.socket', noteSocket);
+
+/**
+ * The storages of `AsyncLocalStorage` that came into use since this file began, noted as `closeConnections`
+ * of `@erp/db/testing` notes them: Node 22 keeps each one used once in a list, and every promise of the
+ * process walks that list. Left on, those of every file before made each file slower than the last one
+ * and kept its modules in memory.
+ */
+const usedStorages = new Set<AsyncLocalStorage<unknown>>();
+const storages = AsyncLocalStorage.prototype as unknown as {
+  enabled?: boolean;
+  _enable?: () => void;
+};
+const { _enable: enableStorage } = storages;
+if (enableStorage)
+  storages._enable = function (this: typeof storages & AsyncLocalStorage<unknown>): void {
+    if (!this.enabled) usedStorages.add(this);
+    enableStorage.call(this);
+  };
 
 /** Closes the PostgreSQL connections of the file: their pools go with its modules, idle or not. */
 async function closeDatabaseSockets(): Promise<void> {
@@ -55,6 +74,9 @@ afterAll(async () => {
   for (const server of servers()) if (!serversBefore.has(server)) server.close();
   unsubscribe('net.client.socket', noteSocket);
   await closeDatabaseSockets();
+  if (enableStorage) storages._enable = enableStorage;
+  // One that is used again (of a package that stays loaded) switches itself on.
+  for (const storage of usedStorages) storage.disable();
   for (const name of Object.keys(process.env)) if (!(name in envBefore)) delete process.env[name];
   Object.assign(process.env, envBefore);
   vi.resetModules();

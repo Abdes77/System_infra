@@ -1,0 +1,339 @@
+[
+  {
+    "name": "audit.entries",
+    "kind": "rows",
+    "procedure": "views.audit.entries",
+    "labelKey": "audit:entries.label",
+    "feature": "audit.log",
+    "effect": "read",
+    "scope": "tenant",
+    "grant": "manageMembers",
+    "columns": {
+      "at": {
+        "type": "dateTime",
+        "labelKey": "audit:entries.columns.at",
+        "sort": true,
+        "filter": true
+      },
+      "actorUserId": {
+        "type": "user",
+        "labelKey": "audit:entries.columns.actorUserId",
+        "filter": true
+      },
+      "staffName": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.staffName"
+      },
+      "action": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.action",
+        "filter": true
+      },
+      "objectKind": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.objectKind",
+        "filter": true
+      },
+      "objectId": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.objectId"
+      },
+      "requestId": {
+        "type": "text",
+        "labelKey": "audit:entries.columns.requestId"
+      }
+    },
+    "title": "action",
+    "params": {
+      "staffOnly": {
+        "field": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "boolean"
+          },
+          "nullLabelKey": "audit:entries.params.everyone"
+        },
+        "labelKey": "audit:entries.params.staffOnly"
+      }
+    },
+    "defaultSort": {
+      "column": "at",
+      "dir": "desc"
+    }
+  },
+  {
+    "name": "inbox.leads",
+    "kind": "rows",
+    "procedure": "views.inbox.leads",
+    "labelKey": "inbox:leads.label",
+    "feature": "inbox.core",
+    "effect": "read",
+    "scope": "tenant",
+    "columns": {
+      "name": {
+        "type": "text",
+        "labelKey": "inbox:leads.columns.name",
+        "sort": true,
+        "filter": true
+      },
+      "channels": {
+        "type": "multiChoice",
+        "labelKey": "inbox:leads.columns.channels",
+        "filter": true,
+        "options": [
+          {
+            "value": "email",
+            "labelKey": "inbox:channel.email"
+          },
+          {
+            "value": "whatsapp",
+            "labelKey": "inbox:channel.whatsapp"
+          },
+          {
+            "value": "messenger",
+            "labelKey": "inbox:channel.messenger"
+          },
+          {
+            "value": "instagram",
+            "labelKey": "inbox:channel.instagram"
+          },
+          {
+            "value": "widget",
+            "labelKey": "inbox:channel.widget"
+          },
+          {
+            "value": "test",
+            "labelKey": "inbox:channel.test"
+          }
+        ]
+      },
+      "lastChannel": {
+        "type": "choice",
+        "labelKey": "inbox:leads.columns.lastChannel",
+        "options": [
+          {
+            "value": "email",
+            "labelKey": "inbox:channel.email"
+          },
+          {
+            "value": "whatsapp",
+            "labelKey": "inbox:channel.whatsapp"
+          },
+          {
+            "value": "messenger",
+            "labelKey": "inbox:channel.messenger"
+          },
+          {
+            "value": "instagram",
+            "labelKey": "inbox:channel.instagram"
+          },
+          {
+            "value": "widget",
+            "labelKey": "inbox:channel.widget"
+          },
+          {
+            "value": "test",
+            "labelKey": "inbox:channel.test"
+          }
+        ]
+      },
+      "lastMessagePreview": {
+        "type": "text",
+        "labelKey": "inbox:leads.columns.lastMessagePreview"
+      },
+      "lastMessageAt": {
+        "type": "dateTime",
+        "labelKey": "inbox:leads.columns.lastMessageAt",
+        "sort": true
+      },
+      "assignee": {
+        "type": "user",
+        "labelKey": "inbox:leads.columns.assignee",
+        "filter": true
+      },
+      "unreadCount": {
+        "type": "number",
+        "labelKey": "inbox:leads.columns.unreadCount"
+      },
+      "lastInboundAt": {
+        "type": "dateTime",
+        "labelKey": "inbox:leads.columns.lastInboundAt"
+      }
+    },
+    "title": "name",
+    "defaultSort": {
+      "column": "lastMessageAt",
+      "dir": "desc"
+    }
+  },
+  {
+    "name": "members.all",
+    "kind": "rows",
+    "procedure": "views.members.all",
+    "labelKey": "members:all.label",
+    "feature": "core",
+    "effect": "read",
+    "scope": "tenant",
+    "grant": "manageMembers",
+    "columns": {
+      "name": {
+        "type": "text",
+        "labelKey": "members:all.columns.name",
+        "sort": true,
+        "filter": true
+      },
+      "email": {
+        "type": "email",
+        "labelKey": "members:all.columns.email",
+        "sort": true,
+        "filter": true
+      },
+      "roles": {
+        "type": "text",
+        "labelKey": "members:all.columns.roles"
+      },
+      "joinedAt": {
+        "type": "dateTime",
+        "labelKey": "members:all.columns.joinedAt",
+        "sort": true,
+        "filter": true
+      },
+      "directoryManaged": {
+        "type": "boolean",
+        "labelKey": "members:all.columns.directoryManaged"
+      }
+    },
+    "title": "name",
+    "defaultSort": {
+      "column": "joinedAt",
+      "dir": "asc"
+    }
+  },
+  {
+    "name": "members.invitations",
+    "kind": "rows",
+    "procedure": "views.members.invitations",
+    "labelKey": "members:invitations.label",
+    "feature": "core",
+    "effect": "read",
+    "scope": "tenant",
+    "grant": "manageMembers",
+    "columns": {
+      "email": {
+        "type": "email",
+        "labelKey": "members:invitations.columns.email"
+      },
+      "roles": {
+        "type": "text",
+        "labelKey": "members:invitations.columns.roles"
+      },
+      "createdAt": {
+        "type": "dateTime",
+        "labelKey": "members:invitations.columns.createdAt"
+      },
+      "expiresAt": {
+        "type": "dateTime",
+        "labelKey": "members:invitations.columns.expiresAt"
+      }
+    },
+    "title": "email"
+  },
+  {
+    "name": "members.seats",
+    "kind": "one",
+    "procedure": "views.members.seats",
+    "labelKey": "members:seats.label",
+    "feature": "core",
+    "effect": "read",
+    "scope": "tenant",
+    "grant": "manageMembers",
+    "columns": {
+      "used": {
+        "type": "number",
+        "labelKey": "members:seats.columns.used"
+      },
+      "limit": {
+        "type": "number",
+        "labelKey": "members:seats.columns.limit"
+      }
+    },
+    "title": "used"
+  },
+  {
+    "name": "people.all",
+    "kind": "rows",
+    "procedure": "views.people.all",
+    "labelKey": "people:all.label",
+    "feature": "core",
+    "effect": "read",
+    "scope": "tenant",
+    "columns": {
+      "name": {
+        "type": "text",
+        "labelKey": "people:all.columns.name"
+      }
+    },
+    "title": "name",
+    "params": {
+      "query": {
+        "field": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "text",
+            "format": "plain",
+            "multiline": false,
+            "minLength": 0,
+            "maxLength": 80
+          },
+          "nullLabelKey": "people:all.params.noQuery"
+        },
+        "labelKey": "people:all.params.query"
+      },
+      "ids": {
+        "field": {
+          "kind": "nullable",
+          "inner": {
+            "kind": "list",
+            "item": {
+              "kind": "text",
+              "format": "plain",
+              "multiline": false,
+              "minLength": 0,
+              "maxLength": 200
+            },
+            "itemLabelKey": null,
+            "minItems": 0,
+            "maxItems": 100,
+            "unique": false
+          },
+          "nullLabelKey": "people:all.params.noIds"
+        },
+        "labelKey": "people:all.params.ids"
+      }
+    }
+  },
+  {
+    "name": "roles.all",
+    "kind": "rows",
+    "procedure": "views.roles.all",
+    "labelKey": "roles:all.label",
+    "feature": "core",
+    "effect": "read",
+    "scope": "tenant",
+    "columns": {
+      "name": {
+        "type": "text",
+        "labelKey": "roles:all.columns.name"
+      },
+      "key": {
+        "type": "text",
+        "labelKey": "roles:all.columns.key"
+      },
+      "portal": {
+        "type": "boolean",
+        "labelKey": "roles:all.columns.portal"
+      }
+    },
+    "title": "name"
+  }
+]

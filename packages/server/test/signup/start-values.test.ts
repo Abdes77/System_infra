@@ -1,0 +1,187 @@
+// The start values of the trial (tools/seed/start-values.mjs) walked from a signup without a card
+// into the workspace: how many users fit, what an open invitation counts, and what limit of records
+// the workspace has. The offer goes on a plan of this file's own, never on `standard` of the shared
+// database, where other files sign up.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadDbEnv } from '../../../../packages/db/src/env.ts';
+import { connect } from '../../../../packages/db/src/migrate.ts';
+import { seedStaffRoles } from '../../../../tools/seed/platform.mjs';
+import { START_OFFERS, seedStartOffers } from '../../../../tools/seed/start-values.mjs';
+import { readFakeInboxSince } from '../../src/adapters/email.ts';
+import { findOrCreateUser } from '../../src/auth/index.ts';
+import { limitsMode } from '../../src/limits/mode.ts';
+import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { clientAddresses } from '../support/client-address.ts';
+import {
+  APP_HOST,
+  DOMAIN,
+  ensureCrmTemplate,
+  ensureStandardPlan,
+  type SignupRig,
+  signupOf,
+  signupRig,
+  unique,
+} from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
+
+const TIMEOUT = 120_000;
+const PLAN = `trial_s_${Math.random().toString(36).slice(2, 8)}`;
+
+let rig: SignupRig;
+
+beforeAll(async () => {
+  delete process.env.LIMITS_ENFORCE;
+  process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'erp-inbox-start-values-'));
+  await ensureStandardPlan();
+  await ensureCrmTemplate();
+  rig = await signupRig();
+  vi.stubEnv('STRIPE_SECRET_KEY', '');
+  vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, 'Start values test', true)`,
+      [PLAN],
+    );
+    await c.query(
+      `insert into platform.plan_features (plan_key, feature_key)
+       select $1, f.feature_key from platform.plan_features f where f.plan_key = 'standard'`,
+      [PLAN],
+    );
+  });
+  // The seed needs a staff owner. One is made for the length of this transaction only, so no other
+  // test finds one more owner.
+  const sql = connect(loadDbEnv('admin', process.env).platformUrl);
+  try {
+    await sql.begin(async (tx) => {
+      await seedStaffRoles(tx);
+      const staffId = newId();
+      await tx.unsafe(
+        `insert into staff."user" (id, name, email, role_key) values ($1, 'Seed', $2, 'owner')`,
+        [staffId, `${unique('startowner')}@seed.test`],
+      );
+      const offers = START_OFFERS.map((offer) => ({ ...offer, planKey: PLAN }));
+      expect(await seedStartOffers(tx, offers, newId)).toEqual(['added']);
+      await tx.unsafe('delete from staff."user" where id = $1', [staffId]);
+    });
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const price = await fetch(`${rig.mock.url}/mock/prices`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ lookup_key: PLAN, unit_amount: 1500 }),
+  });
+  expect(price.status).toBe(200);
+}, TIMEOUT);
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await rig?.close();
+});
+
+const freshAddress = clientAddresses('others');
+
+/** Signs up on this file's plan without a card and answers the founder on their new workspace. */
+async function foundWorkspace() {
+  const email = `${unique('startvalues')}@example.test`;
+  await findOrCreateUser(email);
+  const ip = freshAddress();
+  const session: TestSession = await signInAs(email, APP_HOST);
+  const call = async (procedure: string, input: unknown) => {
+    const res = await testApp().fetch(
+      new Request(`https://${APP_HOST}/api/rpc/${procedure.split('.').join('/')}`, {
+        method: 'POST',
+        headers: {
+          origin: `https://${APP_HOST}`,
+          cookie: session.cookie,
+          'content-type': 'application/json',
+          'x-forwarded-for': ip,
+        },
+        body: JSON.stringify({ json: input }),
+      }),
+    );
+    const text = await res.text();
+    return { status: res.status, data: text ? JSON.parse(text).json : undefined };
+  };
+
+  const since = Date.now();
+  const subdomain = unique('s');
+  const started = await call('signup.start', {
+    workspaceName: 'Start Values Ltd',
+    subdomain,
+    seats: 2,
+    planKey: PLAN,
+  });
+  expect(started.status, JSON.stringify(started.data)).toBe(200);
+  expect(started.data).toMatchObject({ trial: { days: 14, cardRequired: false }, verify: true });
+  const signupId = (started.data as { signupId: string }).signupId;
+  const code = (await readFakeInboxSince(email, since)).at(-1)?.subject.match(/\b(\d{6})\b/)?.[1];
+  expect((await call('signup.verify', { signupId, code })).data).toEqual({ ok: true });
+  const tenantId = (await signupOf(signupId))?.tenantId as string;
+  const host = `${subdomain}.${DOMAIN}`;
+  return { tenantId, founder: testApp().as(await signInAs(email, host), host) };
+}
+
+describe('the start values of the trial', () => {
+  it(
+    'hold 10 users, open invitations included, and 10,000 records without enforcement',
+    async () => {
+      expect(process.env.LIMITS_ENFORCE).toBeUndefined();
+      const { tenantId, founder } = await foundWorkspace();
+
+      const invite = () =>
+        founder.call('members.invite', {
+          email: `${unique('invited')}@example.test`,
+          roleIds: [],
+        });
+      const seats = async () => {
+        const res = await founder.call('members.list');
+        return (res.data as { seats: { used: number; limit: number | null } }).seats;
+      };
+      expect(await seats()).toEqual({ used: 1, limit: 10 });
+      for (let i = 0; i < 6; i++) expect((await invite()).status).toBe(200);
+      // Three seats are free and six ask at one moment.
+      const atOnce = await Promise.all(Array.from({ length: 6 }, invite));
+      expect(atOnce.filter((a) => a.status === 200)).toHaveLength(3);
+      const refusal = { code: 'SEAT_LIMIT', data: { used: 10, limit: 10 } };
+      for (const refused of atOnce.filter((a) => a.status !== 200)) {
+        expect(refused.data).toMatchObject(refusal);
+      }
+      // The founder and nine open invitations: the 11th user is refused.
+      expect(await seats()).toEqual({ used: 10, limit: 10 });
+      const eleventh = await invite();
+      expect(eleventh.status).not.toBe(200);
+      expect(eleventh.data).toMatchObject(refusal);
+
+      const status = await founder.call('limits.status');
+      expect(status.status, JSON.stringify(status.data)).toBe(200);
+      const items = (status.data as { items: { key: string; limit: number | null }[] }).items;
+      expect(items.find((item) => item.key === 'records.count')?.limit).toBe(10_000);
+
+      // Nothing of the offer switches enforcement on, and nothing else did for this company.
+      const { trialLimits } = await platformApi().billing_state(tenantId);
+      expect(limitsMode(trialLimits as Record<string, number>, {})).toBe('observe');
+      const overrides = await withConn('migrator', 'platform', (c) =>
+        c.query('select 1 from platform.tenant_overrides where tenant_id = $1::uuid', [tenantId]),
+      );
+      expect(overrides).toHaveLength(0);
+    },
+    TIMEOUT,
+  );
+});

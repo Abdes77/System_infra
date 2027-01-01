@@ -1,9 +1,14 @@
 // `members`: the people of a workspace, their invitations and roles. Every procedure needs the
 // grant `manageMembers` (checked by the request path before a handler runs). Members and
 // invitations are reached through `../auth/` only; roles through `@erp/permissions/server`.
-import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
+import { type TenantWriteTx, ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
-import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
+import {
+  getRoleIdsByUser,
+  getUserRoleIds,
+  removeOrgMember,
+  setUserRoles,
+} from '@erp/permissions/server';
 import { recordChange } from '../auth/changes.ts';
 import {
   cancelInvitation,
@@ -28,7 +33,9 @@ import {
   tenantMember,
   writeInvitationCancelled,
 } from '../auth/index.ts';
-import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { mappedMember as mapped } from '../auth/refusals.ts';
+import { seatsInForce } from '../billing/index.ts';
+import { type Delegation, delegationOf, placesIn, withDelegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   decidedByDirectory,
@@ -56,27 +63,6 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 export const INVITATIONS_PER_DAY = 50;
 
 const iso = (d: Date): string => d.toISOString();
-
-/** The contract error for what the sign-in library or the role store refused; else rethrown. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
-  const raise = errors as Raise;
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof MemberError) {
-      if (error.reason === 'forbidden') throw raise.FORBIDDEN?.();
-      if (error.reason === 'not_found') throw raise.NOT_FOUND?.();
-      throw raise.VALIDATION?.({
-        data: { issues: [{ path: error.field, code: error.code }] },
-      });
-    }
-    if (error instanceof ValidationError) {
-      throw raise.VALIDATION?.({ data: { issues: error.issues } });
-    }
-    if (error instanceof ForbiddenError) throw raise.FORBIDDEN?.();
-    throw error;
-  }
-}
 
 /**
  * The distinct role ids, sorted, and one `unknown_role` issue (path `roleIds`) for each that the
@@ -153,6 +139,7 @@ export async function refuseDirectoryManaged(
   }
 }
 
+/** The number `members.list` shows: the request path's, up to 30 seconds old. */
 const seatLimitOf = (t: TenantContext): number | null => t.limits.seats ?? null;
 
 /** The user ids of the tenant's current members, read just before a role write (`last_admin`). */
@@ -204,14 +191,25 @@ async function assignRoles(
             issues:
               portal.length > 0
                 ? portal
-                : delegation.uncovered(actorRoleIds, { before, after: roleIds }),
+                : delegation.uncovered(
+                    actorRoleIds,
+                    { before, after: roleIds },
+                    'members',
+                    await placesIn(
+                      change.tx,
+                      delegation,
+                      { actorId: t.user.id, userId },
+                      { before, after: roleIds },
+                      { lock: true },
+                    ),
+                  ),
           };
         },
         alongside: async (tx, change) => {
           if (options.keepInvitations || change.before.every((id) => change.after.includes(id))) {
             return;
           }
-          for (const open of await uncoveredInvitations(t, delegation, userId, change.after)) {
+          for (const open of await uncoveredInvitations(t, tx, delegation, userId, change.after)) {
             if (!(await moveInvitation(open.id, 'pending', 'canceled', t.auth))) continue;
             cancelled.push(open.id);
             await writeInvitationCancelled(tx, t.actor, open);
@@ -231,12 +229,18 @@ async function assignRoles(
 /** The open invitations `userId` made that name a role somebody holding `roleIds` does not cover. */
 async function uncoveredInvitations(
   t: TenantContext,
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
   delegation: Delegation,
   userId: string,
   roleIds: readonly string[],
 ): Promise<InvitationRow[]> {
   const open = await openInvitationsBy(t.tenant.id, userId, t.auth);
-  return open.filter((i) => delegation.uncovered(roleIds, { before: [], after: i.roleIds }).length);
+  const named = { before: [], after: open.flatMap((i) => i.roleIds) };
+  const places = await placesIn(tx, delegation, { actorId: userId, userId: null }, named);
+  return open.filter(
+    (i) =>
+      delegation.uncovered(roleIds, { before: [], after: i.roleIds }, 'members', places).length,
+  );
 }
 
 /**
@@ -249,7 +253,10 @@ async function clearInvitations(t: TenantContext, userId: string): Promise<void>
   const member = await isMember(t.tenant.id, userId, t.auth);
   const roleIds = member ? await getUserRoleIds(t.db, userId) : [];
   const delegation = await delegationOf(t.tenant.id);
-  for (const open of await uncoveredInvitations(t, delegation, userId, roleIds)) {
+  const uncovered = await t.db.read((tx) =>
+    uncoveredInvitations(t, tx, delegation, userId, roleIds),
+  );
+  for (const open of uncovered) {
     await cancelInvitation(t.tenant.id, t.actor, open, (from, to) =>
       moveInvitation(open.id, from, to, t.auth),
     );
@@ -259,22 +266,43 @@ async function clearInvitations(t: TenantContext, userId: string): Promise<void>
 /**
  * Gives back the roles a refused removal took, unless they hold others by now or the membership the
  * roles were taken from has ended (both under the lock): removed meanwhile, they get nothing, also
- * when an invitation made them a member again.
+ * when an invitation made them a member again. Without roles they could be moved by anybody who
+ * manages members, so a role that the actor does not cover where they are now is not given back.
  */
 async function giveBack(
   t: TenantContext,
   userId: string,
   taken: { before: readonly string[]; memberId: string },
 ) {
-  await setUserRoles(t.db, t.actor, userId, taken.before, {
-    decide: async ({ before }) => {
-      const member = before.length > 0 ? null : await tenantMember(t.tenant.id, userId, t.auth);
-      if (member?.memberId !== taken.memberId) throw new NoMember();
-      return { keepHeld: [], issues: [] };
-    },
-  }).catch((error: unknown) => {
+  const write = (roleIds: readonly string[]) =>
+    withDelegation(t.tenant.id, async (delegation, stillPublished) => {
+      let refused: string[] = [];
+      await setUserRoles(t.db, t.actor, userId, roleIds, {
+        decide: async (change) => {
+          await stillPublished(change);
+          const { before, tx } = change;
+          const member = before.length > 0 ? null : await tenantMember(t.tenant.id, userId, t.auth);
+          if (member?.memberId !== taken.memberId) throw new NoMember();
+          const given = { before: [], after: roleIds };
+          const who = { actorId: t.user.id, userId };
+          const places = await placesIn(tx, delegation, who, given, { lock: true });
+          const held = await change.roleIdsOf(t.user.id);
+          const issues = delegation.uncovered(held, given, 'members', places);
+          refused = issues.map((i) => i.path.replace('roleIds.', ''));
+          return { keepHeld: [], issues };
+        },
+      }).catch((error: unknown) => {
+        if (!(error instanceof ValidationError) || refused.length === 0) throw error;
+      });
+      return refused;
+    });
+  try {
+    const refused = await write(taken.before);
+    const rest = taken.before.filter((id) => !refused.includes(id));
+    if (refused.length > 0 && rest.length > 0) await write(rest);
+  } catch (error) {
     if (!(error instanceof NoMember)) throw error;
-  });
+  }
 }
 
 /**
@@ -307,37 +335,53 @@ async function leftBehind(t: TenantContext, userId: string, errors: unknown): Pr
   throw (errors as Raise).NOT_FOUND?.();
 }
 
+/** The members of the workspace, oldest first: `members.list` and the view `members.all`. */
+export async function memberRows(t: TenantContext) {
+  const [people, managed] = await Promise.all([
+    listMembers(t.headers, t.tenant.id, t.auth),
+    directoryManaged(t.db, t.features),
+  ]);
+  const held = await getRoleIdsByUser(
+    t.db,
+    people.map((m) => m.userId),
+  );
+  return people.map((m) => ({
+    userId: m.userId,
+    name: m.name,
+    email: m.email,
+    roleIds: held.get(m.userId) ?? [],
+    joinedAt: iso(m.joinedAt),
+    directoryManaged: managed.has(m.userId),
+  }));
+}
+
+/** The open invitations, newest first: `members.list` and the view `members.invitations`. */
+export async function invitationRows(t: TenantContext) {
+  const open = await listInvitations(t.headers, t.tenant.id, t.auth);
+  return open.map((i) => ({
+    id: i.id,
+    email: i.email,
+    roleIds: i.roleIds,
+    createdAt: iso(i.createdAt),
+    expiresAt: iso(i.expiresAt),
+  }));
+}
+
+/** The seats in use and their limit: `members.list` and the view `members.seats`. */
+export async function seatsOf(t: TenantContext) {
+  return { used: await countSeats(t.tenant.id, t.auth), limit: seatLimitOf(t) };
+}
+
 export const members = {
   list: impl.members.list.handler(({ context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const [people, open, used, managed] = await Promise.all([
-        listMembers(t.headers, t.tenant.id, t.auth),
-        listInvitations(t.headers, t.tenant.id, t.auth),
-        countSeats(t.tenant.id, t.auth),
-        directoryManaged(t.db, t.features),
+      const [members, invitations, seats] = await Promise.all([
+        memberRows(t),
+        invitationRows(t),
+        seatsOf(t),
       ]);
-      const withRoles = await Promise.all(
-        people.map(async (m) => ({
-          userId: m.userId,
-          name: m.name,
-          email: m.email,
-          roleIds: await getUserRoleIds(t.db, m.userId),
-          joinedAt: iso(m.joinedAt),
-          directoryManaged: managed.has(m.userId),
-        })),
-      );
-      return {
-        members: withRoles,
-        invitations: open.map((i) => ({
-          id: i.id,
-          email: i.email,
-          roleIds: i.roleIds,
-          createdAt: iso(i.createdAt),
-          expiresAt: iso(i.expiresAt),
-        })),
-        seats: { used, limit: seatLimitOf(t) },
-      };
+      return { members, invitations, seats };
     }),
   ),
 
@@ -347,12 +391,17 @@ export const members = {
       const delegation = await delegationOf(t.tenant.id);
       const roleIds = checkRoles(t, delegation, input.roleIds, errors);
       // The acceptance (`afterAcceptInvitation`) asks again whether the inviter covers them then.
-      const exceeds = delegation.uncovered(await getUserRoleIds(t.db, t.user.id), {
-        before: [],
-        after: roleIds,
-      });
+      const change = { before: [], after: roleIds };
+      const joins = { actorId: t.user.id, userId: null };
+      const exceeds = delegation.uncovered(
+        await getUserRoleIds(t.db, t.user.id),
+        change,
+        'members',
+        await t.db.read((tx) => placesIn(tx, delegation, joins, change)),
+      );
       if (exceeds.length > 0) throw errors.VALIDATION({ data: { issues: exceeds } });
-      const room = { seats: seatLimitOf(t), perDay: INVITATIONS_PER_DAY };
+      // Read now, as the acceptance reads it: whoever is invited here can also join.
+      const room = { seats: await seatsInForce(t.tenant.id), perDay: INVITATIONS_PER_DAY };
       const full = (reason: 'seats' | 'day', used: number, limit: number) =>
         reason === 'seats'
           ? errors.SEAT_LIMIT({ data: { used, limit } })

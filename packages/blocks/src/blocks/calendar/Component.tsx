@@ -12,6 +12,10 @@
 // says so and reloads the source, any other refusal shows the store's message. Where moving is
 // not offered, Enter on an entry emits `open`.
 //
+// Without an action bound to `open` (`BlockProps.leads`) an entry that cannot be moved is plain
+// text, and the menu of one that can holds "Move to…" alone and also opens by a click. Without one
+// bound to `create` the days keep their focus and keys, and a click or Enter on them does nothing.
+//
 // A drop lands on the cell under the pointer when the button is released (`dropIdAt`): the drag
 // context's `over` is the collision of the last pointer move it rendered, which on a busy page
 // can be a cell the pointer only passed on its way.
@@ -255,7 +259,7 @@ function Chevron({ path }: { path: string }) {
   );
 }
 
-function Calendar({ id, settings, emit, sources }: CalendarProps) {
+function Calendar({ id, settings, emit, leads, sources }: CalendarProps) {
   const { t, i18n } = useTranslation('calendar');
   const lang = i18n.language;
   const { scope } = usePageScope();
@@ -266,6 +270,8 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
   const [view, setView] = useState<CalendarView>(settings.view);
   const [anchor, setAnchor] = useState<Day>(today);
   const [focused, setFocused] = useState<Day | null>(null);
+  // Counts the presses on "Today": the week brings the day into view again, also when it is shown.
+  const [todays, setTodays] = useState(0);
   // Set by a key that moves the focus: the grid puts the DOM focus on the new day once it shows.
   const moveFocus = useRef(false);
   const range = useMemo(() => visibleRange(view, anchor, firstDay), [view, anchor, firstDay]);
@@ -294,9 +300,15 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
     if (!inRange(day) || (page && view === 'month')) setAnchor(day);
   };
 
-  const create = (day: Day, minutes: number) =>
-    emit('create', { date: day, start: instantOf(day, minutes, timeZone) });
-  const open = (entry: CalendarEntry) => emit('open', { id: entry.id, typeId: entry.typeId });
+  const create =
+    leads?.('create') === false
+      ? undefined
+      : (day: Day, minutes: number) =>
+          emit('create', { date: day, start: instantOf(day, minutes, timeZone) });
+  const open =
+    leads?.('open') === false
+      ? undefined
+      : (entry: CalendarEntry) => emit('open', { id: entry.id, typeId: entry.typeId });
   const label = settings.label ? pickText(settings.label, lang) : '';
 
   return (
@@ -330,6 +342,7 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
               onClick={() => {
                 setAnchor(today);
                 setFocused(today);
+                setTodays((n) => n + 1);
               }}
             >
               {t('today')}
@@ -393,6 +406,7 @@ function Calendar({ id, settings, emit, sources }: CalendarProps) {
             anchor={anchor}
             today={today}
             focusDay={focusDay}
+            todays={todays}
             onFocusDay={setFocused}
             onMoveFocus={focusKey}
             moveFocus={moveFocus}
@@ -422,6 +436,8 @@ interface BodyProps {
   anchor: Day;
   today: Day;
   focusDay: Day;
+  /** How often "Today" was pressed. */
+  todays: number;
   onFocusDay(day: Day): void;
   /**
    * A key moved the focus to this day (the anchor follows when it is out of range, and on Page
@@ -435,8 +451,10 @@ interface BodyProps {
   /** The grid's accessible name: the block label with the range, else the range. */
   gridLabel: string;
   fmt: Formats;
-  open(entry: CalendarEntry): void;
-  create(day: Day, minutes: number): void;
+  /** Undefined when opening an entry leads nowhere. */
+  open: ((entry: CalendarEntry) => void) | undefined;
+  /** Undefined when creating on a day leads nowhere. */
+  create: ((day: Day, minutes: number) => void) | undefined;
   allowMove: boolean;
 }
 
@@ -466,13 +484,15 @@ function focusBack(place: EntryPlace, root: Element | null) {
   }
   const again =
     root?.querySelector<HTMLElement>(`[data-entry-key="${place.entry.key}"]`) ??
-    root?.querySelector<HTMLElement>(`[role="gridcell"][data-day="${place.day}"]`);
+    root?.querySelector<HTMLElement>(`[role="gridcell"][data-day="${place.day}"]`) ??
+    // The agenda has no days of its own to go to.
+    root?.querySelector<HTMLElement>('[data-slot="calendar-today"]');
   again?.focus();
 }
 
 function Body(props: BodyProps) {
   const { t } = useTranslation('calendar');
-  const { loaded, range, fmt, allowMove } = props;
+  const { loaded, range, fmt, allowMove, open } = props;
   const { updateRecord } = useAction();
   const entries = loaded.flatMap((l) => l.entries);
   const placements = placeEntries(entries, range, fmt.timeZone);
@@ -492,6 +512,15 @@ function Body(props: BodyProps) {
   const [dialog, setDialog] = useState<EntryPlace | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const rootRef = useRef<Element | null>(null);
+  // The entry "Move to…" has moved: once its new rows arrive its old button is gone, and with it
+  // the focus, which then goes on to the entry at its new place.
+  const movedRef = useRef<EntryPlace | null>(null);
+  useEffect(() => {
+    const place = movedRef.current;
+    if (!place || place.anchor.isConnected) return;
+    movedRef.current = null;
+    if (document.activeElement === document.body) focusBack(place, rootRef.current);
+  });
   const dndId = useId();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   // The pointer of the drag in progress, kept from the native events as they arrive.
@@ -532,8 +561,23 @@ function Body(props: BodyProps) {
       : t('movedTime', { title, date: fmt.full(at.day), time: fmt.time(at.minutes) });
   };
 
-  /** Saves the move of an entry to a place, with the version it was loaded with. */
-  const save = (entry: CalendarEntry, target: DropTarget) => {
+  /**
+   * A refused move: the rows put the entry back, and the button that has the focus at the new place
+   * goes with it. They may have done so already, or do it in a moment.
+   */
+  const followBack = (asked: EntryPlace) => {
+    movedRef.current = null;
+    const at = document.activeElement;
+    if (at === document.body) focusBack(asked, rootRef.current);
+    else if (at instanceof HTMLElement && at.dataset.entryKey === asked.entry.key)
+      movedRef.current = { ...asked, anchor: at };
+  };
+
+  /**
+   * Saves the move of an entry to a place, with the version it was loaded with. `asked` is where
+   * "Move to…" was asked for: the focus goes along with the entry, there and back.
+   */
+  const save = (entry: CalendarEntry, target: DropTarget, asked?: EntryPlace) => {
     const source = bySource.get(entry.source);
     const from = loaded.find((l) => l.source.index === entry.source);
     if (!source || !from || !movableSources.has(entry.source)) return;
@@ -544,16 +588,22 @@ function Body(props: BodyProps) {
     setMessage('');
     setAnnouncement('');
     setBusyKey(entry.key, true);
+    movedRef.current = asked ?? null;
     updateRecord(entry.typeId, entry.id, entry.version, patch)
       .then(
         () => setAnnouncement(movedText(entry, moved.start)),
         (error: BlockDataError | undefined) => {
+          if (asked) followBack(asked);
           if (error?.code === 'CONFLICT') {
             setMessage(t('conflict', { title: titleOf(entry) }));
             from.refetch();
             return;
           }
-          setMessage(error?.message || t('moveFailed', { title: titleOf(entry) }));
+          // A call that ended without an answer has only the browser's own words, and an error of
+          // the device (offline, its queue full) only its code.
+          const wordless = error?.code === 'UNKNOWN' || error?.message === error?.code;
+          const why = wordless ? '' : error?.message;
+          setMessage(why || t('moveFailed', { title: titleOf(entry) }));
         },
       )
       .finally(() => setBusyKey(entry.key, false));
@@ -668,7 +718,8 @@ function Body(props: BodyProps) {
         collisionDetection={pointerWithin}
         accessibility={{
           announcements,
-          screenReaderInstructions: { draggable: t('instructions') },
+          // The first text names "open this entry": where that leads nowhere it would tell of it.
+          screenReaderInstructions: { draggable: t(open ? 'instructions' : 'instructionsMove') },
         }}
         onDragStart={onDragStart}
         onDragEnd={onDragEnd}
@@ -700,10 +751,13 @@ function Body(props: BodyProps) {
           busy={busy.has(menu.entry.key)}
           top={menu.top}
           start={menu.start}
-          onOpen={() => {
-            closeMenu(true);
-            props.open(menu.entry);
-          }}
+          onOpen={
+            open &&
+            (() => {
+              closeMenu(true);
+              open(menu.entry);
+            })
+          }
           onMove={() => {
             setMenu(null);
             setDialog(menu);
@@ -717,7 +771,7 @@ function Body(props: BodyProps) {
           entry={dialog.entry}
           title={titleOf(dialog.entry)}
           timeZone={fmt.timeZone}
-          onMove={(target) => save(dialog.entry, target)}
+          onMove={(target) => save(dialog.entry, target, dialog)}
           onClose={() => setDialog(null)}
           onClosed={() => focusBack(dialog, rootRef.current)}
         />
@@ -726,13 +780,16 @@ function Body(props: BodyProps) {
   );
 }
 
-/** The small menu of a movable entry: "Open" and "Move to…", arrow keys between them. */
+/**
+ * The small menu of a movable entry: "Open" (when that leads anywhere) and "Move to…", arrow keys
+ * between them.
+ */
 function EntryMenu(props: {
   title: string;
   busy: boolean;
   top: number;
   start: number;
-  onOpen(): void;
+  onOpen: (() => void) | undefined;
   onMove(): void;
   onClose(refocus: boolean): void;
 }) {
@@ -775,7 +832,7 @@ function EntryMenu(props: {
     if (!ref.current?.contains(e.relatedTarget as Node | null)) props.onClose(false);
   };
   const item =
-    'flex w-full rounded-sm px-2 py-1.5 text-start text-sm hover:bg-accent focus:bg-accent focus:outline-hidden disabled:opacity-50';
+    'flex w-full items-center rounded-sm px-2 py-1.5 text-start text-sm max-sm:min-h-9 hover:bg-accent focus:bg-accent focus:outline-hidden disabled:opacity-50';
   return (
     <div
       ref={ref}
@@ -788,16 +845,18 @@ function EntryMenu(props: {
       className="fixed z-50 flex min-w-32 flex-col rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
       style={{ top: props.top, insetInlineStart: props.start }}
     >
-      <button
-        type="button"
-        role="menuitem"
-        tabIndex={-1}
-        data-slot="calendar-menu-open"
-        className={item}
-        onClick={props.onOpen}
-      >
-        {t('menu.open')}
-      </button>
+      {props.onOpen ? (
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          data-slot="calendar-menu-open"
+          className={item}
+          onClick={props.onOpen}
+        >
+          {t('menu.open')}
+        </button>
+      ) : null}
       <button
         type="button"
         role="menuitem"
@@ -870,7 +929,7 @@ function DropCell({
 
 // ---------- entries ----------
 
-function EntryButton({
+function Entry({
   placement,
   time,
   bySource,
@@ -884,7 +943,7 @@ function EntryButton({
   placement: Placement;
   time: string;
   bySource: ReadonlyMap<number, VisibleSource>;
-  open(entry: CalendarEntry): void;
+  open: BodyProps['open'];
   moving: Moving;
   /** The droppable id of the place the entry is shown in. */
   origin: string;
@@ -900,12 +959,45 @@ function EntryButton({
   const busy = moving.busy(entry);
   const canDrag = draggable && movable && !busy;
   const drag = useDraggable({ id: dragId(entry.key, origin), disabled: !canDrag });
+  const look =
+    'flex w-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border-s-4 bg-secondary px-1.5 py-0.5 text-start text-secondary-foreground text-xs';
+  const colours = { borderInlineStartColor: colorOf(entry), ...style };
+  const body = (
+    <>
+      {/* The time stays first in the entry's name; on the screen the title leads. */}
+      {time ? (
+        <span className="order-last min-w-0 truncate text-muted-foreground tabular-nums">
+          {time}
+        </span>
+      ) : null}
+      <span className="max-w-full shrink-0 truncate font-bold">{entry.title || t('untitled')}</span>
+      {colour ? <span className="sr-only">{colour}</span> : null}
+    </>
+  );
+  if (!movable && !open) {
+    return (
+      <div
+        data-slot="calendar-entry"
+        data-entry-key={entry.key}
+        data-start-minutes={placement.allDay ? undefined : placement.startMinutes}
+        data-end-minutes={placement.allDay ? undefined : placement.endMinutes}
+        className={cn(look, 'cursor-default', className)}
+        style={colours}
+      >
+        {body}
+      </div>
+    );
+  }
+  const openMenu = (anchor: HTMLElement) => {
+    // While a move is saved "Move to…" is off: a menu of it alone would have nothing to focus.
+    if (open || !busy) moving.openMenu(entry, anchor, placement.day);
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== 'Enter' && !(movable && e.key === ' ')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (movable) moving.openMenu(entry, e.currentTarget, placement.day);
-    else open(entry);
+    if (movable) openMenu(e.currentTarget);
+    else open?.(entry);
   };
   return (
     <button
@@ -922,25 +1014,19 @@ function EntryButton({
       aria-expanded={movable ? moving.menuOpen(entry, placement.day) : undefined}
       aria-describedby={canDrag ? drag.attributes['aria-describedby'] : undefined}
       {...(canDrag ? drag.listeners : {})}
-      onClick={() => open(entry)}
+      onClick={(e) => (open ? open(entry) : openMenu(e.currentTarget))}
       onKeyDown={onKeyDown}
       className={cn(
-        'flex w-full min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border-s-4 bg-secondary px-1.5 py-0.5 text-start text-secondary-foreground text-xs hover:bg-secondary/80 focus-visible:outline-2 focus-visible:outline-ring',
+        look,
+        'hover:bg-secondary/80 focus-visible:outline-2 focus-visible:outline-ring',
         canDrag && 'cursor-grab',
         busy && 'opacity-60',
         drag.isDragging && 'opacity-40',
         className,
       )}
-      style={{ borderInlineStartColor: colorOf(entry), ...style }}
+      style={colours}
     >
-      {/* The time stays first in the entry's name; on the screen the title leads. */}
-      {time ? (
-        <span className="order-last min-w-0 truncate text-muted-foreground tabular-nums">
-          {time}
-        </span>
-      ) : null}
-      <span className="max-w-full shrink-0 truncate font-bold">{entry.title || t('untitled')}</span>
-      {colour ? <span className="sr-only">{colour}</span> : null}
+      {body}
     </button>
   );
 }
@@ -958,6 +1044,7 @@ const startTime = (p: Placement, fmt: Formats) =>
  * it from its column header and its hour from its row header.
  */
 function dayCell(props: ViewProps, day: Day, minutes: number, focusable: boolean) {
+  const { create } = props;
   return {
     role: 'gridcell',
     'data-day': day,
@@ -968,15 +1055,18 @@ function dayCell(props: ViewProps, day: Day, minutes: number, focusable: boolean
     onFocus: (e: FocusEvent<HTMLElement>) => {
       if (e.target === e.currentTarget) props.onFocusDay(day);
     },
-    onClick: (e: MouseEvent<HTMLElement>) => {
-      if ((e.target as HTMLElement).closest('button')) return;
-      props.create(day, minutes);
-    },
-    onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-      if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
-      e.preventDefault();
-      props.create(day, minutes);
-    },
+    ...(create && {
+      onClick: (e: MouseEvent<HTMLElement>) => {
+        // An entry is no empty part of the day, also when it is no button.
+        if ((e.target as HTMLElement).closest('button, [data-slot="calendar-entry"]')) return;
+        create(day, minutes);
+      },
+      onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+        if (e.key !== 'Enter' || e.target !== e.currentTarget) return;
+        e.preventDefault();
+        create(day, minutes);
+      },
+    }),
   };
 }
 
@@ -1132,7 +1222,7 @@ function PhoneDay({ id, day, view }: { id: string; day: Day; view: ViewProps }) 
           <ul className="mt-1 flex flex-col gap-1">
             {(view.placements.get(day) ?? []).map((p) => (
               <li key={p.entry.key}>
-                <EntryButton
+                <Entry
                   placement={p}
                   time={startTime(p, view.fmt)}
                   bySource={view.bySource}
@@ -1209,7 +1299,7 @@ function MonthGrid(props: ViewProps) {
                           {fmt.dayNumber(day)}
                         </span>
                         {shown.map((p) => (
-                          <EntryButton
+                          <Entry
                             key={p.entry.key}
                             placement={p}
                             time={startTime(p, fmt)}
@@ -1257,8 +1347,22 @@ function MonthGrid(props: ViewProps) {
 
 function WeekGrid(props: ViewProps) {
   const { t } = useTranslation('calendar');
-  const { range, placements, fmt } = props;
+  const { range, placements, fmt, focusDay, todays } = props;
   const keys = useGridKeys(props);
+  const shownDay = useRef(focusDay);
+  shownDay.current = focusDay;
+  // Where the week is wider than its card (a phone), the day in focus is brought into view when the
+  // week opens or changes and on "Today". Not on every focus: a press on a day that is half in view
+  // would move it from under the finger.
+  useLayoutEffect(() => {
+    const table = keys.ref.current;
+    const day = table?.querySelector(`[role="gridcell"][data-day="${shownDay.current}"]`);
+    const card = table?.parentElement;
+    if (!card || !day) return;
+    const [view, column] = [card.getBoundingClientRect(), day.getBoundingClientRect()];
+    if (column.right > view.right) card.scrollLeft += Math.ceil(column.right - view.right);
+    else if (column.left < view.left) card.scrollLeft -= Math.ceil(view.left - column.left);
+  }, [range.start, todays]);
   const days = range.weeks[0] ?? [];
   // Per day, the date-time entries by the hour they start in on that day.
   const byHour = new Map<Day, Map<number, Placement[]>>();
@@ -1317,7 +1421,7 @@ function WeekGrid(props: ViewProps) {
                   {(placements.get(day) ?? [])
                     .filter((p) => p.allDay)
                     .map((p) => (
-                      <EntryButton
+                      <Entry
                         key={p.entry.key}
                         placement={p}
                         time=""
@@ -1348,7 +1452,7 @@ function WeekGrid(props: ViewProps) {
                     className={cn(CELL, 'relative h-12 p-0')}
                   >
                     {starting.map((p, i) => (
-                      <EntryButton
+                      <Entry
                         key={p.entry.key}
                         placement={p}
                         time={startTime(p, fmt)}
@@ -1399,7 +1503,7 @@ function Agenda(props: ViewProps) {
           <ul className="mt-1 flex flex-col gap-1">
             {list.map((p) => (
               <li key={p.entry.key}>
-                <EntryButton
+                <Entry
                   placement={p}
                   time={timeOf(p)}
                   bySource={props.bySource}
@@ -1407,7 +1511,7 @@ function Agenda(props: ViewProps) {
                   moving={props.moving}
                   origin={`agenda:${day}`}
                   draggable={false}
-                  className="py-1 text-sm"
+                  className="py-1 text-sm max-sm:min-h-9"
                 />
               </li>
             ))}

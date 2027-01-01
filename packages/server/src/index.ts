@@ -34,6 +34,7 @@ export {
   proposeDraftOps,
 } from './ai/builder-help.ts';
 export { countDailyKey } from './ai-limit.ts';
+export { type ActingAsRole, actingAsRoles } from './api-keys/acting.ts';
 export { type AppDeps, createApp } from './app.ts';
 export { AUTOMATION_DEFINITIONS, baseSha256, contentSha256 } from './automations/index.ts';
 export { AUTOMATIONS_RESULTS_JOB } from './automations/results-job.ts';
@@ -47,10 +48,18 @@ export {
 } from './billing/grace.ts';
 export {
   type CancelOutcome,
+  ClosingRefused,
   cancelSubscription,
   createStripeClient,
   customerOfTenant,
+  type EndedCheckout,
+  type EndedForClosing,
   EVENT_STRIPE_MS,
+  endForClosing,
+  endStoredCheckout,
+  expireOpenCheckout,
+  type GoesOn,
+  goOnAfterOpening,
   idOf as stripeIdOf,
   PLAN_KEY,
   putChargeRefunds,
@@ -61,6 +70,7 @@ export {
   type RevenueDeps,
   type RevenueResult,
   revenueOfEvent,
+  runsAtStripe,
   stripeClient,
   subscriptionOfInvoice,
   usesStripeMock,
@@ -89,6 +99,7 @@ export {
   PLATFORM_DOMAINS,
   platformAppHost,
   platformHosts,
+  refusalApplies,
   resolveWorkspace,
   staffSettingsRefusal,
   TENANT_DOMAIN_INVALID,
@@ -189,8 +200,10 @@ export {
   workflowLimitsOf,
 } from './workflows/limits.ts';
 export {
+  conditionFields,
   conditionIssues,
   entryIds,
+  fieldsOf as exprFieldsOf,
   hiddenFor,
   hiddenNameIssues,
   hiddenNames,
@@ -198,6 +211,7 @@ export {
   readsEveryRecord,
   roleDefOf,
   roleDiffers,
+  rolePersonReads,
   type TriggerReadIssue,
   type TriggerWriteIssue,
   triggerReadIssues,

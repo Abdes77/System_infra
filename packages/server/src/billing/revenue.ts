@@ -83,10 +83,10 @@ class StripeTimeout extends Error {
 }
 
 /** Makes one call to Stripe with the options it is handed. */
-type Ask = <T>(call: (options: Stripe.RequestOptions) => Promise<T>) => Promise<T>;
+export type Ask = <T>(call: (options: Stripe.RequestOptions) => Promise<T>) => Promise<T>;
 
 /** Calls that have `ms` milliseconds together, from now on; without `ms` the client's own limits. */
-function asking(ms: number | undefined): Ask {
+export function asking(ms: number | undefined): Ask {
   if (ms === undefined) return (call) => call({});
   const end = Date.now() + ms;
   return async (call) => {
@@ -121,6 +121,16 @@ async function everyPage<T extends { id: string }>(
   }
   return all;
 }
+
+/** Every line of an invoice: those it came with, and the pages after them. */
+export const everyLine = (
+  stripe: Stripe,
+  ask: Ask,
+  { id, lines }: { id: string; lines: Stripe.Invoice['lines'] },
+): Promise<Stripe.InvoiceLineItem[]> =>
+  everyPage(lines, (after) =>
+    ask((o) => stripe.invoices.listLineItems(id, { limit: PAGE, ...after }, o)),
+  );
 
 /** An object Stripe does not have is skipped: asking again would not bring it. */
 async function unlessMissing(
@@ -165,9 +175,7 @@ async function putInvoice(
   const invoice = await ask((o) => stripe.invoices.retrieve(invoiceId, {}, o));
   if (!subscriptionOfInvoice(invoice)) return skip('no_subscription');
   if (invoice.status !== 'paid') return skip('not_paid');
-  const lines = await everyPage(invoice.lines, (after) =>
-    ask((o) => stripe.invoices.listLineItems(invoiceId, { limit: PAGE, ...after }, o)),
-  );
+  const lines = await everyLine(stripe, ask, { id: invoiceId, lines: invoice.lines });
   const rows = invoiceRows(invoice, lines);
   if (rows.length === 0) return skip('not_paid');
   for (const back of returns) {

@@ -153,9 +153,11 @@ describe('staffUsers through the staff API', () => {
   });
   beforeEach(() => clearStaffRoleCache());
 
-  it('is read-only for list and audited for the three writes', () => {
+  it('is read-only for list and audited for the four writes', () => {
     expect(READ_ONLY_PROCEDURES.has('staffUsers.list')).toBe(true);
-    for (const p of ['staffUsers.add', 'staffUsers.setRole', 'staffUsers.setDisabled']) {
+    for (const p of ['add', 'setRole', 'setDisabled', 'openEnrolment'].map(
+      (n) => `staffUsers.${n}`,
+    )) {
       expect(READ_ONLY_PROCEDURES.has(p), p).toBe(false);
     }
   });
@@ -173,6 +175,7 @@ describe('staffUsers through the staff API', () => {
       disabled: false,
       twoFactor: true,
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
+      enrolUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
     });
     expect(await auditRows(editor.staffId)).toEqual([]);
   });

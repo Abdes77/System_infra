@@ -10,7 +10,9 @@
 //   counts wrong codes per challenge and per account (`staff.two_factor.failed_verification_count`)
 //   and locks the account after too many.
 // - A staff user without an authenticator gets a session from the email code that counts for
-//   nothing but enrolment: `POST /two-factor/enable` and `POST /two-factor/verify-totp`.
+//   nothing but enrolment: `POST /two-factor/enable` and `POST /two-factor/verify-totp`. Only until
+//   `enrolUntil` (./enrolment.ts): afterwards the code gives no session, and a session it gave
+//   before enrols nothing (403 `ENROLMENT_CLOSED`).
 // - A session counts only when the authenticator code was verified in it: verify-totp marks the
 //   session it leaves (a `verification` row `staff-second-factor-<session id>` that expires with
 //   the session), and `getStaffSession` accepts nothing else.
@@ -33,14 +35,17 @@ import {
   unmailedCodeRequest,
   withClientAddress,
 } from '@erp/server/auth/rate-limit';
-import { widenTwoFactorAfter } from '@erp/server/auth/two-factor';
+import { endOwnSession, SIGN_OUT_UNCOUNTED } from '@erp/server/auth/sign-out';
+import { settlingTwoFactor, widenTwoFactorAfter } from '@erp/server/auth/two-factor';
 import { notingAuthDb, surfacingUnavailable } from '@erp/server/auth/unavailable';
 import { adminHost, deployModeTest } from '@erp/server/domain';
 import { signInCodeMessage } from '@erp/server/emails';
+import { hostCookie } from '@erp/server/middleware/host-cookie';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { admin, emailOTP, twoFactor } from 'better-auth/plugins';
 import { STAFF_AUTH_BASE_PATH } from './allow-list.ts';
+import { ENROLMENT_CLOSED, enrolmentOpen } from './enrolment.ts';
 import { adminAuthSecret } from './secret.ts';
 import type { StaffAuth, StaffAuthDeps, StaffAuthEndpoint } from './types.ts';
 
@@ -51,6 +56,7 @@ const CODE_ATTEMPTS = 3;
 export const STAFF_COOKIE_PREFIX = 'erp_admin';
 export const SIGN_IN_PATH = '/sign-in/email-otp';
 export const VERIFY_TOTP_PATH = '/two-factor/verify-totp';
+const ENABLE_PATH = '/two-factor/enable';
 export const PASSKEY_SIGN_IN_PATH = '/passkey/verify-authentication';
 
 /** The `verification` identifier that marks a session as having passed the second factor. */
@@ -107,6 +113,9 @@ interface HookLibrary {
     findSession(
       token: string,
     ): Promise<{ session: { id: string; userId: string; expiresAt: Date } } | null>;
+    findUserById(userId: string): Promise<object | null>;
+    deleteSession(token: string): Promise<unknown>;
+    findVerificationValue(identifier: string): Promise<{ value: string; expiresAt: Date } | null>;
     createVerificationValue(input: {
       identifier: string;
       value: string;
@@ -128,6 +137,30 @@ async function cookieSession(ctx: {
   const found = await ctx.context.internalAdapter.findSession(token);
   if (!found || new Date(found.session.expiresAt).getTime() <= Date.now()) return null;
   return found.session;
+}
+
+const enrolmentClosed = (): APIError =>
+  new APIError('FORBIDDEN', {
+    message: 'the time to set up an authenticator is over: ask somebody who manages staff',
+    code: ENROLMENT_CLOSED,
+  });
+
+/** The staff user as the enrolment rules read them. */
+type EnrolUser = { twoFactorEnabled?: boolean | null; enrolUntil?: Date | string | null } | null;
+
+/**
+ * Refuses enrolling in a session of the emailed code alone once the person's time is over. A
+ * marked session (a passkey) has proven more than the mailbox and may enrol at any time.
+ */
+async function assertMayEnrol(
+  library: HookLibrary,
+  session: { id: string; userId: string },
+): Promise<void> {
+  const user = (await library.internalAdapter.findUserById(session.userId)) as EnrolUser;
+  if (enrolmentOpen(user)) return;
+  const mark = await library.internalAdapter.findVerificationValue(secondFactorKey(session.id));
+  if (mark?.value === session.userId && new Date(mark.expiresAt).getTime() > Date.now()) return;
+  throw enrolmentClosed();
 }
 
 /** Marks a session as having passed the second factor, until the session expires. */
@@ -186,6 +219,7 @@ function build(deps: StaffAuthDeps) {
         '/email-otp/send-verification-otp': { window: 600, max: 5 },
         '/sign-in/email-otp': { window: 600, max: 10 },
         [PASSKEY_SIGN_IN_PATH]: { window: 60, max: 20 },
+        ...SIGN_OUT_UNCOUNTED,
       },
       customStorage: rateLimitStorage('staff', db),
     },
@@ -193,6 +227,8 @@ function build(deps: StaffAuthDeps) {
       additionalFields: {
         /** The staff role, a key of `staff.roles`; set by server code only. */
         roleKey: { type: 'string', required: false, input: false },
+        /** Until when an authenticator may be enrolled (./enrolment.ts); no answer shows it. */
+        enrolUntil: { type: 'date', required: false, input: false, returned: false },
       },
     },
     session: {
@@ -202,19 +238,44 @@ function build(deps: StaffAuthDeps) {
       updateAge: STAFF_SESSION_SECONDS,
     },
     advanced: {
-      cookiePrefix: STAFF_COOKIE_PREFIX,
-      useSecureCookies: secureCookies(),
+      // As the client instance's (`middleware/host-cookie.ts` of @erp/server).
+      cookiePrefix: hostCookie(STAFF_COOKIE_PREFIX, secureCookies()),
+      useSecureCookies: false,
+      defaultCookieAttributes: { secure: secureCookies() },
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
       // The client address, the key of the rate limits: ours (`withClientAddress`), never the
       // library's own reading of `x-forwarded-for`.
       ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
     },
+    databaseHooks: {
+      session: {
+        create: {
+          // The emailed code of somebody without an authenticator opens the enrolment session: only
+          // while their time runs. The code was right by now, so the refusal tells nobody but the
+          // reader of the mailbox. With an authenticator the library's challenge follows.
+          before: async (session, ctx) => {
+            if ((ctx as { path?: string } | null)?.path !== SIGN_IN_PATH) return;
+            const library = (ctx as unknown as { context: HookLibrary }).context;
+            const user = (await library.internalAdapter.findUserById(session.userId)) as EnrolUser;
+            if (user?.twoFactorEnabled !== true && !enrolmentOpen(user)) throw enrolmentClosed();
+          },
+        },
+      },
+    },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        await endOwnSession(ctx, (token) =>
+          (ctx.context as unknown as HookLibrary).internalAdapter.deleteSession(token),
+        );
         // At most five sign-in codes an hour for one address, from any client address.
         if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
         await limitCodeRequests(ctx, db, 'staff');
+        if (ctx.path === ENABLE_PATH) {
+          const own = await cookieSession(ctx as never);
+          if (own) await assertMayEnrol(ctx.context as unknown as HookLibrary, own);
+          return;
+        }
         if (ctx.path !== VERIFY_TOTP_PATH) return;
         // A trusted device would skip the authenticator code at the next sign-in.
         if ((ctx.body as { trustDevice?: unknown } | undefined)?.trustDevice) {
@@ -238,6 +299,7 @@ function build(deps: StaffAuthDeps) {
             code: 'SIGN_IN_AGAIN',
           });
         }
+        await assertMayEnrol(library, current);
       }),
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== VERIFY_TOTP_PATH && ctx.path !== PASSKEY_SIGN_IN_PATH) return;
@@ -276,15 +338,18 @@ function build(deps: StaffAuthDeps) {
           await sendCode({ email, code: otp });
         },
       }),
-      // The authenticator; its sign-in challenge also runs after the email-code sign-in.
-      widenTwoFactorAfter(
-        twoFactor({
-          issuer: 'ERP admin',
-          // Staff have no passwords: enrolment is guarded by the email-code session instead.
-          allowPasswordless: true,
-          totpOptions: { digits: 6, period: 30 },
-        }),
-        SIGN_IN_PATH,
+      // The authenticator; its sign-in challenge also runs after the email-code sign-in, and a
+      // failed enrolment leaves nobody marked as having one.
+      settlingTwoFactor(
+        widenTwoFactorAfter(
+          twoFactor({
+            issuer: 'ERP admin',
+            // Staff have no passwords: enrolment is guarded by the email-code session instead.
+            allowPasswordless: true,
+            totpOptions: { digits: 6, period: 30 },
+          }),
+          SIGN_IN_PATH,
+        ),
       ),
       // Design 2.14: staff passkeys on the admin host. `rpID` and `origin` are fixed because the
       // instance answers any host, and user verification is required at registration and sign-in,

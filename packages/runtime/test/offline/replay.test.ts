@@ -388,6 +388,33 @@ describe('a wait answer', () => {
 });
 
 describe('sign-in and a new build', () => {
+  it('SIGNIN_REQUIRED: the item waits in its place, says why, and can be sent again', async () => {
+    const r = await makeRig();
+    await r.queue.enqueue(create('r1'));
+    await r.queue.enqueue(create('r2'));
+    r.replayer.start();
+    await flush();
+    const first = r.send.last().item;
+    r.send.last().reject(
+      Object.assign(new Error('old'), {
+        code: 'SIGNIN_REQUIRED',
+        status: 403,
+        data: { reason: 'fresh' },
+      }),
+    );
+    await flush();
+    const problem = { code: 'SIGNIN_REQUIRED', reason: 'fresh' };
+    expect(r.stored(1)).toMatchObject({ state: 'pending', attempts: 0, problem });
+    expect(r.onAuth.mock.calls).toEqual([[expect.objectContaining(problem)]]);
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(r.send.fn).toHaveBeenCalledTimes(1);
+    const again = await r.queue.retry(1);
+    expect(again).toMatchObject({ commandId: first.commandId, state: 'pending', problem: null });
+    expect(r.queue.items().map((i) => i.recordId)).toEqual(['r1', 'r2']);
+    // A change that waits for nothing still cannot be "sent again".
+    await expect(r.queue.retry(2)).rejects.toThrow(TypeError);
+  });
+
   it.each([
     ['UNAUTHENTICATED', 401, 'auth'],
     ['REFRESH_REQUIRED', 409, 'refresh'],

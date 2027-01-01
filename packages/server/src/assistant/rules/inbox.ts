@@ -33,6 +33,13 @@ defineRules('inbox', {
     words: ['messages', 'setup', 'activate'],
     repeat: 'safe',
   },
+  // The map is the file of the template; the server refuses one that does not fit the lead type.
+  'settings.bindLeads': {
+    class: 'always',
+    about: 'Connects the assessment of leads to the fields and the status of the lead type.',
+    words: ['qualification', 'score', 'setup', 'activate'],
+    repeat: 'safe',
+  },
   'channels.list': {
     class: 'read',
     about: 'Lists the message channels, such as mailboxes, with their status and last error.',
@@ -192,6 +199,59 @@ defineRules('inbox', {
     words: ['seen', 'unread'],
     repeat: 'once',
     ids: { leadId: 'lead' },
+  },
+  'leads.settings.get': {
+    class: 'read',
+    about:
+      'Shows what qualifies a lead: the budget, area, services and questions the AI goes by, and their version.',
+    words: ['qualification', 'criteria', 'score'],
+    grounds: 'none',
+  },
+  'leads.settings.set': {
+    class: 'always',
+    about: 'Replaces all settings of what qualifies a lead. Read the current settings first.',
+    words: ['qualification', 'criteria', 'score', 'change'],
+    repeat: 'safe',
+  },
+  // The values are a lead's own, whose record type the output does not say.
+  'leads.assessment.get': {
+    class: 'read',
+    about:
+      "Shows the AI's last assessment of a lead: score, whether it qualifies, why, and what is missing.",
+    words: ['qualification', 'qualified', 'score', 'facts'],
+    grounds: 'overflow',
+  },
+  // It costs AI tokens, and a day has few for each lead.
+  'leads.assessNow': {
+    class: 'always',
+    about: 'Asks the AI to assess a lead again now, from its conversations. It costs AI usage.',
+    words: ['qualify', 'score', 'again'],
+    repeat: 'once',
+    ids: { leadId: 'lead' },
+  },
+  // Its cursor holds the id of a suggestion, never one of a lead.
+  'leads.suggestions.list': {
+    class: 'read',
+    about: 'Lists pairs of leads that may be the same person, with the reason.',
+    words: ['duplicates', 'double', 'merge', 'same person'],
+    grounds: groundsOf<Inbox['leads']['suggestions']['list']>((output) =>
+      rowsGrounds(output.items.flatMap((item) => item.leads)),
+    ),
+  },
+  'leads.suggestions.accept': {
+    class: 'never',
+    why: 'It joins two customers for good; no card here can show whether they are one person.',
+  },
+  'leads.suggestions.dismiss': {
+    class: 'always',
+    about: 'Says that two suggested leads are not the same person; they are not suggested again.',
+    words: ['duplicates', 'reject', 'different people'],
+    repeat: 'safe',
+    ids: { id: 'suggestion' },
+  },
+  'leads.merge': {
+    class: 'never',
+    why: 'It joins two customers for good; no card here can show whether they are one person.',
   },
   'whatsapp.templates.list': {
     class: 'read',

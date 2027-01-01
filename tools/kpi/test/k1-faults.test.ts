@@ -5,10 +5,16 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { closeConnections } from '../../../packages/db/src/testing.ts';
+import { closeConnections, K1_DATABASE } from '../../../packages/db/src/testing.ts';
 import { coverageOf, K1_CONFIG, K1_SUITE } from '../k1.mjs';
 import { LONG_FILES } from '../k1.vitest.config.ts';
-import { FAULT_CASES, faultCaseProblems, faultPaths, LEFT_OUT } from '../k1-selftest.mjs';
+import {
+  FAULT_CASES,
+  faultCaseProblems,
+  faultPaths,
+  LEFT_OUT,
+  SCRATCH_DATABASE,
+} from '../k1-selftest.mjs';
 import { repoRoot } from '../lib.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -45,6 +51,10 @@ function listed(...args: string[]): string[] {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+it('looks for the planted leaks on connections handed on, as K1 itself runs', () => {
+  expect(SCRATCH_DATABASE).toMatch(K1_DATABASE);
+});
 
 describe('the lists of the K1 self-test', () => {
   it('holds files of the suite and at least one case for each', () => {

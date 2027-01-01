@@ -19,6 +19,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, errorCode } from '../../api';
+import { formatMinor } from '../../routes/credits/queries';
 
 const MOST_REASON = 500;
 
@@ -29,12 +30,6 @@ const fieldsOf = (error: unknown): unknown[] => {
   const fields = (error as { data?: { fields?: unknown } } | null)?.data?.fields;
   return Array.isArray(fields) ? fields : [];
 };
-
-/** An amount in the smallest unit of its currency, in the words of the language. */
-function money(amountMinor: number, currency: string, lang: string): string {
-  const format = new Intl.NumberFormat(lang, { style: 'currency', currency });
-  return format.format(amountMinor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2));
-}
 
 function CancelDialog(props: {
   tenantId: string;
@@ -66,7 +61,7 @@ function CancelDialog(props: {
         <DialogHeader>
           <DialogTitle>
             {t('refunds.cancelTitle', {
-              amount: money(refund.amountMinor, refund.currency, i18n.language),
+              amount: formatMinor(refund.amountMinor, refund.currency, i18n.language),
             })}
           </DialogTitle>
           <DialogDescription>{t('refunds.cancelDescription')}</DialogDescription>
@@ -155,7 +150,7 @@ export function OpenRefunds({ tenantId }: { tenantId: string }) {
             <ul className="flex flex-col gap-2">
               {list.data.refunds.map((refund) => (
                 <li key={refund.id} className="flex flex-wrap items-center gap-3">
-                  <span>{money(refund.amountMinor, refund.currency, i18n.language)}</span>
+                  <span>{formatMinor(refund.amountMinor, refund.currency, i18n.language)}</span>
                   <span className="text-sm text-muted-foreground">
                     {t('refunds.asked', {
                       when: new Date(refund.askedAt).toLocaleString(i18n.language),

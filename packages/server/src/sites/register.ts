@@ -3,14 +3,13 @@
 // apps/workspace), `registerServerJobs` (the job runner: apps/worker and the cron route) and
 // apps/site. A track adds its line here and nowhere else, so that no process has a seam another
 // one lacks (packages/server/test/sites/register.test.ts compares them).
-import { refusalApplies } from '../domain.ts';
 import { eraseEntryPerson } from './entries/erase.ts';
 import { clearEntryVisitor } from './entries/store.ts';
 import { eraseKeys, onSitePersonErased } from './erase.ts';
 import { loaderKeys } from './loaders.ts';
 import { clearOutcomeVisitor, eraseOutcomePerson } from './outcomes.ts';
 import { pickerSet } from './pick.ts';
-import { passEveryLook } from './stand-in.ts';
+import { passEveryLook, standInAllowed } from './stand-in.ts';
 import { riskCheckSet } from './store.ts';
 import { consentKeys, onConsentBack, visitorSeams } from './visitor.ts';
 
@@ -26,9 +25,11 @@ export function registerSites(): void {
   onSitePersonErased('outcomes', eraseOutcomePerson);
   if (process.env.SITES_RISK_CHECK === 'stand-in') {
     // The process goes on: its other work does not depend on it, and no site goes online.
-    if (refusalApplies())
-      console.error('sites: SITES_RISK_CHECK=stand-in is ignored in production');
-    else passEveryLook();
+    if (standInAllowed()) passEveryLook();
+    else
+      console.error(
+        'sites: SITES_RISK_CHECK=stand-in is ignored: APP_ENV is not development or test, or this is a hosted deployment',
+      );
   }
   registered = true;
 }

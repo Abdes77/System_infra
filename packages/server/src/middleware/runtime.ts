@@ -7,7 +7,7 @@
 // and limits (a trial's offer, a read-only policy) is applied by the function the app passes too:
 // the member API and the portal both pass `allowanceIn` (./allowance.ts), so a feature off for a
 // tenant is off in both. This file imports nothing of `billing/` or `auth/`.
-import { type BillingState, platformApi, type TenantRuntime } from '@erp/db';
+import { type BillingState, platformApi, type TenantRuntime, type WorkspaceEnd } from '@erp/db';
 import { ttlCache } from './cache.ts';
 import type { TenantState } from './context.ts';
 
@@ -32,6 +32,16 @@ export type LimitsOf = (
   runtime: Pick<TenantRuntime, 'limits'>,
 ) => Promise<Record<string, number>>;
 
+/**
+ * The limits, and the end of a workspace that is cancelled or shut (null: any other), for a reader that tells
+ * it: the member API's. `billing` is on its way while this is asked.
+ */
+export type LimitsAndEndOf = (
+  tenantId: string,
+  runtime: Pick<TenantRuntime, 'limits'>,
+  billing: Promise<BillingState>,
+) => Promise<{ limits: Record<string, number>; end: WorkspaceEnd | null }>;
+
 /** The features and limits a tenant's context holds once its billing state is applied. */
 export type AllowanceOf = (
   current: { features: string[]; limits: Record<string, number> },
@@ -43,11 +53,15 @@ export type AllowanceOf = (
  * long it keeps a tenant (the site app keeps it shorter, ../sites/serve.ts).
  */
 export function runtimeReaderWith(
-  limitsOf: LimitsOf,
+  limitsOf: LimitsOf | { limitsAndEndOf: LimitsAndEndOf },
   now?: () => number,
   allowanceOf?: AllowanceOf,
   ttlMs: number = RUNTIME_TTL_MS,
 ): FreshRuntimeReader {
+  const limitsAndEndOf: LimitsAndEndOf =
+    typeof limitsOf === 'function'
+      ? async (tenantId, runtime) => ({ limits: await limitsOf(tenantId, runtime), end: null })
+      : limitsOf.limitsAndEndOf;
   const cache = ttlCache<TenantState>(ttlMs, now);
   const fresh = async (tenantId: string): Promise<TenantState | null> => {
     const found = await platformApi().tenant_runtime(tenantId);
@@ -55,9 +69,10 @@ export function runtimeReaderWith(
       cache.delete(tenantId);
       return null;
     }
-    const [limits, billing] = await Promise.all([
-      limitsOf(tenantId, found),
-      platformApi().billing_state(tenantId),
+    const asked = platformApi().billing_state(tenantId);
+    const [{ limits, end }, billing] = await Promise.all([
+      limitsAndEndOf(tenantId, found, asked),
+      asked,
     ]);
     const current = { features: [...found.features], limits };
     const allowed = allowanceOf ? allowanceOf(current, billing) : current;
@@ -68,6 +83,7 @@ export function runtimeReaderWith(
       limits: allowed.limits,
       held: found.features,
       billing,
+      end,
     };
     cache.set(tenantId, runtime);
     return runtime;

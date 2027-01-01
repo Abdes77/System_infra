@@ -35,6 +35,29 @@ export async function getUserRoleIds(db: TenantDb, userId: string): Promise<stri
   return db.read((tx) => roleIdsIn(tx, userId));
 }
 
+/** `getUserRoleIds` of many users in one read; a user without a role is not in the map. */
+export async function getRoleIdsByUser(
+  db: TenantDb,
+  userIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const wanted = [...new Set(userIds)].filter((id) => UUID.test(id));
+  const held = new Map<string, string[]>();
+  if (wanted.length === 0) return held;
+  const rows = await db.read((tx) =>
+    tx.query<{ user_id: string; role_id: string }>(
+      `select user_id::text as user_id, role_id::text as role_id from tenant.user_roles
+       where tenant_id = $1::uuid and user_id = any($2::uuid[]) order by user_id, role_id`,
+      [tx.tenantId, wanted],
+    ),
+  );
+  for (const { user_id, role_id } of rows) {
+    const ids = held.get(user_id);
+    if (ids) ids.push(role_id);
+    else held.set(user_id, [role_id]);
+  }
+  return held;
+}
+
 /**
  * permissions.md §7.3. The per-tenant lock of role assignments: every `setUserRoles` takes it
  * first in its transaction, so two changes of one tenant's assignments never interleave and the
@@ -199,13 +222,21 @@ export function createRoleCache(options: RoleCacheOptions = {}): RoleCache {
     },
   };
 }
-export type { AttributeCache, AttributeCacheOptions } from './org.ts';
+export type {
+  AttributeCache,
+  AttributeCacheOptions,
+  MovedMembers,
+  OrgJudge,
+  OrgMove,
+} from './org.ts';
 export {
+  attributesIn,
   createAttributeCache,
   getMembership,
   getUserAttributes,
   listGroups,
   listOrgUnits,
+  lockOrg,
   OrgConflictError,
   removeOrgMember,
   saveGroup,

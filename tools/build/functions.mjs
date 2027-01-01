@@ -8,7 +8,8 @@
 //   imports a `.ts` file or a workspace package at run time. Its default export is a Node
 //   `(req, res)` listener; `.vc-config.json` names the Node launcher that calls it.
 // - `static/`: the app's Vite build (`apps/<app>/dist`). An app without `vite.config.ts` is
-//   API-only (the portal, until its screens are built): no `static/` and no `dist` is needed.
+//   API-only: no `static/` and no `dist` is needed. Every app has screens today (the portal since
+//   TUI23S01); the tests and the fixtures of `deploy-config` keep the API-only form.
 // - `config.json`: `version: 3`, the filesystem handle and the app's crons
 //   (`apps/<app>/server/crons.json`), none with the build variable `CRON_MODE=external`.
 //

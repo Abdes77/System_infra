@@ -13,8 +13,8 @@
 // case, without timing.
 import { commitChange, type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, withConn } from '@erp/db/testing';
-import type { JobContext, JobResult } from '@erp/jobs';
+import { closeConnections, scratchQueue, withConn } from '@erp/db/testing';
+import { type JobContext, type JobResult, runJob, runSchedules, syncSchedules } from '@erp/jobs';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setMailSocketForTests } from '../../../src/adapters/mail-socket.ts';
 import { listTenantMembers } from '../../../src/auth/index.ts';
@@ -35,7 +35,9 @@ import {
   reconcileRoutes,
 } from '../../../src/inbox/routes.ts';
 import { inboxText } from '../../../src/inbox/text.ts';
+import { registerServerJobs } from '../../../src/index.ts';
 import { useLocalStore } from '../../files/support.ts';
+import { endTrial, removeOffers, startTrialWithout } from '../billing-support.ts';
 import {
   addVerifiedEmailChannel,
   grantFeatures,
@@ -112,6 +114,7 @@ afterEach(() => {
 
 afterAll(async () => {
   pollHooks.afterMessage = null;
+  await removeOffers();
   await releaseFixtureRoutes();
 });
 
@@ -312,6 +315,37 @@ describe('the email poll', () => {
     expect(await messagesOf(t, channelId)).toHaveLength(3);
     expect(await auditCount(t)).toBe(audits);
   });
+
+  // The rule at the open doors: what a provider holds for the company is recorded in every state.
+  it('while a trial takes the email channel away, the schedule still reads the mailbox: the message is recorded', async () => {
+    const t = await emailTenant();
+    const channelId = await addEmailChannel(t);
+    await poll(t);
+    deliver(rawEmail({ messageId: '<during-trial@example.com>', to: INBOX }));
+    registerServerJobs();
+    const scratch = await scratchQueue({ retryDelay: 0 });
+    try {
+      await startTrialWithout(t.tenantId, ['inbox.email', 'inbox.core']);
+      const only = { tenantIds: [t.tenantId], scheduleNames: [INBOX_EMAIL_POLL_JOB] };
+      await syncSchedules(scratch.queue, { scheduleNames: [INBOX_EMAIL_POLL_JOB] });
+      await withConn('dispatch', 'tenant', (c) =>
+        c.query(
+          `update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`,
+          [INBOX_EMAIL_POLL_JOB],
+        ),
+      );
+      expect(await runSchedules(scratch.queue, only)).toMatchObject({ claimed: 1, sent: 1 });
+      const [job] = await scratch.queue.fetch('automation', { tenantIds: [t.tenantId] });
+      if (!job) throw new Error('the poll was not queued');
+      expect(await runJob(job, { queue: scratch.queue, role: 'client' })).toBe('done');
+    } finally {
+      await endTrial(t.tenantId);
+      await scratch.drop();
+    }
+    expect((await messagesOf(t, channelId)).map((m) => [m.external_id, m.state])).toEqual([
+      ['<during-trial@example.com>', 'staged'],
+    ]);
+  }, 60_000);
 
   it(`KINB2: ${TOTAL} messages with a forced restart mid-way and a UIDVALIDITY change: 0 lost, 0 duplicates, the ${AUTOMATIC} automatic ones skipped; a run stops at ${POLL_BATCH} and returns again`, async () => {
     const t = await emailTenant();

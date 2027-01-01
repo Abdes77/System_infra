@@ -7,6 +7,7 @@ import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts
 import { createCheckout, limitsWithSeats } from '../../src/billing/index.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
+import { rowOf } from './ended-support.ts';
 import { type BillingRig, billingRig, DOMAIN, ensureStandardPlan, startSignup } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -64,7 +65,13 @@ describe('billing.status', () => {
     const listed = (await platformApi().plans_public()).find((p) => p.key === 'standard');
     const res = await app().as(owner, host).call('billing.status');
     expect(res.status).toBe(200);
+    const { period_end: end } = await rowOf(sub);
+    const paidUntil = (end as Date).getTime();
     expect(res.data).toEqual({
+      // What a cancellation would come to (TUI26S03).
+      cancelEndsAt: new Date(paidUntil).toISOString(),
+      keptUntil: new Date(paidUntil + 90 * 86_400_000).toISOString(),
+      keepDays: 90,
       plan: { key: 'standard', name: listed?.name ?? 'standard' },
       seats: { used: 2, limit: 2 },
       pastDueSince: null,

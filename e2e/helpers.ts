@@ -5,6 +5,7 @@ import { request } from 'node:http';
 import { isAbsolute, join } from 'node:path';
 import { type BrowserContext, expect, type Page } from '@playwright/test';
 import { newestSignInCode } from '../tools/e2e/sign-in-code.mjs';
+import { watch } from './a11y/watch';
 
 const root = join(import.meta.dirname, '..');
 const inboxDir = (): string => {
@@ -122,6 +123,7 @@ export async function runCron(host = tenantHost('gallery')): Promise<void> {
 async function pageOn(pageOrContext: Page | BrowserContext, host: string) {
   const isPage = 'context' in pageOrContext && typeof pageOrContext.context === 'function';
   const page = isPage ? (pageOrContext as Page) : await (pageOrContext as BrowserContext).newPage();
+  await watch(page);
   if (new URL(page.url()).host !== host) await page.goto(`http://${host}/api/health`);
   return { page, temporary: !isPage };
 }

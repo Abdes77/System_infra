@@ -15,6 +15,7 @@ import {
   storedRoleDef,
   toSchemaView,
 } from './format/stack.ts';
+import { isMemberRole, isPortalRole } from './portal.ts';
 
 /** A stack, or its effective configuration (`effectiveConfig` of it). */
 export type RoleSource = ConfigStack | EffectiveConfig;
@@ -53,10 +54,23 @@ export function expandedRoleDef(
   return rolesOf(effective, [roleId], schemaOf ?? (() => toSchemaView(effective)), 'any')[0];
 }
 
+/** Who may hold the live role `roleId` of a side; undefined when it is not live there. */
+export function roleAudienceIn(
+  side: EffectiveConfig,
+  roleId: string,
+): 'members' | 'portal' | 'nobody' | undefined {
+  const role = side.objects.find((o) => o.kind === 'role' && o.id === roleId);
+  if (role?.kind !== 'role') return undefined;
+  if (isPortalRole(role.body)) return 'portal';
+  return isMemberRole(role.body) ? 'members' : 'nobody';
+}
+
 /**
  * Whether the role `roleId` gives something else in `after` than in `before`: its expanded
- * `RoleDef`s (each side expanded with its own schema) differ as canonical JSON. A role live on one
- * side only has changed; a role live on neither has not. `null` stands for a side without a stack.
+ * `RoleDef`s (each side expanded with its own schema) differ as canonical JSON, or other people may
+ * hold it (its audience): the same rules mean something else for a portal user than for a member.
+ * A role live on one side only has changed; a role live on neither has not. `null` stands for a
+ * side without a stack.
  */
 export function roleDefChanged(
   before: RoleSource | null,
@@ -64,8 +78,11 @@ export function roleDefChanged(
   roleId: string,
   schemas: RoleSchemas = {},
 ): boolean {
-  const was = before === null ? undefined : expandedRoleDef(before, roleId, schemas.before);
-  const now = after === null ? undefined : expandedRoleDef(after, roleId, schemas.after);
-  if (was === undefined || now === undefined) return was !== now;
+  const prev = before === null ? null : effectiveOf(before);
+  const next = after === null ? null : effectiveOf(after);
+  const was = prev === null ? undefined : expandedRoleDef(prev, roleId, schemas.before);
+  const now = next === null ? undefined : expandedRoleDef(next, roleId, schemas.after);
+  if (prev === null || next === null || was === undefined || now === undefined) return was !== now;
+  if (roleAudienceIn(prev, roleId) !== roleAudienceIn(next, roleId)) return true;
   return canonicalJson(was) !== canonicalJson(now);
 }

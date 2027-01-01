@@ -1,0 +1,1593 @@
+{
+  "version": 1,
+  "config": {
+    "recordTypes": [
+      {
+        "name": {
+          "en": "Company"
+        },
+        "pluralName": {
+          "en": "Companies"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011101",
+        "rules": [
+          {
+            "id": "01a2a1e7-59bb-74cf-9d4f-dc023aca0fc3",
+            "check": "OR(ISBLANK(country), AND(LEN(country) = 2, country = UPPER(country), LEFT(country, 1) <> LOWER(LEFT(country, 1)), RIGHT(country, 1) <> LOWER(RIGHT(country, 1))))",
+            "message": {
+              "en": "Use the two-letter country code, for example SE"
+            },
+            "fieldId": "01a2a1e7-59bb-74ca-a294-a7953ad7d03b"
+          }
+        ],
+        "id": "0190f200-0000-7000-8000-000000000101",
+        "key": "company",
+        "fields": [
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "Name"
+            },
+            "order": 10,
+            "required": true,
+            "id": "0190f200-0000-7000-8000-000000011101",
+            "key": "name",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "url",
+            "name": {
+              "en": "Website"
+            },
+            "order": 20,
+            "id": "0190f200-0000-7000-8000-000000011102",
+            "key": "website",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "phone",
+            "name": {
+              "en": "Phone"
+            },
+            "order": 30,
+            "id": "0190f200-0000-7000-8000-000000011103",
+            "key": "phone",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "email",
+            "name": {
+              "en": "Email"
+            },
+            "order": 40,
+            "id": "0190f200-0000-7000-8000-000000011104",
+            "key": "email",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "choice",
+            "name": {
+              "en": "Industry"
+            },
+            "order": 50,
+            "options": [
+              {
+                "id": "technology",
+                "label": {
+                  "en": "Technology"
+                }
+              },
+              {
+                "id": "finance",
+                "label": {
+                  "en": "Finance"
+                }
+              },
+              {
+                "id": "healthcare",
+                "label": {
+                  "en": "Healthcare"
+                }
+              },
+              {
+                "id": "retail",
+                "label": {
+                  "en": "Retail"
+                }
+              },
+              {
+                "id": "manufacturing",
+                "label": {
+                  "en": "Manufacturing"
+                }
+              },
+              {
+                "id": "education",
+                "label": {
+                  "en": "Education"
+                }
+              },
+              {
+                "id": "other",
+                "label": {
+                  "en": "Other"
+                }
+              }
+            ],
+            "id": "0190f200-0000-7000-8000-000000011105",
+            "key": "industry",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "choice",
+            "name": {
+              "en": "Size"
+            },
+            "order": 60,
+            "options": [
+              {
+                "id": "s1_10",
+                "label": {
+                  "en": "1-10"
+                }
+              },
+              {
+                "id": "s11_50",
+                "label": {
+                  "en": "11-50"
+                }
+              },
+              {
+                "id": "s51_250",
+                "label": {
+                  "en": "51-250"
+                }
+              },
+              {
+                "id": "s251_1000",
+                "label": {
+                  "en": "251-1000"
+                }
+              },
+              {
+                "id": "s1000_plus",
+                "label": {
+                  "en": "More than 1000"
+                }
+              }
+            ],
+            "id": "0190f200-0000-7000-8000-000000011106",
+            "key": "size",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "longText",
+            "name": {
+              "en": "Address"
+            },
+            "order": 70,
+            "id": "0190f200-0000-7000-8000-000000011107",
+            "key": "address",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "user",
+            "name": {
+              "en": "Owner"
+            },
+            "order": 80,
+            "id": "0190f200-0000-7000-8000-000000011108",
+            "key": "owner",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "VAT number"
+            },
+            "order": 90,
+            "id": "01a2a1e7-59bb-74c8-94f5-4231835050d3",
+            "key": "vat_number",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "Registration number"
+            },
+            "order": 100,
+            "id": "01a2a1e7-59bb-74c9-9a89-f35fb88ed8bb",
+            "key": "registration_number",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "Country"
+            },
+            "order": 110,
+            "id": "01a2a1e7-59bb-74ca-a294-a7953ad7d03b",
+            "key": "country",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "longText",
+            "name": {
+              "en": "Billing address"
+            },
+            "order": 120,
+            "id": "01a2a1e7-59bb-74cb-a03d-3cfb365c1b83",
+            "key": "billing_address",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "email",
+            "name": {
+              "en": "Billing email"
+            },
+            "order": 130,
+            "id": "01a2a1e7-59bb-74cc-ab77-1e65dea78372",
+            "key": "billing_email",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "text",
+            "name": {
+              "en": "Peppol ID"
+            },
+            "order": 140,
+            "id": "01a2a1e7-59bb-74cd-96eb-dd9a595d3e2f",
+            "key": "peppol_id",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "type": "number",
+            "name": {
+              "en": "Payment terms (days)"
+            },
+            "order": 150,
+            "id": "01a2a1e7-59bb-74ce-b519-e2212ec5e604",
+            "key": "payment_terms_days",
+            "readonly": false
+          }
+        ],
+        "access": {
+          "read": {
+            "allow": true
+          },
+          "create": {
+            "allow": true
+          },
+          "update": {
+            "allow": true
+          },
+          "delete": {
+            "allow": true
+          }
+        }
+      },
+      {
+        "name": {
+          "en": "Contact"
+        },
+        "pluralName": {
+          "en": "Contacts"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011202",
+        "id": "0190f200-0000-7000-8000-000000000102",
+        "key": "contact",
+        "fields": [
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": {
+              "en": "First name"
+            },
+            "order": 10,
+            "id": "0190f200-0000-7000-8000-000000011201",
+            "key": "first_name",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": {
+              "en": "Last name"
+            },
+            "order": 20,
+            "required": true,
+            "id": "0190f200-0000-7000-8000-000000011202",
+            "key": "last_name",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "email",
+            "name": {
+              "en": "Email"
+            },
+            "order": 30,
+            "id": "0190f200-0000-7000-8000-000000011203",
+            "key": "email",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "phone",
+            "name": {
+              "en": "Phone"
+            },
+            "order": 40,
+            "id": "0190f200-0000-7000-8000-000000011204",
+            "key": "phone",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "text",
+            "name": {
+              "en": "Job title"
+            },
+            "order": 50,
+            "id": "0190f200-0000-7000-8000-000000011205",
+            "key": "job_title",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "reference",
+            "name": {
+              "en": "Company"
+            },
+            "order": 60,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+            "id": "0190f200-0000-7000-8000-000000011206",
+            "key": "company",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "user",
+            "name": {
+              "en": "Owner"
+            },
+            "order": 70,
+            "id": "0190f200-0000-7000-8000-000000011207",
+            "key": "owner",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "multiChoice",
+            "name": {
+              "en": "Tags"
+            },
+            "order": 80,
+            "options": [
+              {
+                "id": "customer",
+                "label": {
+                  "en": "Customer"
+                }
+              },
+              {
+                "id": "partner",
+                "label": {
+                  "en": "Partner"
+                }
+              },
+              {
+                "id": "vip",
+                "label": {
+                  "en": "VIP"
+                }
+              },
+              {
+                "id": "newsletter",
+                "label": {
+                  "en": "Newsletter"
+                }
+              },
+              {
+                "id": "cold",
+                "label": {
+                  "en": "Cold"
+                }
+              }
+            ],
+            "id": "0190f200-0000-7000-8000-000000011208",
+            "key": "tags",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000102",
+            "type": "dateTime",
+            "name": {
+              "en": "Last contacted"
+            },
+            "order": 90,
+            "id": "0190f200-0000-7000-8000-000000011209",
+            "key": "last_contacted",
+            "readonly": false
+          }
+        ],
+        "access": {
+          "read": {
+            "allow": true
+          },
+          "create": {
+            "allow": true
+          },
+          "update": {
+            "allow": true
+          },
+          "delete": {
+            "allow": true
+          }
+        }
+      },
+      {
+        "name": {
+          "en": "Deal"
+        },
+        "pluralName": {
+          "en": "Deals"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011301",
+        "id": "0190f200-0000-7000-8000-000000000103",
+        "key": "deal",
+        "fields": [
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "text",
+            "name": {
+              "en": "Name"
+            },
+            "order": 10,
+            "required": true,
+            "id": "0190f200-0000-7000-8000-000000011301",
+            "key": "name",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "reference",
+            "name": {
+              "en": "Company"
+            },
+            "order": 20,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+            "id": "0190f200-0000-7000-8000-000000011302",
+            "key": "company",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "reference",
+            "name": {
+              "en": "Contact"
+            },
+            "order": 30,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000102",
+            "id": "0190f200-0000-7000-8000-000000011303",
+            "key": "contact",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "money",
+            "name": {
+              "en": "Amount"
+            },
+            "order": 40,
+            "id": "0190f200-0000-7000-8000-000000011304",
+            "key": "amount",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "choice",
+            "name": {
+              "en": "Stage"
+            },
+            "order": 50,
+            "required": true,
+            "indexed": true,
+            "options": [
+              {
+                "id": "lead",
+                "label": {
+                  "en": "Lead"
+                }
+              },
+              {
+                "id": "qualified",
+                "label": {
+                  "en": "Qualified"
+                }
+              },
+              {
+                "id": "proposal",
+                "label": {
+                  "en": "Proposal"
+                }
+              },
+              {
+                "id": "negotiation",
+                "label": {
+                  "en": "Negotiation"
+                }
+              },
+              {
+                "id": "won",
+                "label": {
+                  "en": "Won"
+                }
+              },
+              {
+                "id": "lost",
+                "label": {
+                  "en": "Lost"
+                }
+              }
+            ],
+            "id": "0190f200-0000-7000-8000-000000011305",
+            "key": "stage",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "date",
+            "name": {
+              "en": "Expected close"
+            },
+            "order": 60,
+            "id": "0190f200-0000-7000-8000-000000011306",
+            "key": "expected_close",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "number",
+            "name": {
+              "en": "Probability"
+            },
+            "order": 70,
+            "id": "0190f200-0000-7000-8000-000000011307",
+            "key": "probability",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "user",
+            "name": {
+              "en": "Owner"
+            },
+            "order": 80,
+            "indexed": true,
+            "id": "0190f200-0000-7000-8000-000000011308",
+            "key": "owner",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000103",
+            "type": "longText",
+            "name": {
+              "en": "Description"
+            },
+            "order": 90,
+            "id": "0190f200-0000-7000-8000-000000011309",
+            "key": "description",
+            "readonly": false
+          }
+        ],
+        "access": {
+          "read": {
+            "allow": true
+          },
+          "create": {
+            "allow": true
+          },
+          "update": {
+            "allow": true
+          },
+          "delete": {
+            "allow": true
+          }
+        }
+      },
+      {
+        "name": {
+          "en": "Interaction"
+        },
+        "pluralName": {
+          "en": "Interactions"
+        },
+        "storage": "json",
+        "labelFieldId": "0190f200-0000-7000-8000-000000011802",
+        "id": "0190f200-0000-7000-8000-000000000108",
+        "key": "interaction",
+        "fields": [
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "choice",
+            "name": {
+              "en": "Kind"
+            },
+            "order": 10,
+            "options": [
+              {
+                "id": "call",
+                "label": {
+                  "en": "Call"
+                }
+              },
+              {
+                "id": "meeting",
+                "label": {
+                  "en": "Meeting"
+                }
+              },
+              {
+                "id": "email",
+                "label": {
+                  "en": "E-mail"
+                }
+              }
+            ],
+            "id": "0190f200-0000-7000-8000-000000011801",
+            "key": "kind",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "text",
+            "name": {
+              "en": "Subject"
+            },
+            "order": 20,
+            "required": true,
+            "id": "0190f200-0000-7000-8000-000000011802",
+            "key": "subject",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "dateTime",
+            "name": {
+              "en": "Happened at"
+            },
+            "order": 30,
+            "required": true,
+            "id": "0190f200-0000-7000-8000-000000011803",
+            "key": "happened_at",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "dateTime",
+            "name": {
+              "en": "Ends at"
+            },
+            "order": 40,
+            "id": "0190f200-0000-7000-8000-000000011804",
+            "key": "ends_at",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "choice",
+            "name": {
+              "en": "Direction"
+            },
+            "order": 50,
+            "options": [
+              {
+                "id": "inbound",
+                "label": {
+                  "en": "Inbound"
+                }
+              },
+              {
+                "id": "outbound",
+                "label": {
+                  "en": "Outbound"
+                }
+              }
+            ],
+            "id": "0190f200-0000-7000-8000-000000011805",
+            "key": "direction",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "longText",
+            "name": {
+              "en": "Body"
+            },
+            "order": 60,
+            "id": "0190f200-0000-7000-8000-000000011806",
+            "key": "body",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "reference",
+            "name": {
+              "en": "Company"
+            },
+            "order": 70,
+            "indexed": true,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+            "id": "0190f200-0000-7000-8000-000000011807",
+            "key": "company",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "reference",
+            "name": {
+              "en": "Contact"
+            },
+            "order": 80,
+            "indexed": true,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000102",
+            "id": "0190f200-0000-7000-8000-000000011808",
+            "key": "contact",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000108",
+            "type": "reference",
+            "name": {
+              "en": "Deal"
+            },
+            "order": 90,
+            "indexed": true,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000103",
+            "id": "0190f200-0000-7000-8000-000000011809",
+            "key": "deal",
+            "readonly": false
+          }
+        ],
+        "access": {
+          "read": {
+            "allow": true
+          },
+          "create": {
+            "allow": true
+          },
+          "update": {
+            "allow": true
+          },
+          "delete": {
+            "allow": true
+          }
+        }
+      },
+      {
+        "name": {
+          "en": "Note"
+        },
+        "pluralName": {
+          "en": "Notes"
+        },
+        "storage": "json",
+        "id": "0190f200-0000-7000-8000-000000000105",
+        "key": "note",
+        "fields": [
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000105",
+            "type": "longText",
+            "name": {
+              "en": "Body"
+            },
+            "order": 10,
+            "required": true,
+            "id": "0190f200-0000-7000-8000-000000011501",
+            "key": "body",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000105",
+            "type": "user",
+            "name": {
+              "en": "Author"
+            },
+            "order": 20,
+            "id": "0190f200-0000-7000-8000-000000011502",
+            "key": "author",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000105",
+            "type": "reference",
+            "name": {
+              "en": "Company"
+            },
+            "order": 30,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000101",
+            "id": "0190f200-0000-7000-8000-000000011503",
+            "key": "company",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000105",
+            "type": "reference",
+            "name": {
+              "en": "Contact"
+            },
+            "order": 40,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000102",
+            "id": "0190f200-0000-7000-8000-000000011504",
+            "key": "contact",
+            "readonly": false
+          },
+          {
+            "typeId": "0190f200-0000-7000-8000-000000000105",
+            "type": "reference",
+            "name": {
+              "en": "Deal"
+            },
+            "order": 50,
+            "targetTypeId": "0190f200-0000-7000-8000-000000000103",
+            "id": "0190f200-0000-7000-8000-000000011505",
+            "key": "deal",
+            "readonly": false
+          }
+        ],
+        "access": {
+          "read": {
+            "allow": true
+          },
+          "create": {
+            "allow": true
+          },
+          "update": {
+            "allow": true
+          },
+          "delete": {
+            "allow": true
+          }
+        }
+      }
+    ],
+    "navigation": [
+      {
+        "id": "0190f200-0000-7000-8000-000000004050",
+        "key": "nav_today",
+        "label": {
+          "en": "Today"
+        },
+        "icon": "sun",
+        "pageId": "0190f200-0000-7000-8000-000000003050",
+        "children": []
+      },
+      {
+        "id": "0190f200-0000-7000-8000-000000004001",
+        "key": "nav_dashboard",
+        "label": {
+          "en": "Dashboard"
+        },
+        "icon": "layout-dashboard",
+        "pageId": "0190f200-0000-7000-8000-000000003001",
+        "children": []
+      },
+      {
+        "id": "0190f200-0000-7000-8000-000000004002",
+        "key": "nav_sales",
+        "label": {
+          "en": "Sales"
+        },
+        "icon": "briefcase",
+        "children": [
+          {
+            "id": "0190f200-0000-7000-8000-000000004003",
+            "key": "nav_deals",
+            "label": {
+              "en": "Deals"
+            },
+            "children": [
+              {
+                "id": "0190f200-0000-7000-8000-000000004004",
+                "key": "nav_deals_board",
+                "label": {
+                  "en": "Board"
+                },
+                "pageId": "0190f200-0000-7000-8000-000000003002",
+                "children": []
+              },
+              {
+                "id": "0190f200-0000-7000-8000-000000004005",
+                "key": "nav_deals_list",
+                "label": {
+                  "en": "List"
+                },
+                "pageId": "0190f200-0000-7000-8000-00000000300c",
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "0190f200-0000-7000-8000-000000004006",
+            "key": "nav_companies",
+            "label": {
+              "en": "Companies"
+            },
+            "pageId": "0190f200-0000-7000-8000-000000003004",
+            "children": []
+          },
+          {
+            "id": "0190f200-0000-7000-8000-000000004007",
+            "key": "nav_contacts",
+            "label": {
+              "en": "Contacts"
+            },
+            "pageId": "0190f200-0000-7000-8000-000000003008",
+            "children": []
+          },
+          {
+            "id": "0190f200-0000-7000-8000-00000000400c",
+            "key": "nav_quotes",
+            "label": {
+              "en": "Quotes"
+            },
+            "pageId": "0190f200-0000-7000-8000-00000000301c",
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "0190f200-0000-7000-8000-000000004008",
+        "key": "nav_tasks",
+        "label": {
+          "en": "Tasks"
+        },
+        "icon": "check-square",
+        "pageId": "0190f200-0000-7000-8000-000000003010",
+        "children": []
+      },
+      {
+        "id": "0190f200-0000-7000-8000-000000004009",
+        "key": "nav_notes",
+        "label": {
+          "en": "Notes"
+        },
+        "icon": "notebook",
+        "pageId": "0190f200-0000-7000-8000-000000003014",
+        "children": []
+      },
+      {
+        "id": "0190f200-0000-7000-8000-00000000400a",
+        "key": "nav_settings",
+        "label": {
+          "en": "Settings"
+        },
+        "icon": "settings",
+        "children": [
+          {
+            "id": "0190f200-0000-7000-8000-00000000400b",
+            "key": "nav_workspace",
+            "label": {
+              "en": "Workspace"
+            },
+            "pageId": "0190f200-0000-7000-8000-000000003003",
+            "children": []
+          }
+        ]
+      }
+    ],
+    "pages": [
+      {
+        "id": "0190f200-0000-7000-8000-000000003005",
+        "key": "company_detail",
+        "title": {
+          "en": "Company"
+        },
+        "params": [
+          {
+            "name": "item",
+            "type": "id",
+            "required": true
+          }
+        ],
+        "vars": [
+          {
+            "name": "tab",
+            "type": "text",
+            "initial": "details"
+          }
+        ],
+        "root": {
+          "id": "0190f200-0000-7000-8000-000000500505",
+          "type": "tabs",
+          "v": 1,
+          "settings": {
+            "tabs": [
+              {
+                "id": "details",
+                "label": {
+                  "en": "Details"
+                }
+              },
+              {
+                "id": "activity",
+                "label": {
+                  "en": "Activity"
+                },
+                "feature": "records.comments"
+              },
+              {
+                "id": "contacts",
+                "label": {
+                  "en": "Contacts"
+                }
+              },
+              {
+                "id": "deals",
+                "label": {
+                  "en": "Deals"
+                }
+              },
+              {
+                "id": "notes",
+                "label": {
+                  "en": "Notes"
+                }
+              }
+            ],
+            "variable": "tab"
+          },
+          "slots": {
+            "deals": [
+              {
+                "id": "0190f200-0000-7000-8000-000000500503",
+                "type": "list",
+                "v": 1,
+                "settings": {
+                  "sort": [],
+                  "filter": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": {
+                        "field": "0190f200-0000-7000-8000-000000011302"
+                      },
+                      "right": {
+                        "var": "page.item"
+                      }
+                    }
+                  },
+                  "typeId": "0190f200-0000-7000-8000-000000000103",
+                  "columns": [
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011301"
+                    },
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011305"
+                    },
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011304"
+                    },
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011306"
+                    }
+                  ],
+                  "pageSize": 10,
+                  "userFilter": false
+                },
+                "on": {
+                  "create": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-00000000300f"
+                  },
+                  "rowClick": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-00000000300d",
+                    "params": {
+                      "item": {
+                        "field": "id"
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "notes": [
+              {
+                "id": "0190f200-0000-7000-8000-000000500504",
+                "type": "list",
+                "v": 1,
+                "settings": {
+                  "sort": [],
+                  "filter": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": {
+                        "field": "0190f200-0000-7000-8000-000000011503"
+                      },
+                      "right": {
+                        "var": "page.item"
+                      }
+                    }
+                  },
+                  "typeId": "0190f200-0000-7000-8000-000000000105",
+                  "columns": [
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011501"
+                    },
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011502"
+                    }
+                  ],
+                  "pageSize": 10,
+                  "userFilter": false
+                },
+                "on": {
+                  "create": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-000000003017"
+                  },
+                  "rowClick": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-000000003015",
+                    "params": {
+                      "item": {
+                        "field": "id"
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "details": [
+              {
+                "id": "0190f200-0000-7000-8000-000000500501",
+                "type": "detail",
+                "v": 1,
+                "settings": {
+                  "typeId": "0190f200-0000-7000-8000-000000000101",
+                  "showPdf": true,
+                  "recordId": {
+                    "var": "page.item"
+                  },
+                  "sections": [
+                    {
+                      "title": {
+                        "en": "Main"
+                      },
+                      "fields": [
+                        "0190f200-0000-7000-8000-000000011101",
+                        "0190f200-0000-7000-8000-000000011102",
+                        "0190f200-0000-7000-8000-000000011103",
+                        "0190f200-0000-7000-8000-000000011104"
+                      ]
+                    },
+                    {
+                      "title": {
+                        "en": "Details"
+                      },
+                      "fields": [
+                        "0190f200-0000-7000-8000-000000011105",
+                        "0190f200-0000-7000-8000-000000011106",
+                        "0190f200-0000-7000-8000-000000011107",
+                        "0190f200-0000-7000-8000-000000011108"
+                      ]
+                    }
+                  ]
+                },
+                "on": {
+                  "edit": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-000000003006",
+                    "params": {
+                      "item": {
+                        "field": "id"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "id": "0190f200-0000-7000-8000-000000500506",
+                "type": "module_panels",
+                "v": 1,
+                "settings": {
+                  "on": "customer",
+                  "typeId": "0190f200-0000-7000-8000-000000000101",
+                  "recordId": {
+                    "var": "page.item"
+                  }
+                }
+              },
+              {
+                "id": "0190f200-0000-7000-8000-000000500507",
+                "type": "timeline",
+                "v": 2,
+                "settings": {
+                  "add": [
+                    {
+                      "label": {
+                        "en": "Log a call"
+                      },
+                      "value": "call",
+                      "typeId": "0190f200-0000-7000-8000-000000000108"
+                    },
+                    {
+                      "label": {
+                        "en": "Log a meeting"
+                      },
+                      "value": "meeting",
+                      "typeId": "0190f200-0000-7000-8000-000000000108"
+                    },
+                    {
+                      "label": {
+                        "en": "Log an e-mail"
+                      },
+                      "value": "email",
+                      "typeId": "0190f200-0000-7000-8000-000000000108"
+                    }
+                  ],
+                  "title": {
+                    "en": "Latest activity"
+                  },
+                  "typeId": "0190f200-0000-7000-8000-000000000101",
+                  "compose": false,
+                  "related": [
+                    {
+                      "typeId": "0190f200-0000-7000-8000-000000000108",
+                      "fieldId": "0190f200-0000-7000-8000-000000011807",
+                      "dateFieldId": "0190f200-0000-7000-8000-000000011803",
+                      "titleFieldId": "0190f200-0000-7000-8000-000000011801"
+                    }
+                  ],
+                  "pageSize": 5,
+                  "recordId": {
+                    "var": "page.item"
+                  }
+                },
+                "on": {
+                  "add": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-000000003019",
+                    "params": {
+                      "kind": {
+                        "field": "value"
+                      },
+                      "company": {
+                        "var": "page.item"
+                      }
+                    }
+                  },
+                  "openRelated": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-00000000301a",
+                    "params": {
+                      "item": {
+                        "field": "id"
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "activity": [
+              {
+                "id": "0190f200-0000-7000-8000-000000500508",
+                "type": "timeline",
+                "v": 2,
+                "settings": {
+                  "add": [
+                    {
+                      "label": {
+                        "en": "Log a call"
+                      },
+                      "value": "call",
+                      "typeId": "0190f200-0000-7000-8000-000000000108"
+                    },
+                    {
+                      "label": {
+                        "en": "Log a meeting"
+                      },
+                      "value": "meeting",
+                      "typeId": "0190f200-0000-7000-8000-000000000108"
+                    },
+                    {
+                      "label": {
+                        "en": "Log an e-mail"
+                      },
+                      "value": "email",
+                      "typeId": "0190f200-0000-7000-8000-000000000108"
+                    }
+                  ],
+                  "title": {
+                    "en": "Activity"
+                  },
+                  "typeId": "0190f200-0000-7000-8000-000000000101",
+                  "related": [
+                    {
+                      "typeId": "0190f200-0000-7000-8000-000000000108",
+                      "fieldId": "0190f200-0000-7000-8000-000000011807",
+                      "dateFieldId": "0190f200-0000-7000-8000-000000011803",
+                      "titleFieldId": "0190f200-0000-7000-8000-000000011801"
+                    }
+                  ],
+                  "recordId": {
+                    "var": "page.item"
+                  }
+                },
+                "on": {
+                  "add": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-000000003019",
+                    "params": {
+                      "kind": {
+                        "field": "value"
+                      },
+                      "company": {
+                        "var": "page.item"
+                      }
+                    }
+                  },
+                  "openRelated": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-00000000301a",
+                    "params": {
+                      "item": {
+                        "field": "id"
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "contacts": [
+              {
+                "id": "0190f200-0000-7000-8000-000000500502",
+                "type": "list",
+                "v": 1,
+                "settings": {
+                  "sort": [],
+                  "filter": {
+                    "v": 1,
+                    "root": {
+                      "op": "eq",
+                      "left": {
+                        "field": "0190f200-0000-7000-8000-000000011206"
+                      },
+                      "right": {
+                        "var": "page.item"
+                      }
+                    }
+                  },
+                  "typeId": "0190f200-0000-7000-8000-000000000102",
+                  "columns": [
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011201"
+                    },
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011202"
+                    },
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011203"
+                    },
+                    {
+                      "field": "0190f200-0000-7000-8000-000000011205"
+                    }
+                  ],
+                  "pageSize": 10,
+                  "userFilter": false
+                },
+                "on": {
+                  "create": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-00000000300b"
+                  },
+                  "rowClick": {
+                    "do": "openDrawer",
+                    "pageId": "0190f200-0000-7000-8000-000000003009",
+                    "params": {
+                      "item": {
+                        "field": "id"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "0190f200-0000-7000-8000-000000003004",
+        "key": "company_list",
+        "title": {
+          "en": "Companies"
+        },
+        "params": [],
+        "vars": [],
+        "root": {
+          "id": "0190f200-0000-7000-8000-000000500401",
+          "type": "list",
+          "v": 1,
+          "settings": {
+            "sort": [
+              {
+                "dir": "asc",
+                "field": "0190f200-0000-7000-8000-000000011101"
+              }
+            ],
+            "typeId": "0190f200-0000-7000-8000-000000000101",
+            "columns": [
+              {
+                "field": "0190f200-0000-7000-8000-000000011101"
+              },
+              {
+                "field": "0190f200-0000-7000-8000-000000011105"
+              },
+              {
+                "field": "0190f200-0000-7000-8000-000000011106"
+              },
+              {
+                "field": "0190f200-0000-7000-8000-000000011103"
+              },
+              {
+                "field": "0190f200-0000-7000-8000-000000011108"
+              }
+            ],
+            "pageSize": 25,
+            "userFilter": true
+          },
+          "on": {
+            "create": {
+              "do": "openDrawer",
+              "pageId": "0190f200-0000-7000-8000-000000003007"
+            },
+            "rowClick": {
+              "do": "openDrawer",
+              "pageId": "0190f200-0000-7000-8000-000000003005",
+              "params": {
+                "item": {
+                  "field": "id"
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "roles": [
+      {
+        "id": "0190f200-0000-7000-8000-000000002001",
+        "key": "admin",
+        "name": {
+          "en": "Admin"
+        }
+      }
+    ],
+    "heldRoleIds": ["0190f200-0000-7000-8000-000000002001"],
+    "grants": {
+      "customize": true,
+      "manageMembers": true,
+      "config.edit.pages": true,
+      "config.edit.data": true,
+      "config.edit.workflows": true,
+      "config.edit.roles": true,
+      "config.publish": true
+    }
+  },
+  "personal": {
+    "can": {
+      "layout": true,
+      "fields": true,
+      "pages": true,
+      "share": "users_and_teams"
+    },
+    "layouts": {
+      "0190f200-0000-7000-8000-000000003004": {
+        "0190f200-0000-7000-8000-000000500401#columns": {
+          "order": [
+            "0190f200-0000-7000-8000-000000011103",
+            "0190f200-0000-7000-8000-000000011101",
+            "0190f200-0000-7000-8000-000000011105",
+            "0190f200-0000-7000-8000-000000011106",
+            "0190f200-0000-7000-8000-000000011108"
+          ],
+          "hidden": ["0190f200-0000-7000-8000-000000011105"]
+        }
+      },
+      "0190f200-0000-7000-8000-000000003005": {
+        "0190f200-0000-7000-8000-000000500505#tabs": {
+          "order": ["deals", "details", "activity", "contacts", "notes"],
+          "hidden": ["notes"]
+        },
+        "0190f200-0000-7000-8000-000000500501#fields": {
+          "order": [
+            "0190f200-0000-7000-8000-000000011102",
+            "0190f200-0000-7000-8000-000000011101",
+            "0190f200-0000-7000-8000-000000011103",
+            "0190f200-0000-7000-8000-000000011104",
+            "0190f200-0000-7000-8000-000000011105",
+            "0190f200-0000-7000-8000-000000011106",
+            "0190f200-0000-7000-8000-000000011107",
+            "0190f200-0000-7000-8000-000000011108"
+          ],
+          "hidden": ["0190f200-0000-7000-8000-000000011103"]
+        }
+      },
+      "navigation": {
+        "root": {
+          "order": [
+            "0190f200-0000-7000-8000-000000004008",
+            "0190f200-0000-7000-8000-000000004050",
+            "0190f200-0000-7000-8000-000000004001",
+            "0190f200-0000-7000-8000-000000004002",
+            "0190f200-0000-7000-8000-000000004009",
+            "0190f200-0000-7000-8000-00000000400a"
+          ],
+          "hidden": ["0190f200-0000-7000-8000-000000004001"]
+        },
+        "0190f200-0000-7000-8000-000000004002": {
+          "order": [
+            "0190f200-0000-7000-8000-000000004006",
+            "0190f200-0000-7000-8000-000000004003",
+            "0190f200-0000-7000-8000-000000004007",
+            "0190f200-0000-7000-8000-00000000400c"
+          ],
+          "hidden": ["0190f200-0000-7000-8000-000000004007"]
+        }
+      }
+    },
+    "keep": [
+      "0190f200-0000-7000-8000-000000500601#fields/0190f200-0000-7000-8000-000000011101",
+      "0190f200-0000-7000-8000-000000500701#fields/0190f200-0000-7000-8000-000000011101",
+      "0190f200-0000-7000-8000-000000500a01#fields/0190f200-0000-7000-8000-000000011202",
+      "0190f200-0000-7000-8000-000000500b01#fields/0190f200-0000-7000-8000-000000011202",
+      "0190f200-0000-7000-8000-000000500e01#fields/0190f200-0000-7000-8000-000000011301",
+      "0190f200-0000-7000-8000-000000500e01#fields/0190f200-0000-7000-8000-000000011305",
+      "0190f200-0000-7000-8000-000000500f01#fields/0190f200-0000-7000-8000-000000011301",
+      "0190f200-0000-7000-8000-000000500f01#fields/0190f200-0000-7000-8000-000000011305",
+      "0190f200-0000-7000-8000-000000501b01#fields/0190f200-0000-7000-8000-000000011802",
+      "0190f200-0000-7000-8000-000000501b01#fields/0190f200-0000-7000-8000-000000011803",
+      "0190f200-0000-7000-8000-000000501902#fields/0190f200-0000-7000-8000-000000011802",
+      "0190f200-0000-7000-8000-000000501902#fields/0190f200-0000-7000-8000-000000011803",
+      "0190f200-0000-7000-8000-000000501903#fields/0190f200-0000-7000-8000-000000011802",
+      "0190f200-0000-7000-8000-000000501903#fields/0190f200-0000-7000-8000-000000011803",
+      "0190f200-0000-7000-8000-000000501904#fields/0190f200-0000-7000-8000-000000011802",
+      "0190f200-0000-7000-8000-000000501904#fields/0190f200-0000-7000-8000-000000011803",
+      "0190f200-0000-7000-8000-000000501905#fields/0190f200-0000-7000-8000-000000011802",
+      "0190f200-0000-7000-8000-000000501905#fields/0190f200-0000-7000-8000-000000011803",
+      "0190f200-0000-7000-8000-000000501601#fields/0190f200-0000-7000-8000-000000011501",
+      "0190f200-0000-7000-8000-000000501701#fields/0190f200-0000-7000-8000-000000011501",
+      "0190f200-0000-7000-8000-000000502201#fields/0190f200-0000-7000-8000-000000011703",
+      "0190f200-0000-7000-8000-000000502201#fields/0190f200-0000-7000-8000-000000011705",
+      "0190f200-0000-7000-8000-000000502201#fields/0190f200-0000-7000-8000-000000011706",
+      "0190f200-0000-7000-8000-000000502001#fields/0190f200-0000-7000-8000-000000011703",
+      "0190f200-0000-7000-8000-000000502001#fields/0190f200-0000-7000-8000-000000011705",
+      "0190f200-0000-7000-8000-000000502001#fields/0190f200-0000-7000-8000-000000011706",
+      "0190f200-0000-7000-8000-000000501201#fields/0190f200-0000-7000-8000-000000011401",
+      "0190f200-0000-7000-8000-000000501301#fields/0190f200-0000-7000-8000-000000011401"
+    ],
+    "fields": [],
+    "pages": []
+  }
+}

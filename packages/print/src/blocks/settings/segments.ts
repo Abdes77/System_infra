@@ -11,26 +11,13 @@ export const TEXT_SEGMENTS_MAX = 20;
 /** The index of the brace that closes a segment whose formula starts at `from`, or -1. */
 function closeOf(text: string, from: number): number {
   let depth = 0;
+  // A doubled quote ends the string and begins it again at once, which is the same as staying in it.
+  let quoted = false;
   for (let k = from; k < text.length; k++) {
     const c = text[k];
-    if (c === '"') {
-      k++;
-      for (;;) {
-        if (k >= text.length) return -1;
-        if (text[k] === '"') {
-          if (text[k + 1] === '"') {
-            k += 2;
-            continue;
-          }
-          break;
-        }
-        k++;
-      }
-    } else if (c === '{') depth++;
-    else if (c === '}') {
-      if (depth === 0) return k;
-      depth--;
-    }
+    if (c === '"') quoted = !quoted;
+    else if (!quoted && c === '{') depth++;
+    else if (!quoted && c === '}' && depth-- === 0) return k;
   }
   return -1;
 }

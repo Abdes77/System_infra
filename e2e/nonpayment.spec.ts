@@ -2,10 +2,12 @@
 // billing contact is warned, fifteen days later (the stored start moved back by a helper that
 // connects as erp_migrator) the workspace is read-only (everyone sees the banner, a refused change
 // shows a toast), past day 30 it is locked down to the payment page, and a paid invoice opens it
-// again without a reload.
-import { expect, type Page, test } from '@playwright/test';
+// again without a reload. The same customer then ends the subscription, takes that back, ends it
+// again and works on until the last day; the end comes in the stand-in, everybody is shut out, and
+// who pays buys anew and finds what was there (track TUI26, walk 1).
+import { type Browser, expect, type Page, test } from '@playwright/test';
 import { movePastDueBack, subscriptionIdOf } from './db';
-import { call, expectToday, tenantHost, unique } from './helpers';
+import { browserFetch, call, expectToday, signIn, tenantHost, unique } from './helpers';
 import { emailedCode } from './ui';
 
 const APP = 'app.localhost:3000';
@@ -26,6 +28,35 @@ async function invoice(subscriptionId: string, outcome: 'failed' | 'paid'): Prom
 async function pay(invoiceId: string): Promise<void> {
   const res = await fetch(`${MOCK}/mock/invoices/${invoiceId}/pay`, { method: 'POST' });
   expect(res.status).toBe(200);
+}
+
+/** What only time does to a subscription in the stand-in; the server hears of it by the event. */
+async function timePasses(
+  subscriptionId: string,
+  to: 'last-day' | 'period-end',
+  body = {},
+): Promise<void> {
+  const res = await fetch(`${MOCK}/mock/subscriptions/${subscriptionId}/${to}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  expect(res.status).toBe(200);
+}
+
+/** A second member of the workspace, invited by the person of `page`, on a page of their own. */
+async function secondMember(browser: Browser, page: Page, host: string): Promise<Page> {
+  const email = `${unique('member')}@nonpayment.test`;
+  const { members } = (await call(page, host, 'members.list')).data;
+  const invited = await call(page, host, 'members.invite', { email, roleIds: members[0].roleIds });
+  expect(invited.status).toBe(200);
+  const other = await (await browser.newContext()).newPage();
+  await signIn(other, email, host);
+  const accepted = await browserFetch(other, host, '/api/auth/organization/accept-invitation', {
+    invitationId: invited.data.id,
+  });
+  expect(accepted.status).toBe(200);
+  return other;
 }
 
 /** A new workspace, paid in the stand-in, whose owner (the billing contact) is signed in. */
@@ -76,7 +107,90 @@ async function makeCompany(page: Page, host: string, name: string) {
   return { config, typeId: company?.id, recordId: made.data.id as string, pageUrl };
 }
 
+/** Walk 1 of TUI26, by the billing contact who is signed in on `page`: nothing is owed any more. */
+async function cancelsAndBuysAgain({
+  browser,
+  page,
+  host,
+  subscription,
+}: {
+  browser: Browser;
+  page: Page;
+  host: string;
+  subscription: string;
+}): Promise<void> {
+  const other = await secondMember(browser, page, host);
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat('en', { dateStyle: 'medium' }).format(new Date(iso));
+  const status = async () => (await call(page, host, 'billing.status')).data;
+  const paidUntil = day((await status()).cancelEndsAt);
+  const dialog = page.getByRole('dialog');
+  /** Through the dialog, which names the day and the 90 days before anything is asked for. */
+  const cancel = async () => {
+    await page.goto(`http://${host}/billing`);
+    await page.getByRole('button', { name: 'End subscription' }).click();
+    await expect(dialog.locator('[data-point="day"]')).toContainText(paidUntil);
+    await expect(dialog.locator('[data-point="access"]')).toContainText('nobody can use');
+    await expect(dialog.locator('[data-point="data"]')).toContainText('is kept until');
+    await dialog.getByRole('button', { name: `End the subscription on ${paidUntil}` }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.locator('[data-slot="billing-state"]')).toContainText(
+      `The subscription is cancelled. It ends on ${paidUntil}`,
+    );
+  };
+
+  // Cancelled: the shell names the day, there the cancellation is taken back by one press, and the
+  // subscription is what it was. Who does not pay is not told so long before.
+  await cancel();
+  await page.goto(`http://${host}/`);
+  const banner = page.locator('[data-slot="ending-banner"]');
+  await expect(banner).toContainText(`It ends on ${paidUntil}.`);
+  expect((await call(other, host, 'me.get')).data.subscriptionEndsAt).toBeUndefined();
+  await banner.getByRole('button', { name: 'Keep the subscription' }).click();
+  await expect(banner).toContainText('The cancellation is taken back.');
+  const kept = await status();
+  expect(kept).toMatchObject({ subscribed: true, pastDueSince: null });
+  expect([kept.endsAt, day(kept.cancelEndsAt)]).toEqual([undefined, paidUntil]);
+
+  // Cancelled again. On the last day, an hour before the end, everybody is told and works on.
+  await cancel();
+  await timePasses(subscription, 'last-day', { seconds: 3_600 });
+  const told = (await call(other, host, 'me.get')).data;
+  expect(told).toMatchObject({ locked: false, stage: 'ok' });
+  expect(new Date(told.subscriptionEndsAt).getTime() - Date.now()).toBeLessThan(3_600_000);
+  const name = unique('Kept');
+  const made = await makeCompany(page, host, name);
+  await other.goto(`http://${host}/`);
+  await expect(other.locator('[data-slot="ending-banner"]')).toContainText('It ends on');
+
+  // The end comes: no read-only time, every member is shut out at once, and who pays can pay.
+  await timePasses(subscription, 'period-end');
+  for (const member of [page, other]) {
+    expect((await call(member, host, 'me.get')).data).toMatchObject({ locked: true });
+    expect((await call(member, host, 'config.resolved')).status).toBe(402);
+    await member.goto(`http://${host}/`);
+    await expect(member).toHaveURL(`http://${host}/billing`);
+    const state = member.locator('[data-slot="billing-state"]');
+    await expect(state).toContainText('The subscription ended on');
+  }
+  await expect(other.getByRole('button', { name: 'Add payment' })).toHaveCount(0);
+
+  // Bought again: open at once, for everybody, with the company of the last day in it.
+  await page.getByRole('button', { name: 'Add payment' }).click();
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+  await expect(page).toHaveURL(/\/checkout\//);
+  await page.getByRole('button', { name: 'Pay' }).click();
+  await expect(page.locator('[data-slot="billing-state"]')).toContainText('paid up');
+  await expect(page.getByRole('link', { name: 'Dashboard' })).toBeVisible();
+  await page.goto(made.pageUrl('company_detail', `?item=${made.recordId}`));
+  await expect(page.locator('[data-slot="detail-block"]').first()).toContainText(name);
+  await expect(page.locator('[data-slot="ending-banner"]')).toHaveCount(0);
+  expect((await call(other, host, 'me.get')).data).toMatchObject({ locked: false });
+  await other.context().close();
+}
+
 test('a failed payment warns the contact, locks after the grace period and pays back', async ({
+  browser,
   page,
 }) => {
   test.setTimeout(180_000);
@@ -93,6 +207,7 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByLabel('Workspace name').fill(company);
   await page.getByLabel('Subdomain').fill(subdomain);
+  await page.getByLabel('Seats').fill('2'); // the second one for the member of the last part
   await page.getByRole('button', { name: 'Continue to payment' }).click();
   await page.getByRole('button', { name: 'Pay' }).click();
   await expectToday(page, host, company, 45_000);
@@ -165,6 +280,7 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   const me = await call(page, host, 'me.get');
   expect(me.data.locked).toBe(false);
   expect(me.data.billingAlert).toBeNull();
+  await cancelsAndBuysAgain({ browser, page, host, subscription });
 });
 
 test('past day 14 reads but cannot save', async ({ page }) => {

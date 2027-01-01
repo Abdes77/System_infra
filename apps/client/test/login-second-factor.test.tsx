@@ -21,6 +21,12 @@ const fake = vi.hoisted(() => ({
   session: 'none' as 'none' | 'pending' | 'full',
   wiped: 0,
   signedOut: 0,
+  /** Whom `get-session` names; its answer holds the session too. */
+  account: { id: 'u1', email: 'mia@acme.test', twoFactorEnabled: false } as {
+    id: string;
+    email: string;
+    twoFactorEnabled: boolean;
+  } | null,
 }));
 
 const refusal = (code: string, data?: unknown) => Object.assign(new Error(code), { code, data });
@@ -117,6 +123,7 @@ function good(): Response {
 const OFFLINE = () => new TypeError('Failed to fetch');
 
 const OPTIONS = '/api/signin/options';
+const SESSION = '/api/auth/get-session';
 const ENABLE = '/api/auth/two-factor/enable';
 const TOTP = '/api/auth/two-factor/verify-totp';
 const BACKUP_CODE = '/api/auth/two-factor/verify-backup-code';
@@ -129,6 +136,9 @@ async function fetchFake(input: unknown, init: RequestInit = {}): Promise<Respon
   if (next instanceof Error) throw next;
   if (next) return next;
   if (path === OPTIONS) return json(200, { session: fake.session, authenticator: true });
+  if (path === SESSION) {
+    return json(200, fake.account && { session: { id: 's1', token: TOKEN }, user: fake.account });
+  }
   return no(500);
 }
 
@@ -303,6 +313,8 @@ async function unmount(): Promise<void> {
   destroy();
   host.remove();
   mounted = null;
+  // A chunk still loading would meet the next app's `api.ts` after `vi.resetModules`.
+  await vi.dynamicImportSettled();
 }
 
 const globals = () => {
@@ -322,6 +334,7 @@ beforeEach(() => {
   vi.resetModules();
   globals();
   Object.assign(fake, { session: 'none', wiped: 0, signedOut: 0 });
+  fake.account = { id: 'u1', email: 'mia@acme.test', twoFactorEnabled: false };
   script = {};
   asked = [];
   bodiesRead = 0;
@@ -938,6 +951,21 @@ describe('leaving the codes', () => {
     expect(unload()).toBe(true);
   });
 
+  it('Back and a reload are held while the answer to the first code is on its way', async () => {
+    const app = await scanning();
+    let answer: (res: Response) => void = () => {};
+    script[TOTP] = [new Promise((resolve) => (answer = resolve))];
+    expect(unload()).toBe(false);
+    await app.fill(APP_CODE);
+    await app.submit();
+    expect(unload()).toBe(true);
+    await back();
+    expect([app.view(), window.location.pathname]).toEqual(['scan', PAGE]);
+    await act(async () => answer(good()));
+    await settle();
+    expect(app.view()).toBe('codes');
+  });
+
   it('no other state holds anybody back', async () => {
     const app = await scanning();
     expect(unload()).toBe(false);
@@ -1034,5 +1062,144 @@ describe('two tabs', () => {
     const app = await withCodes();
     await act(async () => new FakeChannel('erp-second-factor').postMessage('started'));
     expect(app.view()).toBe('codes');
+  });
+});
+
+describe("a set-up of one's own free will (`setup=1`)", () => {
+  const OWN = `${HERE}&setup=1`;
+  const enrolled = () => {
+    fake.account = { id: 'u1', email: 'mia@acme.test', twoFactorEnabled: true };
+  };
+  const codesOf = (app: App) =>
+    [...app.host.querySelectorAll('ol li')].map((li) => li.textContent).join();
+
+  /** Signed in with a full session, at the QR code. */
+  async function scanningOwn(): Promise<App> {
+    fake.session = 'full';
+    script[ENABLE] = [enrolment()];
+    const app = await open(OWN);
+    expect(app.view()).toBe('intro');
+    await app.press(T.setUp);
+    expect(app.view()).toBe('scan');
+    return app;
+  }
+
+  it('a full session stays, sees whose account it is, and may leave it', async () => {
+    fake.session = 'full';
+    const app = await open(OWN);
+    expect([app.view(), app.at()]).toEqual(['intro', OWN]);
+    expect(app.host.textContent).toContain(T.hint.introOwn);
+    expect(app.host.textContent).not.toContain(T.hint.intro);
+    expect(app.host.querySelector('bdi')?.textContent).toBe('mia@acme.test');
+    expect(calls(ENABLE)).toHaveLength(0);
+    await app.press(T.notNow);
+    expect(app.at()).toBe('/billing?x=1');
+  });
+
+  it('shows the codes to the end, then goes on', async () => {
+    const app = await scanningOwn();
+    script[TOTP] = [good()];
+    await app.enter(APP_CODE);
+    enrolled();
+    expect(app.view()).toBe('codes');
+    expect(codesOf(app)).toBe(CODES.join());
+    expect(app.button(T.continue)?.disabled).toBe(true);
+    await app.tick();
+    await app.press(T.continue);
+    expect(app.at()).toBe('/billing?x=1');
+    expectNothingKept(app);
+  });
+
+  it('a reload before the first code starts over; after it, the page says it is done', async () => {
+    await scanningOwn();
+    await unmount();
+    vi.resetModules();
+    expect((await open(OWN)).view()).toBe('intro');
+    await unmount();
+    vi.resetModules();
+    enrolled();
+    const app = await open(OWN);
+    expect([app.view(), app.at()]).toEqual(['already', OWN]);
+    expect(app.host.querySelector('h1')?.textContent).toBe(T.title.already);
+    expect(app.button(T.setUp)).toBeUndefined();
+    await app.press(T.back);
+    expect(app.at()).toBe('/billing?x=1');
+  });
+
+  it('a lost answer to the first code never skips the codes, nor shows any that do not work', async () => {
+    const app = await scanningOwn();
+    script[TOTP] = [OFFLINE(), OFFLINE(), OFFLINE()];
+    // Not set up: the session is as full as before, which says nothing.
+    await app.enter(APP_CODE);
+    expect([app.view(), app.alert()]).toEqual(['scan', T.problem.network]);
+    expect(codesOf(app)).toBe('');
+    // Nobody to ask: it waits for an answer.
+    script[SESSION] = [no(503)];
+    await app.enter(APP_CODE);
+    expect(app.view()).toBe('scan');
+    enrolled();
+    await app.press(T.tryAgain);
+    expect(app.view()).toBe('codes');
+    expect(codesOf(app)).toBe(CODES.join());
+    expect(app.alert()).toBeNull();
+    expectNothingKept(app);
+  });
+
+  it('a lost answer at the start keeps the page', async () => {
+    fake.session = 'full';
+    script[ENABLE] = [OFFLINE()];
+    const app = await open(OWN);
+    await app.press(T.setUp);
+    expect([app.view(), app.alert()]).toEqual(['intro', T.problem.network]);
+  });
+
+  it('a sign-in that is not recent enough is told so, and signs in although a session is there', async () => {
+    fake.session = 'full';
+    script[ENABLE] = [no(403, 'SIGNIN_REQUIRED')];
+    const app = await open(OWN);
+    await app.press(T.setUp);
+    expect(app.view()).toBe('ended');
+    expect(app.host.textContent).toContain(T.ended.tooOld);
+    await app.press(T.signInAgain);
+    expect(app.at()).toBe(`/login?next=${encodeURIComponent('/billing?x=1')}&again=1`);
+    expect(app.host.querySelector('#email')).not.toBeNull();
+    await unmount();
+    vi.resetModules();
+    const late = await scanningOwn();
+    script[TOTP] = [no(403, 'SIGNIN_REQUIRED')];
+    await late.enter(APP_CODE);
+    expect(late.view()).toBe('ended');
+    expect(late.host.textContent).toContain(T.ended.tooOld);
+  });
+
+  it('somebody else signed in meanwhile: nothing is set up for them', async () => {
+    fake.session = 'full';
+    const app = await open(OWN);
+    fake.account = { id: 'u2', email: 'leo@acme.test', twoFactorEnabled: false };
+    await app.press(T.setUp);
+    expect(app.view()).toBe('ended');
+    expect(calls(ENABLE)).toHaveLength(0);
+  });
+
+  it('where there are no authenticators it says so and leads back', async () => {
+    fake.session = 'full';
+    script[OPTIONS] = [1, 2, 3].map(() => json(200, { session: 'full', authenticator: false }));
+    const app = await open(OWN);
+    expect(app.view()).toBe('unavailable');
+    expect(app.host.textContent).toContain(T.unavailableOwn);
+    await app.press(T.back);
+    expect(app.at()).toBe('/billing?x=1');
+  });
+
+  it("nobody signed in goes to sign in; one who must set it up sees today's page", async () => {
+    const app = await open(OWN);
+    expect(app.at()).toBe(`/login?next=${encodeURIComponent('/billing?x=1')}`);
+    await unmount();
+    vi.resetModules();
+    fake.session = 'pending';
+    const other = await open(OWN);
+    expect(other.view()).toBe('intro');
+    expect(other.host.textContent).toContain(T.hint.intro);
+    expect(other.button(T.notNow)).toBeUndefined();
   });
 });

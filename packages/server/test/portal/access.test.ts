@@ -623,7 +623,7 @@ describe('what a request sends to the tenant database', () => {
     expect(change.result.status).toBe(402);
     expect(change.sent).not.toContain(STATE);
     const nobody = { cookie: '', portalUserId: '' };
-    const forged = { cookie: `erp_portal=${'A'.repeat(43)}`, portalUserId: '' };
+    const forged = { cookie: `__Host-erp_portal=${'A'.repeat(43)}`, portalUserId: '' };
     for (const session of [nobody, forged]) {
       const refused = await counted(() => ask(session, { app: late, on: at }));
       expect(refused.result.status).toBe(401);

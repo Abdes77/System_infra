@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
+import { findings } from './a11y/scan';
 import { api, call, expectToday, legacyHost, settingsNames, signIn, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
@@ -55,6 +56,30 @@ test('acme shows its name, logo and colours, and signing in lands in the shell',
   expect((await call(page, ACME, 'me.get')).status).toBe(401);
 });
 
+test('a sign-out the server refuses says that the person is still signed in, and goes on until it works', async ({
+  page,
+}) => {
+  await signIn(page, 'admin@acme.test', ACME);
+  await page.goto(`http://${ACME}/`);
+  let refusals = 2;
+  await page.route('**/api/auth/sign-out', (route) => {
+    refusals -= 1;
+    return refusals >= 0 ? route.fulfill({ status: 503, body: '{}' }) : route.continue();
+  });
+  await page.locator('[data-slot="user-menu"]').click();
+  await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'You are still signed in' })).toBeVisible();
+  await expect(sidebar(page)).toHaveCount(0);
+  const again = page.getByRole('button', { name: 'Sign out again' });
+  await expect(again).toBeFocused();
+  expect(await findings(page)).toEqual([]);
+  expect((await call(page, ACME, 'me.get')).status).toBe(200);
+  // By itself or at the button, whichever comes first.
+  await expect(page).toHaveURL(`http://${ACME}/login`, { timeout: 20_000 });
+  await expect(again).toHaveCount(0);
+  expect((await call(page, ACME, 'me.get')).status).toBe(401);
+});
+
 test('a wrong code is refused and the page stays', async ({ page }) => {
   await page.goto(`http://${ACME}/login`);
   await page.getByLabel('Email').fill('viewer@acme.test');
@@ -89,13 +114,15 @@ test('the navigation follows the roles', async ({ browser }) => {
   await member.goto(`http://${GALLERY}/`);
   await expect(sidebar(member).getByRole('link', { name: 'Home' })).toBeVisible();
   await expect(sidebar(member).getByText('Admin area')).toHaveCount(0);
-  // Its own pages, Today, which the CRM template brings for every role, and Settings, which is
-  // there because the workspace has the feature `assistant.voice` (tools/e2e/reset.mjs): the page
-  // Voice is for every member.
-  for (const name of ['Today', 'Settings']) {
-    await expect(sidebar(member).getByRole('link', { name, exact: true })).toHaveCount(1);
+  // Its own pages, Today, which the CRM template brings for every role, Notifications, which the
+  // workspace has with `notifications.inbox` (tools/seed/gallery.mjs), and Settings, which is there
+  // because of the feature `assistant.voice` (tools/e2e/reset.mjs): the page Voice is for every
+  // member. The name of Notifications goes on with the count of what is unread, which the specs
+  // before this one may have left (a11y/timeline.spec.ts mentions this member).
+  for (const name of [/^Today$/, /^Notifications( \d|$)/, /^Settings$/]) {
+    await expect(sidebar(member).getByRole('link', { name })).toHaveCount(1);
   }
-  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 2);
+  await expect(sidebar(member).getByRole('link')).toHaveCount(memberPages + 3);
   // Settings holds what the member may open and no administrator's entry.
   expect(await settingsNames(member, GALLERY)).toEqual(['Voice']);
 

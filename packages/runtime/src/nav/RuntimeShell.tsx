@@ -8,6 +8,8 @@ import { useTranslation } from '@erp/i18n';
 import { AppShell, type AppShellProps, inAppHref } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import type { MouseEvent, SyntheticEvent } from 'react';
+import { type OwnPageEntry, ownPageIdOf, withOwnPages } from '../personal/pages.ts';
+import { usePersonal } from '../personal/usePersonal.ts';
 import { useRuntime } from '../render/context.tsx';
 import { pageIdOf } from '../render/location.ts';
 import { menuOf } from './menu.ts';
@@ -19,6 +21,11 @@ export type RuntimeShellProps = Omit<AppShellProps, 'nav' | 'onNavigate' | 'wait
   shell?: MeShell;
   /** The label of the sidebar group of the navigation (already translated). */
   navLabel?: string;
+  /**
+   * The user's own pages without those they hid (`ownPagesOf`), put behind the menu (`withOwnPages`)
+   * as long as the user's layer does not draw it; where it does, the pages are the layer's.
+   */
+  ownPages?: readonly OwnPageEntry[];
 };
 
 const isPagePath = (path: string) => path.startsWith('/p/');
@@ -37,7 +44,7 @@ function pageLinkOf(event: SyntheticEvent<HTMLElement>): string | null {
   return href?.startsWith('/p/') ? href : null;
 }
 
-export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellProps) {
+export function RuntimeShell({ shell, navLabel, ownPages, lang, ...props }: RuntimeShellProps) {
   const rt = useRuntime('RuntimeShell');
   const queryClient = useQueryClient();
   const { i18n } = useTranslation();
@@ -45,7 +52,11 @@ export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellPr
   const { t, ready } = useShellTexts(shell);
   // The menu's own handler: a page or an entry of the menu opens in the app; any other path the
   // browser loads, as the plain link would have.
+  const { personalMenu } = usePersonal();
+  const isOwn = (path: string) =>
+    (personalMenu.pages ?? ownPages)?.some(({ id }) => id === ownPageIdOf(path));
   const openInApp = (path: string) => {
+    if (isOwn(path)) return rt.navigate(path);
     if (isPagePath(path) || shell?.menu.some(({ to }) => to === path)) rt.navigate(path);
     else window.location.assign(path);
   };
@@ -56,6 +67,7 @@ export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellPr
     ready,
     activePageId: pageIdOf(pathname),
     pathname,
+    ...personalMenu,
   }).map((group) => (navLabel && group.key === 'main' ? { ...group, label: navLabel } : group));
   return (
     // A pointer resting on a page link, or focus reaching it, warms the page it leads to.
@@ -76,7 +88,7 @@ export function RuntimeShell({ shell, navLabel, lang, ...props }: RuntimeShellPr
       <AppShell
         {...props}
         lang={language}
-        nav={nav}
+        nav={personalMenu.pages ? nav : withOwnPages(nav, ownPages, pathname)}
         waitingLabel={t('shell:navigation.waiting')}
         onNavigate={openInApp}
       />
