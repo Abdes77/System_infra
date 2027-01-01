@@ -1,6 +1,8 @@
 // Migration 0646 (repairs 7 of chain F, J-2): a 0 stored under a key that read it as "not set" is
 // taken out of plans, trial offers and overrides, so the release changes nothing for a tenant; a
-// key whose 0 meant zero, and every other value, stays. Runs in a transaction that is rolled back.
+// key whose 0 meant zero, and every other value, stays. Runs in a transaction that is rolled back, on
+// temporary copies of the three tables: the file reads every row, and `offer-get.test.ts` stores limits that
+// are no map at the same time.
 import { readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -15,9 +17,13 @@ import {
 import { ROLES_PER_USER_KEY } from '../../../permissions/src/index.ts';
 import { beginBefore4202 } from './before-4202.ts';
 
-const SQL = readFileSync(
-  new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
-  'utf8',
+const TABLES = ['plans', 'trial_offers', 'tenant_overrides'];
+const onCopies = (text: string) => text.replaceAll('platform.', 'pg_temp.');
+const SQL = onCopies(
+  readFileSync(
+    new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
+    'utf8',
+  ).replace(/^--.*$/gm, ''),
 );
 /**
  * Keys newer than the migration: their 0 always meant "none", so it stays. The limits of the public
@@ -67,20 +73,25 @@ it('takes out the zeros that meant "not set" and nothing else', async () => {
   await withConn('migrator', 'platform', async (c) => {
     await beginBefore4202(c);
     try {
-      await c.query('insert into platform.plans (key, name, limits) values ($1, $1, $2::jsonb)', [
-        plan,
-        JSON.stringify(zeros),
-      ]);
+      for (const table of TABLES) {
+        await c.query(`create temp table ${table} (like platform.${table} including defaults)`);
+      }
       await c.query(
-        `insert into platform.trial_offers (id, scope, plan_key, days, card_required, limits,
-           created_by) values ($1::uuid, 'plan', $2, 14, false, $3::jsonb, $1::uuid)`,
+        onCopies('insert into platform.plans (key, name, limits) values ($1, $1, $2::jsonb)'),
+        [plan, JSON.stringify(zeros)],
+      );
+      await c.query(
+        onCopies(`insert into platform.trial_offers (id, scope, plan_key, days, card_required, limits,
+           created_by) values ($1::uuid, 'plan', $2, 14, false, $3::jsonb, $1::uuid)`),
         [offer, plan, JSON.stringify(kept)],
       );
       await c.query(SQL);
-      const [row] = await c.query('select limits from platform.plans where key = $1', [plan]);
+      const [row] = await c.query(onCopies('select limits from platform.plans where key = $1'), [
+        plan,
+      ]);
       expect(row?.limits).toEqual(STAYS);
       const [other] = await c.query(
-        'select limits from platform.trial_offers where id = $1::uuid',
+        onCopies('select limits from platform.trial_offers where id = $1::uuid'),
         [offer],
       );
       expect(other?.limits).toEqual(kept);

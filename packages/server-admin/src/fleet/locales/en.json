@@ -184,6 +184,10 @@
       "title": "A deletion waits for domains that are still at the hosting",
       "body": "The data of tenant {{tenantId}} is deleted, but the deletion has waited for 6 hours to finish: domains of the workspace that are still at the hosting: {{names}}. It goes on by itself when they are gone. What to do: docs/RUNBOOK.md, \"A deletion waits for domains\"."
     },
+    "deletion_subscription": {
+      "title": "A deleted workspace still has a subscription at Stripe",
+      "body": "The data of tenant {{tenantId}} is deleted, but for 6 hours Stripe has not ended a subscription that is left, so the deletion does not finish. It tries again every minute and goes on by itself. What to do: docs/RUNBOOK.md, \"A deletion waits for Stripe\"."
+    },
     "deletion_advertising": {
       "title": "A deletion waits for prepaid advertising money",
       "body": "Tenant {{tenantId}} is to be deleted, but its prepaid advertising money is not settled, and that takes longer than it should. The deletion goes on by itself once it is. Usually a refund failed: pay it back again or book it out on the page of its money. What to do: docs/RUNBOOK.md, \"A deletion waits for advertising money\"."
