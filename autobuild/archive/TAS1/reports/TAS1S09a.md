@@ -33,7 +33,7 @@ Verify: exit 0 in 2526 s
 3. **A one-line comment that names its rule above each case**: test "have each a comment of one line above them that names its rule". Three cases (`place.30`, `again.11`, `again.12`) are refused before a proposal exists; their comment names brief S05 beside rule 5.
 4. **Commands**: `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0; the full `pnpm verify` is above.
 
-The draft folder `autobuild/wip/TAS1-draft-s09a/` is deleted. Three lines are in `docs/DECISIONS.md` under track TAS1.
+The draft folder `autobuild/archive/TAS1/wip/TAS1-draft-s09a/` is deleted. Three lines are in `docs/DECISIONS.md` under track TAS1.
 
 ## For TAS8:
 

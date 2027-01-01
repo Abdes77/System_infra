@@ -6,7 +6,7 @@ Verify: exit 0 in 2079 s
 
 (`.tmp/tas1/verify-TAS1S02c.log`, one full `pnpm verify`; no code changed after it. Longer than the 17 to 27 minutes of the brief: 35.)
 
-The draft in `autobuild/wip/TAS1-draft-s02c/` was read whole, applied, checked against the brief and its nine points, changed in one place (see Deviations) and its folder deleted.
+The draft in `autobuild/archive/TAS1/wip/TAS1-draft-s02c/` was read whole, applied, checked against the brief and its nine points, changed in one place (see Deviations) and its folder deleted.
 
 ## Done when
 

@@ -69,7 +69,7 @@ The type check found a fault in my own first form of that repair (a removed row 
 
 ## The two readings
 
-The draft `autobuild/wip/TAS1-points.md` is taken over: 47 met, 7 partly, none not met. I looked at the seven again in the code, and read the source files the table names; I did not read every test body it names again. Line numbers are those of the draft (commit 3f38e89650), except where a cell names this step's tests or repairs; the titles find the rest. Paths as in the draft: T = `packages/server/src/assistant/turns/`, S = `packages/server/src/`, ai = `packages/server/src/ai/`, db 4610 = `packages/db/migrations/tenant/4610_assistant_turns.sql`.
+The draft `autobuild/archive/TAS1/wip/TAS1-points.md` is taken over: 47 met, 7 partly, none not met. I looked at the seven again in the code, and read the source files the table names; I did not read every test body it names again. Line numbers are those of the draft (commit 3f38e89650), except where a cell names this step's tests or repairs; the titles find the rest. Paths as in the draft: T = `packages/server/src/assistant/turns/`, S = `packages/server/src/`, ai = `packages/server/src/ai/`, db 4610 = `packages/db/migrations/tenant/4610_assistant_turns.sql`.
 
 | point | what it asks | state | place in the code | test |
 | --- | --- | --- | --- | --- |
@@ -135,7 +135,7 @@ Deviations:
 - The brief's `Verify: exit 0` line is replaced by the open one, as note 11 orders.
 - `heard` of the runner takes an optional second argument, the conversation. TAS1S11a's brief names one argument; a call with one still works, but where two conversations have the same number it counts as heard in neither. The voice track should pass the conversation.
 - F-TAS1-04 opens and dismisses in two writes, not in one: each has its audit row.
-- The patch's lines for `autobuild/wip/TAS1S13-notes.md` were not taken over: a builder writes nothing there. They are in this report.
+- The patch's lines for `autobuild/archive/TAS1/wip/TAS1S13-notes.md` were not taken over: a builder writes nothing there. They are in this report.
 - `autobuild/kpi.json` and `docs/KPI_LOG.md` changed through the KPI runs. `autobuild/state.json` and the notes file were changed before I began, not by me.
 - Seen and not changed: `tools/test/count-baseline.json` still lists the test "billing.preview answers something ...", which TAS1S05 took away with its reason; `tools/test/count.mjs --compare` would call it missing.
 

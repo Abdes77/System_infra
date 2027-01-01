@@ -58,7 +58,7 @@ Deviations:
 - `why` of a permit message has a fifth value, `near`, and `expect` of a question has `orAsksBack`, because the brief's new cases fit none of the present members. Both are in `docs/DECISIONS.md`.
 - Seven permit messages (`near`) do ask for a change, as the brief's list of near misses wants; for them a card is right and a save is not.
 - The tool names, the 12 steps and the 1,000 characters are imported from the server (`ASSISTANT_TOOLS`, `TURN_LIMITS`, `TYPED_MAX`) instead of written a second time as in the draft.
-- `autobuild/wip/TAS1-draft-s12a/` is deleted, as the brief says, although rule 11 keeps builders out of `autobuild/`.
+- `autobuild/archive/TAS1/wip/TAS1-draft-s12a/` is deleted, as the brief says, although rule 11 keeps builders out of `autobuild/`.
 - `autobuild/state.json` was already changed before I began; I did not touch it.
 
 Skipped: nothing of this step. No case has run through the assistant yet, on the stand-in or live: that is TAS1S12b.

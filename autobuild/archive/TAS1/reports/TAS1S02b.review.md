@@ -12,7 +12,7 @@ One small thing found and changed; no MUST.
 - `partKinds` of `packages/server/test/ai-eval/case.ts` does not name `page`, so an evaluation case cannot ask for one yet. The file is not among the step's paths and nothing makes the part; the step that adds the display tool adds it (`docs/HOWTO.md`, "Add a component to answers").
 - `isBegun` in `packages/server/src/ai/proposals.ts` does not count `running`. No code writes that state yet; TAS1S06a owns the change.
 - A text over 8,000 plain characters gives two issues at `text` (`too_big` and `too_long`). Harmless: both refuse.
-- The step's commit also holds `autobuild/wip/TAS1-draft-s02c/**` and `autobuild/wip/TAS1-next-briefs/**`, drafts for later steps. They are not in the builder's report and not part of this step's code; not touched and not reviewed.
+- The step's commit also holds `autobuild/archive/TAS1/wip/TAS1-draft-s02c/**` and `autobuild/archive/TAS1/wip/TAS1-next-briefs/**`, drafts for later steps. They are not in the builder's report and not part of this step's code; not touched and not reviewed.
 
 ## Checked
 

@@ -29,13 +29,13 @@ Read the whole difference to `main` (`git diff $(git merge-base origin/main HEAD
   - **closed**: `step: "TAS1S13"` and `closedBy`, a test file that names the id and failed before the repair;
   - **open**: `step: "open"`, no `closedBy`, and a `reason` that ends with `(docs/HUMAN_TODO.md item 46.<n>)`. The tool wants an item of two numbers, so this track uses `46.11` to `46.19` for them, each with "(TAS1)" in its text.
   Then the table of `docs/BUILD_REPORT.md` with `--report --write`. The report has one line `Findings: <n> critical, <n> high, <n> medium, <n> low`.
-- **The two readings** (`autobuild/reviews/TAS1-security-reading.md`, `TAS1-turn-protocol.md`): a table in the report with each point S1 to S28 and P1 to P26, where it is met or why not. If the session left a draft at `autobuild/wip/TAS1-points.md`, check it point by point instead of starting from nothing. The table is the builder's work, not the reviewer's.
+- **The two readings** (`autobuild/reviews/TAS1-security-reading.md`, `TAS1-turn-protocol.md`): a table in the report with each point S1 to S28 and P1 to P26, where it is met or why not. If the session left a draft at `autobuild/archive/TAS1/wip/TAS1-points.md`, check it point by point instead of starting from nothing. The table is the builder's work, not the reviewer's.
 - A fault in TAS8's or T13B's code: repaired here only if it is small and has its own test, else an open finding. **A frozen contract test, a clause of `docs/contracts/` or a frozen case that seems wrong is an open finding, never an edit.**
-- The notes of the earlier reviews in `autobuild/wip/TAS1S13-notes.md`: each is judged and, where it can be proved, repaired with a test.
+- The notes of the earlier reviews in `autobuild/archive/TAS1/wip/TAS1S13-notes.md`: each is judged and, where it can be proved, repaired with a test.
 
 ## Read
 
-- The whole difference to `main`, both readings, `docs/contracts/permissions.md` clause 5.7, `docs/DECISIONS.md` under this track; of the reports only `grep -A20 '^Deviations:' autobuild/reports/TAS1S*.md`
+- The whole difference to `main`, both readings, `docs/contracts/permissions.md` clause 5.7, `docs/DECISIONS.md` under this track; of the reports only `grep -A20 '^Deviations:' autobuild/archive/TAS1/reports/TAS1S*.md`
 
 ## Owns
 

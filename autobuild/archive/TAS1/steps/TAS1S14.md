@@ -11,9 +11,9 @@ The finished track is measured once, on its final code. **The gate of this step 
 
 `pnpm accept:run --only verify` is not used: that suite stops at 1,000 seconds, the full run takes 1,000 to 1,600 on this machine, and a limit is never raised. This differs from the spec's acceptance command: one DECISIONS line.
 
-**Chain F, 31 December:** the local full `pnpm verify` did not end within its 3,600 s on the session's machine (no test red until then). In its place the gate asks for GitHub's complete green run on a commit with this very code (order 1031, point 1; `autobuild/steps/TAS1S14-github.mjs`) and runs the phase `check` here.
+**Chain F, 31 December:** the local full `pnpm verify` did not end within its 3,600 s on the session's machine (no test red until then). In its place the gate asks for GitHub's complete green run on a commit with this very code (order 1031, point 1; `autobuild/archive/TAS1/steps/TAS1S14-github.mjs`) and runs the phase `check` here.
 
-**Report** (`autobuild/reports/TAS1S14.md`), these lines from the first character:
+**Report** (`autobuild/archive/TAS1/reports/TAS1S14.md`), these lines from the first character:
 
 - `Before (branch start): K3 <n>, K5 <n>, K6 <n>, K7 <n>`: the last readings in `docs/KPI_LOG.md` before this track's first commit, each with its number and date. Below it, K3 of now beside it: "not worse" means within the spread of the last three readings; worse is `STATUS: BLOCKED`.
 - `Deploy:` what the merge needs, in order: migrations `4610`, `4611`, `4612` (the unique index, built without blocking, in its own file), `4613` (validates the checks without blocking, in its own file); no new variable; feature keys stay off; the worker has a new job. Whether an old server works with the new tables (the K4 reading of TAS1S01b).
@@ -29,7 +29,7 @@ The finished track is measured once, on its final code. **The gate of this step 
 
 ## Owns
 
-- `autobuild/reports/TAS1S14.md`, one line in `docs/DECISIONS.md`; what the commands themselves write: rows in `docs/KPI_LOG.md`, `autobuild/kpi.json`, `docs/acceptance/suites.json`
+- `autobuild/archive/TAS1/reports/TAS1S14.md`, one line in `docs/DECISIONS.md`; what the commands themselves write: rows in `docs/KPI_LOG.md`, `autobuild/kpi.json`, `docs/acceptance/suites.json`
 
 ## Do not change
 

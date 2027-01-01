@@ -1,6 +1,6 @@
 # Security and tenant-isolation reading for track TAS1, before it is built
 
-Independent reading, 24 December 2026. Nothing was run. Read: `autobuild/SPEC.md`, `docs/design/part-46.md`, `packages/server/src/ai/`,
+Independent reading, 24 December 2026. Nothing was run. Read: `autobuild/archive/TAS1/SPEC.md`, `docs/design/part-46.md`, `packages/server/src/ai/`,
 `adapters/model.ts`, `procedures/ai.ts`, the installed AI SDK 7.1.1, and TAS8 at `826cfceab` (paths `assistant/…` below are from there).
 TAS8's own correctness is not judged. "Proven" = proven by reading the code or the documents named; "Suspected" = suspected, needs a test.
 

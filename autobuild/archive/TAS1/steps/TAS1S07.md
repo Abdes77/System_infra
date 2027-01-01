@@ -36,7 +36,7 @@ export type PermitNames = { of: string; name: string; id: string }[];           
 
 ## The holes of the first reading (H1 to H18), and who holds them now
 
-`autobuild/wip/TAS1-draft-s07/hostile.mjs` has about 90 messages. The first member of `T(…)` is the hole.
+`autobuild/archive/TAS1/wip/TAS1-draft-s07/hostile.mjs` has about 90 messages. The first member of `T(…)` is the hole.
 
 | Holes | Held by |
 | --- | --- |

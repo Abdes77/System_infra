@@ -12625,7 +12625,7 @@ channels of the driver, and the plans of `auto_explain`). KAS8 fills 5,000 tenan
 nothing between them share one read transaction (`readTogether` of `turns/store.ts`); never ask the record store in it,
 which takes a connection of its own. The clean-up ends turns that proposed nothing together (`endQuiet`), every other
 one by one. Most of a `send` is the planning of its statements: `packages/db` sends each as a new text, so PostgreSQL
-plans all of them again each time (autobuild/reports/TAS1S10b.md, "The repair of KAS8").
+plans all of them again each time (autobuild/archive/TAS1/reports/TAS1S10b.md, "The repair of KAS8").
 
 **A press on Confirm asks for the workspace's feature again** (TAS1S10b): `refuseWhileStopped` of `ai/actions.ts` refuses
 a proposal of a turn with `feature_off` when `assistant.core` is gone, read past the cache. Before, only the staff's stop

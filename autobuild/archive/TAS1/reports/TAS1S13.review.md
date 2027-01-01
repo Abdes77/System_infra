@@ -25,9 +25,9 @@ Looked at and not a finding: a call that outlives its lease between its last loo
 
 ## The builder's work
 
-- `autobuild/reports/TAS1S13.md`: its thirteen Q lines agree with mine. Its "repaired" at Q4, Q6 and Q10 are the six closed findings; each has a test that names it.
+- `autobuild/archive/TAS1/reports/TAS1S13.md`: its thirteen Q lines agree with mine. Its "repaired" at Q4, Q6 and Q10 are the six closed findings; each has a test that names it.
 - The tests the step changed (turn-proposals, turn-yes, grounds, turn-autosave) ask more than before; none was loosened.
-- Notes of `autobuild/wip/TAS1S13-notes.md`: 1 to 4 and 6 are repaired with tests, 5 ("Sol" beside "Sol Syd AB") is right to ship (the typed name is the whole name of exactly one record), 8 has a DECISIONS line for each of the seven points, 9 is answered test by test, 11 is the open verify line.
+- Notes of `autobuild/archive/TAS1/wip/TAS1S13-notes.md`: 1 to 4 and 6 are repaired with tests, 5 ("Sol" beside "Sol Syd AB") is right to ship (the typed name is the whole name of exactly one record), 8 has a DECISIONS line for each of the seven points, 9 is answered test by test, 11 is the open verify line.
 - The two readings (`autobuild/reviews/TAS1-*.md`) name nothing that my own answers miss; the table of their points is the builder's and was not checked cell by cell.
 - Frozen contract files (`packages/*/test/contract/**`, `docs/contracts/**`) changed by the step or the track: none. Copied files: none; one new dependency of the track, `@orpc/client` (MIT, installed).
 

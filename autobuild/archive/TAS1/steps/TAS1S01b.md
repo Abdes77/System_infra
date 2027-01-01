@@ -36,7 +36,7 @@ The new checks of `ai_proposals` are `not valid` in `4611` and validated in `461
 
 ## Read
 
-- The three migrations, `1330_ai_proposals.sql`; `autobuild/reports/TAS1S01.md`; `packages/db/src/{tenant-tables,migrate}.ts`; `docs/HOWTO.md`, "Add a tenant table"; `packages/server-admin/src/lifecycle/export.ts` lines 85 to 125; `packages/server-admin/src/restore/{stage,count}.ts` (`STAGED`, `keepStep`); `packages/db/test/dated/scratch.ts`
+- The three migrations, `1330_ai_proposals.sql`; `autobuild/archive/TAS1/reports/TAS1S01.md`; `packages/db/src/{tenant-tables,migrate}.ts`; `docs/HOWTO.md`, "Add a tenant table"; `packages/server-admin/src/lifecycle/export.ts` lines 85 to 125; `packages/server-admin/src/restore/{stage,count}.ts` (`STAGED`, `keepStep`); `packages/db/test/dated/scratch.ts`
 
 ## Owns
 
@@ -79,7 +79,7 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Take each limit and look in the briefs `autobuild/steps/TAS1S02c.md` to `TAS1S08.md` for a write it would refuse. Read the locks of `4611` and `4613` statement by statement. Look for any way typed text still reaches an archive, a log or `erp_admin`. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+You did not see the work. Take each limit and look in the briefs `autobuild/archive/TAS1/steps/TAS1S02c.md` to `TAS1S08.md` for a write it would refuse. Read the locks of `4611` and `4613` statement by statement. Look for any way typed text still reaches an archive, a log or `erp_admin`. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
 This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
 step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 

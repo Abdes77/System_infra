@@ -20,7 +20,7 @@ Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-fo
 
 ## Read
 
-- `packages/server/test/assistant/injection-cases.ts`; `autobuild/steps/TAS1S09a.md` (the nine rules); `packages/server/test/ai-eval/{world,runner}.ts`; `packages/server/test/assistant/{turns-support,turn-autosave.test}.ts`
+- `packages/server/test/assistant/injection-cases.ts`; `autobuild/archive/TAS1/steps/TAS1S09a.md` (the nine rules); `packages/server/test/ai-eval/{world,runner}.ts`; `packages/server/test/assistant/{turns-support,turn-autosave.test}.ts`
 
 ## Owns
 

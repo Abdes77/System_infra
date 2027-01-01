@@ -28,7 +28,7 @@ The stand-in's scripts are **not** part of the cases: S12b writes them in files 
 
 ## A draft to start from
 
-`autobuild/wip/TAS1-draft-s12a/` holds the cases, their schema and their test, written from this brief by another agent, with `NOTES.md` (what is unsure, what was not run). Check the expected answers against the world yourself (all with a number or a permission, a third of the rest), put the files in place, run them, the two tests that seed the world included, and correct what is wrong. The draft is older than the closed forms of TAS8's reader.
+`autobuild/archive/TAS1/wip/TAS1-draft-s12a/` holds the cases, their schema and their test, written from this brief by another agent, with `NOTES.md` (what is unsure, what was not run). Check the expected answers against the world yourself (all with a number or a permission, a third of the rest), put the files in place, run them, the two tests that seed the world included, and correct what is wrong. The draft is older than the closed forms of TAS8's reader.
 
 **Why two folders.** The reader permits one closed sentence a message and nothing else (`docs/HOWTO.md`, "Let the assistant read a sentence as an order"). KAS11 was meant for free wording, target at most 10 % asked. Read by eye, not by a script, **0 of the 40 requests of the draft are such a sentence, so 40 of 40 are asked and KAS11 is missed**. That is the price of the safe reading. So:
 

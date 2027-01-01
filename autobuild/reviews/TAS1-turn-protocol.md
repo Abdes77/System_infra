@@ -1,7 +1,7 @@
 # TAS1: independent reading of the turn protocol (concurrency, kills, repeats, scale)
 
 Read on 24 December 2026, before the build; the reader wrote none of the design. Nothing was run. Security is left to the other reader.
-Read: `autobuild/SPEC.md` Q46.20 to Q46.34, Q46.37; `docs/design/part-46.md`; main at 8d49ad245; TAS8 at 826cfceab (`git show`); the source of `ai` 7.1.1 (`src/generate-text`).
+Read: `autobuild/archive/TAS1/SPEC.md` Q46.20 to Q46.34, Q46.37; `docs/design/part-46.md`; main at 8d49ad245; TAS8 at 826cfceab (`git show`); the source of `ai` 7.1.1 (`src/generate-text`).
 Marks: **[code]** proven by reading the code or the two texts; **[test]** suspected, needs a test. Short names: `prop` = `packages/server/src/ai/proposals.ts`, `act` = `ai/actions.ts`, `conv` = `ai/conversations.ts`, `model` = `adapters/model.ts`, `gen` = `ai/src/generate-text/generate-text.ts`.
 
 **Verdict.** The base is sound: one row per turn, a lease, calls without results, a command id fixed before the save. No sequence was found in which a *record* create or update is saved twice.

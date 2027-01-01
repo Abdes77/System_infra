@@ -1,6 +1,6 @@
 # TAS1R1: `kas-speed.test.ts` leaves its neighbours their processors
 
-A repair between TAS1S10b and its gate; its report is `autobuild/reports/TAS1R1.md`.
+A repair between TAS1S10b and its gate; its report is `autobuild/archive/TAS1/reports/TAS1R1.md`.
 
 ## What is wrong
 
