@@ -54,6 +54,8 @@ What it refuses: a commit that is not on that branch on GitHub, a build without 
 - **GitHub's run counts too**: section "GitHub's run", before the merge as after it.
 - A local whole run lasts about an hour and a half; do not let it cross midnight UTC.
 
+**One chain, never side by side** (learned on 1 January 2027, twice): the gate is started only when what it needs has SUCCEEDED before it: `take.mjs build … && ab.mjs gate`, and `gate.mjs pending … && ab.mjs gate`. `pending` refuses while the run still waits for machines; that is no failure, ask again until it has them. A gate that was started too early can be stopped before it decides: it then counts for nothing and is started again.
+
 ## GitHub's run
 
 Only `gh api` works in these sessions; `gh pr`, `gh run` and `gh issue` are refused.
