@@ -108,7 +108,9 @@
         "payments.daily",
         "screens.share.expire",
         "personal.sweep",
-        "sites.clean"
+        "sites.clean",
+        "sites.look",
+        "sites.states"
       ]
     },
     {

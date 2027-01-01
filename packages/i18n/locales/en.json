@@ -61,6 +61,9 @@
       "text": "What you typed is lost.",
       "keep": "Keep editing",
       "leave": "Leave without saving"
+    },
+    "websites": {
+      "look_unfinished": "The check that every website passes could not be finished, so nothing was saved and nothing went online. This says nothing about your website. Try again in a few minutes; if it happens again, write to the support of the platform."
     }
   },
   "auth": {
@@ -4361,6 +4364,22 @@
       "payments.refunds": {
         "label": "End refunds of closed workspaces",
         "description": "See the open refunds of a closed workspace and cancel one, so that its deletion can go on."
+      },
+      "sites.read": {
+        "label": "View websites",
+        "description": "See the websites of tenants, their state and the reports about them."
+      },
+      "sites.manage": {
+        "label": "Manage websites",
+        "description": "Stop a website, end a stop, clear a version that waits, and work off reports."
+      },
+      "sites.switch": {
+        "label": "Switch all websites off or on",
+        "description": "Take the websites of all tenants off the web at once, and put them back."
+      },
+      "sites.mainDomain": {
+        "label": "Give the main domain",
+        "description": "Give the platform's main domain to one website, and take it back."
       }
     },
     "refunds": {
@@ -6527,6 +6546,367 @@
             "too_short": "Type at least {{min}} characters.",
             "too_long": "Type at most {{max}} characters."
           }
+        }
+      }
+    },
+    "sites": {
+      "nav": "Websites",
+      "title": "Websites",
+      "intro": "The websites of all companies: what is online, and what waits for you.",
+      "listLabel": "Websites of all companies",
+      "loading": "Loading the websites…",
+      "failed": "The websites could not be loaded.",
+      "empty": "No website yet",
+      "emptyText": "As soon as a company makes a website, it stands here.",
+      "emptyFilter": "No website found",
+      "emptyFilterText": "No website fits these filters.",
+      "emptyAddress": "No website has exactly this address. A part of an address is not searched for.",
+      "showAll": "Show every website",
+      "found_one": "{{count}} website is shown.",
+      "found_other": "{{count}} websites are shown.",
+      "more": "Load more",
+      "moreFailed": "The next websites could not be loaded.",
+      "newTab": "(opens in a new tab)",
+      "noAddress": "No address",
+      "neverLive": "Never online",
+      "column": {
+        "address": "Address",
+        "tenant": "Company",
+        "status": "State",
+        "waits": "Waits for you",
+        "live": "Version approved",
+        "changed": "Last change"
+      },
+      "status": {
+        "new": "New",
+        "live": "Online",
+        "paused": "Paused",
+        "stopped": "Stopped by staff"
+      },
+      "waits": {
+        "flagged": "Yes: a version looks suspicious",
+        "no": "No"
+      },
+      "stopCode": {
+        "false_identity": "Pretends to be somebody else",
+        "asks_for_secrets": "Asks for passwords or card details",
+        "fraud": "Deceives visitors",
+        "illegal": "Against the law",
+        "harmful": "Harms visitors",
+        "complaint": "A complaint is being checked",
+        "other": "Another reason"
+      },
+      "filter": {
+        "status": "State",
+        "anyStatus": "Every state",
+        "address": "Address",
+        "addressHelp": "One whole address, such as www.example.com.",
+        "addressRefused": "This is not a whole address. Write it as www.example.com.",
+        "find": "Find",
+        "flagged": "Only those that wait for you",
+        "oneTenant": "Only the websites of",
+        "allTenants": "Show all companies"
+      },
+      "reason": {
+        "label": "Reason",
+        "hint": "It is kept in the log of the platform; no company sees it.",
+        "required": "Give a reason.",
+        "too_short": "This reason is too short.",
+        "too_long": "This reason is too long."
+      },
+      "refused": "Nothing was changed: the server refused ({{code}}).",
+      "switch": {
+        "loading": "Loading whether the websites are on…",
+        "failed": "It could not be loaded whether the websites are on.",
+        "on": "The switch for all websites is on",
+        "off": "ALL websites of ALL companies are off",
+        "offText": "No visitor sees any website, whatever its state in the list below. After the switch is turned off this takes up to 90 seconds.",
+        "never": "This was never changed.",
+        "since": "Since {{time}}",
+        "turnOff": "Switch all websites off",
+        "turnOn": "Switch all websites on",
+        "askOff": {
+          "title": "Switch off every website of every company?",
+          "text": "Within 90 seconds no website of any company is online any more, until somebody switches them on again. The companies are not told.",
+          "confirm": "Switch all off"
+        },
+        "askOn": {
+          "title": "Switch the websites of every company on again?",
+          "text": "Within 90 seconds visitors can open the websites of all companies again. Those that are paused or stopped stay offline, and so does one that is off for another reason, such as an unpaid bill.",
+          "confirm": "Switch all on"
+        },
+        "doneOff": "All websites are switched off. The last pages are gone within 90 seconds.",
+        "doneOn": "The switch for all websites is on again. Visitors can open them within 90 seconds.",
+        "refused": {
+          "stale": "Nothing was changed by you: somebody else turned the switch meanwhile. The strip shows the new state. Look at it, and ask again if it should be another.",
+          "forbidden": "Nothing was changed: your role may not switch all websites."
+        },
+        "noAnswer": "No clear answer came, so it is not known whether the switch was turned. The strip is read again: look at it before you try once more."
+      },
+      "open": "Details",
+      "openOne": "Details of {{name}}",
+      "parts": {
+        "label": "Parts of the websites",
+        "websites": "Websites",
+        "reports": "Reports"
+      },
+      "noAnswer": "No clear answer came, so it is not known whether the change was made. The page is read again: look at it before you try once more.",
+      "signIn": {
+        "needed": "Nothing was changed: your sign-in is older than 15 minutes. Sign in again; you then come back to this page.",
+        "again": "Sign in again"
+      },
+      "conflict": {
+        "stale": "Nothing was changed: somebody else changed this meanwhile. The page shows how it is now.",
+        "not_stopped": "Nothing was changed: the website is not stopped.",
+        "not_flagged": "Nothing was changed: this version does not wait any more.",
+        "look_failed": "Nothing was changed: the version that would be online could not be looked at.",
+        "not_connected": "Nothing was changed: the hosting project of the websites does not say that both names are connected and verified. They are connected by hand.",
+        "hosting_unavailable": "Nothing was changed: no hosting project for websites is set up on this server.",
+        "not_the_owner": "Nothing was changed: only your own company, active and with the feature staff, can have the main domain.",
+        "more_than_one_owner": "Nothing was changed: more than one active company has the feature staff. Take it from all but your own first.",
+        "hostname_taken": "Nothing was changed: something else already has one of the two names.",
+        "automation_missing": "Nothing was started: no automation makes websites yet.",
+        "deletion_running": "The company is being deleted, so its database takes no change. Nothing was changed.",
+        "deletion_begun": "A deletion of the company has begun to remove its data, so its database takes no change any more. Nothing was changed.",
+        "already_done": "Nothing was changed: somebody else worked this report off before. The first note stays.",
+        "forbidden": "Nothing was changed: your role may not do this.",
+        "not_found": "Nothing was changed: this no longer exists."
+      },
+      "finding": {
+        "asks_for_secrets": "A page asks visitors for a password, a card or another secret",
+        "brand": "It presents itself as a well-known name",
+        "lookalike": "A name is made to be mistaken for another",
+        "bad_link": "It links to a suspicious address",
+        "many": "So many things were found that they are counted as one",
+        "other": "Something suspicious was found",
+        "several_one": "({{count}} different finding)",
+        "several_other": "({{count}} different findings)"
+      },
+      "one": {
+        "title": "Website",
+        "intro": "Judge one website and act. Opening this page leaves a line in the company's own log that says you looked.",
+        "back": "All websites",
+        "loading": "Loading the website…",
+        "failed": "The website could not be loaded.",
+        "notFound": "There is no such website. The address of this page may be wrong, or the website is gone.",
+        "deleting": "The company is being deleted, so its website cannot be shown any more.",
+        "head": "State of the website",
+        "flagged": "A version looks suspicious and waits for you",
+        "stoppedBecause": "Reason the company was told: {{reason}}",
+        "versions": "Versions",
+        "live": "Online now",
+        "kept": "Would be online after a pause or stop",
+        "previous": "The one before",
+        "none": "None",
+        "version": "Version {{number}}, saved {{time}}",
+        "lastYes": "Last yes of the company",
+        "noYes": "Nobody has said yes to a version yet.",
+        "yes": {
+          "go_live": "{{time}}, to put it online",
+          "test": "{{time}}, for a test"
+        },
+        "automation": "Automation",
+        "canBuild": "It can be asked to propose a website.",
+        "cannotBuild": "No automation makes websites yet.",
+        "addresses": "Addresses",
+        "addressKind": {
+          "subdomain": "Free address",
+          "custom": "Own domain"
+        },
+        "activeSince": "in use since {{time}}",
+        "pendingSince": "waiting to be connected since {{time}}",
+        "failing": "Its DNS entry has been wrong since {{time}}.",
+        "noLinks": "The addresses are not links while the website waits for you or is stopped.",
+        "waiting": "What waits for you",
+        "nothingWaits": "No version of this website waits for you.",
+        "oldOnly": "These versions are old and were never shown to anybody, so the website itself does not count as waiting.",
+        "mayNotLook": "Your role may read this, but may not open a version or clear it.",
+        "mayNotStop": "Your role may read this website, but may not stop it or end a stop.",
+        "flaggedAt": "Newest finding {{time}}",
+        "brought_one": "What it brought in the last {{count}} day",
+        "brought_other": "What it brought in the last {{count}} days",
+        "outcome": {
+          "lead": "Enquiries",
+          "booking": "Bookings",
+          "sale": "Sales"
+        },
+        "visits": "Visits",
+        "notCounted": "Not counted yet",
+        "measured_one": "The last {{count}} hour",
+        "measured_other": "The last {{count}} hours",
+        "measure": {
+          "requests": {
+            "label": "Requests",
+            "text": "Times anything of the website was asked for."
+          },
+          "errors": {
+            "label": "Our errors",
+            "text": "Requests that failed because of an error of ours."
+          },
+          "slow": {
+            "label": "Slow pages",
+            "text": "Pages that took more than a second."
+          },
+          "refused": {
+            "label": "Refused as robots",
+            "text": "Forms sent by programs and turned away."
+          },
+          "failedEntries": {
+            "label": "Lost entries",
+            "text": "Entries of visitors that could not be stored."
+          }
+        }
+      },
+      "look": {
+        "open": "Look at it",
+        "title": "Version {{number}}",
+        "titleLoading": "Version",
+        "logged": "Everything is shown as text: nothing here can be pressed or loaded. Looking leaves a line in the company's own log.",
+        "loading": "Loading the version…",
+        "failed": "The version could not be loaded.",
+        "refused": {
+          "not_flagged": "Nothing was found in this version, so its text is not shown.",
+          "not_found": "This version no longer exists.",
+          "deletion_running": "The company is being deleted, so its versions cannot be shown any more.",
+          "deletion_begun": "The company is being deleted, so its versions cannot be shown any more."
+        },
+        "cleared": "This version does not wait for you any more: it was cleared since.",
+        "flagged": "What was found when it was flagged",
+        "today": "What today's lists find",
+        "todayFailed": "Today's look at this version failed, so it is not known what today's lists would find. Read everything below.",
+        "todayNothing": "Today's lists find nothing in it. That does not prove that it is harmless: read everything below.",
+        "shared": "Two findings can share one mark, and the look can miss things. Read the whole version below, not only the findings.",
+        "everything": "Everything the version says",
+        "details": "Name of the website and details of the company",
+        "page": "Page",
+        "section": "Section",
+        "links": "Where its links lead",
+        "cut": "Not everything is shown: the version is too long, or has a link too long to show in full."
+      },
+      "act": {
+        "domain": "Type {{domain}} to confirm",
+        "stop": {
+          "button": "Stop the website",
+          "change": "Change the reason of the stop",
+          "title": "Stop this website?",
+          "text": "It goes off the web within 90 seconds, whatever the company's bill. Its admins are told the reason you choose, and nobody of the company can put it online again. This stops this website alone: the company can make another one, also at the same address. To prevent that, switch off the feature sites.core on the company's page, under Plan.",
+          "titleAgain": "Change why it is stopped?",
+          "textAgain": "It stays off the web. With another reason the admins are told the new one; with the same reason nothing changes and nobody is told.",
+          "code": "Reason the company is told",
+          "choose": "Choose a reason",
+          "confirm": "Stop",
+          "done": "The website is stopped. Its last pages are gone within 90 seconds."
+        },
+        "endStop": {
+          "button": "End the stop",
+          "title": "End the stop of this website?",
+          "text": "The website is paused then, or new if it was never online. It does not go online by this: the company puts it online itself. The version that would go online is looked at first; if something is found, it waits for you.",
+          "confirm": "End the stop",
+          "done": "The stop is ended. The company puts the website online itself.",
+          "doneFlagged": "The stop is ended. A version of this website waits for you: look at it.",
+          "refused": {
+            "look_failed": "Nothing was changed: the version that would go online could not be looked at, so the stop stands. Try again later."
+          }
+        },
+        "build": {
+          "button": "Ask for a website",
+          "title": "Ask the automation for a website?",
+          "text": "It proposes a new version of this website. Only a person of the company can put it online.",
+          "wish": "What it should propose (may stay empty)",
+          "confirm": "Ask",
+          "done": "The automation was asked. What it makes is a proposal that the company has to approve."
+        },
+        "mainOn": {
+          "button": "Put on the main domain",
+          "title": "Put this website on {{domain}}?",
+          "text": "{{domain}} and www.{{domain}} then show this website, beside the addresses it has. Both names must be connected to the hosting project of the websites first.",
+          "confirm": "Put on the main domain",
+          "done": "The website has the main domain now.",
+          "notHere": "The main domain can only be given to the website of your own company.",
+          "unknown": "It is not known here whether this is your own company. The server refuses the main domain for any other.",
+          "noName": "The main domain can be given or taken only at the console's own address, which begins with \"admin.\". At this address its name is not known.",
+          "refused": {
+            "deletion_running": "The company is being deleted, so its website cannot be shown. It is not known whether it got the names: look at its addresses.",
+            "deletion_begun": "The company is being deleted, so its website cannot be shown. It is not known whether it got the names: look at its addresses."
+          }
+        },
+        "mainOff": {
+          "button": "Take off the main domain",
+          "title": "Take {{domain}} away from this website?",
+          "text": "{{domain}} and www.{{domain}} stop showing this website. Its other addresses stay.",
+          "confirm": "Take off",
+          "done": "The main domain was taken off the website.",
+          "refused": {
+            "deletion_running": "The two names are taken off. The website cannot be shown any more, because its company is being deleted.",
+            "deletion_begun": "The two names are taken off. The website cannot be shown any more, because its company is being deleted."
+          }
+        },
+        "clear": {
+          "button": "Clear this version",
+          "title": "Clear version {{number}}?",
+          "text": "You have judged what was found as harmless. Nothing goes online by this: the company's admins are told, and the yes stays theirs. It holds until something new is found.",
+          "confirm": "Clear",
+          "done": "Version {{number}} was cleared. The company's admins are told.",
+          "refused": {
+            "stale": "Nothing was cleared: something newer was found meanwhile. The drawer shows it now. Read it before you clear.",
+            "not_flagged": "Nothing was cleared: this version does not wait any more."
+          }
+        }
+      },
+      "reportReason": {
+        "false_identity": "Pretends to be somebody else",
+        "asks_for_secrets": "Asks for passwords or card details",
+        "fraud": "Deceives visitors",
+        "illegal": "Against the law",
+        "harmful": "Harms visitors",
+        "copied": "Copies another's work",
+        "other": "Something else"
+      },
+      "reports": {
+        "intro": "What visitors reported about websites. The companies are not told of it.",
+        "label": "Reports about websites",
+        "show": "Show",
+        "shown": {
+          "open": "Open",
+          "done": "Worked off",
+          "all": "All"
+        },
+        "readOnly": "Your role may read the reports, but may not mark one as worked off.",
+        "found_one": "{{count}} report is shown.",
+        "found_other": "{{count}} reports are shown.",
+        "loading": "Loading the reports…",
+        "failed": "The reports could not be loaded.",
+        "empty": {
+          "open": {
+            "title": "No open report",
+            "text": "When a visitor reports a website, it stands here."
+          },
+          "done": {
+            "title": "No report worked off",
+            "text": "Reports that were worked off stand here."
+          },
+          "all": {
+            "title": "No report",
+            "text": "When a visitor reports a website, it stands here."
+          }
+        },
+        "more": "Load more",
+        "moreFailed": "The next reports could not be loaded.",
+        "email": "E-mail address of the sender",
+        "noEmail": "None",
+        "page": "Page",
+        "suspect": "Sender not checked",
+        "sameSender": "Same sender again",
+        "private": "Seen through a private link",
+        "doneAt": "Worked off {{time}}",
+        "close": "Mark as worked off",
+        "closed": "The report is marked as worked off.",
+        "ask": {
+          "title": "Mark this report as worked off?",
+          "text": "The sender is not told, and nothing happens to the website. To stop it, open its page.",
+          "note": "What you made of it",
+          "noteHint": "It stays with the report; the company does not see it.",
+          "confirm": "Worked off"
         }
       }
     },

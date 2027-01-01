@@ -19,6 +19,7 @@ import { intakeProfiles } from './intake-profiles.ts';
 import { ADMIN_ERRORS, adminProcedure } from './meta.ts';
 import { recordTypeMovesContract } from './record-type-moves.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
+import { sites } from './sites.ts';
 import { views } from './views.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
@@ -342,6 +343,7 @@ const staff = {
   settingPresets,
   playbooks,
   intakeProfiles,
+  sites,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */
