@@ -786,5 +786,11 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "TOF3-KOF4": {
+    "value": 0.305,
+    "target": "at 5,000 companies on trials and 50 offers of two versions: p95 of a page of trials.running <= 50 ms, first and last; p95 of the figures of all offers <= 150 ms",
+    "pass": true,
+    "detail": "5000 running trials: p95 of the first page 15.2 ms, of the last (100) 11.3 ms; figures of 50 offers of two versions over 10000 companies 30.6 ms; 100 calls each"
   }
 }

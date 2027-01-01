@@ -145,9 +145,10 @@ const result = {
   totals: { workspaces: sum('workspaces'), paying: sum('paying') },
 };
 if (process.env.KOF4_EXPLAIN === '1') {
-  // The figures of one offer, as well as the calls above; the counts reach the view within a second.
+  // The figures of one offer, as well as the calls above. A connection that idles hands in the counts of
+  // its last statements after ten seconds.
   await call('trials/offers/figures', { families: ['a0000000-0000-7000-8000-000000000000'] });
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  await new Promise((resolve) => setTimeout(resolve, 11_000));
   await run('select 1');
   const used = await run(
     `select relname, indexrelname, idx_scan::int as scans from pg_stat_user_indexes

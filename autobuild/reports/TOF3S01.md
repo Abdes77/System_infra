@@ -10,7 +10,7 @@ Red first: packages/server-admin/test/trials/running.test.ts, figures.test.ts: b
 
 - `packages/server-admin/src/auth/trial-figures.ts`: the two statements and the cursor. `src/procedures/trial-figures.ts`: the two procedures. Both with `tenants.read`; both stand in `READ_ONLY_PROCEDURES`, so a read writes no row of staff's log.
 - `packages/api-contract-admin/src/contract.ts`: `trials.running`, `trials.offers.figures` and their shapes.
-- `4241_offer_figures_idx.sql`: one index.
+- `4241_offer_figures_idx.sql`, `4241_offer_figures_signups_idx.sql`, `4241_offer_figures_uses_idx.sql`: one index each.
 - `tools/kpi/plans.mjs`, `plans-figures.ts`, `test/plans.test.ts`: KOF4.
 - Rows in `gate.test.ts`, `no-record-data.test.ts` and `contract.test.ts`.
 
@@ -21,11 +21,11 @@ Red first: packages/server-admin/test/trials/running.test.ts, figures.test.ts: b
 - **`figures.test.ts`**: a trial with and one without a card, a refused one, a second offer taken, paying, overdue, cancelled, deleted, closed, two versions; the numbers written down by hand, and each counted again from the rows without a grouped statement.
 - **Who may:** `support` reads both; staff without `tenants.read` get 403, nobody signed in 401.
 
-KOF4: TBD
+KOF4: 0.305 of the target (the slowest p95 as a share of its own target): first page 15.2 ms, last page 11.3 ms (at most 50), figures of all 50 offers 30.6 ms (at most 150)
 
 ## Deviations
 
-- **One index and not three.** With 5,000 companies on trials, 5,000 more that pay and 100 versions, neither the figures of all offers nor those of one read `trial_uses (offer_id, tenant_id)` or `signups (trial_offer_id)`. The brief says to leave such an index out. S03 adds the one it needs for counting places.
+- **Three files for `4241`** (changed by the review): an index built beside running writes needs a file of its own. The figures of all offers read no index by offer; those of one offer read both. This report first said that they did not: the counts had been read too early.
 - **The id of the KPI.** `KOF1` to `KOF5` in `autobuild/kpi.json` are readings of the offline track (T21C), and `writeReading` replaces an entry. The command stays `--only KOF4`; the reading is kept as `TOF3-KOF4`, and the three checks of `autobuild/plan.json` ask for `TOF3-KOF4` to `TOF3-KOF6`.
 - **`tools/kpi/plans.mjs` exists on two other branches** (TOF2S06 with KOF3, TOF1S07b with KOF1 and KOF2), each with another frame. Whoever merges keeps one frame; KOF4 itself is `plans-figures.ts` and `kof4Reading`.
 - **`packages/db/src/schema/platform.ts` is unchanged:** it does not describe the trial columns of `tenant_billing`.
@@ -33,7 +33,7 @@ KOF4: TBD
 
 Existing code (rule 14): the cursor follows `tenants.list`, the figures `tenantCustomers`; nothing was copied from outside.
 
-Deploy: one additive migration, `4241_offer_figures_idx.sql`, built beside running writes (`concurrently`); `pnpm db:migrate` before or after the new server. No variable.
+Deploy: three additive migrations, `4241_offer_figures_idx.sql`, `4241_offer_figures_signups_idx.sql` and `4241_offer_figures_uses_idx.sql`, each an index built beside running writes (`concurrently`); `pnpm db:migrate` before or after the new server. No variable.
 
 Not verified: the comparison with `billing_state` ran against the body of `0641`. TUI26's `5990` and TOF1's `5998` replace it; `running.test.ts` has to be run again when they are in this branch.
 

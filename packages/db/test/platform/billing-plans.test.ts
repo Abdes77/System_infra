@@ -426,6 +426,8 @@ describe('platform.trial_uses (migration 0640)', () => {
     expect(idx.map((r) => String(r.indexdef).replace(/^.*USING btree /, ''))).toEqual([
       '(email_hash)',
       '(ip_hash, created_at)',
+      // 4241: the figures of one offer count the companies that used it.
+      '(offer_id, tenant_id)',
       // 4201: the use of a company is found by the company.
       '(tenant_id)',
     ]);

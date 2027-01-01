@@ -5,6 +5,7 @@
 // (docs/design/part-06.md 2.13), and a test compares the two answers.
 import type { OfferFigures, RunningTrial } from '@erp/api-contract-admin';
 import { authDb, type SqlRunner, storedMap } from '@erp/db';
+import { MICRO_TIME, microTimeExists } from '../keyset.ts';
 
 /** Trials in one page. */
 export const RUNNING_PAGE = 50;
@@ -16,16 +17,8 @@ export interface TrialPlace {
   day: string;
   tenantId: string;
 }
-const DAY = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3})\d{3}Z$/;
-
-function validDay(day: string): boolean {
-  if (day === 'infinity') return true;
-  const ms = DAY.exec(day)?.[1];
-  if (ms === undefined) return false;
-  // A day that is not in the calendar comes back as another one, or as none.
-  const date = new Date(`${ms}Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString() === `${ms}Z`;
-}
+const validDay = (day: string): boolean =>
+  day === 'infinity' || (MICRO_TIME.test(day) && microTimeExists(day));
 
 const encodeTrialCursor = (place: TrialPlace): string =>
   Buffer.from(`${place.day}|${place.tenantId}`, 'utf8').toString('base64url');
@@ -168,7 +161,7 @@ const FIGURES = `
            min(o.created_at) over (partition by o.family) as family_since
       from platform.trial_offers o
      where $1::uuid[] is null or o.family = any($1::uuid[])),
-  companies as (
+  tenants_used as (
     select distinct v.family, v.id, u.tenant_id
       from versions v
       join platform.trial_uses u on u.offer_id = v.id
@@ -180,7 +173,7 @@ const FIGURES = `
   counted as (
     select c.family, c.id, count(distinct c.tenant_id)::int as workspaces,
            count(distinct p.tenant_id)::int as paying
-      from companies c
+      from tenants_used c
       left join paying p on p.tenant_id = c.tenant_id
      group by grouping sets ((c.family, c.id), (c.family))),
   started as (

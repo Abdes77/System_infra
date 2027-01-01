@@ -1,7 +1,8 @@
 // `trials.running` (TOF3S01, Q42.301): the companies whose trial runs, without a card and with one, by
 // their last day, in pages of 50. The list is compared with `billing_state`, asked company by company.
 import type { RunningTrial } from '@erp/api-contract-admin';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { SqlRunner } from '@erp/db';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { decodeTrialCursor, RUNNING_PAGE, runningTrials } from '../../src/auth/trial-figures.ts';
 import { signInStaff, staffApp } from '../../src/testing.ts';
 import { issuesOf } from '../plans/support.ts';
@@ -92,6 +93,42 @@ describe('which companies are in the list', () => {
       await data.subscription(made[name] as string, { status: 'trialing', began: trial });
       await data.subscription(made[name] as string, { status: 'active', began: paid });
     }
+    // Both on trial: one row, with the end of the newer. Begun at the same moment: the greater id.
+    made['two trials'] = await data.company();
+    for (const [began, trialEnds] of [
+      [-500, 30],
+      [-1, 90],
+    ] as const) {
+      await data.subscription(made['two trials'] as string, {
+        status: 'trialing',
+        began,
+        trialEnds,
+      });
+    }
+    for (const [name, greater, smaller] of [
+      ['two at once, the trial has the greater id', 'trialing', 'active'],
+      ['two at once, the trial has the smaller id', 'active', 'trialing'],
+    ] as const) {
+      made[name] = await data.company();
+      const subs = [
+        await data.subscription(made[name] as string, { status: 'trialing' }),
+        await data.subscription(made[name] as string, { status: 'trialing' }),
+      ].sort();
+      for (const [i, status] of [smaller, greater].entries()) {
+        await data.sql(
+          `update auth.subscription set status = $2, period_start = date_trunc('day', now()) where id = $1::uuid`,
+          [subs[i], status],
+        );
+      }
+    }
+    // No period yet: the beginning of the trial stands for it.
+    made['two, the trial is newer and has no period'] = await data.company();
+    const unbilled = made['two, the trial is newer and has no period'];
+    await data.subscription(unbilled, { status: 'active', began: -500 });
+    const noPeriod = await data.subscription(unbilled, { status: 'trialing', began: -1 });
+    await data.sql('update auth.subscription set period_start = null where id = $1::uuid', [
+      noPeriod,
+    ]);
     made['card, the end is past'] = await data.company();
     await data.subscription(made['card, the end is past'] as string, {
       status: 'trialing',
@@ -126,8 +163,12 @@ describe('which companies are in the list', () => {
         'card, trialing',
         'cardless, then incomplete',
         'card, no end',
+        'two trials',
+        'two at once, the trial has the greater id',
+        'two, the trial is newer and has no period',
       ]),
     );
+    expect(trialing).not.toContain('two at once, the trial has the smaller id');
     expect(trialing).not.toContain('two, the trial is older');
     for (const [name, id] of listed) {
       expect(all.find((t) => t.tenantId === id)?.lastDay, name).toBe(ends[name]);
@@ -217,9 +258,12 @@ describe('the pages', () => {
     ]);
   });
 
-  it('exactly one full page has no next', async () => {
+  it('exactly one full page has no next, and a page is one statement', async () => {
     await clear();
     for (let i = 0; i < RUNNING_PAGE; i++) await data.company({ trialEnds: 24 + i });
+    const query = vi.fn(data.admin.query);
+    expect((await runningTrials({}, { query } as SqlRunner)).trials).toHaveLength(RUNNING_PAGE);
+    expect(query).toHaveBeenCalledTimes(1);
     expect((await walk()).pages.map((p) => p.length)).toEqual([50]);
   });
 
@@ -268,6 +312,8 @@ describe('the call', () => {
       code(`infinity|${id}|`),
       code('infinity|not-an-id'),
       code(`2027-02-30T00:00:00.000000Z|${id}`),
+      // A year JavaScript knows and PostgreSQL does not.
+      code(`0000-01-01T00:00:00.000000Z|${id}`),
       code(`2027-01-01|${id}`),
       code(`-infinity|${id}`),
       `${code(`infinity|${id}`)}=`,

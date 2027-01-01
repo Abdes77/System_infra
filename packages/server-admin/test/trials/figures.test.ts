@@ -2,8 +2,9 @@
 // of an offer and of the offer as a whole. Each number is counted once more here, from the rows, one
 // company at a time and not by a grouped statement.
 import type { OfferFigures } from '@erp/api-contract-admin';
+import type { SqlRunner } from '@erp/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { offerFigures } from '../../src/auth/trial-figures.ts';
+import { offerFigures, runningTrials } from '../../src/auth/trial-figures.ts';
 import { adminTestApp, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   createScratchPlatform,
@@ -52,7 +53,7 @@ beforeAll(async () => {
   const both = await began(spring, 'active');
   await data.used(free, both);
   await data.used(springNow, both);
-  // A closed company exists; of a deleted one the use and the signup remain.
+  // A closed company exists; of a deleted one only the use remains.
   const closed = await began(free);
   await data.sql(`update platform.tenants set status = 'closed' where id = $1::uuid`, [closed]);
   await data.used(free, uuid());
@@ -141,6 +142,31 @@ describe('trials.offers.figures', () => {
     // A later version is no family of its own.
     expect(await offerFigures([springNow], data.admin)).toEqual([]);
     expect(await offerFigures([], data.admin)).toEqual([]);
+  });
+
+  it('the statements can read the indexes of migrations 4241', async () => {
+    const plan: string[] = [];
+    await data.admin.transaction(async (tx) => {
+      // Few rows are stored here, so the whole table would be read whatever index there is.
+      await tx.query('set local enable_seqscan = off');
+      await tx.query('set local enable_mergejoin = off');
+      const explain: SqlRunner = {
+        query: async (text, params) => {
+          const rows = await tx.query<{ 'QUERY PLAN': string }>(`explain ${text}`, params);
+          plan.push(...rows.map((row) => row['QUERY PLAN']));
+          return [];
+        },
+      };
+      await offerFigures([spring], explain);
+      await runningTrials({}, explain);
+    });
+    for (const index of [
+      'trial_uses_offer_id_tenant_id_idx',
+      'signups_trial_offer_id_idx',
+      'tenant_billing_trial_ends_at_idx',
+    ]) {
+      expect(plan.join('\n')).toContain(index);
+    }
   });
 
   it('support reads it; nobody signed in does, nor staff without tenants.read', async () => {

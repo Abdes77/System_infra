@@ -3463,3 +3463,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-30 | TIP10 | K6 | navigation p95 93.4 ms; shell 341.16 kB gzip | target met; visited p95 81.7 ms, hovered p95 93.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-30 | S066 | K5 | signup 8.17 s; provisioning 1.58 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-30 | S081 | K6 | navigation p95 93.7 ms; shell 342.12 kB gzip | target met; visited p95 90 ms, hovered p95 93.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2027-01-01 | TOF3S01 | TOF3-KOF4 | 5000 running trials: p95 of the first page 15.2 ms, of the last (100) 11.3 ms; figures of 50 offers of two versions over 10000 companies 30.6 ms; 100 calls each | target met; node tools/kpi/plans.mjs --only KOF4 (whole run 22.5 s) |
