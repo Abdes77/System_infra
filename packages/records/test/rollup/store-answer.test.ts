@@ -185,7 +185,7 @@ const pendingOf = async (db: TenantDb, type: RecordTypeDef) =>
  * A pass that leaves nothing pending: a transaction of another test file that is still open holds
  * the horizon, and a change above it stays pending whatever a pass does. So the horizon is waited
  * for first, with reads, and then one pass does it. That wait is as long as the longest transaction
- * of any other file, so it belongs in a hook and never in the time of a case.
+ * of any other file, so it belongs in a hook; a case that waits so has the time of one.
  */
 const caughtUp = async (db: TenantDb, id: string, type: RecordTypeDef) => {
   await horizonPast(db);
