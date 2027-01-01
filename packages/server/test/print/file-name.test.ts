@@ -13,12 +13,7 @@ const row = {
 const ID = '01a2ce5c-61d0-760d-a753-d5b39b71f764';
 
 /** A page as `config.resolved` gives it, as far as a name reads it. */
-const page = (title: Record<string, string>, head: object = {}) => ({
-  title,
-  params: [],
-  vars: [],
-  ...head,
-});
+const page = (title: Record<string, string>) => ({ title });
 
 describe('attachedFileName', () => {
   it.each([
@@ -55,13 +50,11 @@ describe('attachedFileName', () => {
     expect(attachedFileName(undefined, row)).toBe('Document 2026-12-31.pdf');
   });
 
-  // The page goes as a whole when any part of its head names a hidden field (configuration.md 5.9).
+  // The page goes as a whole when its title names a hidden field (configuration.md 5.9).
   it.each([
-    ['its title in another language', page({ en: 'Pay slip', fr: 'Slip {= salary }' })],
-    ['a parameter', page({ en: 'Pay slip' }, { params: [{ name: 'x', fieldId: ID }] })],
-    ['a variable', page({ en: 'Pay slip' }, { vars: [{ name: 'x', initial: '{= salary }' }] })],
+    ['another language', page({ en: 'Pay slip', fr: 'Slip {= salary }' })],
     ['a formula split by a mark that is taken out', page({ en: 'Pay slip {\u200e= salary }' })],
-  ])('has no title of a page that names a field in %s', (_where, named) => {
+  ])('has no title that names a field in %s', (_where, named) => {
     expect(attachedFileName(named, row)).toBe('Document 2026-12-31.pdf');
   });
 

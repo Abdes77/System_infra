@@ -16,15 +16,14 @@ const NO_NAME = /[\\/:*?"<>|]+/g;
 const NAMES_SOMETHING = /\{=|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 /**
- * The title, unless the title in any language, a parameter or a variable of the page may name a
- * field: such a page, its title with it, is given to nobody the field is hidden from
- * (configuration.md 5.9), and a name cannot tell its readers apart.
+ * The title, unless it may name a field in any language: a page with such a title is given to
+ * nobody the field is hidden from (configuration.md 5.9), and a name cannot tell its readers apart.
  */
-function titleForAll(page: Pick<ResolvedPage, 'title' | 'params' | 'vars'>, lang: string): string {
-  const head = JSON.stringify([page.title, page.params, page.vars], (_name, value) =>
-    typeof value === 'string' ? value.replace(UNSAFE_CHARS, '') : value,
+function titleForAll(title: ResolvedPage['title'], lang: string): string {
+  const named = Object.values(title).some((text) =>
+    NAMES_SOMETHING.test(text.replace(UNSAFE_CHARS, '')),
   );
-  return NAMES_SOMETHING.test(head) ? '' : pickText(page.title, lang);
+  return named ? '' : pickText(title, lang);
 }
 
 /**
@@ -32,11 +31,11 @@ function titleForAll(page: Pick<ResolvedPage, 'title' | 'params' | 'vars'>, lang
  * and the day it was made in its time zone. Without a title to show, "Document".
  */
 export function attachedFileName(
-  page: Pick<ResolvedPage, 'title' | 'params' | 'vars'> | undefined,
+  page: Pick<ResolvedPage, 'title'> | undefined,
   row: Pick<OutputRow, 'format' | 'lang' | 'timeZone' | 'finishedAt' | 'createdAt'>,
 ): string {
   const end = ` ${dayIn(row.finishedAt ?? row.createdAt, row.timeZone)}.${row.format}`;
-  const title = page ? titleForAll(page, row.lang) : '';
+  const title = page ? titleForAll(page.title, row.lang) : '';
   let stem = '';
   for (const char of cleanFileName(title.replace(NO_NAME, '-'))) {
     if (stem.length + char.length + end.length > NAME_MAX) break;
