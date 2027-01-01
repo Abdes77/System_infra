@@ -38,6 +38,7 @@ describe('the groups the page must name', () => {
   it.each([
     'record.update',
     'member.add',
+    'member.name',
     'invitation.create',
     'roles.assign',
     'org_unit.create',

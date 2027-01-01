@@ -189,7 +189,7 @@ export async function assessNow(
     validate: async () => {},
     apply: async () => {},
     audit: () => ({}),
-    events: () => [jobEvent(INBOX_LEADS_ASSESS_JOB, { leadId: id })],
+    events: () => [jobEvent(INBOX_LEADS_ASSESS_JOB, { leadId: id, byMember: true })],
   });
   return { queued: true };
 }

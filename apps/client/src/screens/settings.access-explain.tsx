@@ -11,7 +11,7 @@ import { Link, useRouter, useRouterState } from '@tanstack/react-router';
 import { type ReactNode, useId } from 'react';
 import { api, configQuery, errorCode, meQuery, queryClient } from '../api';
 import { chunkPending, type PageMe } from '../page-chunk';
-import { loadFresh } from '../page-data';
+import { canOpenBuilder, loadFresh } from '../page-data';
 import { ActionTable, Rights } from '../views/access/ActionTable';
 import { HiddenList, Refusals, RoleCard } from '../views/access/RoleCard';
 import { Viewers, viewersQuery } from '../views/access/Viewers';
@@ -25,7 +25,6 @@ import {
   type RecordType,
   useConditionNames,
 } from '../views/access/words';
-import { canOpenBuilder } from '../views/can-open-builder';
 import { NotFound } from '../views/not-found';
 import { PageFrame, PageStateView } from '../views/settings/parts/PageFrame';
 

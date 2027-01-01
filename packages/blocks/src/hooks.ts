@@ -293,8 +293,8 @@ export interface AskMessage {
 }
 /**
  * One part of an answer (`AnswerPart` of the API contract): the text, a component the model chose,
- * or a change it proposed. A component holds only references; every value is read again with the
- * viewer's rights. A proposal changes nothing until the user confirms it.
+ * a change it proposed, or a page the user can open. A component holds only references; every value
+ * is read again with the viewer's rights. A proposal changes nothing until the user confirms it.
  */
 export type AskPart =
   | { kind: 'text'; text: string }
@@ -310,8 +310,8 @@ export type AskPart =
   | {
       kind: 'proposal';
       proposalId: string;
-      action: 'create' | 'update' | 'workflow';
-      state: 'proposed' | 'confirmed' | 'dismissed' | 'failed' | 'expired';
+      action: 'create' | 'update' | 'workflow' | 'action';
+      state: 'proposed' | 'confirmed' | 'dismissed' | 'failed' | 'expired' | 'running' | 'unknown';
       /** Until when it can be confirmed. */
       expiresAt: string;
       typeId?: string;
@@ -327,7 +327,37 @@ export type AskPart =
       code?: string;
       /** Confirm was pressed and nothing is decided yet: it can be confirmed again, not dismissed. */
       begun?: true;
-    };
+      /** What a proposal of the assistant's own turns asks, drawn by the server. */
+      card?: ActionCard;
+      /** The fingerprint of the card. */
+      cardHash?: string;
+    }
+  | { kind: 'page'; pageId: string; recordId?: string };
+
+/** A value of a card; whatever has a name (a record, a person, an option) stands by it. */
+export type ActionCardValue =
+  | string
+  | number
+  | boolean
+  | null
+  | { amount: number; currency: string }
+  | string[];
+/** The card of a proposal: what would run, one row for each thing it says. */
+export interface ActionCard {
+  kind: 'card';
+  path: string;
+  /** Catalog keys, as is `labelKey`. */
+  titleKey: string;
+  rows: {
+    label?: Record<string, string>;
+    labelKey?: string;
+    /** The field type of the value. */
+    type?: string;
+    value: ActionCardValue;
+    /** The value as it is now. */
+    old?: ActionCardValue;
+  }[];
+}
 
 /**
  * What a question gets: the answer text, and `step_limit` when the model gave none in six steps or,
@@ -380,11 +410,17 @@ export interface ConversationMessage {
   parts: AskPart[];
   /** Null for a question. */
   stopped: ConverseAnswer['stopped'] | null;
-  /** The answer drew on records the user may no longer read: it has no parts. */
+  /**
+   * The answer drew on records the user may no longer read: it has no parts, but for the bare
+   * proposals that the assistant saved.
+   */
   withheld: boolean;
   createdAt: string;
 }
-/** A stored conversation with its messages in order; a closed one has no messages. */
+/**
+ * A stored conversation with its messages in order; a closed one has only the withheld answers in
+ * which the assistant saved something.
+ */
 export interface Conversation {
   id: string;
   title: string;
@@ -828,6 +864,10 @@ interface InvoicingRead {
  * however often they are sent: one that failed without an answer may be called again with the same
  * input, and answers what the first one made. Only while the page stays open: after a reload, or with
  * another input, it is a new one, so a screen shows the payments read again before it offers a repeat.
+ * The code of all this is loaded at its first use: a hook suspends meanwhile, and a failed load throws
+ * a `BlockChunkError`; a change then rejects with `noAnswer: false` (`BlockDataError` and that
+ * member): nothing was sent. Without the member, a refusal with a code of the API did nothing either;
+ * after any other failure nobody knows whether the change was made.
  */
 export interface InvoicingRuntime {
   /**

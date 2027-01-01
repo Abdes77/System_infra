@@ -1,26 +1,28 @@
 # Hand-over of track TUI02, second part
 
-## Now (chain E, 1 January 2027, 05:45 UTC; wins over everything below)
+## Now (chain E, 1 January 2027, 06:15 UTC; wins over everything below)
 
-- Branch `claude/final-build-tui02-b-e`, from c4d9233538 (main a2562ec47d, run 53086794187 green). Chain F's session keeps `claude/final-build-tui02-f` for landing the first part.
+- Branch `claude/final-build-tui02-b-e`. Merged in: 4176d09a5d, the first part's head for bundle 23 (S13d is in it). Draft pull request of this branch for the whole runs: base `claude/final-build-tui02-f`, set to `main` once bundle 23 is there.
 - Without the gates of `ab.mjs` (chain session, 05:10 UTC): each step's checks run by hand, then an independent review; one whole run on GitHub for S11a with S12c, for S16 with S17, for S18 with S19. Each report names its run. `state.json` is not kept here.
-- **S11a: done**, reviewed and repaired (f118a0f7a); its whole run comes with S12c.
-- **S12c: built**, in the tree as wip; its suites run, then its review.
-- **S16: not begun**, waits for a commit that holds S13d. Ahead of it: `S16-ahead.patch` beside this file (on 205459ab1; the change of `rollback.md`, and L2 of S13c: taking a tag off a field names the calculated fields that open with it; tests green), not reviewed. Owed there too: L1 of S13c, and the `Review items:` of S11a's review.
-- S17: review on Fable at high when the week's usage is under 70 % (the chain session sends the figure), else Opus and a line in `autobuild/FABLE_OWED.md`.
+- **S11a and S12c: done**, each reviewed and repaired; their whole run is the first of the pull request.
+- **S16: next.** Ahead of it: `S16-ahead.patch` beside this file (on 205459ab1, not reviewed): the change of `rollback.md`, and point 2 of `left-for-S16.md` (L2). Owed there too: the other points of `left-for-S16.md`, and the `Review items:` of the reviews of S11a and S12c.
+- S17: review on Fable at high when the week's usage is under 70 % (53 % at 04:27 UTC; the chain session sends it again), else Opus and a line in `autobuild/FABLE_OWED.md`.
+- Owed after bundle 23 is in main: main's first load into `MEASURED` of `tui02-checks.mjs`; `pnpm test:pwa` here (no job on GitHub runs it).
 
 # As chain F left it
 
-## Now (chain F, 31 December 2026, 22:25 UTC; wins over everything below)
+## Now (chain F, 1 January 2027, 05:30 UTC; wins over everything below)
 
-- Branch `claude/final-build-tui02-f`, draft pull request 340 (takes the place of 318). Main 2efc83bb8f (bundle 20) is merged in. S01 to S10, S13a and S13b are closed: 16 of 24. GitHub's run 53040221377 is green on a4935ab8c1.
-- **The plan is cut in two** (`plan.json`, notes FABLE and LANDING; `PLAN_REVIEW.md`). First part: S01 to S10, S13a to S13d; it lands alone, from this branch. Second part: S11a, S12c, S16 to S19, in a second pull request.
-- **S13c is issued.** It is built ahead (`reports/TUI02S13c.md` comes with it) and being reviewed on Fable. Main 76bcacd23a (bundle 21, the company portal: roles for customers in the role editor) conflicts with this branch; it is merged once, together with bundle 22 (about 02:00 UTC), after S13d. The portal part is being resolved ahead in a side worktree. Until then GitHub starts no run here: S13c and S13d prove their verify with `tui02-checks.mjs run-verify`.
-- **Built ahead, not reviewed:** S11a as `S11a.patch` beside this file (on top of S13a as built, 990729b4eb).
-- `pause` before S13d's last gate, then as the note LANDING says.
-- For the second pull request: `expectedVersion` of `builder.rollback` (`rollback.md` beside this file; the brief of S16 points to it), and L1 and L2 of S13c's report.
-- If the first part is not in main by Monday 4 January 12:00 UTC, the chain session wants the commit of S10's repair of `access.explain` to land it alone.
-- Whole runs: on GitHub, but cancelled and run here when jobs wait over 20 minutes for a machine. A cancelled run leaves `verify` and `e2e` red. A pull request in conflict with main starts no run, and says nothing.
+- **The first part** (S01 to S10, S13a to S13d) lands with bundle 23 of chain F from `claude/final-build-tui02-f`, draft pull request 340. Its own session closes S13c and S13d in `state.json`, moves their run files to `autobuild/archive/TUI02A/` and touches nothing of the second part.
+- **The second part** (S11a, S12c, S16 to S19) goes to one session of chain E (order 1367), on a branch of its own, from the head of the first part that the chain session names. Nothing of it is in `main`; a test holds that ("the screens of the second part are not there", `e2e/access-closed.spec.ts`): S11a deletes it.
+- To begin: `ab.mjs takeover`, set `branch` and the commit trailer in `plan.json`, `validate`, `resume`, `next`. If `state.json` does not yet show S13c and S13d as closed on that head, merge `origin/claude/final-build-tui02-f` first.
+- **S11a is built, not reviewed:** `S11a.patch` beside this file, made on 990729b4eb, before main's bundles 21 and 22, T15I and bundle 23. Carry it over, read every conflict, run its tests again.
+- For S16: `rollback.md` (`expectedVersion` of `builder.rollback` on the client side) and `left-for-S16.md` beside this file.
+- Migrations, contract files, dependencies, new feature keys: none in the second part. `access.explain` exists and stays off.
+- S17 is the one Fable review of this part (`plan.json`, note FABLE).
+- Measure main's first load after the landing and put it into `MEASURED` of `tui02-checks.mjs`.
+- A local whole `test:e2e` takes more than 2,400 s here: GitHub's run is the proof (order 1186). `test:pwa` runs on no GitHub job: run it here.
+- A pull request in conflict with main starts no run, and says nothing.
 
 # As chain A left it, 30 December 2026, 17:40 UTC
 

@@ -59,6 +59,15 @@ export async function listStaffUserRows(db: SqlRunner): Promise<StaffUserRow[]> 
   return rows.map(rowOf);
 }
 
+/** The ids of the staff users who have the role. */
+export async function staffIdsOfRole(tx: SqlRunner, roleKey: string): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    'select u.id::text as id from staff."user" u where u.role_key = $1 order by u.id',
+    [roleKey],
+  );
+  return rows.map((r) => r.id);
+}
+
 /** The staff user with this id (a uuid, checked by the caller), or null. */
 export async function readStaffUserRow(
   db: SqlRunner,

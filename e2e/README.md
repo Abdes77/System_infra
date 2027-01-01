@@ -36,6 +36,14 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
 - Journeys through the money and data settings share `journey.ts`: `adminOfGallery(browser)` (one kept sign-in,
   made anew when it is missing or refused), `scanState(page, label)` (a scan once the animations are over)
   and `ensureCompany(page)` (a company with a country).
+- The journeys of the timeline and of the CRM pages (`a11y/timeline.spec.ts`, `a11y/crm-depth.spec.ts`) share
+  `a11y/walk.ts`: `scanNow` (a scan right after an `expect` of the content, without a least time; it also reads where
+  an open window stands when told that there is one), `sideBySide` (two windows at work at once; the first fault is
+  thrown when both have ended), `askerOf(page, host)` (the API from Node with the session of a page),
+  `useLanguage`, `expectNoSidewaysScroll` and `settled` (no animation that ends is running: wait for it before pressing
+  a button of a drawer that has just opened, or Playwright's retries cost up to 0.7 s). A second window of the same person is a context with the first one's
+  `storageState`, never a second sign-in. Together with `calendar-phone.spec.ts` they may take 60 s
+  (`node autobuild/archive/TUI09/steps/tui09-checks.mjs journeys`): a new surface joins the walk, it gets no test of its own.
 - A camera: `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of `camera.ts`,
   before `page.goto`. From then on `getUserMedia` gives a stream drawn from that picture, ten times a second, with no
   start option of the browser and no permission. After the page has loaded: `camera.show(picture)` shows another one,
@@ -54,13 +62,13 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
-| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.widget`, `inbox.ai.reply`, `knowledge.core`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user but two of flows has one |
+| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.widget`, `inbox.ai.reply`, `knowledge.core`, `schedule.core`, `calendar.view`, `records.comments`, `records.history`, `print.templates` and `notifications.inbox`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user but `member@gallery.test` and two of flows has one |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
 | fjord (CRM, has `ai.history`, `ai.actions`, `workflows.core` by override and the button workflow "Close the task" on tasks; for the AI chat, ten records per type) | `fjord.ws.localhost:3000` | `admin@fjord.test`, `sales@fjord.test`, `viewer@fjord.test` (changes nothing, does not see the amount of a deal) |
 | nordic (CRM, has `org.units`, `access.rules`, `access.tags`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
 | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
 | flows (CRM; its `workflows.*` keys come from `tools/e2e/reset.mjs`) | `flows.ws.localhost:3000` | `admin@flows.test`, `sales@flows.test` (Tomas Berg), `viewer@flows.test` (Ines Falk): a person is found by name only |
-| gallery (CRM + `item`, 30 items, has the features of `GALLERY_FEATURES` in `tools/seed/gallery.mjs`: `calendar.view`, `settings.module`, `design.packs`, `money.*`, data sources, scheduled imports, the http connector, `records.csv`, `email.domains`, `print.templates`, `print.emails`, `reports.pages`, `reports.export`, `files.attachments`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+| gallery (CRM + `item`, 30 items, has the features of `GALLERY_FEATURES` in `tools/seed/gallery.mjs`: `calendar.view`, `settings.module`, `design.packs`, `money.*`, data sources, scheduled imports, the http connector, `records.csv`, `email.domains`, `print.templates`, `print.emails`, `reports.pages`, `reports.export`, `files.attachments`, and `records.comments`, `records.history` and `notifications.inbox` for the page `Timeline`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member, named Nora Lind, so that a comment can mention them) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
 
 acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.

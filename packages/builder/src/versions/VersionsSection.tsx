@@ -38,6 +38,7 @@ interface Refused {
 
 export function VersionsSection() {
   const { t, i18n } = useTranslation('builder');
+  const { t: tr } = useTranslation('records');
   const { store, source, api } = useBuilder();
   // Rolling back needs `config.publish`; without it the history is only read.
   const mayRollBack = store.state ? canPublish(store.state.grants) : false;
@@ -204,7 +205,7 @@ export function VersionsSection() {
                 <TableCell>
                   <time dateTime={v.createdAt}>{when(v.createdAt)}</time>
                 </TableCell>
-                <TableCell>{v.author ?? (v.createdBy ? v.createdBy.slice(0, 8) : '–')}</TableCell>
+                <TableCell>{v.author ?? (v.createdBy ? tr('user.unavailable') : '–')}</TableCell>
                 <TableCell>{t(`versions.sources.${v.source}`)}</TableCell>
                 <TableCell>{v.note ?? ''}</TableCell>
                 <TableCell>

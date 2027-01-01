@@ -57,6 +57,11 @@ const both = (cursor: string | undefined) => ({
   ...answerRows(cursor),
   ...answerEntries(cursor),
 });
+/** A page of the history: its last one has no `nextCursor`. */
+const answerVersions = (cursor: string | undefined) => {
+  const { entries, nextCursor } = answerEntries(cursor);
+  return { entries, ...(nextCursor ? { nextCursor } : {}) };
+};
 
 /** What the reader shows, and every state it drew since `drawn` was emptied. */
 let shown: { ids: string[]; status: string; code?: string; hasMore: boolean; loadMore(): void };
@@ -83,7 +88,6 @@ function Timeline() {
   const s = useTimeline('task', 'a', { limit: 5 });
   return draw(s, s.entries);
 }
-
 function History() {
   const s = useRecordHistory('task', 'a');
   if (!s) throw new Error('the runtime offers no history');
@@ -115,7 +119,7 @@ async function mount(node: ReactNode): Promise<void> {
       ...fake.api.records,
       list: ask(answerRows),
       get: async () => get(),
-      history: ask(answerEntries),
+      history: ask(answerVersions),
     },
     comments: { list: ask(answerEntries) },
   } as unknown as RuntimeApi;

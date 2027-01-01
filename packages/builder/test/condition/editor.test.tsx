@@ -337,6 +337,26 @@ describe('lookups', () => {
     expect(last()?.status).toBe('incomplete');
   });
 
+  it('several nobody can name are told apart by number', async () => {
+    shown = await show({
+      value: {
+        v: 1,
+        root: {
+          op: 'in',
+          left: { field: LEAD },
+          right: [{ value: PERSON_A }, { value: PERSON_B }],
+        },
+      } as unknown as Expr,
+      lookups: {
+        people: { search: async () => [], names: async () => ({ [PERSON_A]: '', [PERSON_B]: '' }) },
+      },
+    });
+    await settle();
+    for (const n of [1, 2]) {
+      expect(byLabel(shown.view.host, `Remove A member without a name (${n})`)).toBeTruthy();
+    }
+  });
+
   it('shows loading, empty and failed searches, and tries again', async () => {
     let answer: 'never' | 'none' | 'fail' = 'never';
     await line(LEAD, 'eq', {
@@ -361,6 +381,23 @@ describe('lookups', () => {
     await click(byText(shown.view.host, 'Try again'));
     await settle();
     expect(shown.view.host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('a member without a name is said to have none, found and chosen', async () => {
+    const nameless = [{ id: PERSON_A, name: '' }];
+    shown = await show({
+      value: eq(LEAD, PERSON_A),
+      lookups: {
+        people: { search: async () => nameless, names: async () => ({ [PERSON_A]: '' }) },
+      },
+    });
+    await settle();
+    const box = q<HTMLInputElement>('[role="combobox"]');
+    expect(box.placeholder).toBe('A member without a name');
+    await (await import('react')).act(async () => box.focus());
+    await settle();
+    expect(q('[role="option"]').textContent).toBe('A member without a name');
+    expect(shown.view.host.textContent).not.toContain(PERSON_A);
   });
 
   it('a stored person who is gone, or whose name fails, is never an id', async () => {

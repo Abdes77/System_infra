@@ -144,6 +144,12 @@ export interface PrintContext {
    * none. Left out when the names could not be loaded: a `legalEntity` value then prints its id.
    */
   entity?(id: string): string | undefined;
+  /**
+   * The name of a member: '' when they have none, `undefined` when nobody here has this id. Left
+   * out for who gets no list of the members (a customer in the portal): a `user` value then prints
+   * as an empty one, as on the screen.
+   */
+  person?(id: string): string | undefined;
   /** A text of the `records` catalog. */
   t(key: string): string;
 }

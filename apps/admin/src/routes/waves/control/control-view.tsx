@@ -9,7 +9,7 @@ import { ConfirmCare } from '../../../views/care/confirm';
 import { useKeepFocus } from '../../../views/care/keep-focus';
 import { useFormat } from '../../operations/format';
 import { waveName } from '../wave/words';
-import { CHECK_REASONS, foundTexts, phasesOfRollout, stoppedByCheck } from './phases';
+import { CHECK_REASONS, foundTexts, phasesOfRollout, STARTER_GONE, stoppedByCheck } from './phases';
 import { actionsOf, mayTakeBack, type Question, touchedCount } from './questions';
 import type { Customer, TakeBackEnd, TakeBackProgress } from './take-back';
 import { TakeBackView, type TakeBackViewProps, Taking } from './take-back-view';
@@ -192,7 +192,9 @@ function Asked({
               min: 1,
               max: PAUSE_REASON_MAX,
               refuse: (why) =>
-                CHECK_REASONS.includes(why) ? t('wavesRun.ask.pause.reserved') : undefined,
+                CHECK_REASONS.includes(why) || why === STARTER_GONE
+                  ? t('wavesRun.ask.pause.reserved')
+                  : undefined,
             }
           : undefined
       }

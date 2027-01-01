@@ -13,17 +13,11 @@ import {
   DialogTitle,
 } from '@erp/ui';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { nameInRow } from '../form/model.ts';
 import type { Removal } from './useDelete.ts';
 
-/** Label fields whose stored value reads as a name; an id, a key or a day does not. */
-const NAMING = new Set(['text', 'longText', 'email', 'phone', 'url', 'number', 'autonumber']);
-
-function nameOf(type: ResolvedRecordType, row: RecordRow, lang: string): string {
-  const field = type.fields.find((f) => f.id === type.labelFieldId);
-  const value = field && NAMING.has(field.type) ? row.values[field.id] : undefined;
-  if (typeof value === 'number' || (typeof value === 'string' && value)) return String(value);
-  return pickText(type.name, lang);
-}
+const nameOf = (type: ResolvedRecordType, row: RecordRow, lang: string): string =>
+  nameInRow(type, row) ?? pickText(type.name, lang);
 
 function onConnection(changed: () => void): () => void {
   window.addEventListener('online', changed);

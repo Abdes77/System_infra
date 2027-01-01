@@ -12,34 +12,35 @@
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 2239.9,
-    "at": "2026-12-31T21:21:23.126Z",
+    "result": "fail",
+    "exitCode": null,
+    "seconds": 2400,
+    "at": "2027-01-01T03:08:57.656Z",
     "counts": {
-      "passed": 284,
+      "passed": 0,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n  ✓  280 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (3.7s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cdd8-88f7-7015-9568-7e6eb679fd6d\",\"key\":\"db.concurrent\"}\n  ✓  281 [chromium] › e2e/code-reader.spec.ts:155:1 › reads a code from the camera under the hosted headers (2.5s)\n  ✓  282 [chromium] › e2e/code-reader.spec.ts:255:1 › the pretended camera shows a picture, and is refused where the header closes it (935ms)\n  ✓  283 [chromium] › e2e/code-reader.spec.ts:300:3 › on a phone › says what is wrong, takes a typed code, and fits in both directions (2.4s)\n  ✓  284 [chromium] › e2e/code-reader.spec.ts:375:1 › only a page of our own origin gets the camera (672ms)\n\n  284 passed (37.1m)"
+    "timedOut": true,
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf14-7012-71f8-b8df-36589af78969\",\"key\":\"db.concurrent\"}\n  ✓  301 [chromium] › e2e/workflows.spec.ts:89:1 › a workflow is built, runs, is approved and read; a button and a signed call run two more (18.8s)\n  ✓  302 [chromium] › e2e/a11y/channels.spec.ts:23:1 › channels, website chat drawer, AI replies, knowledge and the open chat (8.8s)\n ELIFECYCLE  Command failed.\n\ntimed out after 2400 s"
   },
   {
     "id": "test:a11y",
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 442.9,
-    "at": "2026-12-31T21:36:56.815Z",
+    "seconds": 478.3,
+    "at": "2027-01-01T04:35:24.657Z",
     "counts": {
-      "passed": 78,
+      "passed": 85,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-4d28-7012-a827-6f6c4d712752\",\"key\":\"db.concurrent\"}\n  ✓  74 [chromium] › e2e/a11y/views.spec.ts:422:1 › QU05.65, .66 and .67: on a page the four blocks show what the API gives, and a viewer is told that the view with the hidden field is not available, and nothing of the field (3.0s)\n  ✓  75 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (9.0s)\n  ✓  76 [chromium] › e2e/a11y/workspace.spec.ts:37:1 › staff use a block of their own in their own workspace (14.6s)\n  ✓  77 [chromium] › e2e/a11y/channels.spec.ts:23:1 › channels, website chat drawer, AI replies, knowledge and the open chat (10.3s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-3668-719e-9235-ccf5de756288\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-3668-719e-9235-ccf5de756288\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-3668-719e-9235-ccf5de756288\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-3668-719e-9235-ccf5de756288\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ce02-3668-719e-9235-ccf5de756288\",\"key\":\"db.concurrent\"}\n  ✓  78 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (15.2s)\n\n  78 passed (7.1m)"
+    "tail": "  ✓  81 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (8.3s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-e061-732c-9fe7-1c28087d473d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-e061-732c-9fe7-1c28087d473d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-e061-732c-9fe7-1c28087d473d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-e061-732c-9fe7-1c28087d473d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-e061-732c-9fe7-1c28087d473d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-e061-732c-9fe7-1c28087d473d\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-e061-732c-9fe7-1c28087d473d\",\"key\":\"db.concurrent\"}\n  ✓  82 [chromium] › e2e/a11y/workflows.spec.ts:335:1 › the editor and the pages of the runs: every state of the workflows a person meets (11.8s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  83 [chromium] › e2e/a11y/workspace.spec.ts:37:1 › staff use a block of their own in their own workspace (14.2s)\n  ✓  84 [chromium] › e2e/a11y/channels.spec.ts:23:1 › channels, website chat drawer, AI replies, knowledge and the open chat (9.0s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-c5b3-75e1-bec8-65d62d801c04\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-c5b3-75e1-bec8-65d62d801c04\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-c5b3-75e1-bec8-65d62d801c04\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-c5b3-75e1-bec8-65d62d801c04\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2cf80-c5b3-75e1-bec8-65d62d801c04\",\"key\":\"db.concurrent\"}\n  ✓  85 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (14.0s)\n\n  85 passed (7.7m)"
   },
   {
     "id": "test:pwa",
@@ -66,9 +67,9 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 35.1,
-    "at": "2026-12-31T19:28:14.584Z",
-    "tail": "selftest: neutral-words/phrase fails as expected\nselftest: neutral-words/plural fails as expected\nselftest: neutral-words/string fails as expected\nselftest: neutral-words/swedish fails as expected\nselftest: neutral-words/table fails as expected\nselftest: neutral-words/template fails as expected\nselftest: neutral-words/unused-exception fails as expected\nselftest: personal-tables/access-folder fails as expected\nselftest: personal-tables/access-import fails as expected\nselftest: personal-tables/drizzle-name fails as expected\nselftest: personal-tables/list-differs fails as expected\nselftest: personal-tables/maker-import fails as expected\nselftest: personal-tables/naming-statement fails as expected\nselftest: personal-tables/other-table fails as expected\nselftest: personal-tables/personal-user-import fails as expected\nselftest: personal-tables/sql-file fails as expected\nselftest: personal-tables/sql-name fails as expected\nselftest: personal-tables/statement fails as expected\nselftest: personal-tables/webhook-topic fails as expected\nselftest ok: 312 fixtures of 49 checks"
+    "seconds": 30.4,
+    "at": "2027-01-01T01:41:59.856Z",
+    "tail": "selftest: module-catalogue/label-without-text fails as expected\nselftest: module-catalogue/missing fails as expected\nselftest: module-catalogue/name-gone fails as expected\nselftest: module-catalogue/no-procedure fails as expected\nselftest: module-catalogue/operation-reads fails as expected\nselftest: module-catalogue/stale fails as expected\nselftest: module-catalogue/view-changes fails as expected\nselftest: personal-tables/access-folder fails as expected\nselftest: personal-tables/access-import fails as expected\nselftest: personal-tables/drizzle-name fails as expected\nselftest: personal-tables/list-differs fails as expected\nselftest: personal-tables/maker-import fails as expected\nselftest: personal-tables/naming-statement fails as expected\nselftest: personal-tables/other-table fails as expected\nselftest: personal-tables/personal-user-import fails as expected\nselftest: personal-tables/sql-file fails as expected\nselftest: personal-tables/sql-name fails as expected\nselftest: personal-tables/statement fails as expected\nselftest: personal-tables/webhook-topic fails as expected\nselftest ok: 338 fixtures of 51 checks"
   },
   {
     "id": "rehearse:restore",
@@ -448,8 +449,8 @@
     "command": "node tools/checks/frozen.mjs --reviewed",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 3,
-    "at": "2026-12-31T19:28:17.612Z",
+    "seconds": 2.8,
+    "at": "2027-01-01T01:42:02.680Z",
     "tail": "frozen ok: 54 frozen files match the manifest and are reviewed"
   },
   {
@@ -458,7 +459,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-31T19:28:17.650Z",
+    "at": "2027-01-01T01:42:02.710Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {

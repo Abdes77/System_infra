@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { noGrants, type RequestContext, type TenantContext } from '../../src/middleware/context.ts';
 import { errorResponse } from '../../src/middleware/errors.ts';
 import { allowedParts } from '../../src/personal/caller.ts';
-import { personalCaller, personalReader } from '../../src/personal/makers.ts';
+import { personalCaller, personalReader, personalSelf } from '../../src/personal/makers.ts';
 import {
   PERSONAL_FIELDS,
   PERSONAL_OFF_FOR,
@@ -315,6 +315,22 @@ describe('personalCaller', () => {
     },
     CASE_MS,
   );
+});
+
+describe('personalSelf', () => {
+  it('personalSelf: the signed-in member, whatever parts are on; nobody for a stranger, a preview or support', () => {
+    const off = without(owner, ...PERSONAL_FEATURES);
+    for (const ctx of [like(owner), off]) {
+      expect(ids(personalSelf(ctx) as never)).toEqual(ids(w.owner));
+    }
+    for (const [name, ctx] of Object.entries(strangers())) {
+      expect(personalSelf(ctx), name).toBeNull();
+    }
+    for (const [name, headers] of Object.entries(PREVIEWS)) {
+      expect(personalSelf(previewing(owner, headers)), name).toBeNull();
+    }
+    expect(personalSelf(like(support))).toBeNull();
+  });
 });
 
 describe('personalReader', () => {

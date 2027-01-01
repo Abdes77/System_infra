@@ -222,7 +222,8 @@ describe('the names a workflow offers', () => {
     const email = { id: STEP_2, type: 'email', to: [], subject: { en: 'S' }, body: { en: 'B' } };
     const { host } = await open([made, email as unknown as Step]);
     await drawer(host, last, false);
-    await press(dialog()?.querySelector<HTMLElement>('[data-slot="insert-value"]'), 'Enter');
+    const insert = () => dialog()?.querySelector<HTMLElement>('[data-slot="insert-value"]') ?? null;
+    await press(await appears(insert, 'no "Insert a value"'), 'Enter');
     const items = await appears(() => {
       const all = [...document.body.querySelectorAll('[role="menuitem"] code')];
       const paths = all.map((c) => c.textContent);

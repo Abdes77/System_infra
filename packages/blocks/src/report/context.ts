@@ -176,6 +176,7 @@ export function reportContext(page: ReportPage, answers: ReportAnswers): PrintCt
     filesOther: i18n.t('records:field.files_other', { skipInterpolation: true }),
     label,
     person,
+    unknownPerson: t('reports:notAvailable'),
     entity: (id: string) => own(answers.entities, id.toLowerCase()) ?? waiting,
     unknownEntity: t('money:unknownEntity'),
   };

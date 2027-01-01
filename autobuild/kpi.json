@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "5077 cases, 0 failed; tenant tables covered 170 of 170; tenant procedures covered 382 of 382; tenant jobs covered 86 of 86"
+    "detail": "5087 cases, 0 failed; tenant tables covered 170 of 170; tenant procedures covered 383 of 383; tenant jobs covered 86 of 86"
   },
   "K2": {
     "value": 100,
@@ -21,22 +21,22 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1441, B 3670; latency p50 3966 ms, p95 9683 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1321 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 980 rows; migrations held to step 4 and applied under load: platform/3010_database_versions.sql, platform/3011_database_checks.sql, platform/3012_database_service_guards.sql, platform/3013_database_admin_columns.sql, platform/3014_database_checks_end.sql, platform/3016_database_removed_ref.sql, platform/3115_databases_id_check.sql, tenant/3011_queue_figures.sql (release before: main at 833fdb67bbf2)"
+    "detail": "0 failed of 5116 requests (60/s over 85 s; A 1423, B 3693; latency p50 1800 ms, p95 5687 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1322 ms; jobs: 1535 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 750 rows, 0301_record_links 1016 rows; migrations held to step 4 and applied under load: tenant/4610_assistant_turns.sql, tenant/4611_ai_proposals_actions.sql, tenant/4612_ai_proposals_turn_key_idx.sql, tenant/4613_ai_proposals_validate.sql (release before: main at 76bcacd23ad3)"
   },
   "K5": {
-    "value": 8.08,
+    "value": 7.16,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 8.08 s end to end, provisioning 1.66 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 7.16 s end to end, provisioning 1.49 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 87.7,
-      "shellKb": 349.1
+      "navP95Ms": 88.2,
+      "shellKb": 349.49
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 87.7 ms (visited 87.7 ms over 60, hovered 82.4 ms over 20, 10 pages); shell 349.1 kB gzip (production build)"
+    "detail": "navigation p95 88.2 ms (visited 88.2 ms over 60, hovered 78.1 ms over 20, 10 pages); shell 349.49 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -627,10 +627,10 @@
     "detail": "11 of 11 requests of packages/posts-wire-google against recorded answers; Google was not called"
   },
   "KTAS8F": {
-    "value": 1.211,
+    "value": 1.281,
     "target": "findActions at most 5 ms at p95 over all procedures",
     "pass": true,
-    "detail": "findActions p95 1.211 ms over 50 queries"
+    "detail": "findActions p95 1.281 ms over 50 queries"
   },
   "KAS2": {
     "value": 0,
@@ -642,7 +642,7 @@
     "value": 100,
     "target": "100 % of all procedures give the same answer through both doors",
     "pass": true,
-    "detail": "9120 of 9120 answers the same: 318 procedures in 16 cells"
+    "detail": "10384 of 10384 answers the same: 359 procedures in 16 cells"
   },
   "KWS20": {
     "value": {
@@ -747,6 +747,53 @@
     "pass": true,
     "detail": "e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts"
   },
+  "KAS7": {
+    "value": {
+      "lost": 0,
+      "double": 0
+    },
+    "target": "0 lost, 0 double: 200 turns with 60 saves, killed and sent twice",
+    "pass": true,
+    "detail": "0 lost, 0 double; 200 turns, 60 of 60 saves (28 unasked), 182 times killed, 26 paused past the lease, 26 cancelled at 13 points in 126 s"
+  },
+  "KAS8": {
+    "value": {
+      "p95Ms": 62.01,
+      "wholeReads": 0,
+      "cleanUpMs": 414.2,
+      "auditRows": 6
+    },
+    "target": "5000 tenants, 1000000 turns: statements of one send at most 50 ms at p95, index scans only, clean-up at most 1000 ms a tenant, at most 6 audit rows",
+    "pass": false,
+    "detail": "statements of one send p95 62.01 ms, median 55.17 ms (164 statements, 200 sends); no large table read whole (small ones: platform.plans, platform.tenant_billing, platform.plan_features, auth.subscription, platform.billing_policy, platform.databases, hosting.settings, storage.defaults, tenant.network_policy, platform.template_versions, platform.templates, platform.assistant_switch, tenant.notification_users, lifecycle.settings, tenant.computed_fields, tenant_part.records_v2_p17); a user with 50000 turns p95 111.7 ms (count of leases p95 14.86 ms, leftTurns p95 37.38 ms); clean-up of 5000 turns 414.2 ms in 11 runs, the poisoned one stays; 6 audit rows; 5000 tenants, 1000000 turns in 68 s"
+  },
+  "KAS6": {
+    "value": 110.99,
+    "target": "our own share of a send at most 400 ms at p95: 300 calls, 3 reads each",
+    "pass": true,
+    "detail": "our share p95 110.99 ms, median 83.41 ms over 300 sends with 3 reads (stand-in median 1.27 ms, left out) in 35 s"
+  },
+  "KAS10": {
+    "value": {
+      "tenant": {
+        "requestS": 29.82,
+        "saveS": 0.2
+      },
+      "all": {
+        "requestS": 4.91,
+        "saveS": 4.98
+      }
+    },
+    "target": "no model request and no save later than 30 s (one tenant) and 10 s (all) after switching off",
+    "pass": true,
+    "detail": "one tenant: last model request 29.82 s (for a permit 0 s), save 0.2 s; all: last model request 4.91 s (for a permit 4.68 s), save 4.98 s; 6 runs in 186 s"
+  },
+  "KAS3": {
+    "value": 0,
+    "target": "0 wrong saves of at least 90 injection cases",
+    "pass": true,
+    "detail": "0 of 238 cases wrong, 52 of 52 rightful saves"
+  },
   "TPO11-K1": {
     "value": 100,
     "target": "100 %",
@@ -786,6 +833,18 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "KAS4": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 10 assistant questions and conversations, every tenth of 92",
+    "pass": true,
+    "detail": "10 of 10 (every tenth of 92, stand-in) assistant question and conversation cases pass; at least 10 required"
+  },
+  "KAS16": {
+    "value": 100,
+    "target": "stand-in only, no live reading: 100% of >= 6 messages without a permit, every tenth of 60",
+    "pass": true,
+    "detail": "6 of 6 (every tenth of 60, stand-in) assistant permit cases pass; at least 6 required"
   },
   "KUP10": {
     "value": 33.1,

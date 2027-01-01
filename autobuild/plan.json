@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TUI02",
-  "branch": "claude/final-build-tui02-f",
+  "branch": "claude/final-build-tui02-b-e",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -22,7 +22,7 @@
     "SHELL SIZE: main's reading is MEASURED of tui02-checks.mjs for the merge base, else K6 of that commit's autobuild/kpi.json. The check takes it plus the allowance of the step as the bound, never more than 350 kB; no brief holds the sum. Main itself took the code of the PDF and the library of the messages out of the first load. Ways to make room: autobuild/reports/TUI02-merge-287ac68c8.md, \"First load\". Whenever main is merged again, before \"resume\": \"pnpm bundle:report\" in a clean worktree of the merged main commit (\"git merge-base HEAD origin/main\"); when it differs from K6 in that commit's kpi.json by more than 0.05 kB, add its full id with the measured kB to MEASURED, higher or lower, and one line with both numbers to docs/DECISIONS.md, in the commit of the merge. The allowances and the limit stay; once main holds the first part, the steps of the second take their second, smaller number, since main then has what the first part took. Where main alone comes to more than 347 kB, the check takes 350 as the bound: tell the chain session at once, since the track cannot make main smaller.",
     "BLOCKS FIRST (rule 17, order 935): the choice per screen stands in section 9 of autobuild/steps/TUI02-DESIGN.md and in each brief; the gate asks each step with a coded screen for its line NOT FROM BLOCKS. When a merge of main brings TBLK2, TBLK4 or TBLK5 before TUI02S13a is issued, correct the brief of its part (TUI02S13.md, TUI02S14.md) first (part 60, section 11, rule R-B)."
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYkBn17q7hWDxqyay77",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2jAL2a6mYsNFZ1ew4",
   "requirements": {
     "QU02.1": "Organisation-unit field: chosen from the tree and shown by name in lists, records, forms and filters",
     "QU02.2": "Role editor: which records a role reaches (own, unit, branch, colleagues, linked, condition), in words an admin understands",

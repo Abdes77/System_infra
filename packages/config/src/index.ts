@@ -35,6 +35,7 @@ export * from './contract.ts';
 export { isJsonPointer, PARAM_PLACEHOLDER, paramNames } from './data-source.ts';
 export {
   addedTypeIds,
+  arrivingRoleIds,
   type RoleDelegationInput,
   type RoleDelegationIssue,
   roleDelegationIssues,

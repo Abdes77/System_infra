@@ -11,6 +11,9 @@
 // the user's units and groups second: a removal that ended before the write found nothing to
 // delete and is seen by the second check, which deletes what was just written; a removal the
 // second check does not see has not ended the membership yet, so it deletes the rows itself.
+//
+// Units and groups give rights too, where a role's rule names them: each of the three writes that
+// change whose they are is judged by the delegation rule (`withMoves`, permissions.md §2.15).
 import { ValidationError } from '@erp/db';
 import {
   getMembership,
@@ -25,6 +28,7 @@ import {
 } from '@erp/permissions/server';
 import { findMember, listMembers, MemberError } from '../auth/index.ts';
 import { holdsGrant } from '../context.ts';
+import { withMoves } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   directoryDecides,
@@ -109,7 +113,9 @@ export const org = {
   unitSave: impl.org.unitSave.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return saveOrgUnit(t.db, t.actor, input, { limits: t.limits });
+      return withMoves(t.tenant.id, t.user.id, 'parentId', (judge) =>
+        saveOrgUnit(t.db, t.actor, input, { limits: t.limits, judge }),
+      );
     }),
   ),
 
@@ -136,10 +142,13 @@ export const org = {
         ...(input.groupIds === undefined ? [] : ['user_group' as const]),
       ];
       await refuseDirectoryManaged(t, input.userId, kinds);
-      const saved = await setMembership(t.db, t.actor, input.userId, input.units, {
-        limits: t.limits,
-        ...(input.groupIds !== undefined ? { groupIds: input.groupIds } : {}),
-      });
+      const saved = await withMoves(t.tenant.id, t.user.id, 'userId', (judge) =>
+        setMembership(t.db, t.actor, input.userId, input.units, {
+          limits: t.limits,
+          ...(input.groupIds !== undefined ? { groupIds: input.groupIds } : {}),
+          judge,
+        }),
+      );
       // Removed while this request ran (see the head of this file): nothing of theirs stays.
       if (!(await findMember(t.headers, t.tenant.id, input.userId, t.auth))) {
         await removeOrgMember(t.db, t.actor, input.userId);
@@ -162,7 +171,9 @@ export const org = {
   groupSave: impl.org.groupSave.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
-      return saveGroup(t.db, t.actor, input, { limits: t.limits });
+      return withMoves(t.tenant.id, t.user.id, 'archived', (judge) =>
+        saveGroup(t.db, t.actor, input, { limits: t.limits, judge }),
+      );
     }),
   ),
 
@@ -176,7 +187,9 @@ export const org = {
         if (input.userIds.some((id) => !members.has(id))) throw errors.NOT_FOUND();
       }
       await refuseManagedMoves(t, input.groupId, input.userIds);
-      const userIds = await setGroupMembers(t.db, t.actor, input.groupId, input.userIds);
+      const userIds = await withMoves(t.tenant.id, t.user.id, 'userIds', (judge) =>
+        setGroupMembers(t.db, t.actor, input.groupId, input.userIds, { judge }),
+      );
       // Removed while this request ran (see the head of this file): nothing of theirs stays, the
       // other members of the group do, and the answer is the group as it now is.
       const still = userIds.length > 0 ? await memberIds() : new Set<string>();
