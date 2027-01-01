@@ -19,6 +19,8 @@ A visitor can say yes, a part of it, or no, with and without script; only then, 
 
 ## Interfaces
 
+From the steps before: store `tokenHash(token)` of consent/visitors.ts; `visitorToken` throws without `SITES_SIGNING_KEY`, where there is no ticket either. consent/given.ts holds the list and its keys, not yet a function that runs it: it comes here, with its first caller. The comment above `visitorNow` in sites/visitor.ts does not yet name the case "not asked": add it.
+
 From the steps before: `renderConsentPage` (S03) throws a `RangeError` for a language the site does not list: read `language` from the query of `/_s/c`, check it against the document and keep it in the 303. Pass the document with only the sections that are switched on, as `makePage` does.
 
 1. **`GET /_s/where`**: `needs: 'live'`, no feature key (off: `nothing`), a limit like `TICKET_LIMIT`, `no-store`, no cookie read or set, no database of the company.

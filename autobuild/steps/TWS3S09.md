@@ -22,6 +22,8 @@ The page views of a company become visits and sums of the day, every one counted
 
 ## Interfaces
 
+From the steps before: visits/folded.ts (S04) holds the list `onVisitsFolded` and its keys, not yet a function that runs it: it comes here, with its first caller; this step owns that file too.
+
 From the steps before: `counted` of `site_visits` must be an object (emptied: `{}`) and holds at most 65,536 bytes. Stop at the cap of the spec BEFORE writing: a row above the limit fails the whole change, and with it the same beacons again and again. A case with a visit at the cap.
 
 1. **One change**, at most 1,000 beacons: the tenant's fold lock (`pg_try_advisory_xact_lock` on a key of its own; taken by another: end, nothing written); the ids and visitors of the oldest beacons, **without a lock**; the visitors `for share` in the order of the id; the beacons again, `for update skip locked`; the visits; the sums; the beacons deleted; `onVisitsFolded` with the views (its keys first). The visitor's row is never changed. A run makes changes until nothing is left or its time is used, then `again`; one that finds no beacon commits nothing. The longest change is measured: a withdrawal that waits for it must stay within 2 s.
