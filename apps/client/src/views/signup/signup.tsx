@@ -282,17 +282,25 @@ export function SignupPage({
   useEffect(check, [check]);
 
   // Somebody comes back to this tab, or the browser shows the page again as it was left: when
-  // another user signed in meanwhile, the entries, terms and payment page before are not theirs.
+  // another user signed in meanwhile, the entries, terms and payment page before are not theirs; and
+  // when nobody is signed in any more, the terms and the code step ask for the sign-in.
   useEffect(() => {
     const look = async () => {
       if (document.visibilityState !== 'visible' || owner.current === undefined) return;
       question.current += 1;
       const mine = question.current;
       const user = await sessionAccount();
-      if (!user || mine !== question.current) return;
+      if (user === undefined || mine !== question.current) return;
+      // The session ended elsewhere: past the form, no address, payment or code field of the one
+      // before stays. What they typed does, for them alone (`enter`). The form itself stays open,
+      // without the address: it leads to no payment, and sending it asks who is signed in.
+      if (user === null) {
+        if (step !== 'workspace') return;
+        return after ? refuse('signedOut') : setEmail(null);
+      }
       if (user.id !== owner.current) return enter(user);
       // Signed in again in another tab, while this one asks for it: the form is back.
-      if (step === 'workspace') return;
+      if (step === 'workspace') return setEmail(user.email);
       setProblem(null);
       setStep('workspace');
     };

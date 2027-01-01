@@ -76,7 +76,12 @@ const openTenant: TenantOpener = (tenantId) => getTenantDb(tenantId);
 export const UPGRADE_TENANTS_MAX = 100;
 
 /** The error codes an outcome names as they are; anything else is `ERROR` (§10.7). */
-const KNOWN_CODES = new Set(['VALIDATION', 'CONFLICT', 'CONFIG_FORMAT', 'TENANT_NOT_FOUND']);
+export const KNOWN_CODES: ReadonlySet<string> = new Set([
+  'VALIDATION',
+  'CONFLICT',
+  'CONFIG_FORMAT',
+  'TENANT_NOT_FOUND',
+]);
 
 const invalid = (path: string, code: ConfigIssue['code']): ValidationError =>
   new ValidationError([{ path, code }]);

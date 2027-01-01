@@ -358,7 +358,7 @@ const going: Node[] = [
   goingKinds.detail([{ title: payTitle, fields: [AMOUNT] }]),
   goingKinds.form([
     { title: payTitle, fields: [AMOUNT] },
-    { title: text('Paid {= amount }'), fields: [NAME] },
+    { title: text('Paysum {= amount }'), fields: [NAME] },
   ]),
 ];
 const keptKinds = kinds('Closing days');
@@ -705,7 +705,7 @@ describe('config.resolved pages name no hidden field', () => {
   it('TUI10 lists page: a calendar, list, detail view or form made of a hidden field alone is not in the answer, nor its page and menu entry', async () => {
     // What only the blocks that go hold: their ids, and every word of them.
     const words = [
-      ...[AMOUNT, 'amount', 'Pay section', 'Pay days', 'Paid'],
+      ...[AMOUNT, 'amount', 'Pay section', 'Pay days', 'Paysum'],
       ...[...going, ...inSlot].map((n) => n.id),
       ...rootPages.flatMap(({ pageId, navId, root }) => [
         ...[pageId, navId, root.id],

@@ -295,6 +295,8 @@ A report is an ordinary page with `report.*` blocks; there is no report object (
 3. Run `pnpm seed` and `pnpm test`. Publish the template as a new version in the admin app;
    customers move to it through Upgrades. CRM code lives only under `templates/crm`.
 
+A type that no role names takes "reads all" away from `admin`, and `audit.list` then holds back counts: give `admin` `read` on it in the same change.
+
 Also, when the type holds money or other data a role must not see:
 
 - Copy the role rules of the closest existing type for every role, and prove the answers in
@@ -2500,6 +2502,19 @@ condition over `user.id` and `user.portalRecord`; the lines of the roles editor 
 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
    A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
 
+**Send a picture to the model.** A user message of `askModel` takes `files`:
+`{ role: 'user', content, files: [{ mediaType, bytes }] }` (`ModelFile`, from `adapters/model.ts`).
+
+- Two types: `image/jpeg` and `image/png`. At most 4 files a message (`MAX_FILES`) and 3,750,000 bytes a file
+  (`MAX_FILE_BYTES`). The header of the bytes must be of the stated type and give a size. `askModel` checks all
+  messages before any call and throws; the picture is not decoded. There is no PDF input.
+- What an error keeps, for a turn with files (`cleanError`): the kind, the status, `isRetryable`, the provider's error
+  type and its cleaned words; of an answer that is no object also its text, usage, finish reason and model. Never the
+  request, the response body, headers or a cause. The test listener gets the files with empty bytes. Keep it so: log
+  and store no byte of a picture.
+- A picture's tokens: `pictureTokens({ width, height })` of `adapters/model-files.ts`, `ceil(width / 28) *
+  ceil(height / 28)`. Count it in your estimate and in the worst cost of a turn; the stand-in counts files by it.
+
 ## Tell the assistant about a new procedure
 
 Every procedure of `packages/api-contract` has one row that says how the assistant may use it
@@ -2639,6 +2654,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 - The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
 - The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
 - A case of `intake.extract`: one JSON file in `packages/server/test/ai-eval/cases/intake-extract/` (fields: `extractCaseSchema` in `intake-extract-case.ts`; a `quality` case names a made-up document, an attack is written out with its `proof`, a `permission` case refuses in one way). A quality case with rows for the model to give also needs its line in the table `INVENTED` of `intake-extract.test.ts`, a new `text` document its half in `HALVES` and in the fixed lists of `intake-extract-cases.test.ts`. Then `pnpm test packages/server/test/ai-eval`.
+- Pictures of `intake.extract`: the same command, `pnpm ai:eval --task intake.extract`, runs the picture cases after the text ones (stand-in: a perfect eye, so its score is a ceiling and no quality reading). The reading KIMP34 has a value only with `--report <a live report>`.
+- A picture case: one JSON file in `packages/server/test/ai-eval/cases/intake-extract-pictures/` (fields: `pictureCaseSchema` in `intake-extract-picture-case.ts`), with a made-up `document` or a file `made` for the case. A new made-up picture document also needs its line in `HIDDEN_TEXT` (what is measured) and its half in `PICTURE_HALVES`. Then `pnpm test packages/server/test/ai-eval`.
+- The halves of the pictures (`PICTURE_HALVES`): change an instruction, a size or a factor only by looking at `tune`, then read once on `read`. KIMP34 is the scans and photos of `read`.
+- The sizes of the bands: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-picture-sizes.ts [--live] [--efforts medium,high]`. It reads the half `tune` with bands of 896 and of 448 rows and changes nothing. On the stand-in its seconds mean nothing.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -3908,10 +3927,10 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; today the books of prepaid advertising money, `ads_funds`, `ads_charges` and `ads_refunds`), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; today the books of prepaid advertising money, `ads_funds`, `ads_charges` and `ads_refunds`, and the payments of invoices, `invoicing_payments`), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time. `books: true` for our own bookkeeping: its years then count from the end of the year after, like those of a posted document.
-2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists every kind of the newest such migration (`4172`) and yours (additive; never edit `1130`, `1517` or `4172`).
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change; a column that is null until the one change a row can have is enough, as `voided_at` of the payments): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time. `books: true` for our own bookkeeping: its years then count from the end of the year after, like those of a posted document.
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists every kind of the newest such migration (`4175`, or a later one) and yours (additive; never edit `1130`, `1517`, `4172` or `4175`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
 ## Add a profile of a system's export

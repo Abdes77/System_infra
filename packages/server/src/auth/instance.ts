@@ -32,7 +32,7 @@ import {
   sayRefused,
   WebhookError,
 } from '../billing/webhook.ts';
-import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
+import { type Delegation, delegationOf, placesIn, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import {
   passwordCodeLook,
@@ -66,6 +66,7 @@ import {
   withClientAddress,
 } from './rate-limit.ts';
 import { inSeatScope, limitMembers } from './seats.ts';
+import { endOwnSession, SIGN_OUT_UNCOUNTED } from './sign-out.ts';
 import {
   authenticatorNotice,
   gateSession,
@@ -443,10 +444,16 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     delegation: Delegation,
     invitation: { organizationId: string; inviterId: string; role?: string | null },
     held: readonly string[],
+    tx: Parameters<typeof placesIn>[0],
+    joined: string | null,
   ): Promise<boolean> {
     const { organizationId, inviterId } = invitation;
-    const after = roleIdsOf(invitation.role);
-    if (delegation.uncovered(held, { before: [], after }).length > 0) return false;
+    const change = { before: [], after: roleIdsOf(invitation.role) };
+    // Who is not a member yet is in no unit or group: what an earlier membership left goes first.
+    // Once they are one (`joined`) somebody may have placed them, before their roles are written.
+    const who = { actorId: inviterId, userId: joined };
+    const places = await placesIn(tx, delegation, who, change, { lock: joined !== null });
+    if (delegation.uncovered(held, change, 'members', places).length > 0) return false;
     return hasMember({ organizationId, userId: inviterId });
   }
 
@@ -489,7 +496,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               throw new NoMember();
             }
             const held = await change.roleIdsOf(invitation.inviterId);
-            if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
+            if (!(await inviterCovers(delegation, invitation, held, change.tx, member.userId))) {
+              throw new NoMember();
+            }
             return { keepHeld: [], issues: [] };
           },
         }),
@@ -708,6 +717,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         '/passkey/verify-authentication': { window: 60, max: 20 },
         '/sign-in/social': { window: 60, max: 20 },
         [STRIPE_WEBHOOK_PATH]: false,
+        ...SIGN_OUT_UNCOUNTED,
       },
       customStorage: rateLimitStorage('auth', limitsDb),
     },
@@ -787,6 +797,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       // here, before the plugin's handler: the signature is verified and the event applied once
       // (../billing/webhook.ts).
       before: createAuthMiddleware(async (ctx) => {
+        await endOwnSession(ctx);
         guardBodies(ctx);
         guardSocialStart(ctx, offeredProviders());
         passwordRules(ctx);
@@ -1027,7 +1038,9 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               if (roleIds.length > 0) {
                 const held = await getUserRoleIds(db, invitation.inviterId);
                 const delegation = await delegationOf(organizationId);
-                if (!(await inviterCovers(delegation, invitation, held))) {
+                if (
+                  !(await db.read((tx) => inviterCovers(delegation, invitation, held, tx, null)))
+                ) {
                   await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
                     const { adapter } = (await self.instance?.$context) ?? {};
                     const where = [

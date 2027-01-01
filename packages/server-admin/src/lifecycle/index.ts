@@ -3,10 +3,11 @@
 //   LIFECYCLE_RUNNERS   kind → its runner (T11FS05 `delete`, T11FS07 `export`)
 //   LIFECYCLE_PER_TICK  parts run on every tick after the operation slice (T11FS09's archive slice)
 //   LIFECYCLE_HOURLY    name → part, each run once per UTC hour on its own cursor
-//                       (T11FS06, T11FS07, T11FS08, T11FS09)
+//                       (T11FS06, T11FS07, T11FS08, T11FS09; `closingEnds` of keeper repairs 18)
 import { archiveRuns, archiveSlice, retainedExpiry } from './archive.ts';
 import { autoDeletions } from './auto.ts';
 import { exportBranches } from './branch.ts';
+import { closingEnds } from './closing.ts';
 import { deleteRunner } from './delete.ts';
 import { exportExpiry, exportRunner } from './export.ts';
 import type {
@@ -25,6 +26,7 @@ export const LIFECYCLE_PER_TICK: readonly LifecyclePart[] = [archiveSlice];
 
 export const LIFECYCLE_HOURLY: Readonly<Record<string, LifecyclePartRun>> = {
   autoDeletions,
+  closingEnds,
   exportExpiry,
   exportBranches,
   archiveRuns,

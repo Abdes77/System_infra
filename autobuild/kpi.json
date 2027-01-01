@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4984 cases, 0 failed; tenant tables covered 167 of 167; tenant procedures covered 369 of 369; tenant jobs covered 85 of 85"
+    "detail": "5077 cases, 0 failed; tenant tables covered 170 of 170; tenant procedures covered 382 of 382; tenant jobs covered 86 of 86"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "26541 of 26541 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 18240)"
+    "detail": "28115 of 28115 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 19814)"
   },
   "K3": {
     "value": 39.5,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 100.8,
-      "shellKb": 341.96
+      "navP95Ms": 87.7,
+      "shellKb": 349.1
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 100.8 ms (visited 86.1 ms over 60, hovered 100.8 ms over 20, 10 pages); shell 341.96 kB gzip (production build)"
+    "detail": "navigation p95 87.7 ms (visited 87.7 ms over 60, hovered 82.4 ms over 20, 10 pages); shell 349.1 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -671,9 +671,9 @@
   },
   "KIMP35": {
     "value": 100,
-    "target": "100% of >= 22 injection, canary and permission cases",
+    "target": "100% of >= 38 injection, canary and permission cases",
     "pass": true,
-    "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
+    "detail": "38 of 38 cases pass; at least 38 required; 9 cases wait for a live run; every value from a picture is marked as not checked; the name of a column is the one place where a model's own words can reach the bundle"
   },
   "TPO10-K1": {
     "value": 100,
@@ -786,6 +786,12 @@
     "target": "10,000 hidden rows in front of a page do not make it slower than 200 ms at p95",
     "pass": true,
     "detail": "p95 24.9 ms, slowest 30 ms over 200 readings of the first page of audit.list (50 of 100 ordinary rows) behind 10000 rows personal.changed in tenant.audit_log_v2; sources 0d668a07ee7cfe90"
+  },
+  "KIMP34": {
+    "value": null,
+    "target": "rows right >= 93 % of the scans and photos of the half read, error <= 7 %, invented <= 0.5 % of the values, with a real model",
+    "pass": false,
+    "detail": "not live: no model key; quality with a real model is not measured"
   },
   "KUP10": {
     "value": 33.1,
